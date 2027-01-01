@@ -16,7 +16,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 use std::collections::{HashMap, HashSet};
 
-use winnow_grammar::Symbol as Ident;
+use nikaia_std::parsing::Symbol as Ident;
 
 use crate::ast::Expr;
 use crate::parser::Parsed;

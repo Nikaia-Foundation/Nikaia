@@ -21,7 +21,7 @@ use std::text
 
 // The miss of a step where it stands, expecting `what`.
 fn expected_here[I: ParserInput + Ctx, E: RtError](input: I, what: String) -> ErrMode[E] sync {
-	let e = E::from_parse_error(ParseError::from_input(input))
+	let e = missed[I, E](input)
 	return ErrMode::Backtrack(e.expected(input.offset(), what))
 }
 
@@ -35,7 +35,7 @@ pub fn ascii_at(s: String, at: i64) -> String sync {
 
 /// **A literal of one ASCII byte**, `";"` or `"\n"`: one byte compared, one
 /// taken. `what` is the literal as an error names it, `` `;` `` or `newline`.
-@inline
+@inline(always)
 pub fn lit_byte[C: Ctx, E: RtError](
 	mut input: ParseInputOf[C],
 	byte: u8,
@@ -100,7 +100,7 @@ pub fn fields[C, F: FindBytes](mut input: ParseInputOf[C], find: F, sep: u8, n: 
 
 /// `digit1`, `alpha1`, `multispace0`: a run of a fixed ASCII class. `min` is
 /// `0` or `1`, and a shorter run fails.
-@inline
+@inline(always)
 pub fn class[C: Ctx, E: RtError](
 	mut input: ParseInputOf[C],
 	class: ref AsciiClass,
@@ -115,7 +115,7 @@ pub fn class[C: Ctx, E: RtError](
 
 /// `(not(digit) any)*`: a run of everything but a fixed ASCII class, with
 /// `min` as in `class`.
-@inline
+@inline(always)
 pub fn class_not[C: Ctx, E: RtError](
 	mut input: ParseInputOf[C],
 	class: ref AsciiClass,
@@ -184,6 +184,38 @@ pub fn guard[I: ParserInput + Ctx, E: RtError](input: I, holds: bool, what: Stri
 /// rule of any result may end in it.
 pub fn fail[I: ParserInput, E: RtError](input: I, message: String) -> ErrMode[E] sync {
 	return ErrMode::Backtrack(E::fail(input.offset(), input.rest_bytes(), message))
+}
+
+/// **What an action refused of what its alternative matched**, thrown before a
+/// cut: the next alternative is tried, and what it finds may win. The reason
+/// is written only where the error is kept, so the pass without a record pays
+/// nothing for it.
+pub fn turned_down[I: ParserInput, E: Diagnostics](input: I, reason: fn() -> String sync) -> ErrMode[E] sync {
+	if !E::recording() {
+		return ErrMode::Backtrack(E::external(input.offset(), "".bytes, ""))
+	}
+	let said = reason()
+	return ErrMode::Backtrack(E::external(input.offset(), input.rest_bytes(), said))
+}
+
+/// **What an action refused behind a cut**: the parse ends with it, and no
+/// failure recorded before it competes.
+pub fn refused[I: ParserInput, E: Diagnostics](input: I, reason: fn() -> String sync) -> ErrMode[E] sync {
+	if !E::recording() {
+		return ErrMode::Cut(E::refusal(input.offset(), "".bytes, ""))
+	}
+	let said = reason()
+	return ErrMode::Cut(E::refusal(input.offset(), input.rest_bytes(), said))
+}
+
+/// `refused` for a place read earlier, `at`: a key given twice is refused where
+/// its second one began, whatever the parse has read since.
+pub fn refused_at[E: Diagnostics](at: i64, reason: fn() -> String sync) -> ErrMode[E] sync {
+	if !E::recording() {
+		return ErrMode::Cut(E::refusal(at, "".bytes, ""))
+	}
+	let said = reason()
+	return ErrMode::Cut(E::refusal(at, "".bytes, said))
 }
 
 /// **The start of a cut scope**: how many entries lie on the stash, for
@@ -331,6 +363,13 @@ fn decimal_digits(b: Bytes) -> i64 sync {
 @inline
 fn decimal_size(digits: Bytes) -> u64? sync {
 	let mut size: u64 = 0
+	// Nineteen digits always fit, so only a longer number is watched.
+	if digits.len() <= 19 {
+		for d in digits {
+			size = size.wrapping_mul(10).wrapping_add(d.wrapping_sub('0') as u64)
+		}
+		return size
+	}
 	for d in digits {
 		let one = d.wrapping_sub('0') as u64
 		size = size.checked_mul(10)?.checked_add(one) ?? return null
@@ -403,58 +442,14 @@ pub fn dec_int[I: ParserInput + Ctx, T: Decimal, E: RtError](mut input: I) -> T 
 	throw e
 }
 
-/// **An integer that a computed repetition bound may be.**
-pub trait Bound {
-	/// The value, `i64::MAX` for a greater one.
-	fn wide(self) -> i64 sync
-}
-
-impl Bound for i64 {
-	@inline
-	fn wide(self) -> i64 {
-		return self
-	}
-}
-
-impl Bound for i32 {
-	@inline
-	fn wide(self) -> i64 {
-		return self as i64
-	}
-}
-
-impl Bound for u8 {
-	@inline
-	fn wide(self) -> i64 {
-		return self as i64
-	}
-}
-
-impl Bound for u32 {
-	@inline
-	fn wide(self) -> i64 {
-		return self as i64
-	}
-}
-
-impl Bound for u64 {
-	@inline
-	fn wide(self) -> i64 {
-		return if self > 9223372036854775807 { i64::MAX } else { self.bits_as_i64() }
-	}
-}
-
 /// **Computed bounds as a repetition takes them**: `k` elements with
 /// `min <= k <= max`, a bound below zero below every `k`. `null` where no `k`
 /// is possible, `{0, n - 1}` with `n = 0`, and the repetition fails where it
 /// stands.
 @inline
-pub fn bounds[A: Bound, B: Bound](min: A, max: B?) -> (i64, i64?)? sync {
-	let lo = min.wide().max(0)
-	if max == null {
-		return (lo, null)
-	}
-	let hi = max.wide()
+pub fn bounds(min: i64, max: i64?) -> (i64, i64?)? sync {
+	let lo = min.max(0)
+	let hi = max ?? return (lo, null)
 	return if hi < lo { null } else { (lo, hi) }
 }
 
@@ -673,6 +668,21 @@ test "a digit and a hex digit are the character they are" {
 	let past = hex_digit[ParseContext[i64], ParseError](input) catch { 'n' }
 	assert(past == 'n')
 	assert(input.offset() == 2)
+}
+
+test "a byte that must not stand there fails where it stands and moves nothing" {
+	for (source, stands) in [(";a", true), ("a;", false), ("", false), ("ä", false)] {
+		let mut fast = ParseInputOf(source, ParseContext(0))
+		let mut quiet = false
+		not_byte[ParseContext[i64], EmptyError](fast, 0x3b, "`;`") catch { quiet = true }
+		assert(quiet == stands; message: source)
+		assert(fast.offset() == 0)
+		let mut slow = ParseInputOf(source, ParseContext(0))
+		let mut told = false
+		not_byte[ParseContext[i64], ParseError](slow, 0x3b, "`;`") catch { told = true }
+		assert(told == stands; message: source)
+		assert(slow.offset() == 0)
+	}
 }
 
 test "a condition takes nothing, and fails expecting what it says" {
@@ -901,13 +911,13 @@ test "computed bounds are clamped at zero, and impossible ones are none" {
 	let open: i64? = null
 	let from_three = told(bounds(3, open))
 	assert(from_three == "3..")
-	let below_zero = told(bounds(-4, 2 as i32))
+	let below_zero = told(bounds(-4, 2))
 	assert(below_zero == "0..=2")
-	let crossed = told(bounds(2 as u8, 1))
+	let crossed = told(bounds(2, 1))
 	assert(crossed == "none")
 	let no_k = told(bounds(0, -1))
 	assert(no_k == "none")
-	let beyond = told(bounds(18446744073709551615 as u64, open))
+	let beyond = told(bounds(i64::MAX, open))
 	assert(beyond == "9223372036854775807..")
 }
 
@@ -1066,6 +1076,31 @@ pub fn lookahead[O, I: ParserInput + Ctx, E: RtError](
 	return found
 }
 
+/// `not(";")` for one ASCII byte, without an attempt to take back: the byte that
+/// stands there answers it. The diagnosing pass runs the literal as `not` runs
+/// any rule, so what is recorded is the same.
+@inline(always)
+pub fn not_byte[C: Ctx, E: RtError](
+	mut input: ParseInputOf[C],
+	byte: u8,
+	what: String,
+) sync throws {
+	if E::recording() {
+		let _ = lookahead[bool, ParseInputOf[C], E](input, fn(mut i) {
+			not[bool, ParseInputOf[C], E](i, fn(mut i) {
+				let _ = lit_byte[C, E](i, byte, what)
+				true
+			})
+			true
+		})
+		return
+	}
+	let rest = input.rest_bytes()
+	if !rest.is_empty() && rest[0] == byte {
+		throw unmatched[ParseInputOf[C], E](input)
+	}
+}
+
 /// **An alternative that others stand behind**: where one of them matches, the
 /// failure of this one would be gone, though it may have got further and be
 /// what the reader has to know. So it is recorded, if the attempt had begun.
@@ -1168,6 +1203,7 @@ pub fn opt_recording[O, I: ParserInput + Ctx, E: RtError](
 
 /// An alternative with a label, `# "…"`: where it fails at its own start, the
 /// label is what was expected.
+@inline
 pub fn labelled[O, I: ParserInput, E: RtError](
 	mut input: I,
 	label: String,
@@ -1202,6 +1238,7 @@ pub fn expected[O, I: ParserInput, E: RtError](
 /// between the two positions `rule` hands back, as `read` reads it. A text that
 /// is no value fails at the start of the number, and what `rule` recorded on the
 /// way is dropped: it lies further than the reason and would hide it.
+@inline
 pub fn dec[T, C: Ctx, E: RtError](
 	mut input: ParseInputOf[C],
 	rule: fn(mut input: ParseInputOf[C]) -> (text::Pos, text::Pos) throws,
@@ -1234,6 +1271,7 @@ pub fn dec[T, C: Ctx, E: RtError](
 }
 
 /// `dec` for a `rule` that records no failure of its own.
+@inline
 pub fn dec_run[T, C: Ctx, E: RtError](
 	mut input: ParseInputOf[C],
 	rule: fn(mut input: ParseInputOf[C]) -> (text::Pos, text::Pos) throws,
@@ -1250,26 +1288,10 @@ pub fn dec_run[T, C: Ctx, E: RtError](
 	}
 }
 
-/// `ident` and `intern(…)`: the symbol of the text between the two
-/// positions `rule` hands back.
-pub fn intern[C: Ctx](
-	mut input: ParseInputOf[C],
-	rule: fn(mut input: ParseInputOf[C]) -> (text::Pos, text::Pos) throws,
-) -> Symbol sync(rule) throws {
-	let (from, to) = rule(input)
-	let text = input.text.text().between(from, to)
-	return input.with_context(fn(mut cx) { return cx.intern(text) })
-}
-
-/// `intern` where the grammar declares its own interner, which lies in the
-/// user's state.
-pub fn intern_in[C: Ctx, C.State: InternerOf](
-	mut input: ParseInputOf[C],
-	rule: fn(mut input: ParseInputOf[C]) -> (text::Pos, text::Pos) throws,
-) -> Symbol sync(rule) throws {
-	let (from, to) = rule(input)
-	let text = input.text.text().between(from, to)
-	return input.with_context(fn(mut cx) { return cx.user_state.intern_own(text) })
+/// The text from `from`, which `input` has read, to where it stands.
+@inline
+pub fn since[C: Ctx](mut input: ParseInputOf[C], from: text::Pos) -> String sync {
+	return input.text.text().between(from, input.kept())
 }
 
 /// `rule` over `source` as `run_on` runs it, and what is noted as the furthest
@@ -1676,76 +1698,13 @@ test "a number of the grammar's own digits fails at its start with the reason" {
 	)
 }
 
-fn name_at(mut i: ParseInputOf[ParseContext[i64]], sure: bool) -> (text::Pos, text::Pos) throws {
-	let start = i.kept()
-	a_text(i, sure)
-	return (start, i.kept())
-}
-
-test "a name is its symbol, and one name has one" {
-	let cases = [
-		("-ab ab", false, "0 at 3"),
-		("-1b ab", false, "back 1 expected a letter; found unexpected token `1b` at 1"),
-		("-1b ab", true, "cut 1 unexpected token `1b` at 1"),
-	]
-	for (source, sure, want) in cases {
-		let seen = run_on(source, fn(mut i) {
-			let symbol = intern(i, fn(mut i) { name_at(i, sure) })
-			f"{symbol.index()}"
-		})
-		assert(seen == want; message: f"{source}: {seen}")
-	}
-	let mut input = ParseInputOf("ab cd ab", ParseContext(0))
-	let mut found: Vec[Symbol] = []
-	for step in [1, 1, 0] {
-		found.push(intern(input, fn(mut i) { name_at(i, false) }))
-		input.advance(step)
-	}
-	assert(found[0] == found[2])
-	assert(found[0] != found[1])
-}
-
-/// A user's state with the interner a grammar declares, and a count beside it.
-struct Names {
-	known: InternerContext,
-	asked: i64,
-}
-
-impl InternerOf for Names {
-	fn intern_own(mut self, text: String) -> Symbol sync {
-		self.asked = self.asked.saturating_add(1)
-		return self.known.intern_string(text)
-	}
-}
-
-fn letters_at(mut i: ParseInputOf[ParseContext[Names]]) -> (text::Pos, text::Pos) sync throws {
-	let start = i.kept()
-	while i.rest().starts_with("a") || i.rest().starts_with("b") {
-		i.advance(1)
-	}
-	if i.kept() == start {
-		throw ErrMode::Backtrack(ParseError::from_input(i).add_expected("a letter"))
-	}
-	return (start, i.kept())
-}
-
-test "a declared interner names what the rule took" {
-	let state = Names { known: InternerContext(), asked: 0 }
-	let mut input = ParseInputOf("ab b ab;", ParseContext(state))
-	let mut found: Vec[Symbol] = []
-	for step in [1, 1, 0] {
-		found.push(intern_in(input, letters_at))
-		input.advance(step)
-	}
-	assert(found[0] == found[2])
-	assert(found[0] != found[1])
-	assert(input.state.user_state.known.resolve(found[1]) == "b")
-	let missed = intern_in(input, letters_at) catch {
-		ErrMode[ParseError]::Backtrack(_) => null
-		else => throw error
-	}
-	assert(missed == null)
-	assert(input.state.user_state.asked == 3)
+test "the text since a place is what was read from it on" {
+	let mut input = ParseInputOf("-äb c", ParseContext(0))
+	input.advance(1)
+	let from = input.kept()
+	assert(since(input, from) == "")
+	input.advance(3)
+	assert(since(input, from) == "äb")
 }
 
 /// **`x*`, `x+` and `x{n,m}`**: every match of `rule`, one after another, in a
@@ -1863,6 +1822,7 @@ enum Folded[O] {
 }
 
 /// The separator of a fold without one: it matches and takes nothing.
+@inline
 pub fn no_sep[I](mut _input: I) sync throws {}
 
 // The item after `seen` others, `sep` before every one but the first. A
@@ -1922,6 +1882,7 @@ fn fold_stopped[I: Ctx](mut input: I, seen: i64, at: i64) sync {
 	}
 }
 
+@inline
 fn fold_loop[O, A, I: ParserInput + Ctx, E: RtError](
 	mut input: I,
 	min: i64,
@@ -1931,7 +1892,7 @@ fn fold_loop[O, A, I: ParserInput + Ctx, E: RtError](
 	sep: fn(mut input: I) throws,
 	rule: fn(mut input: I) -> O throws,
 	init: fn() -> A sync,
-	step: fn(A, O) -> A sync,
+	step: fn(keep A, keep O) -> A sync,
 ) -> A sync(sep, rule) throws {
 	let mut all = init()
 	let mut seen = 0
@@ -1947,6 +1908,7 @@ fn fold_loop[O, A, I: ParserInput + Ctx, E: RtError](
 	return all
 }
 
+@inline
 fn fold_in_place_loop[O, A, I: ParserInput + Ctx, E: RtError](
 	mut input: I,
 	min: i64,
@@ -1956,7 +1918,7 @@ fn fold_in_place_loop[O, A, I: ParserInput + Ctx, E: RtError](
 	sep: fn(mut input: I) throws,
 	rule: fn(mut input: I) -> O throws,
 	init: fn() -> A sync,
-	step: fn(mut all: A, O) sync,
+	step: fn(mut all: A, keep O) sync,
 ) -> A sync(sep, rule) throws {
 	let mut all = init()
 	let mut seen = 0
@@ -1971,106 +1933,30 @@ fn fold_in_place_loop[O, A, I: ParserInput + Ctx, E: RtError](
 }
 
 /// **`fold(x*, init, step)`**: the items of `rule` folded into one value as
-/// they come, at least `min` of them. `may_be_empty` says that an item may take
+/// they come, `min` to `max` of them with `sep` between two. A separator with no
+/// item after it is not taken. `may_be_empty` says that an item may take
 /// nothing, which then ends the fold.
-pub fn fold_recording[O, A, I: ParserInput + Ctx, E: RtError](
-	mut input: I,
-	min: i64,
-	may_be_empty: bool,
-	rule: fn(mut input: I) -> O throws,
-	init: fn() -> A sync,
-	step: fn(A, O) -> A sync,
-) -> A sync(rule) throws {
-	return fold_loop[O, A, I, E](
-		input,
-		min,
-		may_be_empty,
-		i64::MAX,
-		false,
-		no_sep,
-		rule,
-		init,
-		step,
-	)
-}
-
-/// `fold_recording` of a `par_fold`: it notes how far it came, so that a parse
-/// of a failing input is told apart from that item on, and pieces of the input
+///
+/// `tracked` is a `par_fold`'s: it notes how far it came, so that a parse of a
+/// failing input is told apart from that item on, and pieces of the input
 /// number their items through.
-pub fn par_fold_recording[O, A, I: ParserInput + Ctx, E: RtError](
-	mut input: I,
-	min: i64,
-	may_be_empty: bool,
-	rule: fn(mut input: I) -> O throws,
-	init: fn() -> A sync,
-	step: fn(A, O) -> A sync,
-) -> A sync(rule) throws {
-	return fold_loop[O, A, I, E](input, min, may_be_empty, i64::MAX, true, no_sep, rule, init, step)
-}
-
-/// `fold_recording` whose `step` changes the value in place.
-pub fn fold_in_place_recording[O, A, I: ParserInput + Ctx, E: RtError](
-	mut input: I,
-	min: i64,
-	may_be_empty: bool,
-	rule: fn(mut input: I) -> O throws,
-	init: fn() -> A sync,
-	step: fn(mut all: A, O) sync,
-) -> A sync(rule) throws {
-	return fold_in_place_loop[O, A, I, E](
-		input,
-		min,
-		may_be_empty,
-		i64::MAX,
-		false,
-		no_sep,
-		rule,
-		init,
-		step,
-	)
-}
-
-/// `par_fold_recording` whose `step` changes the value in place.
-pub fn par_fold_in_place_recording[O, A, I: ParserInput + Ctx, E: RtError](
-	mut input: I,
-	min: i64,
-	may_be_empty: bool,
-	rule: fn(mut input: I) -> O throws,
-	init: fn() -> A sync,
-	step: fn(mut all: A, O) sync,
-) -> A sync(rule) throws {
-	return fold_in_place_loop[O, A, I, E](
-		input,
-		min,
-		may_be_empty,
-		i64::MAX,
-		true,
-		no_sep,
-		rule,
-		init,
-		step,
-	)
-}
-
-/// `fold_recording` of at most `max` items with `sep` between two of them. A
-/// separator with no item after it is not taken, and what one hands back is not
-/// read.
 pub fn fold_bounded[O, A, I: ParserInput + Ctx, E: RtError](
 	mut input: I,
 	min: i64,
 	may_be_empty: bool,
 	max: i64?,
+	tracked: bool,
 	sep: fn(mut input: I) throws,
 	rule: fn(mut input: I) -> O throws,
 	init: fn() -> A sync,
-	step: fn(A, O) -> A sync,
+	step: fn(keep A, keep O) -> A sync,
 ) -> A sync(sep, rule) throws {
 	return fold_loop[O, A, I, E](
 		input,
 		min,
 		may_be_empty,
 		max ?? i64::MAX,
-		false,
+		tracked,
 		sep,
 		rule,
 		init,
@@ -2084,17 +1970,18 @@ pub fn fold_in_place_bounded[O, A, I: ParserInput + Ctx, E: RtError](
 	min: i64,
 	may_be_empty: bool,
 	max: i64?,
+	tracked: bool,
 	sep: fn(mut input: I) throws,
 	rule: fn(mut input: I) -> O throws,
 	init: fn() -> A sync,
-	step: fn(mut all: A, O) sync,
+	step: fn(mut all: A, keep O) sync,
 ) -> A sync(sep, rule) throws {
 	return fold_in_place_loop[O, A, I, E](
 		input,
 		min,
 		may_be_empty,
 		max ?? i64::MAX,
-		false,
+		tracked,
 		sep,
 		rule,
 		init,
@@ -2240,7 +2127,7 @@ fn resynchronize[I: ParserInput + Ctx, E: RtError](
 /// `which` tells the skips of a parse apart, and is not `0`: a rule taken over
 /// from another grammar skips with that grammar's whitespace. The same skip is
 /// not run again where the last one ended, nor where it began.
-@inline
+@inline(always)
 pub fn skip_trivia[I: ParserInput + Ctx, E: Diagnostics](
 	mut input: I,
 	which: i64,
@@ -2330,6 +2217,7 @@ pub fn finish[O, I: ParserInput + Ctx](
 /// The fast pass of an entry point: a value only where it took all of the
 /// input. Otherwise the input stands where it stood, and the context is as the
 /// pass left it, `fold` too.
+@inline
 pub fn accepted[O, I: ParserInput](
 	mut input: I,
 	fast: fn(mut input: I) -> O throws,
@@ -2465,7 +2353,7 @@ fn diagnose_from_here[O, I: ParserInput + Ctx](
 pub comptime TRIVIA_UNSEEN: (i64, i64, i64) = (0, i64::MAX, i64::MAX)
 
 /// What the pieces of an input folded so far came to.
-enum Joined[T] {
+pub enum Joined[T] {
 	Nothing,
 	/// Their value, and how many items they had.
 	Held(T, i64),
@@ -2486,12 +2374,12 @@ struct Gathered[T] {
 
 impl[T] Gathered[T] {
 	/// `value` of `items` items, from the piece that begins at `start`.
-	fn hold(mut self, start: i64, keep value: T, items: i64, merge: fn(T, T) -> T sync) sync {
+	fn hold(mut self, start: i64, keep value: T, items: i64, merge: fn(keep T, keep T) -> T sync) sync {
 		self.join(value, merge)
 		self.counts.push((start, items))
 	}
 
-	fn join(mut self, keep value: T, merge: fn(T, T) -> T sync) sync {
+	fn join(mut self, keep value: T, merge: fn(keep T, keep T) -> T sync) sync {
 		self.value = merged(self.value, value, merge)
 	}
 
@@ -2509,7 +2397,7 @@ fn join_pieces[T](
 	ranges: ref Vec[(i64, i64)],
 	order: Order,
 	parse: fn(i64, i64) -> Joined[T] sync,
-	merge: fn(T, T) -> T sync,
+	merge: fn(keep T, keep T) -> T sync,
 ) -> (T, i64) sync throws {
 	let joined: Joined[T] = match order {
 		Order::Kept => ranges.par_iter(piece: 1).fold(
@@ -2529,7 +2417,7 @@ fn join_pieces[T](
 fn join_two[T](
 	keep before: Joined[T],
 	keep after: Joined[T],
-	merge: fn(T, T) -> T sync,
+	merge: fn(keep T, keep T) -> T sync,
 ) -> Joined[T] sync {
 	return match before {
 		Joined::Nothing => after,
@@ -2549,7 +2437,7 @@ fn join_two[T](
 fn gathered[T](
 	ranges: ref Vec[(i64, i64)],
 	parse: fn(i64, i64) -> Joined[T] sync,
-	merge: fn(T, T) -> T sync,
+	merge: fn(keep T, keep T) -> T sync,
 ) -> Joined[T] sync {
 	let all: Gathered[T] = ranges.par_iter(piece: 1).fold(
 		fn { Gathered { value: null, counts: [], failed: null } },
@@ -2592,15 +2480,16 @@ fn items_before(counts: ref Vec[(i64, i64)], end: i64) -> i64 sync {
 	return counts.iter().filter(fn(one) { one.0 < end }).map(fn(one) { one.1 }).sum()
 }
 
-fn merged[T](before: T?, keep after: T, merge: fn(T, T) -> T sync) -> T sync {
+fn merged[T](keep before: T?, keep after: T, merge: fn(keep T, keep T) -> T sync) -> T sync {
 	return match before {
 		null => after,
 		known => merge(known, after),
 	}
 }
 
-// One piece of an input, which begins at `start` of the whole.
-fn parse_piece[T, I: ParserInput + Ctx, I.State: Clone](
+/// One piece of an input, which begins at `start` of the whole, parsed for
+/// `fold_pieces` with a context of its own: quickly, and once more for its error.
+pub fn parse_piece[T, I: ParserInput + Ctx, I.State: Clone](
 	mut piece: I,
 	start: i64,
 	fast: fn(mut input: I) -> T sync throws,
@@ -2623,93 +2512,43 @@ fn parse_piece[T, I: ParserInput + Ctx, I.State: Clone](
 /// **A `par_fold` rule over the pieces of `source`**, cut at `boundary` as `how`
 /// says and run at the same time: the merged value and how many items it had.
 ///
-/// `merge` joins two values, in input order unless `how` says `Order::Any`. The
-/// error is that of the first piece in the input that failed, the one a parse in
-/// one go stops at; every piece is parsed. Each piece has a context of its own
-/// from `new_context`.
-pub fn fold_pieces_counted[T, S: Clone](
-	source: String,
+/// `piece` parses the bytes `from..to` of the input (`parse_piece` over
+/// `text_piece` or `bytes_piece`), so a value may hold a view of it. `merge` joins
+/// two values, in input order unless `how` says `Order::Any`. The error is that of
+/// the first piece in the input that failed, the one a parse in one go stops at;
+/// every piece is parsed.
+pub fn fold_pieces_counted[T](
+	source: Bytes,
 	boundary: String,
 	how: Parallelism,
-	new_context: fn() -> ParseContext[S] sync,
-	fast: fn(mut input: ParseInputOf[ParseContext[S]]) -> T sync throws,
-	diagnose: fn(mut input: ParseInputOf[ParseContext[S]]) -> T sync throws,
-	merge: fn(T, T) -> T sync,
+	piece: fn(i64, i64) -> Joined[T] sync,
+	merge: fn(keep T, keep T) -> T sync,
 ) -> (T, i64) sync throws {
-	let ranges = piece_ranges(source.bytes, boundary.bytes, how)
-	return join_pieces(
-		ranges,
-		how.order(),
-		fn(from, to) {
-			let mut piece = ParseInputOf(text_piece(source, from, to), new_context())
-			parse_piece(piece, from, fast, diagnose)
-		},
-		merge,
-	)
+	return join_pieces(piece_ranges(source, boundary.bytes, how), how.order(), piece, merge)
 }
 
 /// `fold_pieces_counted` without the number of items.
-pub fn fold_pieces[T, S: Clone](
-	source: String,
-	boundary: String,
-	how: Parallelism,
-	new_context: fn() -> ParseContext[S] sync,
-	fast: fn(mut input: ParseInputOf[ParseContext[S]]) -> T sync throws,
-	diagnose: fn(mut input: ParseInputOf[ParseContext[S]]) -> T sync throws,
-	merge: fn(T, T) -> T sync,
-) -> T sync throws {
-	let (value, _) = fold_pieces_counted(source, boundary, how, new_context, fast, diagnose, merge)
-	return value
-}
-
-/// `fold_pieces_counted` over bytes.
-pub fn bytes_fold_pieces_counted[T, S: Clone](
+pub fn fold_pieces[T](
 	source: Bytes,
 	boundary: String,
 	how: Parallelism,
-	new_context: fn() -> ParseContext[S] sync,
-	fast: fn(mut input: ParseBytesOf[ParseContext[S]]) -> T sync throws,
-	diagnose: fn(mut input: ParseBytesOf[ParseContext[S]]) -> T sync throws,
-	merge: fn(T, T) -> T sync,
-) -> (T, i64) sync throws {
-	let ranges = piece_ranges(source, boundary.bytes, how)
-	return join_pieces(
-		ranges,
-		how.order(),
-		fn(from, to) {
-			let mut whole = ParseBytesOf(source, 0)
-			whole.advance(from)
-			let mut piece = ParseBytesOf(whole.take(to.saturating_sub(from)), new_context())
-			parse_piece(piece, from, fast, diagnose)
-		},
-		merge,
-	)
-}
-
-/// `fold_pieces` over bytes.
-pub fn bytes_fold_pieces[T, S: Clone](
-	source: Bytes,
-	boundary: String,
-	how: Parallelism,
-	new_context: fn() -> ParseContext[S] sync,
-	fast: fn(mut input: ParseBytesOf[ParseContext[S]]) -> T sync throws,
-	diagnose: fn(mut input: ParseBytesOf[ParseContext[S]]) -> T sync throws,
-	merge: fn(T, T) -> T sync,
+	piece: fn(i64, i64) -> Joined[T] sync,
+	merge: fn(keep T, keep T) -> T sync,
 ) -> T sync throws {
-	let (value, _) = bytes_fold_pieces_counted(
-		source,
-		boundary,
-		how,
-		new_context,
-		fast,
-		diagnose,
-		merge,
-	)
+	let (value, _) = fold_pieces_counted(source, boundary, how, piece, merge)
 	return value
 }
 
-// The text of `source` from byte `from` to byte `to`, where characters begin.
-fn text_piece(source: String, from: i64, to: i64) -> String from source sync {
+/// The bytes of `source` from `from` to `to`, a piece of `fold_pieces`.
+pub fn bytes_piece(source: Bytes, from: i64, to: i64) -> Bytes from source sync {
+	let mut whole = ParseBytesOf(source, 0)
+	whole.advance(from)
+	return whole.take(to.saturating_sub(from))
+}
+
+/// The text of `source` from byte `from` to byte `to`, where characters begin; a
+/// piece of `fold_pieces`.
+pub fn text_piece(source: String, from: i64, to: i64) -> String from source sync {
 	let start = text::Cursor(source).at()
 	let begins = start.forward(bytes: from) ?? panic(f"a piece begins at byte {from}")
 	let ends = start.forward(bytes: to) ?? panic(f"a piece ends at byte {to}")
@@ -2812,7 +2651,7 @@ impl[T] Collect[T] for Newest[T] {
 
 	fn push(mut self, keep item: T) {
 		self.last = item
-		self.seen += 1
+		self.seen = self.seen.saturating_add(1)
 	}
 
 	fn len(self) -> i64 {
@@ -2856,6 +2695,7 @@ fn folded(mut i: ParseInputOf[ParseContext[i64]], min: i64, at_most: i64?) -> St
 		min,
 		false,
 		at_most,
+		false,
 		fn(mut i) { word(i, ",") },
 		fn(mut i) { a_digit[ParseError](i) },
 		fn { "<".clone() },
@@ -2873,6 +2713,7 @@ fn folded_in_place(
 		min,
 		false,
 		at_most,
+		false,
 		fn(mut i) { word(i, ",") },
 		fn(mut i) { a_digit[ParseError](i) },
 		fn { "<".clone() },
@@ -2903,41 +2744,29 @@ fn summed(source: String, tracked: bool, in_place: bool) -> String {
 	let mut input = ParseInputOf(source, ParseContext(0))
 	input.state.fold.base = 5
 	let sum = {
-		if tracked && in_place {
-			par_fold_in_place_recording[i64, i64, ParseInputOf[ParseContext[i64]], ParseError](
+		if in_place {
+			fold_in_place_bounded[i64, i64, ParseInputOf[ParseContext[i64]], ParseError](
 				input,
 				1,
 				false,
-				fn(mut i) { a_digit[ParseError](i) },
-				fn { 0 },
-				fn(mut all, n) { all = all.wrapping_add(n) },
-			)
-		} else if tracked {
-			par_fold_recording[i64, i64, ParseInputOf[ParseContext[i64]], ParseError](
-				input,
-				1,
-				false,
-				fn(mut i) { a_digit[ParseError](i) },
-				fn { 0 },
-				fn(all, n) { all + n },
-			)
-		} else if in_place {
-			fold_in_place_recording[i64, i64, ParseInputOf[ParseContext[i64]], ParseError](
-				input,
-				1,
-				false,
+				null,
+				tracked,
+				no_sep,
 				fn(mut i) { a_digit[ParseError](i) },
 				fn { 0 },
 				fn(mut all, n) { all = all.wrapping_add(n) },
 			)
 		} else {
-			fold_recording[i64, i64, ParseInputOf[ParseContext[i64]], ParseError](
+			fold_bounded[i64, i64, ParseInputOf[ParseContext[i64]], ParseError](
 				input,
 				1,
 				false,
+				null,
+				tracked,
+				no_sep,
 				fn(mut i) { a_digit[ParseError](i) },
 				fn { 0 },
-				fn(all, n) { all + n },
+				fn(all, n) { all.wrapping_add(n) },
 			)
 		}
 	} catch {
@@ -2967,10 +2796,13 @@ test "a fold of pieces notes where it stopped and numbers its items on" {
 
 test "an item that took nothing ends a fold that may meet one" {
 	let mut input = ParseInputOf("ab", ParseContext(0))
-	let n = fold_recording[i64, i64, ParseInputOf[ParseContext[i64]], ParseError](
+	let n = fold_bounded[i64, i64, ParseInputOf[ParseContext[i64]], ParseError](
 		input,
 		0,
 		true,
+		null,
+		false,
+		no_sep,
 		fn(mut i) { if i.rest().starts_with("a") {
 			i.advance(1)
 			1
@@ -3161,17 +2993,20 @@ test "whitespace is skipped once at a place" {
 /// The sum of the digits of the whole input as an entry point reads it, with
 /// the user's state after it: each digit read adds one.
 fn digits_summed[E: RtError](mut i: ParseInputOf[ParseContext[i64]]) -> i64 throws {
-	return par_fold_recording[i64, i64, ParseInputOf[ParseContext[i64]], E](
+	return fold_bounded[i64, i64, ParseInputOf[ParseContext[i64]], E](
 		i,
 		0,
 		false,
+		null,
+		true,
+		no_sep,
 		fn(mut i) {
 			let n = a_digit[E](i)
 			i.with_context(fn(mut cx) { cx.user_state = cx.user_state.wrapping_add(1) })
 			n
 		},
 		fn { 0 },
-		fn(all, n) { all + n },
+		fn(all, n) { all.wrapping_add(n) },
 	)
 }
 
@@ -3299,10 +3134,13 @@ test "the fast pass alone takes all of the input or nothing" {
 
 /// The digits of lines, `\n` skipped, as text in the order they were merged.
 fn lines_folded[E: RtError, I: ParserInput + Ctx](mut i: I) -> String sync throws {
-	return par_fold_recording[String, String, I, E](
+	return fold_bounded[String, String, I, E](
 		i,
 		0,
 		false,
+		null,
+		true,
+		no_sep,
 		fn(mut i) { line_digit[E, I](i) },
 		fn { "".clone() },
 		fn(all, one) { f"{all}{one}" },
@@ -3325,26 +3163,42 @@ fn line_digit[E: RtError, I: ParserInput + Ctx](mut i: I) -> String sync throws 
 	return f"{ahead - 48}"
 }
 
+fn text_part(source: String, from: i64, to: i64) -> Joined[String] sync {
+	let mut part = ParseInputOf(text_piece(source, from, to), ParseContext(0))
+	return parse_piece(
+		part,
+		from,
+		fn(mut i) { lines_folded[EmptyError, ParseInputOf[ParseContext[i64]]](i) },
+		fn(mut i) { lines_folded[ParseError, ParseInputOf[ParseContext[i64]]](i) },
+	)
+}
+
+fn bytes_part(source: String, from: i64, to: i64) -> Joined[String] sync {
+	let mut part = ParseBytesOf(bytes_piece(source.bytes, from, to), ParseContext(0))
+	return parse_piece(
+		part,
+		from,
+		fn(mut i) { lines_folded[EmptyError, ParseBytesOf[ParseContext[i64]]](i) },
+		fn(mut i) { lines_folded[ParseError, ParseBytesOf[ParseContext[i64]]](i) },
+	)
+}
+
 fn in_pieces(source: String, how: Parallelism, as_bytes: bool) -> String {
 	let (value, items) = {
 		if as_bytes {
-			bytes_fold_pieces_counted(
+			fold_pieces_counted(
 				source.bytes,
 				"\n",
 				how,
-				fn { ParseContext(0) },
-				fn(mut i) { lines_folded[EmptyError, ParseBytesOf[ParseContext[i64]]](i) },
-				fn(mut i) { lines_folded[ParseError, ParseBytesOf[ParseContext[i64]]](i) },
+				fn(from, to) { bytes_part(source, from, to) },
 				fn(a, b) { f"{a}{b}" },
 			)
 		} else {
 			fold_pieces_counted(
-				source,
+				source.bytes,
 				"\n",
 				how,
-				fn { ParseContext(0) },
-				fn(mut i) { lines_folded[EmptyError, ParseInputOf[ParseContext[i64]]](i) },
-				fn(mut i) { lines_folded[ParseError, ParseInputOf[ParseContext[i64]]](i) },
+				fn(from, to) { text_part(source, from, to) },
 				fn(a, b) { f"{a}{b}" },
 			)
 		}
@@ -3385,23 +3239,19 @@ test "pieces parsed at the same time say what one parse says" {
 fn value_in_pieces(source: String, as_bytes: bool) -> String {
 	return {
 		if as_bytes {
-			bytes_fold_pieces(
+			fold_pieces(
 				source.bytes,
 				"\n",
 				Parallelism::Pieces(2),
-				fn { ParseContext(0) },
-				fn(mut i) { lines_folded[EmptyError, ParseBytesOf[ParseContext[i64]]](i) },
-				fn(mut i) { lines_folded[ParseError, ParseBytesOf[ParseContext[i64]]](i) },
+				fn(from, to) { bytes_part(source, from, to) },
 				fn(a, b) { f"{a}{b}" },
 			)
 		} else {
 			fold_pieces(
-				source,
+				source.bytes,
 				"\n",
 				Parallelism::Pieces(2),
-				fn { ParseContext(0) },
-				fn(mut i) { lines_folded[EmptyError, ParseInputOf[ParseContext[i64]]](i) },
-				fn(mut i) { lines_folded[ParseError, ParseInputOf[ParseContext[i64]]](i) },
+				fn(from, to) { text_part(source, from, to) },
 				fn(a, b) { f"{a}{b}" },
 			)
 		}

@@ -177,7 +177,7 @@ pub(crate) fn measures_of_comparison<__S0: nikaia_std::hash::Seed, __S1: nikaia_
         },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if !holds && args.is_empty() && words.resolve(method) == "is_empty" {
+            if !holds && args.is_empty() && words.resolve(&method) == "is_empty" {
                 let path = match path_of(receiver, words) { Some(__nikaia_value) => __nikaia_value, None => return };
                 if !walk.pinned.contains(nikaia_std::index::as_text(&(path_root(&path)))) { out.push((bounding_length_named(walk, &path, true), origin)); }
             }

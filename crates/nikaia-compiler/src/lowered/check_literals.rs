@@ -46,7 +46,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_length_that_may_not_fit(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, written: &str, buffer: &Expr, span: &Span) {
         let named = match buffer {
-            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
+            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(&name).to_string()) },
             _ => String::from("the buffer"),
         };
         self.findings.push(check_refusal("NK1159", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = named] 74 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` takes this as the length of `{}`, but it might be longer than the buffer.", __nikaia_f0, __nikaia_f1), vec![String::from("C trusts the count completely, so a count longer than the buffer would read or write past its end.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named] 133 + nikaia_std::block::room(__nikaia_f0), "Pass `{}.len()`, or a constant no bigger than the buffer. An `Array[T, N]` knows its length; a `Vec[T]` doesn't until the program runs.", __nikaia_f0))));

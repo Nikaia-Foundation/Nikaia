@@ -9,13 +9,13 @@ pub(crate) fn call_written_name(words: &parsing::InternerContext, func: &Expr) -
     match func {
         Expr::Variable(name, _) => {
             let name = *name;
-            return Some(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+            return Some(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
         },
         Expr::Path(segments, _) => {
             let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             parts.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() {
                 let segment = *segment;
-                parts.push_in(nikaia_std::block::Text::from(words.resolve(segment).to_string()), nikaia_std::block::place::Block);
+                parts.push_in(nikaia_std::block::Text::from(words.resolve(&segment).to_string()), nikaia_std::block::place::Block);
             }
             return Some(nikaia_std::block::Text::from(parts.join("::")));
         },
@@ -168,7 +168,7 @@ pub(crate) fn call_either_kind(words: &parsing::InternerContext, items: &[Spanne
                 if !qualified && kind > 0 { return kind; }
             },
             Item::Impl { target, methods, .. } => {
-                if qualified && words.resolve(target.name) == wanted {
+                if qualified && words.resolve(&target.name) == wanted {
                     for method in methods.iter() {
                         match &method.node {
                             Item::Fn { name, ret_type, .. } => {
@@ -190,7 +190,7 @@ pub(crate) fn call_either_kind(words: &parsing::InternerContext, items: &[Spanne
 pub(crate) fn call_fn_either_kind(words: &parsing::InternerContext, name: Option<&parsing::Symbol>, ret_type: Option<&Type>, own: &str) -> i64 {
     let held = match name { Some(__nikaia_value) => __nikaia_value, None => return 0 };
     let ty = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return 0 };
-    if words.resolve(*held) != own || !ty.either { return 0; }
+    if words.resolve(held) != own || !ty.either { return 0; }
     if ty.is_nullable { 2 } else { 1 }
 }
 

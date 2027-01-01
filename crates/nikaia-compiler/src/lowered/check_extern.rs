@@ -26,7 +26,7 @@ impl CheckState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn an_entry_point_of(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: Option<parsing::Symbol>, generics: &[GenericParam], args: &[FnArg], ret_type: Option<&Type>, is_public: bool, span: &Span, of_a_trait: bool) {
         let mut written: String = String::from("new");
-        if name.is_some() { written = nikaia_std::block::Text::from(world.words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => return }).to_string()); }
+        if name.is_some() { written = nikaia_std::block::Text::from(world.words.resolve(&match name { Some(__nikaia_value) => __nikaia_value, None => return }).to_string()); }
         if !is_public { self.findings.push(check_refusal("NK1237", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 29 + nikaia_std::block::room(__nikaia_f0), "`{}` is `extern` but not `pub`.", __nikaia_f0), vec![String::from("`extern` before a function with a body exports it to C, and what a package exports is part of its surface.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 85 + nikaia_std::block::room(__nikaia_f0), "Write `pub extern fn {}`, or leave out `extern` for a function only this program calls.", __nikaia_f0)))); }
         self.findings.push(check_refusal("NK1238", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 54 + nikaia_std::block::room(__nikaia_f0), "`{}` is an entry point, and this build makes no library.", __nikaia_f0), vec![String::from("Only a build with `artifact = \"c-library\"` in `[build]` exports its `extern` functions, as a shared and a static library and a header.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 106 + nikaia_std::block::room(__nikaia_f0), "Set `artifact = \"c-library\"` in `[build]`, or leave out `extern`: `{}` is an ordinary function without it.", __nikaia_f0))));
         if !generics.is_empty() || of_a_trait {
@@ -41,7 +41,7 @@ impl CheckState {
         for arg in args.iter() {
             let way = self.crosses_to_c(world, &arg.ty, false);
             if way.is_some() {
-                let param = nikaia_std::block::Text::from(world.words.resolve(arg.name).to_string());
+                let param = nikaia_std::block::Text::from(world.words.resolve(&arg.name).to_string());
                 self.findings.push(check_refusal("NK1240", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = param, __nikaia_f1 = written] 27 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` of `{}` cannot cross to C.", __nikaia_f0, __nikaia_f1), vec![String::from("An entry point takes numbers, `bool` and `scalar` by value, text and bytes as a view, a list of numbers, a struct or an enum of the package, an optional of those, and a callback that does not pause (Part III 15.1).")], std::convert::identity(way)));
             }
         }
@@ -68,13 +68,13 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn an_extern_struct_of(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: parsing::Symbol, generics: &[GenericParam], fields: &[FieldDef], is_public: bool, span: &Span) {
-        let written = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
+        let written = nikaia_std::block::Text::from(world.words.resolve(&name).to_string());
         if !is_public { self.findings.push(check_refusal("NK1237", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 29 + nikaia_std::block::room(__nikaia_f0), "`{}` is `extern` but not `pub`.", __nikaia_f0), vec![ext_a_struct_note()], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 86 + nikaia_std::block::room(__nikaia_f0), "Write `pub extern struct {}`, or leave out `extern` for a struct only this program uses.", __nikaia_f0)))); }
         if !generics.is_empty() { self.findings.push(check_refusal("NK1145", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 71 + nikaia_std::block::room(__nikaia_f0), "`{}` is an `extern` struct with type parameters, and C's layout has none.", __nikaia_f0), vec![ext_a_struct_note()], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 58 + nikaia_std::block::room(__nikaia_f0), "Declare one `extern` struct for each type `{}` is used with.", __nikaia_f0)))); }
         for field in fields.iter() {
             if !a_c_value(&world.here, &field.ty) {
-                let field_name = nikaia_std::block::Text::from(world.words.resolve(field.name).to_string());
-                let ty = nikaia_std::block::Text::from(world.words.resolve(field.ty.name).to_string());
+                let field_name = nikaia_std::block::Text::from(world.words.resolve(&field.name).to_string());
+                let ty = nikaia_std::block::Text::from(world.words.resolve(&field.ty.name).to_string());
                 self.findings.push(check_refusal("NK1145", &field.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = field_name, __nikaia_f2 = ty] 36 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}.{}` is a `{}`, which is not a C value.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![ext_a_struct_note()], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field_name] 82 + nikaia_std::block::room(__nikaia_f0), "Leave out `extern`: a `pub struct` crosses to C as a handle, with a getter for `{}`.", __nikaia_f0))));
             }
         }
@@ -93,11 +93,11 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn an_extern_enum_of(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: parsing::Symbol, generics: &[GenericParam], variants: &[EnumVariant], is_public: bool, span: &Span) {
-        let written = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
+        let written = nikaia_std::block::Text::from(world.words.resolve(&name).to_string());
         if !is_public { self.findings.push(check_refusal("NK1237", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 29 + nikaia_std::block::room(__nikaia_f0), "`{}` is `extern` but not `pub`.", __nikaia_f0), vec![ext_an_enum_note()], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 83 + nikaia_std::block::room(__nikaia_f0), "Write `pub extern enum {}`, or leave out `extern` for an enum only this program uses.", __nikaia_f0)))); }
         if !generics.is_empty() { self.findings.push(check_refusal("NK1145", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 69 + nikaia_std::block::room(__nikaia_f0), "`{}` is an `extern` enum with type parameters, and C's layout has none.", __nikaia_f0), vec![ext_an_enum_note()], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 56 + nikaia_std::block::room(__nikaia_f0), "Declare one `extern` enum for each type `{}` is used with.", __nikaia_f0)))); }
         for variant in variants.iter() {
-            let variant_name = nikaia_std::block::Text::from(world.words.resolve(variant.name).to_string());
+            let variant_name = nikaia_std::block::Text::from(world.words.resolve(&variant.name).to_string());
             match &variant.fields {
                 VariantFields::Unit => { },
                 VariantFields::Tuple(types) => {
@@ -107,7 +107,7 @@ impl CheckState {
                         at += 1;
                     }
                 },
-                VariantFields::Named(named) => { for field in named.iter() { self.a_variant_field(world, &written, &variant_name, &nikaia_std::block::Text::from(world.words.resolve(field.name).to_string()), &field.ty, &variant.span); } },
+                VariantFields::Named(named) => { for field in named.iter() { self.a_variant_field(world, &written, &variant_name, &nikaia_std::block::Text::from(world.words.resolve(&field.name).to_string()), &field.ty, &variant.span); } },
             }
         }
     }
@@ -115,17 +115,17 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_variant_field(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, written: &str, variant_name: &str, field: &str, ty: &Type, at: &Span) {
         if a_c_value(&world.here, ty) { return; }
-        let shown = nikaia_std::block::Text::from(world.words.resolve(ty.name).to_string());
+        let shown = nikaia_std::block::Text::from(world.words.resolve(&ty.name).to_string());
         self.findings.push(check_refusal("NK1145", at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = variant_name, __nikaia_f2 = field, __nikaia_f3 = shown] 38 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}::{}.{}` is a `{}`, which is not a C value.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), vec![ext_an_enum_note()], Some(String::from("Leave out `extern`: a `pub enum` crosses to C as a handle, read through `_kind` and a getter per field."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn crosses_to_c(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type, out: bool) -> Option<String> {
-        let name = nikaia_std::block::Text::from(world.words.resolve(ty.name).to_string());
+        let name = nikaia_std::block::Text::from(world.words.resolve(&ty.name).to_string());
         if (*ty.code).is_some() { return self.a_callback_crosses(world, ty, out); }
         if ty.is_tuple { return Some(String::from("Hand a tuple's parts over one by one, or as a `pub extern struct`.")); }
         let mut args: Vec<String> = vec![];
-        args.reserve(ty.generics.iter().size_hint().0); for generic in ty.generics.iter() { args.push(nikaia_std::block::Text::from(world.words.resolve(generic.name).to_string())); }
+        args.reserve(ty.generics.iter().size_hint().0); for generic in ty.generics.iter() { args.push(nikaia_std::block::Text::from(world.words.resolve(&generic.name).to_string())); }
         let declared = self.structs.contains_key(nikaia_std::index::as_text(&name)) || self.enums.contains_key(nikaia_std::index::as_text(&name)) || world.own.types.contains_key(nikaia_std::index::as_text(&name));
         self.ext_table(world, &name, &a_type_base(&name), &args, ty.is_view, out, declared)
     }
@@ -266,7 +266,7 @@ pub(crate) fn ext_seen_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, 
                 if key_of_function((name).as_ref(), "", view.words) == key { return Some(seen_in(body, view.words, &mut |n| { view.unaliased(n) }, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false)); }
             },
             Item::Impl { target, methods, .. } => {
-                let owner = nikaia_std::block::Text::from(view.words.resolve(target.name).to_string());
+                let owner = nikaia_std::block::Text::from(view.words.resolve(&target.name).to_string());
                 for method in methods.iter() {
                     match &method.node {
                         Item::Fn { name, body, .. } => {

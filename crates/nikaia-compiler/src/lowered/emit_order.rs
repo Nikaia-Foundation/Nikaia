@@ -139,11 +139,11 @@ pub(crate) fn emit_order_proved(sites: &collections::BTreeSet<i64>, proved: &col
 
 pub(crate) fn emit_order_place(expr: &Expr, proofs: &EmitOrderProofs, words: &parsing::InternerContext, touch: &mut EmitOrderTouch) -> Option<String> {
     match expr {
-        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
+        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(&name).to_string())) },
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             let inner = match emit_order_place(base, proofs, words, touch) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = inner, __nikaia_f1 = words.resolve(name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1))
+            Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = inner, __nikaia_f1 = words.resolve(&name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1))
         },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);

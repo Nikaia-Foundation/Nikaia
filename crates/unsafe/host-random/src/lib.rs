@@ -8,7 +8,7 @@
 //! through one import, `env.nikaia_random(ptr, len)`, which the library's
 //! generated `.js` supplies with `crypto.getRandomValues` on the module's
 //! memory. One platform call, no decision: what the bytes are for is the
-//! caller's (`nikaia-std`'s `hash::Keyed`, `winnow-grammar`'s `ahash`).
+//! caller's (`nikaia-std`'s `hash::Keyed`).
 //!
 //! Stable Rust exports every `#[no_mangle]` symbol of a cdylib, so every
 //! `wasm32-unknown` library that links `nikaia-std` imports

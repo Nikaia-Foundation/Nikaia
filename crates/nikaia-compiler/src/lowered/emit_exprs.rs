@@ -213,14 +213,14 @@ impl EmitState {
     }
     pub(crate) fn first_generic<'r>(&self, words: &'r parsing::InternerContext, generics: &[GenericParam]) -> &'r str {
         if generics.is_empty() { return ""; }
-        words.resolve(unsafe { nikaia_std::proven::read(&generics, (0) as usize) }.name)
+        words.resolve(&unsafe { nikaia_std::proven::read(&generics, (0) as usize) }.name)
     }
     pub(crate) fn walks_a_shape(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Item) -> Option<String> {
         match item {
             Item::Fn { name, .. } => {
                 let name = *name;
                 let held = match name { Some(__nikaia_value) => __nikaia_value, None => return None };
-                let text = nikaia_std::block::Text::from(world.words.resolve(held).to_string());
+                let text = nikaia_std::block::Text::from(world.words.resolve(&held).to_string());
                 if self.facts.walks_fields.contains_key(nikaia_std::index::as_text(&text)) { return Some(text); }
             },
             _ => { },
@@ -242,7 +242,7 @@ impl EmitState {
         }
     }
     pub(crate) fn method_emits_as_cast(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: parsing::Symbol, args: &[Expr]) -> bool {
-        let name = nikaia_std::block::Text::from(world.words.resolve(method).to_string());
+        let name = nikaia_std::block::Text::from(world.words.resolve(&method).to_string());
         truncating(&name).is_some() || is_length(&name, args) || self.is_counted(receiver, &name, args)
     }
     pub(crate) fn ends_in_a_cast(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
@@ -293,7 +293,7 @@ impl EmitWalk {
     }
     pub(crate) fn local_never_negative(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, function: &str, name: parsing::Symbol) -> bool {
         let set = match self.nonnegative.get(nikaia_std::index::as_text(&function)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        set.contains(nikaia_std::index::as_text(&(world.words.resolve(name))))
+        set.contains(nikaia_std::index::as_text(&(world.words.resolve(&name))))
     }
     pub(crate) fn sum_never_negative(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, function: &str, op: &BinaryOp, lhs: &Expr, rhs: &Expr) -> bool {
         let sums = matches!(op, BinaryOp::Add | BinaryOp::Mul);

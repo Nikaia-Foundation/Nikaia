@@ -180,7 +180,7 @@ impl EmitState {
         let copy = self.facts.owned_copies.contains(&node_key(receiver));
         let held_copy = walk.reached_copy;
         walk.reached_copy = copy;
-        let text_copy = copy && self.facts.text_copies.contains(&node_key(receiver)) && args.is_empty() && world.words.resolve(method) == "clone";
+        let text_copy = copy && self.facts.text_copies.contains(&node_key(receiver)) && args.is_empty() && world.words.resolve(&method) == "clone";
         let leaves = self.emit_expr_breaks_out(world, node, &flow);
         let boxed = leaves && self.emit_call_holds_a_box(world, &walk, host, node);
         if leaves { out.push("match "); }
@@ -189,7 +189,7 @@ impl EmitState {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || vec![].into());
-        if !parts.is_empty() && args.is_empty() && world.words.resolve(method) == "clone" {
+        if !parts.is_empty() && args.is_empty() && world.words.resolve(&method) == "clone" {
             out.push("{ let __nikaia_tuple = &__nikaia_it; ");
             out.push(&emit_tuple_part_copies(&parts));
             out.push(" }");
@@ -888,7 +888,7 @@ pub(crate) fn emit_core_with_names_every_field(world: &EmitWorld<'_, '_, '_, '_,
         match &item.node {
             Item::Struct { name, fields, .. } => {
                 let name = *name;
-                if world.words.resolve(name) == own { return (fields.len() as i64) == count; }
+                if world.words.resolve(&name) == own { return (fields.len() as i64) == count; }
             },
             _ => { },
         }

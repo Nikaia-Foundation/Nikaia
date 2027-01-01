@@ -105,7 +105,7 @@ impl EmitState {
 	/// A fold's step, adapted where the program's own declarations say it has
 	/// to be.
 	///
-	/// ADR-grammar-lowering-v1 D2 refused to infer this from the shape of the body, and was
+	/// ADR-grammar-lowering-v2 D2 refused to infer this from the shape of the body, and was
 	/// right to: `acc.record(m)` and `acc.merged(m)` look identical. What
 	/// changed is that `impl` blocks are lowered now, so this is a lookup in
 	/// what the program declares - `record` takes `&mut self` and returns
@@ -150,8 +150,8 @@ impl EmitState {
 						},
 						else => {},
 					}
-					// **Changed in place, not threaded** (`winnow-grammar` ADR 24
-					// §11): a step whose accumulator is written `&mut` is run by a
+					// **Changed in place, not threaded** (#5902): a
+					// step whose accumulator is written `&mut` is run by a
 					// fold that never moves it. Handed in and back by value, an
 					// accumulator that holds a table was copied in and out once per
 					// item - 7 instructions a row of 1BRC. `&mut _` is all the

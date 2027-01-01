@@ -257,10 +257,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed> NamesWalk<__S0,
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn place_of(&self, text: i64) -> Option<i64> {
-        for (name, place) in self.names.iter().rev() {
-            let name = *name;let place = *place;
-            if name == text { return Some(place); }
-        }
+        for (name, place) in self.names.iter().copied().rev() { if name == text { return Some(place); } }
         None
     }
     pub(crate) fn row<__S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed>(&mut self, table: &NamesTable, declared: &collections::HashMap<String, NamedThing, __S2>, body: &mut RowsBody<__S3>, n: i64, holder: Option<i64>) -> Result<(), nikaia_std::error::Thrown<RowsFault>> {
@@ -383,13 +380,13 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed> NamesWalk<__S0,
         let mut uneven: Vec<String> = vec![];
         for part in body.rows.parts(n)? {
             self.row(table, declared, body, part, None)?;
-            let here: Vec<(i64, i64)> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.names.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(base); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |k| { (k.0, k.1) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+            let here: Vec<(i64, i64)> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.names.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(base); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |k| { (k.0, k.1) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
             self.names.truncate(nikaia_std::count::of(base));
             let mut names: collections::BTreeSet<i64> = collections::BTreeSet::new();
             for (text, place) in here.iter() {
                 let text = *text;let place = *place;
                 names.insert(text);
-                if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.known.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(mark); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |k| { k.0 == text }) { __nikaia_found = true; break; } } __nikaia_found } } }) { self.known.push((text, place)); }
+                if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.known.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(mark); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |k| { k.0 == text }) { __nikaia_found = true; break; } } __nikaia_found } } }) { self.known.push((text, place)); }
             }
             match first {
                 None => { first = Some(names); },
@@ -411,7 +408,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed> NamesWalk<__S0,
             uneven.sort();
             self.refused.push(NameRefused { row: n, fault: NameFault::NotInEvery { names: uneven } });
         }
-        let all: Vec<(i64, i64)> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.known.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(mark); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |k| { (k.0, k.1) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+        let all: Vec<(i64, i64)> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.known.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(mark); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |k| { (k.0, k.1) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         self.names.extend(all);
         self.known.truncate(nikaia_std::count::of(mark));
         Ok(())
@@ -482,7 +479,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed> NamesWalk<__S0,
             return Ok(());
         }
         let begins = nikaia_std::index::or(self.pattern, || (self.names.len() as i64).into());
-        let twice = if is_pattern { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.names.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(begins); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |k| { k.0 == text.unwrap() }) { __nikaia_found = true; break; } } __nikaia_found } } }) } else if whole.is_some() { !self.apart.insert((whole.unwrap(), text.unwrap())) } else { false };
+        let twice = if is_pattern { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.names.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(begins); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |k| { k.0 == text.unwrap() }) { __nikaia_found = true; break; } } __nikaia_found } } }) } else if whole.is_some() { !self.apart.insert((whole.unwrap(), text.unwrap())) } else { false };
         if twice { self.refused.push(NameRefused { row: n, fault: NameFault::Twice { name: nikaia_std::block::Text::from(body.texts.text(text.unwrap())?.to_string()) } }); }
         let mut had: Option<i64> = None;
         if is_pattern {
@@ -953,7 +950,7 @@ pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Er
 		Expr::Variable t=i64 x=@i64
 		Expr::Variable t=u8 x=@u8
 		Expr::Tuple t=() p=2
-		Expr::Index p=2
+		Expr::Index fn=[] p=2
 		Expr::LitInt t=3
 		Expr::Call/1 fn=() p=2
 		Stmt::Expr x=r p=1";

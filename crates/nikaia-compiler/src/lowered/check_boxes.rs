@@ -36,7 +36,7 @@ impl CheckState {
             MatchPattern::Named { path, fields, .. } => {
                 for field in fields.iter() {
                     if !self.boxed_field(world, path, field.name) || binds_a_part(&field.pat) { self.a_pattern_inside_a_box_at(world, &field.pat, span, &at); } else {
-                        let name = nikaia_std::block::Text::from(world.words.resolve(field.name).to_string());
+                        let name = nikaia_std::block::Text::from(world.words.resolve(&field.name).to_string());
                         self.a_boxed_part_looked_into(world, path, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 8 + nikaia_std::block::room(__nikaia_f0), "field `{}`", __nikaia_f0), &field.pat, span, &at);
                     }
                 }
@@ -61,7 +61,7 @@ impl CheckState {
         let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         written.reserve_in(path.iter().size_hint().0, nikaia_std::block::place::Block); for symbol in path.iter() {
             let symbol = *symbol;
-            written.push_in(nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()), nikaia_std::block::place::Block);
+            written.push_in(nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string()), nikaia_std::block::place::Block);
         }
         let owner = nikaia_std::block::Text::from(written.join("::"));
         self.findings.push(check_refusal("NK1193", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what, __nikaia_f1 = owner, __nikaia_f2 = why] 99 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "This pattern looks inside {} of `{}`, which holds its own type, {}, and patterns can't look that far yet.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![String::from("A part that holds its own type is stored behind a pointer. A pattern can look one level inside such parts, from the arm's pattern or from an alternative of an `|` at its top.")], Some(String::from("Bind the part to a name here, and `match` on that name inside the arm."))));
@@ -75,7 +75,7 @@ impl CheckState {
                 for at in 0..parts.len() as i64 {
                     let part = unsafe { nikaia_std::proven::read(&parts, (at) as usize) };
                     match part {
-                        MatchPattern::Path(one, ..) => { if one.len() == 1 && self.boxed_part(world, path, at) { out.push(nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&one, (0) as usize) }).to_string())); } },
+                        MatchPattern::Path(one, ..) => { if one.len() == 1 && self.boxed_part(world, path, at) { out.push(nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&one, (0) as usize) }).to_string())); } },
                         MatchPattern::Tuple { .. } => { if !self.boxed_part(world, path, at) { for name in self.boxed_names(world, part) { out.push(name); } } },
                         _ => { },
                     }
@@ -106,8 +106,8 @@ impl CheckState {
     pub(crate) fn typed_inside_a_box(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, part: &MatchPattern, out: &mut collections::BTreeMap<String, Ty>) {
         let mut owner: String = String::from("");
         match part {
-            MatchPattern::Tuple { path, .. } => { if path.len() >= 2 { owner = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 2)) as usize) }).to_string()); } },
-            MatchPattern::Named { path, .. } => { if path.len() >= 2 { owner = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 2)) as usize) }).to_string()); } },
+            MatchPattern::Tuple { path, .. } => { if path.len() >= 2 { owner = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 2)) as usize) }).to_string()); } },
+            MatchPattern::Named { path, .. } => { if path.len() >= 2 { owner = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 2)) as usize) }).to_string()); } },
             _ => { },
         }
         if !owner.is_empty() {
@@ -135,8 +135,8 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn boxed_part(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[parsing::Symbol], at: i64) -> bool {
         if path.len() < 2 { return false; }
-        let owner = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 2)) as usize) }).to_string());
-        let variant = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 1)) as usize) }).to_string());
+        let owner = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 2)) as usize) }).to_string());
+        let variant = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 1)) as usize) }).to_string());
         if !self.facts.boxed_members.contains_key(nikaia_std::index::as_text(&owner)) { return false; }
         let members = nikaia_std::index::or(match *nikaia_std::index::get(&self.facts.boxed_members, &owner) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -148,14 +148,14 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn boxed_field(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[parsing::Symbol], field: parsing::Symbol) -> bool {
         if path.len() < 2 { return false; }
-        let owner = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 2)) as usize) }).to_string());
-        let variant = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 1)) as usize) }).to_string());
+        let owner = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 2)) as usize) }).to_string());
+        let variant = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 1)) as usize) }).to_string());
         if !self.facts.boxed_members.contains_key(nikaia_std::index::as_text(&owner)) { return false; }
         let members = nikaia_std::index::or(match *nikaia_std::index::get(&self.facts.boxed_members, &owner) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || collections::BTreeSet::new().into());
-        members.contains(nikaia_std::index::as_text(&(boxed_member(&variant, -1, world.words.resolve(field)))))
+        members.contains(nikaia_std::index::as_text(&(boxed_member(&variant, -1, world.words.resolve(&field)))))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -276,7 +276,7 @@ impl CheckState {
             MatchPattern::Path(path, ..) => {
                 parts.reserve_in(path.iter().size_hint().0, nikaia_std::block::place::Block); for symbol in path.iter() {
                     let symbol = *symbol;
-                    parts.push_in(nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()), nikaia_std::block::place::Block);
+                    parts.push_in(nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string()), nikaia_std::block::place::Block);
                 }
             },
             _ => { return None; },
@@ -358,12 +358,12 @@ pub(crate) fn check_boxes_qualified(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
 // this was written - see `contracts::sync`.
 pub(crate) fn check_boxes_path(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[parsing::Symbol], out: &mut collections::BTreeSet<String>) {
     let n = path.len() as i64;
-    if n == 1 { out.insert(nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string())); } else if n >= 2 {
-        out.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(n, 2)) as usize) }), __nikaia_f1 = world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(n, 1)) as usize) })] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
+    if n == 1 { out.insert(nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string())); } else if n >= 2 {
+        out.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(n, 2)) as usize) }), __nikaia_f1 = world.words.resolve(unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(n, 1)) as usize) })] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
         let mut whole: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         whole.reserve_in(path.iter().size_hint().0, nikaia_std::block::place::Block); for symbol in path.iter() {
             let symbol = *symbol;
-            whole.push_in(nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()), nikaia_std::block::place::Block);
+            whole.push_in(nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string()), nikaia_std::block::place::Block);
         }
         out.insert(nikaia_std::block::Text::from(whole.join("::")));
     }
@@ -378,7 +378,7 @@ pub(crate) fn check_boxes_a_whole_struct(world: &CheckWorld<'_, '_, '_, '_, '_, 
             let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             parts.reserve_in(path.iter().size_hint().0, nikaia_std::block::place::Block); for symbol in path.iter() {
                 let symbol = *symbol;
-                parts.push_in(nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()), nikaia_std::block::place::Block);
+                parts.push_in(nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string()), nikaia_std::block::place::Block);
             }
             if parts.join("::") != name { return false; }
             for field in fields.iter() { if !catches_everything(&field.pat) { return false; } }
@@ -410,7 +410,7 @@ impl CheckState {
         match arg {
             Expr::Variable(symbol, _) => {
                 let symbol = *symbol;
-                let local = match self.binding(&nikaia_std::block::Text::from(world.words.resolve(symbol).to_string())) { Some(__nikaia_value) => __nikaia_value, None => return };
+                let local = match self.binding(&nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string())) { Some(__nikaia_value) => __nikaia_value, None => return };
                 self.facts.boxes_moved_in.insert((local.id, id_of(arg) as i64));
             },
             _ => { },
@@ -468,7 +468,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |read| { read }); __nikaia_out
         match value {
             Expr::Variable(symbol, _) => {
                 let symbol = *symbol;
-                match self.binding(&nikaia_std::block::Text::from(world.words.resolve(symbol).to_string())) {
+                match self.binding(&nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string())) {
                     None => { },
                     Some(ref one) => { self.facts.boxes_lent.insert((one.id, node_key(value))); },
                 }
@@ -495,7 +495,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |read| { read }); __nikaia_out
             MatchPattern::Tuple { path, parts, .. } => {
                 for at in 0..parts.len() as i64 {
                     match unsafe { nikaia_std::proven::read(&parts, (at) as usize) } {
-                        MatchPattern::Path(one, ..) => { if one.len() == 1 && self.boxed_part(world, path, at) { out.push(nikaia_std::block::Text::from(world.words.resolve(match one.get(0).copied() { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string())); } },
+                        MatchPattern::Path(one, ..) => { if one.len() == 1 && self.boxed_part(world, path, at) { out.push(nikaia_std::block::Text::from(world.words.resolve(&match one.get(0).copied() { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string())); } },
                         _ => { out.extend(self.boxes_bound_whole(world, unsafe { nikaia_std::proven::read(&parts, (at) as usize) })); },
                     }
                 }
@@ -503,7 +503,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |read| { read }); __nikaia_out
             MatchPattern::Named { path, fields, .. } => {
                 for field in fields.iter() {
                     match &field.pat {
-                        MatchPattern::Path(one, ..) => { if one.len() == 1 && self.boxed_field(world, path, field.name) { out.push(nikaia_std::block::Text::from(world.words.resolve(match one.get(0).copied() { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string())); } },
+                        MatchPattern::Path(one, ..) => { if one.len() == 1 && self.boxed_field(world, path, field.name) { out.push(nikaia_std::block::Text::from(world.words.resolve(&match one.get(0).copied() { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string())); } },
                         _ => { out.extend(self.boxes_bound_whole(world, &field.pat)); },
                     }
                 }
@@ -616,10 +616,10 @@ pub(crate) fn check_boxes_reads_in<H: CheckHost>(world: &CheckWorld<'_, '_, '_, 
     match expr {
         Expr::Variable(symbol, _) => {
             let symbol = *symbol;
-            if world.words.resolve(symbol) == name { count = unsafe { nikaia_std::proven::add::<i64>(count, 1) }; }
+            if world.words.resolve(&symbol) == name { count = unsafe { nikaia_std::proven::add::<i64>(count, 1) }; }
         },
-        Expr::StructLit { fields, .. } => { for field in fields.iter() { if field.value.is_none() && world.words.resolve(field.name) == name { count = unsafe { nikaia_std::proven::add::<i64>(count, 1) }; } } },
-        Expr::With { fields, .. } => { for field in fields.iter() { if field.value.is_none() && world.words.resolve(field.name) == name { count = unsafe { nikaia_std::proven::add::<i64>(count, 1) }; } } },
+        Expr::StructLit { fields, .. } => { for field in fields.iter() { if field.value.is_none() && world.words.resolve(&field.name) == name { count = unsafe { nikaia_std::proven::add::<i64>(count, 1) }; } } },
+        Expr::With { fields, .. } => { for field in fields.iter() { if field.value.is_none() && world.words.resolve(&field.name) == name { count = unsafe { nikaia_std::proven::add::<i64>(count, 1) }; } } },
         _ => { },
     }
     if check_visit_has_holes(expr) { for hole in host.literal_holes(expr) { count += check_boxes_reads_in(world, host, &hole, name); } }

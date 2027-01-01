@@ -1,5 +1,6 @@
 // #1364: a single file outside a project has no dependencies, so its `use`
-// of one is `NK1339`, at the `use` line (ADR-286 D13).
+// of one is `NK1339`, at the `use` line (ADR-286 D13). An official package is
+// taken in (ADR-338 D3, use_official_package_in_a_single_file).
 use std::env
 use std::fs
 use std::process

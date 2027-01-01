@@ -53,16 +53,16 @@ pub(crate) fn check_program_extern_convention(state: &mut CheckState, abi: &str,
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_program_impl<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, generics: &[GenericParam], target: &Type, methods: &[Spanned<Item>], bounds: &[GenericParam], inherent: bool) {
-    #[allow(unused_mut)] let mut names: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |g| { nikaia_std::block::Text::from(world.words.resolve(g.name).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    #[allow(unused_mut)] let mut names: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |g| { nikaia_std::block::Text::from(world.words.resolve(&g.name).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     for name in host.impl_parameters(target) { if !nikaia_std::list::contains(&names, &name) { names.push(name); } }
     let mut outer: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
     for name in names.into_iter() {
         let mut traits: Vec<String> = vec![];
         for written in bounds.iter() {
-            if world.words.resolve(written.name) == name {
+            if world.words.resolve(&written.name) == name {
                 traits.reserve(written.bounds.iter().size_hint().0); for bound in written.bounds.iter() {
                     let bound = *bound;
-                    traits.push(nikaia_std::block::Text::from(world.words.resolve(bound).to_string()));
+                    traits.push(nikaia_std::block::Text::from(world.words.resolve(&bound).to_string()));
                 }
             }
         }

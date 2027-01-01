@@ -58,6 +58,10 @@ pub struct EmitWorld {
 	pub spans: ref collections::BTreeMap[u32, Span],
 	/// What the file was read as (ADR-source-place-v1).
 	pub origin: ref SourceOrigin,
+	/// Whether the function being written is the synchronous form of one written
+	/// `sync(f)` (ADR-288 D31): the code it runs is `Fn`, and nothing in it is
+	/// awaited.
+	pub sync_form: bool,
 }
 
 /// What is worked out before the first line is written.
@@ -449,6 +453,10 @@ pub struct EmitWalk {
 	pub nonnegative: collections::BTreeMap[String, collections::BTreeSet[String]],
 	/// The parameter a copy of a function is specialised on, and the type.
 	pub specialising: EmitPair?,
+	/// **The callee and the arguments of a call of a function's synchronous form**
+	/// (ADR-288 D31), by their nodes: the callee's name ends in `__sync`, and a
+	/// closure among the arguments is written without `async`.
+	pub sync_args: collections::BTreeSet[i64],
 	/// Whether the function being written is the atomic instance of one
 	/// written once per representation (ADR-threads-v3 D4).
 	pub instance: bool,
@@ -855,6 +863,7 @@ impl EmitWalk {
 			dyn_code: false,
 			nonnegative: collections::BTreeMap(),
 			specialising: null,
+			sync_args: collections::BTreeSet(),
 			instance: false,
 			slotted: false,
 			turns: [],

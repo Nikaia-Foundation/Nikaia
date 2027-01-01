@@ -1,0 +1,32 @@
+// A `return` in a fallback leaves only the turns that take it: what the body
+// hands over beside it, the next turn would hand over again (Part I 6.5).
+
+fn half(n: i64) -> String? {
+	return if n > 2 { null } else { f"h{n}" }
+}
+
+fn beside_a_return(names: ref Vec[i64]) -> Vec[String] {
+	let own = f"o{names.len()}"
+	let mut out: Vec[String] = []
+	for name in names {
+		let inside = half(name) ?? return []
+		out.push(own)
+		out.push(inside)
+	}
+	return out
+}
+
+fn beside_a_break(names: ref Vec[i64]) -> Vec[String] {
+	let own = f"o{names.len()}"
+	let mut out: Vec[String] = []
+	for name in names {
+		let inside = half(name) ?? break
+		out.push(own)
+		out.push(inside)
+	}
+	return out
+}
+
+fn main() throws {
+	println(f"{beside_a_return([1, 2]).len()} {beside_a_break([1, 2]).len()}")
+}

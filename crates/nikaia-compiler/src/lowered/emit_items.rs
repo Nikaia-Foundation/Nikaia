@@ -9,7 +9,7 @@ pub(crate) fn foreign_params(words: &parsing::InternerContext, items: &[Spanned<
                 for declaration in declarations.iter() {
                     let mut types: Vec<Type> = vec![];
                     types.reserve(declaration.node.args.iter().size_hint().0); for arg in declaration.node.args.iter() { types.push(arg.ty.clone()); }
-                    out.insert(nikaia_std::block::Text::from(words.resolve(declaration.node.name).to_string()), types);
+                    out.insert(nikaia_std::block::Text::from(words.resolve(&declaration.node.name).to_string()), types);
                 }
             },
             _ => { },
@@ -22,7 +22,7 @@ pub fn opaque_handles(words: &parsing::InternerContext, items: &[Spanned<Item>])
     let mut out: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for item in items.iter() {
         match &item.node {
-            Item::Extern { opaque, .. } => { for handle in opaque.iter() { out.insert(nikaia_std::block::Text::from(words.resolve(handle.node.name).to_string()), nikaia_std::block::Text::from(words.resolve(handle.node.released_by).to_string())); } },
+            Item::Extern { opaque, .. } => { for handle in opaque.iter() { out.insert(nikaia_std::block::Text::from(words.resolve(&handle.node.name).to_string()), nikaia_std::block::Text::from(words.resolve(&handle.node.released_by).to_string())); } },
             _ => { },
         }
     }
@@ -39,7 +39,7 @@ pub(crate) fn foreign_results(words: &parsing::InternerContext, items: &[Spanned
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
                     } { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    out.insert(nikaia_std::block::Text::from(words.resolve(declaration.node.name).to_string()), ret);
+                    out.insert(nikaia_std::block::Text::from(words.resolve(&declaration.node.name).to_string()), ret);
                 }
             },
             _ => { },
@@ -55,7 +55,7 @@ pub(crate) fn foreign_traits(words: &parsing::InternerContext, items: &[Spanned<
             Item::Impl { trait_name, .. } => {
                 let trait_name = *trait_name;
                 let held = match trait_name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let name = nikaia_std::block::Text::from(words.resolve(held).to_string());
+                let name = nikaia_std::block::Text::from(words.resolve(&held).to_string());
                 if name.contains("::") { out.insert(name); }
             },
             _ => { },
@@ -71,7 +71,7 @@ pub(crate) fn declared_errors(words: &parsing::InternerContext, items: &[Spanned
             Item::Impl { trait_name, target, .. } => {
                 let trait_name = *trait_name;
                 let held = match trait_name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if words.resolve(held) == "Error" { out.insert(nikaia_std::block::Text::from(words.resolve(target.name).to_string())); }
+                if words.resolve(&held) == "Error" { out.insert(nikaia_std::block::Text::from(words.resolve(&target.name).to_string())); }
             },
             _ => { },
         }
@@ -85,11 +85,11 @@ pub(crate) fn bounded_types(words: &parsing::InternerContext, items: &[Spanned<I
         match &item.node {
             Item::Struct { name, generics, .. } => {
                 let name = *name;
-                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |generic| { !generic.bounds.is_empty() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string())); }
+                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |generic| { !generic.bounds.is_empty() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { out.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string())); }
             },
             Item::Enum { name, generics, .. } => {
                 let name = *name;
-                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |generic| { !generic.bounds.is_empty() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string())); }
+                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |generic| { !generic.bounds.is_empty() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { out.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string())); }
             },
             _ => { },
         }
@@ -108,8 +108,8 @@ pub(crate) fn sum_variant(member: &str) -> String { nikaia_std::search::replaced
 pub(crate) fn variant_slot(owner: &str, variant: &str, at: i64) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = variant, __nikaia_f2 = at] 22 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}#{}", __nikaia_f0, __nikaia_f1, __nikaia_f2) }
 
 pub(crate) fn dsl_name(words: &parsing::InternerContext, package: Option<parsing::Symbol>, target: parsing::Symbol) -> String {
-    let held = match package { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(words.resolve(target).to_string()) };
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(held), __nikaia_f1 = words.resolve(target)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)
+    let held = match package { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(words.resolve(&target).to_string()) };
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(&held), __nikaia_f1 = words.resolve(&target)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)
 }
 
 pub(crate) fn error_kind(declared: &collections::BTreeSet<String>, library: &Ledger, name: &str) -> i64 {
@@ -149,7 +149,7 @@ pub(crate) fn member_of(words: &parsing::InternerContext, declared: &collections
     }
     let path = match match_path(pattern) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if path.len() == 1 {
-        let bare = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string());
+        let bare = nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string());
         if error_kind_known(declared, library, own, &bare) != 0 { return Some(bare); }
         return None;
     }
@@ -157,12 +157,12 @@ pub(crate) fn member_of(words: &parsing::InternerContext, declared: &collections
     let mut whole: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     whole.reserve_in(path.iter().size_hint().0, nikaia_std::block::place::Block); for symbol in path.iter() {
         let symbol = *symbol;
-        whole.push_in(nikaia_std::block::Text::from(words.resolve(symbol).to_string()), nikaia_std::block::place::Block);
+        whole.push_in(nikaia_std::block::Text::from(words.resolve(&symbol).to_string()), nikaia_std::block::place::Block);
     }
     let written = nikaia_std::block::Text::from(whole.join("::"));
     if error_kind_known(declared, library, own, &written) != 0 { return Some(written); }
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for at in 0..unsafe { nikaia_std::proven::sub::<i64>(path.len() as i64, 1) } { parts.push_in(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&path, (at) as usize) }).to_string()), nikaia_std::block::place::Block); }
+    for at in 0..unsafe { nikaia_std::proven::sub::<i64>(path.len() as i64, 1) } { parts.push_in(nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&path, (at) as usize) }).to_string()), nikaia_std::block::place::Block); }
     let member = nikaia_std::block::Text::from(parts.join("::"));
     if error_kind_known(declared, library, own, &member) == 0 { return None; }
     Some(member)

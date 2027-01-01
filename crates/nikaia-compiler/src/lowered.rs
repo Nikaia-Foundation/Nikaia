@@ -3566,6 +3566,17 @@ mod rows_types_lowered {
 pub use rows_types_lowered::*;
 
 #[allow(unsafe_code)]
+mod rows_types_made_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/rows_types_made.rs");
+}
+#[allow(unused_imports)]
+pub use rows_types_made_lowered::*;
+
+#[allow(unsafe_code)]
 mod rows_types_ops_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -4039,7 +4050,10 @@ pub mod boundaries {
     #[allow(unused_imports)]
     pub use super::{Boundary, Reported, restated};
 }
-pub mod bounds_basic {}
+pub mod bounds_basic {
+    #[allow(unused_imports)]
+    pub use super::{enumerated_list};
+}
 pub mod bounds_body {
     #[allow(unused_imports)]
     pub use super::{breaks};
@@ -4354,7 +4368,7 @@ pub mod check_simd {}
 pub mod check_spread {}
 pub mod check_state {
     #[allow(unused_imports)]
-    pub use super::{CheckKind, CheckImmutable, CheckReadOnlyView, CheckLocal, CheckPromises, CheckHanded, CheckGuarded, CheckTaken, CheckIndexed, CheckTakenSoFar, CheckRead, CheckPartOut, CheckGive, CheckPendingCleanup, CheckWayOut, CheckPendingCoalesce, CheckPendingConcat, CheckPendingError, CheckKeeper, CheckPendingHandle, CheckRepeats, CheckHeldTaking, CheckAgain, CheckTurnEvent, CheckTurn, CheckSeverity, CheckLabel, CheckFinding, CheckEdit, CheckEditPart, CheckWorld, CheckCallee, CheckPackage, CheckNamesRead, CheckCallsInATask, CheckMethodCalls, CheckCodeCalled, CheckCodeArg, CheckCodeAlias, CheckCodeName, CheckCodeRebound, CheckStoredCode, CheckState};
+    pub use super::{CheckKind, CheckImmutable, CheckReadOnlyView, CheckLocal, CheckPromises, CheckHanded, CheckGuarded, CheckTaken, CheckTakenPlace, CheckGone, CheckLoopWalked, CheckIndexed, CheckTakenSoFar, CheckRead, CheckPartOut, CheckGive, CheckPendingCleanup, CheckWayOut, CheckPendingCoalesce, CheckPendingConcat, CheckPendingError, CheckKeeper, CheckPendingHandle, CheckRepeats, CheckHeldTaking, CheckAgain, CheckTurnEvent, CheckTurn, CheckSeverity, CheckLabel, CheckFinding, CheckEdit, CheckEditPart, CheckWorld, CheckCallee, CheckPackage, CheckNamesRead, CheckCallsInATask, CheckMethodCalls, CheckCodeCalled, CheckCodeArg, CheckCodeAlias, CheckCodeName, CheckCodeRebound, CheckStoredCode, CheckState};
 }
 pub mod check_steps {
     #[allow(unused_imports)]
@@ -4751,7 +4765,7 @@ pub mod migrate_views3 {
 }
 pub mod modules {
     #[allow(unused_imports)]
-    pub use super::{declared_at, a_use_refused, ModulesUsable, ModulesPackage, ModulesUses, modules_uses, could_promise, SyncLost, lost_sync_all, lost_sync_against, lost_pieces_all, ModulesPause, declared_once, groups, contracts_of_today, contracts_without, contracts_as_promised, dependency_ledgers, ModulesTheirLedgers, shown_paths, package_names, is_single_file, test_function, test_dispatcher, modules_test_count, modules_paths_as_words, modules_dispatcher_as_main, modules_tests_as_functions, modules_test_wrappers, ModulesReach, modules_names_in, ModulesHost, ModulesRefusal, ModulesUnit, ModulesStanding, modules_qualify, modules_collect_with, modules_collect_program_test, modules_collect_one, modules_project_root, modules_origin, modules_stands, ModulesLedgerHost, modules_views_beneath, modules_sources_of, modules_believed, ModulesNoted, modules_noted_none, ModulesInferred, ModulesProgramHost, modules_package_ledger, modules_keeper_said, ModulesProgramParts, modules_program_of, ModulesUnitEmitted, ModulesEmitted, ModulesEmitHost, modules_emit_reading, modules_directory_root};
+    pub use super::{declared_at, a_use_refused, ModulesUsable, ModulesPackage, ModulesUses, modules_uses, could_promise, SyncLost, lost_sync_all, lost_sync_against, lost_pieces_all, ModulesPause, declared_once, groups, contracts_of_today, contracts_without, contracts_as_promised, dependency_ledgers, ModulesTheirLedgers, shown_paths, package_names, is_single_file, test_function, test_dispatcher, modules_test_count, modules_paths_as_words, modules_dispatcher_as_main, modules_tests_as_functions, modules_test_wrappers, ModulesReach, modules_names_in, ModulesHost, ModulesRefusal, ModulesUnit, ModulesStanding, modules_qualify, modules_collect_with, modules_collect_file, modules_project_root, modules_origin, modules_stands, ModulesLedgerHost, modules_views_beneath, modules_sources_of, modules_believed, ModulesNoted, modules_noted_none, ModulesInferred, ModulesProgramHost, modules_package_ledger, modules_keeper_said, ModulesProgramParts, modules_program_of, ModulesUnitEmitted, ModulesEmitted, ModulesEmitHost, modules_emit_reading, modules_directory_root};
 }
 pub mod named_steps {
     #[allow(unused_imports)]
@@ -4776,7 +4790,7 @@ pub mod order {
 }
 pub mod owner_check {
     #[allow(unused_imports)]
-    pub use super::{OwnerLine, OwnerRefused, OwnerWhy, owner_check};
+    pub use super::{OwnerLine, OwnerRefused, OwnerWhy, OwnerGiven, owner_check};
 }
 pub mod owner_check_tests {}
 pub mod owner_parts {
@@ -4793,7 +4807,7 @@ pub mod owners {
 }
 pub mod owners_steps {
     #[allow(unused_imports)]
-    pub use super::{OwnersAsked, OwnersLine, OwnersType, OwnersVariant, OwnersRefused, OwnersBits, OwnersKind, owners_variant, OwnersSpot, OwnersEnds, OwnersStep, OwnersFlow, owners_flow};
+    pub use super::{OwnersAsked, OwnersArgument, OwnersLine, OwnersType, OwnersVariant, OwnersRefused, OwnersBits, OwnersKind, owners_variant, OwnersSpot, OwnersEnds, OwnersStep, OwnersCode, OwnersFlow, OwnersShort, owners_flow};
 }
 pub mod owners_tests {}
 pub mod package_graph {
@@ -4863,7 +4877,7 @@ pub mod project_lower {
 }
 pub mod project_members {
     #[allow(unused_imports)]
-    pub use super::{ProjectMembersManifest, ProjectMembersHost, project_members_program_of, ProjectMembersRefusal, ProjectMembersDependency, project_members_source_name, project_members_directories_key, project_members_packages_of, ProjectMembersMember, project_members_members_of, project_members_canonical, ProjectMembersForeignHost, ProjectMembersForeign, ProjectMembersSilent, ProjectMembersOwnRust, project_members_no_foreign, project_members_foreign_of, project_members_rust_file, project_members_proofs_digest, project_members_unnamed, project_members_project_unnamed};
+    pub use super::{ProjectMembersManifest, ProjectMembersHost, project_members_program_of, ProjectMembersRefusal, ProjectMembersDependency, project_members_source_name, project_members_directories_key, project_members_packages_of, project_members_manifest_of_text, ProjectMembersMember, project_members_members_of, project_members_canonical, ProjectMembersForeignHost, ProjectMembersForeign, ProjectMembersSilent, ProjectMembersOwnRust, project_members_no_foreign, project_members_foreign_of, project_members_rust_file, project_members_proofs_digest, project_members_unnamed, project_members_project_unnamed};
 }
 pub mod project_pins {
     #[allow(unused_imports)]
@@ -4871,7 +4885,7 @@ pub mod project_pins {
 }
 pub mod project_settings {
     #[allow(unused_imports)]
-    pub use super::{ProjectSettingsRefusal, ProjectWords, refuted_claims, unproved_claims, unproved_checks, raw_sinks, environment, link_word, proven_checks, optimizations, prove_through_loops, skip_free_at_exit, artifact, symbol_prefix, cpu_config, target_rustflags, choices_key, panic_strategy, encoded_with_cpu, encoded_with, ProjectSettingsHost, project_settings_resolve, project_settings_from_env, project_settings_refutations, project_settings_unproved_checks, project_settings_of_a_dependency, project_settings_raw_sinks, project_settings_environment, project_settings_allowed, project_settings_chosen_cpu, project_settings_cpu_key, project_settings_cpu_rustflags, project_settings_as_env, project_settings_no_project, project_settings_unbuildable, project_settings_own_dir, project_settings_build_dir, project_settings_gen_dir, project_settings_switches_path, project_settings_ledger_path, project_settings_program_name, project_settings_root_tag, project_settings_own_copy, project_settings_trace, project_settings_runtime_crates, project_settings_runtime_trace};
+    pub use super::{ProjectSettingsRefusal, ProjectWords, refuted_claims, unproved_claims, unproved_checks, raw_sinks, environment, link_word, proven_checks, optimizations, prove_through_loops, skip_free_at_exit, artifact, symbol_prefix, cpu_config, target_rustflags, choices_key, panic_strategy, encoded_with_cpu, encoded_with, ProjectSettingsHost, project_settings_resolve, project_settings_from_env, project_settings_refutations, project_settings_unproved_checks, project_settings_of_a_dependency, project_settings_raw_sinks, project_settings_environment, project_settings_allowed, project_settings_chosen_cpu, project_settings_cpu_key, project_settings_cpu_rustflags, project_settings_as_env, project_settings_no_project, project_settings_unbuildable, project_settings_own_dir, project_settings_build_dir, project_settings_gen_dir, project_settings_switches_path, project_settings_ledger_path, project_settings_program_name, project_settings_root_tag, project_settings_own_copy, project_settings_trace, project_settings_runtime_crates};
 }
 pub mod project_test_runs {
     #[allow(unused_imports)]
@@ -4996,7 +5010,7 @@ pub mod rows {
 }
 pub mod rows_cells {
     #[allow(unused_imports)]
-    pub use super::{RowCell, RowPass, RowsPass, rows_passes, rows_passes_fault, RowsColumn, RowMeans, RowHow, RowEnd, RowsWaits, RowTurn, RowsCells};
+    pub use super::{RowCell, RowPass, RowsPass, rows_passes, rows_passes_fault, RowsColumn, RowMeans, RowHow, RowStored, RowEnd, RowsWaits, RowTurn, RowsCells};
 }
 pub mod rows_emit {
     #[allow(unused_imports)]
@@ -5026,6 +5040,10 @@ pub mod rows_run {
 pub mod rows_types {
     #[allow(unused_imports)]
     pub use super::{TypedShape, TypedValue, TypedThings, TypeFault, TypeRefused, TypedBody, TypesTable, types_table, rows_type, types_name};
+}
+pub mod rows_types_made {
+    #[allow(unused_imports)]
+    pub use super::{TypedField, TypedVariant, MadeFault, FormatNeeds};
 }
 pub mod rows_types_ops {
     #[allow(unused_imports)]
@@ -5163,7 +5181,7 @@ pub mod view_changes {
 }
 pub mod views {
     #[allow(unused_imports)]
-    pub use super::{Stored, Destination, Asked, ResultPackage, result_package, views_stored, views_stored_in, views_checked, views_checked_in, FieldsHeld, carrying, store_source, ResultSource, result_sources, result_sources_in, result_sources_inferred, result_sources_inferred_in, PlacesStored, places_stored, places_stored_in};
+    pub use super::{Stored, Destination, Asked, ResultPackage, result_package, views_stored, views_stored_in, views_checked, views_checked_in, STD_VIEWS, FieldsHeld, carrying, store_source, ResultSource, result_sources, result_sources_in, result_sources_inferred, result_sources_inferred_in, PlacesStored, places_stored, places_stored_in};
 }
 pub mod wait_order {}
 pub mod walk_view {
@@ -5253,6 +5271,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(rows_report_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(rows_run_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(rows_types_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(rows_types_made_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(rows_types_ops_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(signature_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(specbook_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -5309,4 +5328,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "8557e5762f17b946241446eaf8558fb7472ee03507f70f1788ed76c59a354a61";
+pub const LOWERED_DIGEST: &str = "ccd33cbe8234b80d05cbf785ea95adfd173fbb68c868223fe3a71dcd65ba7ac4";

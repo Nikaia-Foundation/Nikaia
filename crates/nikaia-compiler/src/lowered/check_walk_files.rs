@@ -306,7 +306,7 @@ impl WalkFiles {
         let mut places: Vec<u8> = vec![];
         last_start = 0;
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.places.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
-            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, (node, _, start, end, _, function)) = __nikaia_item; let node = *node;let start = *start;let end = *end;let function = *function;
+            let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, (node, _, start, end, _, function)) = __nikaia_item; 
             if node < 0 { continue; }
             let kind = nikaia_std::index::or(match self.kinds.get::<usize>(nikaia_std::count::of(at)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),

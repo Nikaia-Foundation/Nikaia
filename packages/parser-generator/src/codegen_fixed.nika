@@ -55,8 +55,8 @@ impl DigitClass {
 	// The `AsciiClass` that makes a run of the class text over bytes.
 	fn ascii_class(ref self) -> Vec[Tok] {
 		return match self {
-			DigitClass::Dec => q("::winnow_grammar::ascii::AsciiClass::DIGIT", [])
-			DigitClass::Hex => q("::winnow_grammar::ascii::AsciiClass::HEX_DIGIT", [])
+			DigitClass::Dec => q("__wg::ascii::DIGIT", [])
+			DigitClass::Hex => q("__wg::ascii::HEX_DIGIT", [])
 		}
 	}
 }
@@ -486,7 +486,7 @@ impl Codegen {
 		if self.is_bytes() {
 			return q("&__fixed_s[__fixed_at..__fixed_at + 1]", [])
 		}
-		return q("::winnow_grammar::rt::ascii_at(__fixed_s, __fixed_at)", [])
+		return q("__wg::ascii_at(__fixed_s, __fixed_at as i64)", [])
 	}
 
 	// The indexed match of one element `f`, its value in `v`. What the
@@ -545,7 +545,7 @@ impl Codegen {
 				if b_ != null {
 					if self.is_bytes() {
 						value = q(
-							"let #v = ::winnow_grammar::rt::bytes::class_text(#ascii, &__fixed_s[__wgl_start..__fixed_at]);",
+							"let #v = __wg::class_text(&__fixed_s[__wgl_start..__fixed_at], &#ascii);",
 							[("v", ident(v)), ("ascii", class.ascii_class())],
 						)
 					} else {
@@ -748,17 +748,16 @@ impl Codegen {
 	// Binds the rest of the input: `__fixed_s` as text or bytes, and
 	// `__fixed_b` as its bytes, which the indexed match reads.
 	fn slice_of_rest(ref self) -> Vec[Tok] {
-		let rts = self.rts()
 		if self.is_bytes() {
 			return q("
-				let __fixed_s: &'a [u8] = #rts::rest(input);
+				let __fixed_s: &'a [u8] = input.rest();
 				let __fixed_b = __fixed_s;
-			", [("rts", rts)])
+			", [])
 		}
 		return q("
-			let __fixed_s: &'a str = #rts::rest(input);
+			let __fixed_s: &'a str = input.rest();
 			let __fixed_b = __fixed_s.as_bytes();
-		", [("rts", rts)])
+		", [])
 	}
 
 	// The indexed match `matches` ending in `ok`, as a block that breaks
@@ -807,8 +806,6 @@ impl Codegen {
 		patterns: ref Vec[ModelPattern],
 		in_cut: bool,
 	) -> Vec[Tok] {
-		let rts = self.rts()
-
 		let slice_of_rest = self.slice_of_rest()
 		// The widest the run can match, where it reads its first bytes as an
 		// array (ADR 24 §8e).
@@ -859,11 +856,11 @@ impl Codegen {
 		// The diagnosing pass keeps the elements: an optional one that did
 		// not match leaves "also possible here" behind, which the indexed
 		// match has no reason to know about.
-		let fast_pass = q("!<__WgEr as ::winnow_grammar::Diagnostics>::RECORDING", [])
+		let fast_pass = q("!<__WgEr as __wg::Diagnostics>::recording()", [])
 		// The advance is part of each copy of the match, where what the
 		// match compared is still known: LLVM then drops its test of the
 		// byte before the cut.
-		append(matches, q("#rts::advance(input, __fixed_at);", [("rts", rts)]))
+		append(matches, q("__wg::ParserInput::advance(input, __fixed_at as i64);", []))
 		let mut yield_toks: Vec[Vec[Tok]] = []
 		for y in yields {
 			yield_toks.push(ident(y))

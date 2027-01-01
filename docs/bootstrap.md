@@ -91,7 +91,7 @@ everything it decides is a call into Nikaia.
 | File | What may stay | At most | Reason |
 | :--- | :--- | ---: | :--- |
 | `main.rs` | `Cli`, `Command`, `CacheAction`, `Verb` (the `clap` derives), `main` turning them into one call of a Nikaia entry per subcommand, `std::process::exit` | 200 | `clap` |
-| `parser.rs` (was `parser/mod.rs`) | the entry points `parse_to_ast`, `parse_expression_from` calling the lowered grammar; the conversion of a `winnow` error into the Nikaia `ParseError`; `Parsed`'s caches only if a tools file cannot hold a lock | 200 | `winnow`, `winnow-grammar` |
+| `parser.rs` (was `parser/mod.rs`) | the entry points `parse_to_ast`, `parse_expression_from` calling the lowered grammar; the conversion of a parser's error into the Nikaia `ParseError`; `Parsed`'s caches only if a tools file cannot hold a lock | 200 | |
 | `ast/mod.rs` | `int_value`, `int_literal` | 70 | `i128` (ADR-294 D6) |
 | `manifest.rs` | `Manifest::read`/`parse`: `toml::Value` into the Nikaia manifest view; `rooted` (from `project.rs`); the same reading for `nikaia.lock` and `Cargo.lock` (from the orchestrator, #923) | 190 | `toml`; a TOML reader in Nikaia would be a grammar of 400-600 lines after #557, not part of this plan, and `std` gains no TOML module (point 3) |
 | `sysroot.rs` | `Sysroot::resolve`, `COMPILER_IDENTITY`, `rlib_cache` (`env!`), `rustc_cpus` (a `rustc` process), `in_parallel` (scoped threads with a 256 MB stack), `sha256_hex` until #922 step 1, `Phases` | 250 | `env!`, `std::thread` |
@@ -101,7 +101,7 @@ everything it decides is a call into Nikaia.
 | `emit/mod.rs` | `Build` with `host_target`/`default_target`; the `rayon` fan-out in `with_contracts` | 150 | `impl Default` of a `nikaia_std` type (E12-4), `env!`, `rayon` |
 | `diagnostics/mod.rs` | the terminal and colour decision, the `serde_json` writer | 80 | `serde_json`, the terminal |
 | `describe.rs`, `cexport.rs`, `libraries.rs`, `assets.rs` | the `cargo`/`node-gyp`/`rustc` invocations, `sha2` digests | 150 together | processes, `sha2` |
-| `crates/nikaia-compiler/src/lib.rs` | `Span`'s `usize` doors, the generated parser's entry `file`, `impl Display for Ty`, the imports the lowered files need (`sysroot::HAND_WRITTEN`) | 150 | `usize` (ADR-294 D6), `winnow`, Rust traits |
+| `crates/nikaia-compiler/src/lib.rs` | `Span`'s `usize` doors, the generated parser's entry `file`, `impl Display for Ty`, the imports the lowered files need (`sysroot::HAND_WRITTEN`) | 150 | `usize` (ADR-294 D6), Rust traits |
 | any file | `anyhow` context at a crate boundary, `catch_unwind` | in the rows above | `anyhow` |
 
 A process the Nikaia `std::process` can start is not an adapter: it moves.

@@ -133,7 +133,7 @@ pub(crate) fn emit_code_over_one(params: &[String]) -> (Vec<String>, String) {
 #[inline(always)]
 pub(crate) fn emit_fn_only_in_tests(words: &parsing::InternerContext, attributes: &[Attribute]) -> bool {
     let mark = modules_test_only_mark();
-    for attribute in attributes.iter() { if words.resolve(attribute.name) == mark { return true; } }
+    for attribute in attributes.iter() { if words.resolve(&attribute.name) == mark { return true; } }
     false
 }
 
@@ -182,8 +182,6 @@ pub(crate) fn emit_a_lock(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>,
 }
 
 pub(crate) fn emit_is_elided(lifetimes: &EmitLifetimes) -> bool { matches!(lifetimes, EmitLifetimes::Elided) }
-
-pub(crate) fn emit_is_named(lifetimes: &EmitLifetimes) -> bool { matches!(lifetimes, EmitLifetimes::Named) }
 
 pub(crate) fn emit_is_inner(lifetimes: &EmitLifetimes) -> bool { matches!(lifetimes, EmitLifetimes::Inner) }
 
@@ -420,7 +418,7 @@ impl EmitState {
                 Expr::MethodCall { method, args, .. } => {
                     let method = *method;
                     if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |a| { emit_rooted_at(world.words, world.items, a, param) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
-                    for key in method_keys(world.own_methods, world.words.resolve(method)) {
+                    for key in method_keys(world.own_methods, world.words.resolve(&method)) {
                         let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                         let parts = match key.rsplit_once("::") { Some(__nikaia_value) => __nikaia_value, None => continue };
                         if !contract.stores.is_empty() && self.own_contracts.types.get(nikaia_std::index::as_text(&parts.0)).is_none() { return true; }
@@ -452,16 +450,16 @@ impl EmitState {
             match each {
                 Expr::Variable(name, id) => {
                     let id = *id; let name = *name;
-                    if world.words.resolve(name) == param && !fine.contains(&id.get()) { whole = true; }
+                    if world.words.resolve(&name) == param && !fine.contains(&id.get()) { whole = true; }
                 },
                 Expr::Field { base, name, .. } => {
                     let base = nikaia_std::boxed::open(base); let name = *name;
                     let read = match base {
-                        Expr::Variable(root, _) => { let root = *root; world.words.resolve(root) == param },
+                        Expr::Variable(root, _) => { let root = *root; world.words.resolve(&root) == param },
                         _ => false,
                     };
                     if !read || fine.contains(&id_of(each)) { continue; }
-                    let wanted = world.words.resolve(name);
+                    let wanted = world.words.resolve(&name);
                     let field = match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match contract.fields.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&f| { f.name == wanted }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) { Some(__nikaia_value) => __nikaia_value, None => return None };
                     if nikaia_std::list::contains(&contract.tethered, &wanted) && !nikaia_std::list::contains(&contract.mixed, &wanted) && emit_plain_text(&field.ty) { continue; }
                     let mut parts = EmitTyParts { held: collections::BTreeSet::new(), viewed: collections::BTreeSet::new(), known: true, variants: false };
@@ -1171,7 +1169,7 @@ impl EmitState {
                 for (names, bound) in asked.iter() {
                     let bound = *bound;
                     for each in names.iter() {
-                        let its_own = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { world.words.resolve(one.name) == each }) { __nikaia_found = true; break; } } __nikaia_found } } });
+                        let its_own = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { world.words.resolve(&one.name) == each }) { __nikaia_found = true; break; } } __nikaia_found } } });
                         if (!at_the_impl || its_own) && (!substitutes || walk.specialised_for(each).is_none()) { clauses.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = each, __nikaia_f1 = bound] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1)); }
                     }
                 }
@@ -1241,11 +1239,12 @@ impl EmitState {
                 if walk.instance { emitted = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = emitted] 8 + nikaia_std::block::room(__nikaia_f0), "{}__atomic", __nikaia_f0); }
                 let owned_version = walk.owned_param != "";
                 if owned_version { emitted = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = emitted, __nikaia_f1 = REBUILDS_OWNED] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1); }
+                if world.sync_form { emitted = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = emitted] 6 + nikaia_std::block::room(__nikaia_f0), "{}__sync", __nikaia_f0); }
                 if emitted == "__nikaia_main" { host.set_main_params(&params); }
                 let mut declared_pausing = false;
                 if has_declared_by && !is_bridged { declared_pausing = self.emit_fn_declared_pausing(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = declared_by, __nikaia_f1 = own_name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)); }
                 let mut pausing: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
-                if call_pauses(&self.own_contracts, &key) || declared_pausing || self.lambda_decides(&key) { pausing = String::from("async "); }
+                if call_pauses(&self.own_contracts, &key) || declared_pausing || self.lambda_decides(&key) && !world.sync_form { pausing = String::from("async "); }
                 let only_in_tests = emit_fn_only_in_tests(world.words, &written.attributes);
                 if only_in_tests {
                     out.push("#[cfg(test)]\n");
@@ -1255,6 +1254,9 @@ impl EmitState {
                     out.push("#[allow(non_snake_case, dead_code, unreachable_code, unused_variables, unused_mut, private_interfaces)]\n");
                     out.push(&pad);
                 } else if self.a_copy {
+                    out.push("#[allow(non_snake_case, dead_code)]\n");
+                    out.push(&pad);
+                } else if world.sync_form {
                     out.push("#[allow(non_snake_case, dead_code)]\n");
                     out.push(&pad);
                 } else if walk.instance || walk.value_copy.is_some() || owned_version {
@@ -1268,6 +1270,10 @@ impl EmitState {
                     Some(__nikaia_it) => Some(__nikaia_it.is_empty()),
                     None => None,
                 }, || true) {
+                    out.push("#[allow(dead_code)]\n");
+                    out.push(&pad);
+                }
+                if !world.sync_form && !has_owner && self.lambda_decides(&key) {
                     out.push("#[allow(dead_code)]\n");
                     out.push(&pad);
                 }
@@ -1330,7 +1336,7 @@ impl EmitState {
                 let kani_lets_outer = walk.kani_lets.copy_owned();
                 walk.kani_lets = collections::BTreeMap::new();
                 let mut pending: Option<&'static str> = None;
-                let here_twin = depth == 0 && !has_owner && walk.specialising.is_none() && !walk.instance && !owned_version && pausing == "" && checks.is_empty() && (params.len() as i64) == args.len() as i64 && emitted == escaped_name(&own_name) && self.here_functions.contains(nikaia_std::index::as_text(&own_name));
+                let here_twin = depth == 0 && !has_owner && walk.specialising.is_none() && !walk.instance && !owned_version && pausing == "" && !world.sync_form && checks.is_empty() && (params.len() as i64) == args.len() as i64 && emitted == escaped_name(&own_name) && self.here_functions.contains(nikaia_std::index::as_text(&own_name));
                 let outer_here = walk.here_block;
                 if value_lets != "" || walk.specialising.is_some() {
                     out.push("#[allow(unused_braces)]\n");
@@ -1575,14 +1581,14 @@ pub(crate) fn emit_holds_a_ref_of_a_type(world: &EmitWorld<'_, '_, '_, '_, '_, '
 pub(crate) fn emit_holds_mixed_text(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type, seen: &mut collections::BTreeSet<String>) -> bool {
     if ty.either { return true; }
     for inner in ty.generics.iter() { if emit_holds_mixed_text(world, inner, seen) { return true; } }
-    let own = world.words.resolve(ty.name);
+    let own = world.words.resolve(&ty.name);
     if seen.contains(nikaia_std::index::as_text(&own)) { return false; }
     seen.insert(nikaia_std::block::Text::from(own.to_string()));
     for item in world.items.iter() {
         match &item.node {
             Item::Struct { name, fields, .. } => {
                 let name = *name;
-                if world.words.resolve(name) == own { for field in fields.iter() { if emit_holds_mixed_text(world, &field.ty, seen) { return true; } } }
+                if world.words.resolve(&name) == own { for field in fields.iter() { if emit_holds_mixed_text(world, &field.ty, seen) { return true; } } }
             },
             _ => { },
         }
@@ -1592,7 +1598,7 @@ pub(crate) fn emit_holds_mixed_text(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_
 
 pub(crate) fn emit_holds_viewed_text(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type, seen: &mut collections::BTreeSet<String>) -> bool {
     if ty.either { return true; }
-    let own = world.words.resolve(ty.name);
+    let own = world.words.resolve(&ty.name);
     if own == "String" && ty.is_view { return true; }
     for inner in ty.generics.iter() { if emit_holds_viewed_text(world, inner, seen) { return true; } }
     if seen.contains(nikaia_std::index::as_text(&own)) { return false; }
@@ -1601,7 +1607,7 @@ pub(crate) fn emit_holds_viewed_text(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '
         match &item.node {
             Item::Struct { name, fields, .. } => {
                 let name = *name;
-                if world.words.resolve(name) == own { for field in fields.iter() { if emit_holds_viewed_text(world, &field.ty, seen) { return true; } } }
+                if world.words.resolve(&name) == own { for field in fields.iter() { if emit_holds_viewed_text(world, &field.ty, seen) { return true; } } }
             },
             _ => { },
         }
@@ -1611,7 +1617,7 @@ pub(crate) fn emit_holds_viewed_text(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '
 
 pub fn emit_holds_own_text(words: &parsing::InternerContext, items: &[Spanned<Item>], ty: &Type, seen: &mut collections::BTreeSet<String>) -> bool {
     if ty.either { return true; }
-    let own = words.resolve(ty.name);
+    let own = words.resolve(&ty.name);
     if own == "String" && !ty.is_view { return true; }
     for inner in ty.generics.iter() { if emit_holds_own_text(words, items, inner, seen) { return true; } }
     if seen.contains(nikaia_std::index::as_text(&own)) { return false; }
@@ -1620,7 +1626,7 @@ pub fn emit_holds_own_text(words: &parsing::InternerContext, items: &[Spanned<It
         match &item.node {
             Item::Struct { name, generics, fields, .. } => {
                 let name = *name;
-                if words.resolve(name) == own { for field in fields.iter() { if emit_names_param(&field.ty, generics) || emit_holds_own_text(words, items, &field.ty, seen) { return true; } } }
+                if words.resolve(&name) == own { for field in fields.iter() { if emit_names_param(&field.ty, generics) || emit_holds_own_text(words, items, &field.ty, seen) { return true; } } }
             },
             _ => { },
         }
@@ -1639,7 +1645,7 @@ pub fn emit_struct_named(words: &parsing::InternerContext, items: &[Spanned<Item
         match &item.node {
             Item::Struct { name, .. } => {
                 let name = *name;
-                if words.resolve(name) == target { return Some(Type { name, generics: vec![], is_view: false, is_tuple: false, is_nullable: false, code: nikaia_std::block::Boxed::new(None), count: None, is_mut: false, is_slice: false, either: false, lasting: false }); }
+                if words.resolve(&name) == target { return Some(Type { name, generics: vec![], is_view: false, is_tuple: false, is_nullable: false, code: nikaia_std::block::Boxed::new(None), count: None, is_mut: false, is_slice: false, either: false, lasting: false }); }
             },
             _ => { },
         }
@@ -1654,7 +1660,7 @@ pub(crate) fn emit_rooted_at(words: &parsing::InternerContext, items: &[Spanned<
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
-        Expr::Variable(name, _) => { let name = *name; words.resolve(name) == param },
+        Expr::Variable(name, _) => { let name = *name; words.resolve(&name) == param },
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         _ => false,
     }
@@ -1672,15 +1678,15 @@ pub(crate) fn emit_rooted_type(words: &parsing::InternerContext, items: &[Spanne
             let base = nikaia_std::boxed::open(base); let name = *name;
             let outer = match emit_rooted_type(words, items, base, param_ty) { Some(__nikaia_value) => __nikaia_value, None => return None };
             if !outer.generics.is_empty() || outer.is_nullable { return None; }
-            let own = words.resolve(outer.name);
-            let wanted = words.resolve(name);
+            let own = words.resolve(&outer.name);
+            let wanted = words.resolve(&name);
             for item in items.iter() {
                 match &item.node {
                     Item::Struct { name: declared, generics, fields, .. } => {
                         let declared = *declared;
-                        if words.resolve(declared) == own {
+                        if words.resolve(&declared) == own {
                             for field in fields.iter() {
-                                if words.resolve(field.name) == wanted {
+                                if words.resolve(&field.name) == wanted {
                                     if emit_names_param(&field.ty, generics) { return None; }
                                     return Some(field.ty.clone());
                                 }
@@ -1708,7 +1714,7 @@ pub(crate) fn emit_only_looked_at(words: &parsing::InternerContext, all: &[&Expr
             },
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                let called = words.resolve(method);
+                let called = words.resolve(&method);
                 if nikaia_std::list::contains(&vec!["clone", "len", "is_empty", "starts_with", "ends_with", "contains"], &called) {
                     fine.insert(id_of(receiver));
                     for arg in args.iter() { fine.insert(id_of(arg)); }
@@ -1751,7 +1757,7 @@ pub fn emit_lends_own_text(words: &parsing::InternerContext, items: &[Spanned<It
                 match func {
                     Expr::Variable(callee, _) => {
                         let callee = *callee;
-                        for at in 0..args.len() as i64 { if emit_rooted_at(words, items, unsafe { nikaia_std::proven::read(&args, (at) as usize) }, param) && !emit_callee_lends_own_text(words, items, words.resolve(callee), at, callers) { fine.insert(id_of(unsafe { nikaia_std::proven::read(&args, (at) as usize) })); } }
+                        for at in 0..args.len() as i64 { if emit_rooted_at(words, items, unsafe { nikaia_std::proven::read(&args, (at) as usize) }, param) && !emit_callee_lends_own_text(words, items, words.resolve(&callee), at, callers) { fine.insert(id_of(unsafe { nikaia_std::proven::read(&args, (at) as usize) })); } }
                     },
                     _ => { },
                 }
@@ -1790,9 +1796,9 @@ pub fn emit_lends_own_text(words: &parsing::InternerContext, items: &[Spanned<It
             if head.0 == id {
                 match emit_rooted_type(words, items, each, param_ty) {
                     Some(ref ty) => {
-                        let bound = nikaia_std::block::Text::from(words.resolve(head.1).to_string());
+                        let bound = nikaia_std::block::Text::from(words.resolve(&head.1).to_string());
                         let mark = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound] 2 + nikaia_std::block::room(__nikaia_f0), "L|{}", __nikaia_f0);
-                        if words.resolve(ty.name) == "Vec" && ty.generics.len() == 1 && !ty.is_nullable && bound != param && !callers.contains(nikaia_std::index::as_text(&mark)) {
+                        if words.resolve(&ty.name) == "Vec" && ty.generics.len() == 1 && !ty.is_nullable && bound != param && !callers.contains(nikaia_std::index::as_text(&mark)) {
                             callers.insert(nikaia_std::block::Text::from(mark.to_string()));
                             let lends = emit_lends_own_text(words, items, body, &bound, unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }, callers);
                             callers.remove(nikaia_std::index::as_text(&mark));
@@ -1878,15 +1884,15 @@ pub(crate) fn emit_arm_lends_own_text(words: &parsing::InternerContext, items: &
     match pattern {
         MatchPattern::Tuple { path, parts, .. } => {
             if path.is_empty() || !scrutinee.generics.is_empty() || scrutinee.is_nullable { return false; }
-            let own = words.resolve(scrutinee.name);
-            let variant = words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 1)) as usize) });
+            let own = words.resolve(&scrutinee.name);
+            let variant = words.resolve(unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 1)) as usize) });
             for item in items.iter() {
                 match &item.node {
                     Item::Enum { name, variants, .. } => {
                         let name = *name;
-                        if words.resolve(name) == own {
+                        if words.resolve(&name) == own {
                             for v in variants.iter() {
-                                if words.resolve(v.name) == variant {
+                                if words.resolve(&v.name) == variant {
                                     match &v.fields {
                                         VariantFields::Tuple(types) => {
                                             let mut at: i64 = 0;
@@ -1894,7 +1900,7 @@ pub(crate) fn emit_arm_lends_own_text(words: &parsing::InternerContext, items: &
                                                 match unsafe { nikaia_std::proven::read(&parts, (at) as usize) } {
                                                     MatchPattern::Path(segments, ..) => {
                                                         if segments.len() == 1 {
-                                                            let bound = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string());
+                                                            let bound = nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string());
                                                             let mark = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound] 2 + nikaia_std::block::room(__nikaia_f0), "M|{}", __nikaia_f0);
                                                             if !names_a_type(&bound) && !callers.contains(nikaia_std::index::as_text(&mark)) {
                                                                 callers.insert(nikaia_std::block::Text::from(mark.to_string()));
@@ -1937,13 +1943,13 @@ pub(crate) fn emit_callee_lends_own_text(words: &parsing::InternerContext, items
             Item::Fn { name, receiver, generics, args, ret_type, body, .. } => {
                 let name = *name;
                 let named = match name {
-                    Some(each) => words.resolve(each) == callee,
+                    Some(each) => words.resolve(&each) == callee,
                     None => false,
                 };
                 if named {
                     if receiver.is_some() || !generics.is_empty() || ((at) as usize) >= args.len() { return true; }
                     let arg = unsafe { nikaia_std::proven::read(&args, (at) as usize) };
-                    if arg.keep || words.resolve(arg.name) == "" { return true; }
+                    if arg.keep || words.resolve(&arg.name) == "" { return true; }
                     let mut reaches = match ret_type {
                         Some(each) => {
                             let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -1963,7 +1969,7 @@ pub(crate) fn emit_callee_lends_own_text(words: &parsing::InternerContext, items
                     callers.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 2 + nikaia_std::block::room(__nikaia_f0), "S|{}", __nikaia_f0));
                     let was_mut = callers.contains("|mut");
                     if arg.mutable { callers.insert(String::from("|mut")); } else { callers.remove("|mut"); }
-                    let lends = emit_lends_own_text(words, items, body, words.resolve(unsafe { nikaia_std::proven::read(&args, (at) as usize) }.name), &unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty, callers);
+                    let lends = emit_lends_own_text(words, items, body, words.resolve(&unsafe { nikaia_std::proven::read(&args, (at) as usize) }.name), &unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty, callers);
                     if was_mut { callers.insert(String::from("|mut")); } else { callers.remove("|mut"); }
                     callers.remove(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 2 + nikaia_std::block::room(__nikaia_f0), "S|{}", __nikaia_f0))));
                     let cut = callers.contains("|cut");
@@ -1981,7 +1987,7 @@ pub(crate) fn emit_callee_lends_own_text(words: &parsing::InternerContext, items
 pub fn emit_may_hold_a_view(words: &parsing::InternerContext, items: &[Spanned<Item>], ty: &Type, seen: &mut collections::BTreeSet<String>) -> bool {
     if ty.is_view || ty.either { return true; }
     for inner in ty.generics.iter() { if emit_may_hold_a_view(words, items, inner, seen) { return true; } }
-    let own = words.resolve(ty.name);
+    let own = words.resolve(&ty.name);
     if nikaia_std::list::contains(&vec!["String", "bool", "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32", "f64", "scalar", "Vec", "collections::HashMap", "collections::BTreeMap", "collections::BTreeSet", "HashMap", "BTreeMap", "BTreeSet"], &own) { return false; }
     if seen.contains(nikaia_std::index::as_text(&own)) { return false; }
     seen.insert(nikaia_std::block::Text::from(own.to_string()));
@@ -1989,7 +1995,7 @@ pub fn emit_may_hold_a_view(words: &parsing::InternerContext, items: &[Spanned<I
         match &item.node {
             Item::Struct { name, generics, fields, .. } => {
                 let name = *name;
-                if words.resolve(name) == own && generics.is_empty() {
+                if words.resolve(&name) == own && generics.is_empty() {
                     for field in fields.iter() { if emit_may_hold_a_view(words, items, &field.ty, seen) { return true; } }
                     return false;
                 }
@@ -2191,7 +2197,7 @@ impl EmitState {
         for at in 0..params.len() as i64 {
             let spelled = match (*unsafe { nikaia_std::proven::read(&params, (at) as usize) }).split(": ").nth(1) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let arg = match args.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let name = nikaia_std::block::Text::from(world.words.resolve(arg.name).to_string());
+            let name = nikaia_std::block::Text::from(world.words.resolve(&arg.name).to_string());
             if spelled.starts_with("&mut ") {
                 frame.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block);
                 if spelled.starts_with("&mut Vec<") { frame.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name] 57 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "::core::ptr::slice_from_raw_parts({}.as_ptr(), {}.capacity())", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); }
@@ -2257,7 +2263,7 @@ pub(crate) fn emit_kani_harness(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_
                 { use ::core::fmt::Write as _; let _ = lets.write_fmt(format_args!("    {} a{} = {};\n", binding, at, made.0)); };
                 handed.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = made.1, __nikaia_f1 = at] 21 + nikaia_std::block::room(__nikaia_f0), "{}a{}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
                 if ((at) as usize) >= args.len() { continue; }
-                let named = world.words.resolve(unsafe { nikaia_std::proven::read(&args, (at) as usize) }.name);
+                let named = world.words.resolve(&unsafe { nikaia_std::proven::read(&args, (at) as usize) }.name);
                 if emit_kani_whole(spelled) {
                     { use ::core::fmt::Write as _; let _ = before.write_fmt(format_args!("        #[allow(unused_variables)] let {} = a{};\n", named, at)); };
                     { use ::core::fmt::Write as _; let _ = after.write_fmt(format_args!("        #[allow(unused_variables)] let {} = a{};\n", named, at)); };
@@ -2377,7 +2383,7 @@ pub(crate) fn emit_kani_scalar_lists(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '
     if (params.len() as i64) != args.len() as i64 { return lists; }
     for at in 0..params.len() as i64 {
         let spelled = match (*unsafe { nikaia_std::proven::read(&params, (at) as usize) }).split(": ").nth(1) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if emit_kani_argument(spelled).is_some() && !emit_kani_scalar(spelled) { lists.push(nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&args, (at) as usize) }.name).to_string())); }
+        if emit_kani_argument(spelled).is_some() && !emit_kani_scalar(spelled) { lists.push(nikaia_std::block::Text::from(world.words.resolve(&unsafe { nikaia_std::proven::read(&args, (at) as usize) }.name).to_string())); }
     }
     lists
 }

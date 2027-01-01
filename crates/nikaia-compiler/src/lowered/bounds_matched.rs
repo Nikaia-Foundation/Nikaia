@@ -28,7 +28,7 @@ pub(crate) fn bm_class(words: &parsing::InternerContext, rules: &collections::BT
     match pattern {
         Pattern::Ref { name, generics, args, .. } => {
             let name = *name;
-            let word = words.resolve(name);
+            let word = words.resolve(&name);
             if !generics.is_empty() || !args.is_empty() || rules.contains(nikaia_std::index::as_text(&word)) { return None; }
             if word == "digit" { return Some(bm_range(48, 57)); }
             if word == "hex_digit" { return Some(bm_range(48, 102)); }
@@ -57,7 +57,7 @@ pub(crate) fn bm_matched(words: &parsing::InternerContext, rules: &collections::
     match pattern {
         Pattern::Seq(parts) => { for part in parts.iter() { bm_matched(words, rules, &part.node, found); } },
         Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &inner.node; },
-        Pattern::Bind { name, pat } => { let pat = nikaia_std::boxed::open(pat); let name = *name; bm_bound(words, rules, &nikaia_std::block::Text::from(words.resolve(name).to_string()), &pat.node, found); },
+        Pattern::Bind { name, pat } => { let pat = nikaia_std::boxed::open(pat); let name = *name; bm_bound(words, rules, &nikaia_std::block::Text::from(words.resolve(&name).to_string()), &pat.node, found); },
         _ => { },
     }
 } };
@@ -92,11 +92,11 @@ pub(crate) fn bm_bound(words: &parsing::InternerContext, rules: &collections::BT
     match what {
         Pattern::Ref { name, generics, args, .. } => {
             let name = *name;
-            if generics.is_empty() && rules.contains(nikaia_std::index::as_text(&(words.resolve(name)))) {
-                found.rule_binds.insert(nikaia_std::block::Text::from(bound_name.to_string()), nikaia_std::block::Text::from(words.resolve(name).to_string()));
+            if generics.is_empty() && rules.contains(nikaia_std::index::as_text(&(words.resolve(&name)))) {
+                found.rule_binds.insert(nikaia_std::block::Text::from(bound_name.to_string()), nikaia_std::block::Text::from(words.resolve(&name).to_string()));
                 return;
             }
-            if words.resolve(name) != "dec" || rules.contains("dec") || generics.len() != 1 { return; }
+            if words.resolve(&name) != "dec" || rules.contains("dec") || generics.len() != 1 { return; }
             if args.len() != 1 { return; }
             let mut digits: i64 = 1;
             match &unsafe { nikaia_std::proven::read(&args, (0) as usize) }.node {
@@ -433,7 +433,7 @@ pub(crate) fn bm_lists_landed_on(contract: &FnContract) -> Vec<i64> {
     if contract.lands.is_empty() { return vec![]; }
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     let before: i64 = if signature.takes_a_receiver() { 1 } else { 0 };
-    lands_places(contract, unsafe { nikaia_std::proven::sub::<i64>(signature.params.len() as i64, before) }).iter().map(|place| { place.0 }).collect::<Vec<_>>()
+    lands_places(contract, unsafe { nikaia_std::proven::sub::<i64>(signature.params.len() as i64, before) }).iter().copied().map(|place| { place.0 }).collect::<Vec<_>>()
 }
 
 pub fn bm_key_reads(key: &str, entries: &[&FnContract]) -> String {

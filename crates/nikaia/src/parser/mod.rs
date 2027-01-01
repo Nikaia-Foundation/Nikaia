@@ -4,7 +4,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use crate::ast;
 use anyhow::Result;
 use nikaia_compiler::parser_grammar::ParserGrammar;
-use winnow_grammar::{InternerContext, Symbol};
+use nikaia_std::parsing::{InternerContext, Symbol};
 
 /// **The words this language keeps for itself** (ADR-298): `tools/parse_errors.nika`'s.
 pub use nikaia_compiler::parse_errors::RESERVED_WORDS;
@@ -402,7 +402,7 @@ pub fn complete_packages(
     packages: &mut [PackageFiles<'_>],
 ) -> std::result::Result<Vec<CopiedFile>, ((usize, usize), anyhow::Error)> {
     use nikaia_compiler::grammar_types as types;
-    let words = InternerContext::default();
+    let words = InternerContext::new();
     let mut read: Vec<types::GrammarTypesPackage> = packages
         .iter()
         .map(|package| {
@@ -666,7 +666,7 @@ fn take_walks(
 /// package calls it.
 pub fn offers_typed_rules(files: &[Parsed]) -> bool {
     use nikaia_compiler::grammar_types as types;
-    let words = InternerContext::default();
+    let words = InternerContext::new();
     let mut said = types::grammar_types_package();
     for parsed in files {
         types::grammar_types_read(

@@ -1,0 +1,73 @@
+// A `break` or a `continue` in a guarded block, and in the handler of one
+// that takes a value, leaves the loop around it.
+
+struct Odd { at: i64 }
+
+impl Error for Odd {
+	fn message(self) -> String { "odd" }
+}
+
+fn check(n: i64) -> i64 throws {
+	if n % 2 == 1 {
+		throw Odd { at: n }
+	}
+	return n
+}
+
+fn main() throws {
+	let mut sum = 0
+	for n in 0..<9 {
+		{
+			if n == 6 {
+				break
+			}
+			sum += check(n)
+		} catch {
+			sum += 100
+		}
+	}
+	println(sum)
+
+	let mut words = [f"{0}"]
+	let mut kept: Vec[String] = []
+	for n in [2, 1, 4, 3] {
+		{
+			let held = words
+			words = [f"{n}"]
+			kept.push(f"{held.len()}:{check(n)}")
+		} catch {
+			if n == 3 {
+				break
+			}
+			words = []
+			continue
+		}
+		kept.push(f"after {n}")
+	}
+	println(kept.join(" "))
+
+	let mut turn = 0
+	while turn < 6 {
+		turn += 1
+		{
+			for inner in 0..<3 {
+				if inner == 1 {
+					continue
+				}
+				if check(inner + turn) > 6 {
+					break
+				}
+			}
+			if turn == 4 {
+				continue
+			}
+			println(f"through {turn}")
+		} catch {
+			println(f"odd {turn}")
+			if turn == 5 {
+				break
+			}
+		}
+	}
+	println(turn)
+}

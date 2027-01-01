@@ -20,7 +20,7 @@ pub(crate) fn emit_tables_names_outside(words: &parsing::InternerContext, ty: &T
 
 #[inline(always)]
 pub(crate) fn emit_tables_named_plain(words: &parsing::InternerContext, ty: &Type, outside: &collections::BTreeSet<String>) -> bool {
-    if outside.contains(nikaia_std::index::as_text(&(words.resolve(ty.name)))) { return true; }
+    if outside.contains(nikaia_std::index::as_text(&(words.resolve(&ty.name)))) { return true; }
     for inner in ty.generics.iter() { if emit_tables_names_outside(words, inner, outside) { return true; } }
     false
 }
@@ -117,10 +117,10 @@ pub(crate) fn emit_tables_view_slots(words: &parsing::InternerContext, items: &[
             Item::Struct { name, fields, is_extern, .. } => {
                 let is_extern = *is_extern; let name = *name;
                 if is_extern { continue; }
-                let text = nikaia_std::block::Text::from(words.resolve(name).to_string());
+                let text = nikaia_std::block::Text::from(words.resolve(&name).to_string());
                 if errors.contains(nikaia_std::index::as_text(&text)) { continue; }
                 let mut held: Vec<String> = vec![];
-                for field in fields.iter() { if holds_view(&field.ty) || holds_std_view(words, &field.ty) || emit_tables_names_outside(words, &field.ty, borrowing) { held.push(nikaia_std::block::Text::from(words.resolve(field.name).to_string())); } }
+                for field in fields.iter() { if holds_view(&field.ty) || holds_std_view(words, &field.ty) || emit_tables_names_outside(words, &field.ty, borrowing) { held.push(nikaia_std::block::Text::from(words.resolve(&field.name).to_string())); } }
                 if held.len() >= 2 { slots.push((text, held)); }
             },
             _ => { },
@@ -150,10 +150,10 @@ pub(crate) fn emit_tables_items(words: &parsing::InternerContext, items: &[Spann
     let mut twice: collections::BTreeSet<String> = collections::BTreeSet::new();
     for item in items.iter() {
         match &item.node {
-            Item::Grammar(def) => { tables.grammars.insert(nikaia_std::block::Text::from(words.resolve(def.name).to_string()), def.clone()); },
+            Item::Grammar(def) => { tables.grammars.insert(nikaia_std::block::Text::from(words.resolve(&def.name).to_string()), def.clone()); },
             Item::Struct { name, .. } => {
                 let name = *name;
-                tables.structs.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                tables.structs.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
             },
             Item::Import { .. } => { tables.uses_std = true; },
             Item::Fn { can_throw, .. } => {
@@ -161,7 +161,7 @@ pub(crate) fn emit_tables_items(words: &parsing::InternerContext, items: &[Spann
                 if can_throw { tables.fails = true; }
             },
             Item::Impl { target, methods, .. } => {
-                let owner = nikaia_std::block::Text::from(words.resolve(target.name).to_string());
+                let owner = nikaia_std::block::Text::from(words.resolve(&target.name).to_string());
                 for method in methods.iter() { emit_tables_method_into(words, &owner, method, &mut tables, &mut twice); }
             },
             _ => { },
@@ -175,7 +175,7 @@ pub(crate) fn emit_tables_method_into(words: &parsing::InternerContext, owner: &
         Item::Fn { name, receiver, args, ret_type, .. } => {
             let name = *name;
             let named = match name { Some(__nikaia_value) => __nikaia_value, None => return };
-            let text = nikaia_std::block::Text::from(words.resolve(named).to_string());
+            let text = nikaia_std::block::Text::from(words.resolve(&named).to_string());
             let info = EmitMethod { receiver: match receiver {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                 None => None,
@@ -208,7 +208,7 @@ pub(crate) fn emit_tables_phantoms_of(words: &parsing::InternerContext, items: &
                 let mut hidden: Vec<(String, String)> = vec![];
                 let mut at = 0;
                 for g in generics.iter() {
-                    let parameter = words.resolve(g.name);
+                    let parameter = words.resolve(&g.name);
                     let mut named = false;
                     for field in fields.iter() {
                         if emit_tables_type_names(words, &field.ty, parameter) {
@@ -219,18 +219,18 @@ pub(crate) fn emit_tables_phantoms_of(words: &parsing::InternerContext, items: &
                     if !named { hidden.push((nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 36, "__nikaia_phantom{}", __nikaia_f0), nikaia_std::block::Text::from(parameter.to_string()))); }
                     at += 1;
                 }
-                if !hidden.is_empty() { out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()), hidden); }
+                if !hidden.is_empty() { out.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()), hidden); }
             },
             Item::Enum { name, generics, variants, .. } => {
                 let name = *name;
                 let mut hidden: Vec<(String, String)> = vec![];
                 let mut at = 0;
                 for g in generics.iter() {
-                    let parameter = words.resolve(g.name);
+                    let parameter = words.resolve(&g.name);
                     if !emit_tables_a_variant_names(words, variants, parameter) { hidden.push((nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 35, "__NikaiaPhantom{}", __nikaia_f0), nikaia_std::block::Text::from(parameter.to_string()))); }
                     at += 1;
                 }
-                if !hidden.is_empty() { out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()), hidden); }
+                if !hidden.is_empty() { out.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()), hidden); }
             },
             _ => { },
         }
@@ -253,7 +253,7 @@ pub(crate) fn emit_tables_type_names(words: &parsing::InternerContext, ty: &Type
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Type = '__nikaia_again: { return {
-    if !ty.is_tuple && words.resolve(ty.name) == parameter { return true; }
+    if !ty.is_tuple && words.resolve(&ty.name) == parameter { return true; }
     for inner in ty.generics.iter() { if emit_tables_type_names(words, inner, parameter) { return true; } }
     let code = match (*ty.code).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     let result = match (*code.result).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -319,11 +319,11 @@ pub(crate) fn emit_tables_crossing_candidates(units: &[ParsedView<'_, '_, '_, '_
             match &item.node {
                 Item::Struct { name, generics, .. } => {
                     let name = *name;
-                    if generics.is_empty() { out.insert(nikaia_std::block::Text::from(unit.words.resolve(name).to_string())); }
+                    if generics.is_empty() { out.insert(nikaia_std::block::Text::from(unit.words.resolve(&name).to_string())); }
                 },
                 Item::Enum { name, generics, .. } => {
                     let name = *name;
-                    if generics.is_empty() { out.insert(nikaia_std::block::Text::from(unit.words.resolve(name).to_string())); }
+                    if generics.is_empty() { out.insert(nikaia_std::block::Text::from(unit.words.resolve(&name).to_string())); }
                 },
                 _ => { },
             }

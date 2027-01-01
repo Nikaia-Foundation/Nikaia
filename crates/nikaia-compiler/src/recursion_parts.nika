@@ -713,7 +713,13 @@ fn parts_change(
 	let mut sized = false
 	match on {
 		Expr::Variable(name, _) => straight = env.get(words.resolve(name)) ?? return,
-		Expr::Field { name, .. } => match parts_field_holds(words.resolve(name), "", own, library) {
+		Expr::Field { base, name, .. } => match parts_field_holds(
+			words.resolve(name),
+			parts_owner(base, facts),
+			"",
+			own,
+			library,
+		) {
 			PARTS_HOLDS_NUMBER => return,
 			PARTS_HOLDS_PLAIN => sized = true,
 			else => {},
@@ -782,13 +788,30 @@ comptime PARTS_HOLDS_PLAIN: i64 = 1
 comptime PARTS_HOLDS_TYPE: i64 = 2
 comptime PARTS_HOLDS_MORE: i64 = 3
 
-/// **What the fields called `name` hold, over every type that has one**: which
-/// type a place is of is not asked. Of a value of the type `wanted`, where one
-/// is named, a field of another declared type is not meant.
-fn parts_field_holds(name: String, wanted: String, own: ref Ledger, library: ref Ledger) -> i64 {
+/// The type a field of `base` is read from, as the checker found it; empty
+/// where it did not say.
+fn parts_owner(base: ref Expr, facts: ref CheckFacts) -> String {
+	return facts.field_owners.get(id_of(base) as i64)?.clone() ?? ""
+}
+
+/// **What the field `name` of the type `owner` holds** (#6011): two types may
+/// each have a `value`, one a text and one a struct. Where `owner` is not known,
+/// the most any type's field of that name holds. Of a value of the type
+/// `wanted`, where one is named, a field of another declared type is not meant.
+fn parts_field_holds(
+	name: String,
+	owner: String,
+	wanted: String,
+	own: ref Ledger,
+	library: ref Ledger,
+) -> i64 {
+	let known = own.types.contains_key(owner) || library.types.contains_key(owner)
 	let mut most = -1
 	for ledger in [own, library] {
-		for (_, contract) in ledger.types {
+		for (key, contract) in ledger.types {
+			if known && key != owner {
+				continue
+			}
 			for field in contract.fields {
 				if field.name == name {
 					most = most.max(parts_type_holds(field.ty, wanted, own))
@@ -912,11 +935,11 @@ fn parts_assign(
 			parts_change(walk, base, effect, env, program, words, facts, own, library, around)
 			return
 		},
-		Expr::Field { name, .. } => {
+		Expr::Field { base, name, .. } => {
 			let wanted = parts_lowest(value, words, own)
-			if !wanted.is_empty()
-				&& parts_field_holds(words.resolve(name), wanted, own, library)
-				<= PARTS_HOLDS_TYPE {
+			let owner = parts_owner(base, facts)
+			let holds = parts_field_holds(words.resolve(name), owner, wanted, own, library)
+			if !wanted.is_empty() && holds <= PARTS_HOLDS_TYPE {
 				effect = PartsEffect { adds: parts_never(), sized: true, lost: false }
 			}
 		},
@@ -948,7 +971,9 @@ fn parts_lent(
 		},
 		// A number read out of a value is a copy.
 		Expr::Field { base, name, .. } => {
-			if parts_field_holds(words.resolve(name), "", own, library) > PARTS_HOLDS_NUMBER {
+			let owner = parts_owner(base, facts)
+			let holds = parts_field_holds(words.resolve(name), owner, "", own, library)
+			if holds > PARTS_HOLDS_NUMBER {
 				parts_lent(base, env, program, words, facts, own, library, around, out)
 			}
 		},

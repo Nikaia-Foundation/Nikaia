@@ -59,11 +59,11 @@ impl EmitNeeds {
         let mut own_modules: collections::BTreeSet<String> = collections::BTreeSet::new();
         for item in world.items.iter() {
             match &item.node {
-                Item::Grammar(def) => { grammars.insert(nikaia_std::block::Text::from(world.words.resolve(def.name).to_string()), def.clone()); },
+                Item::Grammar(def) => { grammars.insert(nikaia_std::block::Text::from(world.words.resolve(&def.name).to_string()), def.clone()); },
                 Item::Import { path, .. } => {
                     uses_std = true;
-                    if path.len() == 2 && world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }) == "std" {
-                        let module = world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (1) as usize) });
+                    if path.len() == 2 && world.words.resolve(unsafe { nikaia_std::proven::read(&path, (0) as usize) }) == "std" {
+                        let module = world.words.resolve(unsafe { nikaia_std::proven::read(&path, (1) as usize) });
                         if nikaia_std::list::contains(&EMIT_NEEDS_OWN_MODULES, &module) { own_modules.insert(nikaia_std::block::Text::from(module.to_string())); }
                     }
                 },
@@ -90,10 +90,7 @@ impl EmitNeeds {
             out.push_str(EMIT_PROGRAM_GLOB_SHADOWING);
             if kani { out.push_str(EMIT_PROGRAM_KANI_FEATURES); }
         }
-        if self.driver {
-            out.push_str("use winnow_grammar::rt::Parallelism;\n");
-            out.push_str("use winnow_grammar::ParseContext;\n");
-        }
+        if self.driver { out.push_str("use nikaia_std::parser_runtime::Parallelism;\n"); }
         out.push_str("#[allow(unused_imports)]\npub use nikaia_std::prelude::*;\n");
         out.push_str(&block_types_import(true));
         if self.fails { out.push_str("#[allow(unused_imports)]\npub use nikaia_std::error::Full as _;\n"); }

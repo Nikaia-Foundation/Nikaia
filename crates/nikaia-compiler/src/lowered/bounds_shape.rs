@@ -108,14 +108,14 @@ impl nikaia_std::block::DeepSize for ShapeSeen {
 
 pub(crate) fn shape_bound_counts(args: &[FnArg], body: &Block, around: &Around, words: &parsing::InternerContext) -> collections::BTreeMap<String, i64> {
     let mut seen = ShapeSeen { bound: collections::BTreeMap::new(), shape: BodyShape { constants: collections::BTreeMap::new(), unsigned: collections::BTreeSet::new(), narrow: collections::BTreeMap::new(), roots: collections::BTreeSet::new(), aliases: collections::BTreeMap::new(), bound: collections::BTreeSet::new(), twice: collections::BTreeSet::new(), fields: collections::BTreeSet::new(), returning: collections::BTreeMap::new(), kinds: collections::BTreeMap::new(), seeds: collections::BTreeMap::new() }, lost: collections::BTreeSet::new(), returning: collections::BTreeSet::new(), binding: "parameter" };
-    for arg in args.iter() { bind_name(words.resolve(arg.name), &mut seen); }
+    for arg in args.iter() { bind_name(words.resolve(&arg.name), &mut seen); }
     look_block(body, &Look::Bound, false, around, words, &mut seen);
     seen.bound
 }
 
 pub(crate) fn shape_of(args: &[FnArg], body: &Block, pinned: &collections::BTreeSet<String>, around: &Around, words: &parsing::InternerContext) -> BodyShape {
     let mut seen = ShapeSeen { bound: collections::BTreeMap::new(), shape: BodyShape { constants: collections::BTreeMap::new(), unsigned: collections::BTreeSet::new(), narrow: collections::BTreeMap::new(), roots: collections::BTreeSet::new(), aliases: collections::BTreeMap::new(), bound: collections::BTreeSet::new(), twice: collections::BTreeSet::new(), fields: around.fields.copy_owned(), returning: collections::BTreeMap::new(), kinds: collections::BTreeMap::new(), seeds: collections::BTreeMap::new() }, lost: collections::BTreeSet::new(), returning: around.returning.copy_owned(), binding: "parameter" };
-    for arg in args.iter() { bind_name(words.resolve(arg.name), &mut seen); }
+    for arg in args.iter() { bind_name(words.resolve(&arg.name), &mut seen); }
     look_block(body, &Look::Bound, false, around, words, &mut seen);
     for (name, times) in seen.bound.iter() {
         let times = *times;
@@ -123,7 +123,7 @@ pub(crate) fn shape_of(args: &[FnArg], body: &Block, pinned: &collections::BTree
         if times > 1 { seen.shape.twice.insert(nikaia_std::block::Text::from(name.to_string())); }
     }
     for arg in args.iter() {
-        let name = nikaia_std::block::Text::from(words.resolve(arg.name).to_string());
+        let name = nikaia_std::block::Text::from(words.resolve(&arg.name).to_string());
         let ty = plain_name(&arg.ty, words);
         if once(&name, &seen) && is_unsigned(&ty) {
             read_narrow(&name, &ty, &mut seen);
@@ -161,7 +161,7 @@ pub(crate) fn elements_key(shape: &BodyShape, expr: &Expr, words: &parsing::Inte
     match expr {
         Expr::Variable(n, _) => {
             let n = *n;
-            let name = words.resolve(n);
+            let name = words.resolve(&n);
             if shape.roots.contains(nikaia_std::index::as_text(&name)) { return Some(nikaia_std::block::Text::from(name.to_string())); }
             let key = match shape.aliases.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
             return Some(nikaia_std::block::Text::from(key.to_string()));
@@ -174,7 +174,7 @@ pub(crate) fn elements_key(shape: &BodyShape, expr: &Expr, words: &parsing::Inte
         },
         Expr::Field { name, .. } => {
             let name = *name;
-            let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(name)] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0);
+            let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(&name)] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0);
             if shape.fields.contains(nikaia_std::index::as_text(&key)) { return Some(key); }
             return None;
         },
@@ -218,7 +218,7 @@ pub(crate) fn root_name(expr: &Expr, words: &parsing::InternerContext) -> Option
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
-        Expr::Variable(n, _) => { let n = *n; Some(nikaia_std::block::Text::from(words.resolve(n).to_string())) },
+        Expr::Variable(n, _) => { let n = *n; Some(nikaia_std::block::Text::from(words.resolve(&n).to_string())) },
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         _ => None,
@@ -247,7 +247,7 @@ pub(crate) fn is_whole_number(ty: &str) -> bool {
 
 pub(crate) fn plain_name(ty: &Type, words: &parsing::InternerContext) -> String {
     if !ty.generics.is_empty() { return String::from(""); }
-    nikaia_std::block::Text::from(words.resolve(ty.name).to_string())
+    nikaia_std::block::Text::from(words.resolve(&ty.name).to_string())
 }
 
 pub(crate) fn bind_name(name: &str, seen: &mut ShapeSeen) {
@@ -267,7 +267,7 @@ pub(crate) fn bind_let_kind(value: &Expr) -> &'static str {
 pub(crate) fn bind_all(names: &[parsing::Symbol], words: &parsing::InternerContext, seen: &mut ShapeSeen) {
     for n in names.iter() {
         let n = *n;
-        bind_name(words.resolve(n), seen);
+        bind_name(words.resolve(&n), seen);
     }
 }
 
@@ -335,7 +335,7 @@ pub(crate) fn read_seed(name: &str, mutable: bool, ty: Option<&Type>, value: &Ex
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
-    if words.resolve(declared.name) != "Array" || !seen.shape.roots.contains(nikaia_std::index::as_text(&name)) { return; }
+    if words.resolve(&declared.name) != "Array" || !seen.shape.roots.contains(nikaia_std::index::as_text(&name)) { return; }
     let seed: Range = match value {
         Expr::ListLit { items, .. } => match seed_of(items) { Some(__nikaia_value) => __nikaia_value, None => return },
         Expr::ListRepeat { value: item, .. } => { let item = nikaia_std::boxed::open(item); match seed_of(&vec![item.clone()]) { Some(__nikaia_value) => __nikaia_value, None => return } },
@@ -346,7 +346,7 @@ pub(crate) fn read_seed(name: &str, mutable: bool, ty: Option<&Type>, value: &Ex
 
 pub(crate) fn seed_copied(value: &Expr, words: &parsing::InternerContext, seen: &ShapeSeen) -> Option<Range> {
     match value {
-        Expr::Variable(n, _) => { let n = *n; match seen.shape.seeds.get(nikaia_std::index::as_text(&(words.resolve(n)))) {
+        Expr::Variable(n, _) => { let n = *n; match seen.shape.seeds.get(nikaia_std::index::as_text(&(words.resolve(&n)))) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } },
@@ -369,7 +369,7 @@ pub(crate) fn seed_of(items: &[Expr]) -> Option<Range> {
 pub(crate) fn returning_call(expr: &Expr, words: &parsing::InternerContext, seen: &mut ShapeSeen) -> bool {
     let name = match expr {
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
-            Expr::Variable(name, _) => { let name = *name; words.resolve(name) },
+            Expr::Variable(name, _) => { let name = *name; words.resolve(&name) },
             _ => return false,
         } },
         _ => return false,
@@ -387,9 +387,9 @@ pub(crate) fn is_empty_map(expr: &Expr, words: &parsing::InternerContext) -> boo
             let last = match func {
                 Expr::Path(segments, _) => {
                     if segments.is_empty() { return false; }
-                    nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }).to_string())
+                    nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }).to_string())
                 },
-                Expr::Variable(n, _) => { let n = *n; nikaia_std::block::Text::from(words.resolve(n).to_string()) },
+                Expr::Variable(n, _) => { let n = *n; nikaia_std::block::Text::from(words.resolve(&n).to_string()) },
                 _ => return false,
             };
             last == "BTreeMap" || last == "HashMap"
@@ -504,14 +504,14 @@ pub(crate) fn callee_params(func: &Expr, around: &Around, words: &parsing::Inter
     match func {
         Expr::Variable(name, _) => {
             let name = *name;
-            around_function(around, words.resolve(name))
+            around_function(around, words.resolve(&name))
         },
         Expr::Path(segments, _) => {
             let mut joined: String = String::from("");
             for segment in segments.iter() {
                 let segment = *segment;
                 if !joined.is_empty() { joined.push_str("::"); }
-                joined.push_str(words.resolve(segment));
+                joined.push_str(words.resolve(&segment));
             }
             around_function(around, &joined)
         },
@@ -535,7 +535,7 @@ pub(crate) fn look_statement_here(stmt: &Stmt, look: &Look, words: &parsing::Int
             Stmt::Comptime { name, .. } => {
                 let name = *name;
                 seen.binding = "other";
-                bind_name(words.resolve(name), seen);
+                bind_name(words.resolve(&name), seen);
             },
             Stmt::For { bindings, handler, caught, .. } => {
                 let caught = *caught;
@@ -552,14 +552,14 @@ pub(crate) fn look_statement_here(stmt: &Stmt, look: &Look, words: &parsing::Int
         Look::Lets => { match stmt {
             Stmt::Let { names, mutable, ty, value, .. } => {
                 let mutable = *mutable;
-                if names.len() == 1 { read_let(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }), mutable, (ty).as_ref(), value, words, seen); }
+                if names.len() == 1 { read_let(words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }), mutable, (ty).as_ref(), value, words, seen); }
             },
             _ => { },
         }; },
         Look::Aliases => { match stmt {
             Stmt::Let { names, mutable, value, .. } => {
                 let mutable = *mutable;
-                if names.len() == 1 && !mutable { read_alias(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }), value, words, seen); }
+                if names.len() == 1 && !mutable { read_alias(words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }), value, words, seen); }
             },
             _ => { },
         }; },
@@ -594,7 +594,7 @@ pub(crate) fn look_expr_here(expr: &Expr, look: &Look, deferred: bool, around: &
                 seen.binding = "pattern binding";
                 for arm in arms.iter() {
                     let n = match arm.binding { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    bind_name(words.resolve(n), seen);
+                    bind_name(words.resolve(&n), seen);
                 }
             },
             Expr::TryCatch { .. } => {
@@ -608,14 +608,14 @@ pub(crate) fn look_expr_here(expr: &Expr, look: &Look, deferred: bool, around: &
                 match expr {
                     Expr::Variable(n, _) => {
                         let n = *n;
-                        seen.lost.insert(nikaia_std::block::Text::from(words.resolve(n).to_string()));
+                        seen.lost.insert(nikaia_std::block::Text::from(words.resolve(&n).to_string()));
                     },
                     _ => { },
                 }
             }
             match expr {
-                Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; lose_by_method(receiver, words.resolve(method), args, around, words, seen); },
-                Expr::SafeMethod { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; lose_by_method(receiver, words.resolve(method), args, around, words, seen); },
+                Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; lose_by_method(receiver, words.resolve(&method), args, around, words, seen); },
+                Expr::SafeMethod { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; lose_by_method(receiver, words.resolve(&method), args, around, words, seen); },
                 Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); lose_by_call(func, args, around, words, seen); },
                 _ => { },
             }

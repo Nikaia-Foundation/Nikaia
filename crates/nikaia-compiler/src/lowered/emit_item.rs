@@ -273,7 +273,7 @@ impl EmitState {
         };
         if self.facts.value_copies.is_empty() { return vec![]; }
         let held = match named { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
-        let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target, __nikaia_f1 = world.words.resolve(held)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+        let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target, __nikaia_f1 = world.words.resolve(&held)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
         let mut copies: Vec<(EmitPair, Vec<String>)> = vec![];
         for ((written, suffix), values) in self.facts.value_copies.iter() {
             if *written == key {
@@ -314,7 +314,7 @@ impl EmitState {
                 let own_bounds = self.emit_item_declared_bounds(world, generics);
                 for g in own_bounds.iter() {
                     declared.push(self.emit_item_bounded(world, walk, host, g));
-                    applied.push(escaped_name(world.words.resolve(g.name)));
+                    applied.push(escaped_name(world.words.resolve(&g.name)));
                 }
                 let params = emit_angled(&declared);
                 let given = emit_angled(&applied);
@@ -480,7 +480,7 @@ impl EmitState {
                 }
                 for g in own_bounds.iter() {
                     declared.push(self.emit_item_bounded(world, walk, host, g));
-                    applied.push(escaped_name(world.words.resolve(g.name)));
+                    applied.push(escaped_name(world.words.resolve(&g.name)));
                 }
                 for s in emit_seeds_declared(0, hidden, false) { declared.push(s); }
                 for s in emit_seeds_applied(0, hidden) { applied.push(s); }
@@ -608,7 +608,7 @@ impl EmitState {
         if borrows || feeds || keeping { head_parts.push(nikaia_std::block::Text::from(lifetime.to_string())); }
         head_parts.reserve(declares_names.iter().size_hint().0); for g in declares_names.iter() {
             let mut slot = nikaia_std::block::Text::from(g.to_string());
-            for written in bounds.iter() { if world.words.resolve(written.name) == g { slot = self.emit_item_bounded(world, walk, host, written); } }
+            for written in bounds.iter() { if world.words.resolve(&written.name) == g { slot = self.emit_item_bounded(world, walk, host, written); } }
             head_parts.push(slot);
         }
         #[allow(unused_mut)] let mut target_parts: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut head_parts = head_parts;
@@ -1491,7 +1491,7 @@ pub(crate) fn emit_item_trait_types(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_
         match &item.node {
             Item::Trait { name, types, .. } => {
                 let name = *name;
-                if world.words.resolve(name) == trait_text { return Some(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match types.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |t| { nikaia_std::block::Text::from(world.words.resolve(t.name).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })); }
+                if world.words.resolve(&name) == trait_text { return Some(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match types.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |t| { nikaia_std::block::Text::from(world.words.resolve(&t.name).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })); }
             },
             _ => { },
         }

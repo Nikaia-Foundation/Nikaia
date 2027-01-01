@@ -1,0 +1,86 @@
+/// The position `xs.iter().enumerate()` hands beside an element lies in `xs`
+/// (#5222): of a parameter, a field, an inner list, an array, and under a
+/// nested head. It says nothing of another list, of the next place, or of the
+/// element that hides the list's name.
+pub struct Bag {
+	items: Vec[i64],
+}
+
+pub fn of_parameter(xs: ref Vec[i64]) -> i64 {
+	let mut last = 0
+	for (at, _) in xs.iter().enumerate() {
+		last = xs[at]
+	}
+	return last
+}
+
+pub fn of_field(bag: ref Bag) -> i64 {
+	let mut last = 0
+	for (at, _) in bag.items.iter().enumerate() {
+		last = bag.items[at]
+	}
+	return last
+}
+
+pub fn of_inner(rows: ref Vec[Vec[i64]]) -> i64 {
+	let mut last = 0
+	for row in 0..<rows.len() {
+		for (at, _) in rows[row].iter().enumerate() {
+			last = rows[row][at]
+		}
+	}
+	return last
+}
+
+pub fn of_array(xs: Array[i64, 3]) -> i64 {
+	let mut last = 0
+	for (at, _) in xs.iter().enumerate() {
+		last = xs[at]
+	}
+	return last
+}
+
+pub fn nested(pairs: ref Vec[(i64, i64)]) -> i64 {
+	let mut last = 0
+	for (at, (_, right)) in pairs.iter().enumerate() {
+		last = pairs[at].0 + right
+	}
+	return last
+}
+
+pub fn of_another(xs: ref Vec[i64], ys: ref Vec[i64]) -> i64 {
+	let mut last = 0
+	for (at, _) in xs.iter().enumerate() {
+		last = ys[at]
+	}
+	return last
+}
+
+pub fn next(xs: ref Vec[i64]) -> i64 {
+	let mut last = 0
+	for (at, x) in xs.iter().enumerate() {
+		if x > 0 {
+			last = xs[at + 1]
+		}
+	}
+	return last
+}
+
+pub fn hidden(xs: ref Vec[Vec[i64]]) -> i64 {
+	let mut last = 0
+	for (at, xs) in xs.iter().enumerate() {
+		last = xs[at]
+	}
+	return last
+}
+
+fn main() throws {
+	println(of_parameter([1, 2, 3]))
+	println(of_field(Bag { items: [4, 5] }))
+	println(of_inner([[1], [2, 6]]))
+	println(of_array([7, 8, 9]))
+	println(nested([(1, 2), (3, 4)]))
+	println(of_another([1, 2], [3, 4, 5]))
+	println(next([1, 0]))
+	println(hidden([[1, 2], [3, 4]]))
+}

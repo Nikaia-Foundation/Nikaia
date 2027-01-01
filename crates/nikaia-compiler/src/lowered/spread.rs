@@ -275,7 +275,7 @@ pub(crate) fn spread_let(plan: &SpreadPlan, value: Expr, mutable: bool, span: &S
 
 pub fn spread_written_word(words: &parsing::InternerContext, func: &Expr) -> bool {
     match func {
-        Expr::Variable(name, _) => { let name = *name; words.resolve(name) == "@spread" },
+        Expr::Variable(name, _) => { let name = *name; words.resolve(&name) == "@spread" },
         _ => false,
     }
 }

@@ -59,7 +59,7 @@ pub fn unit_panics(program: &Program, names: &parsing::InternerContext, holes_of
                 walked.push(key);
             },
             Item::Impl { target, methods, .. } => {
-                let owner = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
+                let owner = nikaia_std::block::Text::from(names.resolve(&target.name).to_string());
                 for method in methods.iter() {
                     match &method.node {
                         Item::Fn { name, body, .. } => {
@@ -539,7 +539,7 @@ pub(crate) fn panics_expr(expr: &Expr, items: &[Spanned<Item>], names: &parsing:
         Expr::Select(_, _, _, _, _, _) => { reaches_every_part(reach); },
         Expr::MethodCall { method, .. } => {
             let method = *method;
-            let called = names.resolve(method);
+            let called = names.resolve(&method);
             if called == "par_iter" || called == "par_fold" { reach.reaches.insert(String::from("tasks")); }
         },
         Expr::Call { func, .. } => {
@@ -597,7 +597,7 @@ pub(crate) fn panics_call(expr: &Expr, func: &Expr, items: &[Spanned<Item>], nam
     match func {
         Expr::Variable(symbol, _) => {
             let symbol = *symbol;
-            let written = names.resolve(symbol);
+            let written = names.resolve(&symbol);
             if !own.functions.contains_key(nikaia_std::index::as_text(&written)) {
                 if written == "panic" || written == "assume" {
                     reach.sure = true;

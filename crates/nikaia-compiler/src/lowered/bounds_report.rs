@@ -160,8 +160,8 @@ pub(crate) fn bounds_report_sites_in(program: &Program, words: &parsing::Interne
         match &item.node {
             Item::Fn { name, args, body, .. } => {
                 let name = *name;
-                walk.gate = bounds_report_gate(&facts.gates, words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue }));
-                walk.function = nikaia_std::block::Text::from(words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
+                walk.gate = bounds_report_gate(&facts.gates, words.resolve(&match name { Some(__nikaia_value) => __nikaia_value, None => continue }));
+                walk.function = nikaia_std::block::Text::from(words.resolve(&match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
                 bounds_report_function(args, body, words, source, facts, &mut *holes_of, &mut walk);
                 walk.gate = bounds_report_no_function();
                 walk.function = String::from("");
@@ -172,8 +172,8 @@ pub(crate) fn bounds_report_sites_in(program: &Program, words: &parsing::Interne
                     match &method.node {
                         Item::Fn { name, args, body, .. } => {
                             let name = *name;
-                            walk.gate = if trait_name.is_some() { bounds_report_of_a_trait() } else { bounds_report_gate(&facts.gates, words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue })) };
-                            walk.function = nikaia_std::block::Text::from(words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
+                            walk.gate = if trait_name.is_some() { bounds_report_of_a_trait() } else { bounds_report_gate(&facts.gates, words.resolve(&match name { Some(__nikaia_value) => __nikaia_value, None => continue })) };
+                            walk.function = nikaia_std::block::Text::from(words.resolve(&match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
                             bounds_report_function(args, body, words, source, facts, &mut *holes_of, &mut walk);
                             walk.gate = bounds_report_no_function();
                             walk.function = String::from("");
@@ -459,7 +459,7 @@ pub(crate) fn bounds_report_site(expr: &Expr, args: &[FnArg], body: &Block, word
             if given.len() == 1 && facts.lists.contains(&key) && !walk.seen.contains(&key) {
                 walk.seen.insert(key);
                 let proved = facts.proven_indices.contains(&key);
-                let appends = words.resolve(method) == "push" || words.resolve(method) == "extend";
+                let appends = words.resolve(&method) == "push" || words.resolve(&method) == "extend";
                 if appends && !proved && !facts.open_appends.contains(&key) { return; }
                 let mut blocked: Option<String> = None;
                 if appends && !proved { blocked = Some(String::from("the room the list had does not hold here")); } else if !proved {

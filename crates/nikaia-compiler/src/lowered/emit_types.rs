@@ -12,7 +12,7 @@ pub(crate) fn emit_segments(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_
     let mut out: Vec<String> = vec![];
     out.reserve(path.iter().size_hint().0); for symbol in path.iter() {
         let symbol = *symbol;
-        out.push(nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()));
+        out.push(nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string()));
     }
     out
 }
@@ -115,7 +115,7 @@ impl EmitState {
         false
     }
     pub fn borrows(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: parsing::Symbol) -> bool {
-        let text = world.words.resolve(name);
+        let text = world.words.resolve(&name);
         self.borrowing.contains(nikaia_std::index::as_text(&text)) || self.tethered.contains(nikaia_std::index::as_text(&text))
     }
     pub(crate) fn carries_a_view(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool {
@@ -170,11 +170,11 @@ impl EmitState {
         let params = match self.foreign_params.get(nikaia_std::index::as_text(&callee)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         if at < 0 || ((at) as usize) >= params.len() { return false; }
         let ty = unsafe { nikaia_std::proven::read(&params, (at) as usize) };
-        !ty.is_view && !ty.is_slice && world.words.resolve(ty.name) == "usize"
+        !ty.is_view && !ty.is_slice && world.words.resolve(&ty.name) == "usize"
     }
     pub(crate) fn handle_named(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> Option<String> {
         if ty.is_view || ty.is_slice { return None; }
-        let name = nikaia_std::block::Text::from(world.words.resolve(ty.name).to_string());
+        let name = nikaia_std::block::Text::from(world.words.resolve(&ty.name).to_string());
         if self.opaque_handles.contains_key(nikaia_std::index::as_text(&name)) || emit_base(&name) == "CStr" { return Some(name); }
         None
     }
@@ -182,7 +182,7 @@ impl EmitState {
         match func {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let declared = match self.foreign_results.get(nikaia_std::index::as_text(&(world.words.resolve(name)))) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let declared = match self.foreign_results.get(nikaia_std::index::as_text(&(world.words.resolve(&name)))) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 return self.handle_named(world, declared);
             },
             _ => { },
@@ -193,7 +193,7 @@ impl EmitState {
         match func {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let declared = match self.foreign_results.get(nikaia_std::index::as_text(&(world.words.resolve(name)))) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                let declared = match self.foreign_results.get(nikaia_std::index::as_text(&(world.words.resolve(&name)))) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 return declared.is_nullable;
             },
             _ => { },
@@ -201,22 +201,22 @@ impl EmitState {
         false
     }
     pub(crate) fn pointed_at(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> String {
-        if emit_base(world.words.resolve(ty.name)) == "CStr" { return String::from("core::ffi::c_char"); }
+        if emit_base(world.words.resolve(&ty.name)) == "CStr" { return String::from("core::ffi::c_char"); }
         String::from("core::ffi::c_void")
     }
-    pub(crate) fn writes_a_run(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool { ty.is_slice || ty.is_view && world.words.resolve(ty.name) == "Array" && ty.generics.len() == 1 }
+    pub(crate) fn writes_a_run(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool { ty.is_slice || ty.is_view && world.words.resolve(&ty.name) == "Array" && ty.generics.len() == 1 }
     pub(crate) fn called_name<'r>(&self, words: &'r parsing::InternerContext, func: &Expr) -> &'r str {
         match func {
             Expr::Variable(name, _) => {
                 let name = *name;
-                return words.resolve(name);
+                return words.resolve(&name);
             },
             _ => { },
         }
         ""
     }
     pub fn derives(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: parsing::Symbol) -> String {
-        let text = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
+        let text = nikaia_std::block::Text::from(world.words.resolve(&name).to_string());
         let mut parts: Vec<&'static str> = vec!["Debug"];
         if !self.facts.uncloned.contains(nikaia_std::index::as_text(&text)) { parts.push("Clone"); }
         if self.facts.copies.contains(nikaia_std::index::as_text(&text)) { parts.push("Copy"); }

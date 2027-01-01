@@ -279,7 +279,7 @@ impl EmitState {
 				return true
 			}
 			let waits = match each {
-				Expr::Call { func, .. } => self.emit_call_awaits_a_parameter(func),
+				Expr::Call { func, .. } => self.emit_call_awaits_a_parameter(world, func),
 				Expr::Async(_, _, _, _, _) => true,
 				Expr::AsyncGroup(_, _, _, _, _) => true,
 				Expr::Select(_, _, _, _, _, _) => true,

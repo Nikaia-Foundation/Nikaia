@@ -1,5 +1,5 @@
 //! **A map: `std`'s own type over `std`'s own table**, written in Nikaia
-//! (`runtime/table.nika`, #3754; ADR-grammar-lowering-v1 D5).
+//! (`runtime/table.nika`, #3754; ADR-grammar-lowering-v2 D5).
 //!
 //! Every Nikaia map, keyed or trusted, is this one type. Its table is
 //! hashbrown 0.17's `RawTable` written in Nikaia (`runtime::MapTable`), with
@@ -589,7 +589,7 @@ impl<K: Eq + Hash, V, S: BuildHasher> HashMap<K, V, S> {
     /// The place `key` names, filled or not.
     ///
     /// **Always inlined**: a fold's step is this call and little else
-    /// (ADR-grammar-lowering-v1 D4), and returned through memory the place costs more than
+    /// (ADR-grammar-lowering-v2 D4), and returned through memory the place costs more than
     /// the search.
     #[inline(always)]
     pub fn entry(&mut self, key: K) -> Entry<'_, K, V, S> {
@@ -912,7 +912,7 @@ pub struct VacantEntry<'a, K, V, S, G = Asked> {
 impl<'a, K: Hash, V, S: BuildHasher, G: Grows> Entry<'a, K, V, S, G> {
     // The combinators are **always inlined**, as `HashMap::entry` is: a
     // fold's step is `entry(k).and_modify(..).or_insert_with(..)` and little
-    // else (ADR-grammar-lowering-v1 D4), and at 16 codegen units rustc left
+    // else (ADR-grammar-lowering-v2 D4), and at 16 codegen units rustc left
     // `or_insert_with` out of line, about 18 instructions a row (#3200).
     /// The value there, or `value` put there first.
     #[inline(always)]

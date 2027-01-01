@@ -486,7 +486,7 @@ pub(crate) fn keep_marks_changed_cut(view: &ParsedView<'_, '_, '_, '_, '_, '_, '
         match &stmt.node {
             Stmt::Let { names, value, mutable, .. } => {
                 let mutable = *mutable;
-                if mutable && names.len() == 1 && grown.contains(nikaia_std::index::as_text(&(view.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })))) && nikaia_std::index::or(given_cut_source(value, view.words), || "".into()) == parameter { return Some(nikaia_std::block::Text::from(view.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string())); }
+                if mutable && names.len() == 1 && grown.contains(nikaia_std::index::as_text(&(view.words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) })))) && nikaia_std::index::or(given_cut_source(value, view.words), || "".into()) == parameter { return Some(nikaia_std::block::Text::from(view.words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string())); }
             },
             _ => { },
         }

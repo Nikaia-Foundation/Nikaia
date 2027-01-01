@@ -364,7 +364,7 @@ pub(crate) fn use_segments(names: &parsing::InternerContext, item: &Item) -> Vec
         Item::Import { path, .. } => {
             out.reserve(path.iter().size_hint().0); for segment in path.iter() {
                 let segment = *segment;
-                out.push(nikaia_std::block::Text::from(names.resolve(segment).to_string()));
+                out.push(nikaia_std::block::Text::from(names.resolve(&segment).to_string()));
             }
         },
         _ => { },
@@ -654,7 +654,7 @@ pub fn dependency_ledgers(library: &mut Ledger, contracts: &mut Ledger, describe
             None => None,
         }, || collections::BTreeSet::new().into());
         if !partners.is_empty() && !together.contains_key(nikaia_std::index::as_text(&package)) {
-            let members: Vec<(String, i64, i64)> = groups(packages).iter().filter_map(|group| {
+            let members: Vec<(String, i64, i64)> = groups(packages).iter().copied().filter_map(|group| {
                 let held = match nikaia_std::index::flat(packages.get::<usize>(nikaia_std::count::of(group.0))) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 let name = nikaia_std::block::Text::from(held.to_string());
                 if name != package && !partners.contains(nikaia_std::index::as_text(&name)) { return None; }
@@ -1066,22 +1066,22 @@ pub fn modules_names_in(names: &parsing::InternerContext, items: &[Spanned<Item>
 
 pub(crate) fn modules_note(names: &parsing::InternerContext, e: &Expr, out: &mut collections::BTreeSet<String>) {
     match e {
-        Expr::Path(segments, _) => { if !segments.is_empty() { out.insert(nikaia_std::block::Text::from(names.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }).to_string())); } },
+        Expr::Path(segments, _) => { if !segments.is_empty() { out.insert(nikaia_std::block::Text::from(names.resolve(unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }).to_string())); } },
         Expr::Variable(n, _) => {
             let n = *n;
-            out.insert(nikaia_std::block::Text::from(names.resolve(n).to_string()));
+            out.insert(nikaia_std::block::Text::from(names.resolve(&n).to_string()));
         },
         Expr::MethodCall { method, .. } => {
             let method = *method;
-            out.insert(nikaia_std::block::Text::from(names.resolve(method).to_string()));
+            out.insert(nikaia_std::block::Text::from(names.resolve(&method).to_string()));
         },
         Expr::SafeMethod { method, .. } => {
             let method = *method;
-            out.insert(nikaia_std::block::Text::from(names.resolve(method).to_string()));
+            out.insert(nikaia_std::block::Text::from(names.resolve(&method).to_string()));
         },
         Expr::StructLit { name, .. } => {
             let name = *name;
-            out.insert(nikaia_std::block::Text::from(names.resolve(name).to_string()));
+            out.insert(nikaia_std::block::Text::from(names.resolve(&name).to_string()));
         },
         Expr::LitInterpolated { parts, .. } => {
             for part in parts.iter() {
@@ -1181,10 +1181,11 @@ pub async fn modules_collect_with<H: ModulesHost>(entry: &std::path::Path, depen
     Ok(units)
 }
 
-pub async fn modules_collect_program_test<H: ModulesHost>(entry: &std::path::Path, dependencies: &[ProjectMembersDependency], open: &collections::BTreeMap<String, String>, host: &H) -> Result<Vec<ModulesUnit>, nikaia_std::error::Thrown<ModulesRefusal>> {
+pub async fn modules_collect_file<H: ModulesHost>(entry: &std::path::Path, dependencies: &[ProjectMembersDependency], alone: bool, open: &collections::BTreeMap<String, String>, host: &H) -> Result<Vec<ModulesUnit>, nikaia_std::error::Thrown<ModulesRefusal>> {
     let mut usable = modules_named_by_the_program(dependencies);
-    usable.names.extend(modules_foreign_beside(entry, host));
-    let mut units: Vec<ModulesUnit> = vec![modules_read_unit(entry, None, &usable, &collections::BTreeMap::new(), &ModulesStanding::InProject, open, host).await?];
+    if !alone { usable.names.extend(modules_foreign_beside(entry, host)); }
+    let standing = if alone { ModulesStanding::Alone } else { ModulesStanding::InProject };
+    let mut units: Vec<ModulesUnit> = vec![modules_read_unit(entry, None, &usable, &collections::BTreeMap::new(), &standing, open, host).await?];
     units.extend(modules_dependency_units(entry, dependencies, open, host).await?);
     modules_paths_given(&mut units, dependencies);
     Ok(units)
@@ -1317,10 +1318,6 @@ pub(crate) fn modules_base_of(entry: &std::path::Path) -> fs::Path {
     let parent = match nikaia_std::fs::path::parent(&(entry)) { Some(__nikaia_value) => __nikaia_value, None => return here };
     if nikaia_std::fs::path::text_of(&(parent)).is_empty() { return here; }
     parent
-}
-
-pub async fn modules_collect_one<H: ModulesHost>(entry: &std::path::Path, open: &collections::BTreeMap<String, String>, host: &H) -> Result<Vec<ModulesUnit>, nikaia_std::error::Thrown<ModulesRefusal>> {
-    Ok(vec![modules_read_unit(entry, None, &modules_usable(collections::BTreeSet::new()), &collections::BTreeMap::new(), &ModulesStanding::Alone, open, host).await?])
 }
 
 pub(crate) async fn modules_read_unit<H: ModulesHost>(path: &std::path::Path, package: Option<String>, usable: &ModulesUsable, renames: &collections::BTreeMap<String, String>, standing: &ModulesStanding, open: &collections::BTreeMap<String, String>, host: &H) -> Result<ModulesUnit, nikaia_std::error::Thrown<ModulesRefusal>> {

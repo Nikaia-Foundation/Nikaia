@@ -152,12 +152,18 @@ fn bad_byte(b: Bytes) -> i64? sync {
 pub trait Source {
 	/// Reads into `into`, as much as is there, and says how much; 0 is the end.
 	fn read(mut self, mut into: Array[u8]) -> i64 sync throws
+	/// Whether it reads nothing and leaves that to who drives the parse.
+	fn waits() -> bool sync
 }
 
 impl Source for io::Stream {
 	@inline
 	fn read(mut self, mut into: Array[u8]) -> i64 throws {
 		return self.read(into)
+	}
+
+	fn waits() -> bool sync {
+		return false
 	}
 }
 
@@ -695,10 +701,12 @@ pub trait Buffer {
 	fn of(reading: Reading, positions: Positions) -> Self sync
 	/// The end of what has been read.
 	fn end(self) -> i64 sync
+	/// Whether nothing comes behind that end: an input that is all in memory.
+	fn ended(self) -> bool sync
 	/// Bytes `start..<end`, `end` at most the buffer's `end`. A start in a buffer
 	/// read before, still kept, gives that buffer's bytes up to where a step
 	/// could see when the stream left it: all a step that began there saw.
-	fn window(self, start: i64, end: i64) -> Array[u8] from self sync
+	fn window(self, start: i64, end: i64) -> Bytes from self sync
 	/// Checks `start..<end` as UTF-8 in the buffer read into now, for `text`, and
 	/// says where the text that begins at `start` ends. Reading and dropping
 	/// forget what was checked; steps that begin further on in what was checked
@@ -773,8 +781,13 @@ impl[H: Holes] Buffer for Buf[H] {
 	}
 
 	@inline(always)
-	fn window(self, start: i64, end: i64) -> Array[u8] from self {
-		return part(self.data.bytes(), start, end)
+	fn ended(self) -> bool {
+		return false
+	}
+
+	@inline(always)
+	fn window(self, start: i64, end: i64) -> Bytes from self {
+		return stretch(self.data.bytes(), start, end)
 	}
 
 	fn check(mut self, start: i64, end: i64) -> i64 {
@@ -885,8 +898,13 @@ impl[H: Holes] Buffer for Shelved[H] {
 	}
 
 	@inline(always)
-	fn window(self, start: i64, end: i64) -> Array[u8] from self {
-		return part(self.buf.data.bytes(), start, end)
+	fn ended(self) -> bool {
+		return false
+	}
+
+	@inline(always)
+	fn window(self, start: i64, end: i64) -> Bytes from self {
+		return stretch(self.buf.data.bytes(), start, end)
 	}
 
 	fn check(mut self, start: i64, end: i64) -> i64 {
@@ -1122,7 +1140,7 @@ fn read_error(offset: i64, message: String) -> ParseError sync {
 }
 
 fn no_boundary(offset: i64, max_frame: i64) -> ParseError sync {
-	return read_error(offset, f"more than {max_frame} bytes without a frame boundary")
+	return read_error(offset, f"more than {max_frame} bytes without a frame boundary (give the call a larger `item_cap:`)")
 }
 
 /// A reader over bytes in memory, for the tests: at most `most` a read, and one
@@ -1147,6 +1165,10 @@ impl Source for Given {
 		into[0..<n] = self.bytes[at..<at + n]
 		self.at = at.saturating_add(n)
 		return n
+	}
+
+	fn waits() -> bool sync {
+		return false
 	}
 }
 
@@ -1414,7 +1436,7 @@ test "a fold's errors say where they are in the stream" {
 				Reading(block: 4, max_frame: 6),
 				Positions::Lines,
 			),
-			"3 more than 6 bytes without a frame boundary  line -1",
+			"3 more than 6 bytes without a frame boundary (give the call a larger `item_cap:`)  line -1",
 		),
 		(blocks_folded(gone, small, Positions::Lines), "8 read failed: gone  line -1"),
 	]

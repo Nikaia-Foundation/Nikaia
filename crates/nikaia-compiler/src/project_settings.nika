@@ -1069,34 +1069,16 @@ test "a flag beats the manifest and the manifest beats the default" {
 }
 
 /// **The crates of the runtime a program's Rust names**, and it depends on no
-/// other: `std` always by path into the sysroot, and for a grammar both
-/// `winnow-grammar` and `winnow`, because the expansion writes
-/// `winnow::Parser` too (the one name holds the other). A program that names
-/// none declares none and fetches nothing.
+/// other: `std`, always by path into the sysroot, which holds the runtime a
+/// grammar is lowered onto too (ADR-grammar-lowering-v2 D1). A program that
+/// names none declares none and fetches nothing.
 pub fn project_settings_runtime_crates(rust: String) -> Vec[String] sync {
-	let mut named: Vec[String] = []
-	for name in ["nikaia-std", "winnow-grammar", "winnow"] {
-		if rust.contains(name.replace("-", "_")) { named.push(name.clone()) }
-	}
-	return named
-}
-
-/// **What the program's own feature `trace` turns on**, nothing where it
-/// declares none. A grammar's expansion writes `#[cfg(feature = "trace")]`
-/// into the crate that holds it, so that crate declares the feature, or
-/// `rustc` warns of an unexpected `cfg` value (issue #163). It forwards to
-/// `winnow-grammar`'s own `trace`, which traces the parser end to end.
-pub fn project_settings_runtime_trace(crates: Vec[String]) -> Vec[String] sync {
-	if crates.contains("winnow-grammar") { return ["winnow-grammar/trace"] }
+	if rust.contains("nikaia_std") { return ["nikaia-std"] }
 	return []
 }
 
 test "a program depends on the runtime its rust names" {
-	let parsed = project_settings_runtime_crates("use ::winnow_grammar::rt; use nikaia_std::prelude;")
-	assert(parsed == ["nikaia-std", "winnow-grammar", "winnow"])
-	assert(project_settings_runtime_trace(parsed) == ["winnow-grammar/trace"])
-	let plain = project_settings_runtime_crates("use nikaia_std::prelude;")
-	assert(plain == ["nikaia-std"])
-	assert(project_settings_runtime_trace(plain).is_empty())
+	let parsed = project_settings_runtime_crates("use ::nikaia_std::parser_runtime as __wg;")
+	assert(parsed == ["nikaia-std"])
 	assert(project_settings_runtime_crates("fn main() { println!(\"hi\"); }").is_empty())
 }

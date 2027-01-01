@@ -4833,7 +4833,7 @@ signature = "[T](self: ref Shared[T]) -> ref(self) T"
 # `examples/` named it as the callee nobody had described, which is what asked
 # for the entry. **The key stays `String::new`** and the spelling is `String()`
 # (ADR-140 D2): the key is what the lowering writes, and the lowering is name
-# for name (ADR-grammar-lowering-v1 D2).
+# for name (ADR-grammar-lowering-v2 D2).
 # Text with nothing in it. It is written `String()`, and `String(capacity: n)`
 # holds room for `n` bytes ahead (#2114). The room is a count: a negative one
 # stops the program, as every count `std` takes (ADR-285 D15).
@@ -9424,7 +9424,8 @@ signature = "(address: ref String, within: time::Duration; tls: net::Tls? = null
 # What `tls:` takes: a server's certificate and key, or a client's trust.
 #
 # `net::listen(at; tls: net::Tls::files("cert.pem", "key.pem"))` serves TLS;
-# `net::connect(at; tls: net::Tls::trusting("cert.pem"))` speaks it.
+# `net::connect(at; tls: net::Tls::trusting("cert.pem"))` speaks it to a server
+# with a certificate of its own, `tls: net::Tls::system()` to a public host.
 [type."net::Tls"]
 pub = true
 crosses = true
@@ -9452,6 +9453,17 @@ panics = false
 touches = ["file(certificate) read"]
 throws = ["io::IoError"]
 signature = "(certificate: ref String) -> net::Tls"
+
+# A client's TLS for a public host: it trusts the system's roots and nothing
+# else, `net::connect("example.org:443"; tls: net::Tls::system())`.
+#
+# It fails where the system's root store gives no certificate.
+[fn."net::Tls::system"]
+pub = true
+panics = false
+touches = ["env read", "file read"]
+throws = ["io::IoError"]
+signature = "() -> net::Tls"
 
 # The next connection, waiting for one where there is none yet.
 #
@@ -11371,6 +11383,16 @@ sync = true
 touches = []
 signature = "(ref mut self, p: text::Pos)"
 
+# **The next `bytes` bytes of the text**, the cursor moved past them; `null`, the
+# cursor where it was, past the end or inside a scalar.
+[fn."text::Cursor::take"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(ref mut self, bytes: i64) -> ref(self) String?"
+views_through = true
+
 # **The text from the cursor to the next `needle`**, the cursor moved past it;
 # `null`, the cursor where it was, where none follows. `needle` is a text or
 # one scalar, as `find`'s is.
@@ -11540,7 +11562,7 @@ pub = true
 panics = true
 sync = true
 touches = []
-signature = "(self: ref parsing::InternerContext, symbol: parsing::Symbol) -> ref(self) String"
+signature = "(self: ref parsing::InternerContext, symbol: ref parsing::Symbol) -> ref(self) String"
 
 # **What an error's position says** (ADR-grammar-variants-v1 D3): the build
 # option `positions:` of a grammar entry. `Lines`, the default, names the line

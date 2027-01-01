@@ -57,7 +57,7 @@ pub(crate) fn unit_reaches(items: &[Spanned<Item>], names: &parsing::InternerCon
                 graph.insert(nikaia_std::block::Text::from(key.to_string()), body_reaches(body, *nikaia_std::index::get(&calls, &key), names, &mut *unaliased, &mut *holes_of));
             },
             Item::Impl { target, methods, .. } => {
-                let owner = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
+                let owner = nikaia_std::block::Text::from(names.resolve(&target.name).to_string());
                 for method in methods.iter() {
                     match &method.node {
                         Item::Fn { name, body, .. } => {
@@ -110,11 +110,11 @@ pub(crate) fn declared_types(items: &[Spanned<Item>], names: &parsing::InternerC
         match &item.node {
             Item::Enum { name, .. } => {
                 let name = *name;
-                declared.insert(nikaia_std::block::Text::from(names.resolve(name).to_string()));
+                declared.insert(nikaia_std::block::Text::from(names.resolve(&name).to_string()));
             },
             Item::Struct { name, .. } => {
                 let name = *name;
-                declared.insert(nikaia_std::block::Text::from(names.resolve(name).to_string()));
+                declared.insert(nikaia_std::block::Text::from(names.resolve(&name).to_string()));
             },
             _ => { },
         }
@@ -133,7 +133,7 @@ pub(crate) fn locking_of(graph: &collections::BTreeMap<String, Reaches>, declare
 
 pub(crate) fn key_of_function(name: Option<&parsing::Symbol>, owner: &str, names: &parsing::InternerContext) -> String {
     let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => return with_owner(owner, "new") };
-    with_owner(owner, names.resolve(*symbol))
+    with_owner(owner, names.resolve(symbol))
 }
 
 pub(crate) fn with_owner(owner: &str, own: &str) -> String {
@@ -158,7 +158,7 @@ pub(crate) fn resolved_into(calls: Option<&BodyCalls>, with_fields: bool, reache
 }
 
 pub(crate) fn rules_reaches(def: &GrammarDef, names: &parsing::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, calls: &collections::BTreeMap<String, BodyCalls>, graph: &mut collections::BTreeMap<String, Reaches>) {
-    let named = nikaia_std::block::Text::from(names.resolve(def.name).to_string());
+    let named = nikaia_std::block::Text::from(names.resolve(&def.name).to_string());
     let mut whole = Reaches { itself: Lock::No, callees: collections::BTreeSet::new() };
     for rule in def.rules.iter() {
         for alt in rule.alts.iter() {
@@ -168,7 +168,7 @@ pub(crate) fn rules_reaches(def: &GrammarDef, names: &parsing::InternerContext, 
     }
     for rule in def.rules.iter() {
         if !rule.is_entry { continue; }
-        let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = names.resolve(rule.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+        let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = names.resolve(&rule.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
         let mut reaches = Reaches { itself: whole.itself, callees: whole.callees.copy_owned() };
         resolved_into(*nikaia_std::index::get(&calls, &key), false, &mut reaches);
         graph.insert(key, reaches);

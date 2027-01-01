@@ -325,6 +325,13 @@ pub fn not_text[C: Ctx, E: RtError](
 	return ErrMode::Cut(e)
 }
 
+/// The bytes from `from`, which `input` has read, to where it stands.
+@inline
+pub fn bytes_since[C: Ctx](mut input: ParseBytesOf[C], from: i64) -> Bytes from input sync {
+	let to = input.kept()
+	return piece_of(input, from, to)
+}
+
 /// The bytes from `from` to `to`, which `input` has read; it stays where it is.
 fn piece_of[C: Ctx](mut input: ParseBytesOf[C], from: i64, to: i64) -> Bytes from input sync {
 	let end = input.kept()
@@ -335,7 +342,7 @@ fn piece_of[C: Ctx](mut input: ParseBytesOf[C], from: i64, to: i64) -> Bytes fro
 }
 
 /// The same piece as text; `not_text` where it is none.
-fn text_of[C: Ctx, E: RtError](
+pub fn text_of[C: Ctx, E: RtError](
 	mut input: ParseBytesOf[C],
 	from: i64,
 	to: i64,
@@ -598,14 +605,13 @@ pub fn bytes_dec[T, C: Ctx, E: RtError](
 	return value
 }
 
-/// Runs `p` and gives the symbol of the piece it names. The bytes are checked
-/// only where the interner does not hold them yet.
-pub fn bytes_intern[C: Ctx, E: RtError](
+/// The symbol of `taken`, which `input` read from `from` on. The bytes are
+/// checked only where the interner does not hold them yet.
+pub fn bytes_symbol[C: Ctx, E: RtError](
 	mut input: ParseBytesOf[C],
-	p: fn(mut input: ParseBytesOf[C]) -> (i64, i64) throws,
-) -> Symbol sync(p) throws {
-	let (from, to) = p(input)
-	let taken = piece_of(input, from, to)
+	from: i64,
+	taken: Bytes,
+) -> Symbol sync throws {
 	let mut bad = 0
 	let known: Symbol? = input.with_context fn(mut cx) {
 		return cx.intern_bytes(taken) catch {
@@ -625,15 +631,14 @@ pub fn symbol_of[I: Interner](mut interner: I, bytes: Bytes) -> Symbol sync thro
 	return interner.lookup_bytes(bytes) ?? interner.intern(bytes.text())
 }
 
-/// `bytes_intern` where the grammar declares its own interner: `held` finds it
+/// `bytes_symbol` where the grammar declares its own interner: `held` finds it
 /// in the user's state and asks it (`symbol_of`).
-pub fn bytes_intern_declared[C: Ctx, E: RtError](
+pub fn bytes_symbol_in[C: Ctx, E: RtError](
 	mut input: ParseBytesOf[C],
-	p: fn(mut input: ParseBytesOf[C]) -> (i64, i64) throws,
+	from: i64,
+	taken: Bytes,
 	held: fn(mut state: C.State, bytes: Bytes) -> Symbol sync throws,
-) -> Symbol sync(p) throws {
-	let (from, to) = p(input)
-	let taken = piece_of(input, from, to)
+) -> Symbol sync throws {
 	let mut bad = 0
 	let known: Symbol? = input.with_context fn(mut cx) {
 		return held(cx.user_state, taken) catch {
@@ -1189,7 +1194,11 @@ test "what a pattern noted competes with the failure noted before it" {
 
 fn intern_seen(text: Bytes) -> String {
 	let mut input = second_of(text)
-	let given = bytes_intern[ParseContext[i64], ParseError](input, quoted_of) catch {
+	let (from, to) = quoted_of(input) catch {
+		else => return f"{error.message()} at {input.kept()}"
+	}
+	let piece = piece_of(input, from, to)
+	let given = bytes_symbol[ParseContext[i64], ParseError](input, from, piece) catch {
 		else => return f"{error.message()} at {input.kept()}"
 	}
 	return f"{input.state.interner.resolve(given)} at {input.kept()}"
@@ -1212,12 +1221,6 @@ struct Named {
 	asked: i64,
 }
 
-fn own_digits(mut input: ParseBytesOf[ParseContext[Named]]) -> (i64, i64) throws {
-	let from = input.kept()
-	bytes_class_not[ParseContext[Named], ParseError](input, SPACE, 1)
-	return (from, input.kept())
-}
-
 fn own_symbol(mut state: Named, bytes: Bytes) -> Symbol sync throws {
 	state.asked = state.asked.saturating_add(1)
 	return symbol_of(state.names, bytes)
@@ -1226,11 +1229,12 @@ fn own_symbol(mut state: Named, bytes: Bytes) -> Symbol sync throws {
 fn declared_seen(text: Bytes) -> String {
 	let mut input = ParseBytesOf(text, ParseContext(Named { names: InternerContext(), asked: 0 }))
 	input.advance(1)
-	let given = bytes_intern_declared[ParseContext[Named], ParseError](
-		input,
-		own_digits,
-		own_symbol,
-	) catch {
+	let from = input.kept()
+	bytes_class_not[ParseContext[Named], ParseError](input, SPACE, 1) catch {
+		else => return f"{error.message()} at {input.kept()}"
+	}
+	let piece = bytes_since(input, from)
+	let given = bytes_symbol_in[ParseContext[Named], ParseError](input, from, piece, own_symbol) catch {
 		else => return f"{error.message()} at {input.kept()}"
 	}
 	return f"{input.state.user_state.names.resolve(given)} at {input.kept()}, asked {input.state.user_state.asked}"

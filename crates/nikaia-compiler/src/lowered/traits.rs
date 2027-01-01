@@ -10,33 +10,33 @@ pub fn check_impls(names: &parsing::InternerContext, items: &[Spanned<Item>], ow
                 let trait_name = *trait_name;
                 let named: String = match trait_name {
                     None => String::from(""),
-                    Some(t) => nikaia_std::block::Text::from(names.resolve(t).to_string()),
+                    Some(t) => nikaia_std::block::Text::from(names.resolve(&t).to_string()),
                 };
                 let language_iterator = named == "Iterator" && !own.traits.contains_key(nikaia_std::index::as_text(&(&named)));
                 if !language_iterator && !words.is_empty() {
-                    let target_text = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
+                    let target_text = nikaia_std::block::Text::from(names.resolve(&target.name).to_string());
                     found.push(words_outside_iterator(&named, &target_text, words, item.span.clone()));
                 }
                 if trait_name.is_none() { continue; }
                 for one in receivers(names, items, &named, methods) { found.push(one); }
                 if language_iterator {
-                    let target_text = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
+                    let target_text = nikaia_std::block::Text::from(names.resolve(&target.name).to_string());
                     for one in iterator_trait(names, own, &target_text, methods, words, item.span.clone()) { found.push(one); }
                     continue;
                 }
                 if (named == "Eq" || named == "Ord" || named == "Hash") && !own.traits.contains_key(nikaia_std::index::as_text(&(&named))) {
-                    let target_text = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
+                    let target_text = nikaia_std::block::Text::from(names.resolve(&target.name).to_string());
                     for one in language_trait(names, own, &named, &target_text, methods, item.span.clone()) { found.push(one); }
                     continue;
                 }
                 if named == "Error" && !own.traits.contains_key(nikaia_std::index::as_text(&(&named))) {
-                    let target_text = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
+                    let target_text = nikaia_std::block::Text::from(names.resolve(&target.name).to_string());
                     for one in error_trait(names, own, &target_text, methods) { found.push(one); }
                     continue;
                 }
                 if !own.traits.contains_key(nikaia_std::index::as_text(&(&named))) {
                     if described_trait(library, &named) {
-                        let target_name = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
+                        let target_name = nikaia_std::block::Text::from(names.resolve(&target.name).to_string());
                         for one in described_impl(names, own, library, &named, &target_name, methods, item.span.clone()) { found.push(one); }
                     }
                     continue;
@@ -45,14 +45,14 @@ pub fn check_impls(names: &parsing::InternerContext, items: &[Spanned<Item>], ow
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }, || collections::BTreeSet::new().into());
-                let target_name = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
+                let target_name = nikaia_std::block::Text::from(names.resolve(&target.name).to_string());
                 #[allow(unused_mut)] let mut given: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                 for method in methods.iter() {
                     match &method.node {
                         Item::Fn { name, .. } => {
                             let name = *name;
                             let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            let written = nikaia_std::block::Text::from(names.resolve(symbol).to_string());
+                            let written = nikaia_std::block::Text::from(names.resolve(&symbol).to_string());
                             given.push_in(nikaia_std::block::Text::from(written.to_string()), nikaia_std::block::place::Block);
                             if !declared.contains(nikaia_std::index::as_text(&(&written))) {
                                 found.push(not_in_the_trait(&named, &target_name, &written, (required_declaring(own, library, &named, &written)).as_deref(), method.span.clone()));
@@ -108,7 +108,7 @@ pub(crate) fn described_impl(names: &parsing::InternerContext, own: &Ledger, lib
             Item::Fn { name, receiver, .. } => {
                 let name = *name;
                 let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let written = nikaia_std::block::Text::from(names.resolve(symbol).to_string());
+                let written = nikaia_std::block::Text::from(names.resolve(&symbol).to_string());
                 given.push_in(nikaia_std::block::Text::from(written.to_string()), nikaia_std::block::place::Block);
                 if !declared.contains(nikaia_std::index::as_text(&(&written))) {
                     found.push(not_in_the_trait(named, target_name, &written, (required_declaring(own, library, named, &written)).as_deref(), method.span.clone()));
@@ -178,7 +178,7 @@ pub(crate) fn language_trait(names: &parsing::InternerContext, own: &Ledger, tra
             Item::Fn { name, .. } => {
                 let name = *name;
                 let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let written = nikaia_std::block::Text::from(names.resolve(symbol).to_string());
+                let written = nikaia_std::block::Text::from(names.resolve(&symbol).to_string());
                 if written == wanted { given = true; } else { found.push(not_in_the_trait(trait_name, target, &written, None, method.span.clone())); }
             },
             _ => { },
@@ -211,7 +211,7 @@ pub(crate) fn error_trait(names: &parsing::InternerContext, own: &Ledger, target
             Item::Fn { name, .. } => {
                 let name = *name;
                 let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if names.resolve(symbol) != "message" { continue; }
+                if names.resolve(&symbol) != "message" { continue; }
                 let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target] 9 + nikaia_std::block::room(__nikaia_f0), "{}::message", __nikaia_f0);
                 let contract = match *nikaia_std::index::get(&own.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if contract.sync_claim.is_sync() { continue; }
@@ -244,7 +244,7 @@ pub(crate) fn iterator_trait(names: &parsing::InternerContext, own: &Ledger, tar
             Item::Fn { name, args, ret_type, .. } => {
                 let name = *name;
                 let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let written = nikaia_std::block::Text::from(names.resolve(symbol).to_string());
+                let written = nikaia_std::block::Text::from(names.resolve(&symbol).to_string());
                 given.push_in(nikaia_std::block::Text::from(written.to_string()), nikaia_std::block::place::Block);
                 if written == "next" || written == "next_back" {
                     if written == "next_back" && !ends {
@@ -268,7 +268,7 @@ pub(crate) fn iterator_trait(names: &parsing::InternerContext, own: &Ledger, tar
                     }
                     let counted = match ret_type {
                         None => false,
-                        Some(t) => !t.is_nullable && t.generics.is_empty() && names.resolve(t.name) == "i64",
+                        Some(t) => !t.is_nullable && t.generics.is_empty() && names.resolve(&t.name) == "i64",
                     };
                     if !args.is_empty() || !counted {
                         let notes: Vec<String> = vec![String::from("`len` is the number of elements still to come: `fn len(self) -> i64` (ADR-iterator-v2 D6).")];
@@ -376,7 +376,7 @@ pub(crate) fn receivers(names: &parsing::InternerContext, items: &[Spanned<Item>
             Item::Fn { name, receiver, .. } => {
                 let name = *name;
                 let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let written = nikaia_std::block::Text::from(names.resolve(symbol).to_string());
+                let written = nikaia_std::block::Text::from(names.resolve(&symbol).to_string());
                 let wanted = wanted_receiver(names, items, trait_name, &written);
                 if !wanted.known || same_receiver((match wanted.receiver.as_ref() {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -407,9 +407,9 @@ pub(crate) fn wanted_receiver(names: &parsing::InternerContext, items: &[Spanned
         match &item.node {
             Item::Trait { name, methods, .. } => {
                 let name = *name;
-                if names.resolve(name) == trait_name {
+                if names.resolve(&name) == trait_name {
                     for declared in methods.iter() {
-                        if names.resolve(declared.node.name) == method {
+                        if names.resolve(&declared.node.name) == method {
                             return Wanted { known: true, receiver: match declared.node.receiver.as_ref() {
                                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                                 None => None,
@@ -606,7 +606,7 @@ pub(crate) fn bounds_counted(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, 
         if (g.bound_args.len() as i64) != g.bounds.len() as i64 { continue; }
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, b) = __nikaia_item; 
-            arguments_counted(world, &view.text(*b), (*(&g.bound_args[nikaia_std::index::at(at)])).len() as i64, "bound", span, refused);
+            arguments_counted(world, &view.text(*b), (*unsafe { nikaia_std::proven::read(&g.bound_args, (at) as usize) }).len() as i64, "bound", span, refused);
         } } } }
     }
 }
@@ -691,9 +691,9 @@ pub(crate) fn bound_arguments_met(asking: &CheckComparable<'_, '_, '_, '_, '_, '
     for g in generics.iter() {
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, b) = __nikaia_item; 
-            if at >= g.bound_args.len() as i64 || (*(&g.bound_args[nikaia_std::index::at(at)])).is_empty() { continue; }
+            if at >= g.bound_args.len() as i64 || (*unsafe { nikaia_std::proven::read(&g.bound_args, (at) as usize) }).is_empty() { continue; }
             let mut args: Vec<Ty> = vec![];
-            args.reserve((*(&g.bound_args[nikaia_std::index::at(at)])).iter().size_hint().0); for t in (*(&g.bound_args[nikaia_std::index::at(at)])).iter() { args.push(written_ty(view.words, view.aliases, t).parameterise(&parameters)); }
+            args.reserve((*unsafe { nikaia_std::proven::read(&g.bound_args, (at) as usize) }).iter().size_hint().0); for t in (*unsafe { nikaia_std::proven::read(&g.bound_args, (at) as usize) }).iter() { args.push(written_ty(view.words, view.aliases, t).parameterise(&parameters)); }
             arguments_meet_parameters(asking, world, &view.text(*b), &args, &scope, "", span, refused);
         } } } }
     }
@@ -818,7 +818,7 @@ pub(crate) fn arguments_meet_parameters(asking: &CheckComparable<'_, '_, '_, '_,
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (n, arg) = __nikaia_item; 
         if n >= wanted.len() as i64 { break; }
-        let (parameter, bounds) = (&wanted[nikaia_std::index::at(n)]);
+        let (parameter, bounds) = unsafe { nikaia_std::proven::read(&wanted, (n) as usize) };
         for b in bounds.iter() {
             if bound_met(asking, world, scope, arg, b) { continue; }
             let note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_text, __nikaia_f1 = parameter, __nikaia_f2 = b, __nikaia_f3 = parameter] 94 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` declares `[{}: {}]`, so every argument written for `{}` has to be one (ADR-generic-traits-v1 D1).", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3);

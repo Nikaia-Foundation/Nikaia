@@ -14,7 +14,7 @@ pub(crate) fn blocked_index(base: &Expr, index: &Expr, args: &[FnArg], body: &Bl
     match index {
         Expr::Variable(name, _) => {
             let name = *name;
-            if within_other_length(body, id_of(base), words.resolve(name), &written_expression(words, base), words) { return String::from("the length of another list, which bounds the loop and not this index (#388)"); }
+            if within_other_length(body, id_of(base), words.resolve(&name), &written_expression(words, base), words) { return String::from("the length of another list, which bounds the loop and not this index (#388)"); }
         },
         _ => { },
     }
@@ -75,7 +75,7 @@ pub(crate) fn capped_by_length(cond: &Expr, index: &str, list: &str, words: &par
 
 pub(crate) fn length_of_list(expr: &Expr, list: &str, words: &parsing::InternerContext) -> bool {
     match expr {
-        Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; args.is_empty() && words.resolve(method) == "len" && written_expression(words, receiver) == list },
+        Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; args.is_empty() && words.resolve(&method) == "len" && written_expression(words, receiver) == list },
         _ => false,
     }
 }
@@ -84,7 +84,7 @@ pub(crate) fn reads_a_field(index: &Expr, words: &parsing::InternerContext) -> b
     match index {
         Expr::MethodCall { method, args, .. } => {
             let method = *method;
-            if args.is_empty() && words.resolve(method) == "len" { return false; }
+            if args.is_empty() && words.resolve(&method) == "len" { return false; }
             let mut found = false;
             for child in check_visit_children(index) { found = found || reads_a_field(child, words); }
             found
@@ -101,7 +101,7 @@ pub(crate) fn reads_a_field(index: &Expr, words: &parsing::InternerContext) -> b
 pub(crate) fn from_the_end(index: &Expr, words: &parsing::InternerContext) -> bool {
     match index {
         Expr::Binary { op, lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); *op == BinaryOp::Sub && is_int_literal(rhs) && match lhs {
-            Expr::MethodCall { method, args, .. } => { let method = *method; args.is_empty() && words.resolve(method) == "len" },
+            Expr::MethodCall { method, args, .. } => { let method = *method; args.is_empty() && words.resolve(&method) == "len" },
             _ => false,
         } },
         _ => false,
@@ -139,7 +139,7 @@ pub(crate) fn names_read(expr: &Expr, words: &parsing::InternerContext) -> Vec<S
         match e {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let text = words.resolve(name);
+                let text = words.resolve(&name);
                 if !nikaia_std::list::contains(&names, &text) { names.push(nikaia_std::block::Text::from(text.to_string())); }
             },
             _ => { },
@@ -177,7 +177,7 @@ pub(crate) fn binding_named(names: &[String], args: &[FnArg], body: &Block, inde
         }
         if !index.bound.contains(nikaia_std::index::as_text(&name)) {
             for arg in args.iter() {
-                if words.resolve(arg.name) == name {
+                if words.resolve(&arg.name) == name {
                     if callers { return not_proved_by_callers(name); }
                     return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = gate] 105 + nikaia_std::block::room(__nikaia_f0), "a parameter no precondition bounds, of {}: an `assert` at the top of the function makes it one (ADR-269 D5)", __nikaia_f0);
                 }
@@ -218,7 +218,7 @@ pub(crate) fn lacks_in(top: &Block, block: &Block, name: &str, loop_at: i64, sit
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, stmt) = __nikaia_item; 
         if !scope.sees(k as i64, &stmt.node, name, words) { continue; }
         let here = match &stmt.node {
-            Stmt::Let { names, value, .. } => { if names.len() == 1 && words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }) == name { value_lacks(value, top, index, id_of(value), args, words, source, gate, deeper) } else { String::from("") } },
+            Stmt::Let { names, value, .. } => { if names.len() == 1 && words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }) == name { value_lacks(value, top, index, id_of(value), args, words, source, gate, deeper) } else { String::from("") } },
             Stmt::For { bindings, iter, .. } => { if any_named(bindings, name, words) && is_range(iter) { reason_of(&names_read(iter, words), args, top, index, id_of(iter), words, source, gate, deeper) } else { String::from("") } },
             Stmt::Assign { target, op, value } => { if loop_at >= 0 && is_name(target, name, words) && !steps((op).as_ref(), value, name, words) { reason_set(source, loop_at) } else { String::from("") } },
             _ => String::from(""),
@@ -243,7 +243,7 @@ pub(crate) fn value_lacks(value: &Expr, top: &Block, index: &SiteIndex, site: u3
         Expr::SafeMethod { .. } => reason_call(),
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            let called = words.resolve(method);
+            let called = words.resolve(&method);
             if called == "clone" { reason_of(&names_read(receiver, words), args, top, index, site, words, source, gate, deeper) } else if called == "len" { String::from("") } else { reason_call() }
         },
         Expr::Coalesce { value: inner, .. } => { let inner = nikaia_std::boxed::open(inner); match inner {
@@ -314,7 +314,7 @@ pub(crate) fn counter_to_parameter(block: &Block, top: &Block, name: &str, args:
                 let read = names_read(cond, words);
                 if nikaia_std::list::contains(&read, &name) {
                     for arg in args.iter() {
-                        let param = words.resolve(arg.name);
+                        let param = words.resolve(&arg.name);
                         if nikaia_std::list::contains(&read, &param) && !bound_in(top, param, words) { return nikaia_std::block::Text::from(param.to_string()); }
                     }
                 }
@@ -390,7 +390,7 @@ pub(crate) fn scope_of(block: &Block, name: &str, site: u32, at: i64, words: &pa
             scope.at = i;
             if walks_as(&each.node, name, words) && !in_statement_expr(&each.node, site) {
                 scope.from = i;
-                scope.to = i + 1;
+                scope.to = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
                 scope.bound = true;
                 return scope;
             }
@@ -459,7 +459,7 @@ pub(crate) fn loop_around(stmt: &Spanned<Stmt>, loop_at: i64) -> i64 {
 pub(crate) fn statement_reason(top: &Block, stmt: &Stmt, name: &str, loop_at: i64, words: &parsing::InternerContext, source: &str) -> String {
     match stmt {
         Stmt::Let { names, value, .. } => {
-            if names.len() == 1 && words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }) == name {
+            if names.len() == 1 && words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }) == name {
                 if is_choice(value) { return choice(); }
                 if is_element(value, words) { return reason_element_from(value, top, words); }
             }
@@ -492,8 +492,8 @@ pub(crate) fn is_element(value: &Expr, words: &parsing::InternerContext) -> bool
     match value {
         Expr::Index { .. } => true,
         Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); break '__nikaia_again value },
-        Expr::MethodCall { method, .. } => { let method = *method; element_method(words.resolve(method)) },
-        Expr::SafeMethod { method, .. } => { let method = *method; element_method(words.resolve(method)) },
+        Expr::MethodCall { method, .. } => { let method = *method; element_method(words.resolve(&method)) },
+        Expr::SafeMethod { method, .. } => { let method = *method; element_method(words.resolve(&method)) },
         _ => false,
     }
 } };
@@ -510,7 +510,7 @@ pub(crate) fn is_range(expr: &Expr) -> bool { matches!(expr, Expr::Range { .. })
 
 pub(crate) fn is_name(expr: &Expr, name: &str, words: &parsing::InternerContext) -> bool {
     match expr {
-        Expr::Variable(bound, _) => { let bound = *bound; words.resolve(bound) == name },
+        Expr::Variable(bound, _) => { let bound = *bound; words.resolve(&bound) == name },
         _ => false,
     }
 }
@@ -518,7 +518,7 @@ pub(crate) fn is_name(expr: &Expr, name: &str, words: &parsing::InternerContext)
 pub(crate) fn any_named(symbols: &[parsing::Symbol], name: &str, words: &parsing::InternerContext) -> bool {
     for s in symbols.iter() {
         let s = *s;
-        if words.resolve(s) == name { return true; }
+        if words.resolve(&s) == name { return true; }
     }
     false
 }
@@ -570,7 +570,7 @@ pub(crate) fn range_by_other(iter: &Expr, list: &str, words: &parsing::InternerC
 
 pub(crate) fn length_of_other(expr: &Expr, list: &str, words: &parsing::InternerContext) -> bool {
     match expr {
-        Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; args.is_empty() && words.resolve(method) == "len" && written_expression(words, receiver) != list },
+        Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; args.is_empty() && words.resolve(&method) == "len" && written_expression(words, receiver) != list },
         _ => false,
     }
 }
@@ -616,7 +616,7 @@ pub(crate) fn index_statement(stmt: &Stmt, k: i64, words: &parsing::InternerCont
 pub(crate) fn index_names(symbols: &[parsing::Symbol], words: &parsing::InternerContext, index: &mut SiteIndex) {
     for s in symbols.iter() {
         let s = *s;
-        index.bound.insert(nikaia_std::block::Text::from(words.resolve(s).to_string()));
+        index.bound.insert(nikaia_std::block::Text::from(words.resolve(&s).to_string()));
     }
 }
 
@@ -645,8 +645,8 @@ pub(crate) fn reason_element_from(value: &Expr, top: &Block, words: &parsing::In
             _ => break '__nikaia_again inner,
         } },
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); reason_element_of(base, top, words) },
-        Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; reason_element_by(receiver, words.resolve(method), top, words) },
-        Expr::SafeMethod { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; reason_element_by(receiver, words.resolve(method), top, words) },
+        Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; reason_element_by(receiver, words.resolve(&method), top, words) },
+        Expr::SafeMethod { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; reason_element_by(receiver, words.resolve(&method), top, words) },
         _ => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = element()] 14 + nikaia_std::block::room(__nikaia_f0), "{}: another read", __nikaia_f0),
     }
 } };
@@ -674,14 +674,14 @@ pub(crate) fn reason_element_of(list: &Expr, top: &Block, words: &parsing::Inter
     match list {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            let name = words.resolve(method);
+            let name = words.resolve(&method);
             if !args.is_empty() { reason_called() } else if name == "keys" || name == "values" { reason_map() } else if reason_a_walk(name) { break '__nikaia_again receiver } else { reason_called() }
         },
         Expr::SafeMethod { .. } => reason_called(),
         Expr::Call { .. } => reason_called(),
         Expr::Variable(name, _) => {
             let name = *name;
-            if reason_bound_to_call(top, words.resolve(name), words) { reason_called() } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = element()] 63 + nikaia_std::block::room(__nikaia_f0), "{}: an element of a named list (ADR-prover-found-facts-v1 D1, D2)", __nikaia_f0) }
+            if reason_bound_to_call(top, words.resolve(&name), words) { reason_called() } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = element()] 63 + nikaia_std::block::room(__nikaia_f0), "{}: an element of a named list (ADR-prover-found-facts-v1 D1, D2)", __nikaia_f0) }
         },
         _ => { if a_path(list) { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = element()] 63 + nikaia_std::block::room(__nikaia_f0), "{}: an element of a named list (ADR-prover-found-facts-v1 D1, D2)", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = element()] 14 + nikaia_std::block::room(__nikaia_f0), "{}: another read", __nikaia_f0) } },
     }
@@ -696,9 +696,9 @@ pub(crate) fn reason_element_of(list: &Expr, top: &Block, words: &parsing::Inter
 pub(crate) fn reason_bound_to_call(block: &Block, name: &str, words: &parsing::InternerContext) -> bool {
     for stmt in block.stmts.iter() {
         let here = match &stmt.node {
-            Stmt::Let { names, value, .. } => names.len() == 1 && words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }) == name && match value {
+            Stmt::Let { names, value, .. } => names.len() == 1 && words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }) == name && match value {
                 Expr::Call { .. } => true,
-                Expr::MethodCall { method, .. } => { let method = *method; words.resolve(method) != "clone" },
+                Expr::MethodCall { method, .. } => { let method = *method; words.resolve(&method) != "clone" },
                 _ => false,
             },
             _ => false,
@@ -813,13 +813,13 @@ pub(crate) fn unbounded() -> String { String::from("no fact bounds what it reads
 pub fn loop_exit_checks(args: &[FnArg], body: &Block, words: &parsing::InternerContext) -> collections::BTreeMap<i64, i64> {
     let mut fixed: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut loose: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for arg in args.iter() { if fixed_array_type(&arg.ty, words) { fixed.insert(nikaia_std::block::Text::from(words.resolve(arg.name).to_string())); } else { loose.insert(nikaia_std::block::Text::from(words.resolve(arg.name).to_string())); } }
+    for arg in args.iter() { if fixed_array_type(&arg.ty, words) { fixed.insert(nikaia_std::block::Text::from(words.resolve(&arg.name).to_string())); } else { loose.insert(nikaia_std::block::Text::from(words.resolve(&arg.name).to_string())); } }
     let mut out: collections::BTreeMap<i64, i64> = collections::BTreeMap::new();
     loop_exits_in(body, words, &mut fixed, &mut loose, &mut out);
     out
 }
 
-pub(crate) fn fixed_array_type(ty: &Type, words: &parsing::InternerContext) -> bool { words.resolve(ty.name) == "Array" && ty.generics.len() == 2 && unsafe { nikaia_std::proven::read(&ty.generics, (1) as usize) }.count.is_some() }
+pub(crate) fn fixed_array_type(ty: &Type, words: &parsing::InternerContext) -> bool { words.resolve(&ty.name) == "Array" && ty.generics.len() == 2 && unsafe { nikaia_std::proven::read(&ty.generics, (1) as usize) }.count.is_some() }
 
 pub(crate) fn loop_exits_in(block: &Block, words: &parsing::InternerContext, fixed: &mut collections::BTreeSet<String>, loose: &mut collections::BTreeSet<String>, out: &mut collections::BTreeMap<i64, i64>) {
     for stmt in block.stmts.iter() {
@@ -827,9 +827,9 @@ pub(crate) fn loop_exits_in(block: &Block, words: &parsing::InternerContext, fix
             Stmt::Let { names, ty, value, .. } => {
                 for name in names.iter() {
                     let name = *name;
-                    let n = nikaia_std::block::Text::from(words.resolve(name).to_string());
+                    let n = nikaia_std::block::Text::from(words.resolve(&name).to_string());
                     let copies = match value {
-                        Expr::Variable(other, _) => { let other = *other; names.len() == 1 && fixed.contains(nikaia_std::index::as_text(&(words.resolve(other)))) && !loose.contains(nikaia_std::index::as_text(&(words.resolve(other)))) },
+                        Expr::Variable(other, _) => { let other = *other; names.len() == 1 && fixed.contains(nikaia_std::index::as_text(&(words.resolve(&other)))) && !loose.contains(nikaia_std::index::as_text(&(words.resolve(&other)))) },
                         _ => false,
                     };
                     let typed = match ty {
@@ -854,7 +854,7 @@ pub(crate) fn loop_exit_read(cond: &Expr, body: &Block, words: &parsing::Interne
         Expr::Binary { op, lhs: __nikaia_box0, rhs: __nikaia_box1, .. } if matches!(nikaia_std::boxed::peek(&__nikaia_box0), Expr::Variable(_, _)) && matches!(nikaia_std::boxed::peek(&__nikaia_box1), Expr::Variable(_, _)) => {
             let __nikaia_box0 = nikaia_std::boxed::open(__nikaia_box0); let Expr::Variable(a, _) = __nikaia_box0 else { unreachable!("the guard matched it") }; let __nikaia_box1 = nikaia_std::boxed::open(__nikaia_box1); let Expr::Variable(b, _) = __nikaia_box1 else { unreachable!("the guard matched it") }; let a = *a; let b = *b;
             if *op != BinaryOp::Lt && *op != BinaryOp::Le { return None; }
-            (nikaia_std::block::Text::from(words.resolve(a).to_string()), nikaia_std::block::Text::from(words.resolve(b).to_string()))
+            (nikaia_std::block::Text::from(words.resolve(&a).to_string()), nikaia_std::block::Text::from(words.resolve(&b).to_string()))
         },
         _ => return None,
     };
@@ -876,7 +876,7 @@ pub(crate) fn loop_exit_read(cond: &Expr, body: &Block, words: &parsing::Interne
                 Expr::Index { base, index, .. } => {
                     let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
                     let name = match base {
-                        Expr::Variable(list, _) => { let list = *list; nikaia_std::block::Text::from(words.resolve(list).to_string()) },
+                        Expr::Variable(list, _) => { let list = *list; nikaia_std::block::Text::from(words.resolve(&list).to_string()) },
                         _ => continue,
                     };
                     if is_name(index, &up, words) && fixed.contains(nikaia_std::index::as_text(&name)) && !loose.contains(nikaia_std::index::as_text(&name)) { return Some(node_key(base)); }
@@ -908,7 +908,7 @@ pub(crate) fn counter_step(target: &Expr, op: Option<&BinaryOp>, value: &Expr, w
 
 pub(crate) fn a_same_name(a: &Expr, b: &Expr, words: &parsing::InternerContext) -> bool {
     match b {
-        Expr::Variable(name, _) => { let name = *name; is_name(a, words.resolve(name), words) },
+        Expr::Variable(name, _) => { let name = *name; is_name(a, words.resolve(&name), words) },
         _ => false,
     }
 }

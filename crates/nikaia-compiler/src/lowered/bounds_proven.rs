@@ -5,7 +5,7 @@
 #[allow(unused_imports)]
 use logic::{SvTh as _};
 
-pub const WALK_VERSION: &str = "107.5";
+pub const WALK_VERSION: &str = "108.3";
 
 pub fn bounds_walk_recorded(recorded: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = WALK_VERSION, __nikaia_f1 = recorded] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "v {}\n{}", __nikaia_f0, __nikaia_f1) }
 
@@ -144,7 +144,7 @@ pub(crate) fn bp_proven_run(program: &Program, words: &parsing::InternerContext,
             Item::Impl { methods, target, .. } => {
                 for method in methods.iter() {
                     bodies.push(method);
-                    owners.push(nikaia_std::block::Text::from(words.resolve(target.name).to_string()));
+                    owners.push(nikaia_std::block::Text::from(words.resolve(&target.name).to_string()));
                 }
             },
             _ => { },
@@ -256,11 +256,11 @@ pub(crate) fn bp_proven_run(program: &Program, words: &parsing::InternerContext,
         match &item.node {
             Item::Grammar(def) => {
                 let mut rules: collections::BTreeSet<String> = collections::BTreeSet::new();
-                for rule in def.rules.iter() { rules.insert(nikaia_std::block::Text::from(words.resolve(rule.name).to_string())); }
+                for rule in def.rules.iter() { rules.insert(nikaia_std::block::Text::from(words.resolve(&rule.name).to_string())); }
                 let ranges = bp_rule_ranges(def, &rules, &context, program, words, &mut *ask, &mut *passes);
-                handed.insert(nikaia_std::block::Text::from(words.resolve(def.name).to_string()), bp_rule_values(def, &rules, &ranges, words));
+                handed.insert(nikaia_std::block::Text::from(words.resolve(&def.name).to_string()), bp_rule_values(def, &rules, &ranges, words));
                 for rule in def.rules.iter() {
-                    let function = nikaia_std::block::Text::from(words.resolve(rule.name).to_string());
+                    let function = nikaia_std::block::Text::from(words.resolve(&rule.name).to_string());
                     let at = rule.span.start as i64;
                     for alt in rule.alts.iter() {
                         let action = match alt.action.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -599,7 +599,7 @@ pub(crate) fn bp_context(program: &Program, words: &parsing::InternerContext, be
     for (_, ty) in facts.std_receivers.iter() { types.insert(nikaia_std::block::Text::from(ty.to_string())); }
     for item in program.items.iter() {
         match &item.node {
-            Item::Impl { target, .. } => { types.insert(nikaia_std::block::Text::from(words.resolve(target.name).to_string())); },
+            Item::Impl { target, .. } => { types.insert(nikaia_std::block::Text::from(words.resolve(&target.name).to_string())); },
             _ => { },
         }
     }
@@ -622,7 +622,7 @@ pub(crate) fn bp_names_reached(program: &Program, body: &Block, words: &parsing:
                     let name = *name;
                     let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                     let at = item.span.start as i64;
-                    if !walked.contains(&at) && names.contains(nikaia_std::index::as_text(&(words.resolve(named)))) {
+                    if !walked.contains(&at) && names.contains(nikaia_std::index::as_text(&(words.resolve(&named)))) {
                         walked.insert(at);
                         bp_names_of(inner, words, &mut names);
                         grew = true;
@@ -635,7 +635,7 @@ pub(crate) fn bp_names_reached(program: &Program, body: &Block, words: &parsing:
                                 let name = *name;
                                 let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                                 let at = method.span.start as i64;
-                                if !walked.contains(&at) && names.contains(nikaia_std::index::as_text(&(words.resolve(named)))) {
+                                if !walked.contains(&at) && names.contains(nikaia_std::index::as_text(&(words.resolve(&named)))) {
                                     walked.insert(at);
                                     bp_names_of(inner, words, &mut names);
                                     grew = true;
@@ -657,17 +657,17 @@ pub(crate) fn bp_names_of(body: &Block, words: &parsing::InternerContext, names:
         match expr {
             Expr::Variable(name, _) => {
                 let name = *name;
-                names.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                names.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
             },
             Expr::Field { name, .. } => {
                 let name = *name;
-                names.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                names.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
             },
             Expr::MethodCall { method, .. } => {
                 let method = *method;
-                names.insert(nikaia_std::block::Text::from(words.resolve(method).to_string()));
+                names.insert(nikaia_std::block::Text::from(words.resolve(&method).to_string()));
             },
-            Expr::StructLit { fields, .. } => { for field in fields.iter() { names.insert(nikaia_std::block::Text::from(words.resolve(field.name).to_string())); } },
+            Expr::StructLit { fields, .. } => { for field in fields.iter() { names.insert(nikaia_std::block::Text::from(words.resolve(&field.name).to_string())); } },
             _ => { },
         }
     }
@@ -933,9 +933,9 @@ pub(crate) fn bp_rule_ranges(def: &GrammarDef, rules: &collections::BTreeSet<Str
     for _round in 0..def.rules.len() as i64 {
         let mut added = false;
         for rule in def.rules.iter() {
-            let name = nikaia_std::block::Text::from(words.resolve(rule.name).to_string());
+            let name = nikaia_std::block::Text::from(words.resolve(&rule.name).to_string());
             let ty = match rule.ret_type.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if out.contains_key(nikaia_std::index::as_text(&name)) || !rule.generics.is_empty() || ty.is_nullable || !ty.generics.is_empty() || !is_whole_number(words.resolve(ty.name)) { continue; }
+            if out.contains_key(nikaia_std::index::as_text(&name)) || !rule.generics.is_empty() || ty.is_nullable || !ty.generics.is_empty() || !is_whole_number(words.resolve(&ty.name)) { continue; }
             let mut joined: Option<Range> = None;
             let mut every = !rule.alts.is_empty();
             for alt in rule.alts.iter() {
@@ -973,7 +973,7 @@ pub(crate) fn bp_rule_ranges(def: &GrammarDef, rules: &collections::BTreeSet<Str
 pub(crate) fn bp_rule_values(def: &GrammarDef, rules: &collections::BTreeSet<String>, ranges: &collections::BTreeMap<String, Range>, words: &parsing::InternerContext) -> collections::BTreeMap<String, FbGiven> {
     let mut out: collections::BTreeMap<String, FbGiven> = collections::BTreeMap::new();
     for rule in def.rules.iter() {
-        let name = nikaia_std::block::Text::from(words.resolve(rule.name).to_string());
+        let name = nikaia_std::block::Text::from(words.resolve(&rule.name).to_string());
         let mut fields: Option<collections::BTreeMap<String, Range>> = None;
         for alt in rule.alts.iter() {
             let mut here: collections::BTreeMap<String, Range> = collections::BTreeMap::new();
@@ -991,14 +991,14 @@ pub(crate) fn bp_rule_values(def: &GrammarDef, rules: &collections::BTreeSet<Str
                                 bm_matched(words, rules, &alt.pattern.node, &mut found);
                                 let given = bp_given(&found, ranges);
                                 for init in written.iter() {
-                                    let field = nikaia_std::block::Text::from(words.resolve(init.name).to_string());
+                                    let field = nikaia_std::block::Text::from(words.resolve(&init.name).to_string());
                                     let mut bound = nikaia_std::block::Text::from(field.to_string());
                                     if init.value.is_some() {
                                         let value = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
                                         match value {
                                             Expr::Variable(held, _) => {
                                                 let held = *held;
-                                                bound = nikaia_std::block::Text::from(words.resolve(held).to_string());
+                                                bound = nikaia_std::block::Text::from(words.resolve(&held).to_string());
                                             },
                                             _ => { continue; },
                                         }
@@ -1137,7 +1137,7 @@ pub(crate) fn bp_opened_reached(program: &Program, words: &parsing::InternerCont
         match &item.node {
             Item::Fn { args, .. } => { if bp_args_reach(args, words, &owners) { return true; } },
             Item::Impl { methods, target, .. } => {
-                let own = owners.contains(nikaia_std::index::as_text(&(words.resolve(target.name))));
+                let own = owners.contains(nikaia_std::index::as_text(&(words.resolve(&target.name))));
                 for method in methods.iter() {
                     match &method.node {
                         Item::Fn { receiver, args, .. } => { if own && receiver.is_some() || bp_args_reach(args, words, &owners) { return true; } },
@@ -1153,20 +1153,20 @@ pub(crate) fn bp_opened_reached(program: &Program, words: &parsing::InternerCont
 
 #[inline(always)]
 pub(crate) fn bp_args_reach(args: &[FnArg], words: &parsing::InternerContext, owners: &collections::BTreeSet<String>) -> bool {
-    for arg in args.iter() { if owners.contains(nikaia_std::index::as_text(&(words.resolve(arg.ty.name)))) { return true; } }
+    for arg in args.iter() { if owners.contains(nikaia_std::index::as_text(&(words.resolve(&arg.ty.name)))) { return true; } }
     false
 }
 
 pub(crate) fn bp_name(name: Option<parsing::Symbol>, words: &parsing::InternerContext) -> String {
     let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
-    nikaia_std::block::Text::from(words.resolve(symbol).to_string())
+    nikaia_std::block::Text::from(words.resolve(&symbol).to_string())
 }
 
 pub(crate) fn bp_names(symbols: &[parsing::Symbol], words: &parsing::InternerContext) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for symbol in symbols.iter() {
         let symbol = *symbol;
-        out.insert(nikaia_std::block::Text::from(words.resolve(symbol).to_string()));
+        out.insert(nikaia_std::block::Text::from(words.resolve(&symbol).to_string()));
     }
     out
 }
@@ -1180,7 +1180,7 @@ pub(crate) fn bp_decided(program: &Program, words: &parsing::InternerContext, va
                 let value = match values.get(&(item.span.start as i64)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if value.0 != "bool" { continue; }
                 let written = value.1.trim();
-                if written == "true" { out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()), true); } else if written == "false" { out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()), false); }
+                if written == "true" { out.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()), true); } else if written == "false" { out.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()), false); }
             },
             _ => { },
         }
@@ -1197,7 +1197,7 @@ pub(crate) fn bp_computed(program: &Program, words: &parsing::InternerContext, v
                 let value = match values.get(&(item.span.start as i64)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if !is_whole_number(&value.0) { continue; }
                 let n = match text::parse_i64(value.1.trim()) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()), n);
+                out.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()), n);
             },
             _ => { },
         }

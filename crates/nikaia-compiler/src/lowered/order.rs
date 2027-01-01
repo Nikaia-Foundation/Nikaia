@@ -217,7 +217,7 @@ pub(crate) fn accounted_as(stmt: &Stmt, words: &parsing::InternerContext, walkin
         Stmt::Let { names, value, ty, .. } => {
             if ty.is_some() { return Accounted::Opaque(String::from("a written type, which would have to be carried onto one half of a pattern")); }
             if names.len() != 1 { return Accounted::Opaque(String::from("several names bound at once")); }
-            let binds: Option<String> = Some(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()));
+            let binds: Option<String> = Some(nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()));
             accounted_value(binds, value, words, walking, beside, typed)
         },
         Stmt::Expr(value) => accounted_value(None, value, words, walking, beside, typed),
@@ -452,7 +452,7 @@ pub(crate) fn reduce(node: &Expr, names: &parsing::InternerContext, reduced: &mu
             for arg in args.iter() {
                 literals.push(literal_text(arg));
                 bindings.push(match arg {
-                    Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(names.resolve(name).to_string())) },
+                    Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(names.resolve(&name).to_string())) },
                     _ => None,
                 });
             }
@@ -474,7 +474,7 @@ pub(crate) fn reduce(node: &Expr, names: &parsing::InternerContext, reduced: &mu
         Expr::Return(_, _) => { stopped(reduced, Accounted::Opaque(String::from("a `return`, a `break` or a `continue`"))); },
         Expr::Break(_) => { stopped(reduced, Accounted::Opaque(String::from("a `return`, a `break` or a `continue`"))); },
         Expr::Continue(_) => { stopped(reduced, Accounted::Opaque(String::from("a `return`, a `break` or a `continue`"))); },
-        Expr::Variable(name, _) => { let name = *name; noted(reduced, Accounted::NonLiteralArgument(nikaia_std::block::Text::from(names.resolve(name).to_string()))); },
+        Expr::Variable(name, _) => { let name = *name; noted(reduced, Accounted::NonLiteralArgument(nikaia_std::block::Text::from(names.resolve(&name).to_string()))); },
         Expr::Field { base, .. } => {
             let base = nikaia_std::boxed::open(base);
             noted(reduced, Accounted::Opaque(String::from("a value read from somewhere else")));
@@ -534,10 +534,10 @@ pub(crate) fn reduce_method(receiver: &Expr, method: parsing::Symbol, args: &[Ex
     for arg in args.iter() { reduce(arg, names, reduced); }
     for option in config.iter() { reduce(&option.value, names, reduced); }
     let on: Option<String> = match receiver {
-        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(names.resolve(name).to_string())) },
+        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(names.resolve(&name).to_string())) },
         _ => None,
     };
-    reduced.methods.push((nikaia_std::block::Text::from(names.resolve(method).to_string()), on));
+    reduced.methods.push((nikaia_std::block::Text::from(names.resolve(&method).to_string()), on));
 }
 
 pub(crate) fn reduce_maybe(expr: Option<&Expr>, names: &parsing::InternerContext, reduced: &mut Reduced) { reduce(match expr { Some(__nikaia_value) => __nikaia_value, None => return }, names, reduced); }
@@ -546,7 +546,7 @@ pub(crate) fn a_short_circuit(op: &BinaryOp) -> bool { matches!(op, BinaryOp::An
 
 pub(crate) fn called_key(func: &Expr, names: &parsing::InternerContext) -> Option<String> {
     match func {
-        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(names.resolve(name).to_string())) },
+        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(names.resolve(&name).to_string())) },
         Expr::Path(segments, _) => Some(joined_segments(segments, names)),
         _ => None,
     }
@@ -557,7 +557,7 @@ pub(crate) fn joined_segments(segments: &[parsing::Symbol], names: &parsing::Int
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     parts.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() {
         let segment = *segment;
-        parts.push_in(nikaia_std::block::Text::from(names.resolve(segment).to_string()), nikaia_std::block::place::Block);
+        parts.push_in(nikaia_std::block::Text::from(names.resolve(&segment).to_string()), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(parts.join("::"))
 }
@@ -625,7 +625,7 @@ pub fn task_report(items: &[Spanned<Item>], names: &parsing::InternerContext, so
         match &item.node {
             Item::Fn { name, body, .. } => { let name = *name; tasks_of_function(&function_name(names, name), body, &lines, waits, &mut *pauses, &mut out); },
             Item::Impl { target, methods, .. } => {
-                let owner: Option<String> = Some(nikaia_std::block::Text::from(names.resolve(target.name).to_string()));
+                let owner: Option<String> = Some(nikaia_std::block::Text::from(names.resolve(&target.name).to_string()));
                 for method in methods.iter() {
                     match &method.node {
                         Item::Fn { name, body, .. } => { let name = *name; tasks_of_function(&keyed((owner).as_deref(), &function_name(names, name)), body, &lines, waits, &mut *pauses, &mut out); },
@@ -845,7 +845,7 @@ pub fn par_sites(items: &[Spanned<Item>], names: &parsing::InternerContext, fann
         match &item.node {
             Item::Fn { name, body, .. } => { let name = *name; par_walks_of_function(&function_name(names, name), body, names, &mut *fanned, &mut *pauses, &mut out); },
             Item::Impl { target, methods, .. } => {
-                let owner: Option<String> = Some(nikaia_std::block::Text::from(names.resolve(target.name).to_string()));
+                let owner: Option<String> = Some(nikaia_std::block::Text::from(names.resolve(&target.name).to_string()));
                 for method in methods.iter() {
                     match &method.node {
                         Item::Fn { name, body, .. } => { let name = *name; par_walks_of_function(&keyed((owner).as_deref(), &function_name(names, name)), body, names, &mut *fanned, &mut *pauses, &mut out); },
@@ -915,7 +915,7 @@ pub(crate) fn par_walks_in_block(block: &Block, sites: &mut collections::BTreeMa
         for each in exprs.iter() {
             let each = *each;
             match each {
-                Expr::MethodCall { method, .. } if { let method = *method; names.resolve(method) == "par_iter" } => {
+                Expr::MethodCall { method, .. } if { let method = *method; names.resolve(&method) == "par_iter" } => {
                     let id = id_of(each) as i64;
                     let mut site = nikaia_std::index::or(match sites.get(&id) {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -957,7 +957,7 @@ pub(crate) fn par_walks_in_block(block: &Block, sites: &mut collections::BTreeMa
 #[inline(always)]
 pub(crate) fn par_lambda_step<'r>(each: &'r Expr, names: &'r parsing::InternerContext) -> Option<(&'r Expr, &'r Expr)> {
     let (receiver, method, args) = match each {
-        Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (receiver, names.resolve(method), &(args)[..]) },
+        Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (receiver, names.resolve(&method), &(args)[..]) },
         _ => return None,
     };
     if ::core::convert::AsRef::<str>::as_ref(&(method)) != ::core::convert::AsRef::<str>::as_ref(&("map")) && ::core::convert::AsRef::<str>::as_ref(&(method)) != ::core::convert::AsRef::<str>::as_ref(&("filter")) && ::core::convert::AsRef::<str>::as_ref(&(method)) != ::core::convert::AsRef::<str>::as_ref(&("for_each")) || args.len() != 1 { return None; }
@@ -967,7 +967,7 @@ pub(crate) fn par_lambda_step<'r>(each: &'r Expr, names: &'r parsing::InternerCo
         match on {
             Expr::MethodCall { receiver: inner, method: step, .. } => {
                 let inner = nikaia_std::boxed::open(inner); let step = *step;
-                if names.resolve(step) == "par_iter" { return Some((on, lambda)); }
+                if names.resolve(&step) == "par_iter" { return Some((on, lambda)); }
                 on = inner;
             },
             _ => { return None; },
@@ -985,7 +985,7 @@ pub(crate) fn par_pausing_call(lambda: &Expr, names: &parsing::InternerContext, 
         for each in visited_in_stmt(&stmt.node) {
             let callee: String = match each {
                 Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match called_key(func, names) { Some(__nikaia_value) => __nikaia_value, None => continue } },
-                Expr::MethodCall { method, .. } => { let method = *method; nikaia_std::block::Text::from(names.resolve(method).to_string()) },
+                Expr::MethodCall { method, .. } => { let method = *method; nikaia_std::block::Text::from(names.resolve(&method).to_string()) },
                 _ => continue,
             };
             if !pauses(each) || par_call_inside_pauses(each, &mut *pauses) { continue; }

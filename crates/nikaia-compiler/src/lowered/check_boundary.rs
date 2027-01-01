@@ -140,7 +140,7 @@ impl CheckState {
             Expr::Variable(_, _) => text || self.an_owned_side(world, &held, other),
             Expr::Field { .. } => (text || self.an_owned_side(world, &held, other)) && self.rooted_at(world, fallback).is_some(),
             Expr::Coalesce { .. } => !text && self.a_coalesce_waits(fallback),
-            Expr::Path(segments, _) => !text && segments.len() == 2 && self.is_variant(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }), world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) })),
+            Expr::Path(segments, _) => !text && segments.len() == 2 && self.is_variant(world.words.resolve(unsafe { nikaia_std::proven::read(&segments, (0) as usize) }), world.words.resolve(unsafe { nikaia_std::proven::read(&segments, (1) as usize) })),
             _ => false,
         };
         if !viewable && !self.a_jump_beside_an_arm_part(world, value, &held, fallback) { return None; }
@@ -161,7 +161,7 @@ impl CheckState {
     pub(crate) fn a_jump_beside_an_arm_part(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, held: &Ty, fallback: &Expr) -> bool {
         if held.is_a_view() || !self.jumps(world, fallback) { return false; }
         let name = match value {
-            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
+            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string()) },
             _ => return false,
         };
         let bound = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -175,7 +175,7 @@ impl CheckState {
             #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
             let __nikaia_next: &Expr = '__nikaia_again: { return {
         match place {
-            Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(world.words.resolve(name).to_string())) },
+            Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(world.words.resolve(&name).to_string())) },
             Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
             Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
             Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); if check_core_places_a_pointer(self, world, base).is_some() { None } else { break '__nikaia_again base } },
@@ -217,7 +217,7 @@ impl CheckState {
         };
         if a_range(index) { return false; }
         let name = match base {
-            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
+            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(&name).to_string()) },
             _ => return false,
         };
         let found = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -247,7 +247,7 @@ impl CheckState {
         match value {
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                let called = world.words.resolve(method);
+                let called = world.words.resolve(&method);
                 let a_get = called == "get" && args.len() == 1;
                 let an_end = (called == "first" || called == "last") && args.is_empty();
                 (a_get || an_end) && self.a_lent_container(world, receiver, a_get, true)
@@ -255,7 +255,7 @@ impl CheckState {
             Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); self.a_lent_container(world, base, true, false) },
             Expr::Variable(name, _) => {
                 let name = *name;
-                let found = match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                let found = match self.binding(world.words.resolve(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 self.flow.got_off_a_loan.contains(&found.id)
             },
             _ => false,
@@ -265,7 +265,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_lent_container(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, maps: bool, lists: bool) -> bool {
         let name = match receiver {
-            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
+            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(&name).to_string()) },
             _ => return false,
         };
         let found = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -303,7 +303,7 @@ impl CheckState {
             Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); match func {
                 Expr::Variable(name, _) => {
                     let name = *name;
-                    let found = match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                    let found = match self.binding(world.words.resolve(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
                     match found.ty {
                         Ty::Fn { ref params, ref result, .. } => { let result = nikaia_std::boxed::open(result); a_from_call_reads_only(world, params, (result).as_ref(), args, &sources) },
                         _ => false,
@@ -389,7 +389,7 @@ impl CheckState {
         match check_peeled(value) {
             Expr::Variable(symbol, _) => {
                 let symbol = *symbol;
-                let name = world.words.resolve(symbol);
+                let name = world.words.resolve(&symbol);
                 if name == "self" { return self.borrowing_self; }
                 let found = match self.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 let a_parameter = nikaia_std::index::or(found.without_mut.as_ref().map(|__nikaia_it| &__nikaia_it.kind), || CheckKind::Let) == CheckKind::Parameter;
@@ -476,15 +476,15 @@ pub(crate) fn written_from_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_,
         match &item.node {
             Item::Fn { name, ret_from, .. } => {
                 let name = *name;
-                if written_from_names(world, name, None, key) { return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ret_from.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |source| { nikaia_std::block::Text::from(world.words.resolve(*source).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); }
+                if written_from_names(world, name, None, key) { return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ret_from.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |source| { nikaia_std::block::Text::from(world.words.resolve(source).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); }
             },
             Item::Impl { target, methods, .. } => {
-                let owner = nikaia_std::block::Text::from(world.words.resolve(target.name).to_string());
+                let owner = nikaia_std::block::Text::from(world.words.resolve(&target.name).to_string());
                 for method in methods.iter() {
                     match &method.node {
                         Item::Fn { name, ret_from, .. } => {
                             let name = *name;
-                            if written_from_names(world, name, Some(&owner), key) { return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ret_from.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |source| { nikaia_std::block::Text::from(world.words.resolve(*source).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); }
+                            if written_from_names(world, name, Some(&owner), key) { return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ret_from.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |source| { nikaia_std::block::Text::from(world.words.resolve(source).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); }
                         },
                         _ => { },
                     }
@@ -500,7 +500,7 @@ pub(crate) fn written_from_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_,
 // this was written - see `contracts::sync`.
 pub(crate) fn written_from_names(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: Option<parsing::Symbol>, owner: Option<&str>, key: &str) -> bool {
     let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => return false };
-    let own = nikaia_std::block::Text::from(world.words.resolve(symbol).to_string());
+    let own = nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string());
     let held = match owner { Some(__nikaia_value) => __nikaia_value, None => return own == key };
     ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(held)), ::core::convert::AsRef::<str>::as_ref(&(own)), ::core::convert::AsRef::<str>::as_ref(&(key)), ) { (__nikaia_f0, __nikaia_f2, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() + "::".len() + __nikaia_f2.len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).is_some() })
 }
@@ -514,7 +514,7 @@ pub(crate) fn a_from_call_reads_only(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
     for at in 0..params.len() as i64 {
         if (*unsafe { nikaia_std::proven::read(&params, (at) as usize) }).is_a_view() {
             let named = match unsafe { nikaia_std::proven::read(&args, (at) as usize) } {
-                Expr::Variable(name, _) => { let name = *name; nikaia_std::list::contains(&borrows, &world.words.resolve(name)) },
+                Expr::Variable(name, _) => { let name = *name; nikaia_std::list::contains(&borrows, &world.words.resolve(&name)) },
                 _ => false,
             };
             if !named { return false; }

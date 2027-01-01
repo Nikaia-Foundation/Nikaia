@@ -142,8 +142,6 @@ pub trait ComptimeBundleHost {
 /// is counted, and the program declares none (`run_fast.rs`).
 comptime COMPTIME_BUNDLE_RUN_SOURCE: ref String = "// GENERATED: the library `nikaia run` links a program against.
 pub extern crate nikaia_std;
-pub extern crate winnow;
-pub extern crate winnow_grammar;
 
 #[global_allocator]
 static NIKAIA_HEAP: nikaia_std::block::Counting = nikaia_std::block::Counting;
@@ -154,15 +152,13 @@ static NIKAIA_HEAP: nikaia_std::block::Counting = nikaia_std::block::Counting;
 /// nothing declares (`emit_program.nika`'s `EMIT_PROGRAM_PLAIN_HEAP`).
 comptime COMPTIME_BUNDLE_RUN_PLAIN_SOURCE: ref String = "// GENERATED: the library `nikaia run` links a program that counts nothing against.
 pub extern crate nikaia_std;
-pub extern crate winnow;
-pub extern crate winnow_grammar;
 
 #[global_allocator]
 static NIKAIA_HEAP: nikaia_std::block::Classes = nikaia_std::block::Classes;
 "
 
-/// The crates the bundle names: `std`, and what a `grammar` lowers to.
-comptime COMPTIME_BUNDLE_NAMED: Array[ref String, 3] = ["nikaia_std", "winnow", "winnow_grammar"]
+/// The crates the bundle names: `std`, whose runtime is all a `grammar` lowers to.
+comptime COMPTIME_BUNDLE_NAMED: Array[ref String, 1] = ["nikaia_std"]
 
 /// The crates the bundle names, as a list.
 /// **The library and the crates Cargo's JSON messages name** (#1163): the

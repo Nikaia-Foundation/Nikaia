@@ -283,7 +283,7 @@ pub(crate) fn literal_type(expr: &Expr) -> Option<String> {
 
 pub(crate) fn held_type(expr: &Expr, asked: &Asked<'_, '_, '_>) -> Option<String> {
     match expr {
-        Expr::StructLit { name, .. } => { let name = *name; Some(nikaia_std::block::Text::from(asked.names.resolve(name).to_string())) },
+        Expr::StructLit { name, .. } => { let name = *name; Some(nikaia_std::block::Text::from(asked.names.resolve(&name).to_string())) },
         _ => literal_type(expr),
     }
 }
@@ -978,11 +978,11 @@ pub(crate) fn declared_here(names: &parsing::InternerContext, items: &[Spanned<I
         match &item.node {
             Item::Struct { name, .. } => {
                 let name = *name;
-                out.insert(nikaia_std::block::Text::from(names.resolve(name).to_string()));
+                out.insert(nikaia_std::block::Text::from(names.resolve(&name).to_string()));
             },
             Item::Enum { name, .. } => {
                 let name = *name;
-                out.insert(nikaia_std::block::Text::from(names.resolve(name).to_string()));
+                out.insert(nikaia_std::block::Text::from(names.resolve(&name).to_string()));
             },
             Item::Fn { name, .. } => {
                 let name = *name;
@@ -990,7 +990,7 @@ pub(crate) fn declared_here(names: &parsing::InternerContext, items: &[Spanned<I
                 if !own.is_empty() { out.insert(own); }
             },
             Item::Impl { target, methods, .. } => {
-                let owner = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
+                let owner = nikaia_std::block::Text::from(names.resolve(&target.name).to_string());
                 for method in methods.iter() {
                     let own = method_name(names, &method.node);
                     if !own.is_empty() { out.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = own] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)); }
@@ -1008,8 +1008,8 @@ pub(crate) fn variants_here(names: &parsing::InternerContext, items: &[Spanned<I
         match &item.node {
             Item::Enum { name, variants, .. } => {
                 let name = *name;
-                let owner = nikaia_std::block::Text::from(names.resolve(name).to_string());
-                for one in variants.iter() { out.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = names.resolve(one.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)); }
+                let owner = nikaia_std::block::Text::from(names.resolve(&name).to_string());
+                for one in variants.iter() { out.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = names.resolve(&one.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)); }
             },
             _ => { },
         }
@@ -1035,8 +1035,8 @@ pub(crate) fn allocates_here(expr: &Expr, asked: &Asked<'_, '_, '_>) -> bool {
         Expr::LitNull(_) => true,
         Expr::StructLit { .. } => true,
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); a_call_that_allocates((call_path(func, asked.names)).as_deref(), asked) },
-        Expr::MethodCall { method, .. } => { let method = *method; hands_back_a_plain_value(asked.names.resolve(method), asked) },
-        Expr::SafeMethod { method, .. } => { let method = *method; hands_back_a_plain_value(asked.names.resolve(method), asked) },
+        Expr::MethodCall { method, .. } => { let method = *method; hands_back_a_plain_value(asked.names.resolve(&method), asked) },
+        Expr::SafeMethod { method, .. } => { let method = *method; hands_back_a_plain_value(asked.names.resolve(&method), asked) },
         _ => false,
     }
 }
@@ -1080,9 +1080,9 @@ pub(crate) fn origin_reason(expr: &Expr, names: &parsing::InternerContext) -> St
 pub(crate) fn where_it_came_from(expr: &Expr, names: &parsing::InternerContext) -> String {
     match expr {
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); a_call_that_hands_it_back((call_path(func, names)).as_deref()) },
-        Expr::MethodCall { method, .. } => { let method = *method; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = names.resolve(method)] 16 + nikaia_std::block::room(__nikaia_f0), "`{}` hands it back", __nikaia_f0) },
-        Expr::SafeMethod { method, .. } => { let method = *method; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = names.resolve(method)] 16 + nikaia_std::block::room(__nikaia_f0), "`{}` hands it back", __nikaia_f0) },
-        Expr::Field { name, .. } => { let name = *name; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = names.resolve(name)] 20 + nikaia_std::block::room(__nikaia_f0), "it is read out of `{}`", __nikaia_f0) },
+        Expr::MethodCall { method, .. } => { let method = *method; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = names.resolve(&method)] 16 + nikaia_std::block::room(__nikaia_f0), "`{}` hands it back", __nikaia_f0) },
+        Expr::SafeMethod { method, .. } => { let method = *method; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = names.resolve(&method)] 16 + nikaia_std::block::room(__nikaia_f0), "`{}` hands it back", __nikaia_f0) },
+        Expr::Field { name, .. } => { let name = *name; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = names.resolve(&name)] 20 + nikaia_std::block::room(__nikaia_f0), "it is read out of `{}`", __nikaia_f0) },
         Expr::Index { .. } => String::from("it is read out of a collection"),
         _ => String::from("it comes from an expression this analysis does not follow"),
     }
@@ -1095,7 +1095,7 @@ pub(crate) fn a_call_that_hands_it_back(path: Option<&str>) -> String {
 
 pub(crate) fn named_handle(expr: &Expr, names: &parsing::InternerContext, scope: &collections::BTreeMap<String, Ty>) -> Option<String> {
     match expr {
-        Expr::Variable(name, _) => { let name = *name; a_handle_in_scope(names.resolve(name), scope) },
+        Expr::Variable(name, _) => { let name = *name; a_handle_in_scope(names.resolve(&name), scope) },
         Expr::Block(block, _) => a_handle_at_the_tail(block, names, scope),
         Expr::AsyncGroup(block, _, _, _, _) => a_handle_at_the_tail(block, names, scope),
         _ => None,
@@ -1118,7 +1118,7 @@ pub(crate) fn a_handle_at_the_tail(block: &Block, names: &parsing::InternerConte
 
 pub(crate) fn named_type(expr: &Expr, names: &parsing::InternerContext, scope: &collections::BTreeMap<String, Ty>) -> Option<String> {
     match expr {
-        Expr::Variable(name, _) => { let name = *name; scope_type_name(names.resolve(name), scope) },
+        Expr::Variable(name, _) => { let name = *name; scope_type_name(names.resolve(&name), scope) },
         _ => None,
     }
 }
@@ -1130,8 +1130,8 @@ pub(crate) fn scope_type_name(name: &str, scope: &collections::BTreeMap<String, 
 
 pub(crate) fn walks_in_parallel(receiver: &Expr, names: &parsing::InternerContext, parallel: &collections::BTreeSet<String>) -> bool {
     match receiver {
-        Expr::Variable(name, _) => { let name = *name; parallel.contains(nikaia_std::index::as_text(&(names.resolve(name)))) },
-        Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; a_parallel_method(names.resolve(method)) || walks_in_parallel(receiver, names, parallel) },
+        Expr::Variable(name, _) => { let name = *name; parallel.contains(nikaia_std::index::as_text(&(names.resolve(&name)))) },
+        Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; a_parallel_method(names.resolve(&method)) || walks_in_parallel(receiver, names, parallel) },
         _ => false,
     }
 }
@@ -1146,7 +1146,7 @@ pub(crate) fn a_parallel_method(method: &str) -> bool {
 
 pub(crate) fn call_path(func: &Expr, names: &parsing::InternerContext) -> Option<String> {
     match func {
-        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(names.resolve(name).to_string())) },
+        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(names.resolve(&name).to_string())) },
         Expr::Path(segments, _) => Some(joined_segments(segments, names)),
         _ => None,
     }
@@ -1160,7 +1160,7 @@ pub(crate) fn filled_callee(func: &Expr, asked: &Asked<'_, '_, '_>, scope: &coll
     match base {
         Expr::Variable(name, _) => {
             let name = *name;
-            let named = asked.names.resolve(name);
+            let named = asked.names.resolve(&name);
             if scope.contains_key(nikaia_std::index::as_text(&named)) || !asked.own.functions.contains_key(nikaia_std::index::as_text(&named)) { return None; }
             Some(nikaia_std::block::Text::from(named.to_string()))
         },
@@ -1259,13 +1259,13 @@ pub fn sharing_slots(program: &Program, asked: &Asked<'_, '_, '_>, holes_of: &mu
         match &item.node {
             Item::Fn { .. } => { sharing_function(&item.node, "", asked, &mut *holes_of, &mut *ty_of, &mut walk); },
             Item::Impl { target, methods, .. } => {
-                let owner = nikaia_std::block::Text::from(asked.names.resolve(target.name).to_string());
+                let owner = nikaia_std::block::Text::from(asked.names.resolve(&target.name).to_string());
                 for method in methods.iter() { sharing_function(&method.node, &owner, asked, &mut *holes_of, &mut *ty_of, &mut walk); }
             },
             Item::Struct { name, fields, is_public, .. } => {
                 let is_public = *is_public; let name = *name;
-                if is_public { public_fields(asked.names.resolve(name), fields, asked, &mut *ty_of, &mut walk); }
-                if !crossings_are_possible { noted_fields(asked.names.resolve(name), fields, asked, &mut *ty_of, &mut walk); }
+                if is_public { public_fields(asked.names.resolve(&name), fields, asked, &mut *ty_of, &mut walk); }
+                if !crossings_are_possible { noted_fields(asked.names.resolve(&name), fields, asked, &mut *ty_of, &mut walk); }
             },
             _ => { },
         }
@@ -1326,7 +1326,7 @@ pub fn keeps_count_of(item: &Item, owner: &str, holders: collections::BTreeSet<S
 pub(crate) fn noted_fields(owner: &str, fields: &[FieldDef], asked: &Asked<'_, '_, '_>, ty_of: &mut impl ::core::ops::FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
     for field in fields.iter() {
         let ty = ty_of(&field.ty);
-        if holds_shared(&ty) { walk.slots.note(FIELDS, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = asked.names.resolve(field.name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1), ty, true, false); }
+        if holds_shared(&ty) { walk.slots.note(FIELDS, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = asked.names.resolve(&field.name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1), ty, true, false); }
     }
 }
 
@@ -1336,7 +1336,7 @@ pub(crate) fn public_fields(owner: &str, fields: &[FieldDef], asked: &Asked<'_, 
         if !field.is_public { continue; }
         let ty = ty_of(&field.ty);
         if !holds_shared(&ty) { continue; }
-        let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = asked.names.resolve(field.name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
+        let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = asked.names.resolve(&field.name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
         walk.slots.note(FIELDS, &key, ty, true, false);
         walk.slots.force(FIELDS, &key, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 115 + nikaia_std::block::room(__nikaia_f0), "`{}` is a public field of a public type, so code this build cannot see may take the value out of it and cross with it", __nikaia_f0), Some(Fallback::PublicField));
     }
@@ -1350,7 +1350,7 @@ pub(crate) fn sharing_function(item: &Item, owner: &str, asked: &Asked<'_, '_, '
             walk.scope.clear();
             for arg in args.iter() {
                 let ty = ty_of(&arg.ty);
-                let named = nikaia_std::block::Text::from(asked.names.resolve(arg.name).to_string());
+                let named = nikaia_std::block::Text::from(asked.names.resolve(&arg.name).to_string());
                 position(&named, &ty, is_public, asked, walk);
                 walk.scope.insert(named, ty);
             }
@@ -1385,7 +1385,7 @@ pub(crate) fn sharing_block(block: &Block, asked: &Asked<'_, '_, '_>, holes_of: 
 pub(crate) fn a_statement_puts(stmt: &Stmt, asked: &Asked<'_, '_, '_>, ty_of: impl ::core::ops::FnOnce(&Type) -> Ty, walk: &mut SharingWalk) {
     match stmt {
         Stmt::Let { names, ty, value, .. } => {
-            let named = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |name| { nikaia_std::block::Text::from(asked.names.resolve(*name).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+            let named = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |name| { nikaia_std::block::Text::from(asked.names.resolve(name).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
             let why = kept_reason(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(named.join("`, `"))] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0));
             let written = match ty {
                 None => match *nikaia_std::index::get(&walk.moves.let_types, &(node_key(value))) {
@@ -1404,7 +1404,7 @@ pub(crate) fn a_statement_puts(stmt: &Stmt, asked: &Asked<'_, '_, '_>, ty_of: im
         Stmt::Assign { target, value, .. } => { match target {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let named = nikaia_std::block::Text::from(asked.names.resolve(name).to_string());
+                let named = nikaia_std::block::Text::from(asked.names.resolve(&name).to_string());
                 let why = kept_reason(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0));
                 let known = match *nikaia_std::index::get(&walk.scope, &named) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -1427,7 +1427,7 @@ pub(crate) fn kept_reason(what: &str) -> String { nikaia_std::__nikaia_sized_for
 
 pub(crate) fn a_value_is_kept(value: &Expr, why: &str, asked: &Asked<'_, '_, '_>, walk: &mut SharingWalk) {
     match value {
-        Expr::StructLit { name, .. } => { let name = *name; a_keep_reaches(&plain_type(asked.names.resolve(name)), why, asked, walk); },
+        Expr::StructLit { name, .. } => { let name = *name; a_keep_reaches(&plain_type(asked.names.resolve(&name)), why, asked, walk); },
         Expr::ListLit { items, .. } => { for item in items.iter() { a_value_is_kept(item, why, asked, walk); } },
         Expr::Call { func, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -1437,7 +1437,7 @@ pub(crate) fn a_value_is_kept(value: &Expr, why: &str, asked: &Asked<'_, '_, '_>
         },
         Expr::Variable(name, _) => {
             let name = *name;
-            let named = nikaia_std::block::Text::from(asked.names.resolve(name).to_string());
+            let named = nikaia_std::block::Text::from(asked.names.resolve(&name).to_string());
             let ty = match match *nikaia_std::index::get(&walk.scope, &named) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
@@ -1483,7 +1483,7 @@ pub(crate) fn call_handing(value: &Expr, asked: &Asked<'_, '_, '_>, walk: &mut S
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let owner = match named_type(receiver, asked.names, &walk.scope) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = asked.names.resolve(method)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+            let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = asked.names.resolve(&method)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
             let contract = match *nikaia_std::index::get(&asked.own.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let result = match match contract.signature.as_ref().and_then(|__nikaia_it| __nikaia_it.result.as_ref()) {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
@@ -1524,7 +1524,7 @@ pub(crate) fn sharing_statement(stmt: &Stmt, asked: &Asked<'_, '_, '_>, holes_of
     match stmt {
         Stmt::Let { names, ty, value, .. } => {
             if names.len() != 1 { return; }
-            let_binding(nikaia_std::block::Text::from(asked.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), (ty).as_ref(), value, asked, &mut &mut *ty_of, walk);
+            let_binding(nikaia_std::block::Text::from(asked.names.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), (ty).as_ref(), value, asked, &mut &mut *ty_of, walk);
             sharing_expression(value, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
         },
         Stmt::Comptime { .. } => { },
@@ -1590,7 +1590,7 @@ pub(crate) fn binding_type(written: Option<&Type>, aliased: Option<&str>, value:
         return Some(ty.clone());
     }
     match value {
-        Expr::StructLit { name, .. } => { let name = *name; Some(plain_type(asked.names.resolve(name))) },
+        Expr::StructLit { name, .. } => { let name = *name; Some(plain_type(asked.names.resolve(&name))) },
         Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); hull_written(func, args, asked) },
         Expr::ListLit { items, .. } => list_of_handles(items, asked, scope),
         _ => None,
@@ -1608,7 +1608,7 @@ pub(crate) fn list_of_handles(items: &[Expr], asked: &Asked<'_, '_, '_>, scope: 
 
 pub(crate) fn hull_written(func: &Expr, args: &[Expr], asked: &Asked<'_, '_, '_>) -> Option<Ty> {
     let named = match func {
-        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(asked.names.resolve(name).to_string()) },
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(asked.names.resolve(&name).to_string()) },
         _ => return None,
     };
     if !is_hull(&named) { return None; }
@@ -1665,7 +1665,7 @@ pub(crate) fn slot_of(expr: &Expr, asked: &Asked<'_, '_, '_>, walk: &mut Sharing
     let handle = named_handle(expr, asked.names, &walk.scope);
     if handle.is_some() { return Some(slot(&walk.function, nikaia_std::index::or(handle.as_deref(), || ""))); }
     match expr {
-        Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; field_slot(base, asked.names.resolve(name), asked, walk) },
+        Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; field_slot(base, asked.names.resolve(&name), asked, walk) },
         _ => result_slot(expr, asked, walk),
     }
 }
@@ -1686,7 +1686,7 @@ pub(crate) fn sharing_admission(expr: Option<&Expr>, asked: &Asked<'_, '_, '_>, 
     sharing_expression(strategy, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
     let why: String = String::from("an `admission:` strategy is asked from a thread of the pool");
     match strategy {
-        Expr::Variable(name, _) => { let name = *name; a_crossing_reaches(asked.names.resolve(name), &why, None, asked, walk); },
+        Expr::Variable(name, _) => { let name = *name; a_crossing_reaches(asked.names.resolve(&name), &why, None, asked, walk); },
         _ => {
             let held = plain_type(&match held_type(strategy, asked) { Some(__nikaia_value) => __nikaia_value, None => return });
             for (field, _) in shared_fields(&held, asked, walk) { walk.slots.force(FIELDS, &field, nikaia_std::block::Text::from(why.to_string()), None); }
@@ -1730,7 +1730,7 @@ pub(crate) fn sharing_expression(expr: &Expr, asked: &Asked<'_, '_, '_>, holes_o
         Expr::SafeMethod { .. } => { sharing_method(expr, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk); },
         Expr::StructLit { name, fields, .. } => {
             let name = *name;
-            let owner = nikaia_std::block::Text::from(asked.names.resolve(name).to_string());
+            let owner = nikaia_std::block::Text::from(asked.names.resolve(&name).to_string());
             for field in fields.iter() { struct_field(&owner, node_key(expr), field, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk); }
         },
         Expr::LitInterpolated { .. } => { for hole in holes_of(expr) { sharing_expression(&hole, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk); } },
@@ -1856,7 +1856,7 @@ pub(crate) fn a_handle_by_value(named: &str, walk: &SharingWalk) -> bool {
 }
 
 pub(crate) fn struct_field(owner: &str, literal: i64, field: &FieldInit, asked: &Asked<'_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, ty_of: &mut dyn ::core::ops::FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
-    let field_name = nikaia_std::block::Text::from(asked.names.resolve(field.name).to_string());
+    let field_name = nikaia_std::block::Text::from(asked.names.resolve(&field.name).to_string());
     let value = nikaia_std::index::or(match field.value.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -1888,8 +1888,8 @@ pub(crate) fn struct_field(owner: &str, literal: i64, field: &FieldInit, asked: 
 
 pub(crate) fn sharing_method(call: &Expr, asked: &Asked<'_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, ty_of: &mut dyn ::core::ops::FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
     let (receiver, method, args, config) = match call {
-        Expr::MethodCall { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (receiver, nikaia_std::block::Text::from(asked.names.resolve(method).to_string()), &(args)[..], &(config)[..]) },
-        Expr::SafeMethod { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (receiver, nikaia_std::block::Text::from(asked.names.resolve(method).to_string()), &(args)[..], &(config)[..]) },
+        Expr::MethodCall { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (receiver, nikaia_std::block::Text::from(asked.names.resolve(&method).to_string()), &(args)[..], &(config)[..]) },
+        Expr::SafeMethod { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (receiver, nikaia_std::block::Text::from(asked.names.resolve(&method).to_string()), &(args)[..], &(config)[..]) },
         _ => return,
     };
     if method == "get" && args.is_empty() { a_copy_out_of_the_lock(receiver, asked, walk); }
@@ -1924,7 +1924,7 @@ pub(crate) fn door_opened(method: &str, receiver: &Expr, args: &[Expr], asked: &
         _ => return None,
     };
     match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
-        Expr::Closure { params, .. } => if params.len() == 1 { Some((nikaia_std::block::Text::from(asked.names.resolve(*unsafe { nikaia_std::proven::read(&params, (0) as usize) }).to_string()), content)) } else { None },
+        Expr::Closure { params, .. } => if params.len() == 1 { Some((nikaia_std::block::Text::from(asked.names.resolve(unsafe { nikaia_std::proven::read(&params, (0) as usize) }).to_string()), content)) } else { None },
         _ => None,
     }
 }
@@ -1970,7 +1970,7 @@ pub(crate) fn sharing_arguments(called: &SharingCall, args: &[Expr], config: &[C
         let why = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(match called.callee.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        }, || "the callee".into()), __nikaia_f1 = asked.names.resolve(setting.name)] 97 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "it is handed to `{}` as the option `{}`, and no contract says what happens to a `Shared` in an option", __nikaia_f0, __nikaia_f1);
+        }, || "the callee".into()), __nikaia_f1 = asked.names.resolve(&setting.name)] 97 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "it is handed to `{}` as the option `{}`, and no contract says what happens to a `Shared` in an option", __nikaia_f0, __nikaia_f1);
         for named in names_used_by(&setting.value, asked) { a_crossing_reaches(&named, &why, Some(Fallback::UncoveredArgument), asked, walk); }
         sharing_expression(&setting.value, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
     }
@@ -2028,7 +2028,7 @@ pub(crate) fn made_noted(value: &Expr, ty: &Ty, asked: &Asked<'_, '_, '_>, walk:
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
             let named = match func {
-                Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(asked.names.resolve(name).to_string()) },
+                Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(asked.names.resolve(&name).to_string()) },
                 _ => return None,
             };
             if !is_hull(&named) || args.len() != 1 { return None; }

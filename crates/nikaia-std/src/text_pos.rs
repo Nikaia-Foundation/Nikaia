@@ -221,24 +221,29 @@ fn between_backwards(start: usize, end: usize) -> ! {
 /// **A text and a position in it** (ADR-text-positions-v3 D6): what a scanner that keeps its
 /// place holds, since a position is no field. `text::Cursor(t)` stands at
 /// `t.start()`.
+///
+/// Held as the text and what is left of it, not as a number: a scanner asks
+/// for the rest at every step, and a rest that is already cut is not checked
+/// for a scalar's start again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cursor<'s> {
     text: &'s str,
-    at: usize,
+    /// The end of `text` from the cursor on.
+    rest: &'s str,
 }
 
 /// `text::Cursor(t)`: a cursor at the start of `t`.
 #[allow(non_snake_case)]
 #[inline]
 pub fn Cursor(text: &str) -> Cursor<'_> {
-    Cursor { text, at: 0 }
+    Cursor { text, rest: text }
 }
 
 impl<'s> Cursor<'s> {
     /// The position the cursor stands at.
     #[inline]
     pub fn at(&self) -> Pos {
-        Pos(self.at)
+        Pos(self.text.len() - self.rest.len())
     }
 
     /// Stands at `p`, a position of the same text.
@@ -246,27 +251,35 @@ impl<'s> Cursor<'s> {
     pub fn go(&mut self, p: Pos) {
         // Until the compiler tracks which text a position belongs to (D5),
         // a position off this text's boundaries stops the program here.
-        if !self.text.is_char_boundary(p.0) {
-            go_off_the_text(p.0, self.text.len())
+        match self.text.get(p.0..) {
+            Some(rest) => self.rest = rest,
+            None => go_off_the_text(p.0, self.text.len()),
         }
-        self.at = p.0;
+    }
+
+    /// The next `bytes` bytes, the cursor moved past them; `None`, the cursor where
+    /// it was, where `bytes` is negative, past the end or inside a scalar.
+    #[inline]
+    pub fn take(&mut self, bytes: i64) -> Option<&'s str> {
+        let (piece, rest) = self.rest.split_at_checked(usize::try_from(bytes).ok()?)?;
+        self.rest = rest;
+        Some(piece)
     }
 
     /// The text from the cursor to the next `needle`, the cursor moved past
     /// it; `None`, the cursor where it was, where no `needle` follows.
     #[inline]
     pub fn until<N: crate::search::TextNeedle>(&mut self, needle: N) -> Option<&'s str> {
-        let rest = &self.text[self.at..];
-        let found = needle.first_in(rest)?;
-        let piece = &rest[..found];
-        self.at += found + needle.byte_len();
+        let found = needle.first_in(self.rest)?;
+        let (piece, from_needle) = self.rest.split_at(found);
+        self.rest = &from_needle[needle.byte_len()..];
         Some(piece)
     }
 
     /// The text from the cursor on.
     #[inline]
     pub fn rest(&self) -> &'s str {
-        &self.text[self.at..]
+        self.rest
     }
 
     /// The whole text.

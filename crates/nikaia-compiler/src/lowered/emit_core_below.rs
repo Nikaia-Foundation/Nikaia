@@ -154,7 +154,7 @@ pub(crate) fn emit_held_in(expr: &Expr, lazy: bool, called: bool) -> (Vec<&Expr>
     }
 }
 
-pub(crate) fn emit_text(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: parsing::Symbol) -> String { nikaia_std::block::Text::from(world.words.resolve(name).to_string()) }
+pub(crate) fn emit_text(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: parsing::Symbol) -> String { nikaia_std::block::Text::from(world.words.resolve(&name).to_string()) }
 
 pub(crate) fn emit_declared_empty(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, declared: &Stmt) -> Option<String> {
     match declared {

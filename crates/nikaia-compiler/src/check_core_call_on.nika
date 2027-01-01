@@ -3299,7 +3299,7 @@ fn check_core_call_on_described[H: CheckHost](
 	state.flow.open_pair_params = state.open_pair_walk_params(world, contract, args, pairs)
 	// **And a lambda handed a lent item is lent it** (#626).
 	let outer_lent = state.flow.lent_params.clone()
-	state.flow.lent_params = state.lent_walk_params(world, contract, entry, receiver, args)
+	state.flow.lent_params = state.lent_walk_params(world, contract, entry, receiver, on, args)
 	// **`and_modify` on a map of numbers hands its lambda the number** (#684):
 	// `fn(v) { v += 1 }` and `fn(v) { v = v * 2 }` change the value in the
 	// slot, which is copied in and written back.
@@ -5563,8 +5563,8 @@ fn check_core_call_on_part_outlived(
 	if whole
 		&& (!check_core_call_on_lends_a_local(state, world, receiver, part)
 				|| !check_core_call_on_made_here(state, world, part)) {
-		return
-	}
+					return
+				}
 	let made = state.binding(root) ?? return
 	let holder = state.binding(held) ?? return
 	if made.id <= holder.id

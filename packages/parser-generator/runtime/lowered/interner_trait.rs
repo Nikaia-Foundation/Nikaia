@@ -7,7 +7,3 @@ pub trait Interner {
     fn lookup_bytes(&mut self, bytes: &[u8]) -> Option<Symbol>;
 }
 
-pub trait InternerOf {
-    fn intern_own(&mut self, text: &str) -> Symbol;
-}
-

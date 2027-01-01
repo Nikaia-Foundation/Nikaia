@@ -302,7 +302,7 @@ pub(crate) fn check_steps_body_of(program: &Program, words: &parsing::InternerCo
                         Item::Fn { name, .. } => {
                             let name = *name;
                             let own = check_steps_fn_name(name, words);
-                            return Some((nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(target.name), __nikaia_f1 = own] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), None));
+                            return Some((nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(&target.name), __nikaia_f1 = own] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), None));
                         },
                         _ => { },
                     }
@@ -311,8 +311,8 @@ pub(crate) fn check_steps_body_of(program: &Program, words: &parsing::InternerCo
             Item::Grammar(def) => {
                 for rule in def.rules.iter() {
                     if at >= rule.span.start && at < rule.span.end {
-                        let named = nikaia_std::block::Text::from(words.resolve(rule.name).to_string());
-                        return Some((nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(def.name), __nikaia_f1 = named] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), Some(named)));
+                        let named = nikaia_std::block::Text::from(words.resolve(&rule.name).to_string());
+                        return Some((nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(&def.name), __nikaia_f1 = named] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), Some(named)));
                     }
                 }
             },
@@ -326,7 +326,7 @@ pub(crate) fn check_steps_body_of(program: &Program, words: &parsing::InternerCo
 // this was written - see `contracts::sync`.
 pub(crate) fn check_steps_fn_name(name: Option<parsing::Symbol>, words: &parsing::InternerContext) -> String {
     let named = match name { Some(__nikaia_value) => __nikaia_value, None => return String::from("new") };
-    nikaia_std::block::Text::from(words.resolve(named).to_string())
+    nikaia_std::block::Text::from(words.resolve(&named).to_string())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

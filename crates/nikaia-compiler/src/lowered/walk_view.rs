@@ -233,7 +233,7 @@ pub fn walk_ledger(ledger: &Ledger) -> WalkLedger {
 // this was written - see `contracts::sync`.
 pub fn walk_own(program: &Program, names: &parsing::InternerContext, count: u32, source: &str, tree: String, facts: &CheckFacts, rules: &str) -> WalkOwn {
     let mut words: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for word in 0..count { words_of(names.resolve(parsing::Symbol::from_index(word)), &mut words); }
+    for word in 0..count { words_of(names.resolve(&parsing::Symbol::from_index(word)), &mut words); }
     words_of(source, &mut words);
     let known = bp_facts_text(facts, false);
     words_of(&known, &mut words);
@@ -243,8 +243,8 @@ pub fn walk_own(program: &Program, names: &parsing::InternerContext, count: u32,
         match &item.node {
             Item::Struct { name, fields: declared, .. } => {
                 let name = *name;
-                structs.insert(nikaia_std::block::Text::from(names.resolve(name).to_string()));
-                for field in declared.iter() { fields.insert(nikaia_std::block::Text::from(names.resolve(field.name).to_string())); }
+                structs.insert(nikaia_std::block::Text::from(names.resolve(&name).to_string()));
+                for field in declared.iter() { fields.insert(nikaia_std::block::Text::from(names.resolve(&field.name).to_string())); }
             },
             _ => { },
         }

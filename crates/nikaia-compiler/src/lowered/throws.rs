@@ -200,7 +200,7 @@ pub fn unit_throws(program: &Program, names: &parsing::InternerContext, aliases:
                 }
             },
             Item::Impl { target, methods, .. } => {
-                let owner = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
+                let owner = nikaia_std::block::Text::from(names.resolve(&target.name).to_string());
                 for method in methods.iter() {
                     match &method.node {
                         Item::Fn { name, body, can_throw, .. } => {
@@ -767,7 +767,7 @@ pub(crate) fn written_error_type(names: &parsing::InternerContext, thrown: &Expr
     match thrown {
         Expr::Path(segments, _) => if segments.len() > 1 { Some(all_but_the_last(names, segments)) } else { None },
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); break '__nikaia_again func },
-        Expr::StructLit { name, .. } => { let name = *name; Some(struct_type(names.resolve(name))) },
+        Expr::StructLit { name, .. } => { let name = *name; Some(struct_type(names.resolve(&name))) },
         _ => None,
     }
 } };
@@ -782,7 +782,7 @@ pub(crate) fn all_but_the_last(names: &parsing::InternerContext, segments: &[par
     let mut written: String = String::from("");
     for k in 0..unsafe { nikaia_std::proven::sub::<i64>(segments.len() as i64, 1) } {
         if k > 0 { written = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0); }
-        let segment = names.resolve(*unsafe { nikaia_std::proven::read(&segments, (k) as usize) });
+        let segment = names.resolve(unsafe { nikaia_std::proven::read(&segments, (k) as usize) });
         written = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = segment] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1);
     }
     written
@@ -853,7 +853,7 @@ pub(crate) fn raw_sink_thrown(func: &Expr, args: &[Expr], names: &parsing::Inter
 
 pub fn raw_sink_error(func: &Expr, count: i64, names: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>) -> Option<(String, i64)> {
     let callee = match func {
-        Expr::Path(segments, _) => if segments.len() == 2 { unaliased_in(aliases, &(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(all_but_the_last(names, segments), "::")), names.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }))))) } else { return None; },
+        Expr::Path(segments, _) => if segments.len() == 2 { unaliased_in(aliases, &(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(all_but_the_last(names, segments), "::")), names.resolve(unsafe { nikaia_std::proven::read(&segments, (1) as usize) }))))) } else { return None; },
         _ => return None,
     };
     if callee == "html::Raw" { return Some((String::from("html::HtmlError"), count)); }
@@ -951,9 +951,9 @@ pub(crate) fn thrown_in(expr: &Expr, names: &parsing::InternerContext, holes_of:
         },
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if !caught && names.resolve(method) == "par_iter" && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |setting| { names.resolve(setting.name) == "within" }) { __nikaia_found = true; break; } } __nikaia_found } } }) { out.direct.insert(String::from("task::TimedOut")); }
+            if !caught && names.resolve(&method) == "par_iter" && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |setting| { names.resolve(&setting.name) == "within" }) { __nikaia_found = true; break; } } __nikaia_found } } }) { out.direct.insert(String::from("task::TimedOut")); }
             let policy: Option<Expr> = raced_walk_policy(receiver, names);
-            let raced = policy.is_some() && (names.resolve(method) == "map" || names.resolve(method) == "for_each");
+            let raced = policy.is_some() && (names.resolve(&method) == "map" || names.resolve(&method) == "for_each");
             if raced && !caught { out.direct.insert(String::from("task::AllFailed")); }
             let first_ok = raced && raced_first_ok((policy).as_ref(), names); ::core::mem::drop(policy);
             thrown_in(receiver, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out);
@@ -1237,7 +1237,7 @@ pub(crate) fn a_handed_contribution(given: &Contribution, out: &mut Thrown) {
 pub(crate) fn the_caught_error(expr: &Expr, names: &parsing::InternerContext) -> bool {
     match expr {
         Expr::Throw(thrown, _) => { let thrown = nikaia_std::boxed::open(thrown); match thrown {
-            Expr::Variable(name, _) => { let name = *name; names.resolve(name) == "error" },
+            Expr::Variable(name, _) => { let name = *name; names.resolve(&name) == "error" },
             _ => false,
         } },
         _ => false,
@@ -1294,15 +1294,15 @@ pub(crate) fn named_in_pattern(pattern: &MatchPattern, names: &parsing::Interner
     let path = match pattern_path(pattern) { Some(__nikaia_value) => __nikaia_value, None => return };
     let last = match path.last().copied() { Some(__nikaia_value) => __nikaia_value, None => return };
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for at in 0..unsafe { nikaia_std::proven::sub::<i64>(path.len() as i64, 1) } { parts.push_in(nikaia_std::block::Text::from(names.resolve(*unsafe { nikaia_std::proven::read(&path, (at) as usize) }).to_string()), nikaia_std::block::place::Block); }
+    for at in 0..unsafe { nikaia_std::proven::sub::<i64>(path.len() as i64, 1) } { parts.push_in(nikaia_std::block::Text::from(names.resolve(unsafe { nikaia_std::proven::read(&path, (at) as usize) }).to_string()), nikaia_std::block::place::Block); }
     if !parts.is_empty() { out.insert(nikaia_std::block::Text::from(parts.join("::"))); }
-    parts.push_in(nikaia_std::block::Text::from(names.resolve(last).to_string()), nikaia_std::block::place::Block);
+    parts.push_in(nikaia_std::block::Text::from(names.resolve(&last).to_string()), nikaia_std::block::place::Block);
     out.insert(nikaia_std::block::Text::from(parts.join("::")));
 }
 
 pub(crate) fn the_error(expr: &Expr, names: &parsing::InternerContext) -> bool {
     match expr {
-        Expr::Variable(name, _) => { let name = *name; names.resolve(name) == "error" },
+        Expr::Variable(name, _) => { let name = *name; names.resolve(&name) == "error" },
         _ => false,
     }
 }
@@ -1322,8 +1322,8 @@ pub(crate) fn raced_walk_policy(walk: &Expr, names: &parsing::InternerContext) -
     match walk {
         Expr::MethodCall { method, config, .. } => {
             let method = *method;
-            if names.resolve(method) != "par_iter" { return None; }
-            for setting in config.iter() { if names.resolve(setting.name) == "race" { return Some(setting.value.clone()); } }
+            if names.resolve(&method) != "par_iter" { return None; }
+            for setting in config.iter() { if names.resolve(&setting.name) == "race" { return Some(setting.value.clone()); } }
             None
         },
         _ => None,
@@ -1333,7 +1333,7 @@ pub(crate) fn raced_walk_policy(walk: &Expr, names: &parsing::InternerContext) -
 pub(crate) fn raced_first_ok(policy: Option<&Expr>, names: &parsing::InternerContext) -> bool {
     let p = match policy { Some(__nikaia_value) => __nikaia_value, None => return false };
     match p {
-        Expr::Path(segments, _) => !segments.is_empty() && names.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }) == "FirstOk",
+        Expr::Path(segments, _) => !segments.is_empty() && names.resolve(unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }) == "FirstOk",
         _ => false,
     }
 }

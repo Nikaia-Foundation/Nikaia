@@ -671,7 +671,7 @@ pub(crate) fn cx_wrapper(words: &parsing::InternerContext, ctx: &CxCtx, contract
     };
     if returns.is_some() {
         let ty = match returns { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-        text_out = words.resolve(ty.name) == "String";
+        text_out = words.resolve(&ty.name) == "String";
     }
     build.python.entry(words, ctx, entry, &symbol, text_out, pauses);
     build.node.entry(words, ctx, entry, &symbol, text_out, pauses);

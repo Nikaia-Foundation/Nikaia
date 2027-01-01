@@ -68,7 +68,8 @@ pub struct DerivedClaim {
 	pub flipped: bool,
 	/// Where `measured`, the left side is the length of the list `left`
 	/// (ADR-prover-found-facts-v1 D11, #3366): `present.len() <= ups.len()`,
-	/// two lists every caller hands equally long.
+	/// two lists every caller hands equally long. Where `flipped` too, the
+	/// left is the longer: `2 * items.len() <= flags.len()` (#5221).
 	pub measured: bool,
 }
 
@@ -1713,7 +1714,262 @@ fn derived_claims(
 	for claim in derived_fixed_claims(args, body, words) {
 		claims.push(claim)
 	}
+	// **Two lists a loop ties by an index** (#5221), on a budget of its own.
+	for claim in derived_pair_claims(args, body, method, words) {
+		let written = derived_written(claim)
+		if !claims.iter().any(fn(was) { derived_written(was) == written }) {
+			claims.push(claim)
+		}
+	}
 	return claims
+}
+
+/// **A list indexed below the length of another** (ADR-prover-found-facts-v1
+/// D11, #5221): where `flags[k]` is read and `k` lies below `items.len()` (the
+/// end of the range a `for` walks, or a comparison), `items.len() <=
+/// flags.len()` is asked of every caller, and `c * items.len() <=
+/// flags.len()` of `flags[c * k + d]` where that proves the index. Each list
+/// is a parameter, a path of fields from one that is not `mut`, or a field of
+/// a method's `self`; two fields of one value are left to its type's own rules.
+fn derived_pair_claims(
+	args: ref Vec[FnArg],
+	body: ref Block,
+	method: bool,
+	words: ref parsing::InternerContext,
+) -> Vec[DerivedClaim] {
+	let mut out: Vec[DerivedClaim] = []
+	let mut lists: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut fixed: collections::BTreeSet[String] = collections::BTreeSet()
+	if method {
+		fixed.insert("self")
+	}
+	for arg in args {
+		let name = words.resolve(arg.name).clone()
+		let ty = words.resolve(arg.ty.name)
+		if ty == "Vec" || ty == "List" || ty == "Array" || ty == "Bytes" {
+			lists.insert(name.clone())
+		}
+		if !arg.mutable {
+			fixed.insert(name)
+		}
+	}
+	// Each index into such a list: the list, and the `c * k + d` it reads at.
+	let mut reads: Vec[(String, String, i64, i64)] = []
+	for e in visited_in_block(body) {
+		match e {
+			Expr::Index { base, index, .. } => {
+				let list = path_of(base, words) ?? continue
+				let (k, times, plus) = derived_linear(index, words) ?? continue
+				if derived_pair_side(list, lists, fixed) {
+					reads.push((list, k, times, plus))
+				}
+			},
+			else => {},
+		}
+	}
+	if reads.is_empty() {
+		return out
+	}
+	// **A `let` of a length** (`let n = items.len()`), as an end.
+	let mut lets: collections::BTreeMap[String, (String, i64)] = collections::BTreeMap()
+	let none: collections::BTreeMap[String, (String, i64)] = collections::BTreeMap()
+	for stmt in body.stmts {
+		match stmt.node {
+			Stmt::Let { names, mutable, value, .. } => {
+				if names.len() == 1 && !mutable {
+					let end = derived_length_end(value, none, words) ?? continue
+					lets.insert(words.resolve(names[0]).clone(), end)
+				}
+			},
+			else => {},
+		}
+	}
+	// Each name below `list.len() - taken`: the name, the list, `taken`.
+	let mut below: Vec[(String, String, i64)] = []
+	let mut ranges: Vec[(u32, String, i64)] = []
+	for e in visited_in_block(body) {
+		match e {
+			Expr::Range { end, inclusive, .. } => {
+				let (list, taken) = derived_length_end(end, lets, words) ?? continue
+				ranges.push((id_of(e), list, if inclusive { taken.saturating_sub(1) } else { taken }))
+			},
+			Expr::Binary { op, lhs, rhs, .. } => {
+				let compares = op == BinaryOp::Lt
+					|| op == BinaryOp::Le
+					|| op == BinaryOp::Gt
+					|| op == BinaryOp::Ge
+				if !compares {
+					continue
+				}
+				// `k < end`, or `k >= end` whose other branch holds it.
+				let on_left = derived_name_of(lhs, words)
+				if on_left != null {
+					let (list, taken) = derived_length_end(rhs, lets, words) ?? continue
+					let strict = op == BinaryOp::Lt || op == BinaryOp::Ge
+					below.push((on_left ?? "", list, if strict { taken } else { taken.saturating_sub(1) }))
+					continue
+				}
+				let on_right = derived_name_of(rhs, words) ?? continue
+				let (list, taken) = derived_length_end(lhs, lets, words) ?? continue
+				let strict = op == BinaryOp::Gt || op == BinaryOp::Le
+				below.push((on_right, list, if strict { taken } else { taken.saturating_sub(1) }))
+			},
+			else => {},
+		}
+	}
+	if !ranges.is_empty() {
+		for (walked, binding) in loops_in_block(body) {
+			for (range, list, taken) in ranges {
+				if range == walked {
+					below.push((words.resolve(binding).clone(), list.clone(), taken))
+				}
+			}
+		}
+	}
+	for (list, k, times, plus) in reads {
+		for (name, over, taken) in below {
+			if name != k || over == list || !derived_pair_side(over, lists, fixed) {
+				continue
+			}
+			// Two fields of one value: its type's rules relate them.
+			if path_root(over) == path_root(list) {
+				continue
+			}
+			// The largest index is `times * (over.len() - taken - 1) + plus`.
+			if plus >= times.saturating_mul(taken.saturating_add(1)) {
+				continue
+			}
+			let claim = if times == 1 {
+				derived_pair_claim(over, list, 1, false)
+			} else {
+				derived_pair_claim(list, over, times, true)
+			}
+			let written = derived_written(claim)
+			if out.iter().any(fn(was) { derived_written(was) == written }) {
+				continue
+			}
+			if out.len() >= most_pairs() {
+				return out
+			}
+			out.push(claim)
+		}
+	}
+	return out
+}
+
+/// `left.len() <= right.len()`, or where `flipped` `scale * right.len() <=
+/// left.len()`.
+fn derived_pair_claim(left: String, right: String, scale: i64, flipped: bool) -> DerivedClaim {
+	return DerivedClaim {
+		left: left.clone(),
+		strict: false,
+		right: right.clone(),
+		length: true,
+		each: false,
+		fixed: null,
+		scale: scale,
+		offset: 0,
+		apart: false,
+		room: false,
+		at: "",
+		flipped: flipped,
+		measured: true,
+	}
+}
+
+/// Whether `path` is a list a pair may name: one of `lists`, or a path of
+/// fields from one of `fixed`.
+fn derived_pair_side(
+	path: String,
+	lists: ref collections::BTreeSet[String],
+	fixed: ref collections::BTreeSet[String],
+) -> bool {
+	let root = path_root(path)
+	return if root == path { lists.contains(path) } else { fixed.contains(root) }
+}
+
+/// The name `expr` is, where it is one.
+fn derived_name_of(expr: ref Expr, words: ref parsing::InternerContext) -> String? {
+	return match expr {
+		Expr::Variable(name, _) => words.resolve(name).clone(),
+		else => null,
+	}
+}
+
+/// The largest number a pair's index or end may be written with (#5221).
+fn most_pair_number() -> i64 {
+	return 64
+}
+
+/// **`expr` as `c * k + d`** of a name `k` (#5221): the name, `c` above zero
+/// and `d`, by small whole numbers.
+fn derived_linear(
+	expr: ref Expr,
+	words: ref parsing::InternerContext,
+) -> (String, i64, i64)? {
+	match expr {
+		Expr::Variable(name, _) => return (words.resolve(name).clone(), 1, 0),
+		Expr::Binary { op, lhs, rhs, .. } => {
+			// `2 * k` is read as `k * 2`, as `derived_sum` reads a sum.
+			let swapped = op == BinaryOp::Mul && derived_number(lhs) != null
+			let (term, number) = if swapped { (rhs, lhs) } else { derived_sum(op, lhs, rhs) }
+			let n = derived_number(number) ?? return null
+			if n > most_pair_number() {
+				return null
+			}
+			let (name, times, plus) = derived_linear(term, words) ?? return null
+			let (times, plus) = if op == BinaryOp::Add {
+				(times, plus.saturating_add(n))
+			} else if op == BinaryOp::Sub {
+				(times, plus.saturating_sub(n))
+			} else if op == BinaryOp::Mul && n > 0 {
+				(times.saturating_mul(n), plus.saturating_mul(n))
+			} else {
+				return null
+			}
+			if times > most_pair_number() || plus.abs() > most_pair_number() {
+				return null
+			}
+			return (name, times, plus)
+		},
+		else => return null,
+	}
+}
+
+/// **`expr` as the length of a list less a number** (#5221): `items.len()`,
+/// `items.len() - 1`, or a name of `lets` for one.
+fn derived_length_end(
+	expr: ref Expr,
+	lets: ref collections::BTreeMap[String, (String, i64)],
+	words: ref parsing::InternerContext,
+) -> (String, i64)? {
+	match expr {
+		Expr::Variable(name, _) => return lets[words.resolve(name)]?.clone(),
+		Expr::MethodCall { receiver, method, args, .. } => {
+			if !args.is_empty() || words.resolve(method) != "len" {
+				return null
+			}
+			return (path_of(receiver, words) ?? return null, 0)
+		},
+		Expr::Binary { op, lhs, rhs, .. } => {
+			if op != BinaryOp::Sub && op != BinaryOp::Add {
+				return null
+			}
+			let (term, number) = derived_sum(op, lhs, rhs)
+			let n = derived_number(number) ?? return null
+			let (list, taken) = derived_length_end(term, lets, words) ?? return null
+			let less = if op == BinaryOp::Sub {
+				taken.saturating_add(n)
+			} else {
+				taken.saturating_sub(n)
+			}
+			if less.abs() > most_pair_number() {
+				return null
+			}
+			return (list, less)
+		},
+		else => return null,
+	}
 }
 
 /// The most claims on a list read at a fixed place one function is asked

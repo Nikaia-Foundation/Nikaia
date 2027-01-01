@@ -3,7 +3,6 @@
 
 impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed> Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13> {
     pub fn generate_variants_body(&mut self, variants: &[RuleVariant], ret_type: &[Tok], is_lexical: bool, is_rule_start: bool, label: Option<&str>) -> Vec<Tok> {
-        let ws = self.ws();
         let hoist = is_rule_start && (label.is_some() || variants.len() > 1);
         let skip_inside = is_rule_start && !hoist;
         if variants.len() == 1 {
@@ -12,65 +11,60 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         }
         let mut variant_parsers: Vec<Vec<Tok>> = vec![];
         variant_parsers.reserve(variants.iter().size_hint().0); for v in variants.iter() { variant_parsers.push(self.alternative_parser(v, ret_type, is_lexical, hoist, skip_inside)); }
-        let alt = alt_of(&variant_parsers);
-        let mut body = q("#alt.parse_next(input)", &vec![(String::from("alt"), alt)]);
+        let mut body = alt_of(&variant_parsers);
         if hoist && label.is_none() && !is_lexical && !self.ws_empty {
             body = { let __nikaia_value = q("
 				{
-					::winnow_grammar::rt::skip_trivia(#ws, input)?;
+					#skip
 					#body
 				}
-			", &vec![(String::from("ws"), ws), (String::from("body"), body)]); __nikaia_value };
+			", &vec![(String::from("skip"), self.skip_stmt(false)), (String::from("body"), body)]); __nikaia_value };
         }
         self.wrap_in_rule_label(body, label, is_rule_start, is_lexical)
     }
     pub(crate) fn variant_steps(&mut self, v: &RuleVariant, is_lexical: bool, skip_inside: bool) -> Vec<Tok> {
-        let ws = self.ws();
         let here = self.here();
         let mut steps_code: Vec<Tok> = vec![];
-        if skip_inside && !is_lexical && !self.ws_empty { append(&mut steps_code, &q("::winnow_grammar::rt::skip_trivia(#ws, input)?;", &vec![(String::from("ws"), ws)])); }
+        if skip_inside && !is_lexical { append(&mut steps_code, &self.skip_stmt(false)); }
         if v.with_span { append(&mut steps_code, &q("let __wgl_start = #here;", &vec![(String::from("here"), here.copy_owned())])); }
         append(&mut steps_code, &self.generate_sequence_steps(&v.pattern, false, is_lexical));
         if v.with_span {
             append(&mut steps_code, &q("let __wgl_end = #here;", &vec![(String::from("here"), here)]));
-            append(&mut steps_code, &q("#[allow(unused_variables)] let _span = __wgl_start..__wgl_end;", &vec![]));
+            append(&mut steps_code, &span_binding());
         }
         steps_code
     }
     pub(crate) fn state_injection(&self) -> Vec<Tok> { self.state_binding(&ident("input")) }
     pub(crate) fn alternative_parser(&mut self, v: &RuleVariant, ret_type: &[Tok], is_lexical: bool, hoist: bool, skip_inside: bool) -> Vec<Tok> {
-        let input_ty = self.input_ty();
         let steps_code = self.variant_steps(v, is_lexical, skip_inside);
-        let action = v.action.copy_owned();
         let state_injection = self.state_injection();
         let mut final_expr: Vec<Tok> = vec![];
-        if v.with_span && !v.is_explicit { final_expr = q("::core::result::Result::Ok(<#ret_type as ::winnow_grammar::WithSpan<_>>::with_span({ #action }, _span))", &vec![(String::from("ret_type"), ty_toks(ret_type)), (String::from("action"), action)]); } else { final_expr = q("::core::result::Result::Ok({ #action })", &vec![(String::from("action"), action)]); }
-        let closure = q("
-			|input: &mut #input_ty| {
+        if v.with_span && !v.is_explicit { final_expr = spanned(ret_type, &v.action, ident("__wgl_start")); } else { final_expr = ok(&q("{ #action }", &vec![(String::from("action"), v.action.copy_owned())])); }
+        let body = q("
+			{
 				#steps_code
 				#state_injection
 				#final_expr
 			}
-		", &vec![(String::from("input_ty"), input_ty), (String::from("steps_code"), steps_code), (String::from("state_injection"), state_injection), (String::from("final_expr"), final_expr)]);
+		", &vec![(String::from("steps_code"), steps_code), (String::from("state_injection"), state_injection), (String::from("final_expr"), final_expr)]);
         let labelled = match &v.label {
-            Some(label) => q("::winnow_grammar::rt::labelled(#label, #closure)", &vec![(String::from("label"), str_lit(label)), (String::from("closure"), closure)]),
-            None => closure,
+            Some(label) => labelled_as(label, &body),
+            None => body,
         };
         let mut guard: Option<ByteSet> = None;
         if is_lexical || hoist { guard = self.first_bytes.alternative(&v.pattern, !is_lexical); }
         let guarded = match guard {
-            Some(set) => q("::winnow_grammar::rt::first_byte(::winnow_grammar::rt::ByteSet([#a, #b, #c, #d]), #labelled)", &vec![(String::from("a"), u64_lit(set.w0)), (String::from("b"), u64_lit(set.w1)), (String::from("c"), u64_lit(set.w2)), (String::from("d"), u64_lit(set.w3)), (String::from("labelled"), labelled)]),
+            Some(set) => entered(&q("__wg::first_byte__sync::<_, _, __WgEr, _>(input, &__wg::ByteSet { bits: [#a, #b, #c, #d] }, #labelled)", &vec![(String::from("a"), u64_lit(set.w0)), (String::from("b"), u64_lit(set.w1)), (String::from("c"), u64_lit(set.w2)), (String::from("d"), u64_lit(set.w3)), (String::from("labelled"), called(&labelled))])),
             None => labelled,
         };
-        q("::winnow_grammar::rt::alternative(#guarded)", &vec![(String::from("guarded"), guarded)])
+        entered(&q("__wg::alternative__sync::<_, _, __WgEr, _>(input, #guarded)", &vec![(String::from("guarded"), called(&guarded))]))
     }
     pub(crate) fn single_variant_body(&mut self, v: &RuleVariant, ret_type: &[Tok], is_lexical: bool, skip_inside: bool) -> Vec<Tok> {
-        let input_ty = self.input_ty();
         let steps_code = self.variant_steps(v, is_lexical, skip_inside);
         let action = v.action.copy_owned();
         let state_injection = self.state_injection();
         let mut final_expr: Vec<Tok> = vec![];
-        if v.with_span && !v.is_explicit { final_expr = q("::core::result::Result::Ok(<#ret_type as ::winnow_grammar::WithSpan<_>>::with_span({ #action }, _span))", &vec![(String::from("ret_type"), ty_toks(ret_type)), (String::from("action"), action)]); } else if v.is_explicit { final_expr = q("::core::result::Result::Ok({ #action })", &vec![(String::from("action"), action)]); } else { final_expr = q("::core::result::Result::Ok(#action)", &vec![(String::from("action"), action)]); }
+        if v.with_span && !v.is_explicit { final_expr = spanned(ret_type, &action, ident("__wgl_start")); } else if v.is_explicit { final_expr = ok(&q("{ #action }", &vec![(String::from("action"), action)])); } else { final_expr = ok(&action); }
         let body = q("
 			{
 				#steps_code
@@ -79,40 +73,24 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
 			}
 		", &vec![(String::from("steps_code"), steps_code), (String::from("state_injection"), state_injection), (String::from("final_expr"), final_expr)]);
         match &v.label {
-            Some(label) => q("
-				{
-					let mut __labelled = ::winnow_grammar::rt::labelled(
-						#label,
-						|input: &mut #input_ty| #body,
-					);
-					::winnow::Parser::parse_next(&mut __labelled, input)
-				}
-			", &vec![(String::from("label"), str_lit(label)), (String::from("input_ty"), input_ty), (String::from("body"), body)]),
+            Some(label) => labelled_as(label, &body),
             None => body,
         }
     }
     pub(crate) fn wrap_in_rule_label(&self, body: Vec<Tok>, label: Option<&str>, is_rule_start: bool, is_lexical: bool) -> Vec<Tok> {
-        let ws = self.ws();
-        let input_ty = self.input_ty();
         let l = match label { Some(__nikaia_value) => __nikaia_value, None => return body };
         let mut lead: Vec<Tok> = vec![];
-        if is_rule_start && !is_lexical && !self.ws_empty { lead = q("::winnow_grammar::rt::skip_trivia(#ws, input)?;", &vec![(String::from("ws"), ws)]); }
-        q("
-			{
-				#lead
-				let mut __rule_labelled = ::winnow_grammar::rt::labelled(
-					#label,
-					|input: &mut #input_ty| { #body },
-				);
-				::winnow::Parser::parse_next(&mut __rule_labelled, input)
-			}
-		", &vec![(String::from("lead"), lead), (String::from("label"), str_lit(l)), (String::from("input_ty"), input_ty), (String::from("body"), body)])
+        if is_rule_start && !is_lexical { lead = self.skip_stmt(false); }
+        q("{ #lead #body }", &vec![(String::from("lead"), lead), (String::from("body"), labelled_as(l, &body))])
     }
     pub fn generate_recursive_loop_body(&mut self, variants: &[RuleVariant], ret_type: &[Tok], lhs_ident: &[Tok], is_lexical: bool) -> Vec<Tok> {
-        let ws = self.ws();
         let here = self.here();
+        let attempted = ok_type(ret_type);
+        let context = self.context_of(&ident("input"));
+        let refused = thrown(&ident("__wgl_e"));
         let mut arms: Vec<Tok> = vec![];
         for v in variants.iter() {
+            let _nikaia_turn = nikaia_std::block::Turn::start();
             let lhs_binding = match (&v.pattern[0]) {
                 ModelPattern::RuleCall(b, _, _, _) => b.as_ref(),
                 _ => None,
@@ -130,29 +108,27 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             let mut steps_code: Vec<Tok> = vec![];
             let use_with_span = v.with_span;
             let is_explicit = v.is_explicit;
-            if !is_lexical && !self.ws_empty { append(&mut steps_code, &q("::winnow_grammar::rt::skip_trivia(#ws, input)?;", &vec![(String::from("ws"), ws.copy_owned())])); }
+            if !is_lexical { append(&mut steps_code, &self.skip_stmt(false)); }
             append(&mut steps_code, &self.generate_sequence_steps(&patterns, false, is_lexical));
             if use_with_span {
                 append(&mut steps_code, &q("let __wgl_end = #here;", &vec![(String::from("here"), here.copy_owned())]));
-                append(&mut steps_code, &q("#[allow(unused_variables)] let _span = __wgl_start..__wgl_end;", &vec![]));
+                append(&mut steps_code, &span_binding());
             }
             let action = v.action.copy_owned();
-            let state_injection = self.state_binding(&ident("input"));
+            let mut state_injection = self.state_binding(&ident("input"));
             let mut final_expr: Vec<Tok> = vec![];
             if use_with_span && !is_explicit {
-                final_expr = q("
-					let __wgl_full_span = #lhs.span.start .. __wgl_end;
-					::core::result::Result::Ok(<#ret_type as ::winnow_grammar::WithSpan<_>>::with_span({ #action }, __wgl_full_span))
-				", &vec![(String::from("lhs"), lhs_ident.copy_owned()), (String::from("ret_type"), ty_toks(ret_type)), (String::from("action"), action)]);
-            } else if v.is_explicit { final_expr = q("::core::result::Result::Ok({ #action })", &vec![(String::from("action"), action)]); } else { final_expr = q("::core::result::Result::Ok(#action)", &vec![(String::from("action"), action)]); }
+                append(&mut state_injection, &q("let __wgl_from = #lhs.span.start as i64;", &vec![(String::from("lhs"), lhs_ident.copy_owned())]));
+                final_expr = spanned(ret_type, &action, ident("__wgl_from"));
+            } else if v.is_explicit { final_expr = ok(&q("{ #action }", &vec![(String::from("action"), action)])); } else { final_expr = ok(&action); }
             let mut start_capture: Vec<Tok> = vec![];
             if use_with_span { start_capture = q("let __wgl_start = #here;", &vec![(String::from("here"), here.copy_owned())]); }
             append(&mut arms, &q("
 				{
-					let __wgl_checkpoint = ::winnow::stream::Stream::checkpoint(input);
-					let __wgl_lr_start = ::winnow::stream::Location::current_token_start(& * input);
+					let __wgl_checkpoint = __wg::ParserInput::kept(input);
+					let __wgl_lr_start = __wg::ParserInput::offset(input);
 					#start_capture
-					let __wgl_attempt = (|| {
+					let __wgl_attempt: #attempted = (|| {
 						#steps_code
 						#bind_lhs
 						#state_injection
@@ -164,16 +140,24 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
 							#lhs = __wgl_val;
 							continue;
 						},
-						::core::result::Result::Err(::winnow::error::ErrMode::Backtrack(__wgl_e)) => {
-							<__WgEr as ::winnow_grammar::Diagnostics>::record_if_begun(&__wgl_e, ::winnow_grammar::Ctx::cx_mut(&mut input.state), __wgl_lr_start);
-							::winnow::stream::Stream::reset(input, &__wgl_checkpoint);
-						}
-						::core::result::Result::Err(__wgl_e) => return ::core::result::Result::Err(__wgl_e),
+						::core::result::Result::Err(__wgl_e) => match __wgl_e.split().0 {
+							__wg::ErrMode::Backtrack(__wgl_e) => {
+								<__WgEr as __wg::Diagnostics>::record_if_begun(&__wgl_e, #context, __wgl_lr_start);
+								__wg::ParserInput::reset(input, &__wgl_checkpoint);
+							}
+							__wgl_e => return #refused,
+						},
 					}
 				}
-			", &vec![(String::from("start_capture"), start_capture), (String::from("steps_code"), steps_code), (String::from("bind_lhs"), bind_lhs), (String::from("state_injection"), state_injection), (String::from("final_expr"), final_expr), (String::from("lhs"), lhs_ident.copy_owned())]));
+			", &vec![(String::from("start_capture"), start_capture), (String::from("steps_code"), steps_code), (String::from("bind_lhs"), bind_lhs), (String::from("state_injection"), state_injection), (String::from("final_expr"), final_expr), (String::from("lhs"), lhs_ident.copy_owned()), (String::from("attempted"), attempted.copy_owned()), (String::from("context"), context.copy_owned()), (String::from("refused"), refused.copy_owned())]));
         }
         arms
     }
 }
+
+pub(crate) fn labelled_as(label: &str, body: &[Tok]) -> Vec<Tok> { entered(&q("__wg::labelled__sync::<_, _, __WgEr, _>(input, #label, #body)", &vec![(String::from("label"), str_lit(label)), (String::from("body"), called(&body))])) }
+
+pub(crate) fn span_binding() -> Vec<Tok> { q("#[allow(unused_variables)] let _span = (__wgl_start as usize)..(__wgl_end as usize);", &vec![]) }
+
+pub(crate) fn spanned(ret_type: &[Tok], action: &[Tok], start: Vec<Tok>) -> Vec<Tok> { ok(&q("<#ret_type as __wg::WithSpan<_>>::with_span({ #action }, #start, __wgl_end)", &vec![(String::from("ret_type"), ty_toks(ret_type)), (String::from("action"), action.copy_owned()), (String::from("start"), start)])) }
 

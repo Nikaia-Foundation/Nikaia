@@ -18,7 +18,7 @@ pub(crate) fn check_core_flow_unknown(ty: &Ty) -> bool { matches!(ty, Ty::Unknow
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_flow_variable(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> String {
     match value {
-        Expr::Variable(name, _) => { let name = *name; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(name)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0) },
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(&name)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0) },
         _ => String::from(""),
     }
 }
@@ -335,7 +335,7 @@ pub(crate) fn check_core_flow_unsafe<H: CheckHost>(state: &mut CheckState, world
 pub(crate) fn check_core_flow_select_frame(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, binding: Option<parsing::Symbol>, raced: Ty) -> Vec<CheckLocal> {
     let name = match binding { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     let id = state.a_new_binding();
-    vec![CheckLocal::free(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(name)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0), raced, id)]
+    vec![CheckLocal::free(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(&name)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0), raced, id)]
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -506,14 +506,14 @@ pub(crate) fn check_core_flow_member(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
         let mut at: i64 = 0;
         while at < unsafe { nikaia_std::proven::sub::<i64>(path.len() as i64, 1) } {
             if at > 0 { owner = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0); }
-            owner = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (at) as usize) })] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1);
+            owner = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = world.words.resolve(unsafe { nikaia_std::proven::read(&path, (at) as usize) })] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1);
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
     }
     let mut whole: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     whole.reserve_in(path.iter().size_hint().0, nikaia_std::block::place::Block); for symbol in path.iter() {
         let symbol = *symbol;
-        whole.push_in(nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()), nikaia_std::block::place::Block);
+        whole.push_in(nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string()), nikaia_std::block::place::Block);
     }
     let written = nikaia_std::block::Text::from(whole.join("::"));
     match pattern_own_type(world.words, world.here.aliases, pattern) {
@@ -681,7 +681,7 @@ pub(crate) fn check_core_flow_takes_all(state: &CheckState, world: &CheckWorld<'
         MatchPattern::Otherwise => return true,
         MatchPattern::Path(p, ..) => {
             if p.len() != 1 { return false; }
-            let word = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&p, (0) as usize) }).to_string());
+            let word = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&p, (0) as usize) }).to_string());
             return match check_core_flow_inside(ty) {
                 Ty::Named { ref name, .. } => !state.is_variant(name, &word) && !state.variant_parts.contains_key(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = word] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)))),
                 _ => true,
@@ -770,7 +770,7 @@ pub(crate) fn check_core_flow_path_words(world: &CheckWorld<'_, '_, '_, '_, '_, 
     let mut out: Vec<String> = vec![];
     out.reserve(path.iter().size_hint().0); for part in path.iter() {
         let part = *part;
-        out.push(nikaia_std::block::Text::from(world.words.resolve(part).to_string()));
+        out.push(nikaia_std::block::Text::from(world.words.resolve(&part).to_string()));
     }
     out
 }
@@ -841,7 +841,7 @@ pub(crate) fn check_core_flow_fields_set(state: &CheckState, world: &CheckWorld<
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => { ::core::mem::drop(fields); return set } };
     for i in 0..fields.len() as i64 {
-        let name = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.name).to_string());
+        let name = nikaia_std::block::Text::from(world.words.resolve(&unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.name).to_string());
         let ty: Ty = match check_core_flow_field_type(&declared, &name) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let nullable = matches!(ty, Ty::Nullable(_));
         let mut covered = false;
@@ -988,7 +988,7 @@ pub(crate) fn check_core_flow_field_type(declared: &[FieldContract], name: &str)
 pub(crate) fn check_core_flow_covers_null_field(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, earlier: &[PatternField], parts: &[PatternField], at: &str, declared: &[FieldContract]) -> bool {
     let mut null_there = false;
     for each in earlier.iter() {
-        let name = nikaia_std::block::Text::from(world.words.resolve(each.name).to_string());
+        let name = nikaia_std::block::Text::from(world.words.resolve(&each.name).to_string());
         if name == at {
             null_there = shapes_is_null(&each.pat);
             continue;
@@ -996,7 +996,7 @@ pub(crate) fn check_core_flow_covers_null_field(state: &CheckState, world: &Chec
         let ty: Ty = match check_core_flow_field_type(declared, &name) { Some(__nikaia_value) => __nikaia_value, None => return false };
         if check_core_flow_takes_all(state, world, &each.pat, &ty) { continue; }
         let mut same = false;
-        for part in parts.iter() { if world.words.resolve(part.name) == name { same = check_core_flow_same_part(world, &each.pat, &part.pat); } }
+        for part in parts.iter() { if world.words.resolve(&part.name) == name { same = check_core_flow_same_part(world, &each.pat, &part.pat); } }
         if !same { return false; }
     }
     null_there
@@ -1035,7 +1035,7 @@ pub(crate) fn check_core_flow_narrow_set(world: &CheckWorld<'_, '_, '_, '_, '_, 
         let name: String = match (&written[nikaia_std::index::at(i)]) {
             MatchPattern::Path(one, ..) => {
                 if one.is_empty() { continue; }
-                nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&one, (0) as usize) }).to_string())
+                nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&one, (0) as usize) }).to_string())
             },
             _ => continue,
         };
@@ -1400,7 +1400,7 @@ pub(crate) fn check_core_flow_code_parts(state: &mut CheckState, world: &CheckWo
     };
     if !whole { return; }
     let named: String = match value {
-        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(&name).to_string()) },
         _ => return,
     };
     let parameter = check_core_call_parameter_of(&state, &named);
@@ -1479,7 +1479,7 @@ pub(crate) fn check_core_flow_parts_handed_on_in_place(state: &mut CheckState, w
             };
             for arg in args.iter() {
                 let named = match arg {
-                    Expr::Variable(name, _) => { let name = *name; taken.contains(nikaia_std::index::as_text(&(world.words.resolve(name)))) },
+                    Expr::Variable(name, _) => { let name = *name; taken.contains(nikaia_std::index::as_text(&(world.words.resolve(&name)))) },
                     _ => false,
                 };
                 if named && state.facts.views_handed_on.remove(&node_key(arg)) { state.facts.lent_args.insert(node_key(arg)); }
@@ -1504,7 +1504,7 @@ pub(crate) fn check_core_flow_a_taken_key_is_lent(state: &mut CheckState, world:
         _ => return,
     };
     let named = match index {
-        Expr::Variable(name, _) => { let name = *name; taken.contains(nikaia_std::index::as_text(&(world.words.resolve(name)))) },
+        Expr::Variable(name, _) => { let name = *name; taken.contains(nikaia_std::index::as_text(&(world.words.resolve(&name)))) },
         _ => false,
     };
     if named && state.facts.views_handed_on.remove(&node_key(index)) { state.facts.map_keys.insert((node_key(index), false), FactKeyForm::Lent); }
@@ -1717,6 +1717,7 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
     }
     let reads_from = state.reads_on_paths.len() as i64;
     let gives_from = state.gives.len() as i64;
+    let seq_from = state.read_seq;
     state.scope.push(frame);
     state.branch.push((choice, taken));
     state.an_arm_opens(id_of(&arm.body) as i64);
@@ -1751,7 +1752,7 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
             Ty::Nullable(_) => on.clone(),
             _ => typed.clone(),
         };
-        state.parts_taken_out_of_a_mut_parameter(world, &nikaia_std::index::or(whole, || "".into()), &arm.body, &held, &parts, handed_from, gives_from, span.start as i64, if leaves { Some(span.end as i64) } else { None });
+        state.parts_taken_out_of_a_mut_parameter(world, &nikaia_std::index::or(whole, || "".into()), &arm.body, &held, &parts, handed_from, gives_from, seq_from, span.start as i64, if leaves { Some(span.end as i64) } else { None });
     }
     if outer >= 0 && !state.facts.taking_arms.contains_key(&(id_of(&arm.body) as i64)) { state.parts_taken_through_the_outer_arm(&nikaia_std::index::or(dotted_path(world, value), || "".into()), outer, handed_from); }
     if mut_subject.is_some() || state.facts.taking_arms.contains_key(&(id_of(&arm.body) as i64)) { check_core_flow_parts_handed_on_in_place(state, world, &arm.body, &in_place); }
@@ -1783,8 +1784,10 @@ pub(crate) fn check_core_flow_subject_taken(state: &mut CheckState, world: &Chec
     if state.facts.arm_subjects.contains_key(&read) { state.flow.part_takers.push((read, key, moved.copy_owned())); }
     let retaken = check_core_flow_retaken(state, world, arm, subject, &moved, changed_from);
     let boxed = state.facts.boxed_reads.contains(&read) && !state.facts.boxed_moves.contains(&read);
+    let opened = check_core_flow_taking_arms(&state, key, &moved);
     if boxed && !retaken { state.facts.opened_arms.insert(key, moved); }
-    state.flow.taking_in = check_core_flow_taking_arms(&state, key);
+    state.flow.arm_takings.insert(key, opened.copy_owned());
+    state.flow.taking_in = opened;
     if subject.contains('.') {
         let seq = state.read_seq;
         state.hands_over_path(world, &nikaia_std::block::Text::from(subject.to_string()), typed, seq, "taken apart by `match`", span);
@@ -1792,21 +1795,57 @@ pub(crate) fn check_core_flow_subject_taken(state: &mut CheckState, world: &Chec
     state.flow.taking_in = vec![];
 }
 
-pub(crate) fn check_core_flow_taking_arms(state: &CheckState, key: i64) -> Vec<i64> {
-    let mut out: Vec<i64> = vec![];
-    let mut pending: Vec<i64> = nikaia_std::block::List::from_array_in([key], nikaia_std::block::place::Block);
-    while !pending.is_empty() {
-        let arm = match pending.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
-        if !state.facts.retaken_names.contains_key(&arm) {
-            out.push(arm);
-            continue;
-        }
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_taking_arms(state: &CheckState, key: i64, moved: &collections::BTreeSet<String>) -> Vec<(i64, Vec<(i64, i64)>)> {
+    let mut out: Vec<(i64, Vec<(i64, i64)>)> = vec![];
+    let own = match match state.flow.arm_opens.get(&key) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return out };
+    if state.facts.retaken_names.contains_key(&key) {
         for (inner, around) in state.facts.retaken_arms.iter() {
             let inner = *inner;let around = *around;
-            if around == arm && inner != arm { pending.push_in(inner, nikaia_std::block::place::Block); }
+            if around == key && inner != key {
+                out.extend(match match state.flow.arm_takings.get(&inner) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                } { Some(__nikaia_value) => __nikaia_value, None => continue });
+            }
         }
+        return out;
+    }
+    for name in moved.iter() {
+        let inside = match check_core_flow_taken_inside(&state, key, name) { Some(__nikaia_value) => __nikaia_value, None => return vec![own] };
+        for (_, under) in inside { out.push((own.0, under)); }
     }
     out
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_taken_inside(state: &CheckState, key: i64, name: &str) -> Option<Vec<(i64, Vec<(i64, i64)>)>> {
+    let frame = match state.scope.last() { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let mut part: i64 = -1;
+    for local in frame.iter() { if local.name == name { part = local.id; } }
+    let mut reads = 0;
+    for read in state.reads_on_paths.iter() { if nikaia_std::index::or(read.binding, || -1) == part { reads += 1; } }
+    if part < 0 || reads != 1 { return None; }
+    for inner in state.flow.part_matches.iter() {
+        if inner.arm != key || inner.name != name || inner.repeats != state.repeats.len() as i64 { continue; }
+        let mut out: Vec<(i64, Vec<(i64, i64)>)> = vec![];
+        for (value, body, _) in state.flow.part_takers.iter() {
+            let value = *value;let body = *body;
+            if value == inner.value {
+                out.extend(match match state.flow.arm_takings.get(&body) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                } { Some(__nikaia_value) => __nikaia_value, None => return None });
+            }
+        }
+        return if out.is_empty() { None } else { Some(out) };
+    }
+    None
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1877,7 +1916,7 @@ pub(crate) fn check_core_flow_binds_directly(world: &CheckWorld<'_, '_, '_, '_, 
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_flow_is_the_name(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, name: &str) -> bool {
     match pattern {
-        MatchPattern::Path(one, ..) => one.len() == 1 && world.words.resolve(*unsafe { nikaia_std::proven::read(&one, (0) as usize) }) == name,
+        MatchPattern::Path(one, ..) => one.len() == 1 && world.words.resolve(unsafe { nikaia_std::proven::read(&one, (0) as usize) }) == name,
         _ => false,
     }
 }
@@ -2098,7 +2137,7 @@ pub(crate) fn check_core_flow_lent_options_beside_null(state: &mut CheckState, w
     for arm in arms.iter() {
         let tail = check_peeled(&arm.body);
         let name = match tail {
-            Expr::Variable(n, _) => { let n = *n; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(n)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0) },
+            Expr::Variable(n, _) => { let n = *n; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(&n)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0) },
             _ => continue,
         };
         if !nikaia_std::list::contains(&pattern_names(world, &arm.pattern), &name) || state.facts.copied_bindings.contains(&(id_of(&arm.body) as i64, nikaia_std::block::Text::from(name.to_string()))) { continue; }
@@ -2463,11 +2502,9 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
     state.flow.escaped = None;
     let task_held = state.flow.task_held;
     state.flow.task_held = false;
-    let ways_from = state.ways_out.len() as i64;
-    state.may_be_passed_by();
+    let guard = state.a_guard_opens();
     let answers = check_core_expr(state, world, host, guarded_expr, span);
-    state.flow.passed_by.pop();
-    state.failures_reach_the_handler(ways_from);
+    let handler_under = state.a_guard_ends(guard);
     state.flow.task_held = task_held;
     state.flow.task_probe = probing;
     for task in past.iter() {
@@ -2579,7 +2616,7 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
     let dropped = state.discarded.contains(&(id_of(whole) as i64));
     if dropped { check_core_stmt_body_discarded(state, handler); }
     let fallback_held: Option<CheckHeldTask> = if task_set.is_some() { Some(check_core_expr_hold_a_task(state)) } else { None };
-    state.may_be_passed_by();
+    state.flow.passed_by.push(handler_under);
     let handled = check_core_block(state, world, host, handler);
     state.flow.passed_by.pop();
     let mut fallback_set: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -2722,7 +2759,7 @@ pub(crate) fn check_core_flow_race<H: CheckHost>(state: &mut CheckState, world: 
 pub(crate) fn race_first_ok(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, policy: Option<&Expr>) -> bool {
     let p = match policy { Some(__nikaia_value) => __nikaia_value, None => return false };
     match p {
-        Expr::Path(segments, _) => !segments.is_empty() && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }))), ::core::convert::AsRef::<str>::as_ref(&("FirstOk")), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }),
+        Expr::Path(segments, _) => !segments.is_empty() && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }))), ::core::convert::AsRef::<str>::as_ref(&("FirstOk")), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }),
         _ => false,
     }
 }

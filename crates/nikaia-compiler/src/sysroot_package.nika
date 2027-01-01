@@ -287,6 +287,15 @@ fn sysroot_package_raw_string(text: String, at: i64) -> i64? {
 fn sysroot_package_facade(file: String, unit: ref ParsedView, within_std: bool) -> String {
 	let mut names: Vec[String] = []
 	for item in unit.items {
+		// The synchronous form of a function written `sync(f)` (ADR-288 D31).
+		match item.node {
+			Item::Fn { name, is_public: true, receiver: null, sync_by, .. } => {
+				if !sync_by.is_empty() {
+					names.push(f"{unit.text(name ?? continue)}__sync")
+				}
+			},
+			else => {},
+		}
 		let name: String = match item.node {
 			Item::Fn { name, is_public: true, receiver: null, .. } => unit.text(name ?? continue),
 			Item::Enum { name, is_public: true, .. } => unit.text(name),

@@ -41,11 +41,11 @@ pub(crate) fn declare_unit(names: &parsing::InternerContext, items: &[Spanned<It
         match &item.node {
             Item::Struct { name, .. } => {
                 let name = *name;
-                package.named.insert(nikaia_std::block::Text::from(names.resolve(name).to_string()));
+                package.named.insert(nikaia_std::block::Text::from(names.resolve(&name).to_string()));
             },
             Item::Enum { name, .. } => {
                 let name = *name;
-                package.named.insert(nikaia_std::block::Text::from(names.resolve(name).to_string()));
+                package.named.insert(nikaia_std::block::Text::from(names.resolve(&name).to_string()));
             },
             _ => { },
         }
@@ -54,7 +54,7 @@ pub(crate) fn declare_unit(names: &parsing::InternerContext, items: &[Spanned<It
 
 pub(crate) fn a_parse_that_views(names: &parsing::InternerContext, result: Option<&Type>, package: &PackageTypes) -> bool {
     let ty = match result { Some(__nikaia_value) => __nikaia_value, None => return false };
-    let name = names.resolve(ty.name);
+    let name = names.resolve(&ty.name);
     if ty.is_view && !ty.lasting || package.borrowing.contains(nikaia_std::index::as_text(&name)) { return true; }
     for argument in ty.generics.iter() {
         let inner: Option<Type> = Some(argument.clone());
@@ -82,7 +82,7 @@ pub(crate) fn function_views(item: &Item, target: Option<&str>, names: &parsing:
     match item {
         Item::Fn { receiver, args, ret_type, .. } => {
             if receiver.is_some() && a_borrowing_target(target, borrowing) { held.push(Held { position: String::from("self"), state: State::Borrowed }); }
-            for arg in args.iter() { if carries_a_view(names, &arg.ty, borrowing) { held.push(Held { position: nikaia_std::block::Text::from(names.resolve(arg.name).to_string()), state: State::Borrowed }); } }
+            for arg in args.iter() { if carries_a_view(names, &arg.ty, borrowing) { held.push(Held { position: nikaia_std::block::Text::from(names.resolve(&arg.name).to_string()), state: State::Borrowed }); } }
             if result_carries(names, (ret_type).as_ref(), borrowing) { held.push(Held { position: nikaia_std::block::Text::from(RESULT_POSITION.to_string()), state: State::Borrowed }); }
         },
         _ => { },
@@ -96,7 +96,7 @@ pub fn tether_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_,
     for view in units.iter() { declare_unit(view.words, view.items, &mut package); }
     let package_borrowing = emit_tables_package_borrowing(units, &emit_tables_lent_elsewhere(library));
     for view in units.iter() {
-        let borrowing: collections::BTreeSet<String> = emit_tables_borrowing_structs_beside(view.words, view.items, &package_borrowing).iter().map(move |sym| { nikaia_std::block::Text::from(view.words.resolve(*sym).to_string()) }).collect();
+        let borrowing: collections::BTreeSet<String> = emit_tables_borrowing_structs_beside(view.words, view.items, &package_borrowing).iter().map(move |sym| { nikaia_std::block::Text::from(view.words.resolve(sym).to_string()) }).collect();
         for item in view.items.iter() {
             match &item.node {
                 Item::Fn { name, .. } => {
@@ -105,7 +105,7 @@ pub fn tether_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_,
                     solved_into(&mut solved, &key, tether_of_function(&item.node, None, &key, view.words, &borrowing, &ledger, library));
                 },
                 Item::Impl { target, methods, .. } => {
-                    let owner: Option<String> = Some(nikaia_std::block::Text::from(view.words.resolve(target.name).to_string()));
+                    let owner: Option<String> = Some(nikaia_std::block::Text::from(view.words.resolve(&target.name).to_string()));
                     for method in methods.iter() {
                         match &method.node {
                             Item::Fn { name, .. } => {
@@ -118,8 +118,8 @@ pub fn tether_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_,
                     }
                 },
                 Item::Grammar(def) => {
-                    let named = nikaia_std::block::Text::from(view.words.resolve(def.name).to_string());
-                    for rule in def.rules.iter() { if rule.is_entry { solved_into(&mut solved, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = view.words.resolve(rule.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), tether_of_entry_rule(view.words, (rule.ret_type).as_ref(), &package)); } }
+                    let named = nikaia_std::block::Text::from(view.words.resolve(&def.name).to_string());
+                    for rule in def.rules.iter() { if rule.is_entry { solved_into(&mut solved, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = view.words.resolve(&rule.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), tether_of_entry_rule(view.words, (rule.ret_type).as_ref(), &package)); } }
                 },
                 _ => { },
             }
@@ -149,7 +149,7 @@ pub(crate) fn tether_function_key(names: &parsing::InternerContext, name: Option
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
         None => None,
     };
-    if symbol.is_some() { own = nikaia_std::block::Text::from(names.resolve(match symbol { Some(__nikaia_value) => __nikaia_value, None => return String::from("") }).to_string()); }
+    if symbol.is_some() { own = nikaia_std::block::Text::from(names.resolve(&match symbol { Some(__nikaia_value) => __nikaia_value, None => return String::from("") }).to_string()); }
     let owner = match target { Some(__nikaia_value) => __nikaia_value, None => return own };
     nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = own] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)
 }
@@ -165,7 +165,7 @@ pub(crate) fn lent_text(held: Vec<Held>, item: &Item, key: &str, own: &Ledger, l
 pub(crate) fn lent_arguments(held: Vec<Held>, has_receiver: bool, args: &[FnArg], contract: &FnContract, library: &Ledger, names: &parsing::InternerContext) -> Vec<Held> {
     let copying: Vec<&Ledger> = vec![library];
     let shift: i64 = if has_receiver { 1 } else { 0 };
-    let params: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |arg| { nikaia_std::block::Text::from(names.resolve(arg.name).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let params: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |arg| { nikaia_std::block::Text::from(names.resolve(&arg.name).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let lent: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match 0..args.len() as i64 { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&at| { a_plain_text_parameter(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, names) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match held.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |h| { h.position == *(&params[nikaia_std::index::at(at)]) }) { __nikaia_found = true; break; } } __nikaia_found } } }) && lends_in_own(contract, unsafe { nikaia_std::proven::add::<i64>(at, shift) }, &copying) }) { continue; } 
 let __nikaia_item = __nikaia_apply(__nikaia_item, |at| { nikaia_std::block::Text::from((*(&params[nikaia_std::index::at(at)])).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if lent.is_empty() { ::core::mem::drop(lent); return held; }
@@ -183,7 +183,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |at| { nikaia_std::block::Text
     out
 }
 
-pub(crate) fn a_plain_text_parameter(arg: &FnArg, names: &parsing::InternerContext) -> bool { names.resolve(arg.ty.name) == "String" && arg.ty.generics.is_empty() && !arg.ty.is_view && !arg.ty.is_nullable && !arg.ty.is_slice && !arg.mutable }
+pub(crate) fn a_plain_text_parameter(arg: &FnArg, names: &parsing::InternerContext) -> bool { names.resolve(&arg.ty.name) == "String" && arg.ty.generics.is_empty() && !arg.ty.is_view && !arg.ty.is_nullable && !arg.ty.is_slice && !arg.mutable }
 
 pub(crate) fn a_borrowing_target(target: Option<&str>, borrowing: &collections::BTreeSet<String>) -> bool {
     let named = match target { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -193,14 +193,14 @@ pub(crate) fn a_borrowing_target(target: Option<&str>, borrowing: &collections::
 pub(crate) fn result_carries(names: &parsing::InternerContext, result: Option<&Type>, borrowing: &collections::BTreeSet<String>) -> bool { carries_a_view(names, match result { Some(__nikaia_value) => __nikaia_value, None => return false }, borrowing) }
 
 pub(crate) fn carries_a_view(names: &parsing::InternerContext, ty: &Type, borrowing: &collections::BTreeSet<String>) -> bool {
-    if holds_view(ty) || borrowing.contains(nikaia_std::index::as_text(&(names.resolve(ty.name)))) { return true; }
+    if holds_view(ty) || borrowing.contains(nikaia_std::index::as_text(&(names.resolve(&ty.name)))) { return true; }
     for argument in ty.generics.iter() { if carries_a_view(names, argument, borrowing) { return true; } }
     false
 }
 
 pub(crate) fn declares_text(names: &parsing::InternerContext, ty: Option<&Type>) -> bool {
     let written = match ty { Some(__nikaia_value) => __nikaia_value, None => return false };
-    names.resolve(written.name) == "String" && written.generics.is_empty() && !written.is_view && !written.is_nullable
+    names.resolve(&written.name) == "String" && written.generics.is_empty() && !written.is_view && !written.is_nullable
 }
 
 pub fn makes_a_buffer(expr: &Expr, asked: &Asked<'_, '_, '_>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String) -> Buffer {
@@ -209,7 +209,7 @@ pub fn makes_a_buffer(expr: &Expr, asked: &Asked<'_, '_, '_>, unaliased: &mut dy
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
-        Expr::MethodCall { method, receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; a_method_buffer(asked.names.resolve(method), receiver) },
+        Expr::MethodCall { method, receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; a_method_buffer(asked.names.resolve(&method), receiver) },
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); a_call_buffer(func, asked, &mut &mut *unaliased) },
         Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
         Expr::LitInterpolated { .. } => Buffer::Named(String::from("String")),
@@ -246,7 +246,7 @@ pub(crate) fn a_method_buffer(method: &str, receiver: &Expr) -> Buffer {
 
 pub(crate) fn a_call_buffer(func: &Expr, asked: &Asked<'_, '_, '_>, unaliased: impl ::core::ops::FnOnce(&str) -> String) -> Buffer {
     let name = match func {
-        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(asked.names.resolve(name).to_string()) },
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(asked.names.resolve(&name).to_string()) },
         Expr::Path(segments, _) => unaliased(&joined_segments(segments, asked.names)),
         _ => return Buffer::None,
     };
@@ -271,7 +271,7 @@ pub fn a_mixed_call(expr: &Expr, asked: &Asked<'_, '_, '_>, unaliased: &mut dyn 
         _ => return false,
     };
     let name = match func {
-        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(asked.names.resolve(name).to_string()) },
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(asked.names.resolve(&name).to_string()) },
         Expr::Path(segments, _) => unaliased(&joined_segments(segments, asked.names)),
         _ => return false,
     };
@@ -558,7 +558,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     tether_infer(&mut whole, &units, &Ledger::blank());
     let borrowing: collections::BTreeSet<String> = collections::BTreeSet::new();
     for at in [4i64, 3i64, 2i64, 1i64, 0i64] {
-        let key = nikaia_std::block::Text::from(words.resolve(match &(&items[nikaia_std::index::at(at)]).node {
+        let key = nikaia_std::block::Text::from(words.resolve(&match &(&items[nikaia_std::index::at(at)]).node {
             Item::Fn { name, .. } => { let name = *name; match name { Some(__nikaia_value) => __nikaia_value, None => continue } },
             _ => continue,
         }).to_string());

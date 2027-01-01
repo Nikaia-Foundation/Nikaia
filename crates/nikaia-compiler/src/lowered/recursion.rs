@@ -145,7 +145,7 @@ pub fn recursion_graph(programs: &[&Program], words: &[&parsing::InternerContext
                     around.bodies.insert(key);
                 },
                 Item::Impl { target, methods, .. } => {
-                    let owner = nikaia_std::block::Text::from(known.resolve(target.name).to_string());
+                    let owner = nikaia_std::block::Text::from(known.resolve(&target.name).to_string());
                     for method in methods.iter() {
                         match &method.node {
                             Item::Fn { name, .. } => {
@@ -158,9 +158,9 @@ pub fn recursion_graph(programs: &[&Program], words: &[&parsing::InternerContext
                 },
                 Item::Trait { name, is_public, methods: wanted, .. } => {
                     let is_public = *is_public; let name = *name;
-                    let named = nikaia_std::block::Text::from(known.resolve(name).to_string());
+                    let named = nikaia_std::block::Text::from(known.resolve(&name).to_string());
                     for method in wanted.iter() {
-                        let called = nikaia_std::block::Text::from(known.resolve(method.node.name).to_string());
+                        let called = nikaia_std::block::Text::from(known.resolve(&method.node.name).to_string());
                         rec_listed(&mut around.asked, called, nikaia_std::block::Text::from(named.to_string()));
                     }
                     if is_public { around.public_traits.insert(named); } else { around.private_traits.insert(named); }
@@ -198,9 +198,9 @@ pub fn recursion_graph(programs: &[&Program], words: &[&parsing::InternerContext
                 Item::Fn { .. } => { functions.push(rec_function(item, "", "", file, *unsafe { nikaia_std::proven::read(&programs, (file) as usize) }, known, found, methods, stored, own, library, &around, &mut |e| { holes_of(file, e) }, &mut inner)); },
                 Item::Impl { target, trait_name, methods: written, .. } => {
                     let trait_name = *trait_name;
-                    let owner = nikaia_std::block::Text::from(known.resolve(target.name).to_string());
+                    let owner = nikaia_std::block::Text::from(known.resolve(&target.name).to_string());
                     let mut answers: String = String::from("");
-                    if trait_name.is_some() { answers = nikaia_std::block::Text::from(known.resolve(match trait_name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string()); }
+                    if trait_name.is_some() { answers = nikaia_std::block::Text::from(known.resolve(&match trait_name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string()); }
                     functions.reserve(written.iter().size_hint().0); for method in written.iter() { functions.push(rec_function(method, &owner, &answers, file, *unsafe { nikaia_std::proven::read(&programs, (file) as usize) }, known, found, methods, stored, own, library, &around, &mut |e| { holes_of(file, e) }, &mut inner)); }
                 },
                 _ => { },
@@ -259,15 +259,15 @@ pub(crate) fn rec_function(item: &Spanned<Item>, owner: &str, answers: &str, uni
                 if on.is_keep { out.drops = String::from("`self` is dropped after it"); }
             }
             for arg in args.iter() {
-                let named = nikaia_std::block::Text::from(words.resolve(arg.name).to_string());
-                let ty = nikaia_std::block::Text::from(words.resolve(arg.ty.name).to_string());
+                let named = nikaia_std::block::Text::from(words.resolve(&arg.name).to_string());
+                let ty = nikaia_std::block::Text::from(words.resolve(&arg.ty.name).to_string());
                 let steady = !arg.mutable && !walk.moved.contains(nikaia_std::index::as_text(&named));
                 out.fixed.push(steady && !bound.contains(nikaia_std::index::as_text(&named)));
                 walk.locals.insert(nikaia_std::block::Text::from(named.to_string()));
                 out.params.push(named);
                 out.types.push(ty);
             }
-            for option in config.iter() { walk.locals.insert(nikaia_std::block::Text::from(words.resolve(option.name).to_string())); }
+            for option in config.iter() { walk.locals.insert(nikaia_std::block::Text::from(words.resolve(&option.name).to_string())); }
             rec_block(&mut walk, body, true, program, words, facts, methods, stored, own, library, around, &mut *holes_of);
             let contract = own.functions.get(nikaia_std::index::as_text(&key));
             if contract.is_some() {
@@ -379,17 +379,17 @@ pub(crate) fn rec_names(block: &Block, words: &parsing::InternerContext, bound: 
             Stmt::Let { names, .. } => {
                 for name in names.iter() {
                     let name = *name;
-                    bound.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                    bound.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
                 }
             },
             Stmt::Comptime { name, .. } => {
                 let name = *name;
-                bound.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                bound.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
             },
             Stmt::For { bindings, .. } => {
                 for name in bindings.iter() {
                     let name = *name;
-                    bound.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                    bound.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
                 }
             },
             Stmt::Assign { target, .. } => {
@@ -403,7 +403,7 @@ pub(crate) fn rec_names(block: &Block, words: &parsing::InternerContext, bound: 
                 Expr::Closure { params, .. } => {
                     for name in params.iter() {
                         let name = *name;
-                        bound.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                        bound.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
                     }
                 },
                 Expr::Match { arms, .. } => {
@@ -426,7 +426,7 @@ pub(crate) fn rec_root(expr: &Expr, words: &parsing::InternerContext) -> String 
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
-        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(&name).to_string()) },
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
@@ -506,7 +506,7 @@ pub(crate) fn rec_changes(body: &Block, words: &parsing::InternerContext) -> Vec
         match expr {
             Expr::MethodCall { receiver, method, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                let steps = matches!(::core::convert::AsRef::<str>::as_ref(&(words.resolve(method))), "push" | "pop" | "insert" | "remove" | "clear" | "extend" | "next" | "truncate" | "take");
+                let steps = matches!(::core::convert::AsRef::<str>::as_ref(&(words.resolve(&method))), "push" | "pop" | "insert" | "remove" | "clear" | "extend" | "next" | "truncate" | "take");
                 if steps {
                     let root = rec_root(receiver, words);
                     if !root.is_empty() { moved.insert(root); }
@@ -543,7 +543,7 @@ pub(crate) fn rec_walked(iter: &Expr, facts: &CheckFacts, library: &Ledger, word
                 None => None,
             }, || "".into());
             let contract = library.functions.get(nikaia_std::index::as_text(&key));
-            if contract.is_none() { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(method)] 41 + nikaia_std::block::room(__nikaia_f0), "what `.{}()` hands back is not known to end", __nikaia_f0); }
+            if contract.is_none() { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(&method)] 41 + nikaia_std::block::room(__nikaia_f0), "what `.{}()` hands back is not known to end", __nikaia_f0); }
             if !nikaia_std::index::or(match contract.as_ref().map(|__nikaia_it| &__nikaia_it.sync_claim) {
                 Some(__nikaia_it) => Some(__nikaia_it.is_sync()),
                 None => None,
@@ -613,7 +613,7 @@ pub(crate) fn rec_handed(walk: &mut RecWalk, args: &[Expr], words: &parsing::Int
         match arg {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let named = nikaia_std::block::Text::from(words.resolve(name).to_string());
+                let named = nikaia_std::block::Text::from(words.resolve(&name).to_string());
                 let place = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = walk.key, __nikaia_f1 = named] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
                 if walk.locals.contains(nikaia_std::index::as_text(&named)) { if stored.contains_key(nikaia_std::index::as_text(&place)) { rec_edge(walk, place); } } else if around.bodies.contains(nikaia_std::index::as_text(&named)) { rec_edge(walk, named); }
             },
@@ -653,7 +653,7 @@ pub(crate) fn rec_call(walk: &mut RecWalk, expr: &Expr, func: &Expr, args: &[Exp
     match func {
         Expr::Variable(symbol, _) => {
             let symbol = *symbol;
-            let named = nikaia_std::block::Text::from(words.resolve(symbol).to_string());
+            let named = nikaia_std::block::Text::from(words.resolve(&symbol).to_string());
             if walk.locals.contains(nikaia_std::index::as_text(&named)) && !rec_named_beside(&walk, func, &named, methods, stored, around) {
                 let place = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = walk.key, __nikaia_f1 = named] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
                 rec_site(walk, expr, place, (none).as_ref(), args, false, words);
@@ -764,11 +764,11 @@ pub(crate) fn rec_expr(walk: &mut RecWalk, expr: &Expr, tail: bool, program: &Pr
         },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            rec_method(walk, expr, receiver, words.resolve(method), args, tail, words, facts, methods, stored, own, around);
+            rec_method(walk, expr, receiver, words.resolve(&method), args, tail, words, facts, methods, stored, own, around);
         },
         Expr::SafeMethod { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            rec_method(walk, expr, receiver, words.resolve(method), args, false, words, facts, methods, stored, own, around);
+            rec_method(walk, expr, receiver, words.resolve(&method), args, false, words, facts, methods, stored, own, around);
         },
         Expr::If { cond, then_branch, else_branch, .. } => {
             let cond = nikaia_std::boxed::open(cond);

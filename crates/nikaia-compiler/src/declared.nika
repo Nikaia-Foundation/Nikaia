@@ -636,7 +636,7 @@ fn returns_a_view(ret_type: ref Type?) -> bool {
 
 /// A default, written back the way the source wrote it: only a literal
 /// reaches here, and Nikaia spells every one of them the way the language
-/// below does (ADR-grammar-lowering-v1 D2). A default of `null` is `None`.
+/// below does (ADR-grammar-lowering-v2 D2). A default of `null` is `None`.
 /// **An option's default as the ledger holds it**: the place of the call
 /// stays as written, `meta::here()`, since each call has its own
 /// (ADR-option-default-v1 D8), and a literal is its text.

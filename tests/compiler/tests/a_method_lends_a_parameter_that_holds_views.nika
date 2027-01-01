@@ -1,0 +1,50 @@
+//! An own method's parameter whose type holds a view is lent, as a free
+//! function's is (ADR-views-v5 D2, #5267): a list of views, a struct with a
+//! view and text of its own, an optional one.
+
+struct Row { name: ref Bytes, own: String }
+
+struct Core { at: i64 }
+
+impl Core {
+	fn start(mut self, rules: Vec[ref String]) -> i64 {
+		self.at += rules.len() as i64
+		return self.at
+	}
+
+	fn both(mut self, rules: Vec[ref String]) -> i64 {
+		let n = self.start(rules)
+		let m = self.start(rules)
+		return n + m + rules.len() as i64
+	}
+
+	fn shown(self, rules: Vec[ref String]) -> String {
+		return f"{self.at}: {rules.join(" ")}"
+	}
+
+	fn longest(self, rules: Vec[ref String]) -> ref String {
+		let mut best = rules.first() ?? ""
+		for rule in rules {
+			if rule.bytes.len() > best.bytes.len() {
+				best = rule
+			}
+		}
+		return best
+	}
+
+	fn width(self, r: Row) -> i64 {
+		return r.name.len() as i64 + r.own.bytes.len() as i64 + self.at
+	}
+}
+
+fn main() throws {
+	let mut core = Core { at: 0 }
+	let rules: Vec[ref String] = ["file", "line", "number"]
+	println(f"{core.both(rules)}")
+	println(core.shown(rules))
+	println(core.longest(rules))
+	println(f"{core.both(["one"])} {rules.len()}")
+	let s: Bytes = "abc".bytes.clone()
+	let r = Row { name: s, own: "x" }
+	println(f"{core.width(r)} {r.name.len()} {core.width(r)}")
+}

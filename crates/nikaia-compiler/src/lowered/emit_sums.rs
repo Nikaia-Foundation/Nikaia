@@ -236,7 +236,7 @@ impl EmitState {
             match arg {
                 Expr::Variable(named, _) => {
                     let named = *named;
-                    let written: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(named)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+                    let written: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(&named)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
                     if self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&written)) && !nikaia_std::index::or(match self.own_contracts.functions.get(nikaia_std::index::as_text(&written)).map(|__nikaia_it| &__nikaia_it.fails_with) {
                         Some(__nikaia_it) => Some(__nikaia_it.is_empty()),
                         None => None,
@@ -815,21 +815,21 @@ pub(crate) fn sums_declared_here(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '
             Item::Fn { name, .. } => {
                 let name = *name;
                 let held = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                keys.insert(nikaia_std::block::Text::from(world.words.resolve(held).to_string()));
+                keys.insert(nikaia_std::block::Text::from(world.words.resolve(&held).to_string()));
             },
             Item::Impl { trait_name, target, methods, .. } => {
                 let trait_name = *trait_name;
-                let mut owners: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(world.words.resolve(target.name).to_string())], nikaia_std::block::place::Turn);
+                let mut owners: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(world.words.resolve(&target.name).to_string())], nikaia_std::block::place::Turn);
                 match trait_name {
                     None => { },
-                    Some(named) => { owners.push_in(nikaia_std::block::Text::from(world.words.resolve(named).to_string()), nikaia_std::block::place::Turn); },
+                    Some(named) => { owners.push_in(nikaia_std::block::Text::from(world.words.resolve(&named).to_string()), nikaia_std::block::place::Turn); },
                 }
                 for method in methods.iter() {
                     match &method.node {
                         Item::Fn { name, .. } => {
                             let name = *name;
                             let held = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            for owner in owners.iter() { keys.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = world.words.resolve(held)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)); }
+                            for owner in owners.iter() { keys.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = world.words.resolve(&held)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)); }
                         },
                         _ => { },
                     }

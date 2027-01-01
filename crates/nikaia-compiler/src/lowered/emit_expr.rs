@@ -992,7 +992,8 @@ impl EmitState {
         if fails { out.push("{ Ok("); } else { out.push("{ "); }
         let outer = walk.in_a_kept_call;
         walk.in_a_kept_call = true;
-        self.emit_expr(world, walk, out, host, &kept.call, depth, inside, &EmitScope::plain())?;
+        let around = EmitScope { awaits_in: if pauses { Some(String::from("")) } else { None }, ..EmitScope::plain() };
+        self.emit_expr(world, walk, out, host, &kept.call, depth, inside, &around)?;
         walk.in_a_kept_call = outer;
         if fails { out.push(") }"); } else { out.push(" }"); }
         if pauses { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = emit_boxed_future_in(host.overlaps_user_code())] 12 + nikaia_std::block::room(__nikaia_f0), ") as {}<'_, _>", __nikaia_f0)); }

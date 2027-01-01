@@ -35,7 +35,7 @@ pub(crate) fn callee_of_call(names: &parsing::InternerContext, written: &str, co
     let plain = callee_named(names, nikaia_std::block::Text::from(written.to_string()), own, library, items);
     if written.ends_with(')') { return plain; }
     let mut within = false;
-    for option in config.iter() { if names.resolve(option.name) == "within" { within = true; } }
+    for option in config.iter() { if names.resolve(&option.name) == "within" { within = true; } }
     if !within { return plain; }
     let entry = match callee_named(names, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 8 + nikaia_std::block::room(__nikaia_f0), "{}(within)", __nikaia_f0), own, library, items) { Some(__nikaia_value) => __nikaia_value, None => return plain };
     let found = matches!(entry, Callee::Own(_) | Callee::Library { .. });
@@ -106,8 +106,8 @@ pub(crate) fn bounds_with_required(own: &Ledger, library: &Ledger, named: &[Stri
 
 pub(crate) fn functions_a_bound_declares(names: &parsing::InternerContext, generics: &[GenericParam], parameter: &str, member: &str, own: &Ledger, library: &Ledger, found: &mut Vec<String>) {
     for generic in generics.iter() {
-        if names.resolve(generic.name) != parameter { continue; }
-        let named: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generic.bounds.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |b| { nikaia_std::block::Text::from(names.resolve(*b).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+        if names.resolve(&generic.name) != parameter { continue; }
+        let named: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generic.bounds.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |b| { nikaia_std::block::Text::from(names.resolve(b).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         for declared in bounds_with_required(own, library, &named) {
             let methods = match *nikaia_std::index::get(&own.traits, &declared) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&library.traits, &declared) { Some(__nikaia_value) => __nikaia_value, None => continue } };
             let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = declared, __nikaia_f1 = member] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
@@ -152,7 +152,7 @@ pub(crate) fn seen_through(seen: Vec<Seen>, args: &[FnArg], body: &Block, names:
 pub(crate) fn steps_bound(args: &[FnArg], body: &Block, names: &parsing::InternerContext) -> collections::BTreeMap<String, String> {
     let mut steps: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     #[allow(unused_mut)] let mut others: Vec<String> = vec![];
-    others.reserve(args.iter().size_hint().0); for arg in args.iter() { others.push(nikaia_std::block::Text::from(names.resolve(arg.name).to_string())); }
+    others.reserve(args.iter().size_hint().0); for arg in args.iter() { others.push(nikaia_std::block::Text::from(names.resolve(&arg.name).to_string())); }
     for block in check_visit_blocks_within(body) {
         for stmt in block.stmts.iter() {
             match &stmt.node {
@@ -161,7 +161,7 @@ pub(crate) fn steps_bound(args: &[FnArg], body: &Block, names: &parsing::Interne
                     let step = if bound.len() == 1 && !mutable && ty.is_none() { step_named(names, value) } else { None };
                     for symbol in bound.iter() {
                         let symbol = *symbol;
-                        let name = nikaia_std::block::Text::from(names.resolve(symbol).to_string());
+                        let name = nikaia_std::block::Text::from(names.resolve(&symbol).to_string());
                         if step.is_none() || steps.contains_key(nikaia_std::index::as_text(&name)) { others.push(name); } else {
                             steps.insert(name, nikaia_std::index::or(match step.as_ref() {
                                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -170,18 +170,18 @@ pub(crate) fn steps_bound(args: &[FnArg], body: &Block, names: &parsing::Interne
                         }
                     }
                 },
-                Stmt::Comptime { name, .. } => { let name = *name; others.push(nikaia_std::block::Text::from(names.resolve(name).to_string())); },
+                Stmt::Comptime { name, .. } => { let name = *name; others.push(nikaia_std::block::Text::from(names.resolve(&name).to_string())); },
                 Stmt::Assign { target, .. } => { match target {
-                    Expr::Variable(name, _) => { let name = *name; others.push(nikaia_std::block::Text::from(names.resolve(name).to_string())); },
+                    Expr::Variable(name, _) => { let name = *name; others.push(nikaia_std::block::Text::from(names.resolve(&name).to_string())); },
                     _ => { },
                 }; },
                 Stmt::For { bindings, caught, .. } => {
                     let caught = *caught;
                     others.reserve(bindings.iter().size_hint().0); for symbol in bindings.iter() {
                         let symbol = *symbol;
-                        others.push(nikaia_std::block::Text::from(names.resolve(symbol).to_string()));
+                        others.push(nikaia_std::block::Text::from(names.resolve(&symbol).to_string()));
                     }
-                    for symbol in caught_names((caught).as_ref()) { others.push(nikaia_std::block::Text::from(names.resolve(symbol).to_string())); }
+                    for symbol in caught_names((caught).as_ref()) { others.push(nikaia_std::block::Text::from(names.resolve(&symbol).to_string())); }
                 },
                 _ => { },
             }
@@ -190,7 +190,7 @@ pub(crate) fn steps_bound(args: &[FnArg], body: &Block, names: &parsing::Interne
                     Expr::Closure { params, .. } => {
                         others.reserve(params.iter().size_hint().0); for symbol in params.iter() {
                             let symbol = *symbol;
-                            others.push(nikaia_std::block::Text::from(names.resolve(symbol).to_string()));
+                            others.push(nikaia_std::block::Text::from(names.resolve(&symbol).to_string()));
                         }
                     },
                     Expr::Match { arms, .. } => { for arm in arms.iter() { frame_pattern_names(&arm.pattern, names, &mut others); } },
@@ -219,7 +219,7 @@ pub(crate) fn steps_bound(args: &[FnArg], body: &Block, names: &parsing::Interne
 pub(crate) fn step_named(names: &parsing::InternerContext, value: &Expr) -> Option<String> {
     match value {
         Expr::Closure { .. } => Some(String::from("")),
-        Expr::Variable(symbol, _) => { let symbol = *symbol; Some(nikaia_std::block::Text::from(names.resolve(symbol).to_string())) },
+        Expr::Variable(symbol, _) => { let symbol = *symbol; Some(nikaia_std::block::Text::from(names.resolve(&symbol).to_string())) },
         Expr::Path(segments, _) => Some(written_path(names, segments)),
         _ => None,
     }
@@ -231,7 +231,7 @@ pub(crate) fn called_name(names: &parsing::InternerContext, func: &Expr) -> Opti
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     match func {
-        Expr::Variable(symbol, _) => { let symbol = *symbol; Some(nikaia_std::block::Text::from(names.resolve(symbol).to_string())) },
+        Expr::Variable(symbol, _) => { let symbol = *symbol; Some(nikaia_std::block::Text::from(names.resolve(&symbol).to_string())) },
         Expr::Path(segments, _) => Some(written_path(names, segments)),
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         _ => None,
@@ -249,7 +249,7 @@ pub(crate) fn written_path(names: &parsing::InternerContext, segments: &[parsing
     let mut written: String = String::from("");
     for k in 0..segments.len() as i64 {
         if k > 0 { written = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0); }
-        let segment = names.resolve(*unsafe { nikaia_std::proven::read(&segments, (k) as usize) });
+        let segment = names.resolve(unsafe { nikaia_std::proven::read(&segments, (k) as usize) });
         written = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = segment] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1);
     }
     written
@@ -267,7 +267,7 @@ pub(crate) fn names_a_variant(names: &parsing::InternerContext, name: &str, own:
             Item::Struct { name, .. } => { let name = *name; name },
             _ => continue,
         };
-        if names.resolve(symbol) == declared { return true; }
+        if names.resolve(&symbol) == declared { return true; }
     }
     false
 }

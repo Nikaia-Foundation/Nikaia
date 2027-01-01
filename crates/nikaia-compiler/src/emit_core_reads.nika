@@ -2175,6 +2175,7 @@ impl EmitState {
 				function: scope.function.clone(),
 				channel: channel.clone(),
 				fails_with: if channel == scope.channel { scope.fails_with.clone() } else { [] },
+				awaits_in: scope.caller(),
 			}
 			if fallible {
 				out.push(f"Ok::<_, {channel}>(")
@@ -2367,6 +2368,7 @@ impl EmitState {
 				function: scope.function.clone(),
 				channel: channel.clone(),
 				fails_with: if channel == scope.channel { scope.fails_with.clone() } else { [] },
+				awaits_in: scope.caller(),
 			}
 			if fallible {
 				out.push(f"Ok::<_, {channel}>(")

@@ -19,15 +19,15 @@ pub fn written_expression(names: &parsing::InternerContext, expr: &Expr) -> Stri
             nikaia_std::__nikaia_sized_format!([__nikaia_f0 = body] 5 + nikaia_std::block::room(__nikaia_f0), "f\"{}\"", __nikaia_f0)
         },
         Expr::LitNull(_) => String::from("null"),
-        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(names.resolve(name).to_string()) },
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(names.resolve(&name).to_string()) },
         Expr::Path(segments, _) => path_written(names, segments),
-        Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = operand(names, base), __nikaia_f1 = names.resolve(name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1) },
-        Expr::SafeField { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = operand(names, base), __nikaia_f1 = names.resolve(name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}?.{}", __nikaia_f0, __nikaia_f1) },
+        Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = operand(names, base), __nikaia_f1 = names.resolve(&name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1) },
+        Expr::SafeField { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = operand(names, base), __nikaia_f1 = names.resolve(&name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}?.{}", __nikaia_f0, __nikaia_f1) },
         Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); nikaia_std::__nikaia_sized_format!([__nikaia_f0 = operand(names, base), __nikaia_f1 = written_expression(names, index)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}[{}]", __nikaia_f0, __nikaia_f1) },
         Expr::Call { func, args, .. } if { let func = nikaia_std::boxed::peek(&func); spread_written_word(names, func) && args.len() == 1 } => { let func = nikaia_std::boxed::open(func); nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written_expression(names, unsafe { nikaia_std::proven::read(&args, (0) as usize) })] 2 + nikaia_std::block::room(__nikaia_f0), "..{}", __nikaia_f0) },
         Expr::Call { func, args, config, .. } => { let func = nikaia_std::boxed::open(func); nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written_expression(names, func), __nikaia_f1 = call_written(names, args, config)] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1) },
-        Expr::MethodCall { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = operand(names, receiver), __nikaia_f1 = names.resolve(method), __nikaia_f2 = call_written(names, args, config)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}.{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2) },
-        Expr::SafeMethod { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = operand(names, receiver), __nikaia_f1 = names.resolve(method), __nikaia_f2 = call_written(names, args, config)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}?.{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2) },
+        Expr::MethodCall { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = operand(names, receiver), __nikaia_f1 = names.resolve(&method), __nikaia_f2 = call_written(names, args, config)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}.{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2) },
+        Expr::SafeMethod { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = operand(names, receiver), __nikaia_f1 = names.resolve(&method), __nikaia_f2 = call_written(names, args, config)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}?.{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2) },
         Expr::Unary { op, expr, .. } => { let expr = nikaia_std::boxed::open(expr); nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unary_word(op), __nikaia_f1 = operand(names, expr)] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1) },
         Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
@@ -57,7 +57,7 @@ pub(crate) fn path_written(names: &parsing::InternerContext, segments: &[parsing
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     parts.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() {
         let segment = *segment;
-        parts.push_in(nikaia_std::block::Text::from(names.resolve(segment).to_string()), nikaia_std::block::place::Block);
+        parts.push_in(nikaia_std::block::Text::from(names.resolve(&segment).to_string()), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(parts.join("::"))
 }
@@ -71,7 +71,7 @@ pub(crate) fn all_written(names: &parsing::InternerContext, items: &[Expr]) -> S
 pub(crate) fn call_written(names: &parsing::InternerContext, args: &[Expr], config: &[ConfigArg]) -> String {
     if config.is_empty() { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = all_written(names, args)] 2 + nikaia_std::block::room(__nikaia_f0), "({})", __nikaia_f0); }
     let mut options: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    options.reserve_in(config.iter().size_hint().0, nikaia_std::block::place::Block); for option in config.iter() { options.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = names.resolve(option.name), __nikaia_f1 = written_expression(names, &option.value)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); }
+    options.reserve_in(config.iter().size_hint().0, nikaia_std::block::place::Block); for option in config.iter() { options.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = names.resolve(&option.name), __nikaia_f1 = written_expression(names, &option.value)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); }
     if args.is_empty() { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(options.join(", "))] 4 + nikaia_std::block::room(__nikaia_f0), "(; {})", __nikaia_f0); }
     nikaia_std::__nikaia_sized_format!([__nikaia_f0 = all_written(names, args), __nikaia_f1 = nikaia_std::block::Text::from(options.join(", "))] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "({}; {})", __nikaia_f0, __nikaia_f1)
 }
@@ -157,7 +157,7 @@ pub(crate) fn written_pattern_path(names: &parsing::InternerContext, path: &[par
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, segment) = __nikaia_item; 
         if (at as i64) == written.after { out.push_str(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(types.join(", "))] 2 + nikaia_std::block::room(__nikaia_f0), "[{}]", __nikaia_f0)); }
         if at > 0 { out.push_str("::"); }
-        out.push_str(names.resolve(*segment));
+        out.push_str(names.resolve(segment));
     } } } }
     if written.after == path.len() as i64 { out.push_str(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(types.join(", "))] 2 + nikaia_std::block::room(__nikaia_f0), "[{}]", __nikaia_f0)); }
     out

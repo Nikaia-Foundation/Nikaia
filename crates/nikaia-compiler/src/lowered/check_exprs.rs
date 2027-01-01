@@ -52,7 +52,7 @@ pub(crate) fn width_of_binary(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_,
 }
 
 pub(crate) fn width_of_method(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: parsing::Symbol, into: &str) -> Vec<String> {
-    let name = nikaia_std::block::Text::from(world.words.resolve(method).to_string());
+    let name = nikaia_std::block::Text::from(world.words.resolve(&method).to_string());
     if !name.starts_with("wrapping_") && !name.starts_with("saturating_") && !name.starts_with("truncating_") && !name.starts_with("bits_as_") && !name.starts_with("rotate_") { return vec![]; }
     vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written_expression(world.words, receiver), __nikaia_f1 = into, __nikaia_f2 = name] 12 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "({} as {}).{}(…)", __nikaia_f0, __nikaia_f1, __nikaia_f2)]
 }
@@ -337,7 +337,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn mixed_text_assigned(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: &Expr, value: &Expr, found: &Ty) -> bool {
         let name = match target {
-            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
+            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(&name).to_string()) },
             _ => return false,
         };
         if !self.flow.mixed_text.contains(nikaia_std::index::as_text(&name)) { return false; }
@@ -362,7 +362,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn owned_text_into_a_literal_binding(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: &Expr, found: &Ty, into: &Ty, span: &Span) -> bool {
         let name = match target {
-            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
+            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(&name).to_string()) },
             _ => return false,
         };
         let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -440,7 +440,7 @@ pub(crate) fn a_parameter_binding(local: &CheckLocal) -> bool {
 
 pub(crate) fn a_variant_path(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, segments: &[parsing::Symbol]) -> bool {
     if segments.len() != 2 { return false; }
-    state.is_variant(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }), world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }))
+    state.is_variant(world.words.resolve(unsafe { nikaia_std::proven::read(&segments, (0) as usize) }), world.words.resolve(unsafe { nikaia_std::proven::read(&segments, (1) as usize) }))
 }
 
 impl CheckState {

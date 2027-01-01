@@ -12,8 +12,8 @@ impl EmitState {
 	/// **Whether this file lowers to the block types** (ADR-327 D4, #490):
 	/// `Vec`, `String`, `vec![…]` and `format!(…)` are `nikaia_std::block`'s
 	/// `List`, `Text` and the two built in place, for programs and the tools
-	/// alike, one rule for every file. A grammar's file too: winnow-grammar
-	/// 0.2 writes the standard library by full path in what it expands, and
+	/// alike, one rule for every file. A grammar's file too: the generator
+	/// writes the standard library by full path in what it expands, and
 	/// the grammar says `collect nikaia_std::block::List;`, so its
 	/// repetitions collect into a block's list (`emit_grammar_over`).
 	fn on_block_types(ref self) -> bool {
@@ -197,8 +197,7 @@ impl EmitNeeds {
 			}
 		}
 		if self.driver {
-			out.push_str("use winnow_grammar::rt::Parallelism;\n")
-			out.push_str("use winnow_grammar::ParseContext;\n")
+			out.push_str("use nikaia_std::parser_runtime::Parallelism;\n")
 		}
 		// **Always, and allowed to be unused.** It used to be written only
 		// where the program had a `use std::…` line of its own, which is not

@@ -1616,7 +1616,7 @@ impl EmitState {
 		if pointer == 0 {
 			if changing_code == 3 {
 				// `&mut &*` is written above.
-			} else if changing_code == 2 && self.held_boxed_code(world, walk, arg) != "" {
+			} else if changing_code == 2 && self.held_boxed_code(world, walk, arg, false) != "" {
 				// The closure that puts its failures in the box, made here.
 				out.push("&mut ")
 			} else if changing_code == 2 && walk.dyn_code && self.emit_arg_dyn_code_handed_on(world,
@@ -1934,6 +1934,9 @@ impl EmitState {
 				// before the caller's frame is. The boxed shape keeps its `move`:
 				// the future outlives the closure body it is made in.
 				let runs = self.facts.run_lambdas.contains(node_key(arg))
+				// Handed to a function's synchronous form it is a plain closure
+				// (ADR-288 D31).
+				let plain = runs && walk.sync_args.contains(node_key(arg))
 				// **Inside a kept lambda that pauses, where tasks run on
 				// threads, the closure owns a clone of what it captures**
 				// (#2669): one that borrows it makes rustc's `Send` of the kept
@@ -1943,7 +1946,7 @@ impl EmitState {
 				// over before the capture's frame is (Part I 5.4 A), and the
 				// kept lambda's `Send` future holds the capture, so its type
 				// is `Send` already.
-				let owns = runs && host.overlaps_user_code() && walk.in_a_pausing_kept_lambda > 0
+				let owns = runs && !plain && host.overlaps_user_code() && walk.in_a_pausing_kept_lambda > 0
 				let changes: Vec[String] = self.facts.changed_captures
 					.get(node_key(arg))
 					?.clone()
@@ -1980,6 +1983,8 @@ impl EmitState {
 						}
 					}
 					out.push(f"async move |{joined}| ")
+				} else if plain {
+					out.push(f"|{joined}| ")
 				} else if runs {
 					out.push(f"async |{joined}| ")
 				} else {
@@ -2004,6 +2009,7 @@ impl EmitState {
 				let mut inner = EmitScope::plain() with {
 					origin: scope.origin.clone(),
 					changed: changed,
+					awaits_in: if plain { null } else if runs { scope.caller() } else { "" },
 				}
 				if named && fails_as != BOXED {
 					inner = inner with { channel: fails_as, fails_with: fails_with }
@@ -2093,10 +2099,13 @@ impl EmitState {
 		// kept value that pauses is owned by the closure, for the reason a
 		// kept value run at a pausing parameter is below (#2017); so is one
 		// made in the argument, once for all the calls.
+		// **One handed to a function's synchronous form does not pause** (ADR-288
+		// D31).
+		let plain = walk.sync_args.contains(node)
 		let fit: FactCodeFit? = self.facts.fitted_run_code.get(node)?.clone()
 		if fit != null {
 			let args = emit_fitted_names(fit)
-			let word = if fit.pauses { "async " } else { "" }
+			let word = if fit.pauses && !plain { "async " } else { "" }
 			let owned = fit.kept
 				&& (!emit_arg_names_a_place(arg) || (fit.pauses && host.overlaps_user_code()))
 			let mut code = EmitOut::empty()
@@ -2171,7 +2180,10 @@ impl EmitState {
 		// closure between: an `async` one for a parameter that may pause, which
 		// awaits what the value returns, and `Ok(…)` around what cannot fail.
 		if self.facts.kept_runs.contains_key(node) {
-			let run: FactKeptRun = (self.facts.kept_runs.get(node) ?? return).clone()
+			let mut run: FactKeptRun = (self.facts.kept_runs.get(node) ?? return).clone()
+			if plain {
+				run = run with { pauses: false, awaits: false }
+			}
 			let mut names: Vec[String] = []
 			let mut handed: Vec[String] = []
 			for n in 0..<run.arity {
@@ -2226,7 +2238,11 @@ impl EmitState {
 			self.emit_core_postfix_base(world, walk, out, host, arg, depth, inside, scope)
 			return
 		}
-		let arity = self.emit_arg_run_async(world, inside.statement, i, arg)
+		let arity = if plain {
+			-1
+		} else {
+			self.emit_arg_run_async(world, inside.statement, i, arg)
+		}
 		// **A named function whose read-only parameters are lent, handed over
 		// as a value** (#757): the parameter of function type takes them by
 		// value, so whatever closure is written below lends them to the call.
@@ -2268,9 +2284,22 @@ impl EmitState {
 		// **A function that cannot fail, run by a `fn(..) throws` parameter**
 		// (ADR-351 D4, #732): a closure that calls it and hands its result
 		// over in an `Ok`, `async` where the parameter may pause.
-		let boxing = self.held_boxed_code(world, walk, arg)
+		let boxing = self.held_boxed_code(world, walk, arg, plain)
 		if boxing != "" {
 			out.push(boxing)
+			return
+		}
+		// **A synchronous form's own code, handed to code that may wait** (ADR-288
+		// D31), a method's `sync(f)`: an `async` closure around it, which never does.
+		let own_code = if world.sync_form && !plain { self.own_code_read(world, walk, arg) } else { null }
+		if own_code != null {
+			let (local, count, _) = own_code ?? return
+			let mut names: Vec[String] = []
+			for n in 0..<count {
+				names.push(f"__nikaia_a{n}")
+			}
+			let joined = names.join(", ")
+			out.push(f"async |{joined}| {local}({joined})")
 			return
 		}
 		let never_fails = self.facts.infallible_fn_values.get(node_key(arg)) ?? -1
@@ -2511,13 +2540,13 @@ impl EmitState {
 		world: ref EmitWorld,
 		walk: ref EmitWalk,
 		arg: ref Expr,
+		plain: bool,
 	) -> String {
 		let written: String = match arg {
 			Expr::Variable(symbol, _) => emit_text(world, symbol),
 			else => return "",
 		}
-		let name = self.code_parameter_read(arg, written.clone())
-		let read: String = self.facts.code_alias_reads.get(node_key(arg))?.clone() ?? written
+		let name = self.code_parameter_read(arg, written)
 		if !self.passes_in(world, walk.keep_function, name) {
 			return ""
 		}
@@ -2525,28 +2554,50 @@ impl EmitState {
 		if given == HELD {
 			return ""
 		}
-		let contract = self.own_contracts.functions.get(walk.keep_function) ?? return ""
-		let signature = contract.signature ?? return ""
+		let (local, count, is_sync) = self.own_code_read(world, walk, arg) ?? return ""
+		let mut names: Vec[String] = []
+		for n in 0..<count {
+			names.push(f"__nikaia_a{n}")
+		}
+		let joined = names.join(", ")
+		// A synchronous form's code never waits, also where its callee may
+		// (ADR-288 D31).
+		let head = if is_sync || (world.sync_form && plain) { "" } else { "async " }
+		let pause = if is_sync || world.sync_form { "" } else { ".await" }
+		return f"{head}|{joined}| {local}({joined}){pause}.map_err(nikaia_std::error::boxed)"
+	}
+
+	/// The code parameter of the function being written that `arg` names: the
+	/// name it is read under, how many values it takes, and whether its type is
+	/// `sync`. None for any other argument.
+	fn own_code_read(
+		ref self,
+		world: ref EmitWorld,
+		walk: ref EmitWalk,
+		arg: ref Expr,
+	) -> (String, i64, bool)? {
+		let written: String = match arg {
+			Expr::Variable(symbol, _) => emit_text(world, symbol),
+			else => return null,
+		}
+		let name = self.code_parameter_read(arg, written.clone())
+		let read: String = self.facts.code_alias_reads.get(node_key(arg))?.clone() ?? written
+		let contract = self.own_contracts.functions.get(walk.keep_function) ?? return null
+		let signature = contract.signature ?? return null
 		for (param, ty) in signature.params {
 			if param != name {
 				continue
 			}
-			match ty {
-				Ty::Fn { params, is_sync, .. } => {
-					let mut names: Vec[String] = []
-					for n in 0..<params.len() {
-						names.push(f"__nikaia_a{n}")
-					}
-					let joined = names.join(", ")
-					let local = emit_local_name(self.facts.comptime_names, read)
-					let head = if is_sync { "" } else { "async " }
-					let pause = if is_sync { "" } else { ".await" }
-					return f"{head}|{joined}| {local}({joined}){pause}.map_err(nikaia_std::error::boxed)"
-				},
-				else => return "",
+			return match ty {
+				Ty::Fn { params, is_sync, .. } => (
+					emit_local_name(self.facts.comptime_names, read),
+					params.len(),
+					is_sync,
+				),
+				else => null,
 			}
 		}
-		return ""
+		return null
 	}
 
 	/// **The code a call hands its callee, told what it fails with** (#6300),
@@ -3456,9 +3507,15 @@ impl EmitState {
 			out.push(REBUILDS_OWNED)
 			walk.owned_arguments.insert(owned)
 		}
+		// **The synchronous form of a function written `sync(f)`** (ADR-288 D31).
+		let synchronous = walk.sync_args.contains(node_key(func))
+		if synchronous {
+			out.push("__sync")
+		}
 		// **A function that cuts boxes is handed the block at hand** (#3865):
 		// inside another, which has it, the call is the twin's.
 		let here_call = walk.here_block
+			&& !synchronous
 			&& owned < 0
 			&& routed == null
 			&& read_into == null
@@ -3680,7 +3737,7 @@ impl EmitState {
 		}
 		// Not passed, so the declaration's default is the value. It is a
 		// literal, and Nikaia spells a literal the way the language below does
-		// (ADR-grammar-lowering-v1 D2).
+		// (ADR-grammar-lowering-v2 D2).
 		out.push(option_left_out(option.default, option.ty))
 	}
 
@@ -3712,6 +3769,7 @@ impl EmitState {
 			tasks_channel: channel.clone(),
 			tasks_function: owner.clone(),
 			fails_with: if channel == scope.channel { scope.fails_with.clone() } else { [] },
+			awaits_in: if paused { scope.caller() } else { null },
 		}
 		self.emit_core_block(world, walk, out, host, body, depth, failing, inner, EmitTail::Value)
 	}
@@ -3934,6 +3992,7 @@ impl EmitState {
 			tasks_channel: channel.clone(),
 			tasks_function: owner,
 			fails_with: if own == scope.channel { scope.fails_with.clone() } else { [] },
+			awaits_in: if walk.async_pausing { scope.caller() } else { null },
 		}
 		// **A child task's fallback waits for its handle's word** (D22,
 		// #2808): a `join` under a `catch` takes the failure, any other end

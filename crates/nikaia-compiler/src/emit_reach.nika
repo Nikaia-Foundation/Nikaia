@@ -8,12 +8,18 @@
 use std::collections
 use std::parsing
 
-/// The keys of the ledger's functions that may pause.
+/// The keys of the ledger's functions that may pause: a call is a future of
+/// one that pauses, and of one an argument decides (`sync(f)`), which is
+/// lowered as `async` for the arguments that do.
 fn reach_pausing_keys(contracts: ref Ledger) -> collections::BTreeSet[String] {
 	let mut pausing: collections::BTreeSet[String] = collections::BTreeSet()
 	for key in contracts.functions.keys() {
 		let contract = contracts.functions.get(key) ?? continue
-		if !contract.sync_claim.is_sync() {
+		let is_future = match contract.sync_claim {
+			Sync::From(_) => true,
+			claim => !claim.is_sync(),
+		}
+		if is_future {
 			pausing.insert(key.clone())
 		}
 	}

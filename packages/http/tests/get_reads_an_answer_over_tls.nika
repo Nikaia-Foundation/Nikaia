@@ -1,0 +1,85 @@
+// `http::get` over HTTPS (#668), against a local `net::listen` with TLS whose
+// certificate the client trusts with `net::Tls::trusting` (the committed
+// `tests/compiler/tls/`). The server is a plain `std::net` listener that
+// writes each answer by hand, so the three ways a body ends are the test's:
+//
+// * `/length`: `Content-Length`, and the server keeps the connection open,
+//   so the body ends where the length says and not with a close;
+// * `/chunks`: chunked, cut in the middle of a chunk, with a chunk extension
+//   and a trailer, the connection kept open as well;
+// * anything else: a `404` with neither, whose body ends with the connection.
+//
+// The `404` is returned and not thrown. What the server saw shows the request
+// as it went over the wire: the target, the host, `connection: close` and the
+// header the caller added.
+use http
+use std::net
+use std::process
+
+// The head of the request on `connection`: everything up to its empty line.
+fn head(mut connection: net::Connection) -> String throws {
+	let mut got = String()
+	while !got.contains("\r\n\r\n") {
+		let more = connection.read()
+		if more.is_empty() {
+			break
+		}
+		got.push_str(more.text())
+	}
+	return got
+}
+
+// Three connections, each answered by its path. It returns the heads it read.
+fn serve(listener: net::Listener) -> Vec[String] throws {
+	let mut seen: Vec[String] = []
+	// The connections that stay open until the last client is answered.
+	let mut held: Vec[net::Connection] = []
+	while seen.len() < 3 {
+		let mut connection = listener.accept()
+		let asked = head(connection)
+		if asked.starts_with("GET /length") {
+			connection.write("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 13\r\n\r\nhello, length")
+			held.push(connection)
+		} else if asked.starts_with("GET /chunks") {
+			connection.write("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhel")
+			connection.write("lo\r\nA;note=1\r\n, chunks!!\r\n0\r\nX-Sum: 1\r\n\r\n")
+			held.push(connection)
+		} else {
+			connection.write("HTTP/1.1 404 Not Found\r\nX-Why: no such page\r\n\r\nnothing here")
+		}
+		seen.push(asked)
+	}
+	return seen
+}
+
+fn main() throws {
+	let repo = process::command("git", ["rev-parse", "--show-toplevel"]).run().stdout.trim().clone()
+	let certificate = f"{repo}/tests/compiler/tls/localhost.cert.pem"
+	let key = f"{repo}/tests/compiler/tls/localhost.key.pem"
+	let listener = net::listen("127.0.0.1:0"; tls: net::Tls::files(certificate, key))
+	let bound = listener.address()
+	let (_, port) = bound.rsplit_once(":") ?? ("", "0")
+	let at = f"https://localhost:{port}"
+	let server = async(detached) fn { serve(listener) }
+
+	let length = http::get(
+		f"{at}/length?unit=bytes#top";
+		headers: [http::Header { name: "accept", value: "text/plain" }],
+		tls: net::Tls::trusting(certificate),
+	)
+	println(f"/length: {length.status}, {length.header("Content-Type") ?? "no type"}, {length.headers.len()} headers: {length.text()}")
+
+	let chunks = http::get(f"{at}/chunks"; tls: net::Tls::trusting(certificate))
+	println(f"/chunks: {chunks.status}, {chunks.header("transfer-encoding") ?? "no coding"}, {chunks.body.len()} bytes: {chunks.text()}")
+
+	let missing = http::get(f"{at}/missing"; tls: net::Tls::trusting(certificate))
+	println(f"/missing: {missing.status}, {missing.header("x-why") ?? "no reason"}: {missing.text()}")
+
+	for asked in server.join() {
+		for line in asked.lines() {
+			if !line.is_empty() {
+				println(f"the server read: {line.replace(port, "PORT")}")
+			}
+		}
+	}
+}

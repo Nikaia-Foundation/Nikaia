@@ -41,13 +41,13 @@ impl CheckState {
                     let mut traits: Vec<String> = vec![];
                     traits.reserve(generic.bounds.iter().size_hint().0); for bound in generic.bounds.iter() {
                         let bound = *bound;
-                        traits.push(nikaia_std::block::Text::from(world.words.resolve(bound).to_string()));
+                        traits.push(nikaia_std::block::Text::from(world.words.resolve(&bound).to_string()));
                     }
-                    bounds.insert(nikaia_std::block::Text::from(world.words.resolve(generic.name).to_string()), traits);
+                    bounds.insert(nikaia_std::block::Text::from(world.words.resolve(&generic.name).to_string()), traits);
                 }
                 if bounds.is_empty() { return; }
                 let mut own: String = String::from("new");
-                if name.is_some() { own = nikaia_std::block::Text::from(world.words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => return }).to_string()); }
+                if name.is_some() { own = nikaia_std::block::Text::from(world.words.resolve(&match name { Some(__nikaia_value) => __nikaia_value, None => return }).to_string()); }
                 let mut key = nikaia_std::block::Text::from(own.to_string());
                 if target.is_some() { key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(target, || ""), __nikaia_f1 = own] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1); }
                 self.declared_bounds.insert(key, bounds);
@@ -59,9 +59,9 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_drivers_row(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         match expr {
-            Expr::MethodCall { method, .. } => { let method = *method; self.dsl_drivers.contains(nikaia_std::index::as_text(&(world.words.resolve(method)))) },
+            Expr::MethodCall { method, .. } => { let method = *method; self.dsl_drivers.contains(nikaia_std::index::as_text(&(world.words.resolve(&method)))) },
             Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
-                Expr::Variable(name, _) => { let name = *name; self.dsl_drivers.contains(nikaia_std::index::as_text(&(world.words.resolve(name)))) },
+                Expr::Variable(name, _) => { let name = *name; self.dsl_drivers.contains(nikaia_std::index::as_text(&(world.words.resolve(&name)))) },
                 _ => false,
             } },
             _ => false,
@@ -86,7 +86,7 @@ impl CheckState {
         let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         written.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for part in segments.iter() {
             let part = *part;
-            written.push_in(nikaia_std::block::Text::from(world.words.resolve(part).to_string()), nikaia_std::block::place::Block);
+            written.push_in(nikaia_std::block::Text::from(world.words.resolve(&part).to_string()), nikaia_std::block::place::Block);
         }
         let name = nikaia_std::block::Text::from(written.join("::"));
         let at = match nikaia_std::text::find_first(&name, &"::") { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -103,7 +103,7 @@ impl CheckState {
             _ => return false,
         };
         match base {
-            Expr::Variable(name, _) => { let name = *name; self.has_an_open_argument(world.words.resolve(name)) },
+            Expr::Variable(name, _) => { let name = *name; self.has_an_open_argument(world.words.resolve(&name)) },
             _ => false,
         }
     }
@@ -124,7 +124,7 @@ impl CheckState {
             #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
             let __nikaia_next: &Expr = '__nikaia_again: { return {
         match expr {
-            Expr::Variable(name, _) => { let name = *name; self.names_a_binding_or_a_function(world, world.words.resolve(name)) },
+            Expr::Variable(name, _) => { let name = *name; self.names_a_binding_or_a_function(world, world.words.resolve(&name)) },
             Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
             Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); break '__nikaia_again receiver },
             Expr::SafeMethod { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); break '__nikaia_again receiver },
@@ -151,7 +151,7 @@ impl CheckState {
         let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         written.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for part in segments.iter() {
             let part = *part;
-            written.push_in(nikaia_std::block::Text::from(world.words.resolve(part).to_string()), nikaia_std::block::place::Block);
+            written.push_in(nikaia_std::block::Text::from(world.words.resolve(&part).to_string()), nikaia_std::block::place::Block);
         }
         resolve_call(world, &nikaia_std::block::Text::from(written.join("::"))).is_some()
     }
@@ -168,7 +168,7 @@ impl CheckState {
         match expr {
             Expr::LitInt { .. } => true,
             Expr::LitFloat(_, _) => true,
-            Expr::Variable(name, _) => { let name = *name; self.folds_to_a_number(world.words.resolve(name)) },
+            Expr::Variable(name, _) => { let name = *name; self.folds_to_a_number(world.words.resolve(&name)) },
             _ => false,
         }
     }
@@ -184,10 +184,10 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn spelling(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type, span: &Span) {
-        if world.words.resolve(ty.name) == "Shared" && !ty.generics.is_empty() && world.words.resolve(unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }.name) == "Locked" {
+        if world.words.resolve(&ty.name) == "Shared" && !ty.generics.is_empty() && world.words.resolve(&unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }.name) == "Locked" {
             let held = unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) };
             let mut inside: String = String::from("T");
-            if !held.generics.is_empty() { inside = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&held.generics, (0) as usize) }.name).to_string()); }
+            if !held.generics.is_empty() { inside = nikaia_std::block::Text::from(world.words.resolve(&unsafe { nikaia_std::proven::read(&held.generics, (0) as usize) }.name).to_string()); }
             self.findings.push(check_refusal("NK1123", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = inside] 56 + nikaia_std::block::room(__nikaia_f0), "Write `SharedMut[{}]` instead of a `Shared` around a lock.", __nikaia_f0), vec![String::from("The common case has a short name, and it's the only way to write it: one type, one spelling.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = inside] 20 + nikaia_std::block::room(__nikaia_f0), "Write `SharedMut[{}]`.", __nikaia_f0))));
         }
         for inner in ty.generics.iter() { self.spelling(world, inner, span); }
@@ -205,7 +205,7 @@ pub(crate) fn any_unknown(types: &[Ty]) -> bool {
 // this was written - see `contracts::sync`.
 pub(crate) fn names_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> Option<String> {
     match expr {
-        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(world.words.resolve(name).to_string())) },
+        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(world.words.resolve(&name).to_string())) },
         _ => None,
     }
 }

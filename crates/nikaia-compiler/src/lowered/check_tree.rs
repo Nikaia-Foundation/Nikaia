@@ -147,7 +147,7 @@ impl nikaia_std::block::DeepSize for CheckTreeHeld {
 }
 
 impl<'a> CheckTreeWalk<'a, 'a> {
-    pub(crate) fn text(&self, name: parsing::Symbol) -> String { nikaia_std::block::Text::from(self.words.resolve(name).to_string()) }
+    pub(crate) fn text(&self, name: parsing::Symbol) -> String { nikaia_std::block::Text::from(self.words.resolve(&name).to_string()) }
     pub(crate) fn texts(&self, names: &[parsing::Symbol], between: &str) -> String {
         let mut all: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         all.reserve_in(names.iter().size_hint().0, nikaia_std::block::place::Block); for name in names.iter() {

@@ -124,7 +124,7 @@ impl CheckState {
                 let mut traits: Vec<String> = vec![];
                 traits.reserve(generic.bounds.iter().size_hint().0); for bound in generic.bounds.iter() {
                     let bound = *bound;
-                    traits.push(nikaia_std::block::Text::from(world.words.resolve(bound).to_string()));
+                    traits.push(nikaia_std::block::Text::from(world.words.resolve(&bound).to_string()));
                 }
                 bounds.insert(world.here.text(generic.name), traits);
             }

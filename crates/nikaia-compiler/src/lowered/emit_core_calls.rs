@@ -877,7 +877,7 @@ impl EmitState {
         let fails = !contract.fails_with.is_empty();
         let leaves = fails && flow.breaks_to >= 0;
         if leaves { out.push("match "); }
-        let boxed = self.closes_a_pausing_cycle(&scope.function, &key);
+        let boxed = self.closes_a_pausing_cycle(&scope.caller(), &key);
         if boxed { out.push("std::boxed::Box::pin("); }
         self.emit_core_postfix_base(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, depth, flow, scope)?;
         out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = escaped_name(&called), __nikaia_f1 = nikaia_std::block::Text::from(handed.join(", "))] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), ".{}({})", __nikaia_f0, __nikaia_f1));
@@ -1448,13 +1448,15 @@ impl EmitState {
             let callee = nikaia_std::index::or(pausing, || "".into());
             return Err(nikaia_std::error::throwing(EmitRefused { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = callee] 181 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This lambda calls `{}`, which can pause, but the compiler knows nothing about what the lambda is passed to, so it can't let it pause. Call `{}` outside the lambda and pass in the value.", __nikaia_f0, __nikaia_f1), at: flow.refused_at() }, &"emit_core_call_unwrapped"));
         }
-        let awaits_a_parameter = self.emit_call_awaits_a_parameter(func);
+        let awaits_a_parameter = self.emit_call_awaits_a_parameter(world, func);
         if awaits_a_parameter && flow.in_lambda {
             let callee = self.called_name(world.words, func);
             return Err(nikaia_std::error::throwing(EmitRefused { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = callee] 181 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This lambda calls `{}`, which can pause, but the compiler knows nothing about what the lambda is passed to, so it can't let it pause. Call `{}` outside the lambda and pass in the value.", __nikaia_f0, __nikaia_f1), at: flow.refused_at() }, &"emit_core_call_unwrapped"));
         }
         let decided = pausing.is_none() && self.decided_by_its_lambda(world, func);
-        let settled = decided && (flow.in_lambda || !self.lowered_pausing(&scope.function));
+        let decided_name = if decided { unaliased_in(world.aliases, &nikaia_std::index::or(emit_callee_text(world, func), || "".into())) } else { String::from("") };
+        let settled = decided && (flow.in_lambda || !self.awaits_here(world, scope));
+        let synchronous = settled && self.has_a_sync_form(decided_name.clone());
         let rust_result = self.emit_call_rust_owner_result(world, func);
         let fails_here = flow.can_throw && !flow.caught;
         let wraps_result = rust_result.is_some() && (fails_here || !call_can_fail(&self.facts.run_code_calls, world.words, world.aliases, &self.facts.bound_calls, &self.own_contracts, world.library, &self.described, func));
@@ -1467,18 +1469,28 @@ impl EmitState {
         }
         out.push(&result_open);
         let opened = out.mark();
-        if settled { out.push("nikaia_std::rt::exec::settled("); }
+        if settled && !synchronous { out.push("nikaia_std::rt::exec::settled("); }
         let sends = (pausing.is_some() || awaits_a_parameter) && self.emit_call_sends_a_kept_value(host, args);
         if sends { out.push("(std::boxed::Box::pin("); }
-        let boxed = pausing.is_some() && match self.facts.bound_calls.get(&node_key(func)) {
-            Some(key) => self.method_closes_a_pausing_cycle(&scope.function, &type_last_segment(key)),
-            None => self.closes_a_pausing_cycle(&scope.function, nikaia_std::index::or(pausing.as_deref(), || "")),
+        let boxed = (pausing.is_some() || decided && !synchronous) && match self.facts.bound_calls.get(&node_key(func)) {
+            Some(key) => self.method_closes_a_pausing_cycle(&scope.caller(), &type_last_segment(key)),
+            None => self.closes_a_pausing_cycle(&scope.caller(), nikaia_std::index::or(pausing.as_deref(), || std::convert::AsRef::<str>::as_ref(&decided_name))),
         };
         if boxed { out.push("std::boxed::Box::pin("); }
         let handle = nikaia_std::index::or(self.handle_from(world, func), || "".into());
         let hull = handle != "";
         if hull { if self.handle_from_may_be_null(world, func) { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = handle] 8 + nikaia_std::block::room(__nikaia_f0), "{}::maybe(", __nikaia_f0)); } else { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = handle, __nikaia_f1 = self.called_name(world.words, func)] 15 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::from_c(\"{}\", ", __nikaia_f0, __nikaia_f1)); } }
+        if synchronous {
+            walk.sync_args.insert(node_key(func));
+            for arg in args.iter() { walk.sync_args.insert(node_key(arg)); }
+            for each in config.iter() { walk.sync_args.insert(node_key(&each.value)); }
+        }
         self.emit_core_called(world, walk, out, host, func, args, config, depth, flow, scope)?;
+        if synchronous {
+            walk.sync_args.remove(&node_key(func));
+            for arg in args.iter() { walk.sync_args.remove(&node_key(arg)); }
+            for each in config.iter() { walk.sync_args.remove(&node_key(&each.value)); }
+        }
         if hull { out.push(")"); }
         if boxed { out.push(")"); }
         if sends {
@@ -1487,7 +1499,7 @@ impl EmitState {
         }
         let paused = pausing.is_some() || awaits_a_parameter || decided && !settled;
         if paused { out.push(&emit_async_pause_in(&walk, &nikaia_std::index::or(pausing, || nikaia_std::block::Text::from(self.called_name(world.words, func).to_string()).into()))); }
-        if settled { out.push(")"); }
+        if settled && !synchronous { out.push(")"); }
         let asked = nikaia_std::index::or(call_asked_name(world.words, world.aliases, &self.facts.bound_calls, func), || "".into());
         if asked != "" {
             let mut opened = self.dependency_sum_opened(world, &asked);
@@ -1570,7 +1582,7 @@ impl EmitState {
             _ => false,
         }
     }
-    pub(crate) fn emit_call_awaits_a_parameter(&self, func: &Expr) -> bool { self.facts.run_lambda_calls.contains(&node_key(func)) }
+    pub(crate) fn emit_call_awaits_a_parameter(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr) -> bool { !world.sync_form && self.facts.run_lambda_calls.contains(&node_key(func)) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
@@ -1704,7 +1716,7 @@ impl EmitState {
                     let mut table = false;
                     for c in config.iter() {
                         if !table && emit_text(world, c.name) == "words" && !nikaia_std::list::contains(&options, &"words") {
-                            out.push(", ::std::option::Option::Some(nikaia_std::parsing::InternerContext::clone(&");
+                            out.push(", ::std::option::Option::Some(nikaia_std::parser_runtime::InternerContext::clone(&");
                             self.emit_expr(world, walk, out, host, &c.value, depth, flow, scope)?;
                             out.push("))");
                             table = true;
@@ -2094,7 +2106,7 @@ impl EmitState {
         }
         let mut i: i64 = 0;
         for arg in args.iter() {
-            if self.facts.mut_args.contains(&node_key(arg)) {
+            if self.emit_arg_lent_mut(arg) {
                 let lent_root = root_of(world.words, arg);
                 if lent_root.is_some() {
                     let lent_name = nikaia_std::index::or(lent_root, || "".into());
@@ -2111,7 +2123,7 @@ impl EmitState {
         if lent != "" {
             let mut j: i64 = 0;
             for arg in args.iter() {
-                if !emit_arg_is_closure(arg) && !self.facts.mut_args.contains(&node_key(arg)) && (self.facts.view_reads.contains(&node_key(arg)) || self.emit_reads_place(world, host, arg, &lent)) {
+                if !emit_arg_is_closure(arg) && !self.emit_arg_lent_mut(arg) && (self.facts.view_reads.contains(&node_key(arg)) || self.emit_reads_place(world, host, arg, &lent)) {
                     reading.push_in(j, nikaia_std::block::place::Block);
                     if j > last { last = j; }
                 }
@@ -2121,11 +2133,14 @@ impl EmitState {
         let mut hoisted: Vec<i64> = vec![];
         let mut k: i64 = 0;
         for arg in args.iter() {
-            if k <= last && (made_in_the_call(arg) || reading.contains(&k)) && !emit_arg_is_closure(arg) && !self.facts.mut_args.contains(&node_key(arg)) { hoisted.push(k); }
+            if k <= last && (made_in_the_call(arg) || reading.contains(&k)) && !emit_arg_is_closure(arg) && !self.emit_arg_lent_mut(arg) { hoisted.push(k); }
             k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
         }
         hoisted
     }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn emit_arg_lent_mut(&self, arg: &Expr) -> bool { self.facts.mut_args.contains(&node_key(arg)) || self.facts.relent_args.contains(&node_key(arg)) }
     pub(crate) fn emit_call_formatted_into(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, receiver: Option<&Expr>, on_node: i64, name: &str, args: &[Expr]) -> bool {
         if name != "push_str" && name != "write" || args.len() != 1 || walk.hoisted_args.is_some() { return false; }
         let callee = nikaia_std::index::or(*nikaia_std::index::get(&self.facts.method_callees, &on_node), || "");
@@ -2708,11 +2723,11 @@ impl EmitState {
         let length = is_length(&name, args) || name == "count" && args.is_empty() && self.facts.counted.contains(&on_node);
         let decided_key = nikaia_std::index::or(*nikaia_std::index::get(&self.facts.method_callees, &on_node), || "");
         let decided = !self.method_pauses(on_node) && self.lambda_decides(decided_key);
-        let settled = decided && (flow.in_lambda || !self.lowered_pausing(&scope.function));
+        let settled = decided && (flow.in_lambda || !self.awaits_here(world, scope));
         if settled { out.push("nikaia_std::rt::exec::settled("); }
         let sends = self.method_pauses(on_node) && self.emit_call_sends_a_kept_value(host, args);
         if sends { out.push("(std::boxed::Box::pin("); }
-        let boxed = (self.method_pauses(on_node) || decided) && self.method_closes_a_pausing_cycle(&scope.function, &name);
+        let boxed = (self.method_pauses(on_node) || decided) && self.method_closes_a_pausing_cycle(&scope.caller(), &name);
         if boxed { out.push("std::boxed::Box::pin("); }
         if name == "par_iter" && args.is_empty() && emit_candidates(&self.own_contracts, world.own_methods, "par_iter").is_empty() {
             let piece = emit_call_option_named(world, config, "piece");
@@ -2952,10 +2967,10 @@ impl EmitState {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         };
-        let told_fails = self.emit_args_told(world, walk, &nikaia_std::index::or(match walk.method_callee.as_ref() {
+        let told_fails = ({ let __nikaia_arg2 = &nikaia_std::index::or(match walk.method_callee.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        }, || "".into()), on_node, args);
+        }, || "".into()); self.emit_args_told(world, walk, __nikaia_arg2, on_node, args) });
         walk.kept_fold = kind == 0 && name == "fold" && args.len() == 3 && self.facts.kept_failure_ends.contains(&on_node) && self.facts.failing_item_receivers.contains_key(&on_node);
         out.push(through_prefix);
         let copied: Option<String> = self.emit_call_method_copy(&walk, on_node);
@@ -3394,9 +3409,11 @@ impl EmitState {
         let stride = self.emit_list_loop_open(world, walk, out, host, &root, &steps, steps.len() as i64, false, &mut heads, &mut checks, depth, flow, scope)?;
         let head = emit_list_loop_head(stride);
         out.push(head.0);
+        let begun = out.mark();
         out.push(head.1);
         let start = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head.2, __nikaia_f1 = heads.buf, __nikaia_f2 = checks.buf, __nikaia_f3 = allowed, __nikaia_f4 = bound, __nikaia_f5 = opening] 22 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5), "{}{}{}{}let {} = __nikaia_item; {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5);
-        self.emit_stmt_block_opening_with(world, walk, out, host, body, depth, flow.inside_a_loop(), scope, &EmitTail::Statement, emit_counted_turn(host.counts_steps(), Some(start)))?;
+        self.emit_stmt_block_opening_with(world, walk, out, host, body, depth, flow.inside_a_loop(node_key(iter)), scope, &EmitTail::Statement, emit_counted_turn(host.counts_steps(), Some(start)))?;
+        out.label_loop(begun, node_key(iter));
         out.push(" } } }");
         Ok(true)
     }
@@ -4677,7 +4694,7 @@ impl EmitState {
             out.push(&if !text { String::from("))") } else if self.on_block_types() { String::from(").to_string())") } else { String::from(").to_string()") });
             return Ok(());
         }
-        let rotation = world.words.resolve(method);
+        let rotation = world.words.resolve(&method);
         let counted = rotation == "rotate_left" || rotation == "rotate_right" || rotation == "wrapping_shl" || rotation == "wrapping_shr";
         if counted && args.len() == 1 {
             let on_type = nikaia_std::index::or(*nikaia_std::index::get(&self.facts.std_receivers, &(node_key(node))), || "");
@@ -4785,8 +4802,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple347932| {
-        let (i, word) = __nikaia_tuple347932;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple349322| {
+        let (i, word) = __nikaia_tuple349322;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }] 3 + nikaia_std::block::room(__nikaia_f0), "({},)", __nikaia_f0); }

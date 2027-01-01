@@ -28,8 +28,8 @@ pub fn recursion_reaches(graph: &RecGraph, programs: &[&Program], words: &[&pars
                 Item::Impl { target, trait_name, methods: written, .. } => {
                     let trait_name = *trait_name;
                     let mut foreign = false;
-                    if trait_name.is_some() { foreign = !own.traits.contains_key(nikaia_std::index::as_text(&(names.resolve(match trait_name { Some(__nikaia_value) => __nikaia_value, None => continue })))); }
-                    let owner = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
+                    if trait_name.is_some() { foreign = !own.traits.contains_key(nikaia_std::index::as_text(&(names.resolve(&match trait_name { Some(__nikaia_value) => __nikaia_value, None => continue })))); }
+                    let owner = nikaia_std::block::Text::from(names.resolve(&target.name).to_string());
                     for method in written.iter() {
                         match &method.node {
                             Item::Fn { name, body, .. } => {
@@ -305,7 +305,7 @@ pub(crate) fn depth_asked(asking: &mut DepthAsking, exprs: &[&Expr], program: &P
         match expr {
             Expr::StructLit { name, .. } => {
                 let name = *name;
-                let made = unaliased_in(&asking.aliases, &nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                let made = unaliased_in(&asking.aliases, &nikaia_std::block::Text::from(words.resolve(&name).to_string()));
                 depth_made(asking, &made, own, library);
             },
             Expr::Call { func, .. } => {
@@ -355,7 +355,7 @@ pub(crate) fn depth_holds(written: &str, ledger: &Ledger) -> bool {
 
 pub(crate) fn depth_grammar(asking: &mut DepthAsking, definition: &GrammarDef, program: &Program, words: &parsing::InternerContext, own: &Ledger, library: &Ledger, entries: &mut Vec<DepthEntry>) {
     let mut index: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
-    for k in 0..definition.rules.len() as i64 { index.insert(nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&definition.rules, (k) as usize) }.name).to_string()), k); }
+    for k in 0..definition.rules.len() as i64 { index.insert(nikaia_std::block::Text::from(words.resolve(&unsafe { nikaia_std::proven::read(&definition.rules, (k) as usize) }.name).to_string()), k); }
     let mut edges: Vec<Vec<i64>> = vec![];
     let mut deep: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut again: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -380,11 +380,11 @@ pub(crate) fn depth_grammar(asking: &mut DepthAsking, definition: &GrammarDef, p
     }
     let group = rec_components(&edges, -1);
     let cycle = rec_cycles(&edges, &group);
-    let owner = nikaia_std::block::Text::from(words.resolve(definition.name).to_string());
+    let owner = nikaia_std::block::Text::from(words.resolve(&definition.name).to_string());
     for k in 0..definition.rules.len() as i64 {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         if !unsafe { nikaia_std::proven::read(&definition.rules, (k) as usize) }.is_entry { continue; }
-        let mut entry = DepthEntry { key: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = words.resolve(unsafe { nikaia_std::proven::read(&definition.rules, (k) as usize) }.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), recurses: false, again: false, calls: collections::BTreeSet::new() };
+        let mut entry = DepthEntry { key: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = words.resolve(&unsafe { nikaia_std::proven::read(&definition.rules, (k) as usize) }.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), recurses: false, again: false, calls: collections::BTreeSet::new() };
         let mut seen: Vec<bool> = nikaia_std::block::List::zeroed(false, nikaia_std::count::of(edges.len() as i64));
         let mut todo: Vec<i64> = nikaia_std::block::List::from_array_in([k], nikaia_std::block::place::Turn);
         while !todo.is_empty() {
@@ -420,17 +420,17 @@ pub(crate) fn depth_pattern<'a>(words: &parsing::InternerContext, pattern: &'a P
         Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
         Pattern::Ref { name, args, .. } => {
             let name = *name;
-            named.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+            named.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
             for arg in args.iter() { depth_pattern(words, &arg.node, named, exprs); }
         },
         Pattern::Call { name, args, .. } => {
             let name = *name;
-            named.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+            named.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
             visited_in_all_into(args, exprs);
         },
         Pattern::Guard { cond, .. } => { visited_in_expr_into(cond, exprs); },
         Pattern::Fold(spec) => {
-            named.insert(nikaia_std::block::Text::from(words.resolve(spec.rule).to_string()));
+            named.insert(nikaia_std::block::Text::from(words.resolve(&spec.rule).to_string()));
             visited_in_expr_into(&spec.init, exprs);
             visited_in_expr_into(&spec.step, exprs);
             visited_in_maybe_into((spec.merge).as_ref(), exprs);
@@ -445,7 +445,7 @@ pub(crate) fn depth_pattern<'a>(words: &parsing::InternerContext, pattern: &'a P
         },
         Pattern::Members { key, value, sep, on_null, on_unknown, fields, .. } => {
             let key = nikaia_std::boxed::open(key); let value = nikaia_std::boxed::open(value); let sep = nikaia_std::boxed::open(sep); let on_null = nikaia_std::boxed::open(on_null); let on_unknown = nikaia_std::boxed::open(on_unknown);
-            for field in fields.iter() { named.insert(nikaia_std::block::Text::from(words.resolve(field.value).to_string())); }
+            for field in fields.iter() { named.insert(nikaia_std::block::Text::from(words.resolve(&field.value).to_string())); }
             depth_pattern(words, &key.node, named, exprs);
             depth_pattern(words, &value.node, named, exprs);
             depth_pattern(words, &sep.node, named, exprs);

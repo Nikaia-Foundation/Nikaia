@@ -480,13 +480,12 @@ pub(crate) fn emit_scan_function(grammar_name: &str, at: i64, params: &str, x: &
     #[allow(unused_mut)] let mut out: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let taken = if !params.is_empty() { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = params] 2 + nikaia_std::block::room(__nikaia_f0), ", {}", __nikaia_f0) } else { String::from("") }; #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
     out.push_in(String::from("#[allow(non_snake_case, dead_code, unused_variables)]\n#[inline]\n"), nikaia_std::block::place::Block);
-    out.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = grammar_name, __nikaia_f1 = at, __nikaia_f2 = taken] 151 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "fn __nikaia_scan_{}_{}<B, C>(i: &mut ::winnow_grammar::rt::InputOf<B, C>{}) -> ::core::result::Result<(), ::winnow_grammar::ParseError>\n", __nikaia_f0, __nikaia_f1, __nikaia_f2), nikaia_std::block::place::Block);
+    out.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = grammar_name, __nikaia_f1 = at, __nikaia_f2 = taken] 126 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "fn __nikaia_scan_{}_{}<I>(i: &mut I{}) -> ::core::result::Result<(), ::nikaia_std::parser_runtime::ParseError>\n", __nikaia_f0, __nikaia_f1, __nikaia_f2), nikaia_std::block::place::Block);
     out.push_in(String::from("where\n"), nikaia_std::block::place::Block);
-    out.push_in(String::from("    B: ::winnow_grammar::rt::Slice,\n"), nikaia_std::block::place::Block);
-    out.push_in(String::from("    C: ::winnow_grammar::Ctx,\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("    I: ::nikaia_std::parser_runtime::ParserInput,\n"), nikaia_std::block::place::Block);
     out.push_in(String::from("{\n"), nikaia_std::block::place::Block);
     out.push_in(String::from("    let n = {\n"), nikaia_std::block::place::Block);
-    out.push_in(String::from("        let hay: &[u8] = ::winnow::stream::AsBStr::as_bstr(&*i);\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("        let hay: &[u8] = ::nikaia_std::parser_runtime::ParserInput::rest_bytes(i);\n"), nikaia_std::block::place::Block);
     out.push_in(String::from("        let mut n = 0usize;\n"), nikaia_std::block::place::Block);
     out.push_in(String::from("        while n < hay.len() {\n"), nikaia_std::block::place::Block);
     out.push_in(String::from("            let lead = hay[n];\n"), nikaia_std::block::place::Block);
@@ -506,7 +505,7 @@ pub(crate) fn emit_scan_function(grammar_name: &str, at: i64, params: &str, x: &
     out.push_in(String::from("        }\n"), nikaia_std::block::place::Block);
     out.push_in(String::from("        n\n"), nikaia_std::block::place::Block);
     out.push_in(String::from("    };\n"), nikaia_std::block::place::Block);
-    out.push_in(String::from("    let _ = ::winnow::stream::Stream::next_slice(i, n);\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("    ::nikaia_std::parser_runtime::ParserInput::advance(i, n as i64);\n"), nikaia_std::block::place::Block);
     out.push_in(String::from("    Ok(())\n"), nikaia_std::block::place::Block);
     out.push_in(String::from("}\n"), nikaia_std::block::place::Block);
     nikaia_std::block::Text::from(out.join(""))

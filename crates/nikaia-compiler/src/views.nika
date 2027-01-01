@@ -758,12 +758,18 @@ fn holds_std_view(names: ref parsing::InternerContext, ty: ref Type) -> bool {
 	return false
 }
 
+/// `std`'s views of a text, as a program writes them: each names a lifetime
+/// wherever it is written, as a struct that holds a view does.
+pub comptime STD_VIEWS: Array[ref String, 4] = [
+	"text::Match",
+	"std::text::Match",
+	"text::Cursor",
+	"std::text::Cursor",
+]
+
 /// Whether `name` is one of `std`'s views of a text, as a program writes it.
 fn std_view_name(name: String) -> bool {
-	return name == "text::Match"
-		|| name == "std::text::Match"
-		|| name == "text::Cursor"
-		|| name == "std::text::Cursor"
+	return STD_VIEWS.contains(name)
 }
 
 // Whether a type names a type that holds a view.

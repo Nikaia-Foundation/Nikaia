@@ -1,22 +1,8 @@
 //! Compiling emitted Rust from inside a test.
 //!
-//! A generated program links `nikaia_std`, `winnow_grammar` and `winnow`, and
-//! all three are in cargo's deps directory - along with other copies of them:
-//! the build-dependency graph builds the parser backend a second time under a
-//! different Cargo profile, and an earlier build may have left a stale hash behind.
-//! Two copies of `winnow` in one program is a type error at every `Stream`
-//! bound, so guessing by modification time is not good enough.
-//!
-//! The copies that belong together are named in the crate metadata: an rlib
-//! lists its dependencies as `name-hash`, and the hash is the one in the
-//! file name. So one anchor - the newest `nikaia_std`, of which a build has
-//! exactly one - and the rest is read, not guessed.
-//!
-//! **Read with nothing unstable.** A dependency's `extra-filename` is a plain
-//! string *inside* the metadata, so the question is answered by asking it the
-//! other way round rather than by asking the compiler to list anything: of the
-//! candidate rlibs on disk, which one's filename hash appears in the anchor's
-//! bytes. Exactly one may, and the helper refuses to guess if that is not so.
+//! A generated program links `nikaia_std` alone, and cargo's deps directory
+//! may hold several copies of it: an earlier build may have left a stale one
+//! behind. The newest is the one this build wrote.
 
 #![allow(dead_code)]
 #[allow(unused_imports)]
@@ -121,78 +107,13 @@ pub fn rlibs_in(dirs: &[PathBuf], crate_name: &str) -> Vec<PathBuf> {
     found
 }
 
-/// The rlib `of` was built against for `crate_name`, from `of`'s own metadata.
-///
-/// An rlib's metadata records each direct dependency's `extra-filename` - the
-/// `-<hash>` in its file name - as a plain string, so the one copy `of` links
-/// is the one candidate whose hash occurs in `of`'s bytes. One match is the
-/// answer; none or several is a deps directory this helper must not guess at.
-fn dependency_of(of: &Path, crate_name: &str) -> PathBuf {
-    let bytes = std::fs::read(of).unwrap_or_else(|e| panic!("read {}: {e}", of.display()));
-    let candidates = candidates(crate_name);
-
-    let mut matched: Vec<&PathBuf> = Vec::new();
-    for candidate in &candidates {
-        let name = candidate
-            .file_name()
-            .and_then(|n| n.to_str())
-            .expect("rlib file name");
-        let hash = name
-            .trim_start_matches(&*format!("lib{crate_name}"))
-            .trim_end_matches(".rlib");
-        if contains(&bytes, hash.as_bytes()) {
-            matched.push(candidate);
-        }
-    }
-
-    match matched.as_slice() {
-        [one] => (*one).clone(),
-        _ => panic!(
-            "{} names {} of the {} `{crate_name}` rlibs in {}: {:?}",
-            of.display(),
-            matched.len(),
-            candidates.len(),
-            shown_dirs(),
-            candidates
-                .iter()
-                .map(|p| p.file_name().expect("file name"))
-                .collect::<Vec<_>>()
-        ),
-    }
-}
-
-/// `haystack.contains(needle)` for bytes. An rlib is megabytes, so this looks
-/// for the needle's first byte rather than comparing at every offset.
-fn contains(haystack: &[u8], needle: &[u8]) -> bool {
-    let Some((first, rest)) = needle.split_first() else {
-        return true;
-    };
-    let mut from = 0;
-    while let Some(offset) = haystack[from..].iter().position(|byte| byte == first) {
-        let at = from + offset + 1;
-        match haystack.get(at..at + rest.len()) {
-            Some(window) if window == rest => return true,
-            Some(_) => from = at,
-            None => return false,
-        }
-    }
-    false
-}
-
-/// The `--extern` arguments for a generated program: one consistent set.
+/// The `--extern` arguments for a generated program.
 pub fn externs() -> Vec<String> {
     let std = newest_rlib("nikaia_std");
-    let grammar = dependency_of(&std, "winnow_grammar");
-    let winnow = dependency_of(&grammar, "winnow");
-
     vec![
+        "--extern".to_text(),
         format!("nikaia_std={}", std.display()),
-        format!("winnow_grammar={}", grammar.display()),
-        format!("winnow={}", winnow.display()),
     ]
-    .into_iter()
-    .flat_map(|e| ["--extern".to_text(), e])
-    .collect()
 }
 
 /// **The programs a corpus sweep reads in `dir`**: every `.nika` directly in

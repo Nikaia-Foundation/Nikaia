@@ -156,7 +156,7 @@ pub(crate) fn rebuilds_chain(words: &parsing::InternerContext, value: &Expr) -> 
     let mut on = match value {
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if words.resolve(method) != "collect" || !args.is_empty() || !config.is_empty() { return String::from(""); }
+            if words.resolve(&method) != "collect" || !args.is_empty() || !config.is_empty() { return String::from(""); }
             receiver.clone()
         },
         _ => return String::from(""),
@@ -167,7 +167,7 @@ pub(crate) fn rebuilds_chain(words: &parsing::InternerContext, value: &Expr) -> 
             Expr::MethodCall { ref receiver, method, ref args, ref config, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver);
                 if !config.is_empty() { return String::from(""); }
-                let named = words.resolve(method);
+                let named = words.resolve(&method);
                 if named == "iter" && args.is_empty() {
                     let list = copy_run_variable(words, receiver);
                     if bodies.is_empty() || list == "" { return String::from(""); }
@@ -203,7 +203,7 @@ pub(crate) fn rebuilds_walk(words: &parsing::InternerContext, stmt: &Stmt, out: 
             if list == "" || count == 0 || handler.is_some() || mutable || !shape.is_empty() || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match mut_names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |marked| { marked }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return String::from(""); }
             for name in bindings.iter() {
                 let name = *name;
-                let bound = words.resolve(name);
+                let bound = words.resolve(&name);
                 if bound == list || bound == out { return String::from(""); }
             }
             if rebuilds_pushed(words, &unsafe { nikaia_std::proven::read(&body.stmts, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.node, out).is_none() || rebinds(body, out, words) || !rebuilds_plain_block(words, body, &list, out) { return String::from(""); }
@@ -220,7 +220,7 @@ pub(crate) fn rebuilds_pushed(words: &parsing::InternerContext, stmt: &Stmt, out
         Stmt::Expr(value) => match value {
             Expr::MethodCall { receiver, method, args, config, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                if words.resolve(method) != "push" || args.len() != 1 || !config.is_empty() || copy_run_variable(words, receiver) != out { return None; }
+                if words.resolve(&method) != "push" || args.len() != 1 || !config.is_empty() || copy_run_variable(words, receiver) != out { return None; }
                 Some((*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone())
             },
             _ => None,
@@ -279,7 +279,7 @@ pub(crate) fn rebuilds_measures(words: &parsing::InternerContext, expr: &Expr, l
     match expr {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            let named = words.resolve(method);
+            let named = words.resolve(&method);
             args.is_empty() && (named == "len" || named == "is_empty") && copy_run_variable(words, receiver) == list
         },
         _ => false,
@@ -300,10 +300,10 @@ pub(crate) fn rebuilds_mentions_in(words: &parsing::InternerContext, exprs: &[&E
         match expr {
             Expr::Variable(word, _) => {
                 let word = *word;
-                if words.resolve(word) == name { mentions.push_in(true, nikaia_std::block::place::Block); }
+                if words.resolve(&word) == name { mentions.push_in(true, nikaia_std::block::place::Block); }
             },
-            Expr::StructLit { fields, .. } => { for field in fields.iter() { if field.value.is_none() && words.resolve(field.name) == name { mentions.push_in(true, nikaia_std::block::place::Block); } } },
-            Expr::With { fields, .. } => { for field in fields.iter() { if field.value.is_none() && words.resolve(field.name) == name { mentions.push_in(true, nikaia_std::block::place::Block); } } },
+            Expr::StructLit { fields, .. } => { for field in fields.iter() { if field.value.is_none() && words.resolve(&field.name) == name { mentions.push_in(true, nikaia_std::block::place::Block); } } },
+            Expr::With { fields, .. } => { for field in fields.iter() { if field.value.is_none() && words.resolve(&field.name) == name { mentions.push_in(true, nikaia_std::block::place::Block); } } },
             Expr::Dsl { .. } => { hidden = true; },
             Expr::Asm { .. } => { hidden = true; },
             Expr::Spawn { .. } => { hidden = true; },
@@ -377,7 +377,7 @@ impl CheckState {
         match unsafe { nikaia_std::proven::read(&given, (at) as usize) } {
             Expr::Variable(symbol, _) => {
                 let symbol = *symbol;
-                self.a_rebuilt_name_seen(world, world.words.resolve(symbol), key, node, tree, span);
+                self.a_rebuilt_name_seen(world, world.words.resolve(&symbol), key, node, tree, span);
             },
             Expr::Call { func, .. } => {
                 let func = nikaia_std::boxed::open(func);
@@ -390,7 +390,7 @@ impl CheckState {
                     Ty::Named { args, .. } => !args.is_empty() && *unsafe { nikaia_std::proven::read(&args, (0) as usize) } == (Ty::Named { name: String::from("u8"), args: vec![], view: false }),
                     _ => true,
                 };
-                if world.words.resolve(method) == "collect" && !bytes { self.a_rebuilding_call_takes(key, node, "the list made for it", tree, span); }
+                if world.words.resolve(&method) == "collect" && !bytes { self.a_rebuilding_call_takes(key, node, "the list made for it", tree, span); }
             },
             _ => { },
         }
@@ -401,7 +401,7 @@ impl CheckState {
         let node = id_of(given) as i64;
         if self.facts.reuse_notes.contains_key(&node) { return; }
         let whose = match given {
-            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(symbol)] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0) },
+            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(&symbol)] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0) },
             Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); nikaia_std::__nikaia_sized_format!([__nikaia_f0 = copy_run_function_key(world.words, func)] 12 + nikaia_std::block::room(__nikaia_f0), "what `{}` made", __nikaia_f0) },
             _ => String::from("the value made for it"),
         };

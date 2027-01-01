@@ -2,25 +2,22 @@
 // Edit codegen_stream.nika in the directory above, not this file.
 
 impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed> Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13> {
-    pub(crate) fn end_skip(&self, ws: &[Tok]) -> Vec<Tok> {
-        if self.ws_empty { return q("let _ = input; ::core::result::Result::Ok(())", &vec![]); }
-        q("::winnow_grammar::rt::skip_trivia(#ws, input)", &vec![(String::from("ws"), ws.copy_owned())])
+    pub(crate) fn end_skip(&self) -> Vec<Tok> {
+        if self.ws_empty { return concat(&q("let _ = input;", &vec![]), &ok_unit()); }
+        self.skip_expr(false)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn generate_stream_fns(&mut self, rule: &Rule) -> String {
-        let ws = self.ws();
         let path: StreamPath = match match *nikaia_std::index::get(&self.streams.paths, &rule.name) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
-        let state_bound = self.state_bound();
+        let state_param = self.state_param();
         let input_ty = self.input_ty();
         let vis = rule.vis.copy_owned();
         let kind = self.stream_kind();
         let view = self.stream_view();
-        let k = usize_lit(self.edge_k);
-        let reach = bool_lit(self.reach);
         let reader_fn = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 13 + nikaia_std::block::room(__nikaia_f0), "parse_{}_reader", __nikaia_f0));
         let ret = ty_toks(&rule.return_type);
         let mut params: Vec<Vec<Tok>> = vec![];
@@ -34,9 +31,9 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let mut names: Vec<Vec<Tok>> = vec![];
         names.reserve(rule.params.iter().size_hint().0); for p in rule.params.iter() { names.push(ident(&p.name)); }
         let rt_error = self.rt_error();
-        let emits_bound = self.path_emits_bound(&path);
+        let ctx_bound = self.ctx_bound(&self.path_emits_bound(&path));
         let end_fn = self.step_name(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 13 + nikaia_std::block::room(__nikaia_f0), "__stream_{}_end", __nikaia_f0));
-        let mut helpers = end_def(&end_fn, &self.end_skip(&ws), &state_bound, &emits_bound, &rt_error, &input_ty);
+        let mut helpers = end_def(&end_fn, &self.end_skip(), &ctx_bound, &rt_error, &input_ty);
         let body = self.with_plain_calls(false, |c| { (*c).stream_level(&path, 0, &view, &mut helpers, false) });
         let slice_body = self.with_plain_calls(true, |c| {
             let mut scratch: Vec<Tok> = vec![];
@@ -46,20 +43,15 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             self.plain_steps = true;
             self.streaming = false;
             let plain_end = self.step_name(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 13 + nikaia_std::block::room(__nikaia_f0), "__stream_{}_end", __nikaia_f0));
-            append(&mut helpers, &end_def(&plain_end, &self.end_skip(&self.ws()), &state_bound, &emits_bound, &rt_error, &input_ty));
+            append(&mut helpers, &end_def(&plain_end, &self.end_skip(), &ctx_bound, &rt_error, &input_ty));
             self.stream_level(&path, 0, &view, &mut helpers, false);
             self.streaming = true;
             self.plain_steps = false;
         }
-        let async_finish: Option<Vec<Tok>> = if path.asynch { Some(finish_of(&kind, &view, &end_fn, self.dual, true)) } else { None };
-        let finish = finish_of(&kind, &view, &end_fn, self.dual, false);
-        let slice_finish = finish_of(&kind, &view, &end_fn, self.dual, false);
-        let slice_entry = self.stream_slice_fn(rule, &slice_body, &slice_finish, &params, &names);
-        let each_fn: Vec<Tok> = if path.each { self.stream_each_fn(rule, &path, &view, &kind, &finish, &slice_finish, &params, &names) } else { vec![] };
-        let async_fns: Vec<Tok> = match async_finish {
-            Some(ref f) => self.stream_async_fns(rule, &path, &view, &kind, f, &params),
-            None => vec![],
-        };
+        let finish = finish_of(&self.stream_step(), &view, &end_fn, self.dual);
+        let slice_entry = self.stream_slice_fn(rule, &slice_body, &finish, &params, &names);
+        let each_fn: Vec<Tok> = if path.each { self.stream_each_fn(rule, &path, &view, &finish, &params, &names) } else { vec![] };
+        let async_fns: Vec<Tok> = if path.asynch { self.stream_async_fns(rule, &path, &view, &finish, &params) } else { vec![] };
         display(&q("
 			#helpers
 			#each_fn
@@ -71,33 +63,32 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
 			#[doc = r\" offset in the stream. `context` is the parse's: its user state\"]
 			#[doc = r\" and its recoveries are there when the call returns.\"]
 			#[allow(dead_code, non_snake_case, unused_mut, unused_variables, clippy::let_unit_value)]
-			#vis fn #reader_fn<__WgS: ::std::fmt::Debug + Clone #state_bound>(
-				__wgl_reader: impl ::std::io::Read,
-				__wgl_context: &mut ::winnow_grammar::ParseContext<__WgS>,
-				__wgl_reading: ::winnow_grammar::rt::Reading,
+			#vis fn #reader_fn<#state_param>(
+				__wgl_reader: impl __wg::Source,
+				__wgl_context: &mut __wg::ParseContext<__WgS>,
+				__wgl_reading: __wg::Reading,
 				#params
-			) -> ::core::result::Result<#ret, ::winnow_grammar::ParseError> {
-				let mut __stream = ::winnow_grammar::rt::stream::Stream::<#kind, _, __WgS, #reach #plain_buf>::new(
-					__wgl_reader, __wgl_context, __wgl_reading, #k,
-				);
+			) -> ::core::result::Result<#ret, __wg::ParseError> {
+				let mut __stream: #kind<_, _, _, #plain_buf> =
+					#kind::new(__wgl_reader, __WgLent(__wgl_context), &__wgl_reading, &#shape);
 				let __value = #body;
-				__stream.finish(#finish)?;
+				#end?;
 				::core::result::Result::Ok(__value)
 			}
 
 			#slice_entry
 
 			#async_fns
-		", &vec![(String::from("helpers"), helpers), (String::from("each_fn"), each_fn), (String::from("vis"), vis), (String::from("reader_fn"), reader_fn), (String::from("state_bound"), state_bound), (String::from("params"), joined(&params, ",")), (String::from("ret"), ret), (String::from("kind"), kind), (String::from("reach"), reach), (String::from("plain_buf"), self.plain_buffer()), (String::from("k"), k), (String::from("body"), body), (String::from("finish"), finish), (String::from("slice_entry"), slice_entry), (String::from("async_fns"), async_fns)]))
+		", &vec![(String::from("helpers"), helpers), (String::from("each_fn"), each_fn), (String::from("vis"), vis), (String::from("reader_fn"), reader_fn), (String::from("state_param"), state_param), (String::from("params"), joined(&params, ",")), (String::from("ret"), ret), (String::from("kind"), kind), (String::from("plain_buf"), self.plain_buffer()), (String::from("shape"), self.stream_shape()), (String::from("body"), body), (String::from("end"), finish_call(&finish)), (String::from("slice_entry"), slice_entry), (String::from("async_fns"), async_fns)]))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn stream_async_fns(&mut self, rule: &Rule, path: &StreamPath, view: &[Tok], kind: &[Tok], finish: &[Tok], params: &[Vec<Tok>]) -> Vec<Tok> {
-        let state_bound = self.state_bound();
+    pub(crate) fn stream_async_fns(&mut self, rule: &Rule, path: &StreamPath, view: &[Tok], finish: &[Tok], params: &[Vec<Tok>]) -> Vec<Tok> {
+        let state_param = self.state_param();
         let vis = rule.vis.copy_owned();
         let ret = ty_toks(&rule.return_type);
-        let k = usize_lit(self.edge_k);
-        let reach = bool_lit(self.reach);
+        let kind = self.stream_kind();
+        let shape = self.stream_shape();
         let async_fn = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 19 + nikaia_std::block::room(__nikaia_f0), "parse_{}_reader_async", __nikaia_f0));
         let reader_doc = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 224 + nikaia_std::block::room(__nikaia_f0), " [`parse_{}_reader`], reading from `source` in a task: only its reads are\n              awaited, the steps between two of them parse what has arrived. The answer\n              and the errors are those of the blocking reader.", __nikaia_f0);
         self.async_body = true;
@@ -106,13 +97,13 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             (*c).stream_level(path, 0, view, &mut scratch, false)
         });
         self.async_body = false;
-        let end = awaited(true, q("__stream.chunk(&[], #finish)", &vec![(String::from("finish"), finish.copy_owned())]));
-        let at_end = awaited(true, q("__stream.end_of_input()", &vec![]));
+        let end = awaited(true, reported(&q("__wg_settled(__stream.chunk(&[], #finish))", &vec![(String::from("finish"), finish.copy_owned())])));
+        let at_end = awaited(true, reported(&q("__wg_settled(__stream.end_of_input())", &vec![])));
         let mut each: Vec<Tok> = vec![];
         if path.each {
             let each_fn = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 24 + nikaia_std::block::room(__nikaia_f0), "parse_{}_reader_each_async", __nikaia_f0));
             let each_doc = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name, __nikaia_f1 = rule.name] 105 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), " [`parse_{}_reader_each`], reading from `source` in a task, as\n              [`parse_{}_reader_async`] does.", __nikaia_f0, __nikaia_f1);
-            let (buf_ty, _) = self.each_buffer(path);
+            let buf_ty = self.each_buffer(path);
             self.each_body = true;
             self.async_body = true;
             let each_body = self.with_plain_calls(false, |c| {
@@ -127,39 +118,41 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             each = q("
 				#[doc = #each_doc]
 				#[allow(dead_code, non_snake_case, unused_mut, unused_variables, clippy::let_unit_value)]
-				#vis async fn #each_fn<__WgS: ::std::fmt::Debug + Clone #state_bound, __WgB>(
-					mut source: impl ::winnow_grammar::rt::AsyncRefill,
-					__wgl_context: &mut ::winnow_grammar::ParseContext<__WgS>,
-					__wgl_reading: ::winnow_grammar::rt::Reading,
+				#vis async fn #each_fn<#state_param __WgB>(
+					mut source: impl __wg::AsyncSource,
+					__wgl_context: &mut __wg::ParseContext<__WgS>,
+					__wgl_reading: __wg::Reading,
 					#params
 					mut __wgl_each: impl for<'a> FnMut(&#item) -> ::core::ops::ControlFlow<__WgB>,
-				) -> ::core::result::Result<::core::ops::ControlFlow<__WgB, #ret>, ::winnow_grammar::ParseError> {
-					let mut __broken: ::core::option::Option<__WgB> = ::core::option::Option::None;
-					let __again = false;
-					let mut __wg_spare = #spare_async;
-					let mut __stream = ::winnow_grammar::rt::stream::Stream::<#kind, ::winnow_grammar::rt::stream::Deferred, __WgS, #reach #buf_ty>::new(
-						::core::default::Default::default(), __wgl_context, __wgl_reading, #k,
-					);
-					__stream.context().emitting = true;
-					let __value = #body;
-					#end?;
-					#at_end?;
-					::core::result::Result::Ok(::core::ops::ControlFlow::Continue(__value))
+				) -> ::core::result::Result<::core::ops::ControlFlow<__WgB, #ret>, __wg::ParseError> {
+					__wgl_context.emitting = true;
+					let __out: ::core::result::Result<::core::ops::ControlFlow<__WgB, #ret>, __wg::ParseError> = async {
+						let mut __broken: ::core::option::Option<__WgB> = ::core::option::Option::None;
+						let __again = false;
+						let __wg_spare = &mut #spare_async;
+						let mut __stream: #kind<_, _, _, #buf_ty> =
+							#kind::new(__wg::Deferred {}, __WgLent(__wgl_context), &__wgl_reading, &#shape);
+						let __value = #body;
+						#end?;
+						#at_end?;
+						::core::result::Result::Ok(::core::ops::ControlFlow::Continue(__value))
+					}.await;
+					__wgl_context.emitting = false;
+					__out
 				}
-			", &vec![(String::from("each_doc"), str_lit(&each_doc)), (String::from("vis"), vis.copy_owned()), (String::from("each_fn"), each_fn), (String::from("state_bound"), state_bound.copy_owned()), (String::from("params"), each_followed(params, ",")), (String::from("item"), item), (String::from("ret"), ret.copy_owned()), (String::from("spare_async"), spare_async), (String::from("kind"), kind.copy_owned()), (String::from("reach"), reach.copy_owned()), (String::from("buf_ty"), buf_ty), (String::from("k"), k.copy_owned()), (String::from("body"), each_body), (String::from("end"), end.copy_owned()), (String::from("at_end"), at_end.copy_owned())]);
+			", &vec![(String::from("each_doc"), str_lit(&each_doc)), (String::from("vis"), vis.copy_owned()), (String::from("each_fn"), each_fn), (String::from("state_param"), state_param.copy_owned()), (String::from("params"), each_followed(params, ",")), (String::from("item"), item), (String::from("ret"), ret.copy_owned()), (String::from("spare_async"), spare_async), (String::from("kind"), kind.copy_owned()), (String::from("buf_ty"), buf_ty), (String::from("shape"), shape.copy_owned()), (String::from("body"), each_body), (String::from("end"), end.copy_owned()), (String::from("at_end"), at_end.copy_owned())]);
         }
         q("
 			#[doc = #reader_doc]
 			#[allow(dead_code, non_snake_case, unused_mut, unused_variables, clippy::let_unit_value)]
-			#vis async fn #async_fn<__WgS: ::std::fmt::Debug + Clone #state_bound>(
-				mut source: impl ::winnow_grammar::rt::AsyncRefill,
-				__wgl_context: &mut ::winnow_grammar::ParseContext<__WgS>,
-				__wgl_reading: ::winnow_grammar::rt::Reading,
+			#vis async fn #async_fn<#state_param>(
+				mut source: impl __wg::AsyncSource,
+				__wgl_context: &mut __wg::ParseContext<__WgS>,
+				__wgl_reading: __wg::Reading,
 				#params
-			) -> ::core::result::Result<#ret, ::winnow_grammar::ParseError> {
-				let mut __stream = ::winnow_grammar::rt::stream::Stream::<#kind, ::winnow_grammar::rt::stream::Deferred, __WgS, #reach #plain_buf>::new(
-					::core::default::Default::default(), __wgl_context, __wgl_reading, #k,
-				);
+			) -> ::core::result::Result<#ret, __wg::ParseError> {
+				let mut __stream: #kind<_, _, _, #plain_buf> =
+					#kind::new(__wg::Deferred {}, __WgLent(__wgl_context), &__wgl_reading, &#shape);
 				let __value = #body;
 				#end?;
 				#at_end?;
@@ -167,60 +160,59 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
 			}
 
 			#each
-		", &vec![(String::from("reader_doc"), str_lit(&reader_doc)), (String::from("vis"), vis), (String::from("async_fn"), async_fn), (String::from("state_bound"), state_bound), (String::from("params"), joined(params, ",")), (String::from("ret"), ret), (String::from("kind"), kind.copy_owned()), (String::from("reach"), reach), (String::from("plain_buf"), self.plain_buffer()), (String::from("k"), k), (String::from("body"), body), (String::from("end"), end), (String::from("at_end"), at_end), (String::from("each"), each)])
+		", &vec![(String::from("reader_doc"), str_lit(&reader_doc)), (String::from("vis"), vis), (String::from("async_fn"), async_fn), (String::from("state_param"), state_param), (String::from("params"), joined(params, ",")), (String::from("ret"), ret), (String::from("kind"), kind), (String::from("plain_buf"), self.plain_buffer()), (String::from("shape"), shape), (String::from("body"), body), (String::from("end"), end), (String::from("at_end"), at_end), (String::from("each"), each)])
     }
-    pub(crate) fn stream_slice_fn(&mut self, rule: &Rule, slice_body: &[Tok], slice_finish: &[Tok], params: &[Vec<Tok>], names: &[Vec<Tok>]) -> Vec<Tok> {
-        let state_bound = self.state_bound();
+    pub(crate) fn stream_slice_fn(&mut self, rule: &Rule, slice_body: &[Tok], finish: &[Tok], params: &[Vec<Tok>], names: &[Vec<Tok>]) -> Vec<Tok> {
+        let state_param = self.state_param();
         let vis = rule.vis.copy_owned();
         let ret = ty_toks(&rule.return_type);
-        let kind = self.stream_kind();
-        let k = usize_lit(self.edge_k);
-        let reach = bool_lit(self.reach);
         let slice_fn = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 12 + nikaia_std::block::room(__nikaia_f0), "parse_{}_slice", __nikaia_f0));
         let whole_fn = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 11 + nikaia_std::block::room(__nikaia_f0), "__wg_{}_whole", __nikaia_f0));
         let doc = slice_doc(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 13 + nikaia_std::block::room(__nikaia_f0), "parse_{}_reader", __nikaia_f0));
-        let str_entry = self.str_entry(rule, &whole_fn, &q("::core::result::Result<#ret, ::winnow_grammar::ParseError>", &vec![(String::from("ret"), ret.copy_owned())]), params, names, &vec![]);
-        let mut cloned: Vec<Vec<Tok>> = vec![];
-        cloned.reserve(names.iter().size_hint().0); for n in names.iter() { cloned.push(q("::core::clone::Clone::clone(&#n)", &vec![(String::from("n"), n.copy_owned())])); }
+        let result = q("::core::result::Result<#ret, __wg::ParseError>", &vec![(String::from("ret"), ret)]);
+        let str_entry = self.str_entry(rule, &whole_fn, &result, params, names, &vec![]);
+        let passes = slice_run(q("
+			let mut __stream = #whole;
+			let __value = #body;
+			#end?;
+			::core::result::Result::Ok(__value)
+		", &vec![(String::from("whole"), self.whole_stream()), (String::from("body"), slice_body.copy_owned()), (String::from("end"), finish_call(finish))]), &result, names);
         q("
 			#[allow(dead_code, non_snake_case, unused_mut, unused_variables, clippy::let_unit_value)]
-			fn #whole_fn<__WgS: ::std::fmt::Debug + Clone #state_bound>(
-				input: &[u8],
-				__wgl_checked: bool,
-				__wgl_context: &mut ::winnow_grammar::ParseContext<__WgS>,
+			fn #whole_fn<#state_param>(
+				input: #whole_ty,
+				__wgl_context: &mut __wg::ParseContext<__WgS>,
 				#params
-			) -> ::core::result::Result<#ret, ::winnow_grammar::ParseError> {
-				let mut __run = |__wgl_context: &mut ::winnow_grammar::ParseContext<__WgS>, #params|
-					-> ::core::result::Result<#ret, ::winnow_grammar::ParseError>
-				{
-					let mut __stream = ::winnow_grammar::rt::stream::Stream::<#kind, _, __WgS, #reach, true #plain_whole>::whole(
-						input, __wgl_checked, __wgl_context, #k,
-					);
-					let __value = #slice_body;
-					__stream.finish(#slice_finish)?;
-					::core::result::Result::Ok(__value)
-				};
-				::winnow_grammar::rt::stream::slice_passes(__wgl_context, |__wgl_context, _| {
-					__run(__wgl_context, #cloned)
-				})
+			) -> #result {
+				#passes
 			}
 
 			#[doc = #doc]
 			#[allow(dead_code, non_snake_case, clippy::let_unit_value)]
-			#vis fn #slice_fn<__WgS: ::std::fmt::Debug + Clone #state_bound>(
+			#vis fn #slice_fn<#state_param>(
 				input: &[u8],
-				__wgl_context: &mut ::winnow_grammar::ParseContext<__WgS>,
+				__wgl_context: &mut __wg::ParseContext<__WgS>,
 				#params
-			) -> ::core::result::Result<#ret, ::winnow_grammar::ParseError> {
-				#whole_fn(input, false, __wgl_context, #names)
+			) -> #result {
+				#whole_fn(#whole_input, __wgl_context, #names)
 			}
 
 			#str_entry
-		", &vec![(String::from("whole_fn"), whole_fn), (String::from("state_bound"), state_bound), (String::from("params"), joined(params, ",")), (String::from("ret"), ret), (String::from("kind"), kind), (String::from("reach"), reach), (String::from("plain_whole"), self.plain_whole()), (String::from("k"), k), (String::from("slice_body"), slice_body.copy_owned()), (String::from("slice_finish"), slice_finish.copy_owned()), (String::from("cloned"), joined(&cloned, ",")), (String::from("doc"), str_lit(&doc)), (String::from("vis"), vis), (String::from("slice_fn"), slice_fn), (String::from("names"), joined(names, ",")), (String::from("str_entry"), str_entry)])
+		", &vec![(String::from("whole_fn"), whole_fn), (String::from("state_param"), state_param), (String::from("whole_ty"), self.whole_type()), (String::from("params"), joined(params, ",")), (String::from("result"), result), (String::from("passes"), passes), (String::from("doc"), str_lit(&doc)), (String::from("vis"), vis), (String::from("slice_fn"), slice_fn), (String::from("whole_input"), self.whole_input()), (String::from("names"), joined(names, ",")), (String::from("str_entry"), str_entry)])
     }
+    pub(crate) fn whole_type(&self) -> Vec<Tok> {
+        if self.is_bytes() { return q("&[u8]", &vec![]); }
+        q("&str", &vec![])
+    }
+    pub(crate) fn whole_input(&self) -> Vec<Tok> {
+        if self.is_bytes() { return ident("input"); }
+        q("#text?", &vec![(String::from("text"), reported(&q("__wg::whole_text(input)", &vec![])))])
+    }
+    pub(crate) fn whole_stream(&self) -> Vec<Tok> { q("#walk::over(__wg::NoReader {}, __wg::Whole::new(#held::new(input)), __WgLent(__wgl_context), &#shape)", &vec![(String::from("walk"), self.stream_kind()), (String::from("held"), ident_path(&if self.is_bytes() { "WholeBytes" } else { "WholeText" })), (String::from("shape"), self.stream_shape())]) }
+    pub(crate) fn stream_shape(&self) -> Vec<Tok> { q("__wg::Shape { k: #k, track: #track, places: #places, stateless: ::core::mem::size_of::<__WgS>() == 0 }", &vec![(String::from("k"), count_lit(self.edge_k)), (String::from("track"), bool_lit(self.reach)), (String::from("places"), bool_lit(makes_values(&self.grammar_)))]) }
     pub(crate) fn str_entry(&self, rule: &Rule, whole_fn: &[Tok], ret: &[Tok], params: &[Vec<Tok>], names: &[Vec<Tok>], each: &[Vec<Tok>]) -> Vec<Tok> {
         if self.is_bytes() { return vec![]; }
-        let state_bound = self.state_bound();
+        let state_param = self.state_param();
         let vis = rule.vis.copy_owned();
         let mut str_fn = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 10 + nikaia_std::block::room(__nikaia_f0), "parse_{}_str", __nikaia_f0));
         let mut slice_fn = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 12 + nikaia_std::block::room(__nikaia_f0), "parse_{}_slice", __nikaia_f0);
@@ -228,36 +220,35 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         if !each.is_empty() {
             str_fn = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 15 + nikaia_std::block::room(__nikaia_f0), "parse_{}_str_each", __nikaia_f0));
             slice_fn = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 17 + nikaia_std::block::room(__nikaia_f0), "parse_{}_slice_each", __nikaia_f0);
-            generics = q(", __WgB", &vec![]);
+            generics = q("__WgB", &vec![]);
         }
         let doc = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = slice_fn] 81 + nikaia_std::block::room(__nikaia_f0), " [`{}`] over a `&str`: the same parse, without checking the input as\n UTF-8 again.", __nikaia_f0);
         let each_arg: Vec<Tok> = if each.is_empty() { vec![] } else { q("__wgl_each", &vec![]) };
         q("
 			#[doc = #doc]
 			#[allow(dead_code, non_snake_case, clippy::let_unit_value)]
-			#vis fn #str_fn<__WgS: ::std::fmt::Debug + Clone #state_bound #generics>(
+			#vis fn #str_fn<#state_param #generics>(
 				input: &str,
-				__wgl_context: &mut ::winnow_grammar::ParseContext<__WgS>,
+				__wgl_context: &mut __wg::ParseContext<__WgS>,
 				#params
 				#each
 			) -> #ret {
-				#whole_fn(input.as_bytes(), true, __wgl_context, #names #each_arg)
+				#whole_fn(input, __wgl_context, #names #each_arg)
 			}
-		", &vec![(String::from("doc"), str_lit(&doc)), (String::from("vis"), vis), (String::from("str_fn"), str_fn), (String::from("state_bound"), state_bound), (String::from("generics"), generics), (String::from("params"), each_followed(params, ",")), (String::from("each"), joined(each, "")), (String::from("ret"), ret.copy_owned()), (String::from("whole_fn"), whole_fn.copy_owned()), (String::from("names"), each_followed(names, ",")), (String::from("each_arg"), each_arg)])
+		", &vec![(String::from("doc"), str_lit(&doc)), (String::from("vis"), vis), (String::from("str_fn"), str_fn), (String::from("state_param"), state_param), (String::from("generics"), generics), (String::from("params"), each_followed(params, ",")), (String::from("each"), joined(each, "")), (String::from("ret"), ret.copy_owned()), (String::from("whole_fn"), whole_fn.copy_owned()), (String::from("names"), each_followed(names, ",")), (String::from("each_arg"), each_arg)])
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn stream_each_fn(&mut self, rule: &Rule, path: &StreamPath, view: &[Tok], kind: &[Tok], finish: &[Tok], slice_finish: &[Tok], params: &[Vec<Tok>], names: &[Vec<Tok>]) -> Vec<Tok> {
-        let state_bound = self.state_bound();
+    pub(crate) fn stream_each_fn(&mut self, rule: &Rule, path: &StreamPath, view: &[Tok], finish: &[Tok], params: &[Vec<Tok>], names: &[Vec<Tok>]) -> Vec<Tok> {
+        let state_param = self.state_param();
         let vis = rule.vis.copy_owned();
         let ret = ty_toks(&rule.return_type);
-        let k = usize_lit(self.edge_k);
-        let reach = bool_lit(self.reach);
         let each_fn = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 18 + nikaia_std::block::room(__nikaia_f0), "parse_{}_reader_each", __nikaia_f0));
         let slice_each_fn = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 17 + nikaia_std::block::room(__nikaia_f0), "parse_{}_slice_each", __nikaia_f0));
+        let whole_each_fn = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 16 + nikaia_std::block::room(__nikaia_f0), "__wg_{}_whole_each", __nikaia_f0));
         let slice_doc = slice_doc(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 18 + nikaia_std::block::room(__nikaia_f0), "parse_{}_reader_each", __nikaia_f0));
-        let (buf_ty, whole_ty) = self.each_buffer(path);
+        let buf_ty = self.each_buffer(path);
+        let shelving = self.shelf_body;
         self.each_body = true;
         let body = self.with_plain_calls(false, |c| {
             let mut scratch: Vec<Tok> = vec![];
@@ -267,22 +258,29 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             let mut scratch: Vec<Tok> = vec![];
             (*c).stream_level(path, 0, view, &mut scratch, true)
         });
-        self.held_body = true;
-        let held_body = self.with_plain_calls(false, |c| {
-            let mut scratch: Vec<Tok> = vec![];
-            (*c).stream_level(path, 0, view, &mut scratch, true)
-        });
-        self.held_body = false;
         self.each_body = false;
         self.shelf_body = false;
-        let item = ty_toks(&self.stream_item_type(path));
-        let held = self.stream_held_fn(rule, path, &held_body, finish, params);
-        let whole_each_fn = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 16 + nikaia_std::block::room(__nikaia_f0), "__wg_{}_whole_each", __nikaia_f0));
-        let str_each = self.str_entry(rule, &whole_each_fn, &q("::core::result::Result<::core::ops::ControlFlow<__WgB, #ret>, ::winnow_grammar::ParseError>", &vec![(String::from("ret"), ret.copy_owned())]), params, names, &vec![q("mut __wgl_each: impl for<'a> FnMut(&#item) -> ::core::ops::ControlFlow<__WgB>,", &vec![(String::from("item"), item.copy_owned())])]);
-        let spare = spare_for(&body);
-        let spare_slice = spare_for(&slice_body);
-        let mut cloned: Vec<Vec<Tok>> = vec![];
-        cloned.reserve(names.iter().size_hint().0); for n in names.iter() { cloned.push(q("::core::clone::Clone::clone(&#n)", &vec![(String::from("n"), n.copy_owned())])); }
+        let result = q("::core::result::Result<::core::ops::ControlFlow<__WgB, #ret>, __wg::ParseError>", &vec![(String::from("ret"), ret)]);
+        let each_param = q("mut __wgl_each: impl for<'a> FnMut(&#item) -> ::core::ops::ControlFlow<__WgB>,", &vec![(String::from("item"), ty_toks(&self.stream_item_type(path)))]);
+        let str_each = self.str_entry(rule, &whole_each_fn, &result, params, names, &vec![each_param.copy_owned()]);
+        let passes = slice_run(emitting(q("
+			let mut __broken: ::core::option::Option<__WgB> = ::core::option::Option::None;
+			let __wg_spare = &mut #spare;
+			let mut __stream = #whole;
+			let __value = #body;
+			#end?;
+			::core::result::Result::Ok(::core::ops::ControlFlow::Continue(__value))
+		", &vec![(String::from("spare"), spare_for(&slice_body)), (String::from("whole"), self.whole_stream()), (String::from("body"), slice_body), (String::from("end"), finish_call(finish))]), &result), &result, names);
+        let run = emitting(q("
+			let mut __broken: ::core::option::Option<__WgB> = ::core::option::Option::None;
+			let __again = false;
+			let __wg_spare = &mut #spare;
+			let mut __stream: #kind<_, _, _, #buf_ty> =
+				#kind::new(__wgl_reader, __WgLent(__wgl_context), &__wgl_reading, &#shape);
+			let __value = #body;
+			#end?;
+			::core::result::Result::Ok(::core::ops::ControlFlow::Continue(__value))
+		", &vec![(String::from("spare"), spare_for(&body)), (String::from("kind"), self.stream_kind()), (String::from("buf_ty"), buf_ty), (String::from("shape"), self.stream_shape()), (String::from("body"), body), (String::from("end"), finish_call(finish))]), &result);
         q("
 			#[doc = r\" [`#reader_fn`], showing `each` every item of the fold as\"]
 			#[doc = r\" it is taken, before the fold's step takes it. `each`\"]
@@ -292,138 +290,49 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
 			#[doc = r\" once each, in order; the grammar's fold runs as it always\"]
 			#[doc = r\" does (ADR 27 §3).\"]
 			#[allow(dead_code, non_snake_case, unused_mut, unused_variables, clippy::let_unit_value)]
-			#vis fn #each_fn<__WgS: ::std::fmt::Debug + Clone #state_bound, __WgB>(
-				__wgl_reader: impl ::std::io::Read,
-				__wgl_context: &mut ::winnow_grammar::ParseContext<__WgS>,
-				__wgl_reading: ::winnow_grammar::rt::Reading,
-				#params_t
-				mut __wgl_each: impl for<'a> FnMut(&#item) -> ::core::ops::ControlFlow<__WgB>,
-			) -> ::core::result::Result<::core::ops::ControlFlow<__WgB, #ret>, ::winnow_grammar::ParseError> {
-				let mut __broken: ::core::option::Option<__WgB> = ::core::option::Option::None;
-				let __again = false;
-				let mut __wg_spare = #spare;
-				let mut __stream = ::winnow_grammar::rt::stream::Stream::<#kind, _, __WgS, #reach #buf_ty>::new(
-					__wgl_reader, __wgl_context, __wgl_reading, #k,
-				);
-				__stream.context().emitting = true;
-				let __value = #body;
-				__stream.finish(#finish)?;
-				::core::result::Result::Ok(::core::ops::ControlFlow::Continue(__value))
+			#vis fn #each_fn<#state_param __WgB>(
+				__wgl_reader: impl __wg::Source,
+				__wgl_context: &mut __wg::ParseContext<__WgS>,
+				__wgl_reading: __wg::Reading,
+				#params
+				#each_param
+			) -> #result {
+				#run
 			}
 
 			#[allow(dead_code, non_snake_case, unused_mut, unused_variables, clippy::let_unit_value)]
-			fn #whole_each_fn<__WgS: ::std::fmt::Debug + Clone #state_bound, __WgB>(
-				input: &[u8],
-				__wgl_checked: bool,
-				__wgl_context: &mut ::winnow_grammar::ParseContext<__WgS>,
-				#params_t
-				mut __wgl_each: impl for<'a> FnMut(&#item) -> ::core::ops::ControlFlow<__WgB>,
-			) -> ::core::result::Result<::core::ops::ControlFlow<__WgB, #ret>, ::winnow_grammar::ParseError> {
-				let mut __run = |__wgl_context: &mut ::winnow_grammar::ParseContext<__WgS>, __again: bool, #params_j|
-					-> ::core::result::Result<::core::ops::ControlFlow<__WgB, #ret>, ::winnow_grammar::ParseError>
-				{
-					let mut __broken: ::core::option::Option<__WgB> = ::core::option::Option::None;
-					let mut __wg_spare = #spare_slice;
-					let mut __stream = ::winnow_grammar::rt::stream::Stream::<#kind, _, __WgS, #reach, true #whole_ty>::whole(
-						input, __wgl_checked, __wgl_context, #k,
-					);
-					__stream.context().emitting = true;
-					let __value = #slice_body;
-					__stream.finish(#slice_finish)?;
-					::core::result::Result::Ok(::core::ops::ControlFlow::Continue(__value))
-				};
-				::winnow_grammar::rt::stream::slice_passes(__wgl_context, |__wgl_context, __again| {
-					__run(__wgl_context, __again, #cloned)
-				})
+			fn #whole_each_fn<#state_param __WgB>(
+				input: #whole_ty,
+				__wgl_context: &mut __wg::ParseContext<__WgS>,
+				#params
+				#each_param
+			) -> #result {
+				#passes
 			}
-
-			#held
 
 			#[doc = #slice_doc]
 			#[allow(dead_code, non_snake_case, clippy::let_unit_value)]
-			#vis fn #slice_each_fn<__WgS: ::std::fmt::Debug + Clone #state_bound, __WgB>(
+			#vis fn #slice_each_fn<#state_param __WgB>(
 				input: &[u8],
-				__wgl_context: &mut ::winnow_grammar::ParseContext<__WgS>,
-				#params_t
-				mut __wgl_each: impl for<'a> FnMut(&#item) -> ::core::ops::ControlFlow<__WgB>,
-			) -> ::core::result::Result<::core::ops::ControlFlow<__WgB, #ret>, ::winnow_grammar::ParseError> {
-				#whole_each_fn(input, false, __wgl_context, #names_t __wgl_each)
+				__wgl_context: &mut __wg::ParseContext<__WgS>,
+				#params
+				#each_param
+			) -> #result {
+				#whole_each_fn(#whole_input, __wgl_context, #names __wgl_each)
 			}
 
 			#str_each
-		", &vec![(String::from("vis"), vis), (String::from("each_fn"), each_fn), (String::from("state_bound"), state_bound), (String::from("params_t"), each_followed(params, ",")), (String::from("params_j"), joined(params, ",")), (String::from("item"), item), (String::from("ret"), ret), (String::from("spare"), spare), (String::from("kind"), kind.copy_owned()), (String::from("reach"), reach), (String::from("buf_ty"), buf_ty), (String::from("k"), k), (String::from("body"), body), (String::from("finish"), finish.copy_owned()), (String::from("whole_each_fn"), whole_each_fn), (String::from("spare_slice"), spare_slice), (String::from("whole_ty"), whole_ty), (String::from("slice_body"), slice_body), (String::from("slice_finish"), slice_finish.copy_owned()), (String::from("cloned"), joined(&cloned, ",")), (String::from("held"), held), (String::from("slice_doc"), str_lit(&slice_doc)), (String::from("slice_each_fn"), slice_each_fn), (String::from("names_t"), each_followed(names, ",")), (String::from("str_each"), str_each)])
+		", &vec![(String::from("vis"), vis), (String::from("each_fn"), each_fn), (String::from("state_param"), state_param), (String::from("params"), each_followed(params, ",")), (String::from("each_param"), each_param), (String::from("result"), result), (String::from("run"), run), (String::from("whole_each_fn"), whole_each_fn), (String::from("whole_ty"), self.whole_type()), (String::from("passes"), passes), (String::from("slice_doc"), str_lit(&slice_doc)), (String::from("slice_each_fn"), slice_each_fn), (String::from("whole_input"), self.whole_input()), (String::from("names"), each_followed(names, ",")), (String::from("str_each"), str_each)])
     }
-    pub(crate) fn each_buffer(&mut self, path: &StreamPath) -> (Vec<Tok>, Vec<Tok>) {
-        let shelving = self.shelves(&(&path.levels[0]).rule);
-        self.shelf_body = shelving;
-        if shelving { return (q(", false, ::winnow_grammar::rt::Shelved #holes #places", &vec![(String::from("holes"), self.holes()), (String::from("places"), self.places())]), q(", ::winnow_grammar::rt::Shelved #places", &vec![(String::from("places"), self.places())])); }
-        (self.plain_buffer(), self.plain_whole())
+    pub(crate) fn each_buffer(&mut self, path: &StreamPath) -> Vec<Tok> {
+        self.shelf_body = self.shelves(&(&path.levels[0]).rule);
+        if self.shelf_body { return q("__wg::Shelved<#holes>", &vec![(String::from("holes"), self.holes())]); }
+        self.plain_buffer()
     }
-    pub(crate) fn plain_whole(&self) -> Vec<Tok> {
-        let places = self.places();
-        if places.is_empty() { return places; }
-        q(", ::winnow_grammar::rt::Buf #places", &vec![(String::from("places"), places)])
-    }
-    pub(crate) fn places(&self) -> Vec<Tok> {
-        if makes_values(&self.grammar_) { return q(", true", &vec![]); }
-        vec![]
-    }
-    pub(crate) fn plain_buffer(&self) -> Vec<Tok> {
-        let holes = self.holes();
-        let places = self.places();
-        if holes.is_empty() && places.is_empty() { return vec![]; }
-        q(", false, ::winnow_grammar::rt::Buf #holes #places", &vec![(String::from("holes"), holes), (String::from("places"), places)])
-    }
+    pub(crate) fn plain_buffer(&self) -> Vec<Tok> { q("__wg::Buf<#holes>", &vec![(String::from("holes"), self.holes())]) }
     pub(crate) fn holes(&self) -> Vec<Tok> {
-        if self.streams.drops { return q("<::winnow_grammar::rt::Drops>", &vec![]); }
-        vec![]
-    }
-    pub(crate) fn stream_held_fn(&self, rule: &Rule, path: &StreamPath, body: &[Tok], finish: &[Tok], params: &[Vec<Tok>]) -> Vec<Tok> {
-        let state_bound = self.state_bound();
-        let vis = rule.vis.copy_owned();
-        let ret = ty_toks(&rule.return_type);
-        let kind = self.stream_kind();
-        let k = usize_lit(self.edge_k);
-        let reach = bool_lit(self.reach);
-        let held_fn = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 23 + nikaia_std::block::room(__nikaia_f0), "parse_{}_reader_each_held", __nikaia_f0));
-        let family = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 5 + nikaia_std::block::room(__nikaia_f0), "{}_item", __nikaia_f0));
-        let item = named_type(&ty_toks(&self.stream_item_type(path)));
-        let n = &rule.name;
-        let family_doc = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = n] 210 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), " The items of [`parse_{}_reader_each_held`] as a family over the lifetime\n              of the input they view (`winnow_grammar::rt::HeldItem`): a kept item is a\n              `winnow_grammar::rt::Kept<{}_item>`.", __nikaia_f0, __nikaia_f1);
-        let held_doc = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = n, __nikaia_f2 = n] 1125 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), " [`parse_{}_reader_each`], showing `each` beside every item a `Hold` on the\n              buffer it views: `hold.keep(item)` is a `Kept<{}_item>`, the item with one\n              count on that buffer, nothing copied, that outlives the turn on this thread;\n              `kept.send()` is a `Sent<{}_item>`, `Send` where the item is, for another. The stream does not read into what a kept item views: it\n              reads on past it, and goes on in another buffer of a pool when the one it\n              reads is full, copying there only the step it has not finished. The items\n              kept may hold at most `reading.buffers` buffers the stream has done with;\n              while they do, the parse waits for a `Sent` to be dropped - keep more on the\n              parse's own thread and it fails, rather than wait for good: stay under the bound by keeping there\n              only items that began within `(reading.buffers - 1) * reading.block / 2` bytes\n              before the item just shown. A value an action between two\n              steps emits comes with a hold on no buffer: it must not borrow (ADR 29).", __nikaia_f0, __nikaia_f1, __nikaia_f2);
-        let spare_held = spare_for(body);
-        q("
-			#[doc = #family_doc]
-			#[allow(non_camel_case_types, dead_code)]
-			#vis struct #family {}
-
-			impl ::winnow_grammar::rt::HeldItem for #family {
-				type Of<'a> = #item;
-				fn shorten<'s>(item: &'s Self::Of<'static>) -> &'s Self::Of<'s> {
-					item
-				}
-			}
-
-			#[doc = #held_doc]
-			#[allow(dead_code, non_snake_case, unused_mut, unused_variables, clippy::let_unit_value)]
-			#vis fn #held_fn<__WgS: ::std::fmt::Debug + Clone #state_bound, __WgB>(
-				__wgl_reader: impl ::std::io::Read,
-				__wgl_context: &mut ::winnow_grammar::ParseContext<__WgS>,
-				__wgl_reading: ::winnow_grammar::rt::Reading,
-				#params
-				mut __wgl_each: impl for<'a> FnMut(&#item, ::winnow_grammar::rt::Hold<'a, #family>) -> ::core::ops::ControlFlow<__WgB>,
-			) -> ::core::result::Result<::core::ops::ControlFlow<__WgB, #ret>, ::winnow_grammar::ParseError> {
-				let mut __broken: ::core::option::Option<__WgB> = ::core::option::Option::None;
-				let mut __wg_spare = #spare_held;
-				let mut __stream = ::winnow_grammar::rt::stream::Stream::<#kind, _, __WgS, #reach, false, ::winnow_grammar::rt::Pool #places>::new(
-					__wgl_reader, __wgl_context, __wgl_reading, #k,
-				);
-				__stream.context().emitting = true;
-				let __value = #body;
-				__stream.finish(#finish)?;
-				::core::result::Result::Ok(::core::ops::ControlFlow::Continue(__value))
-			}
-		", &vec![(String::from("family_doc"), str_lit(&family_doc)), (String::from("vis"), vis), (String::from("family"), family), (String::from("item"), item), (String::from("held_doc"), str_lit(&held_doc)), (String::from("held_fn"), held_fn), (String::from("state_bound"), state_bound), (String::from("params"), each_followed(params, ",")), (String::from("ret"), ret), (String::from("spare_held"), spare_held), (String::from("kind"), kind), (String::from("reach"), reach), (String::from("places"), self.places()), (String::from("k"), k), (String::from("body"), body.copy_owned()), (String::from("finish"), finish.copy_owned())])
+        if self.streams.drops { return q("__wg::Drops", &vec![]); }
+        q("__wg::NoDrops", &vec![])
     }
     pub(crate) fn stream_level(&mut self, path: &StreamPath, j: i64, view: &[Tok], helpers: &mut Vec<Tok>, each: bool) -> Vec<Tok> {
         let level = (&path.levels[(j) as usize]);
@@ -471,32 +380,46 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         if prefix_cut {
             let depth = ident("__wg_stream_cut");
             scope_begin = q("let #depth = __stream.cut_depth();", &vec![(String::from("depth"), depth.copy_owned())]);
-            scope_end = q("__stream.cut_end(#depth);", &vec![(String::from("depth"), depth)]);
+            scope_end = q("__wg_settled(__stream.cut_end(#depth));", &vec![(String::from("depth"), depth)]);
         }
         let state = ident("_state");
-        let see_owned = if self.held_body { q("__wgl_each(&__e, ::winnow_grammar::rt::Hold::owned())", &vec![]) } else { q("::winnow_grammar::rt::stream::see(__again, &mut __wgl_each, &__e)", &vec![]) };
-        let mut bind_state: Vec<Tok> = vec![];
+        let mut run: Vec<Tok> = vec![];
         let mut deliver: Vec<Tok> = vec![];
         if each {
             let elided = elided_type(&ty_toks(&item));
-            bind_state = q("
-				let mut __wg_emitting: ::winnow_grammar::Emitting<_, #elided> = ::winnow_grammar::Emitting {
-					cx: __stream.context(),
-					sink: ::winnow_grammar::Sink::from_spare(&mut __wg_spare),
-					shelf: (),
-				};
-				let #state = &mut ::winnow_grammar::Act(&mut __wg_emitting);
-			", &vec![(String::from("elided"), elided), (String::from("state"), state)]);
+            run = q("
+				let (__r, mut __wg_sink) = __stream.context(|__wg_cx| {
+					let mut __wg_emitting: __wg::Emitting<_, #elided, __wg::NoShelf> = __wg::Emitting {
+						cx: __WgLent(__wg_cx),
+						sink: __wg::Sink::from_spare(__wg_spare),
+						shelf: __wg::NoShelf {},
+					};
+					let __r: ::core::result::Result<#ret, __wg::ErrMode<__wg::ParseError>> = {
+						let #state = &mut __WgAct(&mut __wg_emitting);
+						(|| ::core::result::Result::Ok(#action))()
+					};
+					(__r, __wg_emitting.sink)
+				});
+			", &vec![(String::from("elided"), elided), (String::from("ret"), ret), (String::from("state"), state), (String::from("action"), action)]);
             deliver = q("
-				let mut __wg_sink = __wg_emitting.sink;
-				for __e in __wg_sink.drain() {
-					if let ::core::ops::ControlFlow::Break(__b) = #see_owned {
-						return ::core::result::Result::Ok(::core::ops::ControlFlow::Break(__b));
+				__wg_sink.drain(&mut |__e| {
+					if __broken.is_none() {
+						__broken = #see;
 					}
-				}
-				__wg_sink.recycle(&mut __wg_spare);
-			", &vec![(String::from("see_owned"), see_owned)]);
-        } else { bind_state = q("let #state = __stream.context();", &vec![(String::from("state"), state)]); }
+				});
+				__wg_sink.recycle(__wg_spare);
+				#stopped
+			", &vec![(String::from("see"), see_call(ident("__e"))), (String::from("stopped"), chunk_stopped(true))]);
+        } else {
+            let mut lent: Vec<Tok> = vec![];
+            if !self.rule_emit_items(&rule.name).is_empty() || self.shelves(&rule.name) { lent = q("let #state = &mut __WgAct(#state);", &vec![(String::from("state"), state.copy_owned())]); }
+            run = q("
+				let __r: ::core::result::Result<#ret, __wg::ErrMode<__wg::ParseError>> = __stream.context(|#state| {
+					#lent
+					(|| ::core::result::Result::Ok(#action))()
+				});
+			", &vec![(String::from("ret"), ret), (String::from("state"), state), (String::from("lent"), lent), (String::from("action"), action)]);
+        }
         q("
 			{
 				#scope_begin
@@ -505,19 +428,17 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
 				#bind_path
 				#suffix
 				#scope_end
-				#bind_state
-				let __r: ::winnow::Result<#ret, ::winnow::error::ErrMode<::winnow_grammar::ParseError>> =
-					(|| ::core::result::Result::Ok(#action))();
+				#run
 				let __level = match __r {
 					::core::result::Result::Ok(__wgl_v) => __wgl_v,
 					::core::result::Result::Err(__wgl_e) => {
-						return ::core::result::Result::Err(::winnow_grammar::rt::stream::action_error(__wgl_e))
+						return ::core::result::Result::Err(__wg::action_error(__wgl_e))
 					}
 				};
 				#deliver
 				__level
 			}
-		", &vec![(String::from("scope_begin"), scope_begin), (String::from("prefix"), prefix), (String::from("middle"), middle), (String::from("bind_path"), bind_path), (String::from("suffix"), suffix), (String::from("scope_end"), scope_end), (String::from("bind_state"), bind_state), (String::from("ret"), ret), (String::from("action"), action), (String::from("deliver"), deliver)])
+		", &vec![(String::from("scope_begin"), scope_begin), (String::from("prefix"), prefix), (String::from("middle"), middle), (String::from("bind_path"), bind_path), (String::from("suffix"), suffix), (String::from("scope_end"), scope_end), (String::from("run"), run), (String::from("deliver"), deliver)])
     }
     pub(crate) fn stream_prefix(&mut self, path: &StreamPath, j: i64, view: &[Tok], helpers: &mut Vec<Tok>) -> (Vec<Tok>, bool) {
         let ws = self.ws();
@@ -527,7 +448,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let at = level.at;
         let lexical = rule.is_lexical;
         let input = ident(&self.input_ident);
-        let skip: Vec<Tok> = if self.ws_empty { vec![] } else { q("::winnow_grammar::rt::skip_trivia(#ws, #input)?;", &vec![(String::from("ws"), ws), (String::from("input"), input.copy_owned())]) };
+        let skip = self.skip_stmt(false);
         let params = value_params(&rule);
         let prefix_fn = self.step_name(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unsafe { nikaia_std::proven::read(&path.levels, (0) as usize) }.rule, __nikaia_f1 = j] 37 + nikaia_std::block::room(__nikaia_f0), "__stream_{}_{}_prefix", __nikaia_f0, __nikaia_f1));
         let mut steps: Vec<Tok> = vec![];
@@ -536,7 +457,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let before = patterns_in(&v.pattern, 0, at);
         append(&mut steps, &self.generate_sequence_steps_unscoped(&before, false, lexical));
         let prefix_cut = any_cut(&before);
-        if !lexical && at > 0 { append(&mut steps, &self.skip_stmt(&input, prefix_cut)); }
+        if !lexical && at > 0 { append(&mut steps, &self.skip_stmt(prefix_cut)); }
         let next_params: Vec<(String, Vec<Tok>)> = if ((unsafe { nikaia_std::proven::add::<i64>(j, 1) }) as usize) < path.levels.len() { value_params(&self.rule(&unsafe { nikaia_std::proven::read(&path.levels, (nikaia_std::proven::add::<i64>(j, 1)) as usize) }.rule)) } else { vec![] };
         let mut next_args: Vec<Vec<Tok>> = vec![];
         if ((unsafe { nikaia_std::proven::add::<i64>(j, 1) }) as usize) < path.levels.len() {
@@ -551,33 +472,30 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let p_typed = typed(&params);
         let input_ty = self.input_ty();
         let rt_error = self.rt_error();
-        let state_bound = self.state_bound();
-        let emits_bound = self.path_emits_bound(path);
+        let ctx_bound = self.ctx_bound(&self.path_emits_bound(path));
         self.current_rule = nikaia_std::block::Text::from(level.rule.to_string());
         append(helpers, &q("
 			#[allow(dead_code, non_snake_case, unused_variables, unused_mut, clippy::let_unit_value)]
-			fn #prefix_fn<'a, __WgC: ::winnow_grammar::Ctx<State: ::std::fmt::Debug + Clone #state_bound> #emits_bound, __WgEr: #rt_error>(
+			fn #prefix_fn<'a, #ctx_bound __WgEr: #rt_error>(
 				#input: &mut #input_ty,
 				#p_typed
-			) -> ::winnow::Result<((#c_types), (#a_types)), ::winnow::error::ErrMode<__WgEr>> {
-				use ::winnow::Parser;
-				use ::winnow::prelude::*;
+			) -> ::core::result::Result<((#c_types), (#a_types)), __WgThrown<__wg::ErrMode<__WgEr>>> {
 				#steps
 				::core::result::Result::Ok(((#c_names), (#next_args)))
 			}
-		", &vec![(String::from("prefix_fn"), prefix_fn.copy_owned()), (String::from("state_bound"), state_bound), (String::from("emits_bound"), emits_bound), (String::from("rt_error"), rt_error), (String::from("input"), input), (String::from("input_ty"), input_ty), (String::from("p_typed"), joined(&p_typed, ",")), (String::from("c_types"), each_followed(&c_types, ",")), (String::from("a_types"), each_followed(&a_types, ",")), (String::from("steps"), steps), (String::from("c_names"), each_followed(&c_names, ",")), (String::from("next_args"), each_followed(&next_args, ","))]));
+		", &vec![(String::from("prefix_fn"), prefix_fn.copy_owned()), (String::from("ctx_bound"), ctx_bound), (String::from("rt_error"), rt_error), (String::from("input"), input), (String::from("input_ty"), input_ty), (String::from("p_typed"), joined(&p_typed, ",")), (String::from("c_types"), each_followed(&c_types, ",")), (String::from("a_types"), each_followed(&a_types, ",")), (String::from("steps"), steps), (String::from("c_names"), each_followed(&c_names, ",")), (String::from("next_args"), each_followed(&next_args, ","))]));
         let a_names = stream_names(&next_params);
         let rules = path_rules(path, j);
-        let prefix_call = step_call(view, &prefix_fn, &clones(&params), self.plain_calls, self.each_body, self.held_body, self.shelf_body);
-        let prefix_keep = step_keep(&self.stream_kind(), view, &prefix_fn, &clones(&params), self.async_body);
+        let prefix_call = step_call(view, &prefix_fn, &clones(&params), self.plain_calls, self.each_body, self.shelf_body);
+        let prefix_keep = kept_step(&self.stream_step(), &prefix_fn, &clones(&params), &types(&params), &vec![], &vec![]);
         let stopped = chunk_stopped(self.each_body);
         let chunk = chunk_fn(self.each_body);
-        let step = awaited(self.async_body, q("__stream.#chunk(&[#rules], #prefix_call, #prefix_keep)", &vec![(String::from("chunk"), chunk), (String::from("rules"), joined(&rules, ",")), (String::from("prefix_call"), prefix_call), (String::from("prefix_keep"), prefix_keep)]));
+        let step = awaited(self.async_body, reported(&q("__wg_settled(__stream.#chunk(#rules, #prefix_call, #prefix_keep))", &vec![(String::from("chunk"), chunk), (String::from("rules"), rules), (String::from("prefix_call"), prefix_call), (String::from("prefix_keep"), prefix_keep)])));
         let prefix = q("
 			let __wg_chunk = #step;
 			#stopped
-			let ((#c_names), (#a_names)) = __wg_chunk?;
-		", &vec![(String::from("step"), step), (String::from("stopped"), stopped), (String::from("c_names"), each_followed(&c_names, ",")), (String::from("a_names"), each_followed(&a_names, ","))]);
+			let ((#c_names), (#a_names)) = #chunk;
+		", &vec![(String::from("chunk"), chunk_value(self.each_body)), (String::from("step"), step), (String::from("stopped"), stopped), (String::from("c_names"), each_followed(&c_names, ",")), (String::from("a_names"), each_followed(&a_names, ","))]);
         (prefix, prefix_cut)
     }
     pub(crate) fn stream_suffix(&mut self, path: &StreamPath, j: i64, view: &[Tok], helpers: &mut Vec<Tok>, binding: Option<String>, path_param: Option<Vec<Tok>>) -> Vec<Tok> {
@@ -591,7 +509,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let suffix_pats = patterns_in(&v.pattern, at + 1, v.pattern.len() as i64);
         let cut = any_cut(&patterns_in(&v.pattern, 0, at + 1));
         let mut steps: Vec<Tok> = vec![];
-        if !lexical && !suffix_pats.is_empty() { append(&mut steps, &self.skip_stmt(&input, cut)); }
+        if !lexical && !suffix_pats.is_empty() { append(&mut steps, &self.skip_stmt(cut)); }
         append(&mut steps, &self.generate_sequence_steps(&suffix_pats, cut, lexical));
         let r_names = stream_names(&level.returned);
         let r_types = types(&level.returned);
@@ -605,32 +523,29 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let s_typed = typed(&s_in);
         let input_ty = self.input_ty();
         let rt_error = self.rt_error();
-        let state_bound = self.state_bound();
-        let emits_bound = self.path_emits_bound(path);
+        let ctx_bound = self.ctx_bound(&self.path_emits_bound(path));
         self.current_rule = nikaia_std::block::Text::from(level.rule.to_string());
         append(helpers, &q("
 			#[allow(dead_code, non_snake_case, unused_variables, unused_mut, clippy::let_unit_value)]
-			fn #suffix_fn<'a, __WgC: ::winnow_grammar::Ctx<State: ::std::fmt::Debug + Clone #state_bound> #emits_bound, __WgEr: #rt_error>(
+			fn #suffix_fn<'a, #ctx_bound __WgEr: #rt_error>(
 				#input: &mut #input_ty,
 				#s_typed
-			) -> ::winnow::Result<(#r_types), ::winnow::error::ErrMode<__WgEr>> {
-				use ::winnow::Parser;
-				use ::winnow::prelude::*;
+			) -> ::core::result::Result<(#r_types), __WgThrown<__wg::ErrMode<__WgEr>>> {
 				#steps
 				::core::result::Result::Ok((#r_names))
 			}
-		", &vec![(String::from("suffix_fn"), suffix_fn.copy_owned()), (String::from("state_bound"), state_bound), (String::from("emits_bound"), emits_bound), (String::from("rt_error"), rt_error), (String::from("input"), input), (String::from("input_ty"), input_ty), (String::from("s_typed"), joined(&s_typed, ",")), (String::from("r_types"), each_followed(&r_types, ",")), (String::from("steps"), steps), (String::from("r_names"), each_followed(&r_names, ","))]));
+		", &vec![(String::from("suffix_fn"), suffix_fn.copy_owned()), (String::from("ctx_bound"), ctx_bound), (String::from("rt_error"), rt_error), (String::from("input"), input), (String::from("input_ty"), input_ty), (String::from("s_typed"), joined(&s_typed, ",")), (String::from("r_types"), each_followed(&r_types, ",")), (String::from("steps"), steps), (String::from("r_names"), each_followed(&r_names, ","))]));
         let rules = path_rules(path, j);
-        let suffix_call = step_call(view, &suffix_fn, &clones(&s_in), self.plain_calls, self.each_body, self.held_body, self.shelf_body);
-        let suffix_keep = step_keep(&self.stream_kind(), view, &suffix_fn, &clones(&s_in), self.async_body);
+        let suffix_call = step_call(view, &suffix_fn, &clones(&s_in), self.plain_calls, self.each_body, self.shelf_body);
+        let suffix_keep = kept_step(&self.stream_step(), &suffix_fn, &clones(&s_in), &types(&s_in), &vec![], &vec![]);
         let stopped = chunk_stopped(self.each_body);
         let chunk = chunk_fn(self.each_body);
-        let step = awaited(self.async_body, q("__stream.#chunk(&[#rules], #suffix_call, #suffix_keep)", &vec![(String::from("chunk"), chunk), (String::from("rules"), joined(&rules, ",")), (String::from("suffix_call"), suffix_call), (String::from("suffix_keep"), suffix_keep)]));
+        let step = awaited(self.async_body, reported(&q("__wg_settled(__stream.#chunk(#rules, #suffix_call, #suffix_keep))", &vec![(String::from("chunk"), chunk), (String::from("rules"), rules), (String::from("suffix_call"), suffix_call), (String::from("suffix_keep"), suffix_keep)])));
         q("
 			let __wg_chunk = #step;
 			#stopped
-			let (#r_names) = __wg_chunk?;
-		", &vec![(String::from("step"), step), (String::from("stopped"), stopped), (String::from("r_names"), each_followed(&r_names, ","))])
+			let (#r_names) = #chunk;
+		", &vec![(String::from("chunk"), chunk_value(self.each_body)), (String::from("step"), step), (String::from("stopped"), stopped), (String::from("r_names"), each_followed(&r_names, ","))])
     }
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn stream_fold_fns(&mut self, stream_rule: &str, item_rule: &str, pattern: &ModelPattern, sep: Option<&ModelPattern>, step: &[Tok], lexical: bool, helpers: &mut Vec<Tok>) -> bool {
@@ -639,10 +554,10 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let input = ident(&self.input_ident);
         let input_ty = self.input_ty();
         let rt_error = self.rt_error();
-        let state_bound = self.state_bound();
         let mut emits_bound: Vec<Tok> = vec![];
-        for t in self.rule_emit_items(stream_rule) { append(&mut emits_bound, &q("+ ::winnow_grammar::Emits<#t>", &vec![(String::from("t"), ty_toks(&t))])); }
+        for t in self.rule_emit_items(stream_rule) { append(&mut emits_bound, &q("+ __wg::Emits<#t>", &vec![(String::from("t"), ty_toks(&t))])); }
         append(&mut emits_bound, &self.shelves_bound(stream_rule));
+        let ctx_bound = self.ctx_bound(&emits_bound);
         let item_ret = ty_toks(&item_rule.return_type);
         let item_inner = self.inner_name(&item_rule.name, self.edge_copy());
         let item_fn = self.step_name(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = stream_rule] 14 + nikaia_std::block::room(__nikaia_f0), "__stream_{}_item", __nikaia_f0));
@@ -660,7 +575,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             a_cloned.push(q("::core::clone::Clone::clone(&#a)", &vec![(String::from("a"), a)]));
             i += 1;
         }
-        let skip: Vec<Tok> = if lexical || self.ws_empty { vec![] } else { q("::winnow_grammar::rt::skip_trivia(#ws, #input)?;", &vec![(String::from("ws"), ws), (String::from("input"), input.copy_owned())]) };
+        let skip: Vec<Tok> = if lexical { vec![] } else { self.skip_stmt(false) };
         let sep_param: Vec<Tok> = if sep.is_some() { q("__sep: bool,", &vec![]) } else { vec![] };
         let sep_parse: Vec<Tok> = match sep {
             Some(s) => {
@@ -668,32 +583,30 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
                 q("
 					if __sep {
 						#skip
-						let mut __s = #sep_parser;
-						::winnow::Parser::parse_next(&mut __s, #input)?;
+						let _ = #sep_parser?;
 					}
-				", &vec![(String::from("skip"), skip.copy_owned()), (String::from("sep_parser"), sep_parser), (String::from("input"), input.copy_owned())])
+				", &vec![(String::from("skip"), skip.copy_owned()), (String::from("sep_parser"), sep_parser)])
             },
             None => vec![],
         };
-        let item_parser = self.edge(&q("(|__wgl_i: &mut #input_ty| #item_inner(__wgl_i, #args))", &vec![(String::from("input_ty"), input_ty.copy_owned()), (String::from("item_inner"), item_inner), (String::from("args"), joined(&a_cloned, ","))]), Some(pattern));
+        let item_parser = self.edge(&q("#item_inner(input, #args)", &vec![(String::from("item_inner"), item_inner), (String::from("args"), joined(&a_cloned, ","))]), Some(pattern));
         let in_place = closure_takes_mut_ref(step);
         let step_bound = if in_place { q("for<'a> FnMut(&mut A, #item_ret)", &vec![(String::from("item_ret"), item_ret.copy_owned())]) } else { q("for<'a> FnMut(A, #item_ret) -> A", &vec![(String::from("item_ret"), item_ret.copy_owned())]) };
         let item_body = q("
 			#sep_parse
 			#skip
-			let mut __p = #item_parser;
-			::winnow::Parser::parse_next(&mut __p, #input)
-		", &vec![(String::from("sep_parse"), sep_parse), (String::from("skip"), skip), (String::from("item_parser"), item_parser), (String::from("input"), input.copy_owned())]);
+			#item_parser
+		", &vec![(String::from("sep_parse"), sep_parse), (String::from("skip"), skip), (String::from("item_parser"), item_parser)]);
+        let diagnosed = unboxed(&q("__wg::diagnosed_item__sync::<_, _, __WgEr>(input, #item)", &vec![(String::from("item"), boxed(&q("(|| { #item_body })()", &vec![(String::from("item_body"), item_body.copy_owned())])))]));
         append(helpers, &q("
 			#[allow(dead_code, non_snake_case, unused_variables, unused_mut)]
-			fn #item_fn<'a, __WgC: ::winnow_grammar::Ctx<State: ::std::fmt::Debug + Clone #state_bound> #emits_bound, __WgEr: #rt_error>(
+			fn #item_fn<'a, #ctx_bound __WgEr: #rt_error>(
 				#input: &mut #input_ty,
 				#sep_param
 				#a_typed
-			) -> ::winnow::Result<#item_ret, ::winnow::error::ErrMode<__WgEr>> {
-				use ::winnow::Parser;
-				if <__WgEr as ::winnow_grammar::Diagnostics>::RECORDING {
-					return ::winnow_grammar::rt::stream::diagnosed_item(#input, |#input: &mut #input_ty| { #item_body });
+			) -> ::core::result::Result<#item_ret, __WgThrown<__wg::ErrMode<__WgEr>>> {
+				if <__WgEr as __wg::Diagnostics>::recording() {
+					return #diagnosed;
 				}
 				#item_body
 			}
@@ -704,7 +617,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
 			fn #step_fn<A, F: #step_bound>(_: &::core::option::Option<A>, f: F) -> F {
 				f
 			}
-		", &vec![(String::from("item_fn"), item_fn), (String::from("state_bound"), state_bound), (String::from("emits_bound"), emits_bound), (String::from("rt_error"), rt_error), (String::from("input"), input), (String::from("input_ty"), input_ty), (String::from("sep_param"), sep_param), (String::from("a_typed"), joined(&a_typed, ",")), (String::from("item_ret"), item_ret), (String::from("item_body"), item_body), (String::from("step_fn"), step_fn), (String::from("step_bound"), step_bound)]));
+		", &vec![(String::from("item_fn"), item_fn), (String::from("ctx_bound"), ctx_bound), (String::from("rt_error"), rt_error), (String::from("input"), input), (String::from("input_ty"), input_ty), (String::from("sep_param"), sep_param), (String::from("a_typed"), joined(&a_typed, ",")), (String::from("item_ret"), item_ret), (String::from("diagnosed"), diagnosed), (String::from("item_body"), item_body), (String::from("step_fn"), step_fn), (String::from("step_bound"), step_bound)]));
         in_place
     }
     pub(crate) fn stream_fold(&mut self, path: &StreamPath, j: i64, view: &[Tok], helpers: &mut Vec<Tok>, each: bool) -> Vec<Tok> {
@@ -723,7 +636,6 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         };
         let item_fn = self.step_name(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = stream_rule] 14 + nikaia_std::block::room(__nikaia_f0), "__stream_{}_item", __nikaia_f0));
         let step_fn = self.step_name(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = stream_rule] 14 + nikaia_std::block::room(__nikaia_f0), "__stream_{}_step", __nikaia_f0));
-        let held_view = self.held_view();
         let in_place = self.stream_fold_fns(stream_rule, &item_rule, &(*fold.pattern), (*fold.sep).as_ref(), &fold.step, lexical, helpers);
         let sep_arg: Vec<Tok> = if (*fold.sep).is_some() { q("__item > 1,", &vec![]) } else { vec![] };
         let mut args: Vec<Vec<Tok>> = vec![];
@@ -734,18 +646,22 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
 				__acc = ::core::option::Option::Some(__step(__a, __v));
 			", &vec![])
         };
-        let held = self.held_body;
         let sink = each && (!self.rule_emit_items(stream_rule).is_empty() || self.shelf_body);
-        let (tap, untap, stopped) = each_tap(each, sink, held);
-        let shelf_param = shelf_param(held, self.shelf_body);
+        let (tap, untap) = each_tap(each, sink);
         let (bounds, at_max, short) = fold_bounds((fold.computed).as_ref(), fold.min, fold.max, self.async_body);
-        let item_keep = item_keep(&self.stream_kind(), view, &item_fn, &sep_arg, &args, &at_max_check((fold.computed).as_ref(), fold.max, q("()", &vec![])), self.async_body);
+        let item_keep = kept_step(&self.stream_step(), &item_fn, &args, &types(&value_params(&self.rule(&item_rule))), &at_max_check((fold.computed).as_ref(), fold.max, q("()", &vec![])), &sep_arg);
         let parse_item = self.item_parse(sink, &item_fn, &sep_arg, &args);
-        let items = q("
-			__stream.items(&[#rules], &mut __n, #[inline(always)] |input: &mut #held_view, pass: &::winnow_grammar::rt::stream::Pass, __item: usize, #shelf_param| {
+        let mut items = ident("items");
+        let mut shelf: Vec<Tok> = vec![];
+        if each {
+            items = ident("items_each");
+            shelf = shelf_param(self.shelf_body);
+        }
+        let count = awaited(self.async_body, reported(&q("
+			__wg_settled(__stream.#items(#rules, &mut async |input: &mut #view, pass: &__wg::Pass, __item: i64, #shelf| -> ::core::result::Result<bool, ::std::boxed::Box<dyn ::std::error::Error>> {
 				#at_max
 				#parse_item
-				if ::winnow_grammar::rt::stream::commit(input, pass) {
+				if __wg::commit_item(input, pass) {
 					#tap
 					#apply
 					::core::result::Result::Ok(true)
@@ -753,62 +669,34 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
 					#untap
 					::core::result::Result::Ok(false)
 				}
-			}, #item_keep)
-		", &vec![(String::from("rules"), joined(&rules, ",")), (String::from("held_view"), held_view), (String::from("shelf_param"), shelf_param), (String::from("at_max"), at_max), (String::from("parse_item"), parse_item), (String::from("tap"), tap), (String::from("apply"), apply), (String::from("untap"), untap), (String::from("item_keep"), item_keep)]);
-        let items_code = items_loop(self.async_body, items);
+			}, #item_keep))
+		", &vec![(String::from("items"), items), (String::from("rules"), rules), (String::from("view"), view.copy_owned()), (String::from("shelf"), shelf), (String::from("at_max"), at_max), (String::from("parse_item"), parse_item), (String::from("tap"), tap), (String::from("apply"), apply), (String::from("untap"), untap), (String::from("item_keep"), item_keep)])));
         q("
 			#bounds
 			let mut __acc = ::core::option::Option::Some((#init)());
 			let mut __step = #step_fn(&__acc, #step);
-			let mut __n = 0usize;
-			#items_code
+			let __n = #count?;
 			#stopped
 			#short
 			let __path = __acc.take().expect(\"the accumulator is there\");
-		", &vec![(String::from("bounds"), bounds), (String::from("init"), expr_toks(&fold.init)), (String::from("step_fn"), step_fn), (String::from("step"), expr_toks(&fold.step)), (String::from("items_code"), items_code), (String::from("stopped"), stopped), (String::from("short"), short)])
+		", &vec![(String::from("bounds"), bounds), (String::from("init"), expr_toks(&fold.init)), (String::from("step_fn"), step_fn), (String::from("step"), expr_toks(&fold.step)), (String::from("count"), count), (String::from("stopped"), chunk_stopped(each)), (String::from("short"), short)])
     }
     pub(crate) fn item_parse(&self, sink: bool, item_fn: &[Tok], sep_arg: &[Tok], args: &[Vec<Tok>]) -> Vec<Tok> {
-        let plain_item = self.plain_item_call(item_fn, sep_arg, args);
-        let parse = q("
-			#plain_item if pass.diagnose() {
-				#item_fn::<_, ::winnow_grammar::ParseError>(input, #sep_arg #args)
-					.map_err(::winnow_grammar::rt::stream::Fail::from)?
-			} else {
-				#item_fn::<_, ::winnow_grammar::rt::stream::EdgeEmpty>(input, #sep_arg #args)
-					.map_err(::winnow_grammar::rt::stream::Fail::from)?
-			}
-		", &vec![(String::from("plain_item"), plain_item), (String::from("item_fn"), item_fn.copy_owned()), (String::from("sep_arg"), sep_arg.copy_owned()), (String::from("args"), joined(args, ","))]);
-        if sink {
-            let shelf = shelf_arg(self.shelf_body);
-            return q("
-				let (__r, mut __wg_sink) = ::winnow_grammar::rt::stream::emitting(input, &mut __wg_spare, #shelf, #[inline(always)] |input| {
-					::core::result::Result::<_, ::winnow_grammar::rt::stream::Fail>::Ok(#parse)
-				});
-				let __v = match __r {
-					::core::result::Result::Ok(__v) => __v,
-					::core::result::Result::Err(__e) => {
-						__wg_sink.recycle(&mut __wg_spare);
-						return ::core::result::Result::Err(__e);
-					}
-				};
-			", &vec![(String::from("shelf"), shelf), (String::from("parse"), parse)]);
-        }
-        q("let __v = #parse;", &vec![(String::from("parse"), parse)])
-    }
-    pub(crate) fn plain_item_call(&self, item_fn: &[Tok], sep_arg: &[Tok], args: &[Vec<Tok>]) -> Vec<Tok> {
-        if !self.plain_items { return vec![]; }
-        let fp = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = display(item_fn)] 6 + nikaia_std::block::room(__nikaia_f0), "{}_plain", __nikaia_f0));
+        let mut all: Vec<Vec<Tok>> = vec![];
+        if !sep_arg.is_empty() { all.push(q("__item > 1", &vec![])); }
+        all.reserve(args.iter().size_hint().0); for a in args.iter() { all.push(a.copy_owned()); }
+        let call = pass_call(item_fn, &all, self.plain_items);
+        if !sink { return q("let __v = { #call }?;", &vec![(String::from("call"), call)]); }
         q("
-			if pass.last() {
-				if pass.diagnose() {
-					#fp::<_, ::winnow_grammar::ParseError>(input, #sep_arg #args)
-						.map_err(::winnow_grammar::rt::stream::Fail::from)?
-				} else {
-					#fp::<_, ::winnow::error::EmptyError>(input, #sep_arg #args)
-						.map_err(::winnow_grammar::rt::stream::Fail::from)?
+			#sunk
+			let __v = match __r {
+				::core::result::Result::Ok(__v) => __v,
+				::core::result::Result::Err(__e) => {
+					__wg_sink.recycle(__wg_spare);
+					return ::core::result::Result::Err(__e);
 				}
-			} else
-		", &vec![(String::from("fp"), fp), (String::from("sep_arg"), sep_arg.copy_owned()), (String::from("args"), joined(args, ","))])
+			};
+		", &vec![(String::from("sunk"), sunk(self.shelf_body, call))])
     }
     pub fn stream_item_type(&self, path: &StreamPath) -> Vec<Tok> {
         let level = match path.levels.last() { Some(__nikaia_value) => __nikaia_value, None => panic("a path has a level") };
@@ -823,16 +711,16 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         self.rule(&last_segment(&rule_path)).return_type.copy_owned()
     }
     pub(crate) fn stream_kind(&self) -> Vec<Tok> {
-        if self.is_bytes() { return q("::winnow_grammar::rt::stream::Bytes", &vec![]); }
-        q("::winnow_grammar::rt::stream::Text", &vec![])
+        if self.is_bytes() { return q("__wg::ByteStream", &vec![]); }
+        q("__wg::TextStream", &vec![])
     }
-    pub(crate) fn held_view(&self) -> Vec<Tok> {
-        if self.is_bytes() { return q("::winnow_grammar::ParseBytes<'_, __WgS>", &vec![]); }
-        q("::winnow_grammar::ParseInput<'_, __WgS>", &vec![])
+    pub(crate) fn stream_step(&self) -> Vec<Tok> {
+        if self.is_bytes() { return q("__wg::ByteStep", &vec![]); }
+        q("__wg::TextStep", &vec![])
     }
     pub(crate) fn stream_view(&self) -> Vec<Tok> {
-        if self.is_bytes() { return q("::winnow_grammar::ParseBytesOf<'_, &mut ::winnow_grammar::ParseContext<__WgS>>", &vec![]); }
-        q("::winnow_grammar::ParseInputOf<'_, &mut ::winnow_grammar::ParseContext<__WgS>>", &vec![])
+        if self.is_bytes() { return q("__wg::ParseBytesOf<'_, __WgLent<'_, __WgS>>", &vec![]); }
+        q("__wg::ParseInputOf<'_, __WgLent<'_, __WgS>>", &vec![])
     }
     pub(crate) fn rule(&self, name: &str) -> Rule {
         for r in self.grammar_.rules.iter() { if r.name == name { return r.clone(); } }
@@ -840,20 +728,20 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
     }
 }
 
-pub(crate) fn end_def(end_fn: &[Tok], end_body: &[Tok], state_bound: &[Tok], emits_bound: &[Tok], rt_error: &[Tok], input_ty: &[Tok]) -> Vec<Tok> {
+pub(crate) fn end_def(end_fn: &[Tok], end_body: &[Tok], ctx_bound: &[Tok], rt_error: &[Tok], input_ty: &[Tok]) -> Vec<Tok> {
     q("
 		#[allow(dead_code, non_snake_case)]
-		fn #end_fn<'a, __WgC: ::winnow_grammar::Ctx<State: ::std::fmt::Debug + Clone #state_bound> #emits_bound, __WgEr: #rt_error>(
+		fn #end_fn<'a, #ctx_bound __WgEr: #rt_error>(
 			input: &mut #input_ty,
-		) -> ::winnow::Result<(), ::winnow::error::ErrMode<__WgEr>> {
+		) -> ::core::result::Result<(), __WgThrown<__wg::ErrMode<__WgEr>>> {
 			#end_body
 		}
-	", &vec![(String::from("end_fn"), end_fn.copy_owned()), (String::from("state_bound"), state_bound.copy_owned()), (String::from("emits_bound"), emits_bound.copy_owned()), (String::from("rt_error"), rt_error.copy_owned()), (String::from("input_ty"), input_ty.copy_owned()), (String::from("end_body"), end_body.copy_owned())])
+	", &vec![(String::from("end_fn"), end_fn.copy_owned()), (String::from("ctx_bound"), ctx_bound.copy_owned()), (String::from("rt_error"), rt_error.copy_owned()), (String::from("input_ty"), input_ty.copy_owned()), (String::from("end_body"), end_body.copy_owned())])
 }
 
-pub(crate) fn finish_of(kind: &[Tok], view: &[Tok], end_fn: &[Tok], plain: bool, send: bool) -> Vec<Tok> {
-    let call = step_call(view, end_fn, &vec![], plain, false, false, false);
-    let keep = step_keep(kind, view, end_fn, &vec![], send);
+pub(crate) fn finish_of(kept: &[Tok], view: &[Tok], end_fn: &[Tok], plain: bool) -> Vec<Tok> {
+    let call = step_call(view, end_fn, &vec![], plain, false, false);
+    let keep = kept_step(kept, end_fn, &vec![], &vec![], &vec![], &vec![]);
     q("#call, #keep", &vec![(String::from("call"), call), (String::from("keep"), keep)])
 }
 
@@ -932,8 +820,8 @@ pub(crate) fn closure_takes_mut_ref(step: &[Tok]) -> bool {
 }
 
 pub(crate) fn spare_for(body: &[Tok]) -> Vec<Tok> {
-    if names(body, "__wg_spare") { return q("::winnow_grammar::Spare::kept()", &vec![]); }
-    q("::winnow_grammar::Spare::new()", &vec![])
+    if names(body, "__wg_spare") { return q("__wg::Spare::kept().spare", &vec![]); }
+    q("__wg::Spare::new()", &vec![])
 }
 
 pub(crate) fn value_params(rule: &Rule) -> Vec<(String, Vec<Tok>)> {
@@ -972,158 +860,155 @@ pub(crate) fn clones(vals: &[(String, Vec<Tok>)]) -> Vec<Vec<Tok>> {
     out
 }
 
-pub(crate) fn path_rules(path: &StreamPath, j: i64) -> Vec<Vec<Tok>> {
+pub(crate) fn path_rules(path: &StreamPath, j: i64) -> Vec<Tok> {
     let mut out: Vec<Vec<Tok>> = vec![];
     let mut i: i64 = 0;
     while i <= j {
         out.push(str_lit(&(&path.levels[(i) as usize]).rule));
         i += 1;
     }
-    out
+    q("&[#rules]", &vec![(String::from("rules"), joined(&out, ","))])
 }
 
 pub(crate) fn slice_doc(reader: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = reader] 229 + nikaia_std::block::room(__nikaia_f0), " [`{}`] over an input that is all in memory: every step knows it has the\n rest of the input and runs the plain parsers. Its passes are those of the parse\n in memory (ADR 17): a fast pass and, only if that fails, a diagnosing one.", __nikaia_f0) }
 
-pub(crate) fn step_call(view: &[Tok], f: &[Tok], args: &[Vec<Tok>], plain: bool, each: bool, held: bool, shelving: bool) -> Vec<Tok> {
-    let mut plain_call: Vec<Tok> = vec![];
-    if plain {
-        let fp = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = display(f)] 6 + nikaia_std::block::room(__nikaia_f0), "{}_plain", __nikaia_f0));
-        plain_call = q("
-			if pass.last() {
-				return if pass.diagnose() {
-					#fp::<_, ::winnow_grammar::ParseError>(input, #args)
-						.map_err(::winnow_grammar::rt::stream::Fail::from)
-				} else {
-					#fp::<_, ::winnow::error::EmptyError>(input, #args)
-						.map_err(::winnow_grammar::rt::stream::Fail::from)
-				};
-			}
-		", &vec![(String::from("fp"), fp), (String::from("args"), joined(args, ","))]);
-    }
-    let call = q("
-		#plain_call
-		if pass.diagnose() {
-			#f::<_, ::winnow_grammar::ParseError>(input, #args)
-				.map_err(::winnow_grammar::rt::stream::Fail::from)
+pub(crate) fn to_fail() -> Vec<Tok> {
+    q("
+		|__e| ::nikaia_std::error::Held::boxed(__WgThrown::from(__wg::Fail::of(__e.split().0)))
+	", &vec![])
+}
+
+pub(crate) fn either_pass(f: &[Tok], args: &[Vec<Tok>]) -> Vec<Tok> {
+    q("
+		if pass.diagnose {
+			#f::<_, __wg::ParseError>(input, #args).map_err(#to_fail)
 		} else {
-			#f::<_, ::winnow_grammar::rt::stream::EdgeEmpty>(input, #args)
-				.map_err(::winnow_grammar::rt::stream::Fail::from)
+			#f::<_, __wg::EmptyError>(input, #args).map_err(#to_fail)
 		}
-	", &vec![(String::from("plain_call"), plain_call), (String::from("f"), f.copy_owned()), (String::from("args"), joined(args, ","))]);
+	", &vec![(String::from("f"), f.copy_owned()), (String::from("args"), joined(args, ",")), (String::from("to_fail"), to_fail())])
+}
+
+pub(crate) fn pass_call(f: &[Tok], args: &[Vec<Tok>], plain: bool) -> Vec<Tok> {
+    let call = either_pass(f, args);
+    if !plain { return call; }
+    q("
+		if pass.last { #plain } else { #call }
+	", &vec![(String::from("plain"), either_pass(&ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = display(f)] 6 + nikaia_std::block::room(__nikaia_f0), "{}_plain", __nikaia_f0)), args)), (String::from("call"), call)])
+}
+
+pub(crate) fn step_call(view: &[Tok], f: &[Tok], args: &[Vec<Tok>], plain: bool, each: bool, shelving: bool) -> Vec<Tok> {
+    let call = pass_call(f, args, plain);
     if !each {
         return q("
-			|input: &mut #view, pass: &::winnow_grammar::rt::stream::Pass, _: usize| {
+			&mut async |input: &mut #view, pass: &__wg::Pass| -> ::core::result::Result<_, ::std::boxed::Box<dyn ::std::error::Error>> {
 				#call
 			}
 		", &vec![(String::from("view"), view.copy_owned()), (String::from("call"), call)]);
     }
-    let see = see_call(held, ident("__e"));
-    let shelf = shelf_param(held, shelving);
-    let shelf_arg = shelf_arg(shelving);
     q("
-		|input: &mut #view, pass: &::winnow_grammar::rt::stream::Pass, _: usize, #shelf, __wg_probe: ::core::option::Option<&mut ::winnow_grammar::rt::stream::Probe<'_>>| {
-			let (__r, mut __wg_sink) = ::winnow_grammar::rt::stream::emitting(input, &mut __wg_spare, #shelf_arg, |input| { #call });
-			if __r.is_ok() && !__wg_sink.is_empty() && ::winnow_grammar::rt::stream::taken(input, pass, __wg_probe) {
-				for __e in __wg_sink.drain() {
-					if let ::core::ops::ControlFlow::Break(__b) = #see {
-						__broken = ::core::option::Option::Some(__b);
-						return ::core::result::Result::Err(::winnow_grammar::rt::stream::Fail::Stop);
-					}
-				}
+		&mut async |input: &mut #view, pass: &__wg::Pass, #shelf, __wg_probe: &mut _| -> ::core::result::Result<_, ::std::boxed::Box<dyn ::std::error::Error>> {
+			#sunk
+			if __r.is_ok() && !__wg_sink.is_empty() && __wg::taken(input, pass, __wg_probe) {
+				#shown
 			}
-			__wg_sink.recycle(&mut __wg_spare);
+			__wg_sink.recycle(__wg_spare);
 			__r
 		}
-	", &vec![(String::from("view"), view.copy_owned()), (String::from("shelf"), shelf), (String::from("shelf_arg"), shelf_arg), (String::from("call"), call), (String::from("see"), see)])
+	", &vec![(String::from("view"), view.copy_owned()), (String::from("shelf"), shelf_param(shelving)), (String::from("sunk"), sunk(shelving, call)), (String::from("shown"), show_sink())])
 }
 
-pub(crate) fn replayer_fn(send: bool) -> Vec<Tok> {
-    if send { return ident("replayer_send"); }
-    ident("replayer")
+pub(crate) fn sunk(shelving: bool, call: Vec<Tok>) -> Vec<Tok> {
+    q("
+		let __wg_bare = input.over(());
+		let mut __wg_over = __wg_bare.over(__wg::Emitting {
+			cx: __WgLent(__WgCtx::cx_mut(&mut input.state)),
+			sink: __wg::Sink::from_spare(__wg_spare),
+			shelf: #shelf,
+		});
+		let __r = {
+			let input = &mut __wg_over;
+			#call
+		};
+		let __wg_at = __wg::ParserInput::kept(&__wg_over);
+		let mut __wg_sink = __wg_over.state.sink;
+		__wg::ParserInput::reset(input, &__wg_at);
+	", &vec![(String::from("shelf"), shelf_arg(shelving)), (String::from("call"), call)])
 }
 
-pub(crate) fn item_keep(kind: &[Tok], view: &[Tok], item_fn: &[Tok], sep_arg: &[Tok], args: &[Vec<Tok>], at_max: &[Tok], send: bool) -> Vec<Tok> {
+pub(crate) fn show_sink() -> Vec<Tok> {
+    q("
+		__wg_sink.drain(&mut |__e| {
+			if __broken.is_none() {
+				__broken = #see;
+			}
+		});
+		if __broken.is_some() {
+			__wg_sink.recycle(__wg_spare);
+			return ::core::result::Result::Err(::nikaia_std::error::Held::boxed(__WgThrown::from(__wg::Fail::Stop)));
+		}
+	", &vec![(String::from("see"), see_call(ident("__e")))])
+}
+
+pub(crate) fn kept_step(kept: &[Tok], f: &[Tok], args: &[Vec<Tok>], arg_types: &[Vec<Tok>], at_max: &[Tok], first: &[Tok]) -> Vec<Tok> {
     let mut lets: Vec<Tok> = vec![];
     let mut cloned: Vec<Vec<Tok>> = vec![];
-    let mut i = 0;
-    cloned.reserve(args.iter().size_hint().0); for a in args.iter() {
+    let mut i: i64 = 0;
+    for a in args.iter() {
         let n = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 29, "__wg_keep{}", __nikaia_f0));
-        append(&mut lets, &q("let #n = #a;", &vec![(String::from("n"), n.copy_owned()), (String::from("a"), a.copy_owned())]));
-        cloned.push(q("::core::clone::Clone::clone(&#n)", &vec![(String::from("n"), n)]));
-        i += 1;
+        if ((i) as usize) < arg_types.len() && !(*unsafe { nikaia_std::proven::read(&arg_types, (i) as usize) }).is_empty() && is_punct_tok(unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&arg_types, (i) as usize), (0) as usize) }, "&") {
+            append(&mut lets, &q("let #n = ::std::borrow::ToOwned::to_owned(#a);", &vec![(String::from("n"), n.copy_owned()), (String::from("a"), a.copy_owned())]));
+            cloned.push(q("::core::borrow::Borrow::borrow(&#n)", &vec![(String::from("n"), n)]));
+        } else {
+            append(&mut lets, &q("let #n = #a;", &vec![(String::from("n"), n.copy_owned()), (String::from("a"), a.copy_owned())]));
+            cloned.push(q("::core::clone::Clone::clone(&#n)", &vec![(String::from("n"), n)]));
+        }
+        i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
-    let replayer = replayer_fn(send);
     q("
-		|| {
+		async || {
 			#lets
-			::winnow_grammar::rt::stream::#replayer::<#kind, __WgS, _, _>(
-				move |input: &mut #view, _: &::winnow_grammar::rt::stream::Pass, __item: usize| {
-					#at_max
-					#item_fn::<_, ::winnow_grammar::ParseError>(
-						input, #sep_arg #cloned
-					)
-					.map(|_| ())
-					.map_err(::winnow_grammar::rt::stream::Fail::from)
-				},
-			)
+			#kept {
+				run: ::nikaia_std::func::Kept(::std::sync::Arc::new(move |input, _, __item: i64| {
+					let __wg_r = (|| -> ::core::result::Result<(), __WgThrown<__wg::ErrMode<__wg::ParseError>>> {
+						#at_max
+						#f::<_, __wg::ParseError>(input, #first #cloned).map(|_| ())
+					})();
+					::std::boxed::Box::pin(async move { __wg_r.map_err(#to_fail) })
+						as ::nikaia_std::func::SendBoxedIn<'_, _>
+				})),
+			}
 		}
-	", &vec![(String::from("lets"), lets), (String::from("replayer"), replayer), (String::from("kind"), kind.copy_owned()), (String::from("view"), view.copy_owned()), (String::from("at_max"), at_max.copy_owned()), (String::from("item_fn"), item_fn.copy_owned()), (String::from("sep_arg"), sep_arg.copy_owned()), (String::from("cloned"), joined(&cloned, ","))])
-}
-
-pub(crate) fn step_keep(kind: &[Tok], view: &[Tok], f: &[Tok], args: &[Vec<Tok>], send: bool) -> Vec<Tok> {
-    let mut lets: Vec<Tok> = vec![];
-    let mut cloned: Vec<Vec<Tok>> = vec![];
-    let mut i = 0;
-    cloned.reserve(args.iter().size_hint().0); for a in args.iter() {
-        let n = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 29, "__wg_keep{}", __nikaia_f0));
-        append(&mut lets, &q("let #n = #a;", &vec![(String::from("n"), n.copy_owned()), (String::from("a"), a.copy_owned())]));
-        cloned.push(q("::core::clone::Clone::clone(&#n)", &vec![(String::from("n"), n)]));
-        i += 1;
-    }
-    let replayer = replayer_fn(send);
-    q("
-		|| {
-			#lets
-			::winnow_grammar::rt::stream::#replayer::<#kind, __WgS, _, _>(
-				move |input: &mut #view, _: &::winnow_grammar::rt::stream::Pass, _: usize| {
-					#f::<_, ::winnow_grammar::ParseError>(
-						input, #cloned
-					)
-					.map_err(::winnow_grammar::rt::stream::Fail::from)
-				},
-			)
-		}
-	", &vec![(String::from("lets"), lets), (String::from("replayer"), replayer), (String::from("kind"), kind.copy_owned()), (String::from("view"), view.copy_owned()), (String::from("f"), f.copy_owned()), (String::from("cloned"), joined(&cloned, ","))])
+	", &vec![(String::from("lets"), lets), (String::from("kept"), kept.copy_owned()), (String::from("at_max"), at_max.copy_owned()), (String::from("f"), f.copy_owned()), (String::from("first"), first.copy_owned()), (String::from("cloned"), joined(&cloned, ",")), (String::from("to_fail"), to_fail())])
 }
 
 pub(crate) fn fold_bounds(computed: Option<&FoldBounds>, min: i64, max: Option<i64>, deferred: bool) -> (Vec<Tok>, Vec<Tok>, Vec<Tok>) {
     let fail = if deferred {
         q("
 			loop {
-				let __wg_e = __stream.short();
+				let __wg_e = #short;
 				if !__stream.pending() {
 					return ::core::result::Result::Err(__wg_e);
 				}
-				__stream.refill(&mut source).await?;
+				#refill?;
 			}
-		", &vec![])
-    } else { q("return ::core::result::Result::Err(__stream.short());", &vec![]) };
+		", &vec![(String::from("short"), short_of()), (String::from("refill"), refill_of())])
+    } else { q("return ::core::result::Result::Err(#short);", &vec![(String::from("short"), short_of())]) };
     let bounds: Vec<Tok> = match computed {
         Some(c) => {
             let lo: Vec<Tok> = match &c.min {
-                Some(e) => expr_toks(e),
-                None => usize_lit(min),
+                Some(e) => q("(#e) as i64", &vec![(String::from("e"), expr_toks(e))]),
+                None => count_lit(min),
             };
             let hi: Vec<Tok> = match (match c.max.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, max) {
-                (None, None) => q("::core::option::Option::None::<usize>", &vec![]),
-                (None, Some(m)) => q("::core::option::Option::Some(#m)", &vec![(String::from("m"), usize_lit(m))]),
-                (Some(ref e), _) => q("::core::option::Option::Some(#e)", &vec![(String::from("e"), expr_toks(e))]),
+                (None, None) => q("::core::option::Option::None::<i64>", &vec![]),
+                (None, Some(m)) => q("::core::option::Option::Some(#m)", &vec![(String::from("m"), count_lit(m))]),
+                (Some(ref e), _) => q("::core::option::Option::Some((#e) as i64)", &vec![(String::from("e"), expr_toks(e))]),
             };
             q("
-				let (__lo, __hi) = match ::winnow_grammar::rt::bounds(#lo, #hi) {
+				let (__lo, __hi) = match __wg::bounds(#lo, #hi) {
 					::core::option::Option::Some(__b) => __b,
 					::core::option::Option::None => {
 						#fail
@@ -1146,23 +1031,36 @@ pub(crate) fn fold_bounds(computed: Option<&FoldBounds>, min: i64, max: Option<i
 			if __n < #min {
 				#fail
 			}
-		", &vec![(String::from("min"), usize_lit(min)), (String::from("fail"), fail)]);
+		", &vec![(String::from("min"), count_lit(min)), (String::from("fail"), fail)]);
     }
     (bounds, at_max, short)
 }
 
-pub(crate) fn items_loop(deferred: bool, items: Vec<Tok>) -> Vec<Tok> {
-    if !deferred { return q("while #items? {}", &vec![(String::from("items"), items)]); }
-    let items = awaited(true, items);
-    q("
-		loop {
-			let __wg_more = #items?;
-			if !__wg_more {
-				break;
-			}
-		}
-	", &vec![(String::from("items"), items)])
+pub(crate) fn short_of() -> Vec<Tok> { q("__wg_settled(__stream.short())", &vec![]) }
+
+pub(crate) fn finish_call(finish: &[Tok]) -> Vec<Tok> { reported(&q("__wg_settled(__stream.finish(#finish))", &vec![(String::from("finish"), finish.copy_owned())])) }
+
+pub(crate) fn slice_run(body: Vec<Tok>, result: &[Tok], names: &[Vec<Tok>]) -> Vec<Tok> {
+    let mut copies: Vec<Tok> = vec![];
+    for name in names.iter() { append(&mut copies, &q("let #name = ::core::clone::Clone::clone(&#name);", &vec![(String::from("name"), name.copy_owned())])); }
+    reported(&entered(&q("
+		__wg::slice_passes__sync(__wgl_context, &mut |__wgl_context: &mut __wg::ParseContext<__WgS>, __again: bool| {
+			#copies
+			(|| -> #result { #body })().map_err(__WgThrown::<__wg::ParseError>::from)
+		})
+	", &vec![(String::from("copies"), copies), (String::from("result"), result.copy_owned()), (String::from("body"), body)])))
 }
+
+pub(crate) fn emitting(body: Vec<Tok>, result: &[Tok]) -> Vec<Tok> {
+    q("
+		__wgl_context.emitting = true;
+		let __out = (|| -> #result { #body })();
+		__wgl_context.emitting = false;
+		__out
+	", &vec![(String::from("result"), result.copy_owned()), (String::from("body"), body)])
+}
+
+pub(crate) fn refill_of() -> Vec<Tok> { reported(&q("__stream.refill(&mut source).await", &vec![])) }
 
 pub(crate) fn awaited(deferred: bool, call: Vec<Tok>) -> Vec<Tok> {
     if !deferred { return call; }
@@ -1171,12 +1069,12 @@ pub(crate) fn awaited(deferred: bool, call: Vec<Tok>) -> Vec<Tok> {
 			let __wg_r = #call;
 			match __wg_r {
 				::core::result::Result::Err(_) if __stream.pending() => {
-					__stream.refill(&mut source).await?;
+					#refill?;
 				}
 				__wg_r => break __wg_r,
 			}
 		}
-	", &vec![(String::from("call"), call)])
+	", &vec![(String::from("call"), call), (String::from("refill"), refill_of())])
 }
 
 pub(crate) fn at_max_check(computed: Option<&FoldBounds>, max: Option<i64>, value: Vec<Tok>) -> Vec<Tok> {
@@ -1194,86 +1092,38 @@ pub(crate) fn at_max_check(computed: Option<&FoldBounds>, max: Option<i64>, valu
 			if __item > #m {
 				return ::core::result::Result::Ok(#value);
 			}
-		", &vec![(String::from("m"), usize_lit(m)), (String::from("value"), value)]),
+		", &vec![(String::from("m"), count_lit(m)), (String::from("value"), value)]),
         None => vec![],
     }
 }
 
-pub(crate) fn each_tap(each: bool, sink: bool, held: bool) -> (Vec<Tok>, Vec<Tok>, Vec<Tok>) {
-    let see_e = see_call(held, ident("__e"));
-    let see_v = see_call(held, ident("__v"));
-    let stopped = q("
-		if let ::core::option::Option::Some(__b) = __broken.take() {
-			return ::core::result::Result::Ok(::core::ops::ControlFlow::Break(__b));
-		}
-	", &vec![]);
-    if !each { return (vec![], vec![], vec![]); }
+pub(crate) fn each_tap(each: bool, sink: bool) -> (Vec<Tok>, Vec<Tok>) {
+    if !each { return (vec![], vec![]); }
     let see_item = q("
-		if let ::core::ops::ControlFlow::Break(__b) = #see_v {
-			__broken = ::core::option::Option::Some(__b);
-			return ::core::result::Result::Err(::winnow_grammar::rt::stream::Fail::Stop);
+		__broken = #see;
+		if __broken.is_some() {
+			return ::core::result::Result::Err(::nikaia_std::error::Held::boxed(__WgThrown::from(__wg::Fail::Stop)));
 		}
-	", &vec![(String::from("see_v"), see_v)]);
-    if !sink { return (see_item, vec![], stopped); }
-    (q("
-			for __e in __wg_sink.drain() {
-				if let ::core::ops::ControlFlow::Break(__b) = #see_e {
-					__broken = ::core::option::Option::Some(__b);
-					return ::core::result::Result::Err(::winnow_grammar::rt::stream::Fail::Stop);
-				}
-			}
-			__wg_sink.recycle(&mut __wg_spare);
-			#see_item
-		", &vec![(String::from("see_e"), see_e), (String::from("see_item"), see_item)]), q("__wg_sink.recycle(&mut __wg_spare);", &vec![]), stopped)
+	", &vec![(String::from("see"), see_call(ident("__v")))]);
+    if !sink { return (see_item, vec![]); }
+    let room = q("__wg_sink.recycle(__wg_spare);", &vec![]);
+    (q("#shown #room #see_item", &vec![(String::from("shown"), show_sink()), (String::from("room"), room.copy_owned()), (String::from("see_item"), see_item)]), room)
 }
 
-pub(crate) fn shelf_param(held: bool, shelving: bool) -> Vec<Tok> {
-    if held { return q("__wg_shelf: ::winnow_grammar::rt::stream::Shelf<'_>", &vec![]); }
-    if shelving { return q("__wg_shelf: &::winnow_grammar::rt::Texts", &vec![]); }
-    q("_: ()", &vec![])
+pub(crate) fn shelf_param(shelving: bool) -> Vec<Tok> {
+    if shelving { return q("__wg_shelf: &__wg::Texts", &vec![]); }
+    q("_: _", &vec![])
 }
 
 pub(crate) fn shelf_arg(shelving: bool) -> Vec<Tok> {
     if shelving { return ident("__wg_shelf"); }
-    q("()", &vec![])
+    q("__wg::NoShelf {}", &vec![])
 }
 
-pub(crate) fn see_call(held: bool, v: Vec<Tok>) -> Vec<Tok> {
-    if held { return q("__wgl_each(&#v, ::winnow_grammar::rt::Hold::new(__wg_shelf))", &vec![(String::from("v"), v)]); }
-    q("::winnow_grammar::rt::stream::see(__again, &mut __wgl_each, &#v)", &vec![(String::from("v"), v)])
-}
-
-pub(crate) fn named_type(item: &[Tok]) -> Vec<Tok> {
-    let mut out: Vec<Tok> = vec![];
-    let n = item.len() as i64;
-    let mut i: i64 = 0;
-    while i < n {
-        match unsafe { nikaia_std::proven::read(&item, (i) as usize) } {
-            Tok::Punct(p, _) => {
-                if p == "'" && unsafe { nikaia_std::proven::add::<i64>(i, 1) } < n {
-                    let keep = is_ident(unsafe { nikaia_std::proven::read(&item, (nikaia_std::proven::add::<i64>(i, 1)) as usize) }, "static");
-                    out.push(Tok::Punct(String::from("'"), true));
-                    if keep { out.push(Tok::Ident(String::from("static"))); } else { out.push(Tok::Ident(String::from("a"))); }
-                    i = unsafe { nikaia_std::proven::add::<i64>(i, 2) };
-                    continue;
-                }
-                if p == "&" {
-                    out.push(Tok::Punct(String::from("&"), false));
-                    if !(unsafe { nikaia_std::proven::add::<i64>(i, 1) } < n && is_punct_tok(unsafe { nikaia_std::proven::read(&item, (nikaia_std::proven::add::<i64>(i, 1)) as usize) }, "'")) {
-                        out.push(Tok::Punct(String::from("'"), true));
-                        out.push(Tok::Ident(String::from("a")));
-                    }
-                    i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
-                    continue;
-                }
-                out.push((*unsafe { nikaia_std::proven::read(&item, (i) as usize) }).clone());
-            },
-            Tok::Group(d, inner) => { out.push(Tok::Group(nikaia_std::block::Text::from(d.to_string()), named_type(inner))); },
-            _ => { out.push((*unsafe { nikaia_std::proven::read(&item, (i) as usize) }).clone()); },
-        }
-        i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
-    }
-    out
+pub(crate) fn see_call(v: Vec<Tok>) -> Vec<Tok> {
+    q("
+		if __again { ::core::option::Option::None } else { __wgl_each(&#v).break_value() }
+	", &vec![(String::from("v"), v)])
 }
 
 pub(crate) fn chunk_fn(each: bool) -> Vec<Tok> {
@@ -1288,6 +1138,11 @@ pub(crate) fn chunk_stopped(each: bool) -> Vec<Tok> {
 			return ::core::result::Result::Ok(::core::ops::ControlFlow::Break(__b));
 		}
 	", &vec![])
+}
+
+pub(crate) fn chunk_value(each: bool) -> Vec<Tok> {
+    if each { return q("__wg_chunk?.expect(\"only a break leaves the step without a value\")", &vec![]); }
+    q("__wg_chunk?", &vec![])
 }
 
 pub(crate) fn elided_type(item: &[Tok]) -> Vec<Tok> {

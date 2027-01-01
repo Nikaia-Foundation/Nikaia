@@ -26,7 +26,7 @@ pub(crate) fn collect_names(expr: &Expr, words: &parsing::InternerContext, holes
     match expr {
         Expr::Variable(name, _) => {
             let name = *name;
-            names.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+            names.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
         },
         _ => { },
     }

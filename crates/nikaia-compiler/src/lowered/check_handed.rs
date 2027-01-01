@@ -922,7 +922,7 @@ pub(crate) fn check_handed_c_owned_in(state: &mut CheckState, world: &CheckWorld
         match each {
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                let called = world.words.resolve(method);
+                let called = world.words.resolve(&method);
                 match receiver {
                     Expr::Variable(name, _) => {
                         let name = *name;

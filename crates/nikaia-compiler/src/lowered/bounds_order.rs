@@ -174,8 +174,8 @@ pub(crate) fn bounds_order_node(expr: &Expr, side: &mut BoundsOrderSide, facts: 
         Some(map) => { bounds_order_change(map, side, words); },
     }
     match expr {
-        Expr::Variable(name, _) => { let name = *name; side.reads.insert(nikaia_std::block::Text::from(words.resolve(name).to_string())); },
-        Expr::StructLit { fields, .. } => { for field in fields.iter() { if field.value.is_none() { side.reads.insert(nikaia_std::block::Text::from(words.resolve(field.name).to_string())); } } },
+        Expr::Variable(name, _) => { let name = *name; side.reads.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string())); },
+        Expr::StructLit { fields, .. } => { for field in fields.iter() { if field.value.is_none() { side.reads.insert(nikaia_std::block::Text::from(words.resolve(&field.name).to_string())); } } },
         Expr::Index { .. } => { side.checks = true; },
         Expr::Binary { op, rhs, .. } => { let rhs = nikaia_std::boxed::open(rhs); match op {
             BinaryOp::Div | BinaryOp::Rem => { side.checks = side.checks || !bounds_order_by_number(rhs, None); },

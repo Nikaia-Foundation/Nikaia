@@ -347,19 +347,32 @@ impl CheckState {
 	/// **The parameters of a lambda a walk lends its item to** (#626): one a
 	/// signature types as a view of the receiver's item, one `filter` and its
 	/// kin hand a reference to, and one handed the item of a walk that lends.
+	/// **Not a tuple of copies such a walk makes or copies** (#6035): the
+	/// pattern takes it out of `filter`'s reference (`filter_patterns`).
 	fn lent_walk_params(
 		ref self,
 		world: ref CheckWorld,
 		contract: ref FnContract,
 		entry: String,
 		receiver: ref Expr,
+		on: ref Ty,
 		args: ref Vec[Expr],
 	) -> collections::BTreeSet[String] sync {
 		let mut out: collections::BTreeSet[String] = collections::BTreeSet()
 		let signature = contract.signature ?? return out
 		let held = open_walk_variable(signature) ?? return out
-		let lends = self.flow.lent_walks.contains(self.walk_node(world, receiver))
-			|| binds_hands_a_view(entry)
+		let lent_walk = self.flow.lent_walks.contains(self.walk_node(world, receiver))
+		if binds_hands_a_view(entry) && !lent_walk {
+			match on {
+				Ty::Seq { item, .. } => {
+					if self.a_tuple_of_copies(world, item) {
+						return out
+					}
+				},
+				else => {},
+			}
+		}
+		let lends = lent_walk || binds_hands_a_view(entry)
 		let arguments = call_arguments(signature)
 		let mut at = 0
 		for arg in args {

@@ -165,7 +165,7 @@ pub fn infer_package_with(units: &[&Parsed], beside: &[&Parsed], proved_as: &[Op
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn unit_borrowing(parsed: &Parsed, package: &collections::BTreeSet<String>) -> collections::BTreeSet<String> { compiler::emit_tables_borrowing_structs_beside(&parsed.interner, &parsed.program.items, package).iter().map(move |name| { nikaia_std::block::Text::from(parsed.interner.resolve(*name).to_string()) }).collect() }
+pub(crate) fn unit_borrowing(parsed: &Parsed, package: &collections::BTreeSet<String>) -> collections::BTreeSet<String> { compiler::emit_tables_borrowing_structs_beside(&parsed.interner, &parsed.program.items, package).iter().map(move |name| { nikaia_std::block::Text::from(parsed.interner.resolve(name).to_string()) }).collect() }
 
 #[derive(Debug)]
 pub(crate) struct InferHost<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6> {

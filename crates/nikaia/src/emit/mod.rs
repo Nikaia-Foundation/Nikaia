@@ -29,7 +29,7 @@ use anyhow::Result;
 mod host;
 pub(crate) mod seeds;
 pub mod template;
-use winnow_grammar::Symbol;
+use nikaia_std::parsing::Symbol;
 
 use crate::assets::Reads;
 use crate::ast::{Expr, Span, Type};
@@ -494,7 +494,7 @@ fn emit_alone(
 }
 
 /// The same, for a module that reads Rust it was handed described: a tool of
-/// `nikaia-std`'s, whose tree names are `winnow_grammar::Symbol`s
+/// `nikaia-std`'s, whose tree names are `nikaia_std::parsing::Symbol`s
 /// ([ADR-294](../../docs/specification/adr/adr-294.md) D9.3).
 pub fn emit_std_against(
     parsed: &Parsed,
@@ -638,6 +638,7 @@ pub fn needs_of(parsed: &Parsed) -> Needs {
         keys: Default::default(),
     };
     Needs::of(&EmitWorld {
+        sync_form: false,
         words: &parsed.interner,
         aliases: &parsed.aliases,
         items: &parsed.program.items,
@@ -693,7 +694,7 @@ pub(crate) fn std_methods() -> &'static nikaia_compiler::ty::MethodIndex {
 /// `self`), which is [ADR-298](../../../docs/specification/adr/adr-298.md) D11.
 /// A source name, written so the language below can read it.
 ///
-/// **This is [ADR-grammar-lowering-v1](../../../../docs/specification/adr/adr-grammar-lowering-v1.md) D2 paying one
+/// **This is [ADR-grammar-lowering-v2](../../../../docs/specification/adr/adr-grammar-lowering-v2.md) D2 paying one
 /// of its bills.** The emitter writes a name for a name and resolves nothing, so
 /// a Nikaia name that Rust happens to spell as a keyword went out verbatim and
 /// `rustc` answered *"expected identifier, found keyword `type`"* about a file
@@ -921,6 +922,7 @@ impl<'p> Emitter<'p> {
     /// What the emitter looks at and does not own.
     fn world(&self) -> EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_> {
         EmitWorld {
+            sync_form: false,
             words: &self.parsed.interner,
             aliases: &self.parsed.aliases,
             items: &self.parsed.program.items,

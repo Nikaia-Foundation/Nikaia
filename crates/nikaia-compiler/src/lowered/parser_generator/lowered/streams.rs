@@ -462,7 +462,7 @@ pub(crate) fn stream_binding_type<__S0: nikaia_std::hash::Seed>(p: &ModelPattern
                     return None;
                 }
             }
-            if name == "ident" || name == "intern" { return Some(tokens("::winnow_grammar::Symbol")); }
+            if name == "ident" || name == "intern" { return Some(tokens("::nikaia_std::parser_runtime::Symbol")); }
             if name == "char" || name == "any" { return Some(tokens("char")); }
             if name == "byte" { return Some(tokens("u8")); }
             if name == "dec" {

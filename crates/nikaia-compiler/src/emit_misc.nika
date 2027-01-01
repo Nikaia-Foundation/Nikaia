@@ -483,6 +483,25 @@ impl EmitState {
 		return call_pauses(self.own_contracts, key) || self.lambda_decides(key)
 	}
 
+	/// Whether a call written here is awaited: in a function that pauses, or in
+	/// code of its own written `async` (a lambda that pauses, a task's body).
+	/// **Nothing is, in a function's synchronous form** (ADR-288 D31).
+	fn awaits_here(ref self, world: ref EmitWorld, scope: ref EmitScope) -> bool {
+		return !world.sync_form
+			&& (scope.awaits_in != null || self.lowered_pausing(scope.function))
+	}
+
+	/// Whether the function named is written a second time, without `async`, for
+	/// the calls that hand it code that does not pause (ADR-288 D31): a free
+	/// function of this package written `sync(f)`. One of a type is not.
+	fn has_a_sync_form(ref self, name: String) -> bool {
+		if !self.lambda_decides(name) {
+			return false
+		}
+		let (owner, _) = name.rsplit_once("::") ?? ("", name)
+		return !type_last_segment(owner).starts_with(fn(c) { c.is_uppercase() })
+	}
+
 	/// Whether calling `callee` from `caller` closes a cycle of pausing calls.
 	fn closes_a_pausing_cycle(ref self, caller: String, callee: String) -> bool {
 		let seen = self.pausing_reach.get(callee) ?? return false

@@ -168,8 +168,8 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_path_in_a_pattern(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[parsing::Symbol], span: &Span) {
         if path.len() != 2 { return; }
-        let ty = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string());
-        let member = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (1) as usize) }).to_string());
+        let ty = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string());
+        let member = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&path, (1) as usize) }).to_string());
         if self.is_variant(&ty, &member) { return; }
         self.a_member_this_type_does_not_have(world, &ty, &member, span);
     }
@@ -180,7 +180,7 @@ impl CheckState {
         let mut segments: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         segments.reserve_in(path.iter().size_hint().0, nikaia_std::block::place::Block); for segment in path.iter() {
             let segment = *segment;
-            segments.push_in(nikaia_std::block::Text::from(world.words.resolve(segment).to_string()), nikaia_std::block::place::Block);
+            segments.push_in(nikaia_std::block::Text::from(world.words.resolve(&segment).to_string()), nikaia_std::block::place::Block);
         }
         let key = nikaia_std::block::Text::from(segments.join("::"));
         if !self.variant_parts.contains_key(nikaia_std::index::as_text(&key)) { return; }
@@ -201,7 +201,7 @@ impl CheckState {
         let mut segments: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         segments.reserve_in(path.iter().size_hint().0, nikaia_std::block::place::Block); for segment in path.iter() {
             let segment = *segment;
-            segments.push_in(nikaia_std::block::Text::from(world.words.resolve(segment).to_string()), nikaia_std::block::place::Block);
+            segments.push_in(nikaia_std::block::Text::from(world.words.resolve(&segment).to_string()), nikaia_std::block::place::Block);
         }
         let key = nikaia_std::block::Text::from(segments.join("::"));
         if positional {
@@ -223,8 +223,8 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_rest_pattern(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[parsing::Symbol], parts: &[MatchPattern], span: &Span) {
         if !self.one_rest_at_most(parts, span) || path.len() != 2 { return; }
-        let ty = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string());
-        let member = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (1) as usize) }).to_string());
+        let ty = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string());
+        let member = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&path, (1) as usize) }).to_string());
         let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = member] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
         if self.is_variant(&ty, &member) && !self.variant_parts.contains_key(nikaia_std::index::as_text(&key)) && !self.structs.contains_key(nikaia_std::index::as_text(&key)) {
             self.findings.push(check_refusal("NK1255", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = key] 65 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` carries no values, so `..` in `{}(..)` has nothing to stand for.", __nikaia_f0, __nikaia_f1), vec![String::from("`..` matches the values of a variant that has some.")], Some(nikaia_std::block::Text::from(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 9 + nikaia_std::block::room(__nikaia_f0), "Write `{}`.", __nikaia_f0).to_string()))));

@@ -28,8 +28,8 @@ impl DigitClass {
     }
     pub(crate) fn ascii_class(self) -> Vec<Tok> {
         match self {
-            DigitClass::Dec => q("::winnow_grammar::ascii::AsciiClass::DIGIT", &vec![]),
-            DigitClass::Hex => q("::winnow_grammar::ascii::AsciiClass::HEX_DIGIT", &vec![]),
+            DigitClass::Dec => q("__wg::ascii::DIGIT", &vec![]),
+            DigitClass::Hex => q("__wg::ascii::HEX_DIGIT", &vec![]),
         }
     }
 }
@@ -368,7 +368,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
     }
     pub(crate) fn byte_text(&self) -> Vec<Tok> {
         if self.is_bytes() { return q("&__fixed_s[__fixed_at..__fixed_at + 1]", &vec![]); }
-        q("::winnow_grammar::rt::ascii_at(__fixed_s, __fixed_at)", &vec![])
+        q("__wg::ascii_at(__fixed_s, __fixed_at as i64)", &vec![])
     }
     pub(crate) fn fixed_match(&self, f: &Fixed, v: &str, fail: &[Tok], yields: &mut Vec<String>, after: &mut Vec<Tok>) -> Vec<Tok> {
         let bound = f.binding().is_some();
@@ -395,7 +395,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             Fixed::Digits(class, min, max, b_) => {
                 let max = *max; let min = *min;
                 let mut value: Vec<Tok> = vec![];
-                if b_.is_some() { if self.is_bytes() { value = q("let #v = ::winnow_grammar::rt::bytes::class_text(#ascii, &__fixed_s[__wgl_start..__fixed_at]);", &vec![(String::from("v"), ident(v)), (String::from("ascii"), class.ascii_class())]); } else { value = q("let #v = &__fixed_s[__wgl_start..__fixed_at];", &vec![(String::from("v"), ident(v))]); } }
+                if b_.is_some() { if self.is_bytes() { value = q("let #v = __wg::class_text(&__fixed_s[__wgl_start..__fixed_at], &#ascii);", &vec![(String::from("v"), ident(v)), (String::from("ascii"), class.ascii_class())]); } else { value = q("let #v = &__fixed_s[__wgl_start..__fixed_at];", &vec![(String::from("v"), ident(v))]); } }
                 q("
 					let __wgl_start = __fixed_at;
 					while __fixed_at - __wgl_start < #max && __fixed_b.get(__fixed_at).is_some_and(#test) {
@@ -527,17 +527,16 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
 		", &vec![(String::from("ty"), t), (String::from("digits"), digits), (String::from("v_pat"), v_pat.copy_owned())])
     }
     pub(crate) fn slice_of_rest(&self) -> Vec<Tok> {
-        let rts = self.rts();
         if self.is_bytes() {
             return q("
-				let __fixed_s: &'a [u8] = #rts::rest(input);
+				let __fixed_s: &'a [u8] = input.rest();
 				let __fixed_b = __fixed_s;
-			", &vec![(String::from("rts"), rts)]);
+			", &vec![]);
         }
         q("
-			let __fixed_s: &'a str = #rts::rest(input);
+			let __fixed_s: &'a str = input.rest();
 			let __fixed_b = __fixed_s.as_bytes();
-		", &vec![(String::from("rts"), rts)])
+		", &vec![])
     }
     pub(crate) fn indexed(&self, head: Option<i64>, matches: &[Tok], ok: &[Tok]) -> Vec<Tok> {
         let block = q("'fixed: { #matches #ok }", &vec![(String::from("matches"), matches.copy_owned()), (String::from("ok"), ok.copy_owned())]);
@@ -564,7 +563,6 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
     }
     #[inline(always)]
     pub(crate) fn fixed_run(&mut self, run: &[Fixed], patterns: &[ModelPattern], in_cut: bool) -> Vec<Tok> {
-        let rts = self.rts();
         let slice_of_rest = self.slice_of_rest();
         let mut width: i64 = 0;
         for f in run.iter() { width += f.width(); }
@@ -599,8 +597,8 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
 			#slice_of_rest
 			let mut __fixed_at = 0usize;
 		", &vec![(String::from("slice_of_rest"), slice_of_rest)]);
-        let fast_pass = q("!<__WgEr as ::winnow_grammar::Diagnostics>::RECORDING", &vec![]);
-        append(&mut matches, &q("#rts::advance(input, __fixed_at);", &vec![(String::from("rts"), rts)]));
+        let fast_pass = q("!<__WgEr as __wg::Diagnostics>::recording()", &vec![]);
+        append(&mut matches, &q("__wg::ParserInput::advance(input, __fixed_at as i64);", &vec![]));
         let mut yield_toks: Vec<Vec<Tok>> = vec![];
         yield_toks.reserve(yields.iter().size_hint().0); for y in yields.iter() { yield_toks.push(ident(y)); }
         let yields_tuple = each_followed(&yield_toks, ",");

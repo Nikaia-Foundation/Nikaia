@@ -117,6 +117,7 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
             return nikaia_std::list::contains(&own, &"Clone");
         }
         if nikaia_std::list::contains(&COMPARE_UNCOPIED, &name) { return false; }
+        if name == "Shared" { return true; }
         let mut key = nikaia_std::block::Text::from(name.to_string());
         if !args.is_empty() {
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -450,7 +451,7 @@ impl CheckState {
         };
         if !hull { return; }
         let bound = match target {
-            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
+            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(&name).to_string()) },
             _ => return,
         };
         let note: String = String::from("Changing shared state goes through a method that takes the lock.");
@@ -521,12 +522,12 @@ pub(crate) fn compare_wrapped_by_the_tiers(body: &Expr, name: &str, words: &pars
         match expr {
             Expr::MethodCall { receiver, method, args, config, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                let called = words.resolve(method);
+                let called = words.resolve(&method);
                 if !args.is_empty() || !config.is_empty() || called != "into_either" && called != "into_either_maybe" { continue; }
                 match receiver {
                     Expr::Variable(read, _) => {
                         let read = *read;
-                        if words.resolve(read) == name { return true; }
+                        if words.resolve(&read) == name { return true; }
                     },
                     _ => { },
                 }

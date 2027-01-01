@@ -3124,7 +3124,7 @@ fn check_core_ops_closure[H: CheckHost](
 	}
 	check_core_lambda_wholes(state, id, frame)
 	let depth = state.scope.len() as i64
-	state.repeats.push(CheckRepeats::a_lambda(depth, false))
+	state.repeats.push(CheckRepeats::a_lambda(depth, id, false))
 	state.scope.push(frame)
 	// Part I 3.3: a lambda is a closure below, and a jump does not leave one.
 	let saved = state.enter_boundary("lambda")
@@ -3213,6 +3213,7 @@ fn check_core_ops_closure[H: CheckHost](
 	state.flow.lambda_tail = tail.clone()
 	state.leave_boundary(saved)
 	state.scope.pop()
+	state.a_turn_event(CheckTurn::Over(a_lambda_token(id)))
 	state.repeats.pop()
 	// And it is of the type the place declares.
 	if check_core_ops_a_fn(declared) && (given.len() > 0 || params.len() == 0) {
@@ -3337,6 +3338,8 @@ fn check_core_ops_task[H: CheckHost](
 	}
 	state.scope.push([])
 	state.task_bindings.push([])
+	// It leaves itself, and what is after it is run all the same.
+	state.flow.passed_by.push(a_lambda_token(task))
 	// A task runs later and elsewhere: taking a lock in one is not a door's.
 	let outer_inside = state.inside_a_door
 	state.inside_a_door = false
@@ -3347,6 +3350,8 @@ fn check_core_ops_task[H: CheckHost](
 	let walked = check_core_block(state, world, host, body)
 	let value = check_core_lambda_leave(state, outer, walked, body)
 	state.leave_boundary(saved)
+	state.a_turn_event(CheckTurn::Over(a_lambda_token(task)))
+	state.flow.passed_by.pop()
 	state.scope.pop()
 	state.inside_a_door = outer_inside
 	let bound: Vec[(String, Ty, i64)] = state.task_bindings.pop() ?? []

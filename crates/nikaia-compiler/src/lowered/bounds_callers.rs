@@ -290,7 +290,7 @@ pub(crate) fn callers_call(programs: &[&Program], texts: &[&parsing::InternerCon
         match &item.node {
             Item::Fn { name, args, body, .. } => {
                 let name = *name;
-                let named = nikaia_std::block::Text::from(words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
+                let named = nikaia_std::block::Text::from(words.resolve(&match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
                 let gate = bounds_report_gate(&file.gates, &named);
                 let found = callers_call_in(&named, &gate, args, body, words, &file.source, refusal, node);
                 if found.is_some() { return std::convert::identity(found); }
@@ -301,7 +301,7 @@ pub(crate) fn callers_call(programs: &[&Program], texts: &[&parsing::InternerCon
                     match &method.node {
                         Item::Fn { name, args, body, .. } => {
                             let name = *name;
-                            let named = nikaia_std::block::Text::from(words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
+                            let named = nikaia_std::block::Text::from(words.resolve(&match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
                             let gate = if trait_name.is_some() { bounds_report_of_a_trait() } else { bounds_report_gate(&file.gates, &named) };
                             let found = callers_call_in(&named, &gate, args, body, words, &file.source, refusal, node);
                             if found.is_some() { return std::convert::identity(found); }

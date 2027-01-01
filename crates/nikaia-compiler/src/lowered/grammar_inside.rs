@@ -79,7 +79,7 @@ pub fn grammar_inside_without(items: &mut Vec<Spanned<Item>>, words: &parsing::I
         match &item.node {
             Item::Test { .. } => false,
             Item::Bench { .. } => false,
-            Item::Grammar(def) => !gone.contains_key(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = prefix, __nikaia_f1 = words.resolve(def.name)] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1)))),
+            Item::Grammar(def) => !gone.contains_key(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = prefix, __nikaia_f1 = words.resolve(&def.name)] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1)))),
             _ => true,
         }
     });

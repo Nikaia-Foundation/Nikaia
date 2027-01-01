@@ -161,10 +161,10 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_copy_under_another_name(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: parsing::Symbol, args: &[Expr], span: &Span) {
-        let written = nikaia_std::block::Text::from(world.words.resolve(method).to_string());
+        let written = nikaia_std::block::Text::from(world.words.resolve(&method).to_string());
         if !args.is_empty() || written != "to_owned" || !ledger_candidates(world.own, world.own_methods, &written).is_empty() { return; }
         let shown: String = match receiver {
-            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
+            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(&name).to_string()) },
             _ => String::from("…"),
         };
         self.findings.push(check_refusal("NK1189", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 45 + nikaia_std::block::room(__nikaia_f0), "To copy a value, write `.clone()`, not `.{}()`.", __nikaia_f0), vec![String::from("Nikaia has one word for a copy, for text and for everything else.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 17 + nikaia_std::block::room(__nikaia_f0), "Write `{}.clone()`.", __nikaia_f0))));
@@ -172,7 +172,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_call_on_a_literal_that_adds_nothing(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: parsing::Symbol, args: &[Expr], span: &Span) {
-        let written = nikaia_std::block::Text::from(world.words.resolve(method).to_string());
+        let written = nikaia_std::block::Text::from(world.words.resolve(&method).to_string());
         if !args.is_empty() || written != "to_string" && written != "clone" { return; }
         let plain = matches!(receiver, Expr::LitStr { .. });
         if !plain || !ledger_candidates(world.own, world.own_methods, &written).is_empty() { return; }
@@ -182,7 +182,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn a_text_form_of_text(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, call: &Expr, receiver: &Expr, method: parsing::Symbol, args: &[Expr], on: &Ty, span: &Span) {
-        if !args.is_empty() || world.words.resolve(method) != "to_string" || !check_core_method_text_receiver(on) { return; }
+        if !args.is_empty() || world.words.resolve(&method) != "to_string" || !check_core_method_text_receiver(on) { return; }
         let literal = matches!(receiver, Expr::LitStr { .. });
         if literal || !ledger_candidates(world.own, world.own_methods, "to_string").is_empty() { return; }
         let at = check_span_at(world, call, span);
@@ -220,7 +220,7 @@ impl CheckState {
         let receiver = match call {
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                if !args.is_empty() || world.words.resolve(method) != "len" { return; }
+                if !args.is_empty() || world.words.resolve(&method) != "len" { return; }
                 receiver
             },
             _ => return,

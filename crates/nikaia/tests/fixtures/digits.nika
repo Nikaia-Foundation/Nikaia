@@ -10,6 +10,6 @@ grammar Digits {
 }
 
 pub struct Pair {
-    left: i32,
-    right: i32,
+    pub left: i32,
+    pub right: i32,
 }

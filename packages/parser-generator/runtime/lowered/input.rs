@@ -113,28 +113,40 @@ impl<'a, C> ParseInputOf<'a, C> {
     pub fn new(source: &'a str, state: C) -> ParseInputOf<'a, C> { ParseInputOf { text: text::Cursor(source), state } }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline]
     pub fn rest(&self) -> &'a str { self.text.rest() }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn take(&mut self, n: i64) -> &'a str {
-        let start = self.text.at();
-        let end = match nikaia_std::text::forward_bytes(&self.text.text(), start, n) { Some(__nikaia_value) => __nikaia_value, None => panic(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 74, "cannot take {} bytes: past the end or inside a character", __nikaia_f0)) };
-        self.text.go(end);
-        self.text.text().between(start, end)
+    #[inline]
+    pub fn take(&mut self, n: i64) -> &'a str { match self.text.take(n) { Some(__nikaia_value) => __nikaia_value, None => off_the_text(n).absurd() } }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn over<D>(&self, state: D) -> ParseInputOf<'a, D> {
+        let mut text = text::Cursor(self.text.text());
+        text.go(self.text.at());
+        ParseInputOf { text, state }
     }
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[cold]
+pub(crate) fn off_the_text(n: i64) -> nikaia_std::Never { panic(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 80, "cannot move on by {} bytes: past the end or inside a character", __nikaia_f0)) }
+
 impl<'a, C> ParserInput for ParseInputOf<'a, C> {
     type Kept = text::Pos;
+    #[inline]
     fn kept(&self) -> text::Pos { self.text.at() }
+    #[inline]
     fn reset(&mut self, to: &text::Pos) { let to = *to; self.text.go(to); }
+    #[inline]
     fn offset(&self) -> i64 { self.text.at().bytes() }
+    #[inline]
     fn rest_bytes(&self) -> &[u8] { self.text.rest().as_bytes() }
+    #[inline]
     fn whole_bytes(&self) -> &[u8] { self.text.text().as_bytes() }
-    fn advance(&mut self, n: i64) {
-        let to = match nikaia_std::text::forward_bytes(&self.text.text(), self.text.at(), n) { Some(__nikaia_value) => __nikaia_value, None => panic(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 80, "cannot move on by {} bytes: past the end or inside a character", __nikaia_f0)) };
-        self.text.go(to);
-    }
+    #[inline]
+    fn advance(&mut self, n: i64) { let _ = match self.text.take(n) { Some(__nikaia_value) => __nikaia_value, None => off_the_text(n).absurd() }; }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -156,6 +168,12 @@ impl<'a, C> ParseBytesOf<'a, C> {
     pub fn new(source: &'a [u8], state: C) -> ParseBytesOf<'a, C> { ParseBytesOf { source: &source, at: 0, state } }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub fn rest(&self) -> &'a [u8] {
+        if self.at < 0 || self.at > self.source.len() as i64 { panic(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.at] 51, "no input at byte {}: past the end", __nikaia_f0)); }
+        &unsafe { nikaia_std::proven::cut(&self.source, (self.at) as usize, (self.source.len() as i64) as usize) }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub fn take(&mut self, n: i64) -> &'a [u8] {
         let start = self.at;
         let end = self.source.len() as i64;
@@ -164,6 +182,9 @@ impl<'a, C> ParseBytesOf<'a, C> {
         self.at = to;
         &unsafe { nikaia_std::proven::cut(&self.source, (start) as usize, (to) as usize) }
     }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn over<D>(&self, state: D) -> ParseBytesOf<'a, D> { ParseBytesOf { source: &unsafe { nikaia_std::proven::cut(&self.source, (0) as usize, (self.source.len() as i64) as usize) }, at: self.at, state } }
 }
 
 impl<'a, C> ParserInput for ParseBytesOf<'a, C> {
@@ -171,10 +192,7 @@ impl<'a, C> ParserInput for ParseBytesOf<'a, C> {
     fn kept(&self) -> i64 { self.at }
     fn reset(&mut self, to: &i64) { let to = *to; self.at = to; }
     fn offset(&self) -> i64 { self.at }
-    fn rest_bytes(&self) -> &[u8] {
-        if self.at < 0 || self.at > self.source.len() as i64 { panic(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.at] 51, "no input at byte {}: past the end", __nikaia_f0)); }
-        &unsafe { nikaia_std::proven::cut(&self.source, (self.at) as usize, (self.source.len() as i64) as usize) }
-    }
+    fn rest_bytes(&self) -> &[u8] { self.rest() }
     fn whole_bytes(&self) -> &[u8] { &self.source }
     fn advance(&mut self, n: i64) {
         let end = self.source.len() as i64;
@@ -352,7 +370,7 @@ pub(crate) fn refuses_either(fast: bool, cut: bool) -> Result<i64, __NikaiaThrow
 }
 
 pub(crate) fn seen_of(fast: bool, cut: bool) -> String {
-    match '__nikaia_caught_500: { Ok::<_, std::boxed::Box<dyn std::error::Error>>(nikaia_std::block::Text::from(match refuses_either(fast, cut) { Ok(value) => value, Err(error) => break '__nikaia_caught_500 Err(error.into()) }.to_string())) } {
+    match '__nikaia_caught_512: { Ok::<_, std::boxed::Box<dyn std::error::Error>>(nikaia_std::block::Text::from(match refuses_either(fast, cut) { Ok(value) => value, Err(error) => break '__nikaia_caught_512 Err(error.into()) }.to_string())) } {
         Ok(value) => value,
         Err(error) => {
             let error: std::boxed::Box<dyn std::error::Error> = error.into();

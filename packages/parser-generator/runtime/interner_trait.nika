@@ -2,8 +2,8 @@
 //
 // **What the engine needs of an interner** (#3932, step 1 of #3931):
 // winnow-grammar's `winnow-grammar-rt/src/interner_trait.rs` without its
-// `InternerOf`, whose method hands out a changeable view of a part of the
-// state (`-> ref mut T`, refused as NK1158).
+// `InternerOf`: the generated code names the interner a grammar declares by
+// itself, so no state has to implement a trait for it.
 /// **What a grammar's `ident` and `intern(…)` need of an interner**: text in, a
 /// `Symbol` out, and a way back.
 pub trait Interner {
@@ -15,12 +15,4 @@ pub trait Interner {
 
 	/// The symbol for `bytes`.
 	fn lookup_bytes(mut self, bytes: Bytes) -> Symbol? sync
-}
-
-/// **Where a user's state keeps the interner a grammar declares**: it interns
-/// there itself, since a place in the state to write to is no value that is
-/// handed back.
-pub trait InternerOf {
-	/// The symbol the declared interner gives `text`.
-	fn intern_own(mut self, text: String) -> Symbol sync
 }

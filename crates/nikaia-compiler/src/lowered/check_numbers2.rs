@@ -343,7 +343,7 @@ pub(crate) fn collect_builds(state: &mut CheckState, item: &Ty, into: &Ty) -> bo
 // this was written - see `contracts::sync`.
 pub(crate) fn a_collect_call(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
     match value {
-        Expr::MethodCall { method, args, .. } => { let method = *method; args.is_empty() && world.words.resolve(method) == "collect" },
+        Expr::MethodCall { method, args, .. } => { let method = *method; args.is_empty() && world.words.resolve(&method) == "collect" },
         _ => false,
     }
 }

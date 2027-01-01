@@ -245,10 +245,10 @@ pub(crate) fn walk_unit(parsed: &crate::parser::Parsed) -> i64 {
 }
 
 /// The names a file's table holds, in its order (a platform call,
-/// ADR-platform-layer-v1 D5: the table is the `winnow-grammar` crate's).
+/// ADR-platform-layer-v1 D5: the table is `std`'s `parsing::InternerContext`).
 pub(crate) fn interned(parsed: &crate::parser::Parsed) -> Vec<String> {
     let names = &parsed.interner;
-    let one = |at| names.resolve(winnow_grammar::Symbol::from_index(at));
+    let one = |at| names.resolve(&nikaia_std::parsing::Symbol::from_index(at));
     (0..names.len() as u32)
         .map(|at| one(at).to_text())
         .collect()

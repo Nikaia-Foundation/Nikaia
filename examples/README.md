@@ -226,7 +226,7 @@ Writing the two programs surfaced spec questions that a real implementation must
 a type was a name with optional arguments, and `postgres::Connection` is a name with a path in
 front of it. Found by `fortunes/src/main.nika` the moment its template stopped being the first thing that
 failed. The whole path is interned as one name, because that is what the name *is* to a compiler
-that lowers name for name (ADR-grammar-lowering-v1 D2) — nothing here resolves a module, and a path can therefore
+that lowers name for name (ADR-grammar-lowering-v2 D2) — nothing here resolves a module, and a path can therefore
 never collide with a struct the file declares, which is correct.
 
 **A hole in an interpolated string could not hold a string literal.** `"{f(\"a\")}"` handed the
@@ -297,8 +297,7 @@ itself over the bytes — paying the DSL protocol once instead of a billion time
 
 The real gap was narrower and only appeared at the entry rule:
 `rule file -> Vec[Reading] = measurement*` collects, and a billion `Reading`s do
-not fit in memory. `fold` now exists in `winnow-grammar` (upstream, with
-`SYNTAX.md` documentation and tests), so the entry rule threads an accumulator
+not fit in memory. `fold` is part of the grammar language, so the entry rule threads an accumulator
 and never builds a collection:
 
 ```nika
@@ -343,7 +342,7 @@ where `frame_end` names the boundary of the enclosing frame; an intermediate des
 bounded `until(";")` was rejected in review because the same rule text then parsed differently
 depending on what reached it. `par_fold(rule, init, step, merge)` supplies the monoid, and its
 parser skips no whitespace at its entry, so pieces and the sequential parse agree on every input,
-rejections included. All of it is in `winnow-grammar` `main` (`#[frame(boundary = …)]`,
+rejections included. All of it is in the parser generator (`@frame(boundary: …)`,
 `frame_end`, `par_fold`, `unchecked` for the formats a byte-string boundary cannot cut — its
 ADR 24 names them), with `frames_<RULE>`, `merge_<RULE>` and the driver
 `parse_<RULE>_pieces(input, ctx, Parallelism)` generated; Nikaia chooses the `Parallelism` from

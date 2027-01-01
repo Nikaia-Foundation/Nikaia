@@ -1,0 +1,7 @@
+bounds in tests/a_place_a_search_returns_or_null_indexes_the_list.nika: 6 indexes, 5 proved; 0 operations, 0 proved
+    16  names[at]  proved
+    37  names[at]  proved
+    42  names[at]  proved
+    47  names[at]  checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
+    54  names[at]  proved
+    62  names[at]  proved

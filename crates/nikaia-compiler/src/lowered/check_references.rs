@@ -94,7 +94,7 @@ impl CheckState {
         match expr {
             Expr::Variable(symbol, _) => {
                 let symbol = *symbol;
-                let name = nikaia_std::block::Text::from(world.words.resolve(symbol).to_string());
+                let name = nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string());
                 let found = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 found.changing
             },
@@ -116,7 +116,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_changing_lambda_parameter(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         let name = match expr {
-            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
+            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string()) },
             _ => return false,
         };
         name != "self" && !self.a_mut_parameter(world, &name)
@@ -140,7 +140,7 @@ impl CheckState {
         match expr {
             Expr::Variable(symbol, _) => {
                 let symbol = *symbol;
-                let name = nikaia_std::block::Text::from(world.words.resolve(symbol).to_string());
+                let name = nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string());
                 let found = match self.binding_view(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 self.flow.mut_view_bindings.contains(&found.id)
             },
@@ -153,7 +153,7 @@ impl CheckState {
         match expr {
             Expr::Variable(symbol, _) => {
                 let symbol = *symbol;
-                let name = nikaia_std::block::Text::from(world.words.resolve(symbol).to_string());
+                let name = nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string());
                 let found = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 self.narrowing.in_place_refs.contains(&found.id) && self.facts.narrowed_reads.contains_key(&(id_of(expr) as i64))
             },
@@ -166,7 +166,7 @@ impl CheckState {
         match expr {
             Expr::Variable(symbol, _) => {
                 let symbol = *symbol;
-                let name = nikaia_std::block::Text::from(world.words.resolve(symbol).to_string());
+                let name = nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string());
                 let found = match self.binding_view(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 self.flow.text_slot_bindings.contains(&found.id)
             },
@@ -179,7 +179,7 @@ impl CheckState {
         match expr {
             Expr::Variable(symbol, _) => {
                 let symbol = *symbol;
-                let name = nikaia_std::block::Text::from(world.words.resolve(symbol).to_string());
+                let name = nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string());
                 let found = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 self.flow.either_bindings.contains(&found.id)
             },
@@ -192,7 +192,7 @@ impl CheckState {
         match expr {
             Expr::Variable(symbol, _) => {
                 let symbol = *symbol;
-                let name = nikaia_std::block::Text::from(world.words.resolve(symbol).to_string());
+                let name = nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string());
                 let found = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 found.lent
             },
@@ -238,7 +238,7 @@ impl CheckState {
         self.facts.mut_args.insert(id_of(given_expr) as i64);
         if viewed { self.facts.reborrowed_args.insert(id_of(given_expr) as i64); }
         let bound = match given_expr {
-            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::index::or(self.binding(world.words.resolve(symbol)).as_ref().map(|__nikaia_it| __nikaia_it.id), || -1) },
+            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::index::or(self.binding(world.words.resolve(&symbol)).as_ref().map(|__nikaia_it| __nikaia_it.id), || -1) },
             _ => -1,
         };
         if bound >= 0 { self.facts.mut_arg_bindings.insert(id_of(given_expr) as i64, bound); }
@@ -248,7 +248,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_lent_text_parameter(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, given: &Expr, found: &Ty, want: &Ty) -> Option<String> {
         let name = match given {
-            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
+            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string()) },
             _ => return None,
         };
         let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -461,11 +461,11 @@ pub(crate) fn check_gives_back_parts_into(expr: &Expr, name: &str, words: &parsi
 
 pub(crate) fn check_gives_back_field_path(expr: &Expr, name: &str, words: &parsing::InternerContext) -> Option<Vec<String>> {
     match expr {
-        Expr::Variable(symbol, _) => { let symbol = *symbol; if words.resolve(symbol) == name { Some(vec![]) } else { None } },
+        Expr::Variable(symbol, _) => { let symbol = *symbol; if words.resolve(&symbol) == name { Some(vec![]) } else { None } },
         Expr::Field { base, name: field, .. } => {
             let base = nikaia_std::boxed::open(base); let field = *field;
             let mut path = match check_gives_back_field_path(base, name, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            path.push(nikaia_std::block::Text::from(words.resolve(field).to_string()));
+            path.push(nikaia_std::block::Text::from(words.resolve(&field).to_string()));
             Some(path)
         },
         _ => None,
@@ -474,7 +474,7 @@ pub(crate) fn check_gives_back_field_path(expr: &Expr, name: &str, words: &parsi
 
 pub(crate) fn check_gives_back_is_name(expr: &Expr, name: &str, words: &parsing::InternerContext) -> bool {
     match expr {
-        Expr::Variable(symbol, _) => { let symbol = *symbol; words.resolve(symbol) == name },
+        Expr::Variable(symbol, _) => { let symbol = *symbol; words.resolve(&symbol) == name },
         _ => false,
     }
 }
@@ -513,8 +513,7 @@ impl CheckState {
             Expr::Coalesce { value: read, fallback, .. } => {
                 let read = nikaia_std::boxed::open(read); let fallback = nikaia_std::boxed::open(fallback);
                 let node = id_of(read) as i64;
-                let an_end = self.flow.lent_ends.contains(&node) && !self.facts.copied_walks.contains(&node);
-                (self.flow.map_read_sites.contains(&node) || an_end) && !self.facts.copied_reads.contains(&node) && (self.leaves(world, fallback) || self.a_map_read_past_a_jump(world, fallback))
+                (self.flow.map_read_sites.contains(&node) || self.flow.lent_ends.contains(&node)) && !self.facts.copied_walks.contains(&node) && !self.facts.copied_reads.contains(&node) && (self.leaves(world, fallback) || self.a_map_read_past_a_jump(world, fallback))
             },
             _ => false,
         }
@@ -525,7 +524,7 @@ impl CheckState {
 // this was written - see `contracts::sync`.
 pub(crate) fn check_references_is_self(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
     match expr {
-        Expr::Variable(symbol, _) => { let symbol = *symbol; world.words.resolve(symbol) == "self" },
+        Expr::Variable(symbol, _) => { let symbol = *symbol; world.words.resolve(&symbol) == "self" },
         _ => false,
     }
 }

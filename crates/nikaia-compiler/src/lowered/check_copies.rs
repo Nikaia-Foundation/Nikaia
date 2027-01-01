@@ -158,7 +158,7 @@ impl CheckState {
         if !self.copies_in_the_package.contains(nikaia_std::index::as_text(&owner)) || !self.subject_arguments.is_empty() { return false; }
         for arg in args.iter() {
             let source = match arg.from_param { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if world.words.resolve(source) == "self" { return false; }
+            if world.words.resolve(&source) == "self" { return false; }
         }
         match ret_type {
             Some(written) => {

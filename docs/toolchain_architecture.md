@@ -31,7 +31,8 @@ graph TD
     *   **CLI**: arguments via `clap`; `nikaia build`, `nikaia run`,
         `nikaia lower-std`, and `nikaia lower`, `interpret` and `explain` for
         a single file.
-    *   **Parsing**: `winnow-grammar` (and `winnow`) parse `.nika` sources into
+    *   **Parsing**: the parser generated from `parser_grammar.nika`
+        (`packages/parser-generator`) parses `.nika` sources into
         a Nikaia-specific AST — over bytes, not over Rust tokens
         ([ADR-001](specification/adr/adr-001.md) D2).
     *   **AST**: the language constructs, in `src/ast`.
@@ -43,7 +44,7 @@ graph TD
     *   **Diagnostics**: `rustc --error-format=json` read back and reported
         against the `.nika` line that caused it
         ([ADR-300](specification/adr/adr-300.md)).
-*   **Dependencies**: `orchestrator`, `winnow-grammar`.
+*   **Dependencies**: `orchestrator`.
 
 ### 2. The manager: `crates/orchestrator`
 

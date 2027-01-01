@@ -48,7 +48,7 @@ pub(crate) fn kind_a_usize(ty: &Ty) -> bool {
 
 pub(crate) fn kind_the_buffers_own_length(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, count: &Expr, buffer: &Expr) -> bool {
     match count {
-        Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; world.words.resolve(method) == "len" && args.is_empty() && receiver == buffer },
+        Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; world.words.resolve(&method) == "len" && args.is_empty() && receiver == buffer },
         _ => false,
     }
 }
@@ -103,8 +103,8 @@ pub(crate) fn kind_names_a_value_of_the_inner(pattern: &MatchPattern) -> bool {
 // this was written - see `contracts::sync`.
 pub(crate) fn kind_some_or_none(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern) -> Option<&'static str> {
     match pattern {
-        MatchPattern::Tuple { path, .. } => { if path.len() == 1 && world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }) == "Some" { return Some("Some"); } },
-        MatchPattern::Path(path, ..) => { if path.len() == 1 && world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }) == "None" { return Some("None"); } },
+        MatchPattern::Tuple { path, .. } => { if path.len() == 1 && world.words.resolve(unsafe { nikaia_std::proven::read(&path, (0) as usize) }) == "Some" { return Some("Some"); } },
+        MatchPattern::Path(path, ..) => { if path.len() == 1 && world.words.resolve(unsafe { nikaia_std::proven::read(&path, (0) as usize) }) == "None" { return Some("None"); } },
         MatchPattern::Or(alternatives) => {
             for alternative in alternatives.iter() {
                 let found = kind_some_or_none(world, alternative);
@@ -168,14 +168,14 @@ pub(crate) fn kind_an_update_only_replaces(world: &CheckWorld<'_, '_, '_, '_, '_
 
 pub(crate) fn kind_is_the_name(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: &Expr, name: &str) -> bool {
     match target {
-        Expr::Variable(n, _) => { let n = *n; world.words.resolve(n) == name },
+        Expr::Variable(n, _) => { let n = *n; world.words.resolve(&n) == name },
         _ => false,
     }
 }
 
 pub(crate) fn kind_callee_name(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr) -> Option<String> {
     match func {
-        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(world.words.resolve(name).to_string())) },
+        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(world.words.resolve(&name).to_string())) },
         Expr::Path(segments, _) => Some(kind_path_text(world, segments)),
         _ => None,
     }
@@ -185,7 +185,7 @@ pub(crate) fn kind_path_text(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, 
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     parts.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() {
         let segment = *segment;
-        parts.push_in(nikaia_std::block::Text::from(world.words.resolve(segment).to_string()), nikaia_std::block::place::Block);
+        parts.push_in(nikaia_std::block::Text::from(world.words.resolve(&segment).to_string()), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(parts.join("::"))
 }
@@ -197,7 +197,7 @@ impl CheckState {
         let mut raised = CheckRaised { steps: None, ram: None };
         let mut refused = false;
         for bound in bounds.iter() {
-            let name = nikaia_std::block::Text::from(world.words.resolve(bound.name).to_string());
+            let name = nikaia_std::block::Text::from(world.words.resolve(&bound.name).to_string());
             if !kind_a_bound_name(&name) {
                 self.findings.push(check_refusal("NK1109", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 36 + nikaia_std::block::room(__nikaia_f0), "A `comptime` has no bound called `{}`.", __nikaia_f0), vec![String::from("Its bounds are `steps` and `ram`.")], Some(kind_unknown_bound_help(&name))));
                 refused = true;
@@ -248,7 +248,7 @@ impl CheckState {
     pub(crate) fn an_update_block_reads_what_it_writes(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, params: &[parsing::Symbol], body: &Block, span: &Span) {
         for param in params.iter() {
             let param = *param;
-            let name = nikaia_std::block::Text::from(world.words.resolve(param).to_string());
+            let name = nikaia_std::block::Text::from(world.words.resolve(&param).to_string());
             if kind_an_update_only_replaces(world, &name, body) { self.findings.push(check_refusal("NK2207", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 79 + nikaia_std::block::room(__nikaia_f0), "This `update` block replaces `{}` without reading it, which is what `set` is for.", __nikaia_f0), vec![String::from("`update` is for changes that depend on the current value. Just storing a new value is what `set` does.")], Some(String::from("Use `set` if the value is computed outside, or use the old value here: `v += n`, `v.push(e)`, `if v > 100 { v = 0 }`.")))); }
         }
     }
@@ -385,7 +385,7 @@ impl CheckState {
         let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         written.reserve_in(path.iter().size_hint().0, nikaia_std::block::place::Block); for part in path.iter() {
             let part = *part;
-            written.push_in(nikaia_std::block::Text::from(world.words.resolve(part).to_string()), nikaia_std::block::place::Block);
+            written.push_in(nikaia_std::block::Text::from(world.words.resolve(&part).to_string()), nikaia_std::block::place::Block);
         }
         let named = nikaia_std::block::Text::from(written.join("::"));
         if !self.structs.contains_key(nikaia_std::index::as_text(&named)) && !world.own.types.contains_key(nikaia_std::index::as_text(&named)) { return None; }
@@ -396,7 +396,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn kind_a_variant_misfit(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[parsing::Symbol], kind: &str) -> bool {
         if path.len() != 2 { return false; }
-        let owner = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string());
+        let owner = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string());
         self.enums.contains_key(nikaia_std::index::as_text(&owner)) && owner != kind
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -465,7 +465,7 @@ impl CheckState {
         match pattern {
             MatchPattern::Tuple { path, parts, .. } => {
                 if path.len() == 1 {
-                    let name = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string());
+                    let name = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string());
                     if !self.enums.contains_key(nikaia_std::index::as_text(&name)) && !self.structs.contains_key(nikaia_std::index::as_text(&name)) { return Some(name); }
                 }
                 for part in parts.iter() {

@@ -59,7 +59,7 @@ impl EmitState {
         })
     }
     pub(crate) fn pointer_for(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, callee: &str, ty: &Type) -> Option<EmitPointer> {
-        let name = world.words.resolve(ty.name);
+        let name = world.words.resolve(&ty.name);
         if self.opaque_handles.contains_key(nikaia_std::index::as_text(&name)) && !ty.is_view && !ty.is_slice {
             let release = nikaia_std::index::or(self.opaque_handles.get(nikaia_std::index::as_text(&name)), || "");
             return Some(EmitPointer::Handle { give: release == callee });
@@ -70,7 +70,7 @@ impl EmitState {
     pub fn emit_core_ty(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, crossings: bool, overlaps: bool, ty: &Type, lifetimes: &EmitLifetimes) -> String { self.emit_core_ty_counted(world, walk, crossings, overlaps, ty, &lifetimes, &Count::Atomic) }
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_ty_counted(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, crossings: bool, overlaps: bool, ty: &Type, lifetimes: &EmitLifetimes, count: &Count) -> String {
-        let written = nikaia_std::block::Text::from(world.words.resolve(ty.name).to_string());
+        let written = nikaia_std::block::Text::from(world.words.resolve(&ty.name).to_string());
         let mut name = if written == "int" { String::from("i64") } else { written };
         if name.contains('.') && ty.generics.is_empty() && !ty.is_tuple && (*ty.code).is_none() {
             name = nikaia_std::index::or(match *nikaia_std::index::get(&walk.projections, &name) {
@@ -171,7 +171,7 @@ impl EmitState {
                     let mut each = nikaia_std::block::Text::from(inner.to_string()); #[allow(unused_mut, clippy::redundant_locals)] let mut called = called;
                     if code.can_throw { each = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.rust_result(), __nikaia_f1 = inner, __nikaia_f2 = failure] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}<{}, {}>", __nikaia_f0, __nikaia_f1, __nikaia_f2); }
                     if runs {
-                        if code.is_sync { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(called.join(", ")), __nikaia_f1 = each] 37 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "impl for<'call> ::core::ops::Fn({}) -> {}", __nikaia_f0, __nikaia_f1); }
+                        if code.is_sync || world.sync_form { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(called.join(", ")), __nikaia_f1 = each] 37 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "impl for<'call> ::core::ops::Fn({}) -> {}", __nikaia_f0, __nikaia_f1); }
                         return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(called.join(", ")), __nikaia_f1 = each] 42 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "impl for<'call> ::core::ops::AsyncFn({}) -> {}", __nikaia_f0, __nikaia_f1);
                     }
                     if code.is_sync {
@@ -215,7 +215,7 @@ impl EmitState {
                 return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = over, __nikaia_f1 = nikaia_std::block::Text::from(written.join(", ")), __nikaia_f2 = outcome, __nikaia_f3 = crossing] 49 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "nikaia_std::func::Kept<dyn {}::core::ops::Fn({}) -> {}{}>", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3);
             }
             let (written, over) = emit_code_over_one(&params);
-            if code.is_sync {
+            if code.is_sync || world.sync_form && walk.code_parameter_runs {
                 let mut shape: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = outcome] 4 + nikaia_std::block::room(__nikaia_f0), " -> {}", __nikaia_f0);
                 if (*code.result).is_none() && !code.can_throw { shape = String::from(""); }
                 return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = over, __nikaia_f1 = nikaia_std::block::Text::from(written.join(", ")), __nikaia_f2 = shape] 22 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "impl {}::core::ops::Fn({}){}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
@@ -272,7 +272,7 @@ impl EmitState {
             return out;
         }
         if name == "Wide" && ty.generics.len() == 1 && !self.structs.contains("Wide") && !self.structs_beside.contains("Wide") {
-            let element = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }.name).to_string());
+            let element = nikaia_std::block::Text::from(world.words.resolve(&unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }.name).to_string());
             let (wide, _, bits) = emit_wide_native(&*if element == "int" { nikaia_std::either_text::either(String::from("i64")) } else { nikaia_std::either_text::either(&element) });
             if bits != 0 {
                 out.push_str(&wide);
@@ -290,7 +290,7 @@ impl EmitState {
             { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("[{}; {}]", element, n)); };
             return out;
         }
-        if walk.holding.is_some() && self.borrowing.contains(nikaia_std::index::as_text(&name)) && ty.generics.is_empty() {
+        if walk.holding.is_some() && self.borrowing.contains(nikaia_std::index::as_text(&name)) && !std_view_name(name) && ty.generics.is_empty() {
             let width = nikaia_std::index::or(walk.holding, || 0);
             let escaped = escaped_name(name);
             { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("nikaia_std::tether::Holding<__Views_{}, {}>", escaped, width)); };
@@ -299,7 +299,7 @@ impl EmitState {
         let path = self.written_name(world, crossings, walk.trusting, name, &count);
         out.push_str(&*if overlaps && path == "supervisor::Child" { nikaia_std::either_text::either(String::from("supervisor::PoolChild")) } else { nikaia_std::either_text::either(&path) });
         let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        if self.borrowing.contains(nikaia_std::index::as_text(&name)) || self.tethered.contains(nikaia_std::index::as_text(&name)) { params.push_in(self.lifetime_args(name, &lifetimes.params()), nikaia_std::block::place::Block); } else if emit_is_named(&lifetimes) && std_view_name(name) && !self.structs.contains(nikaia_std::index::as_text(&name)) { params.push_in(lifetimes.params(), nikaia_std::block::place::Block); }
+        if self.borrowing.contains(nikaia_std::index::as_text(&name)) || self.tethered.contains(nikaia_std::index::as_text(&name)) { params.push_in(self.lifetime_args(name, &lifetimes.params()), nikaia_std::block::place::Block); }
         params.reserve_in(ty.generics.iter().size_hint().0, nikaia_std::block::place::Block); for part in ty.generics.iter() { params.push_in(self.emit_core_ty_counted(world, walk, crossings, overlaps, part, &lifetimes, &count), nikaia_std::block::place::Block); }
         if !params.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("<{}>", nikaia_std::block::Text::from(params.join(", ")))); }; }
         if self.cleaned_types.contains(nikaia_std::index::as_text(&name)) {

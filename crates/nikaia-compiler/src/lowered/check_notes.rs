@@ -33,7 +33,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_sequence_that_cannot_do_this(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, method: parsing::Symbol, contract: &FnContract, found: &[Ty], span: &Span) {
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
-        let written = nikaia_std::block::Text::from(world.words.resolve(method).to_string());
+        let written = nikaia_std::block::Text::from(world.words.resolve(&method).to_string());
         let receiver_lacks = !signature.params.is_empty() && unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.0 == "self" && self.a_sequence_lacks(&written, &unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.1, on, span);
         if receiver_lacks { return; }
         let arguments = call_arguments(signature);
@@ -84,7 +84,7 @@ impl CheckState {
     pub(crate) fn a_cleanup_that_moved(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, param: &str, moved_now: bool, moved_ty: &str, want: &Ty, given: Option<&Expr>, span: &Span) {
         let expr = match given { Some(__nikaia_value) => __nikaia_value, None => return };
         let value = match expr {
-            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
+            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(&name).to_string()) },
             _ => return,
         };
         let how = match self.tears_down(world, want, &mut collections::BTreeSet::new()) { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -217,7 +217,7 @@ impl CheckState {
         let changes = changed.is_some();
         let own = !self.flow.at_a_std_lambda && !changes && !ty.is_open();
         let asked = !written && (self.flow.at_a_write_door || own);
-        let mut local = CheckLocal::free(nikaia_std::block::Text::from(world.words.resolve(name).to_string()), nikaia_std::index::or(changed, || ty.into()), self.a_new_binding());
+        let mut local = CheckLocal::free(nikaia_std::block::Text::from(world.words.resolve(&name).to_string()), nikaia_std::index::or(changed, || ty.into()), self.a_new_binding());
         local.at_a_door = written && self.flow.at_a_write_door;
         if changes || written && self.flow.at_a_write_door { local.changing = true; }
         if asked { local.without_mut = Some(CheckImmutable { at: span.clone(), kind: CheckKind::Parameter, over: String::from("") }); }
@@ -242,7 +242,7 @@ impl CheckState {
             let __nikaia_next: &Expr = '__nikaia_again: { return {
         let name = match expr {
             Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
-                Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
+                Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(&name).to_string()) },
                 Expr::Path(segments, _) => note_joined(world, segments),
                 _ => return None,
             } },
@@ -267,7 +267,7 @@ pub(crate) fn note_joined(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_,
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     parts.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() {
         let segment = *segment;
-        parts.push_in(nikaia_std::block::Text::from(world.words.resolve(segment).to_string()), nikaia_std::block::place::Block);
+        parts.push_in(nikaia_std::block::Text::from(world.words.resolve(&segment).to_string()), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(parts.join("::"))
 }

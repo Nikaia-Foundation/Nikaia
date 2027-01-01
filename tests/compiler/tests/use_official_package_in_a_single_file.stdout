@@ -1,0 +1,38 @@
+[1,{"a":true}]
+exit 0
+<h1>a &lt; b</h1>
+exit 0
+[1,2]
+exit 0
+alias.nika
+other.nika
+page.nika
+reads.nika
+Checked page.nika
+exit 0
+Checked reads.nika
+exit 0
+Lowered alias.nika to alias.rs (target: x86_64-linux, lowering from cache)
+exit 0
+error[NK1339]: A single file outside a project has no dependencies, so there's no `other` to use.
+  --> other.nika:2:1
+   |
+ 2 | use other
+   | ^^^^^^^^^
+   |
+   = note: Dependencies are declared in a project's `nikaia.toml`.
+   = help: Put this file in a project whose `nikaia.toml` declares it:
+    [dependencies]
+    other = { path = "../other" }
+exit 1
+error[NK1339]: A single file outside a project has no dependencies, so there's no `other` to use.
+  --> other.nika:2:1
+   |
+ 2 | use other
+   | ^^^^^^^^^
+   |
+   = note: Dependencies are declared in a project's `nikaia.toml`.
+   = help: Put this file in a project whose `nikaia.toml` declares it:
+    [dependencies]
+    other = { path = "../other" }
+exit 1

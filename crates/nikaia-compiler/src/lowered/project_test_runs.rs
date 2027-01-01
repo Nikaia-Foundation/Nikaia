@@ -9,7 +9,7 @@ pub(crate) const PROJECT_TEST_RUNS_ITEMS: [&str; 25] = ["env::stop_a_privileged_
 
 pub(crate) const PROJECT_TEST_RUNS_RUST: [&str; 33] = ["alloc", "any", "array", "borrow", "boxed", "cell", "char", "clone", "cmp", "collections", "convert", "default", "error", "ffi", "fmt", "format", "future", "hash", "hint", "iter", "marker", "mem", "num", "ops", "option", "pin", "ptr", "rc", "result", "slice", "str", "string", "vec"];
 
-pub(crate) const PROJECT_TEST_RUNS_PLAIN: [&str; 22] = ["bool", "char", "clippy", "f32", "f64", "i128", "i16", "i32", "i64", "i8", "isize", "scalar", "str", "sync", "u128", "u16", "u32", "u64", "u8", "usize", "winnow", "winnow_grammar"];
+pub(crate) const PROJECT_TEST_RUNS_PLAIN: [&str; 20] = ["bool", "char", "clippy", "f32", "f64", "i128", "i16", "i32", "i64", "i8", "isize", "scalar", "str", "sync", "u128", "u16", "u32", "u64", "u8", "usize"];
 
 pub(crate) const PROJECT_TEST_RUNS_MARKS: [&str; 16] = ["extern \"", "extern crate", "include!", "include_str!", "include_bytes!", "env!(", "asm!(", "#[path", "sleep(", "Duration", "Instant", ".hours(", ".minutes(", ".seconds(", ".millis(", ".micros("];
 

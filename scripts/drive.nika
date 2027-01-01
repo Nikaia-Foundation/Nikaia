@@ -8,7 +8,7 @@
 //     nikaia run scripts/drive.nika -- --land DIR
 //     nikaia run scripts/drive.nika -- --repair DIR
 //     nikaia run scripts/drive.nika -- --check DIR
-//     nikaia run scripts/drive.nika -- --check-branch BRANCH NAME
+//     nikaia run scripts/drive.nika -- --check-branch BRANCH NAME [--own]
 //     nikaia run scripts/drive.nika -- --package [--no-push] NAME [LANE[@checked]...]
 //     nikaia run scripts/drive.nika -- --integrate-package [--no-push] NAME
 //     nikaia run scripts/drive.nika -- --integrator [--max N]
@@ -7596,8 +7596,8 @@ fn drive_package_land(name: String, commands: Vec[String]) -> i64 throws {
 }
 
 // What HEAD changes since develop that a check cannot judge: the workflows, a
-// baseline (raised by the owner only), more claims in an unproved ledger, a
-// moved winnow-grammar pin.
+// baseline (raised by the owner only; the warnings census only where a line of
+// it rose), more claims in an unproved ledger.
 fn drive_package_look() -> Vec[String] throws {
 	let mut look: Vec[String] = []
 	let stat = process::command(
@@ -7609,30 +7609,38 @@ fn drive_package_look() -> Vec[String] throws {
 		if part.len() != 3 { continue }
 		let path = part[2]
 		if path.starts_with(".github/") { look.push(f"{path} changed") }
-		if path.ends_with(".baseline") { look.push(f"{path} changed") }
+		if path == "docs/warnings.baseline" {
+			let was = process::command("git", ["show", f"refs/remotes/origin/develop:{path}"]).run().stdout
+			let now = process::command("git", ["show", f"HEAD:{path}"]).run().stdout
+			for l in drive_census_rose(was, now) { look.push(f"{path} rose: {l}") }
+		} else if path.ends_with(".baseline") {
+			look.push(f"{path} changed")
+		}
 		let more = (text::parse_i64(part[0]) ?? 0) - (text::parse_i64(part[1]) ?? 0)
 		if path.ends_with("nikaia.unproved") && more > 0 {
 			look.push(f"{path} has {more} lines more")
 		}
 	}
-	let pins = process::command(
-		"git",
-		[
-			"diff",
-			"-U0",
-			"refs/remotes/origin/develop",
-			"HEAD",
-			"--",
-			"Cargo.toml",
-			"crates/unsafe/task-block/Cargo.toml",
-		],
-	).run().stdout
-	for line in pins.split("\n") {
-		if line.starts_with("+") && line.contains("winnow-grammar") {
-			look.push(f"the pin moved: {line}")
+	return look
+}
+
+// The lines `FILE CODE COUNT` of the warnings census NOW whose count is above
+// the one WAS has for the same file and code (none: 0).
+fn drive_census_rose(was: String, now: String) -> Vec[String] {
+	let mut before: collections::HashMap[String, i64] = collections::HashMap()
+	for line in was.split("\n") {
+		let word: Vec[String] = line.split(" ").collect()
+		if word.len() == 3 { before.insert(f"{word[0]} {word[1]}", text::parse_i64(word[2]) ?? 0) }
+	}
+	let mut rose: Vec[String] = []
+	for line in now.split("\n") {
+		let word: Vec[String] = line.split(" ").collect()
+		if line.starts_with("#") || word.len() != 3 { continue }
+		if (text::parse_i64(word[2]) ?? 0) > (before.get(f"{word[0]} {word[1]}") ?? 0) {
+			rose.push(line.clone())
 		}
 	}
-	return look
+	return rose
 }
 
 // Waits until the marked states on origin are worth a package and gives its
@@ -8754,9 +8762,9 @@ fn drive_integ_round(commands: Vec[String]) -> String throws {
 	let tip = drive_package_rev("refs/remotes/origin/ci/integrator")
 	let (mut name, mut lanes) = drive_integ_state()
 	let over = drive_read(drive_integ_file("over")).split(" ").collect()[0].clone()
-	if over != "" && (over != tip || name == "") { drive_integ_drop("over") }
+	if over != "" && over != tip { drive_integ_drop("over") }
 	if tip != ""
-		&& (tip != over || name == "")
+		&& tip != over
 		&& !drive_package_holds(develop.clone(), tip.clone()) {
 		// A package is under way on ci/integrator.
 		if !drive_package_holds("HEAD", tip.clone())
@@ -8861,7 +8869,9 @@ fn drive_integ_build(name: String, named: Vec[String], commands: Vec[String]) th
 		code = drive_package_run(false, true, false, name, lanes, commands, true)
 	}
 	if code == 0 { return }
-	if code == 5 && drive_read(drive_integ_file("over")) == "" {
+	// Nothing was left to build, as where the other lanes of a red package have
+	// landed meanwhile; the next lanes take its place then, `over` stays.
+	if code == 5 {
 		drive_integ_drop("state")
 		return
 	}
@@ -9570,7 +9580,10 @@ fn drive_integ_pick(dir: String, commits: Vec[String]) -> bool throws {
 		if ok || !drive_in_git("CHERRY_PICK_HEAD") { break }
 		let sources = drive_generated_settle("CHERRY_PICK_HEAD")
 		if sources.len() > 0 && !drive_walk_settle(sources) { break }
-		ok = process::command("git", ["-c", "core.editor=true", "cherry-pick", "--continue"]).run().ok
+		ok = process::command(
+			"git",
+			["-c", "core.editor=true", "cherry-pick", "--continue"],
+		).run().ok
 	}
 	if ok {
 		fs::write(f"{dir}/picked", drive_here(), drive_package_rev("HEAD"))
@@ -9611,7 +9624,10 @@ fn drive_integ_tidy() throws {
 		).run().stdout.trim().clone()
 		let done = head != "" && head != base
 		let stem = drive_read(f"{dir}/ci").trim().clone()
-		if stem != "" && !done && !drive_ci_already(dir) && !fs::exists(f"{dir}/told", drive_here()) {
+		if stem != ""
+			&& !done
+			&& !drive_ci_already(dir)
+			&& !fs::exists(f"{dir}/told", drive_here()) {
 			// drive_ci_unmended says it.
 			continue
 		}
@@ -9626,7 +9642,9 @@ fn drive_integ_tidy() throws {
 			continue
 		}
 		if stem != "" && (done || drive_ci_already(dir)) {
-			let since = if done { drive_package_rev("refs/remotes/origin/develop") } else { base.clone() }
+			let since = if done { drive_package_rev("refs/remotes/origin/develop") } else {
+				base.clone()
+			}
 			drive_append(mended, f"{stem} {since}")
 			println(f"INTEGRATOR-CI {stem}: {if done { "develop holds the repair" } else { "develop holds the repair already" }}")
 		} else if !done && !fs::exists(f"{dir}/told", drive_here()) {
@@ -9865,7 +9883,10 @@ fn drive_integrating() -> bool throws {
 // attempt, url, commit), the id "" where it runs, there is none or GitHub gives
 // no answer. A cancelled one says nothing, and a pull request's branch may
 // have any name.
-fn drive_ci_ended(workflow: String, branch: String) -> (String, String, i64, String, String) throws {
+fn drive_ci_ended(
+	workflow: String,
+	branch: String,
+) -> (String, String, i64, String, String) throws {
 	let run = process::command(
 		"gh",
 		[
@@ -9953,7 +9974,9 @@ fn drive_ci_look(workflow: String, branch: String, stem: String) throws {
 		"git",
 		["fetch", "-q", "--no-write-fetch-head", "--refmap=", "origin", "refs/heads/develop"],
 	).run()
-	let (dir, why) = if head == "" { ("", "origin does not answer") } else { drive_integ_tree(head) }
+	let (dir, why) = if head == "" { ("", "origin does not answer") } else {
+		drive_integ_tree(head)
+	}
 	if why != "" {
 		println(f"INTEGRATOR-CI {stem} {short} is red, no worktree for the repair: {why}")
 		return
@@ -10310,13 +10333,15 @@ fn drive_check_repair(exe: String, dir: String, sha: String, what: String) throw
 // tests its lane (merged with develop, the short checks) and sets
 // `checked/<NAME>` when it is green, so stranded work gets the same mark by
 // the same code. A lane's own `queue/<NAME>` it takes only after 12 hours
-// without movement: before that the mark is its driver's. It pushes nothing
+// without movement: before that the mark is its driver's. `--own` is said by
+// the session that pushes `queue/<NAME>` itself and runs no driver: no driver
+// sets that mark, so there is nothing to wait for. It pushes nothing
 // else, the branch least of all. Waits for the check; called again it goes on
 // with one that runs, and with a mark whose push failed. The log is in
 // `target/check-branch/<NAME>/check.log`. Exit 0 when the branch is marked, 1
 // when it is red or does not merge with develop, 3 when no result was had (an
 // active lane, no room, another check, incomplete).
-fn drive_check_branch(branch: String, name: String) throws {
+fn drive_check_branch(branch: String, name: String, own: bool) throws {
 	drive_lane_name(name)
 	let from = f"refs/heads/{branch}"
 	if !process::is_operand(branch)
@@ -10375,7 +10400,7 @@ fn drive_check_branch(branch: String, name: String) throws {
 			println(f"CHECKED {name} {drive_short(marked)}: holds {branch} {drive_short(sha)} and develop already")
 			return
 		}
-	if branch == f"queue/{name}" {
+	if branch == f"queue/{name}" && !own {
 		let moved = text::parse_i64(process::command(
 			"git",
 			["log", "-1", "--format=%ct", sha.clone()],
@@ -10383,7 +10408,7 @@ fn drive_check_branch(branch: String, name: String) throws {
 			?? 0
 		let still = drive_now() - moved
 		if still < 43200 {
-			println(f"CHECK waits: {branch} moved {drive_waited(still)} ago, its mark is its driver's until it has been still for 12 h")
+			println(f"CHECK waits: {branch} moved {drive_waited(still)} ago, its mark is its driver's until it has been still for 12 h (a session without a driver: --own)")
 			process::exit(3)
 		}
 	}
@@ -15570,8 +15595,8 @@ fn main() throws {
 	}
 	// `--check-branch BRANCH NAME`: the collector's, a foreign branch tested
 	// and marked as a lane's work is.
-	if args.len() == 4 && args[1] == "--check-branch" {
-		drive_check_branch(args[2].clone(), args[3].clone())
+	if (args.len() == 4 || args.len() == 5 && args[4] == "--own") && args[1] == "--check-branch" {
+		drive_check_branch(args[2].clone(), args[3].clone(), args.len() == 5)
 		return
 	}
 	if args.len() == 2 && args[1] == "--queue-list" {

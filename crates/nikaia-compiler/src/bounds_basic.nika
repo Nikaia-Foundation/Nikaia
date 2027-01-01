@@ -702,6 +702,31 @@ fn path_within(path: String, within: String) -> bool {
 		|| (!path.contains("@") && (path.strip_prefix(within)?.starts_with(".") ?? false))
 }
 
+/// The `xs` of `xs.iter().enumerate()`, whose items are its elements, each
+/// beside its position; nothing for any other walk.
+pub fn enumerated_list(
+	walk: ref Expr,
+	words: ref parsing::InternerContext,
+) -> ref Expr? {
+	return match walk {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			if !args.is_empty() || words.resolve(method) != "enumerate" {
+				return null
+			}
+			match receiver {
+				Expr::MethodCall { receiver: list, method: step, args: given, .. } => {
+					if !given.is_empty() || words.resolve(step) != "iter" {
+						return null
+					}
+					list
+				},
+				else => null,
+			}
+		},
+		else => null,
+	}
+}
+
 /// Whether `expr` is a path that `list` is, or is a part of: a change there
 /// may change `list`.
 fn holds_path(

@@ -76,24 +76,6 @@ touches = []
 throws = []
 signature = "() -> String"
 
-# The workspace's `winnow` dependency, as one inline-table line.
-[fn."build_env::runtime_winnow"]
-pub = false
-panics = false
-sync = true
-touches = []
-throws = []
-signature = "() -> String"
-
-# The workspace's `winnow-grammar` dependency, as one inline-table line.
-[fn."build_env::runtime_winnow_grammar"]
-pub = false
-panics = false
-sync = true
-touches = []
-throws = []
-signature = "() -> String"
-
 # This compiler's version, the Cargo package's, as a ledger's header records
 # it.
 [fn."build_env::package_version"]
@@ -561,7 +543,7 @@ throws = []
 signature = "() -> bool"
 
 # The names a file's table holds, in its order (the build's state,
-# ADR-platform-layer-v1: the table is the `winnow-grammar` crate's).
+# ADR-platform-layer-v1: the table is the parser runtime's).
 [fn."proofs::interned"]
 pub = false
 panics = false

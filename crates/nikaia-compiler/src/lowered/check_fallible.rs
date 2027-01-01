@@ -68,7 +68,7 @@ impl CheckState {
             options.push((nikaia_std::block::Text::from(option.name.to_string()), option_left_out(&option.default, &option.ty)));
         }
         if options.is_empty() { return; }
-        let key = (on, nikaia_std::block::Text::from(world.words.resolve(method).to_string())); #[allow(unused_mut, clippy::redundant_locals)] let mut options = options;
+        let key = (on, nikaia_std::block::Text::from(world.words.resolve(&method).to_string())); #[allow(unused_mut, clippy::redundant_locals)] let mut options = options;
         self.facts.method_options.insert(key, options);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -86,12 +86,12 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_walk_of_a_failing_sequence(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, over: &Ty, method: parsing::Symbol, span: &Span) {
-        self.a_way_out("fails", world.words.resolve(method), span);
+        self.a_way_out("fails", world.words.resolve(&method), span);
         self.a_failure_leaves();
         self.a_step_reaches_the_guard(over);
         if self.a_step_fails_its_lambda() || self.flow.throwing || self.flow.fails_as_a_value || self.flow.caught || self.inside_an_action.is_some() { return; }
         let function = nikaia_std::block::Text::from(match self.current.as_deref() { Some(__nikaia_value) => __nikaia_value, None => return }.to_string());
-        let name = nikaia_std::block::Text::from(world.words.resolve(method).to_string());
+        let name = nikaia_std::block::Text::from(world.words.resolve(&method).to_string());
         self.findings.push(check_refusal("NK2701", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 65 + nikaia_std::block::room(__nikaia_f0), "This function can fail, because a step of what `{}` walks can fail.", __nikaia_f0), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 95 + nikaia_std::block::room(__nikaia_f0), "`{}` asks the sequence for every element, and this sequence reads as it goes, so a read can fail.", __nikaia_f0)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function] 66 + nikaia_std::block::room(__nikaia_f0), "Add `throws` to `{}`, or handle it at the call: `… catch {{ … }}`.", __nikaia_f0))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

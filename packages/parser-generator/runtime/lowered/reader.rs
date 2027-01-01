@@ -111,6 +111,7 @@ pub(crate) fn bad_byte(b: &[u8]) -> Option<i64> {
 
 pub trait Source {
     fn read(&mut self, into: &mut [u8]) -> Result<i64, std::boxed::Box<dyn std::error::Error>>;
+    fn waits() -> bool;
 }
 
 impl Source for io::Stream {
@@ -118,6 +119,9 @@ impl Source for io::Stream {
     fn read(&mut self, into: &mut [u8]) -> Result<i64, std::boxed::Box<dyn std::error::Error>> {
         Ok(self.read(into)?)
     }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn waits() -> bool { false }
 }
 
 pub(crate) const LINE_KEPT: i64 = 256;
@@ -465,6 +469,7 @@ pub trait Buffer {
     type Shelf;
     fn of(reading: &Reading, positions: &Positions) -> Self;
     fn end(&self) -> i64;
+    fn ended(&self) -> bool;
     fn window<'r>(&'r self, start: i64, end: i64) -> &'r [u8];
     fn check(&mut self, start: i64, end: i64) -> i64;
     fn text<'r>(&'r self, start: i64, end: i64) -> Option<&'r str>;
@@ -489,7 +494,9 @@ impl<H: Holes> Buffer for Buf<H> {
     #[inline(always)]
     fn end(&self) -> i64 { self.filled }
     #[inline(always)]
-    fn window(&self, start: i64, end: i64) -> &[u8] { part(self.data.bytes(), start, end) }
+    fn ended(&self) -> bool { false }
+    #[inline(always)]
+    fn window(&self, start: i64, end: i64) -> &[u8] { stretch(self.data.bytes(), start, end) }
     fn check(&mut self, start: i64, end: i64) -> i64 { self.data.check(start, end) }
     #[inline(always)]
     fn text(&self, start: i64, end: i64) -> Option<&str> { (self.data.text(start, end)).map(|v| ::core::convert::AsRef::<str>::as_ref(v)) }
@@ -546,7 +553,9 @@ impl<H: Holes> Buffer for Shelved<H> {
     #[inline(always)]
     fn end(&self) -> i64 { self.buf.filled }
     #[inline(always)]
-    fn window(&self, start: i64, end: i64) -> &[u8] { part(self.buf.data.bytes(), start, end) }
+    fn ended(&self) -> bool { false }
+    #[inline(always)]
+    fn window(&self, start: i64, end: i64) -> &[u8] { stretch(self.buf.data.bytes(), start, end) }
     fn check(&mut self, start: i64, end: i64) -> i64 { self.buf.data.check(start, end) }
     #[inline(always)]
     fn text(&self, start: i64, end: i64) -> Option<&str> { (self.buf.data.text(start, end)).map(|v| ::core::convert::AsRef::<str>::as_ref(v)) }
@@ -585,6 +594,7 @@ impl<H: Holes> Buffer for Shelved<H> {
     }
 }
 
+#[allow(dead_code)]
 pub async fn fold_reader<R: Source, T>(reader: &mut R, boundary: &str, reading: &Reading, positions: &Positions, parse: &mut impl ::core::ops::AsyncFnMut(&[u8]) -> Result<(T, i64), std::boxed::Box<dyn std::error::Error>>, merge: &mut impl ::core::ops::AsyncFnMut(T, T) -> T) -> Result<T, std::boxed::Box<dyn std::error::Error>> {
     let block = reading.block.max(1);
     let mark = boundary.as_bytes();
@@ -637,6 +647,70 @@ pub async fn fold_reader<R: Source, T>(reader: &mut R, boundary: &str, reading: 
             acc = Some(match acc {
                 None => value,
                 Some(before) => merge(before, value).await,
+            });
+        }
+        if eof { return Ok(match acc { Some(__nikaia_value) => __nikaia_value, None => panic("the last step parses when nothing was parsed before") }); }
+        start = start.saturating_add(cut);
+        searched = 0;
+        let gone = buf.may_go(start, reading.max_frame.min(LINE_KEPT));
+        buf.drop_front(gone, lines);
+        start = start.saturating_sub(gone);
+    }
+}
+
+#[allow(non_snake_case, dead_code)]
+pub fn fold_reader__sync<R: Source, T>(reader: &mut R, boundary: &str, reading: &Reading, positions: &Positions, parse: &mut impl ::core::ops::FnMut(&[u8]) -> Result<(T, i64), std::boxed::Box<dyn std::error::Error>>, merge: &mut impl ::core::ops::FnMut(T, T) -> T) -> Result<T, std::boxed::Box<dyn std::error::Error>> {
+    let block = reading.block.max(1);
+    let mark = boundary.as_bytes();
+    let lines = positions.counts_lines();
+    let mut buf: Buf<NoDrops> = Buf::new();
+    let mut start: i64 = 0;
+    let mut searched: i64 = 0;
+    let mut acc: Option<T> = None;
+    let mut items: i64 = 0;
+    let mut eof = false;
+    loop {
+        let target = buf.filled.saturating_add(block);
+        while buf.filled < target && !eof {
+            let at = buf.dropped.saturating_add(buf.filled);
+            let got = match buf.read_more(reader, target.saturating_sub(buf.filled)) {
+                Ok(value) => value,
+                Err(error) => {
+                    let error: std::boxed::Box<dyn std::error::Error> = error.into();
+                    return Err(nikaia_std::error::raise(read_error(at, &format!("read failed: {}", error)), &"fold_reader"))
+                },
+            };
+            eof = got == 0;
+        }
+        let origin = buf.dropped.saturating_add(start);
+        let rest = buf.filled.saturating_sub(start);
+        let mut cut = rest;
+        if !eof {
+            let last = last_start(part(buf.data.bytes(), start.saturating_add(searched), buf.filled), &mark);
+            if last.is_none() {
+                if rest > reading.max_frame { return Err(nikaia_std::error::raise(no_boundary(origin, reading.max_frame), &"fold_reader")); }
+                searched = rest.saturating_sub((mark.len() as i64).saturating_sub(1).max(0)).max(0);
+                continue;
+            }
+            cut = searched.saturating_add(last.unwrap()).saturating_add(mark.len() as i64);
+        }
+        if rest.saturating_sub(cut) > reading.max_frame { return Err(nikaia_std::error::raise(no_boundary(origin.saturating_add(cut), reading.max_frame), &"fold_reader")); }
+        if cut > 0 || eof && acc.is_none() {
+            let (value, n) = match parse(part(buf.data.bytes(), start, start.saturating_add(cut))) {
+                Ok(value) => value,
+                Err(error) => {
+                    let error: std::boxed::Box<dyn std::error::Error> = error.into();
+                    if nikaia_std::error::holds::<ParseError>(&*error) { let (error, __nikaia_site) = nikaia_std::error::reopened::<ParseError>(error).split(); match error {
+                            _ => return Err(nikaia_std::error::raise(at_stream(error, &buf, origin, items, lines), &"fold_reader")),
+                        } } else { match error {
+                            _ => return Err(error.into()),
+                        } }
+                },
+            };
+            items = items.saturating_add(n);
+            acc = Some(match acc {
+                None => value,
+                Some(before) => merge(before, value),
             });
         }
         if eof { return Ok(match acc { Some(__nikaia_value) => __nikaia_value, None => panic("the last step parses when nothing was parsed before") }); }
@@ -704,7 +778,7 @@ pub(crate) fn read_error(offset: i64, message: &str) -> ParseError { ParseError:
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn no_boundary(offset: i64, max_frame: i64) -> ParseError { read_error(offset, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = max_frame] 61, "more than {} bytes without a frame boundary", __nikaia_f0)) }
+pub(crate) fn no_boundary(offset: i64, max_frame: i64) -> ParseError { read_error(offset, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = max_frame] 98, "more than {} bytes without a frame boundary (give the call a larger `item_cap:`)", __nikaia_f0)) }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Given {
@@ -730,6 +804,9 @@ impl Source for Given {
         self.at = at.saturating_add(n);
         Ok(n)
     }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn waits() -> bool { false }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -985,7 +1062,7 @@ pub(crate) async fn __nikaia_test_10() -> Result<(), std::boxed::Box<dyn std::er
     let bad = "ab\ncdef\ngh!\nx".as_bytes();
     let mut gone = given(&"ab\ncdef\ngh".as_bytes(), 4);
     gone.fails = 8;
-    let cases = nikaia_std::block::List::from_array_in([(blocks_folded(&mut given(&bad, 4), &small, &Positions::Lines).await, "10 no item 3 line 3"), (blocks_folded(&mut given(&bad, 4), &small, &Positions::Offsets).await, "10 no item 3 line 0"), (blocks_folded(&mut given(&"ab\ncdefghijklmn\ngh".as_bytes(), 4), &Reading::new(4, 6), &Positions::Lines).await, "3 more than 6 bytes without a frame boundary  line -1"), (blocks_folded(&mut gone, &small, &Positions::Lines).await, "8 read failed: gone  line -1")], nikaia_std::block::place::Block);
+    let cases = nikaia_std::block::List::from_array_in([(blocks_folded(&mut given(&bad, 4), &small, &Positions::Lines).await, "10 no item 3 line 3"), (blocks_folded(&mut given(&bad, 4), &small, &Positions::Offsets).await, "10 no item 3 line 0"), (blocks_folded(&mut given(&"ab\ncdefghijklmn\ngh".as_bytes(), 4), &Reading::new(4, 6), &Positions::Lines).await, "3 more than 6 bytes without a frame boundary (give the call a larger `item_cap:`)  line -1"), (blocks_folded(&mut gone, &small, &Positions::Lines).await, "8 read failed: gone  line -1")], nikaia_std::block::place::Block);
     for (got, want) in cases.iter() {
         let want = *want;
         if !(got == want) { nikaia_std::abort::assertion_failed("assert(got == want; message: f\"{got}, not {want}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = got, __nikaia_f1 = want] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}, not {}", __nikaia_f0, __nikaia_f1))), &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ("want", (&&nikaia_std::abort::Operand(&(want))).shown()), ]) };

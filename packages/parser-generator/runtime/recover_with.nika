@@ -54,7 +54,7 @@ pub fn recover_with[O, I: ParserInput + Ctx, E: RtError](
 	books: bool,
 	rule: String,
 	body: fn(mut input: I) -> O throws,
-	again: fn(mut input: I) -> O throws,
+	again: fn(mut input: I) -> Again[O],
 	skip: fn(mut input: I) throws,
 	onto: fn(mut input: I) throws,
 	make: fn(keep e: ParseError, start: i64, end: i64, input: I) -> O,
@@ -85,7 +85,7 @@ pub fn recover_with[O, I: ParserInput + Ctx, E: RtError](
 		skip(input)
 		onto(input)
 		if place_wanted(input) {
-			throw ErrMode::Cut(E::from_parse_error(ParseError::from_input(input)))
+			throw ErrMode::Cut(missed[I, E](input))
 		}
 		let end = input.kept()
 		input.reset(start)
@@ -158,7 +158,7 @@ fn diagnosing[O, I: ParserInput + Ctx, E: RtError](
 }
 
 /// What came of running a body once more to say why it failed.
-enum Again[O] {
+pub enum Again[O] {
 	/// It failed, and this is why.
 	Failed(ParseError),
 	/// It matched this time.
@@ -172,22 +172,20 @@ fn diagnosed[O, I: ParserInput + Ctx](
 	mut input: I,
 	recovers: Recovers,
 	rule: String,
-	again: fn(mut input: I) -> O throws,
-) -> Again[O] sync(again) throws {
+	again: fn(mut input: I) -> Again[O],
+) -> Again[O] sync(again) {
 	// What the body recovered from within itself was counted by the first run.
 	let recoveries = input.cx().recoveries
 	let recovered = input.cx().recovered.len()
 	let outer = Outer::set_aside(input)
-	let came = { Again::Matched(again(input)) } catch {
-		match error {
-			ErrMode[ParseError]::Backtrack(e) => Again::Failed(best_of(input, false, e, rule)),
-			ErrMode[ParseError]::Cut(e) => if recovers.from_cut(input.cx().cut_by) {
-				Again::Failed(best_of(input, true, e, rule))
-			} else {
-				Again::Ended(e)
-			},
-			else => throw error,
-		}
+	let came = match again(input) {
+		Again::Matched(value) => Again::Matched(value),
+		Again::Failed(e) => Again::Failed(best_of(input, false, e, rule)),
+		Again::Ended(e) => if recovers.from_cut(input.cx().cut_by) {
+			Again::Failed(best_of(input, true, e, rule))
+		} else {
+			Again::Ended(e)
+		},
 	}
 	outer.put_back(input)
 	input.with_context(fn(mut cx) {
@@ -520,6 +518,16 @@ fn item[E: RtError](mut i: ParseInputOf[ParseContext[i64]], sure: bool) -> i64 t
 	return cut[i64, ParseInputOf[ParseContext[i64]], E](i, digits)
 }
 
+/// `item` run once more, as `recover_with` asks for it.
+fn item_again(mut i: ParseInputOf[ParseContext[i64]], sure: bool) -> Again[String] {
+	let at = item[ParseError](i, sure) catch {
+		ErrMode[ParseError]::Backtrack(e) => return Again::Failed(e)
+		ErrMode[ParseError]::Cut(e) => return Again::Ended(e)
+		else => return Again::Failed(ParseError::from_input(i))
+	}
+	return Again::Matched(f"item at {at}")
+}
+
 /// What a `recover(…)` with a closure gives behind `-`, in an engine over `E`:
 /// the value or how it failed, then where the parse is, how often it went on
 /// and what is still set aside.
@@ -542,8 +550,7 @@ fn valued[E: RtError](source: String, recovers: Recovers, sure: bool) -> String 
 		},
 		fn(mut i) {
 			i.with_context(fn(mut cx) { cx.diagnosing = true })
-			let at = item[ParseError](i, sure)
-			f"item at {at}"
+			item_again(i, sure)
 		},
 		fn(mut i) { scan_to_literal(i, ";") },
 		fn(mut i) { lit_byte[ParseContext[i64], E](i, 59, "`;`") },
@@ -659,8 +666,7 @@ test "the lines are counted over many failures, and only a failed body runs twic
 			},
 			fn(mut i) {
 				i.with_context(fn(mut cx) { cx.user_state += 1 })
-				item[ParseError](i, false)
-				"".clone()
+				item_again(i, false)
 			},
 			fn(mut i) { scan_to_literal(i, ";") },
 			fn(mut i) { lit_byte[ParseContext[i64], EmptyError](i, 59, "`;`") },

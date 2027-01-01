@@ -401,7 +401,7 @@ impl CheckState {
             } },
             Expr::Variable(symbol, _) => {
                 let symbol = *symbol;
-                let name = nikaia_std::block::Text::from(world.words.resolve(symbol).to_string());
+                let name = nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string());
                 self.facts.comptime_names.contains(nikaia_std::index::as_text(&name)) && !(self.frame_holding(&name) > 0 && self.binding(&name).and_then(|__nikaia_it| __nikaia_it.built).is_none())
             },
             _ => false,
@@ -461,7 +461,7 @@ pub(crate) fn check_arguments_a_byte_set(ty: &Ty) -> bool {
 pub(crate) fn check_arguments_named(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: Option<&Expr>) -> Option<String> {
     let given = match value { Some(__nikaia_value) => __nikaia_value, None => return None };
     match given {
-        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(world.words.resolve(name).to_string())) },
+        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(world.words.resolve(&name).to_string())) },
         _ => None,
     }
 }
@@ -1109,7 +1109,7 @@ impl CheckState {
     pub(crate) fn lends_where_a_function_type_reads(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, given: Option<&Expr>, found: &Ty, want: &Ty) -> bool {
         let value = match given { Some(__nikaia_value) => __nikaia_value, None => return false };
         let name = match value {
-            Expr::Variable(ident, _) => { let ident = *ident; nikaia_std::block::Text::from(world.words.resolve(ident).to_string()) },
+            Expr::Variable(ident, _) => { let ident = *ident; nikaia_std::block::Text::from(world.words.resolve(&ident).to_string()) },
             Expr::Path(segments, _) => world.here.unaliased(&check_core_call_joined(world, segments)),
             _ => return false,
         };

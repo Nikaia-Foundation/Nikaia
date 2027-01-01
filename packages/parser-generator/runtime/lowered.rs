@@ -49,6 +49,8 @@ use nikaia_std::simd;
 use nikaia_std::task;
 #[allow(unused_imports)]
 use nikaia_std::text;
+#[allow(unused_imports)]
+use nikaia_std::time;
 
 #[allow(unsafe_code)]
 mod ascii_lowered {
@@ -237,13 +239,24 @@ mod texts_lowered {
 #[allow(unused_imports)]
 pub use texts_lowered::*;
 
+#[allow(unsafe_code)]
+mod walks_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/walks.rs");
+}
+#[allow(unused_imports)]
+pub use walks_lowered::*;
+
 pub mod ascii {
     #[allow(unused_imports)]
     pub use super::{AsciiClass, DIGIT, HEX_DIGIT, OCT_DIGIT, BINARY_DIGIT, ALPHA, IDENT, SPACE, MULTISPACE};
 }
 pub mod basic {
     #[allow(unused_imports)]
-    pub use super::{Reached, float_end, escaped_end, any_char, none_of, any_byte, rest_text, rest_all, literal, line_ending, bool_word, eof, float_64, float_32, quoted_text, quoted_bytes, opt, peek, not, cut_err, alt, expecting, within_rule, text_until, bytes_until, quoted_char, quoted_char_bytes};
+    pub use super::{missed, unmatched, Reached, float_end, escaped_end, any_char, none_of, any_byte, rest_text, rest_all, literal, line_ending, bool_word, eof, float_64, float_32, quoted_text, quoted_bytes, opt__sync, opt, peek__sync, peek, not__sync, not, cut_err__sync, cut_err, alt__sync, alt, expecting__sync, expecting, within_rule__sync, within_rule, text_until__sync, text_until, bytes_until__sync, bytes_until, quoted_char, quoted_char_bytes};
 }
 pub mod collect {
     #[allow(unused_imports)]
@@ -275,19 +288,19 @@ pub mod interner {
 }
 pub mod interner_trait {
     #[allow(unused_imports)]
-    pub use super::{Interner, InternerOf};
+    pub use super::{Interner};
 }
 pub mod reader {
     #[allow(unused_imports)]
-    pub use super::{count_lines, last_newline, Holes, NoDrops, Drops, Source, Skipped, Buf, Reading, Buffer, Shelved, fold_reader, text_block};
+    pub use super::{count_lines, last_newline, Holes, NoDrops, Drops, Source, Skipped, Buf, Reading, Buffer, Shelved, fold_reader__sync, fold_reader, text_block};
 }
 pub mod recover_with {
     #[allow(unused_imports)]
-    pub use super::{Recovers, recover_with, forget_place};
+    pub use super::{Recovers, recover_with__sync, recover_with, Again, forget_place};
 }
 pub mod rt {
     #[allow(unused_imports)]
-    pub use super::{ascii_at, lit_byte, scan_to_literal, scan_to_line_ending, scan_to_any, scan_to_bytes, fields, class, class_not, class_or_wide, digit, hex_digit, guard, fail, cut_begin, commit, cut_end, recorded_commit, recorded_cut_begin, recorded_cut_end, ByteSet, Decimal, dec_uint, dec_int, Bound, bounds, Order, Parallelism, piece_ranges, renumber, until_max, until_keep, bytes_until_keep, lookahead, alternative, first_byte, cut, cut_scope, recorded_cut_scope, opt_recording, labelled, expected, dec, dec_run, intern, intern_in, repeat_collecting_bounded, repeat_recording, repeat_recording_bounded, repeat_counting, repeat_counting_bounded, no_sep, fold_recording, par_fold_recording, fold_in_place_recording, par_fold_in_place_recording, fold_bounded, fold_in_place_bounded, recover_recording, recover_cut, recover_noted, skip_trivia, skip_trivia_cut, finish, accepted, entry, entry_framed, TRIVIA_UNSEEN, fold_pieces_counted, fold_pieces, bytes_fold_pieces_counted, bytes_fold_pieces};
+    pub use super::{ascii_at, lit_byte, scan_to_literal, scan_to_line_ending, scan_to_any, scan_to_bytes, fields, class, class_not, class_or_wide, digit, hex_digit, guard, fail, turned_down, refused, refused_at, cut_begin, commit, cut_end, recorded_commit, recorded_cut_begin, recorded_cut_end, ByteSet, Decimal, dec_uint, dec_int, bounds, Order, Parallelism, piece_ranges, renumber, until_max__sync, until_max, until_keep__sync, until_keep, bytes_until_keep__sync, bytes_until_keep, lookahead__sync, lookahead, not_byte, alternative__sync, alternative, first_byte__sync, first_byte, cut__sync, cut, cut_scope__sync, cut_scope, recorded_cut_scope__sync, recorded_cut_scope, opt_recording__sync, opt_recording, labelled__sync, labelled, expected__sync, expected, dec__sync, dec, dec_run__sync, dec_run, since, repeat_collecting_bounded__sync, repeat_collecting_bounded, repeat_recording__sync, repeat_recording, repeat_recording_bounded__sync, repeat_recording_bounded, repeat_counting__sync, repeat_counting, repeat_counting_bounded__sync, repeat_counting_bounded, no_sep, fold_bounded__sync, fold_bounded, fold_in_place_bounded__sync, fold_in_place_bounded, recover_recording__sync, recover_recording, recover_cut__sync, recover_cut, recover_noted__sync, recover_noted, skip_trivia__sync, skip_trivia, skip_trivia_cut__sync, skip_trivia_cut, finish__sync, finish, accepted__sync, accepted, entry__sync, entry, entry_framed__sync, entry_framed, TRIVIA_UNSEEN, Joined, parse_piece, fold_pieces_counted, fold_pieces, bytes_piece, text_piece};
 }
 pub mod span {
     #[allow(unused_imports)]
@@ -295,11 +308,15 @@ pub mod span {
 }
 pub mod stream {
     #[allow(unused_imports)]
-    pub use super::{edge, edge_reach, edge_exact, edge_reach_exact, edge_quoted, touch, span_at, span_past, Pass, Fail, diagnosed_item, commit_item, slice_passes, see};
+    pub use super::{edge__sync, edge, edge_reach__sync, edge_reach, edge_exact__sync, edge_exact, edge_reach_exact__sync, edge_reach_exact, edge_quoted__sync, edge_quoted, touch, span_at, span_past, Pass, Fail, diagnosed_item__sync, diagnosed_item, action_error, commit_item, slice_passes__sync, slice_passes, see__sync, see};
 }
 pub mod texts {
     #[allow(unused_imports)]
     pub use super::{Texts};
+}
+pub mod walks {
+    #[allow(unused_imports)]
+    pub use super::{Shape, NoReader, Deferred, AsyncSource, Probe, taken, InMemory, WholeText, WholeBytes, Whole, TextStep, TextStream, ByteStep, ByteStream, whole_text};
 }
 
 /// **The `test` blocks of this package and of its dependencies** (#2082), by
@@ -322,6 +339,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(span_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(stream_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(texts_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(walks_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all
 }
 
@@ -362,4 +380,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "517939ae80c755d9195e46b1cf823b1fcf5892b1ea52025744c846664ebb7e93";
+pub const LOWERED_DIGEST: &str = "94bf3f3c44bf87694d98012dda78fc02fe2f8f5881c0b8f73bcbf4d66814f806";

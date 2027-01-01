@@ -153,13 +153,13 @@ impl<'a> FbWidths<'a> {
             Pattern::Guard { .. } => return 0u64,
             Pattern::Call { name, .. } => {
                 let name = *name;
-                let called = nikaia_std::block::Text::from(words.resolve(name).to_string());
+                let called = nikaia_std::block::Text::from(words.resolve(&name).to_string());
                 if self.rules.contains_key(nikaia_std::index::as_text(&called)) { return self.rule(words, &called, boundary); }
                 return 0u64;
             },
             Pattern::Ref { name, args, .. } => {
                 let name = *name;
-                let called = nikaia_std::block::Text::from(words.resolve(name).to_string());
+                let called = nikaia_std::block::Text::from(words.resolve(&name).to_string());
                 if self.rules.contains_key(nikaia_std::index::as_text(&called)) { return self.rule(words, &called, boundary); }
                 if args.is_empty() {
                     if called == "digit" || called == "hex_digit" || called == "any" || called == "char" || called == "alpha1" || called == "multispace1" { return 1u64; }
@@ -181,7 +181,7 @@ impl<'a> FbWidths<'a> {
 pub fn fb_least_width(source: &FbSource<'_, '_>, named: &str, rule: &str) -> Option<u64> {
     for item in source.program.items.iter() {
         match &item.node {
-            Item::Grammar(g) => { if source.words.resolve(g.name) == named { return fb_rule_width(source, g, rule); } },
+            Item::Grammar(g) => { if source.words.resolve(&g.name) == named { return fb_rule_width(source, g, rule); } },
             _ => { },
         }
     }
@@ -191,7 +191,7 @@ pub fn fb_least_width(source: &FbSource<'_, '_>, named: &str, rule: &str) -> Opt
 #[inline(always)]
 pub(crate) fn fb_rule_width(source: &FbSource<'_, '_>, def: &GrammarDef, rule: &str) -> Option<u64> {
     let mut rules: collections::BTreeMap<String, &GrammarRule> = collections::BTreeMap::new();
-    for r in def.rules.iter() { rules.insert(nikaia_std::block::Text::from(source.words.resolve(r.name).to_string()), r); }
+    for r in def.rules.iter() { rules.insert(nikaia_std::block::Text::from(source.words.resolve(&r.name).to_string()), r); }
     let element = match rules.get(nikaia_std::index::as_text(&rule)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut boundary: u64 = 0u64;
     let written = element.frame.as_ref().and_then(|__nikaia_it| __nikaia_it.boundary.as_deref());
@@ -301,7 +301,7 @@ impl nikaia_std::block::DeepSize for FbTy {
 
 impl FbTy {
     pub(crate) fn of(words: &parsing::InternerContext, ty: &Type) -> FbTy {
-        let written = nikaia_std::block::Text::from(words.resolve(ty.name).to_string());
+        let written = nikaia_std::block::Text::from(words.resolve(&ty.name).to_string());
         let mut args: Vec<FbTy> = vec![];
         args.reserve(ty.generics.iter().size_hint().0); for g in ty.generics.iter() { args.push(FbTy::of(words, g)); }
         FbTy { name: nikaia_std::block::Text::from(nikaia_std::index::or(written.rsplit("::").next(), || "").to_string()), args }
@@ -371,15 +371,15 @@ pub(crate) fn fb_literal_amount(value: &Expr) -> Option<FbAmount> {
 
 pub(crate) fn fb_field_name(words: &parsing::InternerContext, target: &Expr) -> Option<String> {
     match target {
-        Expr::Field { name, .. } => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
-        Expr::SafeField { name, .. } => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
+        Expr::Field { name, .. } => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(&name).to_string())) },
+        Expr::SafeField { name, .. } => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(&name).to_string())) },
         _ => None,
     }
 }
 
 pub(crate) fn fb_named(words: &parsing::InternerContext, expr: &Expr, name: &str) -> bool {
     match expr {
-        Expr::Variable(v, _) => { let v = *v; words.resolve(v) == name },
+        Expr::Variable(v, _) => { let v = *v; words.resolve(&v) == name },
         _ => false,
     }
 }
@@ -494,7 +494,7 @@ impl<'a, 'a1, 'a2> nikaia_std::block::DeepSize for FbIndex<'a, 'a1, 'a2> {
 
 pub(crate) fn fb_text_opt(words: &parsing::InternerContext, sym: Option<parsing::Symbol>) -> String {
     let held = match sym { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
-    nikaia_std::block::Text::from(words.resolve(held).to_string())
+    nikaia_std::block::Text::from(words.resolve(&held).to_string())
 }
 
 #[inline(always)]
@@ -517,7 +517,7 @@ pub(crate) fn fb_vec_of(m: &collections::BTreeMap<String, Vec<i64>>, key: &str) 
 }
 
 impl<'a> FbIndex<'a, 'a, 'a> {
-    pub(crate) fn text(&self, sym: parsing::Symbol) -> String { nikaia_std::block::Text::from(self.words.resolve(sym).to_string()) }
+    pub(crate) fn text(&self, sym: parsing::Symbol) -> String { nikaia_std::block::Text::from(self.words.resolve(&sym).to_string()) }
     pub(crate) fn reach(&mut self, name: String, at: i64) { self.reached_by.entry(String::from(name)).or_insert(collections::BTreeSet::new()).insert(at); }
     pub(crate) fn of<'r>(source: &FbSource<'r, 'r>) -> FbIndex<'r, 'r, 'r> {
         let words = source.words;
@@ -527,14 +527,14 @@ impl<'a> FbIndex<'a, 'a, 'a> {
                 Item::Struct { name, fields, .. } => {
                     let name = *name;
                     let mut list: Vec<FbField<'_>> = vec![];
-                    list.reserve(fields.iter().size_hint().0); for f in fields.iter() { list.push(FbField { name: nikaia_std::block::Text::from(words.resolve(f.name).to_string()), ty: FbTy::of(words, &f.ty), default: f.default.as_ref().map(|__nikaia_it| &__nikaia_it.value) }); }
-                    ix.structs.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()), list);
+                    list.reserve(fields.iter().size_hint().0); for f in fields.iter() { list.push(FbField { name: nikaia_std::block::Text::from(words.resolve(&f.name).to_string()), ty: FbTy::of(words, &f.ty), default: f.default.as_ref().map(|__nikaia_it| &__nikaia_it.value) }); }
+                    ix.structs.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()), list);
                 },
                 Item::Fn { name, receiver, args, body, .. } => {
                     let name = *name;
                     let held = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                     let at = item.span.start as i64;
-                    let called = nikaia_std::block::Text::from(words.resolve(held).to_string());
+                    let called = nikaia_std::block::Text::from(words.resolve(&held).to_string());
                     ix.free.insert(nikaia_std::block::Text::from(called.to_string()), at);
                     ix.reach(called, at);
                     ix.fns.insert(at, FbFn { args, body, has_receiver: receiver.is_some(), owner: None });
@@ -750,13 +750,13 @@ pub(crate) fn fb_unref(expr: &Expr) -> &Expr {
 
 pub(crate) fn fb_acc_name(words: &parsing::InternerContext, init: &Expr) -> Option<String> {
     match init {
-        Expr::Variable(name, _) => { let name = *name; return Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
-        Expr::StructLit { name, .. } => { let name = *name; return Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
+        Expr::Variable(name, _) => { let name = *name; return Some(nikaia_std::block::Text::from(words.resolve(&name).to_string())) },
+        Expr::StructLit { name, .. } => { let name = *name; return Some(nikaia_std::block::Text::from(words.resolve(&name).to_string())) },
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
             if !args.is_empty() { return None; }
             match func {
-                Expr::Variable(name, _) => { let name = *name; return Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
+                Expr::Variable(name, _) => { let name = *name; return Some(nikaia_std::block::Text::from(words.resolve(&name).to_string())) },
                 _ => return None,
             }
         },
@@ -1698,7 +1698,7 @@ pub(crate) fn fb_length_below(k: u64, start: u64, room: u64, width: u64) -> Opti
 pub fn fb_fold_counters<H: FbHost>(host: &H, ix: &FbIndex<'_, '_, '_>, uses: &FbUses, source: &FbSource<'_, '_>, def: &GrammarDef, rule_at: i64, spec: &FoldSpec, known: bool, arithmetic: &collections::BTreeMap<i64, String>, rules: &collections::BTreeMap<String, FbGiven>) -> FbProved {
     let none = fb_nothing_proved();
     let words = ix.words;
-    let width = match fb_rule_width(source, def, &nikaia_std::block::Text::from(words.resolve(spec.rule).to_string())) { Some(__nikaia_value) => __nikaia_value, None => return none };
+    let width = match fb_rule_width(source, def, &nikaia_std::block::Text::from(words.resolve(&spec.rule).to_string())) { Some(__nikaia_value) => __nikaia_value, None => return none };
     if !known { return none; }
     let steps = fb_most_steps(width);
     let acc_name = match fb_acc_name(words, &spec.init) { Some(__nikaia_value) => __nikaia_value, None => return none };
@@ -1724,7 +1724,7 @@ pub fn fb_fold_counters<H: FbHost>(host: &H, ix: &FbIndex<'_, '_, '_>, uses: &Fb
         },
     }
     let mut step = fb_new_walk();
-    let folded = match rules.get(nikaia_std::index::as_text(&(words.resolve(spec.rule)))) {
+    let folded = match rules.get(nikaia_std::index::as_text(&(words.resolve(&spec.rule)))) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     };

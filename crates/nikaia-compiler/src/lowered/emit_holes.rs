@@ -106,13 +106,13 @@ pub(crate) fn emit_holes_pick(words: &parsing::InternerContext, expr: &Expr, kin
         Expr::Call { func, .. } => {
             let func = nikaia_std::boxed::open(func);
             match func {
-                Expr::Variable(name, _) => { let name = *name; return Some(nikaia_std::block::Text::from(words.resolve(name).to_string())); },
+                Expr::Variable(name, _) => { let name = *name; return Some(nikaia_std::block::Text::from(words.resolve(&name).to_string())); },
                 _ => { },
             }
         },
         Expr::MethodCall { method, .. } => {
             let method = *method;
-            if kind == 2 { return Some(nikaia_std::block::Text::from(words.resolve(method).to_string())); }
+            if kind == 2 { return Some(nikaia_std::block::Text::from(words.resolve(&method).to_string())); }
         },
         _ => { },
     }
@@ -285,7 +285,7 @@ pub(crate) fn emit_holes_loop_fn<H: EmitHolesHost>(host: &H, words: &parsing::In
     let depth = emit_holes_loop_block(host, words, body, false, &mut own, looped);
     match name {
         Some(symbol) => {
-            let own_name: String = nikaia_std::block::Text::from(words.resolve(symbol).to_string());
+            let own_name: String = nikaia_std::block::Text::from(words.resolve(&symbol).to_string());
             if depth == 1 { looping.insert(nikaia_std::block::Text::from(own_name.to_string())); }
             if depth > 0 { loops.insert(nikaia_std::block::Text::from(own_name.to_string())); }
             #[allow(unused_mut)] let mut once: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -384,7 +384,7 @@ pub(crate) fn emit_holes_built_at_build_time<H: EmitHolesHost>(host: &H, words: 
                 emit_holes_fn_builds(host, words, &item.node, &mut waiting);
                 if name.is_some() {
                     let named = match name { Some(__nikaia_value) => __nikaia_value, None => return collections::BTreeSet::new() };
-                    free.insert(nikaia_std::block::Text::from(words.resolve(named).to_string()), at);
+                    free.insert(nikaia_std::block::Text::from(words.resolve(&named).to_string()), at);
                 }
             },
             _ => { },
@@ -465,8 +465,8 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     pub(crate) fn emit_holes_read_in<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, out: &mut Vec<String>) {
         match expr {
-            Expr::Variable(name, _) => { let name = *name; out.push(nikaia_std::block::Text::from(world.words.resolve(name).to_string())); },
-            Expr::StructLit { fields, .. } => { for field in fields.iter() { if field.value.is_none() { out.push(nikaia_std::block::Text::from(world.words.resolve(field.name).to_string())); } } },
+            Expr::Variable(name, _) => { let name = *name; out.push(nikaia_std::block::Text::from(world.words.resolve(&name).to_string())); },
+            Expr::StructLit { fields, .. } => { for field in fields.iter() { if field.value.is_none() { out.push(nikaia_std::block::Text::from(world.words.resolve(&field.name).to_string())); } } },
             _ => { },
         }
         if check_visit_has_holes(expr) { for hole in self.emit_holes_of(world, host, expr) { self.emit_holes_read_in(world, host, &hole, out); } }

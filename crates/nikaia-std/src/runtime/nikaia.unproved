@@ -3,11 +3,10 @@
 # `--refresh` writes it lower when it falls (#4102, ADR-prover-refusals-v1 D5).
 # Then each NK1316 site, and each file as `file PATH index overflow division pub-field`.
 index 4
-overflow 36
+overflow 34
 division 1
 pub-field 0
 file abort_lines.nika 0 2 0 0
-file env.nika 0 2 0 0
 file hash.nika 2 2 0 0
 file paths.nika 0 1 0 0
 file raw_sinks.nika 0 3 0 0

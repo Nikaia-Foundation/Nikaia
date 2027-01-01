@@ -227,7 +227,7 @@ pub(crate) fn check_walked_written(value: &Expr, words: &parsing::InternerContex
         Expr::LitInt { value: n, negative, .. } => { let n = *n; let negative = *negative; if negative && n != 0u64 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 21, "-{}", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 20, "{}", __nikaia_f0) } },
         Expr::LitBool(yes, _) => { let yes = *yes; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = yes] 5, "{}", __nikaia_f0) },
         Expr::LitStr { text: s, .. } => s.quoted(),
-        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(&name).to_string()) },
         Expr::Unary { op: UnaryOp::Neg, expr, .. } => { let expr = nikaia_std::boxed::open(expr); nikaia_std::__nikaia_sized_format!([__nikaia_f0 = check_walked_written(expr, words)] 1 + nikaia_std::block::room(__nikaia_f0), "-{}", __nikaia_f0) },
         _ => String::from("…"),
     }
@@ -429,7 +429,7 @@ pub(crate) fn check_walked_entries_kept(state: &mut CheckState, world: &CheckWor
             Item::Fn { name, receiver, is_public, is_extern, .. } => {
                 let is_extern = *is_extern; let is_public = *is_public; let name = *name;
                 if !is_extern || !is_public || receiver.is_some() { continue; }
-                let called = nikaia_std::block::Text::from(world.words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
+                let called = nikaia_std::block::Text::from(world.words.resolve(&match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
                 if !state.facts.entries.contains_key(nikaia_std::index::as_text(&called)) { continue; }
                 state.findings.push(check_refusal("NK2710", &item.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = called] 62 + nikaia_std::block::room(__nikaia_f0), "`{}` has a precondition, and a caller outside Nikaia reaches it.", __nikaia_f0), vec![String::from("A caller outside Nikaia cannot be shown the precondition, so nothing proves it where that call stands.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = called] 131 + nikaia_std::block::room(__nikaia_f0), "Check the condition in `{}` with a guard and hand the failure back in its result: `if !(…) {{ throw … }}` in place of the `assert`.", __nikaia_f0))));
             },

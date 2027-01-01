@@ -33,7 +33,7 @@ impl nikaia_std::block::DeepSize for RowCellShown {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rows_columns() -> Vec<RowCell> { vec![RowCell::Name, RowCell::ReadAs, RowCell::Callee, RowCell::Type, RowCell::Conversion, RowCell::FilledIn, RowCell::Built, RowCell::Fails, RowCell::Pauses, RowCell::Waits, RowCell::How, RowCell::Owned, RowCell::Looks, RowCell::EndsOn, RowCell::EndsOut, RowCell::Turn] }
+pub(crate) fn rows_columns() -> Vec<RowCell> { vec![RowCell::Name, RowCell::ReadAs, RowCell::Callee, RowCell::Type, RowCell::Conversion, RowCell::FilledIn, RowCell::Built, RowCell::Fails, RowCell::Pauses, RowCell::Waits, RowCell::How, RowCell::Owned, RowCell::Looks, RowCell::EndsOn, RowCell::EndsOut, RowCell::Turn, RowCell::Stored] }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -126,6 +126,10 @@ pub(crate) fn rows_cell_text<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::has
         },
         RowCell::EndsOn => rows_ends_text(texts, &match cells.ends_on.at(n) { Some(__nikaia_value) => __nikaia_value, None => return Ok(None) })?,
         RowCell::EndsOut => rows_ends_text(texts, &match cells.ends_out.at(n) { Some(__nikaia_value) => __nikaia_value, None => return Ok(None) })?,
+        RowCell::Stored => {
+            let (stored, rule) = match cells.stored.at(n) { Some(__nikaia_value) => __nikaia_value, None => return Ok(None) };
+            (stored.word(), rule)
+        },
         RowCell::Turn => {
             let (turn, rule) = match cells.at_turn.at(n) { Some(__nikaia_value) => __nikaia_value, None => return Ok(None) };
             (rows_turn_text(&turn), rule)
@@ -187,7 +191,7 @@ pub(crate) fn rows_ends_text<__S0: nikaia_std::hash::Seed>(texts: &RowsTexts<__S
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn rows_turn_text(turn: &RowTurn) -> String {
-    let looks = if turn.looks.is_empty() { String::from("nothing") } else { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match turn.looks.iter() { __nikaia_cursor => { let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &", "; for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |pair| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pair.0, __nikaia_f1 = pair.1] 58, "place {} into place {}", __nikaia_f0, __nikaia_f1) }); if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, "{}", __nikaia_item); } } __nikaia_out } } }) };
+    let looks = if turn.looks.is_empty() { String::from("nothing") } else { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match turn.looks.iter() { __nikaia_cursor => { let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &", "; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |pair| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pair.0, __nikaia_f1 = pair.1] 58, "place {} into place {}", __nikaia_f0, __nikaia_f1) }); if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, "{}", __nikaia_item); } } __nikaia_out } } }) };
     nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rows_places_text(&turn.set), __nikaia_f1 = rows_places_text(&turn.moved), __nikaia_f2 = rows_places_text(&turn.perhaps), __nikaia_f3 = looks, __nikaia_f4 = rows_places_text(&turn.read)] 48 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "set: {}; moved: {}; perhaps moved: {}; looks: {}; read: {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4)
 }
 

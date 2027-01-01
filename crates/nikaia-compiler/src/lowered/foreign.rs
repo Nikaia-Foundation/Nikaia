@@ -78,7 +78,7 @@ pub(crate) fn trait_paths(item: &Item, names: &parsing::InternerContext) -> Vec<
             let trait_name = *trait_name;
             match trait_name {
                 None => { },
-                Some(written) => { out.push(nikaia_std::block::Text::from(names.resolve(written).to_string())); },
+                Some(written) => { out.push(nikaia_std::block::Text::from(names.resolve(&written).to_string())); },
             }
             bounds_into(generics, names, &mut out);
             bounds_into(bounds, names, &mut out);
@@ -92,7 +92,7 @@ pub(crate) fn bounds_into(generics: &[GenericParam], names: &parsing::InternerCo
     for generic in generics.iter() {
         out.reserve(generic.bounds.iter().size_hint().0); for bound in generic.bounds.iter() {
             let bound = *bound;
-            out.push(nikaia_std::block::Text::from(names.resolve(bound).to_string()));
+            out.push(nikaia_std::block::Text::from(names.resolve(&bound).to_string()));
         }
     }
 }
@@ -122,7 +122,7 @@ pub fn foreign_traits_refused(program: &Program, names: &parsing::InternerContex
 }
 
 pub(crate) fn type_names(ty: &Type, span: &Span, names: &parsing::InternerContext, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, found: &mut Walked) {
-    let name = unaliased(names.resolve(ty.name));
+    let name = unaliased(names.resolve(&ty.name));
     if name.contains("::") { found.seen.push(named_at(name, span)); }
     for argument in ty.generics.iter() { type_names(argument, span, names, &mut &mut *unaliased, found); }
     maybe_type_names((*ty.code).as_ref().and_then(|__nikaia_it| (*__nikaia_it.result).as_ref()), span, names, &mut &mut *unaliased, found);
@@ -158,10 +158,10 @@ pub(crate) fn statement_paths(stmt: &Stmt, span: &Span, names: &parsing::Interne
 }
 
 pub(crate) fn a_raced_walk(receiver: &Expr, method: &parsing::Symbol, names: &parsing::InternerContext) -> bool {
-    let step = names.resolve(*method);
+    let step = names.resolve(method);
     if step != "map" && step != "for_each" { return false; }
     match receiver {
-        Expr::MethodCall { method, config, .. } => { let method = *method; names.resolve(method) == "par_iter" && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |setting| { names.resolve(setting.name) == "race" }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
+        Expr::MethodCall { method, config, .. } => { let method = *method; names.resolve(&method) == "par_iter" && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |setting| { names.resolve(&setting.name) == "race" }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
         _ => false,
     }
 }
@@ -191,7 +191,7 @@ pub(crate) fn expression_paths(expr: &Expr, span: &Span, names: &parsing::Intern
         Expr::Path(segments, _) => { if !segments.is_empty() { found.seen.push(named_at(path_name(segments, names, &mut &mut *unaliased), span)); } },
         Expr::Variable(name, _) => {
             let name = *name;
-            if found.with_names { found.seen.push(Seen::Name(nikaia_std::block::Text::from(names.resolve(name).to_string()))); }
+            if found.with_names { found.seen.push(Seen::Name(nikaia_std::block::Text::from(names.resolve(&name).to_string()))); }
         },
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -405,9 +405,9 @@ pub(crate) fn maybe_expression_blocks(expr: Option<&Expr>, names: &parsing::Inte
 
 #[inline(always)]
 pub(crate) fn path_name(segments: &[parsing::Symbol], names: &parsing::InternerContext, unaliased: impl ::core::ops::FnOnce(&str) -> String) -> String {
-    let mut name = unaliased(names.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }));
+    let mut name = unaliased(names.resolve(unsafe { nikaia_std::proven::read(&segments, (0) as usize) }));
     for k in 1..segments.len() as i64 {
-        let segment = names.resolve(*unsafe { nikaia_std::proven::read(&segments, (k) as usize) });
+        let segment = names.resolve(unsafe { nikaia_std::proven::read(&segments, (k) as usize) });
         name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = segment] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
     }
     name
@@ -418,10 +418,10 @@ pub(crate) fn named_at(name: String, span: &Span) -> Seen { Seen::Path { name, s
 #[inline(always)]
 pub(crate) fn a_named_call(func: &Expr, args: &[Expr], config: &[ConfigArg], span: &Span, names: &parsing::InternerContext, root_at: impl ::core::ops::FnOnce(&str) -> i64, found: &mut Walked) {
     let name = match func {
-        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(names.resolve(name).to_string()) },
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(names.resolve(&name).to_string()) },
         Expr::Path(segments, _) => written_path(names, segments),
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); match base {
-            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(names.resolve(name).to_string()) },
+            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(names.resolve(&name).to_string()) },
             Expr::Path(segments, _) => written_path(names, segments),
             _ => String::from(""),
         } },
@@ -446,7 +446,7 @@ pub(crate) fn a_named_call(func: &Expr, args: &[Expr], config: &[ConfigArg], spa
             _ => None,
         });
         bindings.push(match arg {
-            Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(names.resolve(name).to_string())) },
+            Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(names.resolve(&name).to_string())) },
             _ => None,
         });
     }
@@ -499,14 +499,14 @@ pub fn foreign_own_refused(written: &[(String, Span)], program: &Program, names:
                 let mut parts: Vec<String> = vec![];
                 parts.reserve(path.iter().size_hint().0); for p in path.iter() {
                     let p = *p;
-                    parts.push(nikaia_std::block::Text::from(names.resolve(p).to_string()));
+                    parts.push(nikaia_std::block::Text::from(names.resolve(&p).to_string()));
                 }
                 let prefix = match alias {
                     None => nikaia_std::index::or(match parts.last() {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
                     }, || "".into()),
-                    Some(a) => nikaia_std::block::Text::from(names.resolve(a).to_string()),
+                    Some(a) => nikaia_std::block::Text::from(names.resolve(&a).to_string()),
                 };
                 let file = match own.files.get(nikaia_std::index::as_text(&prefix)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = prefix, __nikaia_f1 = file, __nikaia_f2 = nikaia_std::block::Text::from(parts.join("::")), __nikaia_f3 = prefix, __nikaia_f4 = prefix] 106 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "The package's Rust declares `mod {}` in `{}`, and this file names `{}` `{}`: a path such as `{}::f` would mean both.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4)];

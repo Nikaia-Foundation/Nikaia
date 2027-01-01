@@ -23,7 +23,7 @@ pub(crate) fn bound_too(words: &parsing::InternerContext, own: &[String], names:
     let mut out = own.copy_owned();
     out.reserve(names.iter().size_hint().0); for name in names.iter() {
         let name = *name;
-        out.push(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+        out.push(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
     }
     out
 }
@@ -45,7 +45,7 @@ pub(crate) fn outside_in_block(words: &parsing::InternerContext, block: &Block, 
             Stmt::Comptime { name, value, .. } => {
                 let name = *name;
                 outside_in_expr(words, value, raw, &bound, out);
-                bound.push(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                bound.push(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
             },
             Stmt::For { bindings, iter, body, handler, caught, .. } => {
                 let caught = *caught;
@@ -53,7 +53,7 @@ pub(crate) fn outside_in_block(words: &parsing::InternerContext, block: &Block, 
                 outside_in_block(words, body, raw, &bound_too(words, &bound, bindings), out);
                 if handler.is_some() {
                     let mut own_error = bound.copy_owned();
-                    if caught.is_none() { own_error.push(String::from("error")); } else { own_error.push(nikaia_std::block::Text::from(words.resolve(match caught { Some(__nikaia_value) => __nikaia_value, None => return }).to_string())); }
+                    if caught.is_none() { own_error.push(String::from("error")); } else { own_error.push(nikaia_std::block::Text::from(words.resolve(&match caught { Some(__nikaia_value) => __nikaia_value, None => return }).to_string())); }
                     outside_in_block(words, match handler { Some(__nikaia_value) => __nikaia_value, None => return }, raw, &own_error, out);
                 }
             },
@@ -86,7 +86,7 @@ pub(crate) fn outside_in_expr(words: &parsing::InternerContext, expr: &Expr, raw
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
-        Expr::Variable(name, _) => { let name = *name; outside_name(words.resolve(name), own, out); },
+        Expr::Variable(name, _) => { let name = *name; outside_name(words.resolve(&name), own, out); },
         Expr::Closure { params, body, .. } => {
             outside_in_block(words, body, raw, &bound_too(words, own, params), out);
             return;
@@ -112,7 +112,7 @@ pub(crate) fn outside_in_expr(words: &parsing::InternerContext, expr: &Expr, raw
             for arm in arms.iter() {
                 outside_in_expr(words, &arm.value, raw, own, out);
                 let mut inner = own.copy_owned();
-                if arm.binding.is_some() { inner.push(nikaia_std::block::Text::from(words.resolve(match arm.binding { Some(__nikaia_value) => __nikaia_value, None => return }).to_string())); }
+                if arm.binding.is_some() { inner.push(nikaia_std::block::Text::from(words.resolve(&match arm.binding { Some(__nikaia_value) => __nikaia_value, None => return }).to_string())); }
                 outside_in_block(words, &arm.body, raw, &inner, out);
             }
             return;
@@ -175,7 +175,7 @@ pub(crate) fn outside_in_expr(words: &parsing::InternerContext, expr: &Expr, raw
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn outside_in_labels(words: &parsing::InternerContext, fields: &[FieldInit], own: &[String], out: &mut collections::BTreeSet<String>) { for field in fields.iter() { if field.value.is_none() { outside_name(words.resolve(field.name), own, out); } } }
+pub(crate) fn outside_in_labels(words: &parsing::InternerContext, fields: &[FieldInit], own: &[String], out: &mut collections::BTreeSet<String>) { for field in fields.iter() { if field.value.is_none() { outside_name(words.resolve(&field.name), own, out); } } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -192,7 +192,7 @@ pub(crate) fn lambda_own(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, 
     let mut own: collections::BTreeSet<String> = collections::BTreeSet::new();
     for p in params.iter() {
         let p = *p;
-        own.insert(nikaia_std::block::Text::from(world.words.resolve(p).to_string()));
+        own.insert(nikaia_std::block::Text::from(world.words.resolve(&p).to_string()));
     }
     own
 }
@@ -554,7 +554,7 @@ impl CheckState {
             return;
         }
         let name: String = match value {
-            Expr::Variable(written, _) => { let written = *written; nikaia_std::block::Text::from(world.words.resolve(written).to_string()) },
+            Expr::Variable(written, _) => { let written = *written; nikaia_std::block::Text::from(world.words.resolve(&written).to_string()) },
             _ => return,
         };
         if own.contains(nikaia_std::index::as_text(&name)) || lambda_binds(world, body, &name) { return; }
@@ -615,7 +615,7 @@ impl CheckState {
             Expr::Variable(name, _) => {
                 let name = *name;
                 a_name = true;
-                let (a_value, a_view) = self.a_made_name(world.words.resolve(name));
+                let (a_value, a_view) = self.a_made_name(world.words.resolve(&name));
                 made = a_value;
                 viewed = a_view;
             },
@@ -761,11 +761,11 @@ impl CheckState {
         match stmt {
             Stmt::Let { names, shape, value, .. } => {
                 let name = match names.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return };
-                if names.len() == 1 && shape.is_empty() { self.a_made_binding(world.words.resolve(name), value); }
+                if names.len() == 1 && shape.is_empty() { self.a_made_binding(world.words.resolve(&name), value); }
             },
             Stmt::Assign { target, value, .. } => {
                 let name = match target {
-                    Expr::Variable(name, _) => { let name = *name; world.words.resolve(name) },
+                    Expr::Variable(name, _) => { let name = *name; world.words.resolve(&name) },
                     _ => return,
                 };
                 let id = match self.binding_id(name) { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -787,7 +787,7 @@ impl CheckState {
         if self.flow.lambda_frames.is_empty() { return; }
         for name in bindings.iter() {
             let name = *name;
-            self.a_made_binding(world.words.resolve(name), iter);
+            self.a_made_binding(world.words.resolve(&name), iter);
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -886,7 +886,7 @@ pub(crate) fn made_rooted_at(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, 
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::Variable(name, _) => { let name = *name; params.contains(&name) },
-        Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; world.words.resolve(method) != "clone" && made_rooted_at(world, receiver, params) },
+        Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; world.words.resolve(&method) != "clone" && made_rooted_at(world, receiver, params) },
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         _ => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match made_sides(value).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |side| { made_rooted_at(world, side, params) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
@@ -938,7 +938,7 @@ pub(crate) fn lambda_binds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_
             Stmt::Let { names, .. } => {
                 for bound in names.iter() {
                     let bound = *bound;
-                    if world.words.resolve(bound) == name { return true; }
+                    if world.words.resolve(&bound) == name { return true; }
                 }
             },
             _ => { },

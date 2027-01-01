@@ -258,13 +258,6 @@ fn emit_is_elided(lifetimes: EmitLifetimes) -> bool {
 	}
 }
 
-fn emit_is_named(lifetimes: EmitLifetimes) -> bool {
-	return match lifetimes {
-		EmitLifetimes::Named => true,
-		else => false,
-	}
-}
-
 fn emit_is_inner(lifetimes: EmitLifetimes) -> bool {
 	return match lifetimes {
 		EmitLifetimes::Inner => true,
@@ -2672,6 +2665,11 @@ impl EmitState {
 				if owned_version {
 					emitted = f"{emitted}{REBUILDS_OWNED}"
 				}
+				// **The synchronous form of a function written `sync(f)`**
+				// (ADR-288 D31).
+				if world.sync_form {
+					emitted = f"{emitted}__sync"
+				}
 				if emitted == "__nikaia_main" {
 					host.set_main_params(params)
 				}
@@ -2687,7 +2685,7 @@ impl EmitState {
 				let mut pausing: String = ""
 				if call_pauses(self.own_contracts, key)
 					|| declared_pausing
-					|| self.lambda_decides(key) {
+					|| (self.lambda_decides(key) && !world.sync_form) {
 					pausing = "async "
 				}
 				// **What only a tools file's tests reach is built with them**
@@ -2714,6 +2712,10 @@ impl EmitState {
 					// its tests', and one of them may not call it.
 					out.push("#[allow(non_snake_case, dead_code)]\n")
 					out.push(pad)
+				} else if world.sync_form {
+					// A program may hold calls of the other form alone.
+					out.push("#[allow(non_snake_case, dead_code)]\n")
+					out.push(pad)
 				} else if walk.instance || walk.value_copy != null || owned_version {
 					out.push("#[allow(non_snake_case)]\n")
 					out.push(pad)
@@ -2727,6 +2729,12 @@ impl EmitState {
 				// **A copy of a run its callers may read in place** (ADR-views-v5
 				// D35, #4059): where every call is a view, nothing calls it.
 				if !(self.own_contracts.functions.get(key)?.copies_run?.is_empty() ?? true) {
+					out.push("#[allow(dead_code)]\n")
+					out.push(pad)
+				}
+				// **Where every call takes the synchronous form**, nothing calls
+				// the one written `async` (ADR-288 D31).
+				if !world.sync_form && !has_owner && self.lambda_decides(key) {
 					out.push("#[allow(dead_code)]\n")
 					out.push(pad)
 				}
@@ -2863,6 +2871,7 @@ impl EmitState {
 					&& !walk.instance
 					&& !owned_version
 					&& pausing == ""
+					&& !world.sync_form
 					&& checks.is_empty()
 					&& params.len() == args.len()
 					&& emitted == escaped_name(own_name)

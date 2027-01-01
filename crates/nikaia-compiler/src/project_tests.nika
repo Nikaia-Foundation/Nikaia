@@ -1636,7 +1636,7 @@ fn project_tests_batch_least() -> i64 {
 /// **The entry of a batch's package**: the wrapper builds the batch in its
 /// place, but the build reads the dependencies the program crate needs from
 /// what this entry lowers to, and a program of the batch may use a grammar
-/// (`winnow_grammar`, `winnow`); so the entry holds one.
+/// (`std` with its parser runtime); so the entry holds one.
 fn project_tests_batch_carrier() -> String {
 	return "grammar Carrier {\n    rule n -> ref Bytes = s:bytes(until(\";\")) -> { s }\n    entry rule top -> i64 = x:n \";\" -> { x.len() }\n}\n\nfn main() throws {\n    let r = Carrier::top(\"abc;\") catch { -1 }\n    println(f\"{r}\")\n}\n"
 }

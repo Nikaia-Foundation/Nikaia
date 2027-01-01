@@ -5,7 +5,11 @@ pub(crate) fn reach_pausing_keys(contracts: &Ledger) -> collections::BTreeSet<St
     let mut pausing: collections::BTreeSet<String> = collections::BTreeSet::new();
     for key in contracts.functions.keys() {
         let contract = match contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if !contract.sync_claim.is_sync() { pausing.insert(nikaia_std::block::Text::from(key.to_string())); }
+        let is_future = match &contract.sync_claim {
+            Sync::From(_) => true,
+            claim => !claim.is_sync(),
+        };
+        if is_future { pausing.insert(nikaia_std::block::Text::from(key.to_string())); }
     }
     pausing
 }
@@ -81,10 +85,10 @@ pub(crate) fn pausing_edges(words: &parsing::InternerContext, aliases: &collecti
             Item::Fn { name, generics, body, .. } => {
                 let name = *name;
                 let held = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                graph.insert(place.key(nikaia_std::block::Text::from(words.resolve(held).to_string())), reach_edges_of(words, aliases, &index.keys, &index.by_last, place, &reach_parameters(words, &vec![&(generics)[..]]), body));
+                graph.insert(place.key(nikaia_std::block::Text::from(words.resolve(&held).to_string())), reach_edges_of(words, aliases, &index.keys, &index.by_last, place, &reach_parameters(words, &vec![&(generics)[..]]), body));
             },
             Item::Impl { target, methods, generics: outer, bounds, .. } => {
-                let owner = nikaia_std::block::Text::from(words.resolve(target.name).to_string());
+                let owner = nikaia_std::block::Text::from(words.resolve(&target.name).to_string());
                 for method in methods.iter() {
                     match &method.node {
                         Item::Fn { name, generics, body, .. } => {
@@ -163,7 +167,7 @@ pub(crate) fn pausing_reach(graph: &collections::BTreeMap<String, collections::B
 
 pub(crate) fn reach_method_name(words: &parsing::InternerContext, name: Option<parsing::Symbol>) -> String {
     let held = match name { Some(__nikaia_value) => __nikaia_value, None => return String::from("new") };
-    nikaia_std::block::Text::from(words.resolve(held).to_string())
+    nikaia_std::block::Text::from(words.resolve(&held).to_string())
 }
 
 #[inline(always)]
@@ -177,7 +181,7 @@ pub(crate) fn reach_parameters(words: &parsing::InternerContext, lists: &[&[Gene
     let mut found: collections::BTreeSet<String> = collections::BTreeSet::new();
     for list in lists.iter() {
         let list = *list;
-        for generic in list.iter() { found.insert(nikaia_std::block::Text::from(words.resolve(generic.name).to_string())); }
+        for generic in list.iter() { found.insert(nikaia_std::block::Text::from(words.resolve(&generic.name).to_string())); }
     }
     found
 }
@@ -190,12 +194,12 @@ pub(crate) fn reach_edges_of(words: &parsing::InternerContext, aliases: &collect
             Expr::Call { func, .. } => {
                 let func = nikaia_std::boxed::open(func);
                 match func {
-                    Expr::Variable(name, _) => { let name = *name; reach_note(aliases, pausing, by_last, place, &nikaia_std::block::Text::from(words.resolve(name).to_string()), &mut out); },
+                    Expr::Variable(name, _) => { let name = *name; reach_note(aliases, pausing, by_last, place, &nikaia_std::block::Text::from(words.resolve(&name).to_string()), &mut out); },
                     Expr::Path(segments, _) => {
                         let mut joined: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                         joined.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() {
                             let segment = *segment;
-                            joined.push_in(nikaia_std::block::Text::from(words.resolve(segment).to_string()), nikaia_std::block::place::Block);
+                            joined.push_in(nikaia_std::block::Text::from(words.resolve(&segment).to_string()), nikaia_std::block::place::Block);
                         }
                         let of_a_parameter = joined.len() == 2 && parameters.contains(nikaia_std::index::as_text(&(nikaia_std::index::or(joined.first(), || ""))));
                         let called = if of_a_parameter { nikaia_std::block::Text::from(nikaia_std::index::or(joined.last(), || "").to_string()) } else { nikaia_std::block::Text::from(joined.join("::")) };
@@ -204,8 +208,8 @@ pub(crate) fn reach_edges_of(words: &parsing::InternerContext, aliases: &collect
                     _ => { },
                 }
             },
-            Expr::MethodCall { method, .. } => { let method = *method; reach_note(aliases, pausing, by_last, place, &nikaia_std::block::Text::from(words.resolve(method).to_string()), &mut out); },
-            Expr::SafeMethod { method, .. } => { let method = *method; reach_note(aliases, pausing, by_last, place, &nikaia_std::block::Text::from(words.resolve(method).to_string()), &mut out); },
+            Expr::MethodCall { method, .. } => { let method = *method; reach_note(aliases, pausing, by_last, place, &nikaia_std::block::Text::from(words.resolve(&method).to_string()), &mut out); },
+            Expr::SafeMethod { method, .. } => { let method = *method; reach_note(aliases, pausing, by_last, place, &nikaia_std::block::Text::from(words.resolve(&method).to_string()), &mut out); },
             _ => { },
         }
     }
@@ -239,13 +243,13 @@ pub(crate) fn code_cycle_edges(words: &parsing::InternerContext, aliases: &colle
             Item::Fn { name, generics, body, .. } => {
                 let name = *name;
                 let held = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let fn_name = place.key(nikaia_std::block::Text::from(words.resolve(held).to_string()));
+                let fn_name = place.key(nikaia_std::block::Text::from(words.resolve(&held).to_string()));
                 if index.keys.contains(nikaia_std::index::as_text(&fn_name)) { graph.insert(fn_name, reach_edges_of(words, aliases, &index.keys, &index.by_last, place, &reach_parameters(words, &vec![&(generics)[..]]), body)); }
             },
             Item::Impl { trait_name, target, methods, generics: outer, bounds, .. } => {
                 let trait_name = *trait_name;
                 if trait_name.is_some() { continue; }
-                let owner = nikaia_std::block::Text::from(words.resolve(target.name).to_string());
+                let owner = nikaia_std::block::Text::from(words.resolve(&target.name).to_string());
                 for method in methods.iter() {
                     match &method.node {
                         Item::Fn { name, generics, body, .. } => {

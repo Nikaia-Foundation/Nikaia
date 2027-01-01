@@ -49,7 +49,7 @@ impl nikaia_std::block::DeepSize for Interned {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct InternerContext {
     pub(crate) shared: std::sync::Arc<Interned>,
 }

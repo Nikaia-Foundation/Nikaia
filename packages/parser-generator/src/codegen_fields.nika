@@ -190,24 +190,19 @@ impl Codegen {
 		n: i64,
 		in_cut: bool,
 	) -> Vec[Tok] {
-		let input = ident(self.input_ident)
-		let rts = self.rts()
 		let unit = self.field_unit(patterns, at) ?? return []
-		let mut find = q("::winnow_grammar::rt::FindBytes3", [])
+		let mut find = q("__wg::FindBytes3", [])
 		if unit.stops.len() == 2 {
-			find = q("::winnow_grammar::rt::FindBytes2", [])
+			find = q("__wg::FindBytes2", [])
 		}
 		let mut stop_lits: Vec[Vec[Tok]] = []
 		for b in unit.stops {
 			stop_lits.push(u8_lit(b))
 		}
 		let scan = q("
-			{
-				static FIND: #find = #find::new(#stops);
-				#rts::fields(&FIND, #sep, #n)
-			}
-		", [("find", find), ("stops", joined(stop_lits, ",")), ("rts", rts), ("sep", u8_lit(unit.sep)), ("n", usize_lit(n))])
-		let scan_e = self.edge(scan, null)
+			#fields(input, &#find::new(#stops), #sep, #n)
+		", [("find", find), ("stops", joined(stop_lits, ",")), ("fields", self.rtf("fields")), ("sep", u8_lit(unit.sep)), ("n", count_lit(n))])
+		let scan_e = if self.streaming { q("#scan?", [("scan", self.edge(ok(scan), null))]) } else { scan }
 		let found = ident("__wg_fields")
 		let mut units: Vec[Vec[Tok]] = []
 		let mut k = 0
@@ -229,7 +224,7 @@ impl Codegen {
 			rest = q("for _ in #found..#n {
 					#unit
 				}
-			", [("found", found.clone()), ("n", usize_lit(n)), ("unit", units[0].clone())])
+			", [("found", found.clone()), ("n", count_lit(n)), ("unit", units[0].clone())])
 		} else {
 			// Unit `k` is still to be parsed where fewer than `k + 1` were
 			// found.
@@ -241,7 +236,7 @@ impl Codegen {
 						"if #found < #after { #unit }",
 						[
 							("found", found.clone()),
-							("after", usize_lit(j + 1)),
+							("after", count_lit(j + 1)),
 							("unit", u.clone()),
 						],
 					),
@@ -250,9 +245,9 @@ impl Codegen {
 			}
 		}
 		return q("
-			let #found: usize = #scan.parse_next(#input)?;
+			let #found: i64 = #scan;
 			#rest
-		", [("found", found), ("scan", scan_e), ("input", input), ("rest", rest)])
+		", [("found", found), ("scan", scan_e), ("rest", rest)])
 	}
 }
 

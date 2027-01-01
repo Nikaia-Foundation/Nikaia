@@ -1,0 +1,92 @@
+// **A handler finds the place where the failure came before the taking, after
+// the write, or was caught further in** (#5728, #6035).
+
+struct Oops {
+	n: i64,
+}
+
+impl Error for Oops {
+	fn message(ref self) -> String {
+		return f"oops {self.n}"
+	}
+}
+
+fn number(n: i64) -> i64 throws {
+	if n > 1 {
+		throw Oops { n: n }
+	}
+	return n
+}
+
+fn grow(i: i64, keep v: Vec[i64]) -> Vec[i64] {
+	let mut w = v
+	w.push(i)
+	return w
+}
+
+fn short(at_most: i64, keep v: Vec[i64]) -> Vec[i64] throws {
+	if v.len() > at_most {
+		throw Oops { n: v.len() }
+	}
+	return v
+}
+
+fn before_the_taking(n: i64) throws {
+	let mut v: Vec[i64] = [1]
+	{
+		let more = number(n)
+		v = { grow(more, v) }
+	} catch {
+		println(v.len())
+	}
+	println(v.len())
+}
+
+fn after_the_write(n: i64) throws {
+	let mut v: Vec[i64] = [1]
+	{
+		v = { grow(n, v) }
+		println(number(n))
+	} catch {
+		println(v.len())
+	}
+	println(v.len())
+}
+
+fn caught_further_in(n: i64) throws {
+	let mut v: Vec[i64] = [1]
+	{
+		v = { short(0, v) } catch { [] }
+		println(number(n))
+	} catch {
+		println(v.len())
+	}
+	println(v.len())
+}
+
+fn given_back_by_the_handler() throws {
+	let mut v: Vec[i64] = [1]
+	for n in 0..<3 {
+		{
+			v = { short(n, v) }
+		} catch {
+			v = [7]
+		}
+		println(v.len())
+	}
+}
+
+fn main() throws {
+	for n in 1..<3 {
+		before_the_taking(n)
+		after_the_write(n)
+		caught_further_in(n)
+	}
+	given_back_by_the_handler()
+	let sizes: Vec[i64] = [1, 2].iter().map(fn(n) {
+		let mut v: Vec[i64] = [n]
+		v = if n > 1 { grow(n, v) } else { grow(0, grow(n, v)) }
+		v.len()
+	}).collect()
+	println(sizes[0] + sizes[1])
+}

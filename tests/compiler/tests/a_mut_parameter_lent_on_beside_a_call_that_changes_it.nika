@@ -1,0 +1,55 @@
+//! **A `mut` parameter handed on beside an argument that changes it**: the
+//! call that changes it runs first, for a method as for a function. Every
+//! argument before it that is made in the call runs before it, in order.
+struct Kept {
+	all: Vec[i64],
+}
+
+impl Kept {
+	fn open(mut self) -> i64 {
+		self.all.push(1)
+		return self.all.len()
+	}
+
+	fn named(mut self, n: i64) -> i64 {
+		self.all.push(n)
+		return self.all.len()
+	}
+}
+
+struct Walk {
+	seen: Vec[i64],
+}
+
+impl Walk {
+	fn takes(mut self, mut kept: ref Kept, a: i64, b: i64) -> i64 {
+		self.seen.push(a * 10 + b)
+		return kept.all.len()
+	}
+
+	fn both(mut self, mut kept: ref Kept) -> i64 {
+		return self.takes(kept, kept.open(), kept.named(7))
+	}
+
+	fn alone(mut self, mut kept: ref Kept) {
+		self.takes(kept, 0, kept.named(8))
+	}
+}
+
+fn taken(mut kept: ref Kept, a: i64) -> i64 {
+	return kept.all.len() * 10 + a
+}
+
+fn handed(mut kept: ref Kept) -> i64 {
+	return taken(kept, kept.open())
+}
+
+fn main() throws {
+	let mut kept = Kept { all: [] }
+	let mut walk = Walk { seen: [] }
+	println(walk.both(kept))
+	walk.alone(kept)
+	println(walk.takes(kept, 0, kept.open()))
+	println(handed(kept))
+	println(f"{walk.seen:?} {kept.all:?}")
+}

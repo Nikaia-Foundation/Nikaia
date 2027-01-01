@@ -417,14 +417,14 @@ fn named_print(parsed: &Parsed, what: &impl std::fmt::Debug) -> String {
         out.push_str(&rest[..at + SYMBOL.len()]);
         rest = &rest[at + SYMBOL.len()..];
         let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
-        let number = rest[..digits].parse::<usize>().ok();
+        let number = rest[..digits].parse::<i64>().ok();
         match number {
             Some(number)
                 if number >= 1
                     && number <= parsed.interner.len()
                     && rest[digits..].starts_with(')') =>
             {
-                let symbol = winnow_grammar::Symbol::from_index(number as u32 - 1);
+                let symbol = nikaia_std::parsing::Symbol::from_index(number as u32 - 1);
                 out.push_str(&format!("{:?}", parsed.text(symbol)));
             }
             _ => out.push_str(&rest[..digits]),
@@ -552,7 +552,7 @@ impl tree::ComptimeComputeHost for ComputeHost<'_> {
         ))
     }
 
-    fn file_words(&self, at: i64) -> &winnow_grammar::InternerContext {
+    fn file_words(&self, at: i64) -> &nikaia_std::parsing::InternerContext {
         &self.files[at as usize].interner
     }
 

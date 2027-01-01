@@ -826,7 +826,7 @@ jobs:
         run: rustup show
 
       # The crates.io sources the tests' own Cargo builds read offline (a
-      # test that builds a Rust library resolves `winnow`'s dependencies).
+      # test that builds a Rust library resolves its dependencies).
       - name: Restore the cargo registry
         uses: actions/cache/restore@v4
         with:

@@ -81,7 +81,7 @@ pub(crate) fn ov_enums_of(words: &parsing::InternerContext, library: &Ledger, it
         match &item.node {
             Item::Enum { name, variants, .. } => {
                 let name = *name;
-                by_key.insert(ov_own_key(words.resolve(name)), ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |v| { OvVariant { name: nikaia_std::block::Text::from(words.resolve(v.name).to_string()), unit: matches!(v.fields, VariantFields::Unit) } }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }));
+                by_key.insert(ov_own_key(words.resolve(&name)), ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |v| { OvVariant { name: nikaia_std::block::Text::from(words.resolve(&v.name).to_string()), unit: matches!(v.fields, VariantFields::Unit) } }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }));
             },
             _ => { },
         }
@@ -113,7 +113,7 @@ pub(crate) fn ov_read(enums: &OvEnums, aliases: &collections::BTreeMap<String, S
     OvReading::Several(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = variants.len() as i64] 86 + nikaia_std::block::room(__nikaia_f0), "`{}` has {} variants, so it can't be written by its type's name alone.", __nikaia_f0, __nikaia_f1), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list] 98 + nikaia_std::block::room(__nikaia_f0), "Write the variant you mean: {}. Only an enum with exactly one variant is written by its type's name.", __nikaia_f0))
 }
 
-pub(crate) fn ov_texts(words: &parsing::InternerContext, path: &[parsing::Symbol]) -> Vec<String> { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match path.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |s| { nikaia_std::block::Text::from(words.resolve(*s).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) }
+pub(crate) fn ov_texts(words: &parsing::InternerContext, path: &[parsing::Symbol]) -> Vec<String> { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match path.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |s| { nikaia_std::block::Text::from(words.resolve(s).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) }
 
 pub(crate) fn ov_refuse(found: &mut Vec<OvFound>, id: u32, head: String, help: String) { if found.is_empty() { found.push(OvFound { id, head, help }); } }
 
@@ -403,7 +403,7 @@ pub(crate) fn ov_expr(expr: &mut Expr, words: &parsing::InternerContext, intern:
 // this was written - see `contracts::sync`.
 pub(crate) fn ov_unit_at_the_value(expr: &Expr, words: &parsing::InternerContext, intern: impl ::core::ops::FnOnce(&str) -> parsing::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums) -> Option<Expr> {
     match expr {
-        Expr::Variable(name, _) => { let name = *name; match ov_read(enums, aliases, &vec![nikaia_std::block::Text::from(words.resolve(name).to_string())]) {
+        Expr::Variable(name, _) => { let name = *name; match ov_read(enums, aliases, &vec![nikaia_std::block::Text::from(words.resolve(&name).to_string())]) {
             OvReading::One(ref variant, unit) => if unit { Some(Expr::Path(vec![name, intern(variant)], node_id::NodeId::fresh())) } else { None },
             _ => None,
         } },
@@ -464,7 +464,7 @@ pub(crate) fn ov_rewrite(expr: &mut Expr, words: &parsing::InternerContext, inte
 pub(crate) fn ov_call_head(expr: &Expr, words: &parsing::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> parsing::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>, id: u32) -> Option<Expr> {
     let path: Vec<String> = match expr {
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
-            Expr::Variable(name, _) => { let name = *name; vec![nikaia_std::block::Text::from(words.resolve(name).to_string())] },
+            Expr::Variable(name, _) => { let name = *name; vec![nikaia_std::block::Text::from(words.resolve(&name).to_string())] },
             Expr::Path(segments, _) => ov_texts(words, segments),
             _ => return None,
         } },
@@ -488,7 +488,7 @@ pub(crate) fn ov_call_head(expr: &Expr, words: &parsing::InternerContext, intern
 // this was written - see `contracts::sync`.
 pub(crate) fn ov_literal_name(expr: &Expr, words: &parsing::InternerContext, intern: impl ::core::ops::FnOnce(&str) -> parsing::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>, id: u32) -> Option<parsing::Symbol> {
     let text: String = match expr {
-        Expr::StructLit { name, .. } => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
+        Expr::StructLit { name, .. } => { let name = *name; nikaia_std::block::Text::from(words.resolve(&name).to_string()) },
         _ => return None,
     };
     let path: Vec<String> = text.split("::").map(|s| { nikaia_std::block::Text::from(s.to_string()) }).collect::<Vec<_>>();
@@ -535,7 +535,7 @@ pub(crate) fn ov_pattern(pat: &mut MatchPattern, id: u32, words: &parsing::Inter
 // this was written - see `contracts::sync`.
 pub(crate) fn ov_unalias(path: &mut Vec<parsing::Symbol>, words: &parsing::InternerContext, intern: impl ::core::ops::FnOnce(&str) -> parsing::Symbol, aliases: &collections::BTreeMap<String, String>) {
     if path.len() < 2 { return; }
-    let module = match aliases.get(nikaia_std::index::as_text(&(words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) })))) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let module = match aliases.get(nikaia_std::index::as_text(&(words.resolve(unsafe { nikaia_std::proven::read(&path, (0) as usize) })))) { Some(__nikaia_value) => __nikaia_value, None => return };
     { let __nikaia_stored = intern(module); unsafe { nikaia_std::proven::write(&mut *path, (0) as usize, __nikaia_stored) }; }
 }
 

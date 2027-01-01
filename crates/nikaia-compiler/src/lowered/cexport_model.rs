@@ -317,7 +317,7 @@ pub fn cx_nothing_exported() -> String { String::from("`artifact = \"c-library\"
 
 pub(crate) fn cx_by_value(words: &parsing::InternerContext, ty: &Type) -> Option<CxByValue> {
     if ty.is_view || ty.is_nullable || ty.is_tuple || !ty.generics.is_empty() || (*ty.code).is_some() { return None; }
-    let name = words.resolve(ty.name);
+    let name = words.resolve(&ty.name);
     if name == "i32" { return Some(CxByValue { rust: String::from("i32"), c: String::from("int32_t"), scalar: false }); }
     if name == "i64" { return Some(CxByValue { rust: String::from("i64"), c: String::from("int64_t"), scalar: false }); }
     if name == "u8" { return Some(CxByValue { rust: String::from("u8"), c: String::from("uint8_t"), scalar: false }); }
@@ -342,7 +342,7 @@ pub(crate) fn cx_callback(words: &parsing::InternerContext, plains: &[CxPlain], 
             args.push(CxLent::Choice(match at { Some(__nikaia_value) => __nikaia_value, None => return None }));
             continue;
         }
-        let name = words.resolve(arg.name);
+        let name = words.resolve(&arg.name);
         if arg.is_view && arg.generics.is_empty() && (name == "String" || name == "str") {
             args.push(CxLent::Text);
             continue;
@@ -368,7 +368,7 @@ pub(crate) fn cx_one_part(words: &parsing::InternerContext, plains: &[CxPlain], 
     let at = cx_choice(words, plains, ty);
     if at.is_some() { return Some(CxPart::Choice(match at { Some(__nikaia_value) => __nikaia_value, None => return None })); }
     if !ty.generics.is_empty() || ty.is_nullable { return None; }
-    let name = words.resolve(ty.name);
+    let name = words.resolve(&ty.name);
     let mut index: i64 = 0;
     while ((index) as usize) < declared.len() {
         if *unsafe { nikaia_std::proven::read(&declared, (index) as usize) } == name { return Some(CxPart::Record(index)); }
@@ -379,7 +379,7 @@ pub(crate) fn cx_one_part(words: &parsing::InternerContext, plains: &[CxPlain], 
 
 pub(crate) fn cx_part(words: &parsing::InternerContext, plains: &[CxPlain], declared: &[String], ty: &Type, written: &str) -> Result<CxPart, nikaia_std::error::Thrown<CxRefused>> {
     let mut found: Option<CxPart> = None;
-    if words.resolve(ty.name) == "Array" && ty.generics.len() == 2 {
+    if words.resolve(&ty.name) == "Array" && ty.generics.len() == 2 {
         let element = cx_one_part(words, plains, declared, unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) });
         let count = unsafe { nikaia_std::proven::read(&ty.generics, (1) as usize) }.count;
         if element.is_some() && count.is_some() { found = Some(CxPart::Array(nikaia_std::block::Boxed::new(nikaia_std::index::or(element, || CxPart::Choice(0))), nikaia_std::index::or(count, || 0))); }
@@ -393,11 +393,11 @@ pub(crate) fn cx_records(words: &parsing::InternerContext, items: &[Spanned<Item
         match &item.node {
             Item::Struct { name, is_extern, .. } => {
                 let is_extern = *is_extern; let name = *name;
-                if is_extern { declared.push(nikaia_std::block::Text::from(words.resolve(name).to_string())); }
+                if is_extern { declared.push(nikaia_std::block::Text::from(words.resolve(&name).to_string())); }
             },
             Item::Enum { name, is_extern, .. } => {
                 let is_extern = *is_extern; let name = *name;
-                if is_extern { declared.push(nikaia_std::block::Text::from(words.resolve(name).to_string())); }
+                if is_extern { declared.push(nikaia_std::block::Text::from(words.resolve(&name).to_string())); }
             },
             _ => { },
         }
@@ -408,10 +408,10 @@ pub(crate) fn cx_records(words: &parsing::InternerContext, items: &[Spanned<Item
             Item::Struct { name, fields, is_extern, .. } => {
                 let is_extern = *is_extern; let name = *name;
                 if !is_extern { continue; }
-                let ty = nikaia_std::block::Text::from(words.resolve(name).to_string());
+                let ty = nikaia_std::block::Text::from(words.resolve(&name).to_string());
                 let mut made: Vec<(String, CxPart)> = vec![];
                 made.reserve(fields.iter().size_hint().0); for field in fields.iter() {
-                    let field_name = nikaia_std::block::Text::from(words.resolve(field.name).to_string());
+                    let field_name = nikaia_std::block::Text::from(words.resolve(&field.name).to_string());
                     let at = cx_part(words, plains, &declared, &field.ty, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = field_name] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1))?;
                     made.push((field_name, at));
                 }
@@ -420,10 +420,10 @@ pub(crate) fn cx_records(words: &parsing::InternerContext, items: &[Spanned<Item
             Item::Enum { name, variants, is_extern, .. } => {
                 let is_extern = *is_extern; let name = *name;
                 if !is_extern { continue; }
-                let ty = nikaia_std::block::Text::from(words.resolve(name).to_string());
+                let ty = nikaia_std::block::Text::from(words.resolve(&name).to_string());
                 let mut alternatives: Vec<CxAlternative> = vec![];
                 alternatives.reserve(variants.iter().size_hint().0); for variant in variants.iter() {
-                    let variant_name = nikaia_std::block::Text::from(words.resolve(variant.name).to_string());
+                    let variant_name = nikaia_std::block::Text::from(words.resolve(&variant.name).to_string());
                     let mut positional = false;
                     let mut fields: Vec<(String, CxPart)> = vec![];
                     match &variant.fields {
@@ -439,7 +439,7 @@ pub(crate) fn cx_records(words: &parsing::InternerContext, items: &[Spanned<Item
                         },
                         VariantFields::Named(named) => {
                             fields.reserve(named.iter().size_hint().0); for field in named.iter() {
-                                let field_name = nikaia_std::block::Text::from(words.resolve(field.name).to_string());
+                                let field_name = nikaia_std::block::Text::from(words.resolve(&field.name).to_string());
                                 let part = cx_part(words, plains, &declared, &field.ty, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = variant_name, __nikaia_f2 = field_name] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}::{}.{}", __nikaia_f0, __nikaia_f1, __nikaia_f2))?;
                                 fields.push((field_name, part));
                             }
@@ -457,7 +457,7 @@ pub(crate) fn cx_records(words: &parsing::InternerContext, items: &[Spanned<Item
 
 pub(crate) fn cx_record_of(words: &parsing::InternerContext, records: &[CxRecord], ty: &Type) -> Option<i64> {
     if ty.is_view || ty.is_nullable || ty.is_tuple || !ty.generics.is_empty() || (*ty.code).is_some() { return None; }
-    let name = words.resolve(ty.name);
+    let name = words.resolve(&ty.name);
     let mut at: i64 = 0;
     while ((at) as usize) < records.len() {
         if unsafe { nikaia_std::proven::read(&records, (at) as usize) }.name == name { return Some(at); }
@@ -503,10 +503,10 @@ pub(crate) fn cx_plain_enums(words: &parsing::InternerContext, items: &[Spanned<
                         VariantFields::Unit => { },
                         _ => { plain = false; },
                     }
-                    names.push(nikaia_std::block::Text::from(words.resolve(variant.name).to_string()));
+                    names.push(nikaia_std::block::Text::from(words.resolve(&variant.name).to_string()));
                 }
                 if plain {
-                    let ty = words.resolve(name);
+                    let ty = words.resolve(&name);
                     out.push(CxPlain { name: nikaia_std::block::Text::from(ty.to_string()), variants: names, stem: nikaia_std::block::Text::from(ty.to_uppercase()) });
                 }
             },
@@ -518,7 +518,7 @@ pub(crate) fn cx_plain_enums(words: &parsing::InternerContext, items: &[Spanned<
 
 pub(crate) fn cx_choice(words: &parsing::InternerContext, plains: &[CxPlain], ty: &Type) -> Option<i64> {
     if ty.is_view || ty.is_nullable || ty.is_tuple || !ty.generics.is_empty() || (*ty.code).is_some() { return None; }
-    let name = words.resolve(ty.name);
+    let name = words.resolve(&ty.name);
     let mut at: i64 = 0;
     while ((at) as usize) < plains.len() {
         if unsafe { nikaia_std::proven::read(&plains, (at) as usize) }.name == name { return Some(at); }
@@ -529,7 +529,7 @@ pub(crate) fn cx_choice(words: &parsing::InternerContext, plains: &[CxPlain], ty
 
 pub(crate) fn cx_handle_of(words: &parsing::InternerContext, handles: &[CxHandled], ty: &Type) -> Option<i64> {
     if ty.is_tuple || !ty.generics.is_empty() || (*ty.code).is_some() { return None; }
-    let name = words.resolve(ty.name);
+    let name = words.resolve(&ty.name);
     let mut at: i64 = 0;
     while ((at) as usize) < handles.len() {
         if unsafe { nikaia_std::proven::read(&handles, (at) as usize) }.name == name { return Some(at); }
@@ -541,7 +541,7 @@ pub(crate) fn cx_handle_of(words: &parsing::InternerContext, handles: &[CxHandle
 pub(crate) fn cx_taken(words: &parsing::InternerContext, plains: &[CxPlain], handles: &[CxHandled], records: &[CxRecord], ty: &Type) -> Option<CxIn> {
     let record = cx_record_of(words, records, ty);
     if record.is_some() { return Some(CxIn::Record(match record { Some(__nikaia_value) => __nikaia_value, None => return None })); }
-    let name = words.resolve(ty.name);
+    let name = words.resolve(&ty.name);
     if (name == "Array" || name == "Vec") && ty.generics.len() == 1 && !ty.is_nullable {
         let element = cx_record_of(words, records, unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) });
         if element.is_some() {
@@ -585,7 +585,7 @@ pub(crate) fn cx_taken(words: &parsing::InternerContext, plains: &[CxPlain], han
 pub(crate) fn cx_handed(words: &parsing::InternerContext, plains: &[CxPlain], handles: &[CxHandled], records: &[CxRecord], ty: &Type) -> Option<CxOut> {
     let record = cx_record_of(words, records, ty);
     if record.is_some() { return Some(CxOut::Record(match record { Some(__nikaia_value) => __nikaia_value, None => return None })); }
-    let name = words.resolve(ty.name);
+    let name = words.resolve(&ty.name);
     if name == "Vec" && ty.generics.len() == 1 && !ty.is_view && !ty.is_nullable {
         let element = cx_record_of(words, records, unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) });
         if element.is_some() { return Some(CxOut::Records(match element { Some(__nikaia_value) => __nikaia_value, None => return None })); }
@@ -611,7 +611,7 @@ pub(crate) fn cx_handed(words: &parsing::InternerContext, plains: &[CxPlain], ha
     if choice.is_some() { return Some(CxOut::Choice(match choice { Some(__nikaia_value) => __nikaia_value, None => return None })); }
     if ty.is_nullable || ty.is_view || (*ty.code).is_some() { return None; }
     if (name == "String" || name == "Bytes") && ty.generics.is_empty() { return Some(CxOut::Buffer); }
-    if name == "Vec" && ty.generics.len() == 1 && words.resolve(unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }.name) == "u8" { return Some(CxOut::Buffer); }
+    if name == "Vec" && ty.generics.len() == 1 && words.resolve(&unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }.name) == "u8" { return Some(CxOut::Buffer); }
     None
 }
 
@@ -647,8 +647,8 @@ pub(crate) fn cx_handled_structs(words: &parsing::InternerContext, items: &[Span
                 let is_extern = *is_extern; let is_public = *is_public; let name = *name;
                 if is_public && !is_extern && generics.is_empty() {
                     let mut shown: Vec<(String, Type)> = vec![];
-                    for field in fields.iter() { if field.is_public { shown.push((nikaia_std::block::Text::from(words.resolve(field.name).to_string()), field.ty.clone())); } }
-                    out.push(CxHandled { name: nikaia_std::block::Text::from(words.resolve(name).to_string()), fields: shown, variants: vec![] });
+                    for field in fields.iter() { if field.is_public { shown.push((nikaia_std::block::Text::from(words.resolve(&field.name).to_string()), field.ty.clone())); } }
+                    out.push(CxHandled { name: nikaia_std::block::Text::from(words.resolve(&name).to_string()), fields: shown, variants: vec![] });
                 }
             },
             Item::Enum { name, generics, variants, is_public, is_extern } => {
@@ -662,10 +662,10 @@ pub(crate) fn cx_handled_structs(words: &parsing::InternerContext, items: &[Span
                     }
                 }
                 if !payload { continue; }
-                let ty = nikaia_std::block::Text::from(words.resolve(name).to_string());
+                let ty = nikaia_std::block::Text::from(words.resolve(&name).to_string());
                 let mut made: Vec<CxShown> = vec![];
                 made.reserve(variants.iter().size_hint().0); for variant in variants.iter() {
-                    let variant_name = nikaia_std::block::Text::from(words.resolve(variant.name).to_string());
+                    let variant_name = nikaia_std::block::Text::from(words.resolve(&variant.name).to_string());
                     let path = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = cx_escaped(&variant_name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
                     let mut pattern = nikaia_std::block::Text::from(path.to_string());
                     let mut fields: Vec<(String, String, Type)> = vec![];
@@ -688,7 +688,7 @@ pub(crate) fn cx_handled_structs(words: &parsing::InternerContext, items: &[Span
                         VariantFields::Named(named) => {
                             pattern = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path] 7 + nikaia_std::block::room(__nikaia_f0), "{} {{ .. }}", __nikaia_f0);
                             fields.reserve(named.iter().size_hint().0); for field in named.iter() {
-                                let label = nikaia_std::block::Text::from(words.resolve(field.name).to_string());
+                                let label = nikaia_std::block::Text::from(words.resolve(&field.name).to_string());
                                 fields.push((nikaia_std::__nikaia_sized_format!([__nikaia_f0 = variant_name, __nikaia_f1 = label] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}_{}", __nikaia_f0, __nikaia_f1), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = cx_escaped(&label)] 21 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {{ {}: __nikaia_v, .. }}", __nikaia_f0, __nikaia_f1), field.ty.clone()));
                             }
                         },
@@ -734,7 +734,7 @@ pub fn cx_entries_in(words: &parsing::InternerContext, items: &[Spanned<Item>], 
         match &item.node {
             Item::Impl { trait_name, target, methods, .. } => {
                 let trait_name = *trait_name;
-                if trait_name.is_none() { for method in methods.iter() { cx_take(words, Some(nikaia_std::block::Text::from(words.resolve(target.name).to_string())), &method.node, first, out)?; } }
+                if trait_name.is_none() { for method in methods.iter() { cx_take(words, Some(nikaia_std::block::Text::from(words.resolve(&target.name).to_string())), &method.node, first, out)?; } }
             },
             _ => { cx_take(words, None, &item.node, first, out)?; },
         }
@@ -759,7 +759,7 @@ pub(crate) fn cx_take(words: &parsing::InternerContext, owner: Option<String>, i
             let is_extern = *is_extern; let name = *name;
             if !is_extern { return Ok(()); }
             let mut written: String = String::from("new");
-            if name.is_some() { written = nikaia_std::block::Text::from(words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) }).to_string()); }
+            if name.is_some() { written = nikaia_std::block::Text::from(words.resolve(&match name { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) }).to_string()); }
             if !first { return Err(nikaia_std::error::throwing(CxRefused::Because(cx_not_yet(&written, "file")), &"cx_take")); }
             let mut hold: Option<CxHold> = None;
             let mut exclusive = false;
@@ -773,7 +773,7 @@ pub(crate) fn cx_take(words: &parsing::InternerContext, owner: Option<String>, i
             let mut arg_names: Vec<String> = vec![];
             let mut arg_types: Vec<Type> = vec![];
             for arg in args.iter() {
-                arg_names.push(nikaia_std::block::Text::from(words.resolve(arg.name).to_string()));
+                arg_names.push(nikaia_std::block::Text::from(words.resolve(&arg.name).to_string()));
                 arg_types.push(arg.ty.clone());
             }
             out.push(CxEntry { owner, name: written, receiver: hold, exclusive, arg_names, arg_types, ret_type: match ret_type {
@@ -798,11 +798,11 @@ pub(crate) fn cx_variant_codes(words: &parsing::InternerContext, items: &[Spanne
         match &item.node {
             Item::Enum { name, variants, .. } => {
                 let name = *name;
-                let error = nikaia_std::block::Text::from(words.resolve(name).to_string());
+                let error = nikaia_std::block::Text::from(words.resolve(&name).to_string());
                 if !thrown.contains(nikaia_std::index::as_text(&error)) { continue; }
                 let mut codes: Vec<CxCode> = vec![];
                 codes.reserve(variants.iter().size_hint().0); for variant in variants.iter() {
-                    let variant_name = nikaia_std::block::Text::from(words.resolve(variant.name).to_string());
+                    let variant_name = nikaia_std::block::Text::from(words.resolve(&variant.name).to_string());
                     next += 1;
                     codes.push(CxCode { constant: nikaia_std::block::Text::from(variant_name.to_uppercase()), variant: Some(variant_name), number: unsafe { nikaia_std::proven::sub::<i64>(next, 1) }, errno: None });
                 }

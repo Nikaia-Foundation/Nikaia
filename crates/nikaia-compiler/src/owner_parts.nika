@@ -27,6 +27,8 @@ pub struct OwnerType {
 	pub owns: bool,
 	/// Whether it cleans up after itself, so that no part may leave it.
 	pub cleans: bool,
+	/// Whether it is a text.
+	pub text: bool,
 }
 
 /// A variant of an enum.
@@ -233,7 +235,8 @@ fn owner_inside(path: ref Vec[i64], whole: ref Vec[i64]) -> bool {
 
 /// Whether `path` is `whole` or a part of it.
 fn owner_within(path: ref Vec[i64], whole: ref Vec[i64]) -> bool {
-	return whole.len() <= path.len() && whole.iter().zip(path.iter()).all(fn(pair) { pair.0 == pair.1 })
+	return whole.len() <= path.len()
+		&& whole.iter().zip(path.iter()).all(fn(pair) { pair.0 == pair.1 })
 }
 
 /// The part at `path` is gone, whatever was gone of it before.

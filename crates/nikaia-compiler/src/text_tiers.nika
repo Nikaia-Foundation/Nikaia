@@ -12287,11 +12287,13 @@ fn method_kinds(
 			else => {},
 		}
 	}
-	if method == "filter"
+	// **Not a method of that name on another type of `std`**: `take` of a
+	// `text::Cursor` hands back a view of its text, and is asked below.
+	if (method == "filter"
 		|| method == "rev"
 		|| method == "skip"
 		|| method == "take"
-		|| method == "step_by" {
+		|| method == "step_by") && !std_method_views(method, of, ask) {
 		return received
 	}
 	// **`cloned()` of a walk of a list is text of its own**

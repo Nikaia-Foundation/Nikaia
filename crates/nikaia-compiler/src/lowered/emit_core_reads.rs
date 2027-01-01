@@ -1033,7 +1033,7 @@ impl EmitState {
             out.push(&emit_race_before(count, task, false, &inner));
             out.push("async { ");
             let inside = EmitFlow { can_throw: fallible, statement: arm.at as i64, ..EmitFlow::plain() };
-            let inside_scope = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), function: nikaia_std::block::Text::from(scope.function.to_string()), channel: nikaia_std::block::Text::from(channel.to_string()), fails_with: if channel == scope.channel { scope.fails_with.copy_owned() } else { vec![] }, ..EmitScope::plain() };
+            let inside_scope = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), function: nikaia_std::block::Text::from(scope.function.to_string()), channel: nikaia_std::block::Text::from(channel.to_string()), fails_with: if channel == scope.channel { scope.fails_with.copy_owned() } else { vec![] }, awaits_in: Some(scope.caller()), ..EmitScope::plain() };
             if fallible { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = channel] 10 + nikaia_std::block::room(__nikaia_f0), "Ok::<_, {}>(", __nikaia_f0)); }
             self.emit_expr(world, walk, out, host, &arm.value, depth + 1, inside, &inside_scope)?;
             if fallible { out.push(")"); }
@@ -1105,7 +1105,7 @@ impl EmitState {
             out.push("async { ");
             if cap != "" { out.push("let _nikaia_place = __nikaia_race_gate.place().await; "); }
             let inside = EmitFlow { can_throw: fallible, statement: arm.at as i64, ..EmitFlow::plain() };
-            let inside_scope = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), function: nikaia_std::block::Text::from(scope.function.to_string()), channel: nikaia_std::block::Text::from(channel.to_string()), fails_with: if channel == scope.channel { scope.fails_with.copy_owned() } else { vec![] }, ..EmitScope::plain() };
+            let inside_scope = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), function: nikaia_std::block::Text::from(scope.function.to_string()), channel: nikaia_std::block::Text::from(channel.to_string()), fails_with: if channel == scope.channel { scope.fails_with.copy_owned() } else { vec![] }, awaits_in: Some(scope.caller()), ..EmitScope::plain() };
             if fallible { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = channel] 10 + nikaia_std::block::room(__nikaia_f0), "Ok::<_, {}>(", __nikaia_f0)); }
             let st = out.mark();
             self.emit_expr(world, walk, out, host, &arm.value, depth + 1, inside, &inside_scope)?;

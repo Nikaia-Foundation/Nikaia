@@ -44,7 +44,7 @@ pub fn bounds_free_functions(program: &Program, words: &parsing::InternerContext
                 let name = *name;
                 if receiver.is_some() { continue; }
                 let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                out.push(nikaia_std::block::Text::from(words.resolve(named).to_string()));
+                out.push(nikaia_std::block::Text::from(words.resolve(&named).to_string()));
             },
             _ => { },
         }
@@ -61,7 +61,7 @@ pub fn bounds_methods(program: &Program, words: &parsing::InternerContext) -> Ve
                 if trait_name.is_some() { continue; }
                 for method in methods.iter() {
                     match &method.node {
-                        Item::Fn { name, .. } => { let name = *name; out.push(nikaia_std::block::Text::from(words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string())); },
+                        Item::Fn { name, .. } => { let name = *name; out.push(nikaia_std::block::Text::from(words.resolve(&match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string())); },
                         _ => { },
                     }
                 }
@@ -80,7 +80,7 @@ pub fn bounds_publishes_height(program: &Program, words: &parsing::InternerConte
             Item::Fn { name, receiver, is_public, .. } => {
                 let is_public = *is_public; let name = *name;
                 let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if is_public && receiver.is_none() && given.contains_key(nikaia_std::index::as_text(&(words.resolve(named)))) { return true; }
+                if is_public && receiver.is_none() && given.contains_key(nikaia_std::index::as_text(&(words.resolve(&named)))) { return true; }
             },
             _ => { },
         }

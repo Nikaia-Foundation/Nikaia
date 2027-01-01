@@ -113,7 +113,7 @@ pub fn prove_comptimes_of(program: &Program, words: &parsing::InternerContext, v
             Item::Comptime { name, .. } => {
                 let name = *name;
                 let value = match found.at.remove(&(item.span.start as i64)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                found.by_name.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()), value);
+                found.by_name.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()), value);
             },
             _ => { },
         }
@@ -308,7 +308,7 @@ pub(crate) fn prove_free_functions(program: &Program, words: &parsing::InternerC
                 let name = *name;
                 if receiver.is_none() {
                     let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    names.insert(nikaia_std::block::Text::from(words.resolve(symbol).to_string()));
+                    names.insert(nikaia_std::block::Text::from(words.resolve(&symbol).to_string()));
                 }
             },
             _ => { },

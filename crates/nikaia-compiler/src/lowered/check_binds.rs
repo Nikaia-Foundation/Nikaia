@@ -52,10 +52,10 @@ impl CheckState {
     pub fn tuple_let(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[parsing::Symbol], shape: &[i64], mutable: bool, mut_names: &[bool], written: bool, found: &Ty, value: &Expr, span: &Span, empty_name: i64) -> Ty {
         if written { self.findings.push(check_refusal("NK1136", span, String::from("A `let` that binds several names can't have a type."), vec![String::from("The names are taken apart by position, and one type can't say which name it belongs to.")], Some(String::from("Remove the type, or bind one name and read the parts from it.")))); }
         let a_lambda_s = match value {
-            Expr::Variable(name, _) => { let name = *name; world.words.resolve(name).starts_with("__nikaia_tuple") },
+            Expr::Variable(name, _) => { let name = *name; world.words.resolve(&name).starts_with("__nikaia_tuple") },
             _ => false,
         };
-        let assigned = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |n| { is_a_tuple_part(world.words.resolve(*n)) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+        let assigned = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |n| { is_a_tuple_part(world.words.resolve(n)) }) { __nikaia_found = true; break; } } __nikaia_found } } });
         let what: String = if a_lambda_s { String::from("A lambda's parameter") } else if assigned { nikaia_std::block::Text::from(TUPLE_ASSIGNED.to_string()) } else { String::from("A `let`") };
         let mut parts = binds_tuple_parts(found, names.len() as i64);
         if shape.is_empty() { let refused = self.a_tuple_pattern_that_does_not_fit(found, names.len() as i64, &what, span); }
@@ -81,7 +81,7 @@ impl CheckState {
         }
         let opens: Vec<i64> = self.open_shape_parts(&self.open_tuple_of(world, value), shape);
         for index in 0..names.len() as i64 {
-            let bound = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (index) as usize) }).to_string());
+            let bound = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&names, (index) as usize) }).to_string());
             self.nameable(&bound, span, "a `let`");
             let number: i64 = if (*(&parts[(index) as usize])).is_open() { nikaia_std::index::or(opens.get::<usize>(nikaia_std::count::of(index)).copied(), || -1) } else { -1 };
             if an_open_part(number) {
@@ -170,11 +170,21 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn lent_walk_params(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, entry: &str, receiver: &Expr, args: &[Expr]) -> collections::BTreeSet<String> {
+    pub(crate) fn lent_walk_params(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, entry: &str, receiver: &Expr, on: &Ty, args: &[Expr]) -> collections::BTreeSet<String> {
         let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return out };
         let held = match open_walk_variable(signature) { Some(__nikaia_value) => __nikaia_value, None => return out };
-        let lends = self.flow.lent_walks.contains(&self.walk_node(world, receiver)) || binds_hands_a_view(entry);
+        let lent_walk = self.flow.lent_walks.contains(&self.walk_node(world, receiver));
+        if binds_hands_a_view(entry) && !lent_walk {
+            match on {
+                Ty::Seq { item, .. } => {
+                    let item = nikaia_std::boxed::open(item);
+                    if self.a_tuple_of_copies(world, item) { return out; }
+                },
+                _ => { },
+            }
+        }
+        let lends = lent_walk || binds_hands_a_view(entry);
         let arguments = call_arguments(signature);
         let mut at: i64 = 0;
         for arg in args.iter() {
@@ -218,9 +228,9 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_tuple_over_a_lent_name(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
         match value {
-            Expr::Variable(name, _) => { let name = *name; self.lent_here(world.words.resolve(name)) },
+            Expr::Variable(name, _) => { let name = *name; self.lent_here(world.words.resolve(&name)) },
             Expr::Coalesce { value: read, fallback, .. } => { let read = nikaia_std::boxed::open(read); let fallback = nikaia_std::boxed::open(fallback); match read {
-                Expr::Variable(name, _) => { let name = *name; (self.lent_here(world.words.resolve(name)) || self.a_lent_parameter(world, read)) && self.jumps(world, fallback) },
+                Expr::Variable(name, _) => { let name = *name; (self.lent_here(world.words.resolve(&name)) || self.a_lent_parameter(world, read)) && self.jumps(world, fallback) },
                 _ => false,
             } },
             _ => false,
@@ -362,7 +372,7 @@ pub(crate) fn binds_item_params(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
                     match unsafe { nikaia_std::proven::read(&types, (at) as usize) } {
                         Ty::Var { name, view } => {
                             let view = *view;
-                            if name == held { out.push((nikaia_std::block::Text::from(world.words.resolve(p).to_string()), view)); }
+                            if name == held { out.push((nikaia_std::block::Text::from(world.words.resolve(&p).to_string()), view)); }
                         },
                         _ => { },
                     }

@@ -373,11 +373,11 @@ pub(crate) fn loop_read(arena: &mut logic::TermArena, expr: &Expr, path: &LoopPa
 pub(crate) fn loop_value(arena: &mut logic::TermArena, expr: &Expr, path: &mut LoopPath, ints: &collections::BTreeSet<String>, pinned: &mut impl ::core::ops::FnMut(&str) -> Option<i64>, words: &parsing::InternerContext) -> Option<i64> {
     match expr {
         Expr::LitBool(b, _) => { let b = *b; Some(arena.int(if b { 1 } else { 0 })) },
-        Expr::MethodCall { receiver, method, args, .. } if { let method = *method; args.len() == 1 && (words.resolve(method) == "min" || words.resolve(method) == "max") } => {
+        Expr::MethodCall { receiver, method, args, .. } if { let method = *method; args.len() == 1 && (words.resolve(&method) == "min" || words.resolve(&method) == "max") } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let a = match loop_read(arena, receiver, &path, ints, &mut *pinned, words, false) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let b = match loop_read(arena, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &path, ints, &mut *pinned, words, false) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            let picked = words.resolve(method);
+            let picked = words.resolve(&method);
             let result = arena.var(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = picked, __nikaia_f1 = arena.nodes.len() as i64] 21 + nikaia_std::block::room(__nikaia_f0), "{}~{}", __nikaia_f0, __nikaia_f1));
             for fact in min_max_facts(arena, picked, result, a, b) { path.constraints.push(fact); }
             Some(result)
@@ -511,7 +511,7 @@ pub(crate) fn loop_grown(stmt: &Stmt, words: &parsing::InternerContext, appended
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if args.len() != 1 { return (String::from(""), 0); }
-            let by: i64 = match ::core::convert::AsRef::<str>::as_ref(&(words.resolve(method))) {
+            let by: i64 = match ::core::convert::AsRef::<str>::as_ref(&(words.resolve(&method))) {
                 "push" => 1,
                 "extend" => match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
                     Expr::ListLit { items, .. } => items.len() as i64,
@@ -598,14 +598,14 @@ pub(crate) fn loop_block(arena: &mut logic::TermArena, block: &Block, first: &[L
                     if names.len() == 1 { term = loop_value(arena, value, &mut p, ints, &mut &mut *pinned, words); }
                     for name in names.iter() {
                         let name = *name;
-                        let n = nikaia_std::block::Text::from(words.resolve(name).to_string());
+                        let n = nikaia_std::block::Text::from(words.resolve(&name).to_string());
                         if nikaia_std::list::contains(&state, &n) || nikaia_std::list::contains(&state, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 6 + nikaia_std::block::room(__nikaia_f0), "{}.len()", __nikaia_f0)) { return None; }
                         p.values.remove(nikaia_std::index::as_text(&n));
                         p.unread.insert(n);
                     }
                     let inferred = typed(stmt.span.start as i64);
                     if term.is_none() && names.len() == 1 && loop_whole_let((ty).as_ref(), value, (inferred).as_deref(), words) {
-                        let n = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
+                        let n = nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
                         let fresh = arena.var(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = arena.nodes.len() as i64] 21 + nikaia_std::block::room(__nikaia_f0), "{}~{}", __nikaia_f0, __nikaia_f1));
                         if loop_unsigned_let((ty).as_ref(), value, (inferred).as_deref(), words) {
                             let zero = arena.int(0);
@@ -614,14 +614,14 @@ pub(crate) fn loop_block(arena: &mut logic::TermArena, block: &Block, first: &[L
                         term = Some(fresh);
                     }
                     if term.is_some() && names.len() == 1 {
-                        let n = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
+                        let n = nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
                         p.unread.remove(nikaia_std::index::as_text(&n));
                         p.values.insert(n, nikaia_std::index::or(term, || 0));
                     }
                 },
                 Stmt::Assign { target, op, value } => {
                     let name = match target {
-                        Expr::Variable(s, _) => { let s = *s; nikaia_std::block::Text::from(words.resolve(s).to_string()) },
+                        Expr::Variable(s, _) => { let s = *s; nikaia_std::block::Text::from(words.resolve(&s).to_string()) },
                         Expr::Field { .. } => nikaia_std::index::or(path_of(target, words), || "".into()),
                         _ => String::from(""),
                     };
@@ -693,7 +693,7 @@ pub(crate) fn loop_inner_while(arena: &mut logic::TermArena, stmt: &Stmt, cond: 
     for name in state.iter() { if loop_binds_again(body, name, words) { return false; } }
     for b in bindings.iter() {
         let b = *b;
-        let n = words.resolve(b);
+        let n = words.resolve(&b);
         if path.values.contains_key(nikaia_std::index::as_text(&n)) || nikaia_std::list::contains(&state, &n) || nikaia_std::list::contains(&state, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 6 + nikaia_std::block::room(__nikaia_f0), "{}.len()", __nikaia_f0)) { return false; }
     }
     let none: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -711,7 +711,7 @@ pub(crate) fn loop_inner_while(arena: &mut logic::TermArena, stmt: &Stmt, cond: 
     if walk {
         for b in bindings.iter() {
             let b = *b;
-            let n = nikaia_std::block::Text::from(words.resolve(b).to_string());
+            let n = nikaia_std::block::Text::from(words.resolve(&b).to_string());
             entered.values.remove(nikaia_std::index::as_text(&n));
             entered.unread.insert(n);
         }
@@ -844,7 +844,7 @@ pub(crate) fn loop_binds_again(block: &Block, name: &str, words: &parsing::Inter
     for stmt in block.stmts.iter() {
         let bound = match &stmt.node {
             Stmt::Let { names, .. } => any_symbol(names, name, words),
-            Stmt::Comptime { name: own, .. } => { let own = *own; words.resolve(own) == name },
+            Stmt::Comptime { name: own, .. } => { let own = *own; words.resolve(&own) == name },
             Stmt::For { bindings, .. } => any_symbol(bindings, name, words),
             _ => false,
         };
@@ -1631,24 +1631,24 @@ pub(crate) fn loop_atoms(arena: &mut logic::TermArena, c: i64, negated: bool, ou
 // this was written - see `contracts::sync`.
 pub(crate) fn loop_whole_let(ty: Option<&Type>, value: &Expr, inferred: Option<&str>, words: &parsing::InternerContext) -> bool {
     let declared = match ty { Some(__nikaia_value) => __nikaia_value, None => return loop_whole_value(value, words) || is_whole_number(nikaia_std::index::or(inferred, || "")) };
-    declared.generics.is_empty() && is_whole_number(words.resolve(declared.name))
+    declared.generics.is_empty() && is_whole_number(words.resolve(&declared.name))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn loop_unsigned_let(ty: Option<&Type>, value: &Expr, inferred: Option<&str>, words: &parsing::InternerContext) -> bool {
     let declared = match ty { Some(__nikaia_value) => __nikaia_value, None => return match value {
-        Expr::Cast { ty, .. } => ty.generics.is_empty() && is_unsigned(words.resolve(ty.name)),
+        Expr::Cast { ty, .. } => ty.generics.is_empty() && is_unsigned(words.resolve(&ty.name)),
         _ => is_unsigned(nikaia_std::index::or(inferred, || "")),
     } };
-    declared.generics.is_empty() && is_unsigned(words.resolve(declared.name))
+    declared.generics.is_empty() && is_unsigned(words.resolve(&declared.name))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn loop_whole_value(value: &Expr, words: &parsing::InternerContext) -> bool {
     match value {
-        Expr::Cast { ty, .. } => ty.generics.is_empty() && is_whole_number(words.resolve(ty.name)),
+        Expr::Cast { ty, .. } => ty.generics.is_empty() && is_whole_number(words.resolve(&ty.name)),
         Expr::Binary { op, lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); (*op == BinaryOp::Add || *op == BinaryOp::Sub || *op == BinaryOp::Mul) && (loop_whole_value(lhs, words) || loop_whole_value(rhs, words)) },
         _ => false,
     }

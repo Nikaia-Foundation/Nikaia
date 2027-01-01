@@ -42,7 +42,7 @@ pub(crate) fn the_whole_filesystem(names: &parsing::InternerContext, func: &Expr
 
 pub(crate) fn ends_with_variant(names: &parsing::InternerContext, segments: &[parsing::Symbol], variant: &str) -> bool {
     let n = segments.len() as i64;
-    n >= 2 && names.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(n, 2)) as usize) }) == "Root" && names.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(n, 1)) as usize) }) == variant
+    n >= 2 && names.resolve(unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(n, 2)) as usize) }) == "Root" && names.resolve(unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(n, 1)) as usize) }) == variant
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -223,7 +223,7 @@ pub fn source_calls(program: &Program, names: &parsing::InternerContext, library
                 sc_block(&key, body, names, library, callees, &mut *holes_of, &mut out);
             },
             Item::Impl { target, methods, .. } => {
-                let owner = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
+                let owner = nikaia_std::block::Text::from(names.resolve(&target.name).to_string());
                 for method in methods.iter() {
                     match &method.node {
                         Item::Fn { name, body, .. } => {
@@ -255,7 +255,7 @@ pub(crate) fn sc_expr(function: &str, expr: &Expr, at: i64, names: &parsing::Int
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
             let name = match func {
-                Expr::Variable(one, _) => { let one = *one; nikaia_std::block::Text::from(names.resolve(one).to_string()) },
+                Expr::Variable(one, _) => { let one = *one; nikaia_std::block::Text::from(names.resolve(&one).to_string()) },
                 Expr::Path(segments, _) => written_path(names, segments),
                 _ => String::from(""),
             };
@@ -323,7 +323,7 @@ pub fn takes_the_command_line(program: &Program, names: &parsing::InternerContex
             Item::Fn { name, receiver, args, config, .. } => {
                 let name = *name;
                 let called = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if receiver.is_none() && names.resolve(called) == "main" && (!args.is_empty() || !config.is_empty()) { return true; }
+                if receiver.is_none() && names.resolve(&called) == "main" && (!args.is_empty() || !config.is_empty()) { return true; }
             },
             _ => { },
         }
@@ -607,11 +607,11 @@ pub(crate) fn tm_env(program: &Program, words: &parsing::InternerContext, librar
             Item::Struct { name, generics, fields, is_public, is_extern, .. } => {
                 let is_extern = *is_extern; let is_public = *is_public; let name = *name;
                 if !is_public && !is_extern && generics.is_empty() {
-                    let owner = nikaia_std::block::Text::from(words.resolve(name).to_string());
+                    let owner = nikaia_std::block::Text::from(words.resolve(&name).to_string());
                     env.followed_structs.insert(nikaia_std::block::Text::from(owner.to_string()));
                     for field in fields.iter() {
                         if !field.is_public && field.default.is_none() && tm_a_map_type(&field.ty, words) {
-                            let field_name = nikaia_std::block::Text::from(words.resolve(field.name).to_string());
+                            let field_name = nikaia_std::block::Text::from(words.resolve(&field.name).to_string());
                             env.map_fields.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = field_name] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1));
                             env.field_names.insert(field_name);
                         }
@@ -626,15 +626,15 @@ pub(crate) fn tm_env(program: &Program, words: &parsing::InternerContext, librar
 
 pub(crate) fn tm_a_map_type(ty: &Type, words: &parsing::InternerContext) -> bool {
     if ty.is_view || ty.is_tuple { return false; }
-    let written = words.resolve(ty.name);
+    let written = words.resolve(&ty.name);
     let parts: Vec<&str> = written.split("::").collect::<Vec<_>>();
     let last = *unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) };
     last == "HashMap" || last == "HashSet"
 }
 
-pub(crate) fn tm_field_node(name: parsing::Symbol, words: &parsing::InternerContext) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(name)] 2 + nikaia_std::block::room(__nikaia_f0), "f:{}", __nikaia_f0) }
+pub(crate) fn tm_field_node(name: parsing::Symbol, words: &parsing::InternerContext) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(&name)] 2 + nikaia_std::block::room(__nikaia_f0), "f:{}", __nikaia_f0) }
 
-pub(crate) fn tm_a_map_field(name: parsing::Symbol, words: &parsing::InternerContext, env: &MapEnv) -> bool { env.field_names.contains(nikaia_std::index::as_text(&(words.resolve(name)))) }
+pub(crate) fn tm_a_map_field(name: parsing::Symbol, words: &parsing::InternerContext, env: &MapEnv) -> bool { env.field_names.contains(nikaia_std::index::as_text(&(words.resolve(&name)))) }
 
 pub(crate) fn tm_field_named(receiver: &Expr, words: &parsing::InternerContext, env: &MapEnv) -> Option<parsing::Symbol> {
     match receiver {
@@ -666,7 +666,7 @@ pub fn trusted_maps(program: &Program, words: &parsing::InternerContext, library
                 if !is_public && !is_extern && generics.is_empty() {
                     let symbol = name;
                     if symbol.is_some() {
-                        fname = nikaia_std::block::Text::from(words.resolve(match symbol { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
+                        fname = nikaia_std::block::Text::from(words.resolve(&match symbol { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
                         alone = true;
                     }
                 }
@@ -715,7 +715,7 @@ pub fn trusted_maps(program: &Program, words: &parsing::InternerContext, library
 
 pub(crate) fn tm_remember(name: Option<parsing::Symbol>, words: &parsing::InternerContext, own: &mut collections::BTreeSet<String>) {
     let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => return };
-    own.insert(nikaia_std::block::Text::from(words.resolve(symbol).to_string()));
+    own.insert(nikaia_std::block::Text::from(words.resolve(&symbol).to_string()));
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -958,7 +958,7 @@ pub(crate) fn tm_private_callee(func: &Expr, env: &MapEnv, walk: &MapWalk) -> Op
 #[inline(always)]
 pub(crate) fn tm_call_args(callee: parsing::Symbol, args: &[Expr], config: &[ConfigArg], words: &parsing::InternerContext, library: &Ledger, env: &MapEnv, classes: &mut MapClasses, walk: &mut MapWalk) {
     let arity = nikaia_std::index::or(env.privates.get(&callee), || -1);
-    let written = words.resolve(callee);
+    let written = words.resolve(&callee);
     if arity != args.len() as i64 {
         mc_poison_function(classes, written, arity);
         for a in args.iter() { tm_walk_expr(a, words, library, env, classes, walk); }
@@ -991,7 +991,7 @@ pub(crate) fn tm_flow(sink: &str, value: &Expr, words: &parsing::InternerContext
             let found = tm_private_callee(func, env, &walk);
             if found.is_some() {
                 let callee = match found { Some(__nikaia_value) => __nikaia_value, None => return };
-                let ret = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(callee)] 2 + nikaia_std::block::room(__nikaia_f0), "r:{}", __nikaia_f0);
+                let ret = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(&callee)] 2 + nikaia_std::block::room(__nikaia_f0), "r:{}", __nikaia_f0);
                 mc_union(classes, sink, &ret);
                 tm_call_args(callee, args, config, words, library, env, classes, walk);
             } else {
@@ -1038,15 +1038,15 @@ pub(crate) fn tm_walk_expr(expr: &Expr, words: &parsing::InternerContext, librar
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let id = map_named(receiver, words, &walk);
             let field = tm_field_named(receiver, words, env);
-            if id >= 0 && words.resolve(method) != "clone" {
-                let named = words.resolve(method);
+            if id >= 0 && words.resolve(&method) != "clone" {
+                let named = words.resolve(&method);
                 let keys = if named == "insert" && args.len() == 2 { 1 } else { args.len() as i64 };
                 let mut all = tm_nothing();
                 for a in nikaia_std::index::get(&args, nikaia_std::index::part(0..keys)).iter() { all = tm_join(&all, &tm_deps_of(a, words, library, env, &walk)); }
                 walk.kept.push(MapKept { id, deps: all });
-            } else if field.is_some() && words.resolve(method) != "clone" {
+            } else if field.is_some() && words.resolve(&method) != "clone" {
                 let named = match field { Some(__nikaia_value) => __nikaia_value, None => return };
-                let method_named = words.resolve(method);
+                let method_named = words.resolve(&method);
                 let keys = if method_named == "insert" && args.len() == 2 { 1 } else { args.len() as i64 };
                 let mut all = tm_nothing();
                 for a in nikaia_std::index::get(&args, nikaia_std::index::part(0..keys)).iter() { all = tm_join(&all, &tm_deps_of(a, words, library, env, &walk)); }
@@ -1082,7 +1082,7 @@ pub(crate) fn tm_walk_expr(expr: &Expr, words: &parsing::InternerContext, librar
             let found = tm_private_callee(func, env, &walk);
             if found.is_some() {
                 let callee = match found { Some(__nikaia_value) => __nikaia_value, None => return };
-                let ret = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(callee)] 2 + nikaia_std::block::room(__nikaia_f0), "r:{}", __nikaia_f0);
+                let ret = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(&callee)] 2 + nikaia_std::block::room(__nikaia_f0), "r:{}", __nikaia_f0);
                 mc_poison(classes, &ret);
                 tm_call_args(callee, args, config, words, library, env, classes, walk);
             } else {
@@ -1145,15 +1145,15 @@ pub(crate) fn tm_walk_expr(expr: &Expr, words: &parsing::InternerContext, librar
             if id >= 0 { walk.escapes.insert(id); }
             if id == -2 {
                 let arity = nikaia_std::index::or(env.privates.get(&name), || -1);
-                if arity >= 0 { mc_poison_function(classes, words.resolve(name), arity); }
+                if arity >= 0 { mc_poison_function(classes, words.resolve(&name), arity); }
             }
         },
         Expr::StructLit { name, fields, .. } => {
             let name = *name;
-            let owner = nikaia_std::block::Text::from(words.resolve(name).to_string());
+            let owner = nikaia_std::block::Text::from(words.resolve(&name).to_string());
             let followed = env.followed_structs.contains(nikaia_std::index::as_text(&owner));
             for field in fields.iter() {
-                let field_name = words.resolve(field.name);
+                let field_name = words.resolve(&field.name);
                 let into = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = field_name] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
                 if followed && env.map_fields.contains(nikaia_std::index::as_text(&into)) {
                     let node = tm_field_node(field.name, words);
@@ -1265,7 +1265,7 @@ pub(crate) fn tm_deps_of(value: &Expr, words: &parsing::InternerContext, library
         Expr::Call { func, args, config, .. } => { let func = nikaia_std::boxed::open(func); tm_call_deps(func, args, config, words, library, env, walk) },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            let name = words.resolve(method);
+            let name = words.resolve(&method);
             if env.sources.contains(nikaia_std::index::as_text(&name)) && !env.own.contains(nikaia_std::index::as_text(&name)) { tm_from(name) } else if env.own.contains(nikaia_std::index::as_text(&name)) { tm_never() } else { tm_join(&tm_deps_of(receiver, words, library, env, walk), &tm_all_deps(args, words, library, env, walk)) }
         },
         _ => tm_never(),
@@ -1286,11 +1286,11 @@ pub(crate) fn tm_call_deps(func: &Expr, args: &[Expr], config: &[ConfigArg], wor
             for segment in segments.iter() {
                 let segment = *segment;
                 if !joined.is_empty() { joined.push_str("::"); }
-                joined.push_str(words.resolve(segment));
+                joined.push_str(words.resolve(&segment));
             }
             joined
         },
-        Expr::Variable(one, _) => { let one = *one; nikaia_std::block::Text::from(words.resolve(one).to_string()) },
+        Expr::Variable(one, _) => { let one = *one; nikaia_std::block::Text::from(words.resolve(&one).to_string()) },
         _ => return tm_never(),
     };
     if env.own.contains(nikaia_std::index::as_text(&name)) { return tm_never(); }
@@ -1313,12 +1313,12 @@ pub(crate) fn is_a_map_made(value: &Expr, words: &parsing::InternerContext) -> b
             if !args.is_empty() { false } else {
                 match func {
                     Expr::Path(segments, _) => {
-                        let last = words.resolve(*(&segments[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(segments.len() as i64, 1) })]));
+                        let last = words.resolve((&segments[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(segments.len() as i64, 1) })]));
                         last == "HashMap" || last == "HashSet"
                     },
                     Expr::Variable(one, _) => {
                         let one = *one;
-                        let last = words.resolve(one);
+                        let last = words.resolve(&one);
                         last == "HashMap" || last == "HashSet"
                     },
                     _ => false,
@@ -1385,7 +1385,7 @@ pub(crate) fn es_walk_function(args: &[FnArg], body: &Block, words: &parsing::In
     for arg in args.iter() {
         let id = walk.given.len() as i64;
         let name = arg.name.copy_owned();
-        walk.given.push(vec![tm_from(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(name)] 16 + nikaia_std::block::room(__nikaia_f0), "the parameter `{}`", __nikaia_f0))]);
+        walk.given.push(vec![tm_from(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(&name)] 16 + nikaia_std::block::room(__nikaia_f0), "the parameter `{}`", __nikaia_f0))]);
         walk.nodes.push(String::from("p"));
         first.insert(name, id);
     }
@@ -1435,7 +1435,7 @@ pub(crate) fn es_sink_name(func: &Expr, words: &parsing::InternerContext, env: &
     match func {
         Expr::Variable(name, _) => {
             let name = *name;
-            let written = words.resolve(name);
+            let written = words.resolve(&name);
             if tm_resolve(name, walk) == -2 && !env.own.contains(nikaia_std::index::as_text(&written)) && (written == "eprint" || written == "eprintln" || written == "panic" || written == "assert") { nikaia_std::block::Text::from(written.to_string()) } else { String::from("") }
         },
         _ => String::from(""),
@@ -1447,7 +1447,7 @@ pub(crate) fn es_sink_call(func: &Expr, args: &[Expr], config: &[ConfigArg], wor
     let sink = es_sink_name(func, words, env, &walk);
     if sink.is_empty() { return; }
     if sink == "assert" {
-        for c in config.iter() { if words.resolve(c.name) == "message" { es_value(&sink, &c.value, words, library, env, walk); } }
+        for c in config.iter() { if words.resolve(&c.name) == "message" { es_value(&sink, &c.value, words, library, env, walk); } }
         return;
     }
     for a in args.iter() { es_value(&sink, a, words, library, env, walk); }

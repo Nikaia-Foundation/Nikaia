@@ -274,7 +274,7 @@ pub fn unit_sync(items: &[Spanned<Item>], names: &parsing::InternerContext, unal
             },
             Item::Impl { trait_name, target, methods, .. } => {
                 let trait_name = *trait_name;
-                let owner = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
+                let owner = nikaia_std::block::Text::from(names.resolve(&target.name).to_string());
                 for method in methods.iter() {
                     match &method.node {
                         Item::Fn { name, generics, args, body, is_sync, sync_by, .. } => {
@@ -292,15 +292,15 @@ pub fn unit_sync(items: &[Spanned<Item>], names: &parsing::InternerContext, unal
             },
             Item::Trait { name, methods, .. } => {
                 let name = *name;
-                let declaring = nikaia_std::block::Text::from(names.resolve(name).to_string());
+                let declaring = nikaia_std::block::Text::from(names.resolve(&name).to_string());
                 for method in methods.iter() {
-                    let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = declaring, __nikaia_f1 = names.resolve(method.node.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+                    let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = declaring, __nikaia_f1 = names.resolve(&method.node.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
                     graph.nodes.insert(key, leaf(!method.node.is_sync));
                 }
             },
             Item::Grammar(def) => {
-                let named = nikaia_std::block::Text::from(names.resolve(def.name).to_string());
-                for rule in def.rules.iter() { if rule.is_entry { graph.nodes.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = names.resolve(rule.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), leaf(false)); } }
+                let named = nikaia_std::block::Text::from(names.resolve(&def.name).to_string());
+                for rule in def.rules.iter() { if rule.is_entry { graph.nodes.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = names.resolve(&rule.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), leaf(false)); } }
             },
             _ => { },
         }
@@ -318,7 +318,7 @@ pub(crate) fn leaf(blocked: bool) -> SyncNode { SyncNode { reach: SyncReach { bl
 
 pub(crate) fn declared_by(trait_name: Option<&parsing::Symbol>, method: &str, names: &parsing::InternerContext, own: &Ledger, library: &Ledger, node: &mut SyncNode) {
     let named = match trait_name { Some(__nikaia_value) => __nikaia_value, None => return };
-    let declared = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = names.resolve(*named), __nikaia_f1 = method] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+    let declared = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = names.resolve(named), __nikaia_f1 = method] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
     if own.functions.contains_key(nikaia_std::index::as_text(&declared)) { node.reach.calls.insert(declared); } else if library.functions.contains_key(nikaia_std::index::as_text(&declared)) {
         let entry = nikaia_std::index::or(match *nikaia_std::index::get(&library.functions, &declared) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -332,10 +332,10 @@ pub(crate) fn declared_by(trait_name: Option<&parsing::Symbol>, method: &str, na
 pub(crate) fn code_of(generics: &[GenericParam], args: &[FnArg], body: &Block, names: &parsing::InternerContext) -> collections::BTreeMap<String, bool> {
     let mut code: collections::BTreeMap<String, bool> = collections::BTreeMap::new();
     for arg in args.iter() {
-        let shaped = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |generic| { generic.name == arg.ty.name && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generic.bounds.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |bound| { names.resolve(*bound) == "Fn" }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } });
-        if shaped { code.insert(nikaia_std::block::Text::from(names.resolve(arg.name).to_string()), true); }
+        let shaped = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |generic| { generic.name == arg.ty.name && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generic.bounds.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |bound| { names.resolve(bound) == "Fn" }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+        if shaped { code.insert(nikaia_std::block::Text::from(names.resolve(&arg.name).to_string()), true); }
         let declared = match (*arg.ty.code).as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
-        code.insert(nikaia_std::block::Text::from(names.resolve(arg.name).to_string()), !declared.is_sync);
+        code.insert(nikaia_std::block::Text::from(names.resolve(&arg.name).to_string()), !declared.is_sync);
     }
     code_bound_in(body, names, &mut code);
     code
@@ -353,7 +353,7 @@ pub(crate) fn code_bound_in(block: &Block, names: &parsing::InternerContext, cod
             Stmt::Let { names: bound, mutable, ty, value, .. } => {
                 let mutable = *mutable;
                 if bound.len() == 1 {
-                    let name = nikaia_std::block::Text::from(names.resolve(*unsafe { nikaia_std::proven::read(&bound, (0) as usize) }).to_string());
+                    let name = nikaia_std::block::Text::from(names.resolve(unsafe { nikaia_std::proven::read(&bound, (0) as usize) }).to_string());
                     let written = code_written((ty).as_ref());
                     if written.is_some() { code.insert(name, nikaia_std::index::or(written, || false)); } else {
                         let from = code_source(value, names, &code);
@@ -370,7 +370,7 @@ pub(crate) fn code_bound_in(block: &Block, names: &parsing::InternerContext, cod
                     let from = match code_source(value, names, &code) { Some(__nikaia_value) => __nikaia_value, None => continue };
                     for arm in arms.iter() {
                         match &arm.pattern {
-                            MatchPattern::Path(segments, ..) => { if segments.len() == 1 { code.insert(nikaia_std::block::Text::from(names.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string()), from); } },
+                            MatchPattern::Path(segments, ..) => { if segments.len() == 1 { code.insert(nikaia_std::block::Text::from(names.resolve(unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string()), from); } },
                             _ => { },
                         }
                     }
@@ -394,7 +394,7 @@ pub(crate) fn code_source(value: &Expr, names: &parsing::InternerContext, code: 
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
-        Expr::Variable(name, _) => { let name = *name; code.get(nikaia_std::index::as_text(&(names.resolve(name)))).copied() },
+        Expr::Variable(name, _) => { let name = *name; code.get(nikaia_std::index::as_text(&(names.resolve(&name)))).copied() },
         Expr::Coalesce { value: held, .. } => { let held = nikaia_std::boxed::open(held); break '__nikaia_again held },
         _ => None,
     }
@@ -542,7 +542,7 @@ pub(crate) fn unit_violations(items: &[Spanned<Item>], names: &parsing::Interner
                 violations_in(&seen_through(seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), args, body, names), &promise, items, names, own, library, &mut found);
             },
             Item::Impl { target, methods, .. } => {
-                let owner = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
+                let owner = nikaia_std::block::Text::from(names.resolve(&target.name).to_string());
                 for method in methods.iter() {
                     match &method.node {
                         Item::Fn { name, args, body, is_sync, sync_by, .. } => {
@@ -605,14 +605,14 @@ pub(crate) fn promise_of(caller: &str, args: &[FnArg], body: &Block, is_sync: bo
     let mut kept: collections::BTreeMap<String, bool> = collections::BTreeMap::new();
     for arg in args.iter() {
         let declared = match (*arg.ty.code).as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let parameter = nikaia_std::block::Text::from(names.resolve(arg.name).to_string());
+        let parameter = nikaia_std::block::Text::from(names.resolve(&arg.name).to_string());
         if declared.is_sync { allowed.insert(nikaia_std::block::Text::from(parameter.to_string())); }
         kept.insert(parameter, !declared.is_sync);
     }
     #[allow(unused_mut)] let mut named: Vec<String> = vec![];
     named.reserve(sync_by.iter().size_hint().0); for one in sync_by.iter() {
         let one = *one;
-        let parameter = nikaia_std::block::Text::from(names.resolve(one).to_string());
+        let parameter = nikaia_std::block::Text::from(names.resolve(&one).to_string());
         allowed.insert(nikaia_std::block::Text::from(parameter.to_string()));
         kept.insert(nikaia_std::block::Text::from(parameter.to_string()), false);
         named.push(parameter);

@@ -21,7 +21,7 @@ pub(crate) const MIN_BITS: i64 = 6;
 
 pub(crate) const MAX_BITS: i64 = 16;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct InternCache {
     pub(crate) slots: Vec<InternSlot>,
     pub(crate) interner: Option<InternerContext>,

@@ -153,8 +153,8 @@ comptime PROJECT_TEST_RUNS_RUST: Array[ref String, 33] = [
 ]
 
 /// The first segments of a path that name no module: Rust's own types, its
-/// lints, and the grammar crates the emitter writes, which `std` holds.
-comptime PROJECT_TEST_RUNS_PLAIN: Array[ref String, 22] = [
+/// lints.
+comptime PROJECT_TEST_RUNS_PLAIN: Array[ref String, 20] = [
 	"bool",
 	"char",
 	"clippy",
@@ -175,8 +175,6 @@ comptime PROJECT_TEST_RUNS_PLAIN: Array[ref String, 22] = [
 	"u64",
 	"u8",
 	"usize",
-	"winnow",
-	"winnow_grammar",
 ]
 
 /// Text no path shows: foreign code, a file read by the build, the build's

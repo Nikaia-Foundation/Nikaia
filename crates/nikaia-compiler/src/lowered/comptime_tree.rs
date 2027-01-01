@@ -215,7 +215,7 @@ pub(crate) fn comptime_locals_read(source: &[Spanned<Item>], words: &parsing::In
     let mut items: collections::BTreeSet<String> = collections::BTreeSet::new();
     for item in source.iter() {
         match &item.node {
-            Item::Comptime { name, .. } => { let name = *name; items.insert(nikaia_std::block::Text::from(words.resolve(name).to_string())); },
+            Item::Comptime { name, .. } => { let name = *name; items.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string())); },
             _ => { },
         }
     }
@@ -241,7 +241,7 @@ pub(crate) fn comptime_remembered_as<H: ComptimeComputeHost>(host: &H, here: i64
 
 #[inline(always)]
 pub(crate) fn comptime_constant_as_let(words: &parsing::InternerContext, bound_here: parsing::Symbol, ty: Option<&Type>, bound: &str, known: impl ::core::ops::FnOnce(&str) -> Option<BuildValue>, intern: &mut impl ::core::ops::FnMut(&str) -> parsing::Symbol) -> Option<Spanned<Stmt>> {
-    let named = nikaia_std::block::Text::from(words.resolve(bound_here).to_string());
+    let named = nikaia_std::block::Text::from(words.resolve(&bound_here).to_string());
     if named == bound { return None; }
     let held = match known(&named) { Some(__nikaia_value) => __nikaia_value, None => return None };
     match held {
@@ -267,7 +267,7 @@ pub fn comptime_unit_without_its_constants(items: &mut Vec<Spanned<Item>>, sourc
         match &item.node {
             Item::Comptime { name, ty: declared, public, .. } => {
                 let name = *name; let public = *public;
-                let named = nikaia_std::block::Text::from(words.resolve(name).to_string());
+                let named = nikaia_std::block::Text::from(words.resolve(&name).to_string());
                 if named == bound { continue; }
                 let held = match known(&named) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if matches!(held, BuildValue::Constant { .. }) { continue; }
@@ -348,9 +348,9 @@ pub(crate) fn comptime_names_read(body: &Block, args: &[FnArg], words: &parsing:
     for name in named.iter() { if called.contains(nikaia_std::index::as_text(&name)) || !bound.contains(nikaia_std::index::as_text(&name)) { out.insert(nikaia_std::block::Text::from(name.to_string())); } }
     for each in visited_in_block(body) {
         match each {
-            Expr::MethodCall { method, .. } => { let method = *method; out.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(method)] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0)); },
-            Expr::SafeMethod { method, .. } => { let method = *method; out.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(method)] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0)); },
-            Expr::Path(path, _) => { if path.len() == 2 { out.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }), __nikaia_f1 = words.resolve(*unsafe { nikaia_std::proven::read(&path, (1) as usize) })] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)); } },
+            Expr::MethodCall { method, .. } => { let method = *method; out.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(&method)] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0)); },
+            Expr::SafeMethod { method, .. } => { let method = *method; out.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(&method)] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0)); },
+            Expr::Path(path, _) => { if path.len() == 2 { out.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(unsafe { nikaia_std::proven::read(&path, (0) as usize) }), __nikaia_f1 = words.resolve(unsafe { nikaia_std::proven::read(&path, (1) as usize) })] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)); } },
             _ => { },
         }
     }
@@ -358,7 +358,7 @@ pub(crate) fn comptime_names_read(body: &Block, args: &[FnArg], words: &parsing:
 
 pub(crate) fn comptime_names_bound(body: &Block, args: &[FnArg], words: &parsing::InternerContext) -> collections::BTreeSet<String> {
     let mut bound: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for arg in args.iter() { bound.insert(nikaia_std::block::Text::from(words.resolve(arg.name).to_string())); }
+    for arg in args.iter() { bound.insert(nikaia_std::block::Text::from(words.resolve(&arg.name).to_string())); }
     for block in check_visit_blocks_within(body) {
         for stmt in block.stmts.iter() {
             match &stmt.node {
@@ -390,7 +390,7 @@ pub(crate) fn comptime_names_called(body: &Block, words: &parsing::InternerConte
         match each {
             Expr::Call { func: __nikaia_box0, .. } if matches!(nikaia_std::boxed::peek(&__nikaia_box0), Expr::Variable(_, _)) => {
                 let __nikaia_box0 = nikaia_std::boxed::open(__nikaia_box0); let Expr::Variable(name, _) = __nikaia_box0 else { unreachable!("the guard matched it") }; let name = *name;
-                out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                out.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
             },
             _ => { },
         }
@@ -402,11 +402,11 @@ pub(crate) fn comptime_methods_called(body: &Block, words: &parsing::InternerCon
         match each {
             Expr::MethodCall { method, .. } => {
                 let method = *method;
-                out.insert(nikaia_std::block::Text::from(words.resolve(method).to_string()));
+                out.insert(nikaia_std::block::Text::from(words.resolve(&method).to_string()));
             },
             Expr::SafeMethod { method, .. } => {
                 let method = *method;
-                out.insert(nikaia_std::block::Text::from(words.resolve(method).to_string()));
+                out.insert(nikaia_std::block::Text::from(words.resolve(&method).to_string()));
             },
             _ => { },
         }
@@ -416,7 +416,7 @@ pub(crate) fn comptime_methods_called(body: &Block, words: &parsing::InternerCon
 pub(crate) fn comptime_note_bound(names: &[parsing::Symbol], words: &parsing::InternerContext, bound: &mut collections::BTreeSet<String>) {
     for name in names.iter() {
         let name = *name;
-        bound.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+        bound.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
     }
 }
 
@@ -425,7 +425,7 @@ pub fn comptime_constants_of(items: &[Spanned<Item>], words: &parsing::InternerC
         match &item.node {
             Item::Comptime { name, .. } => {
                 let name = *name;
-                out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                out.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
             },
             _ => { },
         }
@@ -608,7 +608,7 @@ pub(crate) fn comptime_piece(item: &Spanned<Item>, words: &parsing::InternerCont
             let name = *name;
             match name {
                 None => { },
-                Some(name) => { names.push(nikaia_std::block::Text::from(words.resolve(name).to_string())); },
+                Some(name) => { names.push(nikaia_std::block::Text::from(words.resolve(&name).to_string())); },
             }
             if name.is_some() && comptime_holds_own(&item.node) { holds.push(a_symbols_text(words, std::convert::identity(name))); }
             let mut certain = reads.copy_owned();
@@ -618,7 +618,7 @@ pub(crate) fn comptime_piece(item: &Spanned<Item>, words: &parsing::InternerCont
         },
         Item::Enum { name, generics, variants, .. } => {
             let name = *name;
-            names.push(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+            names.push(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
             comptime_reach_generics(words, generics, &mut reads);
             for variant in variants.iter() {
                 comptime_reach_attributes(words, &variant.attributes, &mut reads);
@@ -631,14 +631,14 @@ pub(crate) fn comptime_piece(item: &Spanned<Item>, words: &parsing::InternerCont
         },
         Item::Struct { name, generics, fields, rules, .. } => {
             let name = *name;
-            names.push(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+            names.push(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
             comptime_reach_generics(words, generics, &mut reads);
             comptime_reach_fields(words, fields, &mut reads);
             for rule in rules.iter() { comptime_reach_expr(words, &rule.node, &mut reads); }
         },
         Item::Impl { trait_name, target, methods, bounds, generics, .. } => {
             let trait_name = *trait_name;
-            let said = nikaia_std::block::Text::from(words.resolve(target.name).to_string());
+            let said = nikaia_std::block::Text::from(words.resolve(&target.name).to_string());
             owner = nikaia_std::block::Text::from(nikaia_std::index::or(said.split("::").last(), || "").to_string());
             comptime_reach_maybe(words, trait_name, &mut reads);
             comptime_reach_type(words, target, &mut reads);
@@ -667,7 +667,7 @@ pub(crate) fn comptime_piece(item: &Spanned<Item>, words: &parsing::InternerCont
         },
         Item::Trait { name, methods, requires, .. } => {
             let name = *name;
-            names.push(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+            names.push(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
             comptime_reach_generics(words, requires, &mut reads);
             for method in methods.iter() {
                 comptime_reach_attributes(words, &method.attributes, &mut reads);
@@ -677,11 +677,11 @@ pub(crate) fn comptime_piece(item: &Spanned<Item>, words: &parsing::InternerCont
         Item::Extern { declarations, opaque, .. } => {
             names.push(String::from("extern"));
             names.reserve(declarations.iter().size_hint().0); for declared in declarations.iter() {
-                names.push(nikaia_std::block::Text::from(words.resolve(declared.node.name).to_string()));
+                names.push(nikaia_std::block::Text::from(words.resolve(&declared.node.name).to_string()));
                 comptime_reach_declared(words, &declared.node, &mut reads);
             }
             names.reserve(opaque.iter().size_hint().0); for kind in opaque.iter() {
-                names.push(nikaia_std::block::Text::from(words.resolve(kind.node.name).to_string()));
+                names.push(nikaia_std::block::Text::from(words.resolve(&kind.node.name).to_string()));
                 comptime_reach_symbol(words, kind.node.released_by, &mut reads);
             }
         },
@@ -694,7 +694,7 @@ pub(crate) fn comptime_piece(item: &Spanned<Item>, words: &parsing::InternerCont
             comptime_reach_block(words, body, &mut reads);
         },
         Item::Grammar(def) => {
-            names.push(nikaia_std::block::Text::from(words.resolve(def.name).to_string()));
+            names.push(nikaia_std::block::Text::from(words.resolve(&def.name).to_string()));
             let mut certain = reads.copy_owned();
             comptime_reach_grammar_surely(words, def, &mut certain, &mut called);
             sure = Some(certain);
@@ -712,7 +712,7 @@ pub(crate) fn comptime_piece(item: &Spanned<Item>, words: &parsing::InternerCont
         },
         Item::Comptime { name, ty, value, bounds, .. } => {
             let name = *name;
-            names.push(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+            names.push(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
             comptime_reach_maybe_type(words, (ty).as_ref(), &mut reads);
             comptime_reach_expr(words, value, &mut reads);
             comptime_reach_options(words, bounds, &mut reads);
@@ -722,7 +722,7 @@ pub(crate) fn comptime_piece(item: &Spanned<Item>, words: &parsing::InternerCont
             import = true;
             let from_std = match path.first().copied() {
                 None => false,
-                Some(head) => comptime_reach_std(words.resolve(head)),
+                Some(head) => comptime_reach_std(words.resolve(&head)),
             };
             if !from_std {
                 for segment in path.iter() {
@@ -741,7 +741,7 @@ pub(crate) fn comptime_grammar_run_by(item: &Item, words: &parsing::InternerCont
         Item::Fn { body, .. } => {
             for expr in visited_in_block(body) {
                 match expr {
-                    Expr::Dsl { target, .. } if dsl_is_a_value(words, expr) => { let target = *target; return Some(nikaia_std::block::Text::from(words.resolve(target).to_string())); },
+                    Expr::Dsl { target, .. } if dsl_is_a_value(words, expr) => { let target = *target; return Some(nikaia_std::block::Text::from(words.resolve(&target).to_string())); },
                     _ => { },
                 }
             }
@@ -787,7 +787,7 @@ pub(crate) fn comptime_reach_std(text: &str) -> bool {
     head == "std" || head == "meta"
 }
 
-pub(crate) fn comptime_reach_symbol(words: &parsing::InternerContext, name: parsing::Symbol, out: &mut collections::BTreeSet<String>) { comptime_reach_word(nikaia_std::block::Text::from(words.resolve(name).to_string()), out); }
+pub(crate) fn comptime_reach_symbol(words: &parsing::InternerContext, name: parsing::Symbol, out: &mut collections::BTreeSet<String>) { comptime_reach_word(nikaia_std::block::Text::from(words.resolve(&name).to_string()), out); }
 
 pub(crate) fn comptime_reach_maybe(words: &parsing::InternerContext, name: Option<parsing::Symbol>, out: &mut collections::BTreeSet<String>) {
     match name {
@@ -823,7 +823,7 @@ pub(crate) fn comptime_reach_generics(words: &parsing::InternerContext, generics
 
 pub(crate) fn comptime_reach_attributes(words: &parsing::InternerContext, attributes: &[Attribute], out: &mut collections::BTreeSet<String>) {
     for attribute in attributes.iter() {
-        if comptime_reach_std(words.resolve(attribute.name)) { continue; }
+        if comptime_reach_std(words.resolve(&attribute.name)) { continue; }
         comptime_reach_symbol(words, attribute.name, out);
         for arg in attribute.args.iter() { comptime_reach_expr(words, arg, out); }
         comptime_reach_options(words, &attribute.config, out);
@@ -896,7 +896,7 @@ pub(crate) fn comptime_reach_body_surely(words: &parsing::InternerContext, body:
 
 #[inline(always)]
 pub(crate) fn comptime_reach_grammar_surely(words: &parsing::InternerContext, def: &GrammarDef, out: &mut collections::BTreeSet<String>, called: &mut collections::BTreeSet<String>) {
-    let own: collections::BTreeSet<String> = def.rules.iter().map(move |rule| { nikaia_std::block::Text::from(words.resolve(rule.name).to_string()) }).collect();
+    let own: collections::BTreeSet<String> = def.rules.iter().map(move |rule| { nikaia_std::block::Text::from(words.resolve(&rule.name).to_string()) }).collect();
     match &def.output {
         Some(output) => { comptime_reach_type(words, &output.node, out); },
         None => { },
@@ -933,7 +933,7 @@ pub(crate) fn comptime_rule_binds(words: &parsing::InternerContext, pattern: &Pa
         Pattern::Choice(parts) => { for part in parts.iter() { comptime_rule_binds(words, &part.node, out); } },
         Pattern::Bind { name, pat } => {
             let pat = nikaia_std::boxed::open(pat); let name = *name;
-            out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+            out.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
             break '__nikaia_again &pat.node;
         },
         Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
@@ -1053,7 +1053,7 @@ pub(crate) fn comptime_reach_expr(words: &parsing::InternerContext, expr: &Expr,
         Expr::Path(segments, _) => {
             let into_std = match segments.first().copied() {
                 None => false,
-                Some(head) => comptime_reach_std(words.resolve(head)),
+                Some(head) => comptime_reach_std(words.resolve(&head)),
             };
             if !into_std {
                 for segment in segments.iter() {
@@ -1327,7 +1327,7 @@ pub(crate) fn comptime_reach_rule_pattern(words: &parsing::InternerContext, patt
 pub fn comptime_declared_of(items: &[Spanned<Item>], words: &parsing::InternerContext) -> Vec<ComptimeDeclared> {
     items.iter().filter_map(move |item| {
         match &item.node {
-            Item::Comptime { name, ty, value, .. } => { let name = *name; Some(ComptimeDeclared { name: nikaia_std::block::Text::from(words.resolve(name).to_string()), ty: match ty {
+            Item::Comptime { name, ty, value, .. } => { let name = *name; Some(ComptimeDeclared { name: nikaia_std::block::Text::from(words.resolve(&name).to_string()), ty: match ty {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                 None => None,
             }, value: value.clone() }) },
@@ -1350,7 +1350,7 @@ pub(crate) fn comptime_undeclared_callee(words: &parsing::InternerContext, value
             Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
                 Expr::Variable(name, _) => {
                     let name = *name;
-                    let name = nikaia_std::block::Text::from(words.resolve(name).to_string());
+                    let name = nikaia_std::block::Text::from(words.resolve(&name).to_string());
                     if !library.functions.contains_key(nikaia_std::index::as_text(&name)) && !declared_in_files(&name) { return Some(name); }
                 },
                 _ => { },
@@ -1366,8 +1366,8 @@ pub(crate) fn comptime_declares(items: &[Spanned<Item>], words: &parsing::Intern
 pub(crate) fn comptime_declared_as(item: &Item, words: &parsing::InternerContext) -> String {
     match item {
         Item::Fn { name, .. } => { let name = *name; a_symbols_text(words, name) },
-        Item::Struct { name, .. } => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
-        Item::Enum { name, .. } => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
+        Item::Struct { name, .. } => { let name = *name; nikaia_std::block::Text::from(words.resolve(&name).to_string()) },
+        Item::Enum { name, .. } => { let name = *name; nikaia_std::block::Text::from(words.resolve(&name).to_string()) },
         _ => String::from(""),
     }
 }
@@ -1383,9 +1383,9 @@ pub(crate) fn comptime_culprit(words: &parsing::InternerContext, value: &Expr, d
 pub(crate) fn comptime_key_of(words: &parsing::InternerContext, expr: &Expr, derived: &Ledger, forbidden: &mut impl ::core::ops::FnMut(&str) -> bool) -> Option<String> {
     match expr {
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
-            Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
+            Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(&name).to_string())) },
             Expr::Path(path, _) => {
-                let segments: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match path.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |segment| { nikaia_std::block::Text::from(words.resolve(*segment).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+                let segments: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match path.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |segment| { nikaia_std::block::Text::from(words.resolve(segment).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
                 Some(nikaia_std::block::Text::from(segments.join("::")))
             },
             _ => None,
@@ -1397,7 +1397,7 @@ pub(crate) fn comptime_key_of(words: &parsing::InternerContext, expr: &Expr, der
 }
 
 pub(crate) fn comptime_method_key(words: &parsing::InternerContext, method: parsing::Symbol, derived: &Ledger, forbidden: &mut impl ::core::ops::FnMut(&str) -> bool) -> Option<String> {
-    let method = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(method)] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0);
+    let method = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(&method)] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0);
     for (key, _) in derived.functions.iter() { if key.ends_with(&*method) && forbidden(key) { return Some(nikaia_std::block::Text::from(key.to_string())); } }
     None
 }

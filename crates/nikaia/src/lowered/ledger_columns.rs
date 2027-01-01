@@ -43,7 +43,7 @@ pub fn throws_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &
     let empty = compiler::CheckFacts::empty();
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, parsed) = __nikaia_item; 
-        let facts = if at < checked.len() as i64 { &(&checked[nikaia_std::index::at(at)]).facts } else { &empty };
+        let facts = if at < checked.len() as i64 { &unsafe { nikaia_std::proven::read(&checked, (at) as usize) }.facts } else { &empty };
         let tasks = task_facts(facts);
         compiler::unit_throws(&parsed.program, &parsed.interner, &parsed.aliases, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }, &mut |expr| {
             match expr {
@@ -203,7 +203,7 @@ pub(crate) fn argument_name(parsed: &Parsed, expr: &compiler::Expr, position: Op
     };
     let arg = match args.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     match arg {
-        compiler::Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(parsed.interner.resolve(name).to_string())) },
+        compiler::Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(parsed.interner.resolve(&name).to_string())) },
         _ => None,
     }
 }

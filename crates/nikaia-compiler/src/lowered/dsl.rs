@@ -49,7 +49,7 @@ pub fn dsl_is_a_value(words: &parsing::InternerContext, expr: &Expr) -> bool {
     match expr {
         Expr::Dsl { target, context, content, .. } => {
             let context = *context; let target = *target;
-            let named = words.resolve(target);
+            let named = words.resolve(&target);
             context.is_none() && named != TEMPLATE && !is_deferred(named, content)
         },
         _ => false,
@@ -112,7 +112,7 @@ pub(crate) fn a_driver(item: &Item, words: &parsing::InternerContext, names: &mu
             let name = *name; let spread = *spread;
             if spread.is_some() {
                 let named = match name { Some(__nikaia_value) => __nikaia_value, None => return };
-                names.push(nikaia_std::block::Text::from(words.resolve(named).to_string()));
+                names.push(nikaia_std::block::Text::from(words.resolve(&named).to_string()));
             }
         },
         _ => { },
@@ -147,7 +147,7 @@ pub(crate) fn checked_body(body: &Block, words: &parsing::InternerContext, taker
         match &stmt.node {
             Stmt::Let { names, value, .. } => {
                 if names.len() != 1 { continue; }
-                let text = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
+                let text = nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
                 let deferred = deferred_parameters(value, words);
                 if deferred.is_some() { bound.insert(text, nikaia_std::index::or(deferred, || vec![].into())); } else { bound.remove(nikaia_std::index::as_text(&(&text))); }
             },
@@ -159,7 +159,7 @@ pub(crate) fn checked_body(body: &Block, words: &parsing::InternerContext, taker
 
 pub(crate) fn deferred_parameters(value: &Expr, words: &parsing::InternerContext) -> Option<Vec<String>> {
     match value {
-        Expr::Dsl { target, content, .. } => { let target = *target; if is_deferred(words.resolve(target), content) { Some(parameters(content)) } else { None } },
+        Expr::Dsl { target, content, .. } => { let target = *target; if is_deferred(words.resolve(&target), content) { Some(parameters(content)) } else { None } },
         _ => None,
     }
 }
@@ -279,7 +279,7 @@ pub(crate) fn statements_in(expr: &Expr, words: &parsing::InternerContext, out: 
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
-        Expr::Dsl { target, content, .. } => { let target = *target; out.push(a_statement(words.resolve(target), content)); },
+        Expr::Dsl { target, content, .. } => { let target = *target; out.push(a_statement(words.resolve(&target), content)); },
         Expr::MethodCall { receiver, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
             statements_in(receiver, words, out);
@@ -335,12 +335,12 @@ pub(crate) fn a_call(expr: &Expr, span: &Span, words: &parsing::InternerContext,
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let subject = nikaia_std::index::or_maybe(bound_subject(receiver, words, bound), || bound_argument(args, words, bound));
-            a_parameter_call(words.resolve(method), &option_names(config, words), (subject).as_deref(), span, bound, takers, found);
+            a_parameter_call(words.resolve(&method), &option_names(config, words), (subject).as_deref(), span, bound, takers, found);
         },
         Expr::SafeMethod { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let subject = nikaia_std::index::or_maybe(bound_subject(receiver, words, bound), || bound_argument(args, words, bound));
-            a_parameter_call(words.resolve(method), &option_names(config, words), (subject).as_deref(), span, bound, takers, found);
+            a_parameter_call(words.resolve(&method), &option_names(config, words), (subject).as_deref(), span, bound, takers, found);
         },
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -352,14 +352,14 @@ pub(crate) fn a_call(expr: &Expr, span: &Span, words: &parsing::InternerContext,
 
 pub(crate) fn callee_name(func: &Expr, words: &parsing::InternerContext) -> String {
     match func {
-        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(&name).to_string()) },
         _ => String::from(""),
     }
 }
 
 pub(crate) fn bound_subject(subject: &Expr, words: &parsing::InternerContext, bound: &collections::BTreeMap<String, Vec<String>>) -> Option<String> {
     match subject {
-        Expr::Variable(name, _) => { let name = *name; if bound.contains_key(nikaia_std::index::as_text(&(words.resolve(name)))) { Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) } else { None } },
+        Expr::Variable(name, _) => { let name = *name; if bound.contains_key(nikaia_std::index::as_text(&(words.resolve(&name)))) { Some(nikaia_std::block::Text::from(words.resolve(&name).to_string())) } else { None } },
         _ => None,
     }
 }
@@ -399,7 +399,7 @@ pub(crate) fn a_parameter_call(callee: &str, passed: &[String], subject: Option<
 
 pub(crate) fn option_names(config: &[ConfigArg], words: &parsing::InternerContext) -> Vec<String> {
     let mut passed: Vec<String> = vec![];
-    passed.reserve(config.iter().size_hint().0); for setting in config.iter() { passed.push(nikaia_std::block::Text::from(words.resolve(setting.name).to_string())); }
+    passed.reserve(config.iter().size_hint().0); for setting in config.iter() { passed.push(nikaia_std::block::Text::from(words.resolve(&setting.name).to_string())); }
     passed
 }
 

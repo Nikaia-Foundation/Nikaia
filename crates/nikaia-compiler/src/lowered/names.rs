@@ -9,9 +9,9 @@ pub fn names_in(expr: &Expr, words: &parsing::InternerContext, out: &mut collect
     match expr {
         Expr::Variable(name, _) => {
             let name = *name;
-            out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+            out.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
         },
-        Expr::Path(segments, _) => { if !segments.is_empty() { out.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string())); } },
+        Expr::Path(segments, _) => { if !segments.is_empty() { out.insert(nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string())); } },
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
             names_in(func, words, out);
@@ -21,14 +21,14 @@ pub fn names_in(expr: &Expr, words: &parsing::InternerContext, out: &mut collect
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             names_in(receiver, words, out);
-            out.insert(nikaia_std::block::Text::from(words.resolve(method).to_string()));
+            out.insert(nikaia_std::block::Text::from(words.resolve(&method).to_string()));
             for arg in args.iter() { names_in(arg, words, out); }
             for setting in config.iter() { names_in(&setting.value, words, out); }
         },
         Expr::SafeMethod { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             names_in(receiver, words, out);
-            out.insert(nikaia_std::block::Text::from(words.resolve(method).to_string()));
+            out.insert(nikaia_std::block::Text::from(words.resolve(&method).to_string()));
             for arg in args.iter() { names_in(arg, words, out); }
             for setting in config.iter() { names_in(&setting.value, words, out); }
         },
@@ -67,9 +67,9 @@ pub fn names_in(expr: &Expr, words: &parsing::InternerContext, out: &mut collect
         },
         Expr::StructLit { name, fields, .. } => {
             let name = *name;
-            out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+            out.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
             for field in fields.iter() {
-                if field.value.is_none() { out.insert(nikaia_std::block::Text::from(words.resolve(field.name).to_string())); }
+                if field.value.is_none() { out.insert(nikaia_std::block::Text::from(words.resolve(&field.name).to_string())); }
                 maybe_names_in((field.value).as_ref(), words, out);
             }
         },
@@ -77,7 +77,7 @@ pub fn names_in(expr: &Expr, words: &parsing::InternerContext, out: &mut collect
             let base = nikaia_std::boxed::open(base);
             names_in(base, words, out);
             for field in fields.iter() {
-                if field.value.is_none() { out.insert(nikaia_std::block::Text::from(words.resolve(field.name).to_string())); }
+                if field.value.is_none() { out.insert(nikaia_std::block::Text::from(words.resolve(&field.name).to_string())); }
                 maybe_names_in((field.value).as_ref(), words, out);
             }
         },
@@ -130,14 +130,14 @@ pub fn names_in(expr: &Expr, words: &parsing::InternerContext, out: &mut collect
         },
         Expr::Dsl { target, package, entry, context, content, .. } => {
             let context = *context; let entry = *entry; let package = *package; let target = *target;
-            out.insert(nikaia_std::block::Text::from(words.resolve(target).to_string()));
+            out.insert(nikaia_std::block::Text::from(words.resolve(&target).to_string()));
             a_symbol(package, words, out);
             a_symbol(entry, words, out);
             a_symbol(context, words, out);
             words_of(content, out);
         },
         Expr::Asm { bindings, code, .. } => {
-            for binding in bindings.iter() { out.insert(nikaia_std::block::Text::from(words.resolve(binding.variable).to_string())); }
+            for binding in bindings.iter() { out.insert(nikaia_std::block::Text::from(words.resolve(&binding.variable).to_string())); }
             words_of(code, out);
         },
         Expr::LitInt { .. } => { },
@@ -185,7 +185,7 @@ pub(crate) fn names_in_pattern(pattern: &Pattern, words: &parsing::InternerConte
         Pattern::Literal(_) => { },
         Pattern::Ref { name, args, config, .. } => {
             let name = *name;
-            out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+            out.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
             for arg in args.iter() { names_in_pattern(&arg.node, words, out); }
             for setting in config.iter() { names_in(&setting.value, words, out); }
         },
@@ -193,7 +193,7 @@ pub(crate) fn names_in_pattern(pattern: &Pattern, words: &parsing::InternerConte
         Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &inner.node; },
         Pattern::Cut => { },
         Pattern::Fold(spec) => {
-            out.insert(nikaia_std::block::Text::from(words.resolve(spec.rule).to_string()));
+            out.insert(nikaia_std::block::Text::from(words.resolve(&spec.rule).to_string()));
             for arg in spec.args.iter() { names_in(arg, words, out); }
             for setting in spec.options.iter() { names_in(&setting.value, words, out); }
             names_in(&spec.init, words, out);
@@ -203,7 +203,7 @@ pub(crate) fn names_in_pattern(pattern: &Pattern, words: &parsing::InternerConte
         },
         Pattern::Call { name, args, config, .. } => {
             let name = *name;
-            out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+            out.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
             for arg in args.iter() { names_in(arg, words, out); }
             for setting in config.iter() { names_in(&setting.value, words, out); }
         },
@@ -226,7 +226,7 @@ pub(crate) fn names_in_pattern(pattern: &Pattern, words: &parsing::InternerConte
             maybe_names_in_pattern((on_null).as_ref(), words, out);
             maybe_names_in_pattern((on_unknown).as_ref(), words, out);
             a_symbol(on_name, words, out);
-            for field in fields.iter() { out.insert(nikaia_std::block::Text::from(words.resolve(field.value).to_string())); }
+            for field in fields.iter() { out.insert(nikaia_std::block::Text::from(words.resolve(&field.value).to_string())); }
         },
     }
 } };
@@ -311,7 +311,7 @@ pub fn received_reads(block: &Block, words: &parsing::InternerContext) -> collec
 pub(crate) fn diamond_bare_binding(stmt: &Stmt, words: &parsing::InternerContext) -> Option<String> {
     match stmt {
         Stmt::Let { names, value, .. } => match value {
-            Expr::Async(_, _, _, _, _) if names.len() == 1 => Some(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string())),
+            Expr::Async(_, _, _, _, _) if names.len() == 1 => Some(nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string())),
             _ => None,
         },
         _ => None,
@@ -370,7 +370,7 @@ pub(crate) fn maybe_names_in_pattern(pattern: Option<&Spanned<Pattern>>, words: 
 
 pub(crate) fn a_symbol(name: Option<parsing::Symbol>, words: &parsing::InternerContext, out: &mut collections::BTreeSet<String>) {
     let named = match name { Some(__nikaia_value) => __nikaia_value, None => return };
-    out.insert(nikaia_std::block::Text::from(words.resolve(named).to_string()));
+    out.insert(nikaia_std::block::Text::from(words.resolve(&named).to_string()));
 }
 
 pub(crate) fn words_of(text: &str, out: &mut collections::BTreeSet<String>) {

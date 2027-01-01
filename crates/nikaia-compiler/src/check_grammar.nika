@@ -1472,6 +1472,7 @@ impl CheckState {
 		self.repeats.push(CheckRepeats {
 			frame: self.scope.len() as i64,
 			what: word,
+			node: -1,
 			revived: collections::BTreeSet(),
 			revived_parts: collections::BTreeSet(),
 			leaves: false,
@@ -1479,6 +1480,9 @@ impl CheckState {
 			opened: -1,
 			begins: -1,
 			held: [],
+			names_from: 0,
+			reads_from: 0,
+			ways_from: 0,
 		})
 		let found = check_core_expr(self, world, host, value, span)
 		self.repeats.pop()
@@ -1630,7 +1634,7 @@ impl CheckState {
 	/// **A label that views the input, handed to a `@stream` entry's repeated
 	/// rule, over input read in blocks** (`NK2309`, #3321): `d:Dirs Run(d)*`
 	/// keeps `d` from one block of the stream to the next, so its type may not
-	/// view the input (winnow-grammar ADR 27 §3). Asked where the entry `key`
+	/// view the input. Asked where the entry `key`
 	/// is walked over an `io::Stream` or a `net::Stream`; over text whole in
 	/// memory the input stays, and so does the view. The first such label of
 	/// the entry's grammar in this file, or null.
@@ -1792,7 +1796,7 @@ fn grammar_viewing_label_refusal(
 	span: ref Span,
 ) -> CheckFinding sync {
 	let notes: Vec[String] = [
-		f"`{book}::{entry}` reads a stream a block at a time, and `{label}` is bound before the repetition of `{called}`, which takes it in every later block, after the block `{label}` views is gone (winnow-grammar ADR 27 §3).",
+		f"`{book}::{entry}` reads a stream a block at a time, and `{label}` is bound before the repetition of `{called}`, which takes it in every later block, after the block `{label}` views is gone.",
 		"Over text whole in memory, a `String`, the input stays for the whole walk, and so does the view.",
 	]
 	let help: String = f"Make `{label}` own what it holds: where its rule builds the value, copy the text it keeps with `.clone()`, or declare an owned type for it."

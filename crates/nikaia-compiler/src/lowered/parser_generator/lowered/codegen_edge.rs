@@ -545,7 +545,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
     pub fn in_repetition_end(&mut self, was: bool) { self.inexact = was; }
     pub fn edge(&self, p: &[Tok], pattern: Option<&ModelPattern>) -> Vec<Tok> {
         if !self.streaming { return p.copy_owned(); }
-        let k = usize_lit(self.edge_k);
+        let k = count_lit(self.edge_k);
         let quoted = match pattern {
             Some(pat) => match pat {
                 ModelPattern::RuleCall(_, path, _, _) => path_is_ident(path, "string") && !self.user_rules.contains("string"),
@@ -553,26 +553,25 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             },
             None => false,
         };
-        let mut edge = q("::winnow_grammar::rt::edge", &vec![]);
-        if self.reach { edge = q("::winnow_grammar::rt::edge_reach", &vec![]); }
-        if quoted { return q("::winnow_grammar::rt::edge_quoted(#k, b'\"', #edge(#k, #p))", &vec![(String::from("k"), k), (String::from("edge"), edge), (String::from("p"), p.copy_owned())]); }
+        let mut edge = String::from("edge");
+        if self.reach { edge = String::from("edge_reach"); }
+        if quoted {
+            let inner = entered(&q("__wg::#edge(input, #k, #p)", &vec![(String::from("edge"), ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = edge] 6 + nikaia_std::block::room(__nikaia_f0), "{}__sync", __nikaia_f0))), (String::from("k"), k.copy_owned()), (String::from("p"), called(p))]));
+            return entered(&q("__wg::edge_quoted__sync(input, #k, b'\"', #inner)", &vec![(String::from("k"), k), (String::from("inner"), called(&inner))]));
+        }
         let exact = self.covering || match pattern {
             Some(pat) => !self.inexact && ends_exact(pat, &self.grammar_.rules, &mut vec![]) && (!self.calls_covered(pat) || exact_tail(pat, &self.grammar_.rules, &mut vec![]) >= self.edge_k),
             None => false,
         };
-        if exact {
-            let mut edge_ex = q("::winnow_grammar::rt::edge_exact", &vec![]);
-            if self.reach { edge_ex = q("::winnow_grammar::rt::edge_reach_exact", &vec![]); }
-            return q("#edge(#k, #p)", &vec![(String::from("edge"), edge_ex), (String::from("k"), k), (String::from("p"), p.copy_owned())]);
-        }
-        q("#edge(#k, #p)", &vec![(String::from("edge"), edge), (String::from("k"), k), (String::from("p"), p.copy_owned())])
+        if exact { edge = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = edge] 6 + nikaia_std::block::room(__nikaia_f0), "{}_exact", __nikaia_f0); }
+        entered(&q("__wg::#edge(input, #k, #p)", &vec![(String::from("edge"), ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = edge] 6 + nikaia_std::block::room(__nikaia_f0), "{}__sync", __nikaia_f0))), (String::from("k"), k), (String::from("p"), called(p))]))
     }
     pub fn moves_spans(&self) -> bool { self.streaming || self.dual }
     pub fn here(&self) -> Vec<Tok> {
-        let at = q("::winnow::combinator::empty.with_span().parse_next(input).map(|(_, __wgl_s)| __wgl_s.start)?", &vec![]);
+        let at = q("__wg::ParserInput::offset(input)", &vec![]);
         if !self.moves_spans() { return at; }
-        if !self.streams.drops { return q("#at + ::winnow_grammar::Ctx::cx(&input.state).origin", &vec![(String::from("at"), at)]); }
-        q("{ let __wgl_at = #at; ::winnow_grammar::Ctx::cx(&input.state).pos(__wgl_at) }", &vec![(String::from("at"), at)])
+        if !self.streams.drops { return q("(#at + __wg::Ctx::cx(&input.state).origin)", &vec![(String::from("at"), at)]); }
+        q("__wg::Ctx::cx(&input.state).pos(#at)", &vec![(String::from("at"), at)])
     }
 }
 

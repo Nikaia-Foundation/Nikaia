@@ -297,7 +297,7 @@ pub(crate) fn check_fn_key_type(words: &parsing::InternerContext, on: &str) -> O
 }
 
 pub(crate) fn check_fn_filled_type(words: &parsing::InternerContext, ty: &Type, parameter: &str, by: &Type) -> Type {
-    if (*ty.code).is_none() && !ty.is_tuple && ty.generics.is_empty() && words.resolve(ty.name) == parameter {
+    if (*ty.code).is_none() && !ty.is_tuple && ty.generics.is_empty() && words.resolve(&ty.name) == parameter {
         let mut out = by.clone();
         out.is_nullable = ty.is_nullable;
         return out;
@@ -321,7 +321,7 @@ pub(crate) fn check_fn_copy_item(words: &parsing::InternerContext, item: &Item, 
                 taken.push(one);
             }
             let mut left: Vec<GenericParam> = vec![];
-            for generic in generics.iter() { if keeps_parameter || words.resolve(generic.name) != parameter { left.push(generic.clone()); } }
+            for generic in generics.iter() { if keeps_parameter || words.resolve(&generic.name) != parameter { left.push(generic.clone()); } }
             let answered: Option<Type> = match ret_type {
                 None => None,
                 Some(held) => Some(check_fn_filled_type(words, held, parameter, &by)),
@@ -385,7 +385,7 @@ pub(crate) fn check_fn_own(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_
     let walked = check_fn_walked(state, world, &current);
     if walked.is_empty() { return String::from(""); }
     let named: String = match expr {
-        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(&name).to_string()) },
         _ => return String::from(""),
     }; #[allow(clippy::redundant_locals)] let walked = walked;
     let held = match state.lookup(&named) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
@@ -538,7 +538,7 @@ pub(crate) fn check_fn_given<H: CheckHost>(state: &mut CheckState, world: &Check
             let mut names: Vec<String> = vec![];
             names.reserve(params.iter().size_hint().0); for param in params.iter() {
                 let param = *param;
-                names.push(nikaia_std::block::Text::from(world.words.resolve(param).to_string()));
+                names.push(nikaia_std::block::Text::from(world.words.resolve(&param).to_string()));
             }
             for at in 0..names.len() as i64 { if ((at) as usize) >= types.len() || (*unsafe { nikaia_std::proven::read(&types, (at) as usize) }).is_none() { return check_fn_untold(unsafe { nikaia_std::proven::read(&names, (at) as usize) }); } }
             let before = state.findings.len() as i64;
@@ -550,7 +550,7 @@ pub(crate) fn check_fn_given<H: CheckHost>(state: &mut CheckState, world: &Check
         },
         Expr::Variable(name, _) => {
             let name = *name;
-            let written = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
+            let written = nikaia_std::block::Text::from(world.words.resolve(&name).to_string());
             if state.lookup(&written).is_some() { return check_fn_no_function(); }
             written
         },
@@ -558,7 +558,7 @@ pub(crate) fn check_fn_given<H: CheckHost>(state: &mut CheckState, world: &Check
             let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             parts.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() {
                 let segment = *segment;
-                parts.push_in(nikaia_std::block::Text::from(world.words.resolve(segment).to_string()), nikaia_std::block::place::Block);
+                parts.push_in(nikaia_std::block::Text::from(world.words.resolve(&segment).to_string()), nikaia_std::block::place::Block);
             }
             world.here.unaliased(&nikaia_std::block::Text::from(parts.join("::")))
         },
@@ -602,8 +602,8 @@ pub(crate) fn check_fn_answers_result(state: &CheckState, name: &str) -> bool {
 }
 
 pub(crate) fn check_fn_asked(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, segments: &[parsing::Symbol]) -> Option<(String, String)> {
-    if segments.len() == 2 { return Some((nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string()), nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }).to_string()))); }
-    if segments.len() == 3 && world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "result" && check_fn_answers_result(state, world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })) { return Some((nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })] 8 + nikaia_std::block::room(__nikaia_f0), "{}::result", __nikaia_f0), nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (2) as usize) }).to_string()))); }
+    if segments.len() == 2 { return Some((nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string()), nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&segments, (1) as usize) }).to_string()))); }
+    if segments.len() == 3 && world.words.resolve(unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "result" && check_fn_answers_result(state, world.words.resolve(unsafe { nikaia_std::proven::read(&segments, (0) as usize) })) { return Some((nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(unsafe { nikaia_std::proven::read(&segments, (0) as usize) })] 8 + nikaia_std::block::room(__nikaia_f0), "{}::result", __nikaia_f0), nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&segments, (2) as usize) }).to_string()))); }
     None
 }
 
@@ -678,8 +678,8 @@ pub(crate) fn check_fn_result_turns(state: &CheckState, words: &parsing::Interne
 pub(crate) fn check_fn_asks_result(words: &parsing::InternerContext, expr: &Expr, walker: &str) -> bool {
     match expr {
         Expr::Path(segments, _) if segments.len() == 3 => {
-            let member = words.resolve(*unsafe { nikaia_std::proven::read(&segments, (2) as usize) });
-            words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }) == walker && words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "result" && (member == "fields" || member == "kind")
+            let member = words.resolve(unsafe { nikaia_std::proven::read(&segments, (2) as usize) });
+            words.resolve(unsafe { nikaia_std::proven::read(&segments, (0) as usize) }) == walker && words.resolve(unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "result" && (member == "fields" || member == "kind")
         },
         _ => false,
     }

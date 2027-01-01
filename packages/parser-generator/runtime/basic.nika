@@ -13,9 +13,22 @@
 
 use std::text
 
+/// An error where `input` stands, as the grammar's error type `E` holds it.
+/// The type decides whether anything is written: the fast pass's holds
+/// nothing, and an error in full, the text around it with it, is much dearer
+/// than the alternative that failed.
+@inline
+pub fn missed[I: ParserInput + Ctx, E: RtError](input: I) -> E sync {
+	if !E::recording() {
+		return E::from_parse_error(ParseError { core: null })
+	}
+	return E::from_parse_error(ParseError::from_input(input))
+}
+
 /// The error of a rule that does not match where `input` stands.
-fn unmatched[I: ParserInput + Ctx, E: RtError](input: I) -> ErrMode[E] sync {
-	return ErrMode::Backtrack(E::from_parse_error(ParseError::from_input(input)))
+@inline
+pub fn unmatched[I: ParserInput + Ctx, E: RtError](input: I) -> ErrMode[E] sync {
+	return ErrMode::Backtrack(missed[I, E](input))
 }
 
 /// How far a pattern goes through some bytes.
@@ -190,6 +203,12 @@ fn written_width(c: scalar) -> i64 sync {
 /// The next character of a text.
 @inline
 pub fn any_char[C: Ctx, E: RtError](mut input: ParseInputOf[C]) -> scalar sync throws {
+	let bytes = input.rest_bytes()
+	if !bytes.is_empty() && bytes[0] < 0x80 {
+		let found = bytes[0] as scalar
+		input.advance(1)
+		return found
+	}
 	let c = input.rest().scalars.next() ?? throw unmatched[ParseInputOf[C], E](input)
 	input.advance(written_width(c))
 	return c
@@ -287,20 +306,26 @@ pub fn float_32[I: ParserInput + Ctx, E: RtError](mut input: I) -> f32 sync thro
 	return value ?? throw unmatched[I, E](input)
 }
 
-/// The text up to the quote `"` that no backslash hides, its escapes as they
-/// are written; the input then stands at the quote.
+/// A text between two quotes `"`, its escapes as they are written: the value is
+/// what stands between them, and the input then stands behind the second.
 pub fn quoted_text[C: Ctx, E: RtError](mut input: ParseInputOf[C]) -> String from input sync throws {
+	literal[ParseInputOf[C], E](input, "\"".bytes)
 	let start = input.kept()
 	let n = move_to[ParseInputOf[C], E](input, quoted_end(input.rest_bytes()))
 	input.reset(start)
-	return input.take(n)
+	let text = input.take(n)
+	closing_quote[ParseInputOf[C], E](input, "\"".bytes, "`\"`")
+	return text
 }
 
-/// `quoted_text` over bytes, not checked: where it lies in the input.
+/// `quoted_text` over bytes, not checked: where the text lies in the input.
 pub fn quoted_bytes[C: Ctx, E: RtError](mut input: ParseBytesOf[C]) -> (i64, i64) sync throws {
+	literal[ParseBytesOf[C], E](input, "\"".bytes)
 	let start = input.kept()
 	move_to[ParseBytesOf[C], E](input, quoted_end(input.rest_bytes()))
-	return (start, input.kept())
+	let end = input.kept()
+	closing_quote[ParseBytesOf[C], E](input, "\"".bytes, "`\"`")
+	return (start, end)
 }
 
 /// `escaped_end` of what stands between two quotes `"`.
@@ -310,6 +335,7 @@ fn quoted_end(b: Bytes) -> Reached sync {
 
 /// Tries `rule`: its value, or null where it does not match, with the input
 /// back where it began. A cut goes out.
+@inline
 pub fn opt[O, I: ParserInput, E: RtError](
 	mut input: I,
 	rule: fn(mut input: I) -> O throws,
@@ -327,6 +353,7 @@ pub fn opt[O, I: ParserInput, E: RtError](
 }
 
 /// What `rule` finds, or its failure; the input stands where it stood.
+@inline
 pub fn peek[O, I: ParserInput](
 	mut input: I,
 	rule: fn(mut input: I) -> O throws,
@@ -343,16 +370,26 @@ pub fn peek[O, I: ParserInput](
 }
 
 /// Matches where `rule` does not, and moves nothing. A cut goes out.
+@inline
 pub fn not[O, I: ParserInput + Ctx, E: RtError](
 	mut input: I,
 	rule: fn(mut input: I) -> O throws,
 ) sync(rule) throws {
-	if peek(input, fn(mut i) { opt[O, I, E](i, rule) }) != null {
+	let start = input.kept()
+	let found = opt[O, I, E](input, rule) catch {
+		else => {
+			input.reset(start)
+			throw error
+		}
+	}
+	if found != null {
+		input.reset(start)
 		throw unmatched[I, E](input)
 	}
 }
 
 /// Makes a miss of `rule` a cut: no other alternative is tried after it.
+@inline
 pub fn cut_err[O, I, E: RtError](
 	mut input: I,
 	rule: fn(mut input: I) -> O throws,
@@ -368,6 +405,7 @@ pub fn cut_err[O, I, E: RtError](
 /// What `first` finds, or `second` where that does not match; the failure of
 /// both is the one that says more. A longer choice is a choice as `first`: the
 /// failures then join in the order they were tried.
+@inline
 pub fn alt[O, I: ParserInput, E: RtError](
 	mut input: I,
 	first: fn(mut input: I) -> O throws,
@@ -511,7 +549,7 @@ pub fn quoted_char[C: Ctx, E: RtError](mut input: ParseInputOf[C]) -> scalar syn
 		},
 		fn(mut i) { none_of[C, E](i, "\\'".bytes) },
 	)
-	closing_quote[ParseInputOf[C], E](input)
+	closing_quote[ParseInputOf[C], E](input, "'".bytes, "`'`")
 	return c
 }
 
@@ -526,14 +564,14 @@ pub fn quoted_char_bytes[C: Ctx, E: RtError](mut input: ParseBytesOf[C]) -> scal
 		},
 		fn(mut i) { bytes_char_except[C, E](i, "\\'".bytes) },
 	)
-	closing_quote[ParseBytesOf[C], E](input)
+	closing_quote[ParseBytesOf[C], E](input, "'".bytes, "`'`")
 	return c
 }
 
-/// The quote that ends a character, expected where it is missing.
-fn closing_quote[I: ParserInput + Ctx, E: RtError](mut input: I) sync throws {
-	literal[I, E](input, "'".bytes) catch {
-		ErrMode[E]::Backtrack(e) => throw ErrMode::Backtrack(expected_too(e, "`'`")),
+/// The quote that ends a character or a text, expected where it is missing.
+fn closing_quote[I: ParserInput + Ctx, E: RtError](mut input: I, quote: Bytes, name: String) sync throws {
+	literal[I, E](input, quote) catch {
+		ErrMode[E]::Backtrack(e) => throw ErrMode::Backtrack(expected_too(e, name)),
 		else => throw error,
 	}
 }
@@ -763,7 +801,6 @@ test "a number is read and the input stands behind it" {
 
 fn quoted_text_seen(source: String) -> String {
 	let mut input = ParseInputOf(source, telling())
-	input.advance(1)
 	let found = quoted_text[ParseContext[i64], ParseError](input) catch {
 		else => return failed_at(error)
 	}
@@ -772,7 +809,6 @@ fn quoted_text_seen(source: String) -> String {
 
 fn quoted_bytes_seen(source: String) -> String {
 	let mut input = ParseBytesOf(source.bytes, telling())
-	input.advance(1)
 	let (from, to) = quoted_bytes[ParseContext[i64], ParseError](input) catch {
 		else => return failed_at(error)
 	}
@@ -781,13 +817,17 @@ fn quoted_bytes_seen(source: String) -> String {
 
 test "what stands between quotes keeps its escapes" {
 	let text = quoted_text_seen("\"ä\\\"b\"c")
-	assert(text == "ä\\\"b at 6"; message: text)
+	assert(text == "ä\\\"b at 7"; message: text)
 	let bytes = quoted_bytes_seen("\"ä\\\"b\"c")
-	assert(bytes == "1 6 at 6"; message: bytes)
+	assert(bytes == "1 6 at 7"; message: bytes)
 	let wrong = quoted_text_seen("\"a\\n\"")
 	assert(wrong == "back 3"; message: wrong)
-	let end = quoted_text_seen("\"")
-	assert(end == " at 1"; message: end)
+	let empty = quoted_text_seen("\"\"")
+	assert(empty == " at 2"; message: empty)
+	let open = quoted_text_seen("\"ab")
+	assert(open == "back 3"; message: open)
+	let none = quoted_text_seen("ab")
+	assert(none == "back 0"; message: none)
 }
 
 test "the rest is all that is left" {

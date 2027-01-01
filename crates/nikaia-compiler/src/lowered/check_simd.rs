@@ -164,7 +164,7 @@ pub(crate) fn check_simd_constant_indices(world: &CheckWorld<'_, '_, '_, '_, '_,
     let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     written.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() {
         let part = *part;
-        written.push_in(nikaia_std::block::Text::from(world.words.resolve(part).to_string()), nikaia_std::block::place::Block);
+        written.push_in(nikaia_std::block::Text::from(world.words.resolve(&part).to_string()), nikaia_std::block::place::Block);
     }
     let path = nikaia_std::block::Text::from(written.join("::"));
     if path != "simd::Fixed::from" || args.len() != 1 { return None; }
@@ -205,7 +205,7 @@ pub(crate) fn check_simd_a_call(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
         _ => return false,
     };
     match func {
-        Expr::Path(parts, _) => parts.len() > 1 && world.words.resolve(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) == "simd",
+        Expr::Path(parts, _) => parts.len() > 1 && world.words.resolve(unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) == "simd",
         _ => false,
     }
 }
@@ -220,7 +220,7 @@ pub(crate) fn check_simd_path(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_,
     let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     written.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() {
         let part = *part;
-        written.push_in(nikaia_std::block::Text::from(world.words.resolve(part).to_string()), nikaia_std::block::place::Block);
+        written.push_in(nikaia_std::block::Text::from(world.words.resolve(&part).to_string()), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(written.join("::"))
 }
@@ -413,7 +413,7 @@ impl CheckState {
         match value {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let local: CheckLocal = match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let local: CheckLocal = match self.binding(world.words.resolve(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 let count = check_simd_count_of(&value_of_a_copy(&local.ty.unseen()));
                 if count > 0 { Some(count) } else { None }
             },
@@ -426,7 +426,7 @@ impl CheckState {
                 let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
                 written.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() {
                     let part = *part;
-                    written.push_in(nikaia_std::block::Text::from(world.words.resolve(part).to_string()), nikaia_std::block::place::Block);
+                    written.push_in(nikaia_std::block::Text::from(world.words.resolve(&part).to_string()), nikaia_std::block::place::Block);
                 }
                 if written.join("::") != "simd::Fixed::from" || args.len() != 1 { return None; }
                 match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
@@ -457,14 +457,14 @@ impl CheckState {
             Expr::Binary { op, lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); if *op == BinaryOp::BitAnd { self.lanes_at_most_least(world, lhs, rhs, resting) } else { None } },
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                let name = world.words.resolve(method);
+                let name = world.words.resolve(&method);
                 if name == "min" && args.len() == 1 { self.lanes_at_most_least(world, receiver, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, resting) } else if (name == "lookup" || name == "lookup_or_zero") && args.len() == 1 { break '__nikaia_again receiver } else { None }
             },
             Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
             Expr::ListLit { items, .. } => self.lanes_at_most_all(world, items, resting),
             Expr::Variable(name, _) => {
                 let name = *name;
-                let local: CheckLocal = match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let local: CheckLocal = match self.binding(world.words.resolve(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 if local.written_mut && local.lanes_at_most.is_some() { resting.push(local.id); }
                 match self.flow.lanes_rests.get(&local.id) {
                     None => { },
@@ -503,7 +503,7 @@ impl CheckState {
         let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         written.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() {
             let part = *part;
-            written.push_in(nikaia_std::block::Text::from(world.words.resolve(part).to_string()), nikaia_std::block::place::Block);
+            written.push_in(nikaia_std::block::Text::from(world.words.resolve(&part).to_string()), nikaia_std::block::place::Block);
         }
         let path = nikaia_std::block::Text::from(written.join("::"));
         if path == "simd::Fixed::from" && args.len() == 1 {
@@ -528,16 +528,16 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn lanes_below_a_split(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, mask: &Expr, kept: &Expr, resting: &mut Vec<i64>) -> Option<i64> {
         let local: CheckLocal = match kept {
-            Expr::Variable(name, _) => { let name = *name; match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None } },
+            Expr::Variable(name, _) => { let name = *name; match self.binding(world.words.resolve(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None } },
             _ => return None,
         };
         let split: (i64, i64) = match self.flow.lanes_split.get(&local.id).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
         let at: i64 = match mask {
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                if world.words.resolve(method) != "ge" || args.len() != 1 { return None; }
+                if world.words.resolve(&method) != "ge" || args.len() != 1 { return None; }
                 let compared: CheckLocal = match receiver {
-                    Expr::Variable(name, _) => { let name = *name; match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None } },
+                    Expr::Variable(name, _) => { let name = *name; match self.binding(world.words.resolve(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None } },
                     _ => return None,
                 };
                 if compared.id != local.id { return None; } ::core::mem::drop(compared);
@@ -560,7 +560,7 @@ impl CheckState {
             Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); if args.len() == 1 && check_simd_path(world, func) == "simd::splat" { check_simd_constant(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) } else { None } },
             Expr::Variable(name, _) => {
                 let name = *name;
-                let local: CheckLocal = match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let local: CheckLocal = match self.binding(world.words.resolve(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 self.flow.lanes_splat.get(&local.id).copied()
             },
             _ => None,
@@ -587,7 +587,7 @@ impl CheckState {
         match value {
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                if world.words.resolve(method) != "wrapping_sub" || args.len() != 1 { return; }
+                if world.words.resolve(&method) != "wrapping_sub" || args.len() != 1 { return; }
                 let mut resting: Vec<i64> = vec![];
                 let top: i64 = match self.lanes_at_most_resting(world, receiver, &mut resting) { Some(__nikaia_value) => __nikaia_value, None => return };
                 let taken: i64 = match self.lanes_at_most_resting(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &mut resting) { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -690,7 +690,7 @@ impl CheckState {
     pub(crate) fn lanes_assigned(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: &Expr, op: Option<&BinaryOp>, value: &Expr, from: i64) {
         if op.is_some() { return; }
         let name: String = match target {
-            Expr::Variable(found, _) => { let found = *found; nikaia_std::block::Text::from(world.words.resolve(found).to_string()) },
+            Expr::Variable(found, _) => { let found = *found; nikaia_std::block::Text::from(world.words.resolve(&found).to_string()) },
             _ => return,
         };
         let local: CheckLocal = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -943,7 +943,7 @@ pub(crate) fn simd_written(names: &parsing::InternerContext, name: &str, ty: &Ty
         out.push(refusal("NK1297", span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 23 + nikaia_std::block::room(__nikaia_f0), "`{}` needs its lane type.", __nikaia_f0), vec![String::from("A vector holds lanes of one integer or float type (ADR-377 D1, D2, D9).")], help));
         return;
     }
-    let lane = nikaia_std::block::Text::from(names.resolve(unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }.name).to_string());
+    let lane = nikaia_std::block::Text::from(names.resolve(&unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }.name).to_string());
     if unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }.count.is_some() || check_simd_lane_bits(&lane) == 0 {
         out.push(refusal("NK1297", span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = lane] 26 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` can't hold lanes of `{}`.", __nikaia_f0, __nikaia_f1), vec![String::from("A lane is an integer of 8, 16, 32 or 64 bits, or an `f32` or `f64` (ADR-377 D1, D9).")], help));
         return;
@@ -963,7 +963,7 @@ pub(crate) fn simd_written(names: &parsing::InternerContext, name: &str, ty: &Ty
             k = k / 2;
         }
         if !power {
-            let written = if n < 0 { nikaia_std::block::Text::from(names.resolve(unsafe { nikaia_std::proven::read(&ty.generics, (1) as usize) }.name).to_string()) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 20, "{}", __nikaia_f0) };
+            let written = if n < 0 { nikaia_std::block::Text::from(names.resolve(&unsafe { nikaia_std::proven::read(&ty.generics, (1) as usize) }.name).to_string()) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 20, "{}", __nikaia_f0) };
             out.push(refusal("NK1297", span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = written] 21 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` can't hold {} lanes.", __nikaia_f0, __nikaia_f1), vec![String::from("A fixed vector's count is a literal power of two from 2 to 64, which a target narrower than it runs in several registers (ADR-377 D2).")], help));
         }
     }

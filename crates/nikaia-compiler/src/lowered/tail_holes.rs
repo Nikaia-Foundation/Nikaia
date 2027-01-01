@@ -50,7 +50,7 @@ impl nikaia_std::block::DeepSize for TailEnd {
 pub(crate) fn tail_end_of(words: &parsing::InternerContext, value: &Expr) -> Option<TailEnd> {
     match value {
         Expr::LitNull(_) => Some(TailEnd { node: node_key(value), unit: String::from("") }),
-        Expr::Path(segments, _) if segments.len() == 2 => Some(TailEnd { node: node_key(value), unit: nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }).to_string()) }),
+        Expr::Path(segments, _) if segments.len() == 2 => Some(TailEnd { node: node_key(value), unit: nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&segments, (1) as usize) }).to_string()) }),
         _ => None,
     }
 }
@@ -192,16 +192,16 @@ impl CheckState {
         match cell {
             Expr::StructLit { name, fields, .. } => {
                 let name = *name;
-                let written = words.resolve(name);
+                let written = words.resolve(&name);
                 let last = nikaia_std::index::or(written.rsplit("::").next(), || "");
                 if contract.variants.is_empty() { holds = contract.fields.copy_owned(); } else { for variant in contract.variants.iter() { if variant.name == last { holds = variant.holds.copy_owned(); } } }
                 if place < 0 || place >= fields.len() as i64 { return None; }
-                field = nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&fields, (place) as usize) }.name).to_string());
+                field = nikaia_std::block::Text::from(words.resolve(&unsafe { nikaia_std::proven::read(&fields, (place) as usize) }.name).to_string());
             },
             Expr::Call { func, args, .. } => {
                 let func = nikaia_std::boxed::open(func);
                 let last = match func {
-                    Expr::Path(segments, _) if segments.len() == 2 => nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }).to_string()),
+                    Expr::Path(segments, _) if segments.len() == 2 => nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&segments, (1) as usize) }).to_string()),
                     _ => return None,
                 };
                 let mut known = false;
@@ -247,7 +247,7 @@ impl CheckState {
     pub(crate) fn tail_hole_read_after(&self, judge: &TailJudge<'_, '_, '_, '_>, value: &Expr, call: &Expr, names: &[TailName<'_, '_>]) -> bool {
         if !tail_hole_plain(value) { return false; }
         let root = match tail_hole_root(value) { Some(__nikaia_value) => __nikaia_value, None => return true };
-        self.tail_hole_unchanged(judge, judge.world.words.resolve(root), call, names, names.len() as i64)
+        self.tail_hole_unchanged(judge, judge.world.words.resolve(&root), call, names, names.len() as i64)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -255,7 +255,7 @@ impl CheckState {
         let name = match cell {
             Expr::StructLit { fields, .. } => {
                 let field = match fields.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-                judge.world.words.resolve(field.name)
+                judge.world.words.resolve(&field.name)
             },
             _ => return false,
         };
@@ -279,7 +279,7 @@ impl CheckState {
                 Expr::Variable(read, _) => { let read = *read; read },
                 _ => continue,
             };
-            let word = judge.world.words.resolve(read);
+            let word = judge.world.words.resolve(&read);
             if self.tail_bound(names, word, bound) >= 0 && !self.tail_hole_unchanged(judge, word, call, names, bound) { return false; }
         }
         true
@@ -348,7 +348,7 @@ impl CheckState {
         match expr {
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                let named = world.words.resolve(method);
+                let named = world.words.resolve(&method);
                 let callee = nikaia_std::index::or(*nikaia_std::index::get(&self.facts.method_callees, &(node_key(receiver))), || "");
                 (named == "len" || named == "is_empty") && args.is_empty() && !world.own.functions.contains_key(nikaia_std::index::as_text(&callee)) && tail_hole_plain(receiver)
             },

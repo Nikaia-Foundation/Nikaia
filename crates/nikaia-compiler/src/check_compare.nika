@@ -221,6 +221,11 @@ impl CheckComparable {
 		if COMPARE_UNCOPIED.contains(name) {
 			return false
 		}
+		// **A `Shared` copies whatever it holds**: a copy is one more handle
+		// to the same value, so a lock behind it does not matter.
+		if name == "Shared" {
+			return true
+		}
 		let mut key = name.clone()
 		if args.len() > 0 {
 			let mut written: Vec[String] = []

@@ -137,8 +137,8 @@ impl EmitState {
                 if checked && !self.proven_arithmetic.contains_key(&at) && !self.tested_arithmetic.contains_key(&at) { side.stops = true; }
             },
             Expr::Unary { .. } => { if !self.proven_negations.contains_key(&key) && !self.tested_negations.contains_key(&key) { side.stops = true; } },
-            Expr::Variable(name, _) => { let name = *name; side.reads.insert(nikaia_std::block::Text::from(world.words.resolve(name).to_string())); },
-            Expr::StructLit { fields, .. } => { for field in fields.iter() { if field.value.is_none() { side.reads.insert(nikaia_std::block::Text::from(world.words.resolve(field.name).to_string())); } } },
+            Expr::Variable(name, _) => { let name = *name; side.reads.insert(nikaia_std::block::Text::from(world.words.resolve(&name).to_string())); },
+            Expr::StructLit { fields, .. } => { for field in fields.iter() { if field.value.is_none() { side.reads.insert(nikaia_std::block::Text::from(world.words.resolve(&field.name).to_string())); } } },
             Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); self.emit_noticed_call(world, (call_asked_name(world.words, world.aliases, &self.facts.bound_calls, func)).as_deref(), side); },
             Expr::MethodCall { receiver, .. } | Expr::SafeMethod { receiver, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver);

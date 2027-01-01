@@ -461,7 +461,7 @@ grammar ParserGrammar {
 	rule generic_type_args -> Vec[Type] = "[" args:type_refs? "]" -> { args ?? [] }
 
 	// A type named by a path is one name, the whole path interned
-	// (ADR-grammar-lowering-v1 D2, ADR-grammar-syntax-v1 D22).
+	// (ADR-grammar-lowering-v2 D2, ADR-grammar-syntax-v1 D22).
 	rule type_name -> parsing::Symbol = path:type_path -> { intern(path) }
 
 	rule type_path -> String = head:text(NAME) tail:path_segment* -> { f"{head}{tail.join("")}" }

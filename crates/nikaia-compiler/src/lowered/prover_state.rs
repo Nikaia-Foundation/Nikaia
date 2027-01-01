@@ -688,7 +688,7 @@ pub(crate) fn unread_path(expr: &Expr, root: &str, scope: &ProverScope, words: &
     match expr {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if args.is_empty() && words.resolve(method) == "len" {
+            if args.is_empty() && words.resolve(&method) == "len" {
                 let path = nikaia_std::index::or(path_of(receiver, words), || "".into());
                 if path != root && path_root(&path) == root && !scope.ints.contains(nikaia_std::index::as_text(&(length_of(&path)))) { return Some(length_of(&path)); }
             }
@@ -736,7 +736,7 @@ pub(crate) fn postconditions_for(arena: &mut logic::TermArena, posts: &[PostClai
         match arg {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let length = length_of(words.resolve(name));
+                let length = length_of(words.resolve(&name));
                 if scope.ints.contains(nikaia_std::index::as_text(&length)) {
                     let known = arena.var(&length);
                     args_given.insert(length_of(param), known);
@@ -879,7 +879,7 @@ pub(crate) fn length_given(arena: &mut logic::TermArena, words: &parsing::Intern
         Expr::ListRepeat { count, .. } => { let count = nikaia_std::boxed::open(count); return lin_term(count, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(pinned, scope, name) }, &mut arena.nodes) },
         Expr::Variable(name, _) => {
             let name = *name;
-            let length = length_of(words.resolve(name));
+            let length = length_of(words.resolve(&name));
             if !scope.ints.contains(nikaia_std::index::as_text(&length)) { return None; }
             return Some(arena.var(&length));
         },
@@ -908,7 +908,7 @@ pub(crate) fn length_given(arena: &mut logic::TermArena, words: &parsing::Intern
         },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if !args.is_empty() || words.resolve(method) != "clone" { return None; }
+            if !args.is_empty() || words.resolve(&method) != "clone" { return None; }
             return break '__nikaia_again receiver;
         },
         Expr::Call { func, args, .. } => {
@@ -917,7 +917,7 @@ pub(crate) fn length_given(arena: &mut logic::TermArena, words: &parsing::Intern
                 return match func {
                     Expr::Variable(callee, _) => {
                         let callee = *callee;
-                        let named = words.resolve(callee);
+                        let named = words.resolve(&callee);
                         if named == "Vec" && !scope.locals.contains(nikaia_std::index::as_text(&named)) { Some(arena.int(0)) } else { None }
                     },
                     _ => None,
@@ -927,7 +927,7 @@ pub(crate) fn length_given(arena: &mut logic::TermArena, words: &parsing::Intern
             match func {
                 Expr::Variable(callee, _) => {
                     let callee = *callee;
-                    let named = words.resolve(callee);
+                    let named = words.resolve(&callee);
                     if named == "Bytes" && !scope.locals.contains(nikaia_std::index::as_text(&named)) { return break '__nikaia_again unsafe { nikaia_std::proven::read(&args, (0) as usize) }; }
                 },
                 _ => { },
@@ -1001,7 +1001,7 @@ pub(crate) fn given_path(arena: &mut logic::TermArena, words: &parsing::Interner
                 let at = match marked { Some(__nikaia_value) => __nikaia_value, None => return None };
                 let wanted = nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&rest, 0, __nikaia_at) } }.to_string());
                 for field in fields.iter() {
-                    if words.resolve(field.name) == wanted {
+                    if words.resolve(&field.name) == wanted {
                         let value = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
                         let on = match path_of(value, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
                         return Some(arena.var(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = on, __nikaia_f1 = { let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_from(&rest, __nikaia_at) } }] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1)));
@@ -1012,7 +1012,7 @@ pub(crate) fn given_path(arena: &mut logic::TermArena, words: &parsing::Interner
             let field_name = nikaia_std::block::Text::from(nikaia_std::index::or(rest.strip_suffix(".len()"), || std::convert::AsRef::<str>::as_ref(rest)).to_string());
             let counted = rest.ends_with(".len()");
             for field in fields.iter() {
-                if words.resolve(field.name) == field_name {
+                if words.resolve(&field.name) == field_name {
                     let value = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
                     if counted {
                         let list = match path_of(value, words) { Some(__nikaia_value) => __nikaia_value, None => return length_given(arena, words, value, scope, pinned) };

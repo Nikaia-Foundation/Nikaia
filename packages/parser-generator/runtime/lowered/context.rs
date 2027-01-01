@@ -108,7 +108,7 @@ impl StepDrops {
     pub fn new() -> StepDrops { StepDrops { can_skip: false, skip: None, hole: (i64::MAX, 0), places: false, place: None, place_wanted: false } }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ParseContext<S> {
     pub interner: InternerContext,
     pub intern_cache: InternCache,
@@ -137,6 +137,18 @@ pub struct ParseContext<S> {
 impl<S> nikaia_std::block::DeepSize for ParseContext<S> {
     fn heap(&self) -> usize {
         nikaia_std::__nikaia_deep_size!(self.interner) + nikaia_std::__nikaia_deep_size!(self.intern_cache) + nikaia_std::__nikaia_deep_size!(self.user_state) + nikaia_std::__nikaia_deep_size!(self.furthest) + nikaia_std::__nikaia_deep_size!(self.cut_stash) + nikaia_std::__nikaia_deep_size!(self.cut_by) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.diagnose) + nikaia_std::__nikaia_deep_size!(self.positions) + nikaia_std::__nikaia_deep_size!(self.recoveries) + nikaia_std::__nikaia_deep_size!(self.recovered) + nikaia_std::__nikaia_deep_size!(self.fold) + nikaia_std::__nikaia_deep_size!(self.in_trivia) + nikaia_std::__nikaia_deep_size!(self.in_lookahead) + nikaia_std::__nikaia_deep_size!(self.last_trivia) + nikaia_std::__nikaia_deep_size!(self.trivia_memo) + nikaia_std::__nikaia_deep_size!(self.diagnosing) + nikaia_std::__nikaia_deep_size!(self.touched) + nikaia_std::__nikaia_deep_size!(self.origin) + nikaia_std::__nikaia_deep_size!(self.reach) + nikaia_std::__nikaia_deep_size!(self.emitting) + nikaia_std::__nikaia_deep_size!(self.drops)
+    }
+}
+
+impl<S: Clone> ParseContext<S> {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn clone(&self) -> ParseContext<S> {
+        let mut copy = ParseContext::with_state_and_interner(self.user_state.clone(), self.interner.clone());
+        copy.intern_cache = self.intern_cache.clone();
+        copy.diagnose = self.diagnose;
+        copy.positions = self.positions;
+        copy
     }
 }
 

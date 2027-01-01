@@ -28,7 +28,7 @@ impl nikaia_std::block::DeepSize for GrammarPackagesWalk {
 }
 
 impl GrammarPackagesWalk {
-    pub(crate) fn theirs(&self, name: parsing::Symbol, words: &parsing::InternerContext) -> bool { self.names.contains(nikaia_std::index::as_text(&(words.resolve(name)))) && !self.bound.contains(&name) }
+    pub(crate) fn theirs(&self, name: parsing::Symbol, words: &parsing::InternerContext) -> bool { self.names.contains(nikaia_std::index::as_text(&(words.resolve(&name)))) && !self.bound.contains(&name) }
     pub(crate) fn copied(&mut self, name: &str) -> bool {
         if !self.made.contains(nikaia_std::index::as_text(&name)) { return false; }
         self.read.insert(nikaia_std::block::Text::from(name.to_string()));
@@ -39,7 +39,7 @@ impl GrammarPackagesWalk {
 pub fn grammar_packages_made(args: &[FnArg], words: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>) -> bool {
     for arg in args.iter() {
         if arg.is_comptime || arg.maybe_comptime { return true; }
-        if unaliased_in(aliases, words.resolve(arg.ty.name)) == "meta::Field" { return true; }
+        if unaliased_in(aliases, words.resolve(&arg.ty.name)) == "meta::Field" { return true; }
     }
     false
 }
@@ -54,7 +54,7 @@ pub fn grammar_packages_taken(items: &[Spanned<Item>], wanted: &collections::BTr
                 let alias = *alias;
                 let word = match alias { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let third = match grammar_packages_third(path, thirds, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                walk.thirds.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(word)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0), third);
+                walk.thirds.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(&word)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0), third);
             },
             _ => { },
         }
@@ -64,7 +64,7 @@ pub fn grammar_packages_taken(items: &[Spanned<Item>], wanted: &collections::BTr
         match &item.node {
             Item::Import { path, .. } => { if grammar_packages_third(path, thirds, words).is_none() { out.push(item.clone()); } },
             Item::Grammar(def) => {
-                let called = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(def.name)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+                let called = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(&def.name)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
                 if !wanted.contains(nikaia_std::index::as_text(&called)) { continue; }
                 let mut copy = grammar_types_offered_only(def, words);
                 copy.name = intern(&grammar_packages_copied(package, &called));
@@ -84,7 +84,7 @@ pub fn grammar_packages_taken(items: &[Spanned<Item>], wanted: &collections::BTr
             },
             Item::Comptime { name, ty, value, bounds, .. } => {
                 let name = *name;
-                let called = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(name)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+                let called = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(&name)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
                 if !wanted.contains(nikaia_std::index::as_text(&called)) { continue; }
                 let mut own_ty: Option<Type> = match ty {
                     Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
@@ -102,7 +102,7 @@ pub fn grammar_packages_taken(items: &[Spanned<Item>], wanted: &collections::BTr
             Item::Fn { name, .. } => {
                 let name = *name;
                 let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let called = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(named)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+                let called = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(&named)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
                 if !wanted.contains(nikaia_std::index::as_text(&called)) || !made.contains(nikaia_std::index::as_text(&called)) { continue; }
                 let mut kept = item.clone();
                 grammar_packages_function(&mut kept.node, intern(&grammar_packages_made_name(package, &called)), words, &mut *intern, &mut walk);
@@ -186,11 +186,11 @@ pub(crate) fn grammar_packages_alts(alts: &mut Vec<GrammarAlt>, words: &parsing:
 
 pub(crate) fn grammar_packages_symbol(name: parsing::Symbol, words: &parsing::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> parsing::Symbol, walk: &mut GrammarPackagesWalk) -> parsing::Symbol {
     if walk.theirs(name, words) {
-        let called = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(name)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+        let called = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(&name)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
         if walk.copied(&called) { return intern(&grammar_packages_made_name(&walk.package, &called)); }
         return intern(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = walk.package, __nikaia_f1 = called] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
     }
-    let text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(name)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+    let text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(&name)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
     let head = match text.split("::").next() { Some(__nikaia_value) => __nikaia_value, None => return name };
     if head != text && walk.theirs(intern(head), words) { return intern(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = walk.package, __nikaia_f1 = text] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)); }
     let (package, rest) = match text.split_once("::") { Some(__nikaia_value) => __nikaia_value, None => return name };
@@ -200,7 +200,7 @@ pub(crate) fn grammar_packages_symbol(name: parsing::Symbol, words: &parsing::In
 
 pub(crate) fn grammar_packages_third(path: &[parsing::Symbol], thirds: &collections::BTreeMap<String, String>, words: &parsing::InternerContext) -> Option<String> {
     if path.len() != 1 { return None; }
-    match thirds.get(nikaia_std::index::as_text(&(words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) })))) {
+    match thirds.get(nikaia_std::index::as_text(&(words.resolve(unsafe { nikaia_std::proven::read(&path, (0) as usize) })))) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }
@@ -211,12 +211,12 @@ pub(crate) fn grammar_packages_path(path: &mut Vec<parsing::Symbol>, words: &par
     let head = *unsafe { nikaia_std::proven::read(&path, (0) as usize) };
     if !walk.theirs(head, words) {
         if path.len() > 1 && !walk.bound.contains(&head) {
-            let third = match walk.thirds.get(nikaia_std::index::as_text(&(words.resolve(head)))) { Some(__nikaia_value) => __nikaia_value, None => return };
+            let third = match walk.thirds.get(nikaia_std::index::as_text(&(words.resolve(&head)))) { Some(__nikaia_value) => __nikaia_value, None => return };
             { let __nikaia_stored = intern(third); unsafe { nikaia_std::proven::write(&mut *path, (0) as usize, __nikaia_stored) }; }
         }
         return;
     }
-    let called = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(head)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+    let called = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(&head)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
     if walk.copied(&called) { { let __nikaia_stored = intern(&grammar_packages_made_name(&walk.package, &called)); unsafe { nikaia_std::proven::write(&mut *path, (0) as usize, __nikaia_stored) }; } } else { path.insert(0, intern(&walk.package)); }
 }
 
@@ -430,14 +430,14 @@ pub(crate) fn grammar_packages_expr(expr: &mut Expr, words: &parsing::InternerCo
         Expr::Variable(name, id) => {
             let id = *id; let name = *name;
             if walk.theirs(name, words) {
-                let called = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(name)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+                let called = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(&name)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
                 if walk.copied(&called) { *expr = Expr::Variable(intern(&grammar_packages_made_name(&walk.package, &called)), id); } else {
                     let path: Vec<parsing::Symbol> = vec![intern(&walk.package), name];
                     *expr = Expr::Path(path, id);
                 }
                 return;
             }
-            let path: String = match match walk.on.get(nikaia_std::index::as_text(&(words.resolve(name)))) {
+            let path: String = match match walk.on.get(nikaia_std::index::as_text(&(words.resolve(&name)))) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => return };

@@ -1,0 +1,14 @@
+error[NK2105]: You're using `w[0]`, but `w[i]` was passed to `store`, which keeps it, in an earlier turn of the loop.
+   --> tests/an_element_read_before_the_next_turn_gives_it_back_is_refused.nika:20:4
+    |
+ 20 | 			all.push(f"<{w[0]}>")
+    |    ^
+    ...
+ 23 | 		store(w[i], all)
+    |         ---- `w[i]` is taken here, in an earlier turn
+    |
+    = note: `w[i]` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = note: `w[i]` is given a new value, but not on every path from there to here.
+    = help: If both need it, hand over a copy: `w[i].clone()`.
+

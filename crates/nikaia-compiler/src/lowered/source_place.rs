@@ -89,9 +89,9 @@ pub(crate) fn source_function_at(origin: &SourceOrigin, words: &parsing::Interne
     for function in origin.functions.iter() {
         let function = *function;
         if (function.start as i64) <= at && at < function.end as i64 {
-            let name = words.resolve(function.name);
+            let name = words.resolve(&function.name);
             let owner = match function.owner { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(name.to_string()) };
-            return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(owner), __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+            return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(&owner), __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
         }
     }
     String::from("")
@@ -150,9 +150,9 @@ pub(crate) fn source_asked_by(words: &parsing::InternerContext, aliases: &collec
     };
     let first = match path.get(0).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
     let second = match path.get(1).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let last = words.resolve(second);
+    let last = words.resolve(&second);
     if last != "here" && last != "package" { return None; }
-    let name = unaliased_in(aliases, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(first), __nikaia_f1 = last] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
+    let name = unaliased_in(aliases, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(&first), __nikaia_f1 = last] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
     if name == SOURCE_HERE || name == SOURCE_PACKAGE { return Some(name); }
     None
 }

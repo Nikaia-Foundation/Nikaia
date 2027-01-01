@@ -1410,7 +1410,7 @@ impl EmitState {
 		if leaves {
 			out.push("match ")
 		}
-		let boxed = self.closes_a_pausing_cycle(scope.function, key)
+		let boxed = self.closes_a_pausing_cycle(scope.caller(), key)
 		if boxed {
 			out.push("std::boxed::Box::pin(")
 		}
@@ -2581,7 +2581,7 @@ impl EmitState {
 		// hands back a boxed future, so it is awaited - and it is never *boxed*
 		// here: a parameter is not a name the recursion graph knows, and what it
 		// holds is already behind a pointer.
-		let awaits_a_parameter = self.emit_call_awaits_a_parameter(func)
+		let awaits_a_parameter = self.emit_call_awaits_a_parameter(world, func)
 		if awaits_a_parameter && flow.in_lambda {
 			let callee = self.called_name(world.words, func)
 			throw EmitRefused {
@@ -2594,7 +2594,15 @@ impl EmitState {
 		// then proved the lambda handed to it does not pause, so neither does the
 		// call.
 		let decided = pausing == null && self.decided_by_its_lambda(world, func)
-		let settled = decided && (flow.in_lambda || !self.lowered_pausing(scope.function))
+		let decided_name = if decided {
+			unaliased_in(world.aliases, emit_callee_text(world, func) ?? "")
+		} else {
+			""
+		}
+		let settled = decided && (flow.in_lambda || !self.awaits_here(world, scope))
+		// **The function's synchronous form** (ADR-288 D31), where it has one: a
+		// call that is not awaited has no future to make and to drive.
+		let synchronous = settled && self.has_a_sync_form(decided_name)
 		// **A `Vec` or `String` a described Rust crate hands back is wrapped
 		// as it is** (ADR-327 D8, #1541): the list or text the program goes on
 		// with holds Rust's memory, outside the block, with no copy. Around
@@ -2622,7 +2630,7 @@ impl EmitState {
 		}
 		out.push(result_open)
 		let opened = out.mark()
-		if settled {
+		if settled && !synchronous {
 			out.push("nikaia_std::rt::exec::settled(")
 		}
 		let sends = (pausing != null || awaits_a_parameter)
@@ -2630,11 +2638,12 @@ impl EmitState {
 		if sends {
 			out.push("(std::boxed::Box::pin(")
 		}
-		let boxed = pausing != null && match self.facts.bound_calls.get(node_key(func)) {
-			// Which type's function it is, nothing says here (#5871).
-			key => self.method_closes_a_pausing_cycle(scope.function, type_last_segment(key)),
-			null => self.closes_a_pausing_cycle(scope.function, pausing ?? ""),
-		}
+		let boxed = (pausing != null || (decided && !synchronous))
+			&& match self.facts.bound_calls.get(node_key(func)) {
+				// Which type's function it is, nothing says here (#5871).
+				key => self.method_closes_a_pausing_cycle(scope.caller(), type_last_segment(key)),
+				null => self.closes_a_pausing_cycle(scope.caller(), pausing ?? decided_name),
+			}
 		if boxed {
 			out.push("std::boxed::Box::pin(")
 		}
@@ -2651,6 +2660,17 @@ impl EmitState {
 				out.push(f"{handle}::from_c(\"{self.called_name(world.words, func)}\", ")
 			}
 		}
+		// The nodes are said for this call alone: the function may be written again
+		// in a form that awaits it.
+		if synchronous {
+			walk.sync_args.insert(node_key(func))
+			for arg in args {
+				walk.sync_args.insert(node_key(arg))
+			}
+			for each in config {
+				walk.sync_args.insert(node_key(each.value))
+			}
+		}
 		self.emit_core_called(
 			world,
 			walk,
@@ -2663,6 +2683,15 @@ impl EmitState {
 			flow,
 			scope,
 		)
+		if synchronous {
+			walk.sync_args.remove(node_key(func))
+			for arg in args {
+				walk.sync_args.remove(node_key(arg))
+			}
+			for each in config {
+				walk.sync_args.remove(node_key(each.value))
+			}
+		}
 		if hull {
 			out.push(")")
 		}
@@ -2692,7 +2721,7 @@ impl EmitState {
 				pausing ?? self.called_name(world.words, func).clone(),
 			))
 		}
-		if settled {
+		if settled && !synchronous {
 			out.push(")")
 		}
 		// **A dependency's sum becomes this crate's** (#3007): its `catch`
@@ -2930,8 +2959,9 @@ impl EmitState {
 	}
 
 	/// Whether a call runs code in place that may pause (`run_lambda_calls`).
-	fn emit_call_awaits_a_parameter(ref self, func: ref Expr) -> bool {
-		return self.facts.run_lambda_calls.contains(node_key(func))
+	fn emit_call_awaits_a_parameter(ref self, world: ref EmitWorld, func: ref Expr) -> bool {
+		return !world.sync_form
+			&& self.facts.run_lambda_calls.contains(node_key(func))
 	}
 
 	/// A kept function value called by name. `true` where it has been written.
@@ -3176,7 +3206,7 @@ impl EmitState {
 						if !table
 							&& emit_text(world, c.name) == "words"
 							&& !options.contains("words") {
-							out.push(", ::std::option::Option::Some(nikaia_std::parsing::InternerContext::clone(&")
+							out.push(", ::std::option::Option::Some(nikaia_std::parser_runtime::InternerContext::clone(&")
 							self.emit_expr(world, walk, out, host, c.value, depth, flow, scope)
 							out.push("))")
 							table = true
@@ -4006,7 +4036,7 @@ impl EmitState {
 		}
 		let mut i = 0
 		for arg in args {
-			if self.facts.mut_args.contains(node_key(arg)) {
+			if self.emit_arg_lent_mut(arg) {
 				let lent_root = root_of(world.words, arg)
 				if lent_root != null {
 					let lent_name = lent_root ?? ""
@@ -4030,7 +4060,7 @@ impl EmitState {
 			let mut j = 0
 			for arg in args {
 				if !emit_arg_is_closure(arg)
-					&& !self.facts.mut_args.contains(node_key(arg))
+					&& !self.emit_arg_lent_mut(arg)
 					&& (self.facts.view_reads.contains(node_key(arg))
 							|| self.emit_reads_place(world, host, arg, lent)) {
 					reading.push(j)
@@ -4047,12 +4077,20 @@ impl EmitState {
 			if k <= last
 				&& (made_in_the_call(arg) || reading.contains(k))
 				&& !emit_arg_is_closure(arg)
-				&& !self.facts.mut_args.contains(node_key(arg)) {
+				&& !self.emit_arg_lent_mut(arg) {
 				hoisted.push(k)
 			}
 			k += 1
 		}
 		return hoisted
+	}
+
+	/// Whether an argument is handed to a `mut` parameter: its `&mut` is
+	/// written there, or it is one already and is lent on as it is
+	/// (`relent_args`). Both hold their root from there to the call.
+	fn emit_arg_lent_mut(ref self, arg: ref Expr) -> bool sync {
+		return self.facts.mut_args.contains(node_key(arg))
+			|| self.facts.relent_args.contains(node_key(arg))
 	}
 
 	/// Whether a call is `String`'s `push_str`, or the `write` of an
@@ -5300,7 +5338,7 @@ impl EmitState {
 		// settles it, and one that pauses awaits it.
 		let decided_key = self.facts.method_callees[on_node] ?? ""
 		let decided = !self.method_pauses(on_node) && self.lambda_decides(decided_key)
-		let settled = decided && (flow.in_lambda || !self.lowered_pausing(scope.function))
+		let settled = decided && (flow.in_lambda || !self.awaits_here(world, scope))
 		if settled {
 			out.push("nikaia_std::rt::exec::settled(")
 		}
@@ -5311,7 +5349,7 @@ impl EmitState {
 		// The reach goes by the name, so the call itself says whether it pauses:
 		// one that does not has no future to box (#5900).
 		let boxed = (self.method_pauses(on_node) || decided)
-			&& self.method_closes_a_pausing_cycle(scope.function, name)
+			&& self.method_closes_a_pausing_cycle(scope.caller(), name)
 		if boxed {
 			out.push("std::boxed::Box::pin(")
 		}
@@ -7147,6 +7185,7 @@ impl EmitState {
 		)
 		let head = emit_list_loop_head(stride)
 		out.push(head.0)
+		let begun = out.mark()
 		out.push(head.1)
 		let start = f"{head.2}{heads.buf}{checks.buf}{allowed}let {bound} = __nikaia_item; {opening}"
 		self.emit_stmt_block_opening_with(
@@ -7156,11 +7195,12 @@ impl EmitState {
 			host,
 			body,
 			depth,
-			flow.inside_a_loop(),
+			flow.inside_a_loop(node_key(iter)),
 			scope,
 			EmitTail::Statement,
 			emit_counted_turn(host.counts_steps(), start),
 		)
+		out.label_loop(begun, node_key(iter))
 		out.push(" } } }")
 		return true
 	}

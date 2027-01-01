@@ -58,6 +58,9 @@ pub mod fixed;
 pub mod foreign;
 pub mod fs;
 pub mod func;
+// What fails here is the engine's own error, handed on by value as its runtime
+// does (see `parser_runtime` below); it is made once per parse, not per rule.
+#[allow(clippy::result_large_err)]
 pub mod grammar;
 pub mod graphemes;
 pub mod hash;
@@ -150,13 +153,10 @@ pub use stand_in;
 #[path = "time_platform.rs"]
 pub mod time;
 
-/// The parser backend a generated program's grammars run on.
-pub use winnow_grammar;
-
 /// `std::parsing`: the table of names a grammar fills, a name in it, and the
 /// places a parse error is given in.
 pub mod parsing {
-    pub use winnow_grammar::{InternerContext, Positions, Symbol};
+    pub use crate::parser_runtime::{InternerContext, Positions, Symbol};
 }
 
 /// `std::bigint`: an exact signed integer of any size (Part I 2.2, #2706),
@@ -471,7 +471,10 @@ pub mod runtime {
     unreachable_patterns,
     // A type's conversion is named as its source names it, and takes the
     // receiver the source gives it (`Diagnostics::from_parse_error`).
-    clippy::wrong_self_convention
+    clippy::wrong_self_convention,
+    // A `let mut` a loop sets first is written with a value, as every `let` is
+    // (`walks.nika`'s `run`); the compiler crate's list allows it too.
+    unused_assignments
 )]
 pub mod parser_runtime {
     include!("../../../packages/parser-generator/runtime/lowered.rs");

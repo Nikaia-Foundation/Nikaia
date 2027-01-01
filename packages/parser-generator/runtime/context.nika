@@ -188,6 +188,22 @@ pub struct ParseContext[S] {
 	pub drops: StepDrops?,
 }
 
+impl[S: Clone] ParseContext[S] {
+	/// A context for another parse with the same user state, interner and
+	/// settings: a parse in pieces makes one for each piece. What a parse
+	/// noted in this one stays here.
+	pub fn clone(self) -> ParseContext[S] sync {
+		let mut copy = ParseContext::with_state_and_interner(
+			self.user_state.clone(),
+			self.interner.clone(),
+		)
+		copy.intern_cache = self.intern_cache.clone()
+		copy.diagnose = self.diagnose
+		copy.positions = self.positions
+		return copy
+	}
+}
+
 impl[S] ParseContext[S] {
 	/// A context around a user state, with a fresh interner.
 	pub fn new(keep user_state: S) -> ParseContext[S] sync {

@@ -161,10 +161,10 @@ pub(crate) fn std_list_bound(stmt: &Stmt, words: &parsing::InternerContext) -> O
             let listed = matches!(value, Expr::ListLit { .. });
             let typed = match ty {
                 None => false,
-                Some(t) => words.resolve(t.name) == "Vec",
+                Some(t) => words.resolve(&t.name) == "Vec",
             };
             if !listed && !typed { return None; }
-            Some(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()))
+            Some(nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()))
         },
         _ => None,
     }
@@ -199,7 +199,7 @@ pub(crate) fn pushed_onto(stmt: &Stmt, words: &parsing::InternerContext) -> Opti
     match value {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if words.resolve(method) != "push" || args.len() != 1 { return None; }
+            if words.resolve(&method) != "push" || args.len() != 1 { return None; }
             variable_text(receiver, words)
         },
         _ => None,
@@ -208,7 +208,7 @@ pub(crate) fn pushed_onto(stmt: &Stmt, words: &parsing::InternerContext) -> Opti
 
 pub(crate) fn variable_text(expr: &Expr, words: &parsing::InternerContext) -> Option<String> {
     match expr {
-        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
+        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(&name).to_string())) },
         _ => None,
     }
 }
@@ -217,13 +217,13 @@ pub(crate) fn variable_text(expr: &Expr, words: &parsing::InternerContext) -> Op
 // this was written - see `contracts::sync`.
 pub(crate) fn body_callee_text(func: &Expr, words: &parsing::InternerContext) -> Option<String> {
     match func {
-        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
+        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(&name).to_string())) },
         Expr::Path(segments, _) => {
             let mut joined: String = String::from("");
             for segment in segments.iter() {
                 let segment = *segment;
                 if !joined.is_empty() { joined.push_str("::"); }
-                joined.push_str(words.resolve(segment));
+                joined.push_str(words.resolve(&segment));
             }
             Some(joined)
         },
@@ -239,7 +239,7 @@ pub(crate) fn assigned_root(target: &Expr, words: &parsing::InternerContext) -> 
     match target {
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
-        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
+        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(&name).to_string())) },
         _ => None,
     }
 } };
@@ -400,11 +400,11 @@ pub(crate) fn tally_here(expr: &Expr, ask: &Ask, readers: &collections::BTreeSet
         Ask::Changes(list) => { match expr {
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                if nikaia_std::index::or(variable_text(receiver, words), || "".into()) == *list && !keeps_length(words.resolve(method)) { tally.count += 1; } else if names_the(args, list, words) { tally.count += 2; }
+                if nikaia_std::index::or(variable_text(receiver, words), || "".into()) == *list && !keeps_length(words.resolve(&method)) { tally.count += 1; } else if names_the(args, list, words) { tally.count += 2; }
             },
             Expr::SafeMethod { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                if nikaia_std::index::or(variable_text(receiver, words), || "".into()) == *list && !keeps_length(words.resolve(method)) { tally.count += 1; } else if names_the(args, list, words) { tally.count += 2; }
+                if nikaia_std::index::or(variable_text(receiver, words), || "".into()) == *list && !keeps_length(words.resolve(&method)) { tally.count += 1; } else if names_the(args, list, words) { tally.count += 2; }
             },
             Expr::Call { func, args, .. } if { let func = nikaia_std::boxed::peek(&func); !args.is_empty() && prover_a_pointer_hand_over(func, words) } => {
                 let func = nikaia_std::boxed::open(func);
@@ -440,7 +440,7 @@ pub(crate) fn tally_here(expr: &Expr, ask: &Ask, readers: &collections::BTreeSet
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 if deferred { add_variable(receiver, words, &mut tally.names); }
                 let on = nikaia_std::index::or(variable_text(receiver, words), || "".into());
-                let name = words.resolve(method);
+                let name = words.resolve(&method);
                 let on_key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = on, __nikaia_f1 = name] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
                 let bare = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0);
                 if deferred || !readers.contains(nikaia_std::index::as_text(&bare)) && !extra.contains(nikaia_std::index::as_text(&bare)) && (on == "" || !readers.contains(nikaia_std::index::as_text(&on_key)) && !extra.contains(nikaia_std::index::as_text(&on_key))) { add_variables(args, words, &mut tally.names); }
@@ -448,7 +448,7 @@ pub(crate) fn tally_here(expr: &Expr, ask: &Ask, readers: &collections::BTreeSet
             Expr::SafeMethod { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 if deferred { add_variable(receiver, words, &mut tally.names); }
-                let bare = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(method)] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0);
+                let bare = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(&method)] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0);
                 if deferred || !readers.contains(nikaia_std::index::as_text(&bare)) && !extra.contains(nikaia_std::index::as_text(&bare)) { add_variables(args, words, &mut tally.names); }
             },
             Expr::Call { func, args, .. } => {
@@ -466,12 +466,12 @@ pub(crate) fn tally_here(expr: &Expr, ask: &Ask, readers: &collections::BTreeSet
             },
             Expr::MethodCall { method, .. } => {
                 let method = *method;
-                let name = words.resolve(method);
+                let name = words.resolve(&method);
                 if !tally.names.contains(nikaia_std::index::as_text(&name)) { tally.names.insert(nikaia_std::block::Text::from(name.to_string())); }
             },
             Expr::SafeMethod { method, .. } => {
                 let method = *method;
-                let name = words.resolve(method);
+                let name = words.resolve(&method);
                 if !tally.names.contains(nikaia_std::index::as_text(&name)) { tally.names.insert(nikaia_std::block::Text::from(name.to_string())); }
             },
             _ => { },

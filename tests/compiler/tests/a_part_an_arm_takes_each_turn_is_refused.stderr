@@ -1,0 +1,9 @@
+error[NK2108]: A turn of this loop leaves `p` without `s`: it was taken out and not given back.
+   --> tests/a_part_an_arm_takes_each_turn_is_refused.nika:21:11
+    |
+ 21 | 				store(s, all)
+    |           ^ taken out here and not given back before the turn ends
+    |
+    = note: `p` is declared outside the loop, so a part taken out of it is given back before the turn ends. `s` was passed to `store`, which keeps it, and the next turn would find it gone.
+    = help: Assign `p` before the turn ends, or hand over a copy each time: `s.clone()`.
+

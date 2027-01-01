@@ -46,6 +46,8 @@ pub enum RowCell {
 	EndsOut,
 	/// What holds at the start of a loop's turn.
 	Turn,
+	/// How a place holds a value that is its own on one way and a view on another.
+	Stored,
 	FunctionFails,
 	FunctionPauses,
 	FunctionKeeps,
@@ -99,6 +101,7 @@ impl RowCell {
 			RowCell::EndsOn => "ends here",
 			RowCell::EndsOut => "ends on the way out",
 			RowCell::Turn => "start of a turn",
+			RowCell::Stored => "stored as",
 			RowCell::FunctionFails => "a function's fails",
 			RowCell::FunctionPauses => "a function's pauses",
 			RowCell::FunctionKeeps => "a function's keeps",
@@ -154,6 +157,7 @@ pub fn rows_passes() -> Vec[RowsPass] sync {
 				RowCell::EndsOn,
 				RowCell::EndsOut,
 				RowCell::Turn,
+				RowCell::Stored,
 				RowCell::FunctionKeeps,
 				RowCell::FunctionBorrows,
 			],
@@ -332,6 +336,28 @@ impl RowHow {
 	}
 }
 
+/// **How a place holds its value** where one of its origins gives it a value of
+/// its own and another only a view (ADR-body-steps-v1 D7). It stands at each row
+/// that sets such a place, and nowhere else: a place whose origins agree holds
+/// what they give.
+pub enum RowStored {
+	/// It holds a view. The value of its own is kept beside it until the place
+	/// ends, and where the value goes on to another such place, until that one
+	/// does. It can be looked at, and neither changed nor given away.
+	View,
+	/// A text is held as one or the other, and each use of it takes both.
+	Either,
+}
+
+impl RowStored {
+	pub fn word(self) -> String sync {
+		return match self {
+			RowStored::View => "view",
+			RowStored::Either => "either",
+		}
+	}
+}
+
 /// A value that ends at a row, or a part that is left of one that gave another
 /// part away. `perhaps`: it moved on some of the ways that lead there, and ends
 /// on the others.
@@ -385,6 +411,7 @@ pub struct RowsCells {
 	pub ends_on: RowsColumn[Vec[RowEnd]],
 	pub ends_out: RowsColumn[Vec[RowEnd]],
 	pub at_turn: RowsColumn[RowTurn],
+	pub stored: RowsColumn[RowStored],
 }
 
 impl RowsCells {
@@ -407,6 +434,7 @@ impl RowsCells {
 			ends_on: RowsColumn(RowCell::EndsOn),
 			ends_out: RowsColumn(RowCell::EndsOut),
 			at_turn: RowsColumn(RowCell::Turn),
+			stored: RowsColumn(RowCell::Stored),
 		}
 	}
 
@@ -429,6 +457,7 @@ impl RowsCells {
 		self.ends_on.turn(entry)
 		self.ends_out.turn(entry)
 		self.at_turn.turn(entry)
+		self.stored.turn(entry)
 	}
 }
 

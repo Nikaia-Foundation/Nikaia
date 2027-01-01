@@ -714,9 +714,9 @@ impl EmitState {
 	}
 
 	/// **`until(t; max: n)` and `until(t; keep: n)` are the backend's
-	/// own** (ADR-grammar-until-bound-v1, winnow-grammar ADR 31): the bound
-	/// is a constant `i64` the checker knows to be in range, and the backend
-	/// counts bytes in a `usize`.
+	/// own** (ADR-grammar-until-bound-v1): the bound
+	/// is a constant `i64` the checker knows to be in range, as the backend
+	/// counts its bytes.
 	fn emit_until_bound[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -817,13 +817,12 @@ fn emit_scan_function(
 	let mut out: Vec[String] = []
 	let taken = if !params.is_empty() { f", {params}" } else { "" }
 	out.push("#[allow(non_snake_case, dead_code, unused_variables)]\n#[inline]\n")
-	out.push(f"fn __nikaia_scan_{grammar_name}_{at}<B, C>(i: &mut ::winnow_grammar::rt::InputOf<B, C>{taken}) -> ::core::result::Result<(), ::winnow_grammar::ParseError>\n")
+	out.push(f"fn __nikaia_scan_{grammar_name}_{at}<I>(i: &mut I{taken}) -> ::core::result::Result<(), ::nikaia_std::parser_runtime::ParseError>\n")
 	out.push("where\n")
-	out.push("    B: ::winnow_grammar::rt::Slice,\n")
-	out.push("    C: ::winnow_grammar::Ctx,\n")
+	out.push("    I: ::nikaia_std::parser_runtime::ParserInput,\n")
 	out.push("{\n")
 	out.push("    let n = {\n")
-	out.push("        let hay: &[u8] = ::winnow::stream::AsBStr::as_bstr(&*i);\n")
+	out.push("        let hay: &[u8] = ::nikaia_std::parser_runtime::ParserInput::rest_bytes(i);\n")
 	out.push("        let mut n = 0usize;\n")
 	out.push("        while n < hay.len() {\n")
 	out.push("            let lead = hay[n];\n")
@@ -843,7 +842,7 @@ fn emit_scan_function(
 	out.push("        }\n")
 	out.push("        n\n")
 	out.push("    };\n")
-	out.push("    let _ = ::winnow::stream::Stream::next_slice(i, n);\n")
+	out.push("    ::nikaia_std::parser_runtime::ParserInput::advance(i, n as i64);\n")
 	out.push("    Ok(())\n")
 	out.push("}\n")
 	return out.join("")

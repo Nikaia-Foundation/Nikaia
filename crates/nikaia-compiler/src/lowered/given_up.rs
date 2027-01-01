@@ -38,7 +38,7 @@ pub(crate) fn given_up_places(program: &Program, facts: &CheckFacts, ask: &VcAsk
                     match &method.node {
                         Item::Fn { name, body, .. } => {
                             let name = *name;
-                            let key = key_of_function((name).as_ref(), ask.names.resolve(target.name), ask.names);
+                            let key = key_of_function((name).as_ref(), ask.names.resolve(&target.name), ask.names);
                             placed = given_up_in(&key, body, &wanted, facts, ask, &mut *holes_of, give_ups, plans) || placed;
                         },
                         _ => { },
@@ -103,7 +103,7 @@ pub(crate) fn given_up_read_from(block: &Block, j: i64, facts: &CheckFacts, ask:
         } { Some(__nikaia_value) => __nikaia_value, None => return None },
         Some(written) => written_ty(ask.names, ask.aliases, written),
     };
-    let mut found = GivenUp { at: stmt.span.start as i64, name: nikaia_std::block::Text::from(ask.names.resolve(bound).to_string()), ty: held, top: stmt.span.start as i64, lends: true, changed: None, given: vec![], literals: given_up_literals(value), borrowed: given_up_borrowed(value, ask) };
+    let mut found = GivenUp { at: stmt.span.start as i64, name: nikaia_std::block::Text::from(ask.names.resolve(&bound).to_string()), ty: held, top: stmt.span.start as i64, lends: true, changed: None, given: vec![], literals: given_up_literals(value), borrowed: given_up_borrowed(value, ask) };
     for k in unsafe { nikaia_std::proven::add::<i64>(j, 1) }..block.stmts.len() as i64 {
         let next = match block.stmts.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => break };
         found.top = next.span.start as i64;
@@ -117,7 +117,7 @@ pub(crate) fn given_up_read_from(block: &Block, j: i64, facts: &CheckFacts, ask:
 pub(crate) fn given_up_fits(found: &GivenUp, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
     if !found.lends || found.given.is_empty() { return false; }
     let changed = found.changed;
-    if changed.is_some() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match found.given.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.0 <= nikaia_std::index::or(changed, || 0) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
+    if changed.is_some() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match found.given.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |one| { one.0 <= nikaia_std::index::or(changed, || 0) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
     if found.literals && changed.is_none() { return true; }
     let seen: Vec<String> = vec![];
     !found.borrowed && given_up_owned(&found.ty, ask, &seen)
@@ -182,7 +182,7 @@ pub(crate) fn given_up_borrowed(value: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_
 // this was written - see `contracts::sync`.
 pub(crate) fn given_up_either(value: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
     match value {
-        Expr::MethodCall { method, .. } => { let method = *method; ask.names.resolve(method) == "into_either" },
+        Expr::MethodCall { method, .. } => { let method = *method; ask.names.resolve(&method) == "into_either" },
         _ => false,
     }
 }
@@ -191,7 +191,7 @@ pub(crate) fn given_up_either(value: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, 
 // this was written - see `contracts::sync`.
 pub(crate) fn given_up_is(expr: &Expr, facts: &CheckFacts, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &GivenUp) -> bool {
     let name = match expr {
-        Expr::Variable(name, _) => { let name = *name; ask.names.resolve(name) },
+        Expr::Variable(name, _) => { let name = *name; ask.names.resolve(&name) },
         _ => return false,
     };
     if name != found.name { return false; }
@@ -297,7 +297,7 @@ pub(crate) fn given_up_copies(expr: &Expr, facts: &CheckFacts, ask: &VcAsk<'_, '
 pub(crate) fn given_up_type(expr: &Expr, facts: &CheckFacts, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &GivenUp) -> Option<Ty> {
     if given_up_is(expr, facts, ask, found) { return Some(found.ty.clone()); }
     let (base, name) = match expr {
-        Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; (base, ask.names.resolve(name)) },
+        Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; (base, ask.names.resolve(&name)) },
         _ => return None,
     };
     let held = match given_up_type(base, facts, ask, found) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -338,13 +338,13 @@ pub(crate) fn given_up_read(expr: &Expr, facts: &CheckFacts, ask: &VcAsk<'_, '_,
         },
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            given_up_receiver(receiver, ask.names.resolve(method), facts, ask, &mut &mut *holes_of, found);
+            given_up_receiver(receiver, ask.names.resolve(&method), facts, ask, &mut &mut *holes_of, found);
             given_up_args(args, facts, ask, &mut &mut *holes_of, found);
             for setting in config.iter() { given_up_value(&setting.value, false, facts, ask, &mut &mut *holes_of, found); }
         },
         Expr::SafeMethod { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            given_up_receiver(receiver, ask.names.resolve(method), facts, ask, &mut &mut *holes_of, found);
+            given_up_receiver(receiver, ask.names.resolve(&method), facts, ask, &mut &mut *holes_of, found);
             given_up_args(args, facts, ask, &mut &mut *holes_of, found);
             for setting in config.iter() { given_up_value(&setting.value, false, facts, ask, &mut &mut *holes_of, found); }
         },

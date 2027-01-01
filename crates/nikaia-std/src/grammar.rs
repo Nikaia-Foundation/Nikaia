@@ -15,6 +15,9 @@
 
 // Written in Nikaia: `src/runtime/parse_error.nika`.
 pub use crate::runtime::{Expected, ParseError};
+// The parser generator's runtime, written in Nikaia.
+use crate::block::{List, Text};
+use crate::parser_runtime as engine;
 
 /// **The engine's error as the type a program names**, with the message it was
 /// rendered to: its values handed through as they are, a platform primitive
@@ -22,20 +25,63 @@ pub use crate::runtime::{Expected, ParseError};
 ///
 /// The generated entries call it, so the message comes first: it is rendered
 /// from the error before the error is taken apart.
-pub fn failed(said: String, mut error: winnow_grammar::ParseError) -> ParseError {
-    use crate::block::Text;
-    let texts = |list: Vec<String>| list.into_iter().map(Text::from).collect();
-    let not_text = error.invalid_utf8.map(|_| error.headline().into());
-    crate::runtime::parse_failed(crate::runtime::EngineFailure {
-        said: said.into(),
-        offset: error.offset as i64,
-        expected: texts(std::mem::take(&mut error.expected)),
-        also: texts(std::mem::take(&mut error.also)),
-        found: error.found.take().map(Text::from),
-        message: error.message.take().map(Text::from),
-        stack: texts(std::mem::take(&mut error.rule_stack)),
+pub fn failed(said: Text, error: engine::ParseError) -> ParseError {
+    let not_text = error
+        .core
+        .as_ref()
+        .and_then(|core| core.invalid_utf8)
+        .map(|_| error.headline());
+    let mut failure = crate::runtime::EngineFailure {
+        said,
+        offset: 0,
+        expected: List::new(),
+        also: List::new(),
+        found: None,
+        message: None,
+        stack: List::new(),
         not_text,
-    })
+    };
+    if let Some(core) = error.core {
+        failure.offset = core.offset;
+        failure.expected = core.expected;
+        failure.also = core.also;
+        failure.found = core.found;
+        failure.message = core.message;
+        failure.stack = core.rule_stack;
+    }
+    crate::runtime::parse_failed(failure)
+}
+
+/// A parse error against the whole input it was made on, as `failed` keeps it.
+fn failed_in(source: &[u8], error: engine::ParseError) -> ParseError {
+    failed(error.render(source), error)
+}
+
+/// The input of an entry over text, with a fresh context.
+fn text_input<'a>(
+    source: &'a str,
+    words: Option<&engine::InternerContext>,
+) -> engine::ParseInputOf<'a, engine::ParseContext<LineBreaks>> {
+    engine::ParseInputOf::new(source, context(words))
+}
+
+/// The input of an entry over bytes, with a fresh context.
+fn bytes_input<'a>(
+    source: &'a [u8],
+    words: Option<&engine::InternerContext>,
+) -> engine::ParseBytesOf<'a, engine::ParseContext<LineBreaks>> {
+    engine::ParseBytesOf::new(source, context(words))
+}
+
+/// The context of one parse: the caller's table of names where it handed one.
+fn context(words: Option<&engine::InternerContext>) -> engine::ParseContext<LineBreaks> {
+    match words {
+        Some(words) => engine::ParseContext::with_state_and_interner(
+            crate::runtime::line_breaks(),
+            words.clone(),
+        ),
+        None => engine::ParseContext::new(crate::runtime::line_breaks()),
+    }
 }
 
 /// **What a grammar's text copy is entered with**: text, or a mapping
@@ -110,16 +156,10 @@ impl Source for crate::fs::Mapped {
 /// The backend's own error for a byte that is not UTF-8 at `at`, rendered
 /// against the bytes: its line, its column and the byte.
 fn not_text(bytes: &[u8], at: usize) -> ParseError {
-    use winnow::stream::Stream;
-    let mut stream = winnow_grammar::ParseBytes::<()> {
-        state: winnow_grammar::ParseContext::<()>::default(),
-        input: winnow::stream::LocatingSlice::new(bytes),
-    };
-    stream.next_slice(at);
     let byte = bytes.get(at).copied().unwrap_or(0);
     let error =
-        <winnow_grammar::ParseError as winnow_grammar::Diagnostics>::invalid_utf8(&stream, byte);
-    failed(error.render(bytes), error)
+        <engine::ParseError as engine::Diagnostics>::invalid_utf8(at as i64, &bytes[at..], byte);
+    failed_in(bytes, error)
 }
 
 /// **What the whitespace a parser last skipped held** (#557,
@@ -141,22 +181,15 @@ pub use crate::runtime::LineBreaks;
 /// becomes a line and a column only against the text.
 pub fn parse<'a, S, O>(
     source: &'a S,
-    mut rule: impl winnow::Parser<
-        winnow_grammar::ParseInput<'a, LineBreaks>,
-        O,
-        winnow_grammar::ParseError,
-    >,
+    mut rule: impl FnMut(
+        &mut engine::ParseInputOf<'a, engine::ParseContext<LineBreaks>>,
+    ) -> Result<O, engine::ParseError>,
 ) -> Result<O, ParseError>
 where
     S: Source + ?Sized,
 {
     let source = source.text()?;
-    let mut stream = winnow_grammar::ParseInput::<LineBreaks> {
-        state: winnow_grammar::ParseContext::with_state(crate::runtime::line_breaks()),
-        input: winnow::stream::LocatingSlice::new(source),
-    };
-    rule.parse_next(&mut stream)
-        .map_err(|error| failed(error.render(source), error))
+    rule(&mut text_input(source, None)).map_err(|error| failed_in(source.as_bytes(), error))
 }
 
 /// [`parse`] interning into the caller's table
@@ -165,26 +198,16 @@ where
 /// text from `words` after the call.
 pub fn parse_in<'a, S, O>(
     source: &'a S,
-    words: &winnow_grammar::InternerContext,
-    mut rule: impl winnow::Parser<
-        winnow_grammar::ParseInput<'a, LineBreaks>,
-        O,
-        winnow_grammar::ParseError,
-    >,
+    words: &engine::InternerContext,
+    mut rule: impl FnMut(
+        &mut engine::ParseInputOf<'a, engine::ParseContext<LineBreaks>>,
+    ) -> Result<O, engine::ParseError>,
 ) -> Result<O, ParseError>
 where
     S: Source + ?Sized,
 {
     let source = source.text()?;
-    let mut stream = winnow_grammar::ParseInput::<LineBreaks> {
-        state: winnow_grammar::ParseContext::with_state_and_interner(
-            crate::runtime::line_breaks(),
-            words.clone(),
-        ),
-        input: winnow::stream::LocatingSlice::new(source),
-    };
-    rule.parse_next(&mut stream)
-        .map_err(|error| failed(error.render(source), error))
+    rule(&mut text_input(source, Some(words))).map_err(|error| failed_in(source.as_bytes(), error))
 }
 
 /// [`parse`] for a `par_fold` rule: `run` is the generated
@@ -199,15 +222,14 @@ pub fn parse_pieces<'a, S, O: Send>(
     source: &'a S,
     options: crate::par::FoldOptions,
     parallel: bool,
-    run: impl FnOnce(&'a str, winnow_grammar::rt::Parallelism) -> Result<O, winnow_grammar::ParseError>
-    + Send,
+    run: impl FnOnce(&'a str, engine::Parallelism) -> Result<O, engine::ParseError> + Send,
 ) -> Result<O, ParseError>
 where
     S: Source + ?Sized,
 {
     let source = source.text()?;
     in_pieces(options, parallel, |how| run(source, how))
-        .map_err(|error| failed(error.render(source), error))
+        .map_err(|error| failed_in(source.as_bytes(), error))
 }
 
 /// `run` with the cut the options and the setting ask for, on the workers
@@ -215,21 +237,18 @@ where
 fn in_pieces<O: Send>(
     options: crate::par::FoldOptions,
     parallel: bool,
-    run: impl FnOnce(winnow_grammar::rt::Parallelism) -> Result<O, winnow_grammar::ParseError> + Send,
-) -> Result<O, winnow_grammar::ParseError> {
+    run: impl FnOnce(engine::Parallelism) -> Result<O, engine::ParseError> + Send,
+) -> Result<O, engine::ParseError> {
     if !parallel {
-        return run(winnow_grammar::rt::Parallelism::Off);
+        return run(engine::Parallelism::Off);
     }
     // Pieces are claimed while the work runs (ADR-372 D4); `order:` says how
     // the accumulators are kept and merged (D5).
     let order = match options.order {
-        crate::par::Order::Kept => winnow_grammar::rt::Order::Kept,
-        crate::par::Order::Any => winnow_grammar::rt::Order::Any,
+        crate::par::Order::Kept => engine::Order::Kept,
+        crate::par::Order::Any => engine::Order::Any,
     };
-    let how = winnow_grammar::rt::Parallelism::Claimed {
-        piece: options.piece,
-        order,
-    };
+    let how = engine::Parallelism::Claimed(options.piece as i64, order);
     crate::par::on_workers(options.limit, move || run(how))
 }
 
@@ -238,39 +257,22 @@ fn in_pieces<O: Send>(
 /// bytes.
 pub fn parse_bytes<'a, O>(
     source: &'a [u8],
-    mut rule: impl winnow::Parser<
-        winnow_grammar::ParseBytes<'a, LineBreaks>,
-        O,
-        winnow_grammar::ParseError,
-    >,
+    mut rule: impl FnMut(
+        &mut engine::ParseBytesOf<'a, engine::ParseContext<LineBreaks>>,
+    ) -> Result<O, engine::ParseError>,
 ) -> Result<O, ParseError> {
-    let mut stream = winnow_grammar::ParseBytes::<LineBreaks> {
-        state: winnow_grammar::ParseContext::with_state(crate::runtime::line_breaks()),
-        input: winnow::stream::LocatingSlice::new(source),
-    };
-    rule.parse_next(&mut stream)
-        .map_err(|error| failed(error.render(source), error))
+    rule(&mut bytes_input(source, None)).map_err(|error| failed_in(source, error))
 }
 
 /// [`parse_bytes`] interning into the caller's table, as [`parse_in`] does.
 pub fn parse_bytes_in<'a, O>(
     source: &'a [u8],
-    words: &winnow_grammar::InternerContext,
-    mut rule: impl winnow::Parser<
-        winnow_grammar::ParseBytes<'a, LineBreaks>,
-        O,
-        winnow_grammar::ParseError,
-    >,
+    words: &engine::InternerContext,
+    mut rule: impl FnMut(
+        &mut engine::ParseBytesOf<'a, engine::ParseContext<LineBreaks>>,
+    ) -> Result<O, engine::ParseError>,
 ) -> Result<O, ParseError> {
-    let mut stream = winnow_grammar::ParseBytes::<LineBreaks> {
-        state: winnow_grammar::ParseContext::with_state_and_interner(
-            crate::runtime::line_breaks(),
-            words.clone(),
-        ),
-        input: winnow::stream::LocatingSlice::new(source),
-    };
-    rule.parse_next(&mut stream)
-        .map_err(|error| failed(error.render(source), error))
+    rule(&mut bytes_input(source, Some(words))).map_err(|error| failed_in(source, error))
 }
 
 /// [`parse_pieces`] over a `Bytes`.
@@ -278,11 +280,9 @@ pub fn parse_bytes_pieces<'a, O: Send>(
     source: &'a [u8],
     options: crate::par::FoldOptions,
     parallel: bool,
-    run: impl FnOnce(&'a [u8], winnow_grammar::rt::Parallelism) -> Result<O, winnow_grammar::ParseError>
-    + Send,
+    run: impl FnOnce(&'a [u8], engine::Parallelism) -> Result<O, engine::ParseError> + Send,
 ) -> Result<O, ParseError> {
-    in_pieces(options, parallel, |how| run(source, how))
-        .map_err(|error| failed(error.render(source), error))
+    in_pieces(options, parallel, |how| run(source, how)).map_err(|error| failed_in(source, error))
 }
 
 /// **The bytes a grammar's `span(p)` covered** (Part II 10.8,
@@ -321,15 +321,19 @@ impl Span {
 /// a `@stream` step from its window's (#1443): the window's `origin` is taken
 /// off first (0 outside a stream).
 #[doc(hidden)]
-pub fn covered<'a, C: winnow_grammar::Ctx>(
-    input: &winnow_grammar::ParseInputOf<'a, C>,
+pub fn covered<'a, C: engine::Ctx>(
+    input: &engine::ParseInputOf<'a, C>,
     at: std::ops::Range<usize>,
 ) -> &'a str {
-    let mut whole = input.input;
-    whole.reset_to_start();
-    let all: &'a str = *whole;
-    let origin = winnow_grammar::Ctx::cx(&input.state).origin;
-    &all[at.start - origin..at.end - origin]
+    let all: &'a str = input.text.text();
+    &all[in_window(&input.state, at)]
+}
+
+/// A range counted from the stream's start, counted from the window's.
+#[inline]
+fn in_window<C: engine::Ctx>(state: &C, at: std::ops::Range<usize>) -> std::ops::Range<usize> {
+    let origin = engine::Ctx::cx(state).origin as usize;
+    at.start - origin..at.end - origin
 }
 
 /// **`here` over text, a `text::Pos` of the input** (ADR-text-positions-v3 D7): the
@@ -337,11 +341,11 @@ pub fn covered<'a, C: winnow_grammar::Ctx>(
 /// start, less the window's `origin`, as in [`covered`].
 #[doc(hidden)]
 #[inline]
-pub fn position<C: winnow_grammar::Ctx>(
-    input: &winnow_grammar::ParseInputOf<'_, C>,
+pub fn position<C: engine::Ctx>(
+    input: &engine::ParseInputOf<'_, C>,
     at: usize,
 ) -> crate::text::Pos {
-    crate::text::Pos::at(at - winnow_grammar::Ctx::cx(&input.state).origin)
+    crate::text::Pos::at(at - engine::Ctx::cx(&input.state).origin as usize)
 }
 
 /// **`p.bytes()` in an action, of a position of the input**
@@ -352,8 +356,8 @@ pub fn position<C: winnow_grammar::Ctx>(
 /// emitting action holds `input.state` for its `emit`s.
 #[doc(hidden)]
 #[inline]
-pub fn position_bytes(origin: usize, p: crate::text::Pos) -> i64 {
-    (p.byte() + origin) as i64
+pub fn position_bytes(origin: i64, p: crate::text::Pos) -> i64 {
+    p.byte() as i64 + origin
 }
 
 /// **`p.scalars()` in an action, of a position of the input**
@@ -361,13 +365,11 @@ pub fn position_bytes(origin: usize, p: crate::text::Pos) -> i64 {
 /// pass over them; the input is the text [`position`] counts from.
 #[doc(hidden)]
 #[inline]
-pub fn position_scalars<C: winnow_grammar::Ctx>(
-    input: &winnow_grammar::ParseInputOf<'_, C>,
+pub fn position_scalars<C: engine::Ctx>(
+    input: &engine::ParseInputOf<'_, C>,
     p: crate::text::Pos,
 ) -> i64 {
-    let mut whole = input.input;
-    whole.reset_to_start();
-    crate::text::scalars_before(*whole, p)
+    crate::text::scalars_before(input.text.text(), p)
 }
 
 /// **`span(p)` over text, a `text::Match` of the input** (ADR-text-positions-v3 D7): the
@@ -375,61 +377,41 @@ pub fn position_scalars<C: winnow_grammar::Ctx>(
 /// covered text.
 #[doc(hidden)]
 #[inline]
-pub fn matched<'a, C: winnow_grammar::Ctx>(
-    input: &winnow_grammar::ParseInputOf<'a, C>,
+pub fn matched<'a, C: engine::Ctx>(
+    input: &engine::ParseInputOf<'a, C>,
     at: std::ops::Range<usize>,
 ) -> crate::text::Match<'a> {
-    let mut whole = input.input;
-    whole.reset_to_start();
-    let all: &'a str = *whole;
-    let origin = winnow_grammar::Ctx::cx(&input.state).origin;
-    crate::text::Match::of(all, at.start - origin..at.end - origin)
+    let all: &'a str = input.text.text();
+    crate::text::Match::of(all, in_window(&input.state, at))
 }
 
 /// [`covered`] over a `Bytes`: the covered bytes checked as UTF-8 where they
 /// become text, failing as the backend's `text(p)` does (ADR-grammar-input-v1 D2).
 #[doc(hidden)]
 pub fn covered_bytes<'a, C, E>(
-    input: &mut winnow_grammar::ParseBytesOf<'a, C>,
+    input: &mut engine::ParseBytesOf<'a, C>,
     at: std::ops::Range<usize>,
-) -> Result<&'a str, winnow_grammar::winnow::error::ErrMode<E>>
+) -> Result<&'a str, engine::ErrMode<E>>
 where
-    C: winnow_grammar::Ctx,
-    E: winnow_grammar::error::Diagnostics,
+    C: engine::Ctx,
+    E: engine::RtError,
 {
-    use winnow_grammar::winnow::stream::Stream;
-    let mut whole = input.input;
-    whole.reset_to_start();
-    let all: &'a [u8] = *whole;
-    let origin = winnow_grammar::Ctx::cx(&input.state).origin;
-    let at = at.start - origin..at.end - origin;
-    match std::str::from_utf8(&all[at.clone()]) {
-        Ok(text) => Ok(text),
-        Err(bad) => {
-            input.input = whole;
-            let _ = input.next_slice(at.start);
-            let start = input.checkpoint();
-            Err(winnow_grammar::rt::bytes::invalid_utf8(
-                input,
-                &start,
-                bad.valid_up_to(),
-            ))
-        }
-    }
+    let all: &'a [u8] = input.source;
+    let at = in_window(&input.state, at);
+    let start = at.start as i64;
+    std::str::from_utf8(&all[at])
+        .map_err(|bad| engine::not_text(input, start, bad.valid_up_to() as i64))
 }
 
 /// [`covered`] of a bound `bytes(p)` over a `Bytes`, where `p` binds names
 /// (#2409): the covered bytes as they are, unchecked (ADR-grammar-input-v1 D4).
 #[doc(hidden)]
-pub fn covered_raw<'a, C: winnow_grammar::Ctx>(
-    input: &winnow_grammar::ParseBytesOf<'a, C>,
+pub fn covered_raw<'a, C: engine::Ctx>(
+    input: &engine::ParseBytesOf<'a, C>,
     at: std::ops::Range<usize>,
 ) -> &'a [u8] {
-    let mut whole = input.input;
-    whole.reset_to_start();
-    let all: &'a [u8] = *whole;
-    let origin = winnow_grammar::Ctx::cx(&input.state).origin;
-    &all[at.start - origin..at.end - origin]
+    let all: &'a [u8] = input.source;
+    &all[in_window(&input.state, at)]
 }
 
 /// **Where a member's key stands among the fields `members[S]` builds**

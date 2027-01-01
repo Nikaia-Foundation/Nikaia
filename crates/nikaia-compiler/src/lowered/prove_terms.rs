@@ -34,7 +34,7 @@ pub(crate) fn lin_term_in(expr: &Expr, words: &parsing::InternerContext, var: &m
         },
         Expr::Variable(name, _) => {
             let name = *name;
-            let text = words.resolve(name);
+            let text = words.resolve(&name);
             if !var(text) {
                 let known = match pinned(text) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 return Some(built(logic::SolverTerm::Int(known), out));
@@ -43,7 +43,7 @@ pub(crate) fn lin_term_in(expr: &Expr, words: &parsing::InternerContext, var: &m
         },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if args.is_empty() && words.resolve(method) == "len" {
+            if args.is_empty() && words.resolve(&method) == "len" {
                 let counted = text_literal_length(receiver);
                 if counted.is_some() { return Some(built(logic::SolverTerm::Int(nikaia_std::index::or(counted, || 0)), out)); }
                 let length = length_path(receiver, words, &mut &mut *var);
@@ -83,7 +83,7 @@ pub(crate) fn lin_term_in(expr: &Expr, words: &parsing::InternerContext, var: &m
         },
         Expr::Cast { expr, ty, .. } => {
             let expr = nikaia_std::boxed::open(expr);
-            if !ty.generics.is_empty() || !is_whole_number(words.resolve(ty.name)) { return None; }
+            if !ty.generics.is_empty() || !is_whole_number(words.resolve(&ty.name)) { return None; }
             break '__nikaia_again (expr, false)
         },
         Expr::Binary { op, lhs, rhs, .. } => {
@@ -236,7 +236,7 @@ pub(crate) fn length_path(list: &Expr, words: &parsing::InternerContext, var: &m
     match list {
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
-            if words.resolve(name) != "bytes" { return None; }
+            if words.resolve(&name) != "bytes" { return None; }
             let text = match path_of(base, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let counted = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text] 6 + nikaia_std::block::room(__nikaia_f0), "{}.len()", __nikaia_f0);
             if var(&counted) { return Some(counted); }
@@ -264,10 +264,10 @@ pub(crate) fn element_index(index: &Expr, words: &parsing::InternerContext) -> O
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     match index {
-        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
+        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(&name).to_string())) },
         Expr::Cast { expr, ty, .. } => {
             let expr = nikaia_std::boxed::open(expr);
-            if !ty.generics.is_empty() || !is_whole_number(words.resolve(ty.name)) { return None; }
+            if !ty.generics.is_empty() || !is_whole_number(words.resolve(&ty.name)) { return None; }
             return break '__nikaia_again expr;
         },
         Expr::LitInt { value, negative, .. } => {
@@ -296,7 +296,7 @@ pub(crate) fn property_name(expr: &Expr, words: &parsing::InternerContext) -> Op
             let func = nikaia_std::boxed::open(func);
             if args.is_empty() || !config.is_empty() { return None; }
             let callee = match func {
-                Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
+                Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(&name).to_string()) },
                 Expr::Path(segments, _) => path_text(segments, words),
                 _ => return None,
             };
@@ -309,7 +309,7 @@ pub(crate) fn property_name(expr: &Expr, words: &parsing::InternerContext) -> Op
             if !config.is_empty() { return None; }
             let on = match path_of(receiver, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let rest = match property_paths(args, 0, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = on, __nikaia_f1 = property_mark(), __nikaia_f2 = words.resolve(method), __nikaia_f3 = rest] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}.{}.{}({})", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3))
+            Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = on, __nikaia_f1 = property_mark(), __nikaia_f2 = words.resolve(&method), __nikaia_f3 = rest] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}.{}.{}({})", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3))
         },
         _ => None,
     }
@@ -319,14 +319,14 @@ pub(crate) fn path_through_clone(arg: &Expr, words: &parsing::InternerContext) -
     match arg {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if words.resolve(method) == "clone" && args.is_empty() { path_of(receiver, words) } else { None }
+            if words.resolve(&method) == "clone" && args.is_empty() { path_of(receiver, words) } else { None }
         },
         _ => path_of(arg, words),
     }
 }
 
 pub(crate) fn path_text(segments: &[parsing::Symbol], words: &parsing::InternerContext) -> String {
-    let parts: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match segments.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |segment| { nikaia_std::block::Text::from(words.resolve(*segment).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let parts: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match segments.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |segment| { nikaia_std::block::Text::from(words.resolve(segment).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     nikaia_std::block::Text::from(parts.join("::"))
 }
 
@@ -399,7 +399,7 @@ pub fn claim_term(expr: &Expr, words: &parsing::InternerContext, var: &mut dyn :
         Expr::LitBool(b, _) => { let b = *b; Some(built(logic::SolverTerm::Bool(b), out)) },
         Expr::Variable(name, _) => {
             let name = *name;
-            let n = words.resolve(name);
+            let n = words.resolve(&name);
             if !var(n) { return None; }
             let named = built(logic::SolverTerm::Var(nikaia_std::block::Text::from(n.to_string())), out);
             let one = built(logic::SolverTerm::Int(1), out);
@@ -414,7 +414,7 @@ pub fn claim_term(expr: &Expr, words: &parsing::InternerContext, var: &mut dyn :
         },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if !args.is_empty() || words.resolve(method) != "is_empty" {
+            if !args.is_empty() || words.resolve(&method) != "is_empty" {
                 let name = match property_name(expr, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 if !var(&name) { return None; }
                 let named = built(logic::SolverTerm::Var(name), out);
@@ -537,7 +537,7 @@ pub(crate) fn value_operand(expr: &Expr, words: &parsing::InternerContext, var: 
         Expr::Path(segments, _) => {
             if segments.len() < 2 { return None; }
             let at = unsafe { nikaia_std::proven::sub::<i64>(segments.len() as i64, 2) };
-            let case = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(*unsafe { nikaia_std::proven::read(&segments, (at) as usize) }), __nikaia_f1 = words.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::add::<i64>(at, 1)) as usize) })] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+            let case = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(unsafe { nikaia_std::proven::read(&segments, (at) as usize) }), __nikaia_f1 = words.resolve(unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::add::<i64>(at, 1)) as usize) })] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
             let number = match pinned(&case_key(&case)) { Some(__nikaia_value) => __nikaia_value, None => return None };
             (built(logic::SolverTerm::Int(number), out), false)
         },
@@ -627,7 +627,7 @@ pub(crate) fn nothing_pinned(name: &str) -> Option<i64> { None }
 pub(crate) fn folded_whole(expr: &Expr, words: &parsing::InternerContext, pinned: &mut dyn ::core::ops::FnMut(&str) -> Option<i64>) -> Option<i64> {
     match expr {
         Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; literal_value(value, negative) },
-        Expr::Variable(name, _) => { let name = *name; pinned(words.resolve(name)) },
+        Expr::Variable(name, _) => { let name = *name; pinned(words.resolve(&name)) },
         Expr::Call { .. } => pinned(&call_result_name(expr)),
         Expr::Unary { op, expr, .. } => {
             let expr = nikaia_std::boxed::open(expr);

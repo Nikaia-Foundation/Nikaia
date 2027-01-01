@@ -28,7 +28,7 @@ pub(crate) fn ld_argument_text(ledger: &Ledger, library: &Ledger, words: &parsin
             let word = *word;
             match ty {
                 Ty::Named { name, .. } => {
-                    let spelled = nikaia_std::block::Text::from(words.resolve(word).to_string());
+                    let spelled = nikaia_std::block::Text::from(words.resolve(&word).to_string());
                     let variant = ld_variant_named(ledger, library, name, &spelled);
                     if variant.is_some() {
                         let shown = nikaia_std::index::or(variant, || "".into());
@@ -57,7 +57,7 @@ pub fn attribute_value(ledger: &Ledger, library: &Ledger, words: &parsing::Inter
             let mut given: i64 = -1;
             let mut at: i64 = 0;
             for option in attribute.config.iter() {
-                if given < 0 && words.resolve(option.name) == field.name { given = at; }
+                if given < 0 && words.resolve(&option.name) == field.name { given = at; }
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
             if given >= 0 { value = match ld_argument_text(ledger, library, words, &field.ty, &(&attribute.config[nikaia_std::index::at(given)]).value, &mut *computed) { Some(__nikaia_value) => __nikaia_value, None => return None }; } else { value = nikaia_std::block::Text::from(field.default.to_string()); }

@@ -62,6 +62,16 @@ enum TypesCalls {
 	Cast,
 	/// `&&` and `||`, which leave their right side out.
 	Skips,
+	Range,
+	Tuple,
+	List,
+	/// `[v; n]`.
+	Repeat,
+	/// A formatted text, and a hole in one.
+	Joined,
+	Hole,
+	/// The literal of a `struct` or of a variant.
+	Struct,
 	Else,
 }
 
@@ -69,6 +79,13 @@ fn types_calls(construct: String) -> TypesCalls sync {
 	return match construct {
 		"Expr::Cast" => TypesCalls::Cast
 		"BinaryOp::And" | "BinaryOp::Or" => TypesCalls::Skips
+		"Expr::Range" => TypesCalls::Range
+		"Expr::Tuple" => TypesCalls::Tuple
+		"Expr::ListLit" => TypesCalls::List
+		"Expr::ListRepeat" => TypesCalls::Repeat
+		"Expr::LitInterpolated" => TypesCalls::Joined
+		"FPart::Hole" => TypesCalls::Hole
+		"Expr::StructLit" => TypesCalls::Struct
 		else => if construct.starts_with("BinaryOp::") || construct.starts_with("UnaryOp::") {
 			TypesCalls::Operator
 		} else { TypesCalls::Else }
@@ -257,8 +274,6 @@ impl TypesWalk {
 		let parts = body.rows.parts(n)
 		let left = parts.first() ?? return null
 		match table.calls(row) {
-			TypesCalls::Else => return null
-			TypesCalls::Skips => return null
 			TypesCalls::Cast => {
 				let to = parts.last() ?? return null
 				return self.cast(types, body.texts, n, left, to)
@@ -277,6 +292,7 @@ impl TypesWalk {
 				self.operates(declared, types, body, n, sign, does, gives, false)
 				return gives
 			}
+			else => return null
 		}
 	}
 

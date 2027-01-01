@@ -20,23 +20,35 @@
 use std::backtrace::{Backtrace, BacktraceStatus};
 use std::error::Error;
 use std::fmt;
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use ref_or_box::{Either, RefOrBox};
 
 // One joined failure under the one it joined (ADR-292 D8), in Nikaia.
 use crate::runtime::error::{indented, long_head, trace_note};
 
+/// Whether this process captures a trace when an error is raised: not read yet,
+/// or what [`tracing`] read. One byte, so that the site of a `throw` tests it
+/// with one comparison.
+static TRACING: AtomicU8 = AtomicU8::new(TRACING_UNREAD);
+const TRACING_UNREAD: u8 = 0;
+const TRACING_OFF: u8 = 1;
+const TRACING_ON: u8 = 2;
+
 /// Whether this process captures a trace when an error is raised.
 ///
-/// Read once. A program that never asks pays this check once rather than per
-/// error, and pays nothing for the capture itself.
+/// Read from the environment once. A program that never asks pays one
+/// comparison per error, and nothing for the capture itself.
 fn tracing() -> bool {
-    static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| match std::env::var("NIKAIA_TRACE") {
-        Ok(v) => v != "0" && !v.is_empty(),
-        Err(_) => false,
-    })
+    match TRACING.load(Ordering::Relaxed) {
+        TRACING_OFF => return false,
+        TRACING_ON => return true,
+        _ => {}
+    }
+    let on = std::env::var("NIKAIA_TRACE").is_ok_and(|v| v != "0" && !v.is_empty());
+    let read = if on { TRACING_ON } else { TRACING_OFF };
+    TRACING.store(read, Ordering::Relaxed);
+    on
 }
 
 /// Where a `throw` was, as the compiler wrote it: **a reference to the text**
@@ -117,7 +129,22 @@ impl<S> Tail<S> {
 
     /// What a `throw` attaches: the site, and a trace where this process was
     /// asked for one.
+    ///
+    /// The site alone is an address with a bit set, so it is built where the
+    /// `throw` stands; everything else is out of line (ADR-failure-return-1 D1).
+    #[inline]
     fn raised(origin: Origin) -> Tail<S> {
+        match TRACING.load(Ordering::Relaxed) {
+            TRACING_OFF => Tail::site(origin),
+            _ => Tail::raised_asked(origin),
+        }
+    }
+
+    /// [`Tail::raised`] where the environment was not read yet, or asked for a
+    /// trace.
+    #[cold]
+    #[inline(never)]
+    fn raised_asked(origin: Origin) -> Tail<S> {
         match tracing() {
             // `force_capture`, not `capture`: `capture` additionally requires
             // `RUST_BACKTRACE`, so `NIKAIA_TRACE=1` alone would capture nothing.
@@ -654,14 +681,13 @@ impl<E: Error + 'static> From<Thrown<E>> for Box<dyn Error> {
 /// Part I 7.1's own example — has a lifetime, and boxing it into a
 /// `Box<dyn Error>` asks it to outlive the program (`E0521`).
 ///
-/// **Cold and never inlined**, as is every envelope constructor on the throw
-/// path ([ADR-failure-return-1](../../../docs/specification/adr/adr-failure-return-1.md)
-/// D1): inlined, the trace machinery gave every call of a failing function,
-/// failing or not, two pushes and a 168-byte frame. Out of line, the failing
-/// function's body is a compare, a branch and a jump here, and it stays a good
-/// candidate for inlining itself.
-#[cold]
-#[inline(never)]
+/// **Inlined, with the trace machinery out of line**
+/// ([ADR-failure-return-1](../../../docs/specification/adr/adr-failure-return-1.md)
+/// D1): inlined whole, that machinery gave every call of a failing function,
+/// failing or not, two pushes and a 168-byte frame. What is left here is the
+/// error itself and one word beside it, which a parser that fails to try its
+/// next alternative pays per failure.
+#[inline]
 pub fn throwing<E>(error: E, origin: Origin) -> Thrown<E> {
     Thrown {
         inner: error,

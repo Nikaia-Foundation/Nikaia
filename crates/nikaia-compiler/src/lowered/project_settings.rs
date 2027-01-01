@@ -631,25 +631,13 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn project_settings_runtime_crates(rust: &str) -> Vec<String> {
-    let mut named: Vec<String> = vec![];
-    for name in ["nikaia-std", "winnow-grammar", "winnow"] { if rust.contains(&*nikaia_std::block::Text::from(name.replace('-', "_"))) { named.push(nikaia_std::block::Text::from(name.to_string())); } }
-    named
-}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub fn project_settings_runtime_trace(crates: &[String]) -> Vec<String> {
-    if nikaia_std::list::contains(&crates, &"winnow-grammar") { return vec![String::from("winnow-grammar/trace")]; }
+    if rust.contains("nikaia_std") { return vec![String::from("nikaia-std")]; }
     vec![]
 }
 
 pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let parsed = project_settings_runtime_crates("use ::winnow_grammar::rt; use nikaia_std::prelude;");
-    match (&(vec!["nikaia-std", "winnow-grammar", "winnow"]), ) { (__nikaia_right, ) => if !(parsed == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(parsed == [\"nikaia-std\", \"winnow-grammar\", \"winnow\"])", None, &[("parsed", (&&nikaia_std::abort::Operand(&(parsed))).shown()), ("[\"nikaia-std\", \"winnow-grammar\", \"winnow\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
-    match (&(project_settings_runtime_trace(&parsed)), &(vec!["winnow-grammar/trace"]), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(project_settings_runtime_trace(parsed) == [\"winnow-grammar/trace\"])", None, &[("project_settings_runtime_trace(parsed)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("[\"winnow-grammar/trace\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
-    let plain = project_settings_runtime_crates("use nikaia_std::prelude;");
-    match (&(vec!["nikaia-std"]), ) { (__nikaia_right, ) => if !(plain == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(plain == [\"nikaia-std\"])", None, &[("plain", (&&nikaia_std::abort::Operand(&(plain))).shown()), ("[\"nikaia-std\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
-    if !(project_settings_runtime_trace(&plain).is_empty()) { nikaia_std::abort::assertion_failed("assert(project_settings_runtime_trace(plain).is_empty())", None, &[]) };
+    let parsed = project_settings_runtime_crates("use ::nikaia_std::parser_runtime as __wg;");
+    match (&(vec!["nikaia-std"]), ) { (__nikaia_right, ) => if !(parsed == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(parsed == [\"nikaia-std\"])", None, &[("parsed", (&&nikaia_std::abort::Operand(&(parsed))).shown()), ("[\"nikaia-std\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     if !(project_settings_runtime_crates("fn main() { println!(\"hi\"); }").is_empty()) { nikaia_std::abort::assertion_failed("assert(project_settings_runtime_crates(\"fn main() { println!(\\\"hi\\\"); }\").is_empty())", None, &[]) };
     Ok(())
 }

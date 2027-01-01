@@ -54,7 +54,7 @@ impl Parsed {
     pub fn kept_function_text(&self, func: &compiler::Expr) -> String { compiler::parsed_kept_function_text(func, &self.interner) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn text(&self, sym: parsing::Symbol) -> &str { self.interner.resolve(sym) }
+    pub fn text(&self, sym: parsing::Symbol) -> &str { self.interner.resolve(&sym) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn unaliased(&self, name: &str) -> String { compiler::unaliased_in(&self.aliases, name) }

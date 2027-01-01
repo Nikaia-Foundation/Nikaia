@@ -62,6 +62,7 @@ impl[C] ParseInputOf[C] {
 	}
 
 	/// The text not read yet.
+	@inline
 	pub fn rest(self) -> String from self sync {
 		return self.text.rest()
 	}
@@ -69,42 +70,58 @@ impl[C] ParseInputOf[C] {
 	/// The next `n` bytes as text, and moves past them: a view of the source,
 	/// not of the input, so it stays while the parse goes on. It stops the
 	/// program where `advance` does.
+	@inline
 	pub fn take(mut self, n: i64) -> String sync {
-		let start = self.text.at()
-		let end = start.forward(bytes: n) ??
-			panic(f"cannot take {n} bytes: past the end or inside a character")
-		self.text.go(end)
-		return self.text.text().between(start, end)
+		return self.text.take(n) ?? off_the_text(n)
 	}
+
+	/// **The same text at the same place**, with `state` as the context: a
+	/// step parses through it with a context of its own, and `reset` to its
+	/// `kept` moves this input as far.
+	pub fn over[D](self, keep state: D) -> ParseInputOf[D] sync {
+		let mut text = text::Cursor(self.text.text())
+		text.go(self.text.at())
+		return ParseInputOf { text: text, state: state }
+	}
+}
+
+// Out of line: the message would otherwise be built into every step on.
+@cold
+fn off_the_text(n: i64) -> never sync {
+	panic(f"cannot move on by {n} bytes: past the end or inside a character")
 }
 
 impl[C] ParserInput for ParseInputOf[C] {
 	type Kept = text::Pos
 
+	@inline
 	fn kept(self) -> text::Pos {
 		return self.text.at()
 	}
 
+	@inline
 	fn reset(mut self, to: text::Pos) {
 		self.text.go(to)
 	}
 
+	@inline
 	fn offset(self) -> i64 {
 		return self.text.at().bytes()
 	}
 
+	@inline
 	fn rest_bytes(self) -> Bytes from self {
 		return self.text.rest().bytes
 	}
 
+	@inline
 	fn whole_bytes(self) -> Bytes from self {
 		return self.text.text().bytes
 	}
 
+	@inline
 	fn advance(mut self, n: i64) {
-		let to = self.text.at().forward(bytes: n) ??
-			panic(f"cannot move on by {n} bytes: past the end or inside a character")
-		self.text.go(to)
+		let _ = self.text.take(n) ?? off_the_text(n)
 	}
 }
 
@@ -125,6 +142,16 @@ impl[C] ParseBytesOf[C] {
 		return ParseBytesOf { source: source, at: 0, state: state }
 	}
 
+	/// The bytes not read yet: a view of the source, not of the input, so it
+	/// stays while the parse goes on. It stops the program where `advance`
+	/// does.
+	pub fn rest(self) -> Bytes from self sync {
+		if self.at < 0 || self.at > self.source.len() as i64 {
+			panic(f"no input at byte {self.at}: past the end")
+		}
+		return self.source[self.at..]
+	}
+
 	/// The next `n` bytes, and moves past them: a view of the source, not of
 	/// the input, so it stays while the parse goes on. It stops the program
 	/// where `advance` does.
@@ -137,6 +164,12 @@ impl[C] ParseBytesOf[C] {
 		let to = start + n
 		self.at = to
 		return self.source[start..<to]
+	}
+
+	/// **The same bytes at the same place**, with `state` as the context: as
+	/// `ParseInputOf`'s.
+	pub fn over[D](self, keep state: D) -> ParseBytesOf[D] from self sync {
+		return ParseBytesOf { source: self.source[0..], at: self.at, state: state }
 	}
 }
 
@@ -156,10 +189,7 @@ impl[C] ParserInput for ParseBytesOf[C] {
 	}
 
 	fn rest_bytes(self) -> Bytes from self {
-		if self.at < 0 || self.at > self.source.len() as i64 {
-			panic(f"no input at byte {self.at}: past the end")
-		}
-		return self.source[self.at..]
+		return self.rest()
 	}
 
 	fn whole_bytes(self) -> Bytes from self {

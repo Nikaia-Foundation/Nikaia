@@ -19,11 +19,12 @@ pub struct OwnerType {
     pub variants: Vec<OwnerVariant>,
     pub owns: bool,
     pub cleans: bool,
+    pub text: bool,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for OwnerType {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.variants) + nikaia_std::__nikaia_deep_size!(self.owns) + nikaia_std::__nikaia_deep_size!(self.cleans)
+        nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.variants) + nikaia_std::__nikaia_deep_size!(self.owns) + nikaia_std::__nikaia_deep_size!(self.cleans) + nikaia_std::__nikaia_deep_size!(self.text)
     }
 }
 

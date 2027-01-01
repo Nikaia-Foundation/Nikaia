@@ -182,12 +182,7 @@ pub fn gr_manifest(key: &str, dependencies: &[(String, String)]) -> String {
     out.push_str("version = \"0.0.0\"\nedition = \"2024\"\n\n[[bin]]\n");
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("name = \"p{}\"\npath = \"src/main.rs\"\n\n", key)); };
     out.push_str("[dependencies]\n");
-    let mut traced = false;
-    for (name, value) in dependencies.iter() {
-        if name == "\"winnow-grammar\"" { traced = true; }
-        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{} = {}\n", name, value)); };
-    }
-    if traced { out.push_str("\n[features]\ntrace = [\"winnow-grammar/trace\"]\n"); }
+    for (name, value) in dependencies.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{} = {}\n", name, value)); }; }
     out.push_str(CR_DEPENDENCY_PROFILE);
     out.push_str(&cr_std_profile(dependencies));
     out.push_str(&cr_own_profile(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 1 + nikaia_std::block::room(__nikaia_f0), "p{}", __nikaia_f0)));
@@ -213,5 +208,5 @@ fn __nikaia_text(out: &mut String, s: &str) {
 ")
 }
 
-pub(crate) fn gr_main(named: &str, entry: &str, dump: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = entry, __nikaia_f2 = dump] 840 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "\nfn main() {{\n    let path = std::env::args().nth(1).expect(\"the input path\");\n    let text = std::fs::read_to_string(&path).expect(\"reading the input\");\n    let outcome = {{\n        use winnow::Parser;\n        let _source = &*text;\n        let mut stream = winnow_grammar::ParseInput {{\n            state: winnow_grammar::ParseContext::with_state(nikaia_std::runtime::line_breaks()),\n            input: winnow::stream::LocatingSlice::new(_source),\n        }};\n        {}::parse_{}().parse_next(&mut stream).map_err(|e| nikaia_std::grammar::failed(e.render(_source), e))\n    }};\n    match outcome {{\n        Ok(value) => {{\n            let mut out = String::new();\n{}            println!(\"{{out}}\");\n        }}\n        Err(message) => {{\n            eprint!(\"{{message}}\");\n            std::process::exit(2);\n        }}\n    }}\n}}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2) }
+pub(crate) fn gr_main(named: &str, entry: &str, dump: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = entry, __nikaia_f2 = dump] 481 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "\nfn main() {{\n    let path = std::env::args().nth(1).expect(\"the input path\");\n    let text = std::fs::read_to_string(&path).expect(\"reading the input\");\n    let outcome = nikaia_std::grammar::parse(&*text, {}::parse_{}());\n    match outcome {{\n        Ok(value) => {{\n            let mut out = String::new();\n{}            println!(\"{{out}}\");\n        }}\n        Err(message) => {{\n            eprint!(\"{{message}}\");\n            std::process::exit(2);\n        }}\n    }}\n}}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2) }
 

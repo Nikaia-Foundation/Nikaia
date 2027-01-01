@@ -41,7 +41,7 @@ impl CheckState {
             Expr::LitStr { .. } => true,
             Expr::Variable(symbol, _) => {
                 let symbol = *symbol;
-                let name = nikaia_std::block::Text::from(world.words.resolve(symbol).to_string());
+                let name = nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string());
                 let found = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 check_name_is_text(&found.ty) || self.flow.text_paths.contains(&found.id)
             },
@@ -56,7 +56,7 @@ impl CheckState {
             },
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                let word = nikaia_std::block::Text::from(world.words.resolve(method).to_string());
+                let word = nikaia_std::block::Text::from(world.words.resolve(&method).to_string());
                 if word != "join" && word != "with_extension" { return false; }
                 if !self.made_from_text(world, receiver) { return false; }
                 for arg in args.iter() { if !self.made_from_text(world, arg) { return false; } }
@@ -71,7 +71,7 @@ impl CheckState {
         match hole {
             Expr::Variable(symbol, _) => {
                 let symbol = *symbol;
-                let name = nikaia_std::block::Text::from(world.words.resolve(symbol).to_string());
+                let name = nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string());
                 let found = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 let a_path = match found.ty {
                     Ty::Named { ref name, .. } => name == "fs::Path",
@@ -118,7 +118,7 @@ impl CheckState {
             Expr::Variable(symbol, _) => {
                 let symbol = *symbol;
                 if !check_name_wants_text(want) { return false; }
-                let name = nikaia_std::block::Text::from(world.words.resolve(symbol).to_string());
+                let name = nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string());
                 let found = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 let holes = match match *nikaia_std::index::get(&self.flow.path_lets, &found.id) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),

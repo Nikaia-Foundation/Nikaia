@@ -47,7 +47,7 @@ pub fn walker_facts_line(pass_name: &str, proved: &collections::BTreeMap<String,
 // this was written - see `contracts::sync`.
 pub fn walker_words(names: &parsing::InternerContext, count: u32) -> String {
     let mut written: String = String::from("");
-    for word in 0..count { written.push_str(&names.resolve(parsing::Symbol::from_index(word)).quoted()); }
+    for word in 0..count { written.push_str(&names.resolve(&parsing::Symbol::from_index(word)).quoted()); }
     hash::sha256_hex(written.as_bytes())
 }
 

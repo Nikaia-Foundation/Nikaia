@@ -785,8 +785,9 @@ fn reads_for(layout: &Layout, allowlist: Option<&Path>) -> Result<assets::Reads>
 /// Inside a project the file is a file of that project: its package is the
 /// directory it sits in and its dependencies are the ones the manifest
 /// declares, resolved by [`packages_of`] exactly as a build resolves them.
-/// Outside one it is standalone and has none - which is what its `use` lines
-/// are then told (`modules::collect_one`).
+/// Outside one it is standalone and has none but the official packages it
+/// takes in (ADR-338 D3) - which is what its `use` lines are then told
+/// (`modules::collect_one`).
 /// **What a build of one file may read and where it compiles build-time
 /// code**: the same [`reads_for`] its lowering uses, for a report that has to
 /// answer as the lowering did.
@@ -814,7 +815,10 @@ pub fn read_file(input: &Path) -> Result<(modules::Program, Vec<modules::Depende
             modules::Program::read_program_test(input, &packages)?,
             packages,
         )),
-        false => Ok((modules::Program::read_one(input)?, packages)),
+        false => Ok((
+            modules::Program::read_one_open(input, &packages, &modules::Open::new())?,
+            packages,
+        )),
         true => Ok((modules::Program::read_with(input, &packages)?, packages)),
     }
 }
@@ -823,9 +827,33 @@ pub fn read_file(input: &Path) -> Result<(modules::Program, Vec<modules::Depende
 /// them to [`lower_reading`], which reads the program itself, so the files
 /// are not parsed and their ledger inferred twice.
 pub fn packages_of_file(input: &Path, tests: bool) -> Result<Vec<modules::Dependency>> {
+    packages_of_open(input, tests, &modules::Open::new())
+}
+
+/// **The official packages a file of no project takes in** (ADR-338 D3): the
+/// ones its `use` lines name, in the text `open` holds of it where an editor
+/// has it open. A file that cannot be read is refused where it is collected.
+fn packages_alone(input: &Path, open: &modules::Open) -> Result<Vec<modules::Dependency>> {
+    let text = match open.get(input.display().to_text().as_str()) {
+        Some(text) => text.clone(),
+        None => std::fs::read_to_string(input).unwrap_or_default().into(),
+    };
+    let view = project_members::project_members_manifest_of_text(&text, &Manifests::default());
+    if view.keys.is_empty() {
+        return Ok(Vec::new());
+    }
+    packages_of_view(&view, input, false)
+}
+
+/// [`packages_of_file`], with the files an editor has open.
+fn packages_of_open(
+    input: &Path,
+    tests: bool,
+    open: &modules::Open,
+) -> Result<Vec<modules::Dependency>> {
     let layout = crate::manifest::layout_of(input);
     if !layout.in_project {
-        return Ok(Vec::new());
+        return packages_alone(input, open);
     }
     let manifest = Manifest::read(&layout.root.join("nikaia.toml"))?;
     // Not announced: `Manifest::find` already read this manifest for the
@@ -946,7 +974,8 @@ pub fn project_for_file(
 
     let mut settings = Settings::resolve(&Manifest::find(file)?, target)?;
     command_line(&mut settings)?;
-    let lowered = lower_reading(file, &settings, no_cache, &[], allowlist)?;
+    let packages = packages_of_file(file, false)?;
+    let lowered = lower_reading(file, &settings, no_cache, &packages, allowlist)?;
     ran_made_from(lowered.pending.is_none().then_some(lowered.inputs));
     let warned = true;
 
@@ -1271,8 +1300,11 @@ pub fn diagnose(
 ) -> Vec<(String, nikaia_compiler::render::Shown)> {
     let (checked, mut found) = diagnostics::collecting(|| -> Result<()> {
         let (manifest, packages) = match alone {
-            true => (Manifest::default(), Vec::new()),
-            false => (Manifest::find(input)?, packages_of_file(input, tests)?),
+            true => (Manifest::default(), packages_alone(input, open)?),
+            false => (
+                Manifest::find(input)?,
+                packages_of_open(input, tests, open)?,
+            ),
         };
         let mut settings = Settings::resolve(&manifest, None)?;
         settings.words.tests = tests;
@@ -1354,8 +1386,11 @@ fn checked_unit<R>(
 ) -> Option<R> {
     let (found, _) = diagnostics::collecting(|| -> Result<Option<R>> {
         let (manifest, packages) = match alone {
-            true => (Manifest::default(), Vec::new()),
-            false => (Manifest::find(input)?, packages_of_file(input, false)?),
+            true => (Manifest::default(), packages_alone(input, open)?),
+            false => (
+                Manifest::find(input)?,
+                packages_of_open(input, false, open)?,
+            ),
         };
         let settings = Settings::resolve(&manifest, None)?;
         with_lower_host(
@@ -2112,7 +2147,8 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
         // **Outside a project it is the one file.** A package is a directory *of a
         // project*, which is what a `nikaia.toml` declares; a directory of loose
         // examples is a directory of programs, and compiling one of them must not
-        // pull in the other ten (ADR-286 D1, `modules::collect_one`).
+        // pull in the other ten (ADR-286 D1, `modules::collect_one`). It takes in
+        // the official packages it names (ADR-338 D3).
         //
         // **Only the files** (#2395): they are all the key is made of, and a
         // hit needs no more; `infer_program` infers the ledger on a miss.
@@ -2125,7 +2161,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
                 modules::Gathered::for_tests_open(input, packages, in_project, self.open)
             }
             (false, true) => modules::Gathered::with_open(input, packages, self.open),
-            (false, false) => modules::Gathered::one_open(input, self.open),
+            (false, false) => modules::Gathered::one_open(input, packages, self.open),
         };
         let (gathered, trees) = modules::with_trees(self.want.tree, read);
         *self.trees.borrow_mut() = trees;
@@ -4267,18 +4303,6 @@ impl Project {
             dependencies.insert(taken.name.as_str().to_string(), toml::Value::Table(table));
         }
 
-        // `project_settings_runtime_trace`: the feature `trace` a program with
-        // a `grammar` declares.
-        let names: Vec<String> = dependencies.keys().map(|name| name.to_text()).collect();
-        let trace = project_settings::project_settings_runtime_trace(&names);
-        let mut features = BTreeMap::new();
-        if !trace.is_empty() {
-            features.insert(
-                "trace".to_string(),
-                trace.iter().map(|on| on.as_str().to_string()).collect(),
-            );
-        }
-
         Ok(CargoProject {
             package: Package {
                 name: member.name.as_str().to_string(),
@@ -4307,7 +4331,6 @@ impl Project {
                 CrateKind::WasmLibrary => self.program_name(&member.name).replace('-', "_"),
             },
             bin_path: member.entry.clone(),
-            features,
             dependencies,
         })
     }
@@ -4478,7 +4501,7 @@ impl Project {
     ///
     /// **The position is translated and the text is not**, which is ADR-300's
     /// own choice and is honest for most of what arrives: the lowering is name
-    /// for name (ADR-grammar-lowering-v1 D2), so "`xs` does not live long enough" is already a
+    /// for name (ADR-grammar-lowering-v2 D2), so "`xs` does not live long enough" is already a
     /// sentence about the Nikaia source and only its place was wrong. It is
     /// *not* honest for a trait-bound error, whose every noun is a Rust type the
     /// author did not write - and rewriting one into Nikaia vocabulary is a
@@ -6401,8 +6424,8 @@ pub fn build_time_tree() -> (PathBuf, String) {
 /// grammar run compiles ([`crate::grammar_run`]).
 ///
 /// **The same table a program gets**, rendered: a parser compiled against a
-/// different `winnow` from the one the program links is a type error at every
-/// `Stream`, and the point of compiling the generated parser at all is that it
+/// different `std` from the one the program links is a type error at every
+/// value, and the point of compiling the generated parser at all is that it
 /// *is* the program's parser.
 pub fn runtime_dependencies_for(rust: &str) -> Vec<(String, String)> {
     runtime_dependencies(rust, &crate::emit::Build::default())
@@ -6416,8 +6439,7 @@ pub fn runtime_dependencies_for(rust: &str) -> Vec<(String, String)> {
 }
 
 /// The runtime crates `rust` names (`project_settings_runtime_crates`), each
-/// with its declaration: `std` by path into the sysroot, the other two as
-/// `build.rs` baked them in.
+/// with its declaration: `std` by path into the sysroot.
 fn runtime_dependencies(
     rust: &str,
     build: &crate::emit::Build,
@@ -6460,21 +6482,6 @@ fn runtime_dependencies(
             table.insert("features".to_string(), toml::Value::Array(features));
         }
         out.insert("nikaia-std".to_string(), toml::Value::Table(table));
-    }
-
-    for (crate_name, declaration) in [
-        ("winnow-grammar", env!("NIKAIA_RUNTIME_WINNOW_GRAMMAR")),
-        ("winnow", env!("NIKAIA_RUNTIME_WINNOW")),
-    ] {
-        if !named.iter().any(|name| name == crate_name) {
-            continue;
-        }
-        let value: toml::Value = toml::from_str(&format!("value = {declaration}"))
-            .map(|table: toml::Table| table["value"].clone())
-            .with_context(|| {
-                format!("the `{crate_name}` declaration this compiler was built with")
-            })?;
-        out.insert(crate_name.to_string(), value);
     }
 
     Ok(out)

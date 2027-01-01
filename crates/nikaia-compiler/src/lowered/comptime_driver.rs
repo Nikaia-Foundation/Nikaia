@@ -4,8 +4,6 @@
 pub(crate) fn cr_bundle_source() -> String {
     String::from("// GENERATED (ADR-321 D3, D10).
 pub extern crate nikaia_std;
-pub extern crate winnow;
-pub extern crate winnow_grammar;
 
 /// What every run has live, against the bound its program sets.
 pub static LIVE: nikaia_std::build_time::Counted = nikaia_std::build_time::Counted::new();

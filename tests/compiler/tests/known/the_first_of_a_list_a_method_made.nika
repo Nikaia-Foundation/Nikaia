@@ -1,0 +1,8 @@
+// Known defect: `.first()` on a list that a method returned ends in an internal compiler error (NK1343) (#6343)
+struct Shelf { size: i64 }
+impl Shelf { fn all(self) -> Vec[String] { return [f"{self.size}"] } }
+fn main() throws {
+	let shelf = Shelf { size: 1 }
+	let first = shelf.all().first()
+	println(first ?? "none")
+}

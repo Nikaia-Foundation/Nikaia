@@ -79,7 +79,7 @@ pub fn grammar_run_compile_and_run[H: GrammarRunHost](
 	}
 
 	// **One target directory for every parser on the machine**: what a
-	// parser depends on - `std`, `winnow`, the grammar runtime - is the
+	// parser depends on - `std`, whose runtime reads the input - is the
 	// same for all of them, and under each project's build-time directory it was
 	// compiled again for every new project (half a minute before the
 	// first grammar could run). Each parser is a crate of its own name

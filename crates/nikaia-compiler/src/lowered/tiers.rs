@@ -79,7 +79,7 @@ pub(crate) fn is_a_container_name(callee: &str) -> bool {
 }
 
 pub(crate) fn written_as_text(names: &parsing::InternerContext, ty: &Type) -> bool {
-    let name = names.resolve(ty.name);
+    let name = names.resolve(&ty.name);
     name == TEXT || name == TEXT_VIEW
 }
 
@@ -87,7 +87,7 @@ pub(crate) fn plain_string(names: &parsing::InternerContext, ty: &Type) -> bool 
 
 pub(crate) fn container_of(names: &parsing::InternerContext, ty: &Type) -> Option<String> {
     if ty.is_view || ty.is_tuple || (*ty.code).is_some() { return None; }
-    let name = last_segment(names.resolve(ty.name));
+    let name = last_segment(names.resolve(&ty.name));
     if is_a_container_name(&name) { return Some(name); }
     None
 }
