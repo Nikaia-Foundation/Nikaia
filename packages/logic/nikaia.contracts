@@ -2175,6 +2175,13 @@ panics = true
 touches = []
 signature = "(ref mut self, keep p: SvPoly, keep m: bigint::BigInt) -> String"
 
+[fn."SvReplay::bare_facts"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["sources: borrowed", "multipliers: borrowed"]
+signature = "(ref self, sources: ref Vec[SvSrc], multipliers: ref Vec[i64]) -> bool"
+
 [fn."SvReplay::bare_sources"]
 sync = "inferred"
 panics = false
@@ -2288,7 +2295,7 @@ signature = "(ref mut self, query: ref SvQuery, log: ref SvSteps, step: ref SvSt
 
 [fn."SvReplay::step_bare"]
 sync = "inferred"
-panics = false
+panics = true
 touches = []
 views = ["step: borrowed"]
 signature = "(ref self, step: ref SvStep) -> bool"
