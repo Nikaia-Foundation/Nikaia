@@ -1,0 +1,112 @@
+// crates/nikaia-compiler/src/rows_bodies.nika
+//
+// **From the one list a file's parse writes to its bodies** (ADR-body-steps-v1
+// D1, D4). The grammar's output is one list for the whole file: each body, and
+// each expression outside one, ends in a row that is a part of no other. Here
+// the list is taken apart at those rows, and each part is settled on its own.
+//
+// **A construct that is not covered yet says no number of parts.** Its action
+// writes what stands in its place as one block, whatever that was, so its row
+// carries `ROW_PARTS_OPEN` and the number is counted here, from the places: the
+// parts are the rows before it that begin no earlier than it does. When the
+// last construct has its entry, no row carries the mark and the count goes.
+
+/// The mark of a row whose parts are counted by their places. What is added to
+/// it is the number of parts that stand before the row's own place: one for an
+/// operator, whose place begins after its left side.
+pub comptime ROW_PARTS_OPEN: u32 = 2147483648
+
+/// The rows of each body in `rows`, in the order of the file, settled.
+pub fn rows_bodies(rows: ref Vec[Row]) -> Vec[Rows] sync throws {
+	let mut roots: Vec[i64] = []
+	let mut parts: Vec[u32] = []
+	for n in 0..<rows.len() {
+		let row = rows.get(n) ?? throw RowsFault::NoSuchRow { row: n }
+		let count = rows_parts_of(rows, roots, row)
+		let has = roots.len()
+		if count > has { throw RowsFault::TooFewParts { row: n, has: has, wants: count } }
+		let mut first = n
+		for part in 0..<count { first = roots.pop() ?? first }
+		roots.push(first)
+		parts.push(count as u32)
+	}
+	let mut bodies: Vec[Rows] = []
+	for at in 0..<roots.len() {
+		let from = roots.get(at) ?? 0
+		let to = roots.get(at + 1) ?? rows.len()
+		let mut body = Rows()
+		for n in from..<to {
+			let row = rows.get(n) ?? throw RowsFault::NoSuchRow { row: n }
+			body.append(Row {
+				kind: row.kind,
+				form: row.form,
+				construct: row.construct,
+				parts: parts.get(n) ?? 0,
+				text: row.text,
+				at: row.at,
+			})
+		}
+		body.settle()
+		bodies.push(body)
+	}
+	return bodies
+}
+
+/// How many of the blocks that begin at `roots` are parts of `row`.
+///
+/// A block begins where its first row does: rows stand in the order of the text.
+fn rows_parts_of(rows: ref Vec[Row], roots: ref Vec[i64], row: ref Row) -> i64 sync {
+	if row.parts < ROW_PARTS_OPEN { return row.parts as i64 }
+	let mut inside = 0
+	let mut at = roots.len()
+	while at > 0 {
+		let first = roots.get(at - 1) ?? 0
+		let begins = rows.get(first) ?? return inside
+		if begins.at.start < row.at.start { break }
+		inside += 1
+		at -= 1
+	}
+	return inside + (row.parts - ROW_PARTS_OPEN) as i64
+}
+
+fn rows_bodies_try(parts: u32, start: u32) -> Row {
+	return Row {
+		kind: RowKind::Block,
+		form: RowForm::Plain,
+		construct: 0,
+		parts: parts,
+		text: null,
+		at: Span { start: start, end: start + 1 },
+	}
+}
+
+test "rows that count their parts by place come apart into bodies" {
+	// `{ a + b * c }` and after it `{ }` and `{ -d }`
+	let rows = [
+		rows_bodies_try(0, 2),
+		rows_bodies_try(0, 6),
+		rows_bodies_try(0, 10),
+		rows_bodies_try(ROW_PARTS_OPEN + 1, 8),
+		rows_bodies_try(ROW_PARTS_OPEN + 1, 4),
+		rows_bodies_try(ROW_PARTS_OPEN, 0),
+		rows_bodies_try(ROW_PARTS_OPEN, 20),
+		rows_bodies_try(0, 33),
+		rows_bodies_try(ROW_PARTS_OPEN, 32),
+		rows_bodies_try(ROW_PARTS_OPEN, 30),
+	]
+	let bodies = rows_bodies(rows)
+	assert(bodies.len() == 3)
+	let first = bodies.get(0) ?? panic("the first body")
+	assert(first.parts(3) == [1, 2])
+	assert(first.parts(4) == [0, 3])
+	assert(first.parts(5) == [4])
+	let second = bodies.get(1) ?? panic("the second body")
+	assert(second.len() == 1)
+	let third = bodies.get(2) ?? panic("the third body")
+	assert(third.parts(2) == [1])
+}
+
+test "an operator without a left side is refused" {
+	let said = rows_said(fn() { rows_bodies([rows_bodies_try(ROW_PARTS_OPEN + 1, 4)]) })
+	assert(said == "row 0 says it has 1 parts, and only 0 stand before it")
+}

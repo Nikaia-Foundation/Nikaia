@@ -1,0 +1,41 @@
+// #6163: a construct the table marks as not covered writes one row, a block of
+// what was written for its parts, and the file is parsed to its end. An
+// operator takes its left side from before its own place, a rule that was tried
+// and failed (`x = 1` is first read as an expression) leaves no row, and each
+// body and each expression outside one is a list of its own.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn shown(tmp: String, args: Vec[String]) throws {
+	let out = process::command(toolchain(), args).dir(tmp.clone()).run()
+	print(out.stdout)
+	print(out.stderr.replace(tmp, "TMP"))
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let source = [
+		"struct Point { x: i64 = 1 + 2, y: i64 }",
+		"",
+		"fn area(a: i64, b: i64) -> i64 {",
+		"\tlet mut x = a * b + 1",
+		"\tx = -x",
+		"\tif x > 3 { return x } else { x += f(a, b)[0] }",
+		"\treturn match x { 1 => 2, else => x.max(3) }",
+		"}",
+		"",
+		"fn empty() {",
+		"}",
+	].join("\n")
+	fs::write("a.nika", tmp, f"{source}\n")
+	shown(tmp.path().to_text(), ["check", "--rows", "a.nika"])
+}

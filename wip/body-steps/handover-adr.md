@@ -1,0 +1,11 @@
+ADR session handover 31.12 (tip dda871afdb): stored form column done (RowStored rows_cells.nika).
+OPEN: #6181 program tests; 3 reuse of memory (idea: cell at the making row naming the place whose memory is taken; OwnersLine needs twin flag; look: emit_core_args ~1274/1315 tree_boxes/owned_tree, rebuild_trees D36, emit_tail_holes 690, emit_call_consuming_twin emit_core_args ~2930, consumed_last_uses check_core_method 1462, check_core_stmt 6138, @twin_of BigInt, nikaia_std::search::replaced); 4 tasks that change/hand back views; 5 refusals; 6 cost; async forms Setting Ready Group Later Handle Free. then #6335 NK2743, #5662 NK2742, #6173 items 2,5.
+#6174 items 4,5 + programs check_rows_types_of_{places,_operators,_values}.nika
+#6159 item 3 runtime/output.nika ParseOutputOf[I,T]=input+Vec[T], Kept=place+len, reset both, append, since(start), Ctx through context.nika:364; item 4; then remove grammar_output_unbuilt
+#6163 item 3 check --rows, check_rows_not_covered.nika, check_rows_json.nika, line in builder-facts, #6161 items 2,3; wiring Explain project.rs ~3532 ~3865 main.rs
+Wiring #6173/4/81: fills `views` of a line, lines of called values from signature, OwnerType.text/OwnersType.text; refuses by-value param holding views; D9 emitter writes `stored as`.
+#6155 tick 1,2,4,6,52,24,38 when on develop; mention #6296 #6324 #6325; #3006 closes.
+FINDINGS unfiled: a) t.push(3) list own/view passes check, lower writes bad Rust; `if a {own} else {user.tags}` check ok, lower refuses. b) old checker silent, type pass NK1343 (rel #5556): s[0] text, v[1.5], k[0]/k.x u8, q.z/q[0] number, unused let e=null, "a"+'b','a'+'b',"x" as i32,1 as bool,true as f64,300 as u8,-1 as u8,c==97 scalar,let m:i32=3000000000<<1, text part by range; NK1332 specified not built; :? missing in spec table. c) interpreter each copies/once unknown. d) lowering&rows: top-level | split loses set_alternatives; tuple of two maps one into result; ListRepeat seeded call; xs[a..<b]=src step 19; fallback leaving from inside task rest; imprecise keep bytes.text().lines().map(clone).collect()
+Rust #557/#125: check_package project.rs, ForeignHost::text_beside, 3 impls either_text.rs, LowerHost.described comptime_run.rs
+ADR D7 check: "Decided on the way" in #6181, more=N / stored= notation.
+Close with develop: #6158 #6160 #6162 #6180 #6294 #6296 #3006 #4362 #4784

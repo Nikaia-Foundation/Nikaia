@@ -1,0 +1,65 @@
+// crates/nikaia-compiler/src/rows_file.nika
+//
+// **`nikaia check --rows FILE`** (#6161): the rows the parser writes for each
+// body of a file, as text or as JSON. It reads the file again and prints only;
+// the check itself goes on as without it.
+
+/// The rows of every body of `source`. `asked` is what the command line said:
+/// `text` or `json`, and after a `\u{1f}` the one column to show, or nothing
+/// for all filled ones.
+pub fn rows_report(source: String, asked: String) -> String {
+	let (form, column) = asked.split_once("\u{1f}") ?? (asked, "")
+	let only = rows_column_named(column)
+	if only == null && column != "" {
+		return f"There is no column `{column}`. The columns are {rows_columns_said()}.\n"
+	}
+	return rows_of_file(source, only, form == "json") catch {
+		return f"The rows do not fit together: {error.message()}.\n"
+	}
+}
+
+fn rows_columns_said() -> String sync {
+	let mut words: Vec[String] = []
+	for cell in rows_columns() { words.push(f"`{cell.word()}`") }
+	return words.join(", ")
+}
+
+fn rows_of_file(source: String, only: RowCell?, json: bool) -> String throws {
+	let words = parsing::InternerContext()
+	let written = ParserGrammar::program_rows(Bytes(source.bytes().collect()); words: words)
+	let cells = RowsCells()
+	let texts = RowsTexts()
+	let types = RowsTypes()
+	let mut out = ""
+	let mut bodies: Vec[String] = []
+	for body in rows_bodies(written) {
+		let shown = rows_named(body, rows_shown(body, cells, texts, types, only))
+		if json {
+			bodies.push(rows_json(shown))
+			continue
+		}
+		let last = body.row(body.len() - 1)
+		out.push_str(f"body at {last.at.start}..{last.at.end}\n")
+		out.push_str(rows_text(shown))
+	}
+	if json { return f"[{bodies.join(", ")}]\n" }
+	return out
+}
+
+/// The same rows, each with the construct it comes from where the table of
+/// constructs does not say yet what that one writes.
+fn rows_named(body: ref Rows, shown: Vec[RowShown]) -> Vec[RowShown] sync throws {
+	let entries = constructs_of_a_body()
+	let mut named: Vec[RowShown] = []
+	for row in shown {
+		let number = body.row(row.number).construct
+		let entry = entries.get(number as i64) ?? throw RowsFault::NoSuchRow { row: row.number }
+		let construct = match entry.says {
+			ConstructSays::Later { step, .. } => f"{entry.construct} is not covered, step {step}",
+			ConstructSays::Step(step) => f"{entry.construct} is not covered, step {step}",
+			else => null,
+		}
+		named.push(row with { construct: construct })
+	}
+	return named
+}
