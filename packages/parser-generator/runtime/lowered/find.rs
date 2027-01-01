@@ -11,6 +11,7 @@ pub trait FindBytes {
 pub(crate) trait ByteSearch {
     fn hits(&self, chunk: simd::Fixed<u8, 16>) -> simd::Mask<u8, 16>;
     fn far(&self, hay: &[u8]) -> Option<i64>;
+    fn farther(&self, hay: &[u8]) -> Option<i64>;
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -88,9 +89,15 @@ impl ByteSearch for FindBytes2 {
     fn hits(&self, chunk: simd::Fixed<u8, 16>) -> simd::Mask<u8, 16> { chunk.eq(simd::splat(self.a)) | chunk.eq(simd::splat(self.b)) }
     #[inline(never)]
     fn far(&self, hay: &[u8]) -> Option<i64> {
+        if hay.len() >= 32 {
+            let next = self.hits(simd::load_proven(unsafe { nikaia_std::proven::lanes::<u8, 16>(&hay, (16) as usize) })).first();
+            if next.is_some() { return Some(unsafe { nikaia_std::proven::add::<i64>(next.unwrap(), 16) }); }
+        }
+        self.farther(&hay)
+    }
+    #[inline(never)]
+    fn farther(&self, hay: &[u8]) -> Option<i64> {
         if hay.len() < 32 { return bytes::first_of_two(&hay, self.a, self.b); }
-        let next = self.hits(simd::load_proven(unsafe { nikaia_std::proven::lanes::<u8, 16>(&hay, (16) as usize) })).first();
-        if next.is_some() { return Some(unsafe { nikaia_std::proven::add::<i64>(next.unwrap(), 16) }); }
         let rest = &unsafe { nikaia_std::proven::cut(&hay, (32) as usize, (hay.len() as i64) as usize) };
         let at = match bytes::first_of_two(rest, self.a, self.b) { Some(__nikaia_value) => __nikaia_value, None => return None };
         Some(unsafe { nikaia_std::proven::add::<i64>(at, 32) })
@@ -135,9 +142,15 @@ impl ByteSearch for FindBytes3 {
     }
     #[inline(never)]
     fn far(&self, hay: &[u8]) -> Option<i64> {
+        if hay.len() >= 32 {
+            let next = self.hits(simd::load_proven(unsafe { nikaia_std::proven::lanes::<u8, 16>(&hay, (16) as usize) })).first();
+            if next.is_some() { return Some(unsafe { nikaia_std::proven::add::<i64>(next.unwrap(), 16) }); }
+        }
+        self.farther(&hay)
+    }
+    #[inline(never)]
+    fn farther(&self, hay: &[u8]) -> Option<i64> {
         if hay.len() < 32 { return bytes::first_of_three(&hay, self.a, self.b, self.c); }
-        let next = self.hits(simd::load_proven(unsafe { nikaia_std::proven::lanes::<u8, 16>(&hay, (16) as usize) })).first();
-        if next.is_some() { return Some(unsafe { nikaia_std::proven::add::<i64>(next.unwrap(), 16) }); }
         let rest = &unsafe { nikaia_std::proven::cut(&hay, (32) as usize, (hay.len() as i64) as usize) };
         let at = match bytes::first_of_three(rest, self.a, self.b, self.c) { Some(__nikaia_value) => __nikaia_value, None => return None };
         Some(unsafe { nikaia_std::proven::add::<i64>(at, 32) })

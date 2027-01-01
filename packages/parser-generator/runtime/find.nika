@@ -45,6 +45,11 @@ trait ByteSearch {
 	/// `find` where the first 16 bytes hold none, or `hay` is shorter. **Out of
 	/// line**, so that the scan around the inline compare stays small.
 	fn far(self, hay: Bytes) -> i64? sync
+
+	/// `far` where the next 16 bytes hold none either: memchr's search. A
+	/// function of its own, so that `far` keeps nothing over a call and saves
+	/// no register.
+	fn farther(self, hay: Bytes) -> i64? sync
 }
 
 /// `FindBytes.near`.
@@ -127,12 +132,19 @@ impl ByteSearch for FindBytes2 {
 
 	@inline(never)
 	fn far(self, hay: Bytes) -> i64? {
+		if hay.len() >= 32 {
+			let next = self.hits(simd::load(hay, 16)).first()
+			if next != null {
+				return next + 16
+			}
+		}
+		return self.farther(hay)
+	}
+
+	@inline(never)
+	fn farther(self, hay: Bytes) -> i64? {
 		if hay.len() < 32 {
 			return bytes::first_of_two(hay, self.a, self.b)
-		}
-		let next = self.hits(simd::load(hay, 16)).first()
-		if next != null {
-			return next + 16
 		}
 		let rest = hay[32..]
 		let at = bytes::first_of_two(rest, self.a, self.b) ?? return null
@@ -184,12 +196,19 @@ impl ByteSearch for FindBytes3 {
 
 	@inline(never)
 	fn far(self, hay: Bytes) -> i64? {
+		if hay.len() >= 32 {
+			let next = self.hits(simd::load(hay, 16)).first()
+			if next != null {
+				return next + 16
+			}
+		}
+		return self.farther(hay)
+	}
+
+	@inline(never)
+	fn farther(self, hay: Bytes) -> i64? {
 		if hay.len() < 32 {
 			return bytes::first_of_three(hay, self.a, self.b, self.c)
-		}
-		let next = self.hits(simd::load(hay, 16)).first()
-		if next != null {
-			return next + 16
 		}
 		let rest = hay[32..]
 		let at = bytes::first_of_three(rest, self.a, self.b, self.c) ?? return null
