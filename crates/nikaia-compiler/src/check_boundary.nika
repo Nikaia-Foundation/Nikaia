@@ -86,9 +86,14 @@ impl CheckState {
 		}
 		let fields = self.fields_of(world, name) ?? return []
 		for field in fields {
-			if rust_constant_type(world.library, field.ty) != null
-				|| self.declared_below(world, field.ty) != null {
-				let inner = self.unwritable_field(world, element_of(field.ty))
+			// A `T?` crosses where its `T` does (ADR-311 D1, #1087).
+			let held: ref Ty = match field.ty {
+				Ty::Nullable(inner) => inner,
+				else => field.ty,
+			}
+			if rust_constant_type(world.library, held) != null
+				|| self.declared_below(world, held) != null {
+				let inner = self.unwritable_field(world, element_of(held))
 				if inner.len() > 0 {
 					return inner
 				}
@@ -96,8 +101,8 @@ impl CheckState {
 			}
 			// A field that is itself a declared `struct` is fine where *its*
 			// fields are, which is the same question one level in.
-			if self.names_a_struct(world, field.ty)
-				&& self.unwritable_field(world, field.ty).len() == 0 {
+			if self.names_a_struct(world, held)
+				&& self.unwritable_field(world, held).len() == 0 {
 				continue
 			}
 			return [field.name.clone(), field.ty.text()]

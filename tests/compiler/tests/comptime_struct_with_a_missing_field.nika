@@ -1,0 +1,41 @@
+// A field `T?` of a struct worked out at build time crosses where its `T`
+// does (ADR-311, #1087): a number, a text, a struct, and each of them missing.
+
+enum Kind { Make, Use }
+
+struct Place { line: i64 }
+
+struct Row {
+	kind: Kind?,
+	most: i64?,
+	name: String?,
+	at: Place?,
+}
+
+fn row(n: i64) -> Row sync {
+	if n == 0 {
+		return Row { kind: null, most: null, name: null, at: null }
+	}
+	return Row { kind: Kind::Use, most: n, name: "three", at: Place { line: n + 1 } }
+}
+
+comptime NONE: Row = row(0)
+comptime SOME: Row = row(3)
+
+fn shown(row: ref Row) -> String {
+	let kind = match row.kind {
+		null => "no kind",
+		Kind::Make => "make",
+		Kind::Use => "use",
+	}
+	let line = match row.at {
+		null => -1,
+		at => at.line,
+	}
+	return f"{kind} {row.most ?? -1} {row.name ?? "no name"} {line}"
+}
+
+fn main() throws {
+	println(shown(NONE))
+	println(shown(SOME))
+}
