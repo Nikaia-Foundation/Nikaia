@@ -1,6 +1,6 @@
 // #1924: the scan of a file beside (`bounds_beside`) names a field it
 // writes with the type it can tell, so that only that type's rules drop
-// (ADR-369 D4). A base whose type another file of the package declares
+// (ADR-contracts-v1 D21). A base whose type another file of the package declares
 // (`h.others` of `h: Holder`, `Holder` declared in `holder.nika`) was
 // untyped there, so `let mut c = v.clone(); c.rows = []` named the bare
 // field `rows` and dropped `Kept`'s rule over its own `rows`. The path

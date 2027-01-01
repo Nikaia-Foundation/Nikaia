@@ -1092,7 +1092,7 @@ impl EmitState {
 		self.emit_stmt_written(world, walk, out, host, node, span, depth, tail, flow, scope)
 		// **A `pub` list of another package's type a method may have grown
 		// or shrunk is checked against the type's rule after the statement**
-		// (ADR-369 D2, #714).
+		// (ADR-contracts-v1 D19, #714).
 		self.emit_stmt_landed(world, out, span)
 		let after = emit_rule_checks_after(self.facts, span.start as i64)
 		if after != null && !tail.is_value() {
@@ -1523,7 +1523,7 @@ impl EmitState {
 					scope,
 				)
 				// **A write to another package's type it does not prove
-				// keeps the type's rule is checked after it** (ADR-369 D2,
+				// keeps the type's rule is checked after it** (ADR-contracts-v1 D19,
 				// #714): the value is read again through its path.
 				match target {
 					Expr::Field { base, .. } => {

@@ -8,7 +8,7 @@ version = 1
 toolchain = "rustc 1.101.0 (4fe83d837 2026-12-22)"
 
 [units."src/main.nika"]
-source = "e5856f82c47901b660d967702628c6488ce119f86dd9d120765a65e69f08dd20"
+source = "fcef2201e6d010c9942e1e801d659aa28a4942b266a01d939a1d2f3bb1cf107e"
 
 [[dependencies]]
 name = "access-log"

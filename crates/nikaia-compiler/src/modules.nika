@@ -1336,7 +1336,7 @@ pub fn is_single_file(units: i64) -> bool {
 	return units == 1
 }
 
-// --- A test build (ADR-269 D1) ---
+// --- A test build (ADR-testing-v1 D1) ---
 
 /// The name the `k`th test's function has in a test build.
 pub fn test_function(k: i64) -> String {
@@ -1495,7 +1495,7 @@ fn modules_named(item: Item, to: parsing::Symbol) -> Item {
 	}
 }
 
-/// **Every `test` block of one file, as a function** (ADR-269 D1): the `k`th
+/// **Every `test` block of one file, as a function** (ADR-testing-v1 D1): the `k`th
 /// becomes `test_function(k)`, counted from `first` over the program's own
 /// files, and `throws`, so a failure that leaves its body leaves `main` -
 /// which prints it and ends the process unsuccessfully. The answer is each
@@ -1942,11 +1942,11 @@ pub fn modules_collect_with[H: ModulesHost](
 /// **One file and the packages it depends on**, nothing beside it: a program
 /// of its own.
 ///
-/// * A **test program** ([ADR-269](../../../docs/specification/adr/adr-269.md)
-///   D22, #972), as `nikaia test` builds it: the `.nika` files beside it in
+/// * A **test program** ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md)
+///   D5, #972), as `nikaia test` builds it: the `.nika` files beside it in
 ///   `tests/` are other programs. Its `use` lines are checked against its
 ///   dependencies, as in a project, the Rust crates its package declares
-///   among them (D22, #2955).
+///   among them (D5, #2955).
 /// * A file **outside a project** (`alone`): a directory of loose examples is a
 ///   directory of programs, and compiling one of them must not pull in the
 ///   other ten. A package is a directory **of a project**, which is what a

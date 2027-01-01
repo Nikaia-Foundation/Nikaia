@@ -515,7 +515,7 @@ fn check_walked_declared(
 	return written
 }
 
-/// **What the prover found, put into the facts** (ADR-269 D4, D5, D18): the
+/// **What the prover found, put into the facts** (ADR-contracts-v1 D3, D4, D14): the
 /// checked entries, how each call reaches them and what the ledger
 /// publishes; a `std` precondition at a call becomes a claim of the program
 /// (#1003), held, refused (`NK1300`) and listed as an `assert` is; and each
@@ -591,7 +591,7 @@ pub trait CheckWalkedPasses {
 	/// Which indices the bounds walk proves (`bounds::proven`), by the node
 	/// of the list each reads.
 	fn indices(ref self, facts: ref CheckFacts) -> collections::BTreeSet[i64] sync
-	/// The prover's answer for every claim the walk kept (ADR-269 D4), a call
+	/// The prover's answer for every claim the walk kept (ADR-contracts-v1 D3), a call
 	/// an open claim reads run as a `comptime` is where the build can
 	/// (ADR-359 D11-D13).
 	fn proved(ref self, facts: ref CheckFacts) -> CheckWalkedProved sync
@@ -642,7 +642,7 @@ fn check_walked_outside[P: CheckWalkedPasses](mut state: CheckState, passes: ref
 	state.facts.outside = passes.outside(state.facts)
 }
 
-/// **Every `assert` outside a test is proved where it can be** (ADR-269 D4),
+/// **Every `assert` outside a test is proved where it can be** (ADR-contracts-v1 D3),
 /// after the walk, because the checker is what decided which calls are the
 /// prelude's; so is each index data from outside reaches (ADR-prover-refusals-v1 D10).
 @inline(never)
@@ -705,7 +705,7 @@ fn check_walked_outside_ranges[P: CheckWalkedPasses](mut state: CheckState, pass
 }
 
 /// **Every way into a function with a precondition proves it or is
-/// refused** (#3205, #3254, ADR-269 D20): the function has one body, with no
+/// refused** (#3205, #3254, ADR-contracts-v1 D16): the function has one body, with no
 /// entry that checks; a function named as a value is called where nobody
 /// sees the call (`NK2711`); one a caller outside Nikaia reaches, an `extern`
 /// entry point C calls, cannot be shown the precondition (`NK2710`).

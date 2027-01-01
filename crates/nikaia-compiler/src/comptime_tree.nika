@@ -23,7 +23,7 @@ pub comptime NOT_COMPUTED_YET: ref String = "a default not computed yet"
 /// the program's `main`, which is not this program's, and its constants, which
 /// are carried as what they came to (`comptime_unit_without_its_constants`).
 /// Nor its `test` and `bench` blocks: only `nikaia test` and `nikaia bench`
-/// compile them (ADR-269 D1), and a file of `std` checked by `lower-std`
+/// compile them (ADR-testing-v1 D1), and a file of `std` checked by `lower-std`
 /// still holds them (#3607).
 pub fn comptime_keeps(item: ref Item, words: ref parsing::InternerContext) -> bool {
 	return match item {
@@ -1241,7 +1241,7 @@ fn comptime_piece(
 			}
 		},
 		// A `test` or `bench` block is no run's: only `nikaia test` and
-		// `nikaia bench` compile one (ADR-269 D1), and no name reaches it.
+		// `nikaia bench` compile one (ADR-testing-v1 D1), and no name reaches it.
 		Item::Test { name, body } => {
 			names.push(f"test {name}")
 			comptime_reach_block(words, body, reads)

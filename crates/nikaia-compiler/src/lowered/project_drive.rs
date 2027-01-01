@@ -722,8 +722,8 @@ pub(crate) fn project_drive_rooted(path: &std::path::Path, roots: &[fs::Path]) -
             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
             None => None,
         }, || shown.into());
-        let __keep_52216 = nikaia_std::tether::Keep::new();
-        let below = match project_drive_rustc_below(&named, (&__keep_52216).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bare] 1 + nikaia_std::block::room(__nikaia_f0), "{}/", __nikaia_f0))) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let __keep_52215 = nikaia_std::tether::Keep::new();
+        let below = match project_drive_rustc_below(&named, (&__keep_52215).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bare] 1 + nikaia_std::block::room(__nikaia_f0), "{}/", __nikaia_f0))) { Some(__nikaia_value) => __nikaia_value, None => continue };
         return Some(ProjectDriveRooted { at: fs::Root::Dir(nikaia_std::fs::path::clone(&(root))), below: std::path::PathBuf::from(below) });
     }
     None
@@ -1190,12 +1190,12 @@ pub(crate) fn project_drive_publish_stub(file: &ManifestFile) -> String {
 }
 
 pub(crate) fn project_drive_resources(file: &ManifestFile) -> Vec<String> {
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match file.directories.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |__nikaia_tuple83428| {
-        let (_, kind) = __nikaia_tuple83428;
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match file.directories.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |__nikaia_tuple83427| {
+        let (_, kind) = __nikaia_tuple83427;
         ::core::convert::AsRef::<str>::as_ref(&(kind)) == ::core::convert::AsRef::<str>::as_ref(&("resources"))
     }) { continue; } 
-let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple83471| {
-        let (key, _) = __nikaia_tuple83471;
+let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple83470| {
+        let (key, _) = __nikaia_tuple83470;
         directories_key(key)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
 }
@@ -1213,11 +1213,11 @@ pub async fn project_drive_publishable(root: &std::path::Path, file: &ManifestFi
     }
     let from = fs::Root::Dir(nikaia_std::fs::path::clone(&(root)));
     #[allow(unused_mut)] let mut whole = project_drive_resources(file);
-    whole.extend(file.directories.iter().filter(|__nikaia_tuple84891| {
-        let (_, kind) = __nikaia_tuple84891;
+    whole.extend(file.directories.iter().filter(|__nikaia_tuple84890| {
+        let (_, kind) = __nikaia_tuple84890;
         ::core::convert::AsRef::<str>::as_ref(&(kind)) == ::core::convert::AsRef::<str>::as_ref(&("crate"))
-    }).map(|__nikaia_tuple84933| {
-        let (key, _) = __nikaia_tuple84933;
+    }).map(|__nikaia_tuple84932| {
+        let (key, _) = __nikaia_tuple84932;
         directories_key(key)
     }));
     let mut walked: Vec<String> = nikaia_std::block::List::from_array_in([String::from("src")], nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut whole = whole;
@@ -1248,8 +1248,8 @@ pub async fn project_drive_publishable(root: &std::path::Path, file: &ManifestFi
             };
         }
     }
-    let mut files: Vec<(String, Bytes)> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match wanted.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple85715| {
-        let (name, text) = __nikaia_tuple85715;
+    let mut files: Vec<(String, Bytes)> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match wanted.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple85714| {
+        let (name, text) = __nikaia_tuple85714;
         (nikaia_std::block::Text::from(name.to_string()), nikaia_std::bytes::Bytes::from(text.as_bytes()))
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); #[allow(unused_mut, clippy::redundant_locals)] let mut copied = copied;
     files.reserve(copied.iter().size_hint().0); for name in copied.iter() {
@@ -1723,7 +1723,7 @@ pub async fn project_drive_ran_write(record: &std::path::Path, key: &str, binary
     };
 }
 
-pub(crate) const PROJECT_DRIVE_RAN_VARS: [&str; 69] = ["NIKAIA_ALLOW_READ_FROM_LIST", "NIKAIA_BOUNDS_COUNT", "NIKAIA_BUILD_ARTIFACT", "NIKAIA_BUILD_TARGET", "NIKAIA_CACHE_DIR", "NIKAIA_CACHE_LIMIT", "NIKAIA_CACHE_SEED", "NIKAIA_CAP_LINTS", "NIKAIA_CHECKS", "NIKAIA_COMPILER", "NIKAIA_COMPTIME_CPU", "NIKAIA_CPU", "NIKAIA_DENY_WARNINGS", "NIKAIA_DEPENDENCIES", "NIKAIA_DUMP_ACCEPTED", "NIKAIA_DUMP_QUERIES", "NIKAIA_ENVIRONMENT", "NIKAIA_EXE", "NIKAIA_FETCHED", "NIKAIA_FRESH_WALKS", "NIKAIA_GEN_DIR", "NIKAIA_HOST_TRIPLE", "NIKAIA_KANI", "NIKAIA_KANI_VERIFY", "NIKAIA_KANI_WEAKEN", "NIKAIA_LINK", "NIKAIA_LINK_ARCHIVES", "NIKAIA_LINK_FLAGS", "NIKAIA_LINK_FLAGS_DYNAMIC", "NIKAIA_LOCKED", "NIKAIA_LOWER_CACHE_SALT", "NIKAIA_LOWER_THREADS", "NIKAIA_LOWER_TIMES", "NIKAIA_MAIN", "NIKAIA_NO_CACHE", "NIKAIA_OPTIMIZATION", "NIKAIA_OWN_WS", "NIKAIA_PROGRAM_TAG", "NIKAIA_PROVER_COUNTS", "NIKAIA_RACES", "NIKAIA_RAW_SINKS", "NIKAIA_REENTRANCY_CHECK", "NIKAIA_REFUTED_CLAIMS", "NIKAIA_RUNTIME_CONFIG", "NIKAIA_RUN_WALKS", "NIKAIA_RUSTC_VERSION", "NIKAIA_RUSTC_WRAPPER", "NIKAIA_SHOWN_AS", "NIKAIA_SOLVER_COMPARE", "NIKAIA_SYMBOL_PREFIX", "NIKAIA_SYSROOT", "NIKAIA_TARGET_DIR", "NIKAIA_TASK_VIEW", "NIKAIA_TESTS", "NIKAIA_TESTS_OF", "NIKAIA_TEST_BATCH", "NIKAIA_TEST_BUILD_TIME_LIMIT", "NIKAIA_TEST_JOBS", "NIKAIA_TEST_KEYS", "NIKAIA_TEST_NO_BATCH", "NIKAIA_TEST_PROCESS_LIMIT", "NIKAIA_TEST_TIME_LIMIT", "NIKAIA_TRACE", "NIKAIA_TRUST", "NIKAIA_UNBUILT", "NIKAIA_UNPROVED_CHECKS", "NIKAIA_UNPROVED_CLAIMS", "NIKAIA_WORK_LOG", "NIKAIA_WRAPPER_TRACE"];
+pub(crate) const PROJECT_DRIVE_RAN_VARS: [&str; 70] = ["NIKAIA_ALLOW", "NIKAIA_ALLOW_READ_FROM_LIST", "NIKAIA_BOUNDS_COUNT", "NIKAIA_BUILD_ARTIFACT", "NIKAIA_BUILD_TARGET", "NIKAIA_CACHE_DIR", "NIKAIA_CACHE_LIMIT", "NIKAIA_CACHE_SEED", "NIKAIA_CAP_LINTS", "NIKAIA_CHECKS", "NIKAIA_COMPILER", "NIKAIA_COMPTIME_CPU", "NIKAIA_CPU", "NIKAIA_DENY_WARNINGS", "NIKAIA_DEPENDENCIES", "NIKAIA_DUMP_ACCEPTED", "NIKAIA_DUMP_QUERIES", "NIKAIA_ENVIRONMENT", "NIKAIA_EXE", "NIKAIA_FETCHED", "NIKAIA_FRESH_WALKS", "NIKAIA_GEN_DIR", "NIKAIA_HOST_TRIPLE", "NIKAIA_KANI", "NIKAIA_KANI_VERIFY", "NIKAIA_KANI_WEAKEN", "NIKAIA_LINK", "NIKAIA_LINK_ARCHIVES", "NIKAIA_LINK_FLAGS", "NIKAIA_LINK_FLAGS_DYNAMIC", "NIKAIA_LOCKED", "NIKAIA_LOWER_CACHE_SALT", "NIKAIA_LOWER_THREADS", "NIKAIA_LOWER_TIMES", "NIKAIA_MAIN", "NIKAIA_NO_CACHE", "NIKAIA_OPTIMIZATION", "NIKAIA_OWN_WS", "NIKAIA_PROGRAM_TAG", "NIKAIA_PROVER_COUNTS", "NIKAIA_RACES", "NIKAIA_RAW_SINKS", "NIKAIA_REENTRANCY_CHECK", "NIKAIA_REFUTED_CLAIMS", "NIKAIA_RUNTIME_CONFIG", "NIKAIA_RUN_WALKS", "NIKAIA_RUSTC_VERSION", "NIKAIA_RUSTC_WRAPPER", "NIKAIA_SHOWN_AS", "NIKAIA_SOLVER_COMPARE", "NIKAIA_SYMBOL_PREFIX", "NIKAIA_SYSROOT", "NIKAIA_TARGET_DIR", "NIKAIA_TASK_VIEW", "NIKAIA_TESTS", "NIKAIA_TESTS_OF", "NIKAIA_TEST_BATCH", "NIKAIA_TEST_BUILD_TIME_LIMIT", "NIKAIA_TEST_JOBS", "NIKAIA_TEST_KEYS", "NIKAIA_TEST_NO_BATCH", "NIKAIA_TEST_PROCESS_LIMIT", "NIKAIA_TEST_TIME_LIMIT", "NIKAIA_TRACE", "NIKAIA_TRUST", "NIKAIA_UNBUILT", "NIKAIA_UNPROVED_CHECKS", "NIKAIA_UNPROVED_CLAIMS", "NIKAIA_WORK_LOG", "NIKAIA_WRAPPER_TRACE"];
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -1831,8 +1831,8 @@ pub async fn project_drive_wrapper<H: ProjectDriveWrapperHost>(host: &H) -> Resu
     };
     let no_cache = env::var("NIKAIA_NO_CACHE").is_some();
     let args = host.args();
-    let a_program = args.iter().zip(args.iter().skip(1)).any(|__nikaia_tuple123021| {
-        let (a, b) = __nikaia_tuple123021;
+    let a_program = args.iter().zip(args.iter().skip(1)).any(|__nikaia_tuple123037| {
+        let (a, b) = __nikaia_tuple123037;
         ::core::convert::AsRef::<str>::as_ref(&(a)) == ::core::convert::AsRef::<str>::as_ref(&("--crate-type")) && ::core::convert::AsRef::<str>::as_ref(&(b)) == ::core::convert::AsRef::<str>::as_ref(&("bin"))
     });
     match env::var(&project_test_runs_var()) {
@@ -2298,8 +2298,8 @@ pub(crate) async fn project_drive_rustc_inputs(depends: &str, store: &ProjectDri
     for word in nikaia_std::block::Text::from(listed.replace("\\ ", "\u{1f}")).split(' ') {
         let path: fs::Path = std::path::PathBuf::from(nikaia_std::block::Text::from(word.replace("\u{1f}", " ")));
         if word.is_empty() || nikaia_std::fs::path::same(&(path), &(store.generated)) { continue; }
-        let __keep_148942 = nikaia_std::tether::Keep::new();
-        let below = match project_drive_rustc_below((&__keep_148942).put(nikaia_std::fs::path::display(&(path))), &store.within) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let __keep_148958 = nikaia_std::tether::Keep::new();
+        let below = match project_drive_rustc_below((&__keep_148958).put(nikaia_std::fs::path::display(&(path))), &store.within) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let bytes = match fs::read(std::path::Path::new(&(below)), &store.sources).await {
             Ok(value) => value,
             Err(_error) => { return None; },

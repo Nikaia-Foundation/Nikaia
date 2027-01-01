@@ -3,7 +3,7 @@
 // not walked at its turn's end, like one with a literal there. A name that is
 // a tree in one place and a number in another is no scalar: the value that
 // holds the parameter's tree is still dropped, else its pages stay held. The
-// thread's bytes in use (ADR-400 D2) are the same after each loop as before it.
+// thread's bytes in use (ADR-testing-v1 D12) are the same after each loop as before it.
 use std::mem
 
 enum Tree {

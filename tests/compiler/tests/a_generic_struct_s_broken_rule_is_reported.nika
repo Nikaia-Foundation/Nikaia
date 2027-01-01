@@ -1,5 +1,5 @@
-// A generic struct's rule is proved once in a generic construction (ADR-369
-// D6, #3648): `make` builds a `T[K]` whose `n` breaks the rule, for every
+// A generic struct's rule is proved once in a generic construction (ADR-contracts-v1
+// D23, #3648): `make` builds a `T[K]` whose `n` breaks the rule, for every
 // `K`, and is refused there.
 
 struct T[K] {

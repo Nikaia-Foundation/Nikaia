@@ -122,7 +122,7 @@ site. Each port of a fact program is joined to its place: a call joins the
 caller's argument ports to the callee's parameter places and the callee's
 result place to the caller's result port; a field write and a field read join
 to the field's place. The graph spans the package, every file in it; what
-another package publishes reaches it as fixed places (ADR-269 D18: only what
+another package publishes reaches it as fixed places (ADR-contracts-v1 D14: only what
 is written is a contract). The graph is built from the fact programs' ports,
 without walking a body.
 
@@ -166,12 +166,12 @@ callee's proof depended on its callers and was settled from both ends.*
 
 A derived precondition (a relation over a function's parameters that its own
 sites need, such as `i < v.len()` for an index, carried back to the entry as
-ADR-269 D5 computes one) is the **callee's**: the function is proved once,
+ADR-contracts-v1 D4 computes one) is the **callee's**: the function is proved once,
 under it, and that proof is not taken back. The precondition moves to each
 caller, and is a claim of the program at the call, as a published one is
-(ADR-269 D20): a call that establishes it is free; one that does not checks it
+(ADR-contracts-v1 D16): a call that establishes it is free; one that does not checks it
 where it stands, at run time. A later build may refuse such a call instead
-(`NK1300`, ADR-380 D1); that is decided with the setting, not here.
+(`NK1300`, ADR-contracts-v1 D29); that is decided with the setting, not here.
 
 So no call removes the candidate and nothing is woken downwards: what a
 function's proof needs flows only up, from the callee to its callers. The
@@ -183,12 +183,12 @@ narrow as D3 says. A function, not a file, is the unit of the work.
 
 A `pub` function's derived precondition is its contract for other packages,
 and is written down: the ledger publishes it under `requires`, with `from`
-naming the site it was carried back from (ADR-269 D18), and a call from
-another package proves it or checks it at the call (ADR-269 D20). The
+naming the site it was carried back from (ADR-contracts-v1 D14), and a call from
+another package proves it or checks it at the call (ADR-contracts-v1 D16). The
 function stays proved under it, since a package reaches it only through such
 a call. A way in that no call of Nikaia guards (a `pub extern fn` that C
 calls, a function the Rust host calls, one taken as a value) is another kind
-of interface, published and treated apart (ADR-269 D20: refused for now; a
+of interface, published and treated apart (ADR-contracts-v1 D16: refused for now; a
 wrapper that checks the precondition before the body is a later form, not
 decided here).
 

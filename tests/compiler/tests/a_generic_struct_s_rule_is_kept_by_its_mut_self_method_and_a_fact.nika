@@ -1,4 +1,4 @@
-// A generic struct states its rule as any struct does (ADR-369 D6, #3648):
+// A generic struct states its rule as any struct does (ADR-contracts-v1 D23, #3648):
 // the rule is proved once in the generic method that changes the value, at
 // its end, and in the generic construction; at the entry of a generic
 // method, of a generic function and of an element taken from a list it is a

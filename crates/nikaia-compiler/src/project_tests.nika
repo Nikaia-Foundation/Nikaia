@@ -12,7 +12,7 @@
 // them.
 //
 // **What a test expects is `Bytes`**: a file is read as bytes and compared as
-// bytes, never as text that might not be (ADR-269 D22, ADR-247 D2).
+// bytes, never as text that might not be (ADR-testing-v1 D5, D7).
 
 use std::env
 use std::fs
@@ -20,7 +20,7 @@ use std::collections
 use std::hash
 use std::text
 
-/// **What one test did, at one setting** ([ADR-269](../../../docs/specification/adr/adr-269.md) D1).
+/// **What one test did, at one setting** ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md) D1).
 pub struct ProjectTestsOutcome {
 	/// Whether the process ended successfully.
 	pub ended_well: bool,
@@ -32,7 +32,7 @@ pub struct ProjectTestsOutcome {
 	pub stderr: String,
 	/// Each file the test's `NAME.out/` names, and what the program wrote
 	/// under that name - nothing where it wrote nothing
-	/// ([ADR-247](../../../docs/specification/adr/adr-247.md) D2).
+	/// ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md) D7).
 	pub files: Vec[(String, Bytes?)],
 	/// A test program's `--bounds` reports, each beside what it expects
 	/// (#1069): the file's name (`NAME.bounds`, `NAME.asserts`,
@@ -45,8 +45,8 @@ pub struct ProjectTestsOutcome {
 	pub unordered: String,
 }
 
-/// **An output test** ([ADR-269](../../../docs/specification/adr/adr-269.md) D13,
-/// [ADR-247](../../../docs/specification/adr/adr-247.md) D2): named by a
+/// **An output test** ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md) D4,
+/// D7): named by a
 /// `tests/NAME.stdout` or a `tests/NAME.out/`, with what goes in beside them.
 pub struct OutputTest {
 	pub name: String,
@@ -54,7 +54,7 @@ pub struct OutputTest {
 	pub dir: fs::Path,
 	/// `NAME.stdout`, where there is one.
 	pub stdout: Bytes?,
-	/// `NAME.stderr`, where there is one (ADR-269 D22).
+	/// `NAME.stderr`, where there is one (ADR-testing-v1 D5).
 	pub stderr: Bytes?,
 	/// `NAME.stops`, where there is one: the program is expected to stop,
 	/// writing this to standard error (#1260).
@@ -67,8 +67,8 @@ pub struct OutputTest {
 	pub args: Vec[String],
 }
 
-/// **A test program** ([ADR-269](../../../docs/specification/adr/adr-269.md)
-/// D22): `tests/NAME.nika`, with what it must produce beside it.
+/// **A test program** ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md)
+/// D5): `tests/NAME.nika`, with what it must produce beside it.
 pub struct ProgramTest {
 	pub name: String,
 	pub dir: fs::Path,
@@ -82,10 +82,10 @@ pub struct ProgramTest {
 	/// `NAME.bounds`: its `--bounds` report (#1069), where there is one;
 	/// every build asks through a loop, so there is one report (ADR-prover-loops-v1 D14).
 	pub bounds: Bytes?,
-	/// `NAME.asserts`: its `check --asserts` report (ADR-269 D7), where
+	/// `NAME.asserts`: its `check --asserts` report (ADR-contracts-v1 D6), where
 	/// there is one.
 	pub asserts: Bytes?,
-	/// `NAME.sharing`: its `check --sharing` report (ADR-269 D22, #1907),
+	/// `NAME.sharing`: its `check --sharing` report (ADR-testing-v1 D5, #1907),
 	/// where there is one.
 	pub sharing: Bytes?,
 	/// `NAME.stdin`, what the program reads on standard input; nothing where
@@ -237,7 +237,7 @@ pub fn copy_into(from: ref fs::Path, to: ref fs::Path) throws {
 }
 
 /// **Whether `file` is a test program of the project at `root`**
-/// ([ADR-269](../../../docs/specification/adr/adr-269.md) D22, #972): a
+/// ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md) D5, #972): a
 /// `.nika` file straight in its `tests/`. Such a file is a program of its own
 /// that may `use` the package, not a file of a package `tests/`, so `check`
 /// and `lower` read it as `nikaia test` builds it
@@ -255,7 +255,7 @@ pub fn project_tests_is_program(file: ref fs::Path, root: ref fs::Path) -> bool 
 }
 
 /// **Whether the program read from `input` is one of the test programs of
-/// the package at `root`** (ADR-403 D1, D4): `input` is straight in its
+/// the package at `root`** (ADR-testing-v1 D14, D17): `input` is straight in its
 /// `tests/`, as `check` and `lower` read it, or `nikaia test` builds it from
 /// its copy and names the test's file in `env::current_main`, which a process
 /// the build starts does not inherit: the wrapper reads the package's root
@@ -278,7 +278,7 @@ pub fn project_tests_tests_of(root: ref fs::Path, input: ref fs::Path) -> bool {
 }
 
 /// **The variable that names the packages whose own test program is built**
-/// (ADR-403 D1, D4), their canonical roots parted by U+001F: the drive sets it
+/// (ADR-testing-v1 D14, D17), their canonical roots parted by U+001F: the drive sets it
 /// for the wrapper, which reads that program again.
 pub fn project_tests_tested_var() -> String {
 	return "NIKAIA_TESTS_OF"
@@ -288,7 +288,7 @@ pub fn project_tests_tested_var() -> String {
 /// `project_tests_program_test` writes, a package of its own that depends on
 /// the project's package, by its name, where the project names one (#972),
 /// and on every package and Rust crate `file`, the package's manifest,
-/// declares, as a Cargo integration test reaches them (ADR-269 D22, #2686,
+/// declares, as a Cargo integration test reaches them (ADR-testing-v1 D5, #2686,
 /// #2955): a crate under the name a program writes it by, described by the
 /// package's `contracts/` (`project_tests_contracts_copied`).
 pub fn project_tests_program_manifest(
@@ -365,7 +365,7 @@ fn project_tests_program_reaches(file: ref ManifestFile, text: String) -> bool {
 }
 
 /// **The `nikaia.toml` a test program is built with**
-/// (`project_tests_program_manifest`, ADR-269 D22): the package `root`, by
+/// (`project_tests_program_manifest`, ADR-testing-v1 D5): the package `root`, by
 /// the name its manifest `file` gives, and each package and Rust crate
 /// `file` declares, one by path at its canonical directory, since the program
 /// is built elsewhere, one by version or by `git` as written.
@@ -519,7 +519,7 @@ fn project_tests_bounds_report(printed: String, written: String) -> Bytes {
 }
 
 /// **The part of `check --asserts`'s output about the test program**
-/// (ADR-269 D7): the report whose first line names `written`, and the rows
+/// (ADR-contracts-v1 D6): the report whose first line names `written`, and the rows
 /// under it.
 fn project_tests_asserts_report(printed: String, written: String) -> Bytes {
 	let head = f"asserts in {written}: "
@@ -539,7 +539,7 @@ fn project_tests_asserts_report(printed: String, written: String) -> Bytes {
 }
 
 /// **The part of `check --sharing`'s output about the test program**
-/// (ADR-269 D22, #1907): the report under the line `--- {written}`, up to
+/// (ADR-testing-v1 D5, #1907): the report under the line `--- {written}`, up to
 /// the next unit's `--- ` line. The check reads the package the program
 /// uses as well, one report per file of it under its own `--- ` line; where
 /// there is no such line, the program is the only unit, and the report is
@@ -644,7 +644,7 @@ fn project_tests_explain_bounds(outcome: ref ProjectTestsOutcome) throws {
 }
 
 /// Whether a stderr file holds a compiler's refusal, whatever stage produced
-/// it: a checker's `error[NK…]` or a parse error's plain `error:` (ADR-269 D22,
+/// it: a checker's `error[NK…]` or a parse error's plain `error:` (ADR-testing-v1 D5,
 /// #834). rustc's own failure is told apart by its `could not compile`.
 pub fn is_refusal(text: String) -> bool {
 	return (text.starts_with("error") || text.contains("\nerror")) && !does_not_compile(text)
@@ -666,8 +666,8 @@ fn named_by(output: ref OutputTest) -> String {
 	}
 }
 
-/// **A line difference** ([ADR-247](../../../docs/specification/adr/adr-247.md)
-/// D4): `-` an expected line, `+` a produced one, and two lines of context
+/// **A line difference** ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md)
+/// D9): `-` an expected line, `+` a produced one, and two lines of context
 /// around each change, from a longest common subsequence of the lines.
 fn project_tests_difference(expected: ref Bytes, produced: ref Bytes) -> String {
 	let want = expected.text() catch { return "  the bytes differ, and they are not text\n" }
@@ -1029,7 +1029,7 @@ fn project_tests_written(path: ref fs::Path) -> Bytes? {
 }
 
 /// **How an output test went at one setting**
-/// ([ADR-247](../../../docs/specification/adr/adr-247.md) D2): the program
+/// ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md) D7): the program
 /// ran in `own` and ended with exit `code`, printing `stdout` and `stderr`.
 /// It passed where it printed what its `.stdout` holds, where it has one,
 /// left each file its `.out/` names byte for byte, and ended as it should:
@@ -1482,7 +1482,7 @@ pub trait ProjectTestsProgramHost {
 	/// This compiler's `check ARGS ENTRY` (`--bounds --optimization LEVEL`,
 	/// `--asserts`): what it printed. `main` is the test's own file, as for
 	/// `compiler`, so the check reads the program as a test of the package
-	/// (ADR-403 D1).
+	/// (ADR-testing-v1 D14).
 	fn explained(
 		ref self,
 		args: ref Vec[String],
@@ -1511,8 +1511,8 @@ pub trait ProjectTestsProgramHost {
 	/// `project_batch_var()` naming `list`, ended after `within` seconds; the
 	/// program it made, nothing where the build failed or ran out of time.
 	/// `main` is one of the batch's test files: every program of a batch is
-	/// a test of the package, which they all link lowered for them (ADR-403
-	/// D4). Where `keys` holds, `project_test_runs_var()` names `list`
+	/// a test of the package, which they all link lowered for them (ADR-testing-v1
+	/// D17). Where `keys` holds, `project_test_runs_var()` names `list`
 	/// instead: the build says the programs' keys and makes no program.
 	fn batched(
 		ref self,
@@ -2198,7 +2198,7 @@ fn project_tests_stands(keep file: ref ManifestFile, name: String) -> String {
 }
 
 /// **The package's descriptions of its Rust crates, beside a test program's
-/// copy** (ADR-269 D22, #2955): `contracts/` of the package at `root`, each
+/// copy** (ADR-testing-v1 D5, #2955): `contracts/` of the package at `root`, each
 /// file as it is, into `contracts/` of `to`, where the build of the program
 /// reads them as its own (ADR-rust-boundary-1 D1). A package without one
 /// copies nothing.
@@ -2231,7 +2231,7 @@ pub struct ProjectTestsReports {
 }
 
 /// **The reports a test program's `.bounds`, `.asserts` and `.sharing`
-/// expect** (#1069, ADR-269 D7 and D22), as `check --bounds`, `check
+/// expect** (#1069, ADR-contracts-v1 D6 and D22), as `check --bounds`, `check
 /// --asserts` and `check --sharing` compute them for
 /// the program in a package prepared in `own`. **Once per program, not once
 /// per setting**: what is proved does not depend on the build's settings
@@ -2300,7 +2300,7 @@ pub fn project_tests_reports[H: ProjectTestsProgramHost](
 /// program started, the build's warnings, is the build's standard error with
 /// Cargo kept quiet as `run` keeps it (`CARGO_TERM_QUIET`).
 ///
-/// **What the run left in `own` goes when it ends** (ADR-247 D5): the
+/// **What the run left in `own` goes when it ends** (ADR-testing-v1 D10): the
 /// directories `fs::scratch` made there, each a package with its own cache
 /// a seeded build filled (#3238), are removed; only `project/`, the build's
 /// record a place is kept for (#1750), stays.
@@ -2455,7 +2455,7 @@ fn project_tests_program_tested[H: ProjectTestsProgramHost](
 		)
 		return project_tests_bounds_outcome(program, refused, report, asserts, sharing)
 	}
-	// **The program runs in the package's directory** (ADR-269 D22, #1398),
+	// **The program runs in the package's directory** (ADR-testing-v1 D5, #1398),
 	// as a `test` block does, so it reads the package's files by relative
 	// name; what it writes goes under `fs::scratch()`, inside `own`. Where
 	// the program is not where it is expected, `nikaia run` finds it.
@@ -2637,7 +2637,7 @@ fn project_tests_explain_said(want: ref Bytes, written: ref Bytes) throws {
 }
 
 /// **What an output test got wrong, as differences**
-/// ([ADR-247](../../../docs/specification/adr/adr-247.md) D4).
+/// ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md) D9).
 fn project_tests_explain_output(output: ref OutputTest, outcome: ref ProjectTestsOutcome) throws {
 	match output.stops {
 		null => {
@@ -2685,7 +2685,7 @@ fn project_tests_explain_output(output: ref OutputTest, outcome: ref ProjectTest
 	}
 }
 
-/// **`--bless`** ([ADR-247](../../../docs/specification/adr/adr-247.md) D3):
+/// **`--bless`** ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md) D8):
 /// what the program printed becomes `NAME.stdout`, where the test has one,
 /// and each file it wrote becomes the `NAME.out/` entry of that name. Only a
 /// run that ended successfully, or one that stopped where the test has a
@@ -3111,8 +3111,8 @@ fn project_tests_last_keep(at: ref ProjectTestsLastAt?, outcome: ref ProjectTest
 }
 
 /// **Run each test in a process and a directory of its own, and say how each
-/// went** ([ADR-269](../../../docs/specification/adr/adr-269.md) D1, D12, D13;
-/// [ADR-247](../../../docs/specification/adr/adr-247.md)): the `test` blocks
+/// went** ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md) D1, D3, D4;
+/// [ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md)): the `test` blocks
 /// (`blocks`, each its title, file and line) at each of `test_builds`, the
 /// output tests at each of `programs`, then the test programs: the ones that
 /// failed, for the failures' report (`project_tests_report_failures`).

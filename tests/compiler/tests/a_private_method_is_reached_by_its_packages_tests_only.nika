@@ -1,4 +1,4 @@
-// Met with #5161 (Part I 9.2, ADR-403 D1, D2): a method another package keeps
+// Met with #5161 (Part I 9.2, ADR-testing-v1 D14, D15): a method another package keeps
 // private, its type's own or a private trait's, is refused (`NK1110`) where a
 // program calls it on a value, as by its path; the package's own test calls
 // it. A `pub` trait's method, on a type of either package, is called by both,

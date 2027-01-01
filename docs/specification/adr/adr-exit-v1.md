@@ -217,7 +217,7 @@ save(state)
   give.
 
 * **D10:** 101 tells a bug from an error that `main` let out, and the tests of
-  stops already expect it (ADR-269).
+  stops already expect it (ADR-testing-v1 D5).
 * **D11:** a panic runs no pausable cleanup, and on `wasm32-unknown` it stops
   at once and runs none; the way of an error does both on every target.
 * **D12:** the operating system can stop a calculation because it needs no help

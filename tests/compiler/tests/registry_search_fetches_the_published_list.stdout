@@ -1,0 +1,27 @@
+search text:
+base85n 1.0.0: Text for bytes
+tempo 1.0.0: Durations as TEXT
+exit 0
+search gone:
+gone (no version offered): No version is left
+exit 0
+search nowhere:
+no package's name or description holds `nowhere`
+exit 1
+search status:
+http://127.0.0.1:PORT/index/packages.toml: the server answered 404, not 200
+exit 1
+search file:
+http://127.0.0.1:PORT/index/packages.toml: `[package]` names a list of tables: each element is a `[[package]]` at line 1, column 10
+exit 1
+search name:
+http://127.0.0.1:PORT/index/packages.toml: \u{1b}[2Jtext: no name of a package
+exit 1
+the server read: GET /index/packages.toml HTTP/1.1
+the server read: GET /index/packages.toml HTTP/1.1
+the server read: GET /index/packages.toml HTTP/1.1
+the server read: GET /index/packages.toml HTTP/1.1
+the server read: GET /index/packages.toml HTTP/1.1
+the server read: GET /index/packages.toml HTTP/1.1
+a closed port is refused with its address: true
+exit 1

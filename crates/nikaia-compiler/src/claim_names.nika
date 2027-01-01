@@ -1,6 +1,6 @@
 // crates/nikaia-compiler/src/claim_names.nika
 //
-// **Every name a claim reads** (ADR-269), moved from the compiler's `prove`
+// **Every name a claim reads** (ADR-contracts-v1), moved from the compiler's `prove`
 // (ADR-294, #436 step 4): the variables of an expression, read as
 // `contracts::sync`'s walk reads it - every expression inside it, not into
 // its blocks, the holes of its literals included (`holes_of`).

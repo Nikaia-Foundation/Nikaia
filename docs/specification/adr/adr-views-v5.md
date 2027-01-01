@@ -38,7 +38,7 @@ leaned on, unchanged;
 [ADR-patterns-v1](adr-patterns-v1.md) (a `for` head is a `let`'s pattern);
 [ADR-118](adr-118.md) (a binding is immutable unless it says `mut`);
 [ADR-373](adr-373.md) D1, D4 (`Bytes`);
-[ADR-400](adr-400.md) (`std::mem` holds measuring functions only, D22);
+[ADR-testing-v1](adr-testing-v1.md) (`std::mem` holds measuring functions only, D22);
 Part I 3.3, 5.4, 6.5, 6.6
 
 ## 1. Question
@@ -543,7 +543,7 @@ taking it out of its owner (`m.remove(k)`).
 ### D22 — No `mem::take`, no `take()` method.
 
 `std::mem` offers no `take` and no `replace` (it holds only
-[ADR-400](adr-400.md)'s measuring functions), and no container has a `take()`
+[ADR-testing-v1](adr-testing-v1.md)'s measuring functions), and no container has a `take()`
 method; D18-D20 are the one form.
 
 ### D23 — A `let` over a part is a view while the name is read, and a taking when it is kept.

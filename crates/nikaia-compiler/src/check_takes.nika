@@ -5571,7 +5571,7 @@ impl CheckState {
 // **`NK1354`: a list collected only to be counted or walked once** (#1975).
 // A warning with an edit, as `NK1350`'s: `IT.collect().len()` is
 // `IT.count()`, and `for p in IT.collect()` is `for p in IT` where the body
-// names nothing the chain reads and every step of it is pure (ADR-269 D3,
+// names nothing the chain reads and every step of it is pure (ADR-contracts-v1 D2,
 // the test of an `assert` condition). Only a `std` sequence collected into a
 // list (`listed_collects`): a set drops duplicates, and a type's own
 // `collect` is its own.

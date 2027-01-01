@@ -757,7 +757,7 @@ fn locks_test_node(
 	graph.insert(name, reaches)
 }
 
-/// **A pass entry is tested by a `test` block in its own file** (ADR-403 D3,
+/// **A pass entry is tested by a `test` block in its own file** (ADR-testing-v1 D16,
 /// #1983): `locking_of`, the whole-package fixpoint, over a call chain into a
 /// door, a recursive pair that opens none, and a call nothing describes; and
 /// the private `with_owner`, which a program outside std cannot reach.
@@ -785,7 +785,7 @@ test "the locks entry answers a call chain, a recursive pair and an unknown call
 }
 
 /// **The per-function entry answers what the whole-package entry answers**
-/// (ADR-100 D7, ADR-403 D3): on a call chain into a door, a recursive pair
+/// (ADR-100 D7, ADR-testing-v1 D16): on a call chain into a door, a recursive pair
 /// that opens none, a recursive group of three one of whose members opens a
 /// door, and a call nothing describes. The chain's head is derived from its callee's
 /// stored column alone, each pair as one unit.

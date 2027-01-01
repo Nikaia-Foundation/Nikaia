@@ -435,10 +435,10 @@ refuted-claims = "warn"    # default "error"
 $ nikaia build --unproved-claims warn
 ```
 
-* **`unproved-claims`** ([ADR-380](../docs/specification/adr/adr-380.md) D2): at `warn` each
+* **`unproved-claims`** ([ADR-contracts-v1](../docs/specification/adr/adr-contracts-v1.md) D30): at `warn` each
   `NK1300` is a warning, and the claim is checked where it is reached and stops the program
   when it is false. Nothing in the program has to change: the compiler writes the check.
-* **`refuted-claims`** ([ADR-269](../docs/specification/adr/adr-269.md) D8): at `warn` a claim
+* **`refuted-claims`** ([ADR-contracts-v1](../docs/specification/adr/adr-contracts-v1.md) D7): at `warn` a claim
   shown false, and an index or an arithmetic operation shown to fail for a value the program
   reaches, is a warning and a check where it is reached. It is the bypass for the day a better
   prover refutes what an older one built, for that emergency only: a claim newly refuted is

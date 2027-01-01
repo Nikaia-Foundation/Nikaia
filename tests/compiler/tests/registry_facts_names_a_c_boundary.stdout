@@ -1,0 +1,16 @@
+facts plain:
+package: plain 0.1.0
+reaches: nothing
+functions: 1 pub, 0 can panic, 0 reach everything
+allow: none
+checks: 0 not proved of 0
+foreign: 0 extern blocks; C libraries: none; Rust crates: none
+exit 0
+facts zipped:
+package: zipped 0.1.0
+reaches: everything
+functions: 1 pub, 1 can panic, 1 reach everything
+allow: none
+checks: 0 not proved of 0
+foreign: 1 extern blocks; C libraries: z; Rust crates: halves
+exit 0

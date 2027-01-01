@@ -8,7 +8,7 @@
 // Shows: one package in several files, and `pub`.
 //
 // A package: `nikaia run` in this directory runs it, and `nikaia test` checks what
-// it prints and the page it writes against `tests/` (ADR-247), and runs the test
+// it prints and the page it writes against `tests/` (ADR-testing-v1), and runs the test
 // at the end of this file.
 //
 // A package is a directory, and its files share one namespace. So there is no
@@ -46,7 +46,7 @@ fn main() throws {
     println(f"{count} items, {total} in total")
 }
 
-// **A test writes under a root of its own** (ADR-247 D5): `fs::scratch()` is a
+// **A test writes under a root of its own** (ADR-testing-v1 D10): `fs::scratch()` is a
 // fresh directory, removed when the test ends, and the page goes under it the
 // way `main` writes it anywhere.
 test "the page escapes the stock file, and is written as it was made" {

@@ -1,5 +1,5 @@
 // A precondition carried back through one call and through two is proved
-// where the outermost calls prove it (ADR-269 D15, #1090).
+// where the outermost calls prove it (ADR-contracts-v1 D11, #1090).
 
 fn h(b: Vec[u8]) -> i64 sync {
 	assert(b.len() >= 4)

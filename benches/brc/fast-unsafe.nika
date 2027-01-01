@@ -1,5 +1,5 @@
 // `fast.nika` with the claims a programmer who knows the 1BRC format vouches
-// for, each in `unsafe { assume(…) }` (ADR-376): the table index in range, the
+// for, each in `unsafe { assume(…) }` (ADR-contracts-v1): the table index in range, the
 // name's word reads inside the padded input, the station counter below its
 // bound, the temperature's shape, the sums below a bound. In a build that
 // removes checks they are believed, and the checks they imply are gone; in

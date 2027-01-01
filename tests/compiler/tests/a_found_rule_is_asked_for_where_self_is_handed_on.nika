@@ -1,7 +1,7 @@
 // A found rule, `a.len() == b.len()`, that a method breaks between two of its
 // statements holds of no one `self` is handed to there: a free function, a
 // method of another type, or a copy. Handed on where it holds again, it does
-// (ADR-369 D4).
+// (ADR-contracts-v1 D21).
 struct Free {
 	a: Vec[i64],
 	b: Vec[i64],

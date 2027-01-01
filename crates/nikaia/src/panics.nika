@@ -774,7 +774,7 @@ fn panics_comptimes(
 }
 
 /// **The unit proved as the build proves it, from the ledger's check**
-/// (ADR-269 D5, D18, #3272): what it publishes, before any unit of the
+/// (ADR-contracts-v1 D4, D14, #3272): what it publishes, before any unit of the
 /// package is proved for the build.
 fn panics_ledger_proof(
 	unit: ref Parsed,
@@ -791,7 +791,7 @@ fn panics_ledger_proof(
 	)
 }
 
-/// **What the units `ats` publish of themselves** (ADR-269 D5, D18): each
+/// **What the units `ats` publish of themselves** (ADR-contracts-v1 D4, D14): each
 /// proved against `ledger`, on every core where `parallel`, with
 /// the proofs `KeptSummaries::keep` keeps for `panics_infer`.
 pub fn panics_preconditions(

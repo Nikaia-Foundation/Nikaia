@@ -2,8 +2,8 @@
 // through `entry().and_modify().or_insert()` without growing: room for every
 // key it meets is held ahead (Part I, *Room ahead is an option of the
 // constructor*), so its memory is asked for once. The counts are read before
-// and after and printed only after both, since printing may allocate (ADR-400
-// D1).
+// and after and printed only after both, since printing may allocate (ADR-testing-v1
+// D11).
 use std::collections
 use std::mem
 

@@ -1,4 +1,4 @@
-// `--asserts` says why a found rule is gone (ADR-369 D5): `skip` moves
+// `--asserts` says why a found rule is gone (ADR-contracts-v1 D22): `skip` moves
 // `at` past `c.len()`, so `0 <= at <= c.len()` is not found, the index
 // in `peek` is checked again, and the row names `skip` as the body
 // that does not keep it.

@@ -1,5 +1,5 @@
 /// A method's top-of-body assert over its receiver's fields is a
-/// precondition (ADR-269 D15, #2231), proved at each call with the receiver
+/// precondition (ADR-contracts-v1 D11, #2231), proved at each call with the receiver
 /// put in for `self`: `b.below(3)` on `k: 5`, a call on `self` inside
 /// `twice`, and a `pub` method over a `pub` field.
 struct Box { k: i64 }

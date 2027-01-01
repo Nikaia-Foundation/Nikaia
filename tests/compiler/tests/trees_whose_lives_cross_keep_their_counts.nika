@@ -2,7 +2,7 @@
 // depths whose lives cross give the counts they give apart, on one thread and
 // under `par_iter`. A `continue`, a `return` and a throw leave the turn while
 // regions hold trees, and a function called in between has turns with regions
-// of its own. The bytes in use after the loops (ADR-400 D2) are those before
+// of its own. The bytes in use after the loops (ADR-testing-v1 D12) are those before
 // them, read after a first round, which leaves the regions their lists.
 use std::mem
 

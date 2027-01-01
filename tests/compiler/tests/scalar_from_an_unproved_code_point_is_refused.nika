@@ -1,6 +1,6 @@
 // `scalar::from(n)`'s precondition, that `n` is a scalar value, is `std`'s
 // (Part I 2.2, #1003), and a claim of the program at each call, as an
-// `assert` standing there would be (ADR-269 D5, ADR-380 D1). Where nothing
+// `assert` standing there would be (ADR-contracts-v1 D4, D29). Where nothing
 // shows it, the build refuses it (`NK1300`): in `repeated`, the call stands
 // in a loop, so the claim is not carried to the function's entry; through
 // `one`, it is `one`'s precondition, which the call in `twice`'s loop does

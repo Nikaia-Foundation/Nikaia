@@ -582,7 +582,7 @@ pub fn check_access_inside_std(
 	return kept
 }
 
-/// **A package's own test programs see its private names** (ADR-403 D1):
+/// **A package's own test programs see its private names** (ADR-testing-v1 D14):
 /// drops the `NK1110` of each name in `privates_reached` whose package is in
 /// `tested`, the packages whose `tests/` the checked program is in. Every
 /// other program keeps the refusal (D2).

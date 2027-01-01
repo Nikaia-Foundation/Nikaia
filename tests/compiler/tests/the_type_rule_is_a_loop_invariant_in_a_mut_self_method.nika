@@ -1,5 +1,5 @@
 // Inside a `mut self` method, the type's rule is tried as every loop's
-// invariant (ADR-369 D7): a loop whose body changes `self` only through the
+// invariant (ADR-contracts-v1 D24): a loop whose body changes `self` only through the
 // type's own methods, each ending with the rule holding (D2), keeps it.
 // Proved before the loop, it holds at the head of each turn, so the rule
 // claimed before each call in the body is proved, and past the loop, so

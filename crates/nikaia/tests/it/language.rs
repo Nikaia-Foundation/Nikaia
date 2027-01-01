@@ -1,4 +1,4 @@
-//! **What the language means, tested in the language** (ADR-269).
+//! **What the language means, tested in the language** (ADR-testing-v1).
 //!
 //! `tests/language` is a Nikaia project with a directory per topic, each a
 //! package of its own (ADR-286 D37), whose `test` blocks run programs and look

@@ -1,0 +1,14 @@
+level 3 fn:Tally::add=true/clock read fn:hidden=false/ library:sqlite3=sqlite3/false library:z=zlib/true
+level 0 library:z=zlib/false
+opt-level = 3
+
+[fn]
+"Tally::add" = { pub = true, touches = ["clock read"] }
+hidden = { touches = [] }
+
+[library]
+sqlite3 = { pkg-config = "sqlite3", static = false }
+z = { pkg-config = "zlib", static = true }
+level 3 fn:Tally::add=true/clock read fn:hidden=false/ library:sqlite3=sqlite3/false library:z=zlib/true
+level 0 fn:a=true/
+error: the member `level` names no field at line 1, column 9

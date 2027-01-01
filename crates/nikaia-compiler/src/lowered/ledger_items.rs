@@ -859,11 +859,11 @@ pub fn ledger_infer_package<H: LedgerInferHost>(ledger: &mut Ledger, units: &[Pa
     host.infer_sync(ledger);
     let walking = host.units_with_paused_walks();
     if !walking.is_empty() { host.check_units_again(&ledger, &walking); }
-    let touching: collections::BTreeSet<String> = ledger.functions.iter().filter(|&__nikaia_tuple56633| {
-        let (_, contract) = __nikaia_tuple56633;
+    let touching: collections::BTreeSet<String> = ledger.functions.iter().filter(|&__nikaia_tuple56644| {
+        let (_, contract) = __nikaia_tuple56644;
         contract.touches_known
-    }).map(|__nikaia_tuple56686| {
-        let (key, _) = __nikaia_tuple56686;
+    }).map(|__nikaia_tuple56697| {
+        let (key, _) = __nikaia_tuple56697;
         nikaia_std::block::Text::from(key.to_string())
     }).collect();
     host.infer_touch(ledger);

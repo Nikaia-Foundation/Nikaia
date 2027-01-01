@@ -129,7 +129,7 @@ fn refused(source: &str) -> Option<String> {
             // …and no allowlist, so it reads nothing while it builds
             // (ADR-310 D4).
             reads: &nikaia::testing::assets::Reads::none(),
-            // …and it is no package's own test program (ADR-403 D1).
+            // …and it is no package's own test program (ADR-testing-v1 D14).
             tested: &std::collections::BTreeSet::new(),
             // …and its facts are worked out by the check itself.
             package: None,

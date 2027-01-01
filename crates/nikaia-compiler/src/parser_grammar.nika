@@ -543,7 +543,7 @@ grammar ParserGrammar {
 		| KW_IMPL -> { Expr::Variable(intern("impl"), node_id::NodeId::parsed()) }
 		| e:expr -> { e }
 
-	// `test "name" { … }` (ADR-269 D1), where a `fn` may stand.
+	// `test "name" { … }` (ADR-testing-v1 D1), where a `fn` may stand.
 	rule test_item -> Item = KW_TEST title:STRING body:block -> {
 		Item::Test { name: title, body: body }
 	}
@@ -870,7 +870,7 @@ grammar ParserGrammar {
 			}
 		}
 
-	// The type's rule, an `assert` after the fields (ADR-369 D1). What reads as
+	// The type's rule, an `assert` after the fields (ADR-contracts-v1 D18). What reads as
 	// a field - a name before `:`, `ref` or a type's name - is not taken for
 	// one, so a field missing its `,` keeps the field's message.
 	rule struct_rule -> Spanned[Expr] = range:span(not((NAME ":")) not((NAME KW_REF)) not((NAME NAME)) e:expr ","?) -> {

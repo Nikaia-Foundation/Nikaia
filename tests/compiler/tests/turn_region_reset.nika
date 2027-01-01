@@ -1,7 +1,7 @@
 // ADR-327 D18: a value that ends with its loop turn is built in the turn
 // region of the task's block and given back whole when the turn ends. Ten
 // thousand turns, each building a list and a text, hold nothing after the
-// loop: the thread's bytes in use (ADR-400 D2) are what they were before it.
+// loop: the thread's bytes in use (ADR-testing-v1 D12) are what they were before it.
 // Read before printing, since printing may allocate.
 use std::mem
 

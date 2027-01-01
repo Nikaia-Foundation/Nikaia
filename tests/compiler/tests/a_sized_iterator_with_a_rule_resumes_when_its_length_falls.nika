@@ -1,5 +1,5 @@
 // **A type's rule does not hide a `sized` iterator's `len`** (ADR-iterator-v2
-// D9, ADR-369 D3, #3860): the rule given where `len` reads `self` stands
+// D9, ADR-contracts-v1 D20, #3860): the rule given where `len` reads `self` stands
 // before its value, and `resumes(…)` still reads `len()` as `self.left`.
 enum Hiccup {
 	Again,

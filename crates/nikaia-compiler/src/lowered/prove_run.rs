@@ -73,15 +73,15 @@ impl nikaia_std::block::DeepSize for ProveWalked {
 }
 
 pub(crate) fn prove_text_lets(lets: &collections::BTreeMap<i64, String>) -> collections::BTreeMap<i64, String> {
-    lets.iter().map(|__nikaia_tuple5702| {
-        let (at, ty) = __nikaia_tuple5702; let at = nikaia_std::num::value(at);
+    lets.iter().map(|__nikaia_tuple5730| {
+        let (at, ty) = __nikaia_tuple5730; let at = nikaia_std::num::value(at);
         (at, if ::core::convert::AsRef::<str>::as_ref(&(ty)) == ::core::convert::AsRef::<str>::as_ref(&("str")) { String::from("String") } else { nikaia_std::block::Text::from(ty.to_string()) })
     }).collect()
 }
 
 pub(crate) fn prove_text_callees(callees: &collections::BTreeMap<i64, String>, library: &Ledger) -> collections::BTreeMap<i64, String> {
-    callees.iter().map(move |__nikaia_tuple6104| {
-        let (at, callee) = __nikaia_tuple6104; let at = nikaia_std::num::value(at);
+    callees.iter().map(move |__nikaia_tuple6132| {
+        let (at, callee) = __nikaia_tuple6132; let at = nikaia_std::num::value(at);
         (at, prove_text_callee(callee, library))
     }).collect()
 }
@@ -220,8 +220,8 @@ pub(crate) fn prove_walked(program: &Program, words: &parsing::InternerContext, 
 }
 
 pub fn prove_left_open(walk: &ProverWalk) -> bool {
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walk.held.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple17711| {
-        let (_, how) = __nikaia_tuple17711;
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walk.held.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple17748| {
+        let (_, how) = __nikaia_tuple17748;
         matches!(how, ClaimHeld::AtRunTime(_))
     }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }

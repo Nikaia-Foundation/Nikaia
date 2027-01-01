@@ -279,7 +279,7 @@ fn grammar_types_reworded(
 /// and its shapes, structs, traits and `impl`s, each by its path, as a type of
 /// a call or a field names it. `called` is the word the file's package has
 /// for it. **`tests_it`: the file is one of its own test programs**, which
-/// calls what the package itself calls, offered or not (ADR-403 D1).
+/// calls what the package itself calls, offered or not (ADR-testing-v1 D14).
 pub fn grammar_types_beside(
 	mut package: GrammarTypesPackage,
 	theirs: ref GrammarTypesPackage,
@@ -829,7 +829,7 @@ fn grammar_types_walks_itself(package: ref GrammarTypesPackage, name: String) ->
 /// **The functions a package offers that exist only as copies**
 /// (ADR-304 D6): its `pub` shape walks. A copy for a `comptime` parameter is
 /// made only for the calls of the file that declares the function. To its own
-/// test programs (`tests_it`, ADR-403 D1) it offers those that are not `pub` too.
+/// test programs (`tests_it`, ADR-testing-v1 D14) it offers those that are not `pub` too.
 fn grammar_types_offers(package: ref GrammarTypesPackage, tests_it: bool) -> Vec[String] {
 	let mut out: Vec[String] = []
 	for name in package.shapes_walked.keys() {

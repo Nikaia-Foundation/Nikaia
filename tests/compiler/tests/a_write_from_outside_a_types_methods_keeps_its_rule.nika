@@ -1,4 +1,4 @@
-// ADR-369 D2 (#4620): the rule of a type the program declares is claimed after
+// ADR-contracts-v1 D19 (#4620): the rule of a type the program declares is claimed after
 // every write to a field from outside the type's methods, as a dependency's
 // is. A write that breaks it is refused (NK1207), also a list grown on its own;
 // one that keeps it passes; one nothing shows is not proved (NK1300), and

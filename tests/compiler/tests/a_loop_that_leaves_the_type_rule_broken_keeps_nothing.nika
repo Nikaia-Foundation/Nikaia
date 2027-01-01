@@ -1,5 +1,5 @@
 // A loop whose turn ends with the type's rule broken keeps nothing
-// (ADR-369 D7): the body writes `self.items` past the rule after the call,
+// (ADR-contracts-v1 D24): the body writes `self.items` past the rule after the call,
 // so the rule is no invariant of the loop, the fields are forgotten at the
 // head of each turn as before, and the rule claimed before the call and at
 // the method's end is not proved.

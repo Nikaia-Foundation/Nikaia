@@ -6,12 +6,12 @@ bounds in tests/a_parameter_with_two_entries_for_each_of_another_bounds_its_inde
     12  k * 2 + 1                                 proved
     12  k * 2                                     proved
     13  sum += 10                                 checked: a counter the loop on line 8 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
-    25  lits[2 * k + 1]                           checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11): `2 * items.len() <= lits.len()` is not proved by the call on line 55: a parameter no precondition bounds, of a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-269 D5)
+    25  lits[2 * k + 1]                           checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11): `2 * items.len() <= lits.len()` is not proved by the call on line 55: a parameter no precondition bounds, of a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-contracts-v1 D4)
     25  2 * k + 1                                 proved
     25  2 * k                                     proved
     26  sum += 1                                  proved
     35  k + 1                                     proved
-    38  lits[2 * k + 2]                           checked: a parameter no precondition bounds, of a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-269 D5)
+    38  lits[2 * k + 2]                           checked: a parameter no precondition bounds, of a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-contracts-v1 D4)
     38  2 * k + 2                                 proved
     38  2 * k                                     proved
     39  sum += 1                                  proved

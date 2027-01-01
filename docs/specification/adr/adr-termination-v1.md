@@ -16,7 +16,7 @@ and what happens where no proof is found?
   visible mark of a loop meant to run forever.
 * [ADR-270](adr-270.md): every proof is used only with a certificate the
   checker replays (D5), under the build's counted budget (D25).
-* [ADR-269](adr-269.md) D10: the prover is incomplete on purpose and what it
+* [ADR-contracts-v1](adr-contracts-v1.md) D9: the prover is incomplete on purpose and what it
   cannot prove falls back to a run-time check. Termination has no run-time
   check to fall back to.
 * [ADR-321](adr-321.md) D7: code run at build time has a step budget. It is a

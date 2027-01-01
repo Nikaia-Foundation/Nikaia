@@ -67,7 +67,7 @@ run. A session reads the entry of its lane; the rules for all lanes are in
   brought down. Data from outside that smuggles itself into a log, a query or
   a command (injection); memory safety, ownership and sharing (doors, tasks,
   `--sharing`); robustness when the program's own memory runs out; and the
-  rules that refuse an unsafe use of outside data (ADR-269 D6, ADR-prover-refusals-v1), as
+  rules that refuse an unsafe use of outside data (ADR-contracts-v1 D5, ADR-prover-refusals-v1), as
   rules and diagnostics. It does not make the prover stronger: where a rule
   waits for a proof the prover cannot give, the lane files that for the solver
   lane and the rule's issue is `blocked` on it.
@@ -239,7 +239,7 @@ run. A session reads the entry of its lane; the rules for all lanes are in
   need no decision and have a short *To build*. Its session picks them from
   the free `ready` issues, oldest first, and sets the label.
 * **Registry lane, `docs/briefs/registry/`** (owner): the issues
-  labelled `registry`: the package registry of ADR-registry-1 (the index
+  labelled `registry`: the package registry of ADR-registry-v3 (the index
   file, `nikaia registry check`, `nikaia publish`, the index repository's
   workflows, the pages on packages.nikaia-lang.org), in the order of their
   `Needs`. The secrets and the write access are the owner's to plug in.

@@ -1,6 +1,6 @@
 // A side of an unproved `assert` that takes a value away is worked out once (#4324).
 //
-// ADR-269 D2: a false claim shows the value of each operand of its
+// ADR-contracts-v1 D1: a false claim shows the value of each operand of its
 // comparison, and a side that hands a value over is worked out once for the
 // comparison and the message.
 use std::env

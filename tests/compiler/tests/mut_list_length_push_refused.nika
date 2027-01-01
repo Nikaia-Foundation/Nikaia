@@ -1,4 +1,4 @@
-// #1375 (ADR-269 D9): a `mut` list's length is not a name the prover reads
+// #1375 (ADR-contracts-v1 D8): a `mut` list's length is not a name the prover reads
 // where the body may change it: `push` grows it, a call it is handed `mut`
 // may, and binding the list again gives another one. Each `a.len()` here is
 // refused; `mut_list_length_kept_proved` holds the bodies that keep it.

@@ -1364,7 +1364,7 @@ impl EmitState {
 				EmitTail::Value,
 			),
 			// **Rust's own `unsafe`** (ADR-c-boundary-v2 D3); **a block of nothing but
-			// `assume`s, checked** (ADR-376 D2), holds nothing Rust calls
+			// `assume`s, checked** (ADR-contracts-v1 D26), holds nothing Rust calls
 			// unsafe, so it is written as a plain block.
 			Expr::Unsafe(block, _) => {
 				let only_checked_assumes = !self.unchecked_assumes
@@ -1663,7 +1663,7 @@ impl EmitState {
 			),
 			Expr::StructLit { name, fields, .. } => {
 				// **A literal or a copy of another package's type its rule is
-				// not proved of is checked as it is made** (ADR-369 D2, #714).
+				// not proved of is checked as it is made** (ADR-contracts-v1 D19, #714).
 				let checks = emit_rule_checks_of(self.facts, at)
 				if checks != null {
 					out.push("{ let __nikaia_rule = ")

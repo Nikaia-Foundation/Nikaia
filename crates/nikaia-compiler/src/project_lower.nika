@@ -199,7 +199,7 @@ pub trait ProjectLowerHost {
 	fn render(ref self, ledger: ref Ledger) -> (String, String) sync
 	/// The allowlist's entries nothing read (ADR-310 D8).
 	fn unused_reads(ref self) -> Vec[String] sync
-	/// The contracts that changed in the breaking direction (ADR-269 D19),
+	/// The contracts that changed in the breaking direction (ADR-contracts-v1 D15),
 	/// the program's own, said with `keepers`: a dependency's, one of
 	/// `theirs`, are said in its own build.
 	fn changed_contracts(
@@ -298,7 +298,7 @@ pub fn project_lower_reading[H: ProjectLowerHost](
 		}
 	}
 
-	// **A contract that changed in the breaking direction** (ADR-269 D19),
+	// **A contract that changed in the breaking direction** (ADR-contracts-v1 D15),
 	// against the committed file this lowering has not written yet: the new
 	// ledger is read back, whether it came from the cache or not.
 	if in_project {
@@ -365,7 +365,7 @@ fn project_lower_made[H: ProjectLowerHost](host: ref H) -> ProjectLowerArtifacts
 		}
 		warnings = f"{warnings}{warned}"
 	}
-	// **The contract the `assert`s make** (ADR-269 D18): the prover decided
+	// **The contract the `assert`s make** (ADR-contracts-v1 D14): the prover decided
 	// it while the program was checked, and the ledger publishes it.
 	let mut ledger = project_lower_published(host.contracts(), host.published())
 	par_iter_column(ledger, sites)
@@ -528,7 +528,7 @@ fn project_lower_walks[H: ProjectLowerHost](host: ref H, units: ref Vec[CheckUni
 	all.indexed()
 }
 
-/// **`ledger` with what the prover `published`** (ADR-269 D18): each
+/// **`ledger` with what the prover `published`** (ADR-contracts-v1 D14): each
 /// function's `requires`, `ensures`, `from` and `inferred` replaced by the
 /// published ones. **An expression function's `ensures` stays** (ADR-prover-stated-facts-v1 D3):
 /// its body is one `return`, so it has no `assert` of its own to publish one,

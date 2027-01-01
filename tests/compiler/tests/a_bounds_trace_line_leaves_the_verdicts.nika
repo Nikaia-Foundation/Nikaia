@@ -3,7 +3,7 @@
 // about. The book of the first version holds `Pair`'s rules without
 // `len(a) == len(b)`, since `more` grew `a` alone (twice, so the lines stay
 // where they are); the second version keeps the rule, which the search from
-// the book's set does not find again (ADR-369 D4 as amended on 2026-12-16:
+// the book's set does not find again (ADR-contracts-v1 D21 as amended on 2026-12-16:
 // only `--search-unproved` or new candidates do), but the cheap tier does:
 // it decides that `more` keeps the rule without a search, as every walk
 // decides it again (ADR-prover-graph-v1 D6 as amended, #4428), so

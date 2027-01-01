@@ -1,5 +1,5 @@
 // A claim in a grammar rule's action is a claim of the program like any
-// other (ADR-269 D5): with no guard that shows `v` is a scalar value,
+// other (ADR-contracts-v1 D4): with no guard that shows `v` is a scalar value,
 // `scalar::from(v)` is refused (`NK1300`), not left to run time.
 
 fn hex_value(x: scalar) -> i64 sync {

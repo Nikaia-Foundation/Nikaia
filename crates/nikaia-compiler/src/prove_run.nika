@@ -1,7 +1,7 @@
 // crates/nikaia-compiler/src/prove_run.nika
 //
 // **Every `assert` outside a `test` block, proved while the program is built**
-// ([ADR-269](../../../docs/specification/adr/adr-269.md)). Moved from
+// ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md)). Moved from
 // `crates/nikaia/src/prove.rs`, which keeps the thread's counters, the
 // parser's reading of a condition and the compiler's answers as an adapter.
 //
@@ -86,7 +86,7 @@ pub struct ProveComptimes {
 }
 
 /// **Where a failure leaves the function**, as the checker found it, for the
-/// claims of a type's rule before it (ADR-369 D2, #5254).
+/// claims of a type's rule before it (ADR-contracts-v1 D19, #5254).
 pub struct ProveFailures {
 	/// `CheckFacts.failure_leaves`: the expressions it leaves at.
 	pub leaves: collections::BTreeSet[i64],
@@ -387,7 +387,7 @@ fn prove_state(
 
 /// **The passes, and what they make** (`prover_passes.nika`): the walk
 /// repeated until the preconditions, then the postconditions, stop changing
-/// (ADR-269 D15, D17); the checked entries (D20), what the ledger publishes
+/// (ADR-contracts-v1 D11, D13); the checked entries (D20), what the ledger publishes
 /// (D18), and how a claim no walk reached is held.
 fn prove_walked(
 	program: ref Program,
@@ -686,8 +686,8 @@ pub fn prove_implies(
 	}
 }
 
-/// **The ledger with what the prover published of each function** (ADR-269
-/// D17, #776): its postconditions are facts about a call's result for the
+/// **The ledger with what the prover published of each function** (ADR-contracts-v1
+/// D13, #776): its postconditions are facts about a call's result for the
 /// bounds walk, as a described callee's are (ADR-prover-stated-facts-v1 D3), and its
 /// preconditions goals at a call. The ledger file gets them only after the
 /// program is lowered.
@@ -727,7 +727,7 @@ fn published_into(mut contract: FnContract, found: ref Published) {
 		contract.ensures.push(ensured.clone())
 	}
 	// Its preconditions, which the bounds walk proves at a method's call
-	// that the prover does not see prove them (ADR-269 D20).
+	// that the prover does not see prove them (ADR-contracts-v1 D16).
 	for required in found.requires {
 		if !contract.requires.contains(required) {
 			contract.requires.push(required.clone())

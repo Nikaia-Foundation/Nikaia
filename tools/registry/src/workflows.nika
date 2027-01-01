@@ -1,7 +1,7 @@
 // tools/registry/src/workflows.nika
 //
 // **The index repository's workflows, compared with the ones written here**
-// (ADR-registry-1 D3). They are kept in `tools/registry/workflows/`, where a
+// (ADR-registry-v3 D3). They are kept in `tools/registry/workflows/`, where a
 // change to them is reviewed and tested, and copied to the index by hand; a
 // copy that went its own way is what this finds. `wrangler.jsonc`, by which
 // `pages.yml` deploys, stands in the index's root and is compared too (#4613).

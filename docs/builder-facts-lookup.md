@@ -70,7 +70,7 @@ Paths: `tests/compiler/tests/`, `.stdout`, `.stderr`, `--bless`, `nikaia test`, 
   tests/specification/EXPECTED.txt`), `COMPILES.txt`, and the examples'
   ledgers. Look at `git status` before the commit (v11).
 * **A program that stops at run time is a test with a `NAME.stops`** (#1260,
-  ADR-269 D22): the file holds what the stop writes on standard error, and the
+  ADR-testing-v1 D5): the file holds what the stop writes on standard error, and the
   test passes only when the run stops (exit 101) writing exactly that
   (`NAME.stdout` compared too). `--bless` rewrites a `.stops` but never makes
   one: create it empty, then `--bless --filter NAME` fills it.
@@ -626,7 +626,7 @@ Paths: `sv_`, `logic_`, `prover`, `prove.rs`, `bounds_`, `--bounds`, `--asserts`
   (issue-1414)
 * **A test's `.bounds` keys sites by line**: an edited comment keeps its line
   count, or bless again. A precondition on a parameter's length is carried to
-  the function's start (ADR-269 D20); a call is carried back only from the top
+  the function's start (ADR-contracts-v1 D16); a call is carried back only from the top
   of a body. After a precondition change run the `grep -rln 'assert('
   crates/nikaia/tests/it/` modules, not the whole `it` binary.
 * Nikaia has no `i8`; widening is `i64::from`. Valgrind needs `x86-64-v3`.

@@ -1,5 +1,5 @@
-// **A `throw` checked against a type rule still leaves its branch** (ADR-369
-// D3, #3860): the rule is written before it as `{ assert(…); throw … }`, and
+// **A `throw` checked against a type rule still leaves its branch** (ADR-contracts-v1
+// D20, #3860): the rule is written before it as `{ assert(…); throw … }`, and
 // past the `if` the prover keeps what the branch rules out, as after a bare
 // `throw`: `self.left` fell by one since `at`.
 enum Hiccup {

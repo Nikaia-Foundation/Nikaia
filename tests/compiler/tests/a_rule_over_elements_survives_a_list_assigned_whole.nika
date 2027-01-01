@@ -1,5 +1,5 @@
 // A found rule over a list's elements may break inside a body and is asked for
-// where the body is left (ADR-369 D4, #4802): each element of `pending` is a
+// where the body is left (ADR-contracts-v1 D21, #4802): each element of `pending` is a
 // position in `start`, although a method assigns both lists as a whole. Beside
 // each type whose rule holds stands one whose rule is false; its read keeps its
 // check.

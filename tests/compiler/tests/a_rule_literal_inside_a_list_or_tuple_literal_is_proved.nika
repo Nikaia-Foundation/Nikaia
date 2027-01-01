@@ -1,4 +1,4 @@
-// A literal of a type with a rule is proved where it is built (ADR-369 D2),
+// A literal of a type with a rule is proved where it is built (ADR-contracts-v1 D19),
 // also inside a list, a tuple, another literal or a `with` (#3064).
 struct Slot {
 	len: i64,

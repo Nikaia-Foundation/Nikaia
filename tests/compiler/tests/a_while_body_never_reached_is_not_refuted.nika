@@ -3,7 +3,7 @@
 // The counter starts at 0 and only grows, so the loop's invariant holds
 // `j >= 0`; what the walk knows without it, `j < xs.len()` with an empty
 // `xs`, rules out every index the body reads. The body is never reached,
-// so nothing is out of bounds and nothing is refused (ADR-269 D8).
+// so nothing is out of bounds and nothing is refused (ADR-contracts-v1 D7).
 
 fn empty_sum() -> i64 {
 	let xs: Vec[i64] = []

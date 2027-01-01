@@ -1,5 +1,5 @@
 // What a spread evaluates in an `assert`'s condition is held to what the
-// condition may do (ADR-269 D3, ADR-call-spread-v1 D4, #2636).
+// condition may do (ADR-contracts-v1 D2, ADR-call-spread-v1 D4, #2636).
 fn add(a: int, b: int) -> int {
     return a + b
 }

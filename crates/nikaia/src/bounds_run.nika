@@ -136,7 +136,7 @@ pub fn bounds_found_rows(parsed: ref Parsed) -> Vec[(String, String)] sync {
 
 /// **How a walk is asked**: whether it proves through loops, the bytes a
 /// trace asks about (`[from, to]` of the line `--bounds-trace` names, #1495),
-/// whether the types' rules and why are written (`--asserts`, ADR-369 D5),
+/// whether the types' rules and why are written (`--asserts`, ADR-contracts-v1 D22),
 /// and whether the `pub` fields of `pub` types are opened.
 struct BoundsAsking {
 	trace: Vec[i64],

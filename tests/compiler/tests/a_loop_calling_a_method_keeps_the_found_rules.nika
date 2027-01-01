@@ -1,5 +1,5 @@
 /// A loop whose body calls a method of the type keeps the rules found
-/// between its lists (#1925, ADR-369 D4). The head forgets the lengths the
+/// between its lists (#1925, ADR-contracts-v1 D21). The head forgets the lengths the
 /// loop changes, and a checked method asks each `length` rule before such
 /// a call; a rule that holds where the loop is entered and at the end of
 /// each turn holds at every head, so the head has it again. Then `add`'s

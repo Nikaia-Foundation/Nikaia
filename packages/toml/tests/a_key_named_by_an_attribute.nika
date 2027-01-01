@@ -1,0 +1,59 @@
+use std::collections
+use toml
+
+// `@toml::Name("key")` on a field gives the key it is read from and written
+// under, where that is no name a field can have: a key with a `-`, a reserved
+// word (ADR-grammar-typed-read-v2 D4). The field's own name is then no key.
+
+struct Library {
+	@toml::Name("pkg-config") pkg_config: String,
+	static: bool = false,
+}
+
+struct Described {
+	@toml::Name("pub") public: bool?,
+	touches: Vec[String]?,
+}
+
+struct File {
+	@toml::Name("fn") functions: collections::BTreeMap[String, Described]?,
+	library: collections::BTreeMap[String, Library]?,
+	@toml::Name("opt-level") level: i64 = 0,
+}
+
+fn first_line(said: String) -> String {
+	return said.lines().next() ?? ""
+}
+
+fn shown(file: ref File) -> String {
+	let mut out = f"level {file.level}"
+	for (name, each) in file.functions?.clone() ?? collections::BTreeMap() {
+		out += f" fn:{name}={each.public ?? false}/{(each.touches ?? []).join("+")}"
+	}
+	for (name, each) in file.library?.clone() ?? collections::BTreeMap() {
+		out += f" library:{name}={each.pkg_config}/{each.static}"
+	}
+	return out
+}
+
+fn main() throws {
+	let text = "opt-level = 3\n\n[fn.\"Tally::add\"]\npub = true\ntouches = [\"clock read\"]\n\n[fn.hidden]\ntouches = []\n\n[library.sqlite3]\npkg-config = \"sqlite3\"\n\n[library.z]\npkg-config = \"zlib\"\nstatic = true\n"
+	let file = toml::read[File](text)
+	println(shown(file))
+	// An inline table reads the same key.
+	let inline = toml::read[File]("library = { z = { pkg-config = \"zlib\" } }\n")
+	println(shown(inline))
+	// What is written is read back, under the keys the attributes name.
+	let written = toml::write(file)
+	print(written)
+	println(shown(toml::read[File](written)))
+	// `read_known` reads a named key among the ones it skips.
+	let known = toml::read_known[File]("version = 4\n\n[fn.a]\npub = true\nsync = \"inferred\"\n\n[type.T]\npub = true\n")
+	println(shown(known))
+	// The field's own name is no key of the text.
+	let refused = toml::read[File]("level = 3\n") catch {
+		println(f"error: {first_line(f"{error}")}")
+		return
+	}
+	println(shown(refused))
+}

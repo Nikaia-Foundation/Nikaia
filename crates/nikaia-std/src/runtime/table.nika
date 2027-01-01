@@ -87,7 +87,7 @@ fn hash_with[T](hasher: fn(ref T) -> u64 sync, element: ref T) -> u64 sync {
 /// Each method reads `end` into a local once, `slots`, and its control bytes
 /// as `control`, and hands those to the helpers, as the reference does: a
 /// write through a pointer read from a field is a change of `self` to the
-/// prover. The reference's rules (ADR-369), which prove its indexes, are
+/// prover. The reference's rules (ADR-contracts-v1), which prove its indexes, are
 /// this table's too: a call of the `hasher`, which takes its element by
 /// `ref`, keeps them (#3764).
 pub struct MapTable[T] {
@@ -786,7 +786,7 @@ impl MapTable[T: Clone] {
 		}
 		// Built whole, not written field by field: a write to a field of a
 		// table other than `self` takes the rules out of every method's entry
-		// facts (ADR-369 D3, `tr_changed_outside`).
+		// facts (ADR-contracts-v1 D20, `tr_changed_outside`).
 		return MapTable {
 			end: into,
 			mask: self.mask,

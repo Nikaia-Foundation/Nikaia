@@ -95,7 +95,7 @@ pub fn panic(message: impl std::fmt::Display) -> ! {
 }
 
 /// **A false `assert`**
-/// ([ADR-269](../../../docs/specification/adr/adr-269.md) D2): unrecoverable,
+/// ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md) D1): unrecoverable,
 /// as a `panic` is, and saying what only the compiler knew - the claim as it
 /// was written and the value of each operand of its comparison, by the name
 /// it was written with. The hook above puts the `.nika` line in front.
@@ -115,7 +115,7 @@ pub fn assertion_failed(
 }
 
 /// **A false `assume`, in a build that removes no checks**
-/// ([ADR-376](../../../docs/specification/adr/adr-376.md) D2): stops as a false
+/// ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md) D26): stops as a false
 /// `assert` does, saying it was an assumption.
 #[cold]
 #[track_caller]
@@ -149,7 +149,7 @@ fn failed_claim(
 }
 
 /// **An operand of a claim, printed where it can be**
-/// ([ADR-269](../../../docs/specification/adr/adr-269.md) D2).
+/// ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md) D1).
 ///
 /// The compiler writes `(&&Operand(&x)).shown()` for each operand of a false
 /// `assert`'s comparison, and does not know whether `x`'s type prints: an

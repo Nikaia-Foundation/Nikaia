@@ -1,5 +1,5 @@
 // A method that leaves two lists a type rule holds equally long at different
-// lengths is refused (ADR-369 D2): one push missing on a branch, one list
+// lengths is refused (ADR-contracts-v1 D19): one push missing on a branch, one list
 // handed to a function that grows it, a push in a loop, one list cleared.
 
 struct Row {

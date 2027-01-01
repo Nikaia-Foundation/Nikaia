@@ -1,4 +1,4 @@
-// ADR-369 D4, ADR-prover-found-facts-v1 D11 (#3326): a derived
+// ADR-contracts-v1 D21, ADR-prover-found-facts-v1 D11 (#3326): a derived
 // precondition added drops only the held rules whose settle read it. When
 // `heap_insert`'s `v < self.place.len()` comes, `H`'s rules are found
 // again from it (as #2777's test: `self.value[v]` in `pick` is proved

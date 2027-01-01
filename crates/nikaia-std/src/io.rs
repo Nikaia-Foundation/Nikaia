@@ -2566,7 +2566,7 @@ fn over_the_pool(size: usize) -> ! {
 }
 
 /// Whether this run is one of `nikaia test`'s, which names a directory for
-/// every test it runs (ADR-247 D5). Read once.
+/// every test it runs (ADR-testing-v1 D10). Read once.
 fn under_test() -> bool {
     static UNDER_TEST: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *UNDER_TEST.get_or_init(|| std::env::var_os(crate::fs::TEST_DIR_VAR).is_some())

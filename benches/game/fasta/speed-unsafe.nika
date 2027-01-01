@@ -1,5 +1,5 @@
 // The Benchmarks Game's `fasta`, written for speed with one `unsafe`: the
-// program of `speed.nika`, with an `assume` (ADR-376) that the generator's
+// program of `speed.nika`, with an `assume` (ADR-contracts-v1) that the generator's
 // state indexes the table of letters, which the prover does not see, so a draw
 // drops its bounds check: about 17 % fewer instructions at n 2500000
 // (2026-12-08, #3476).

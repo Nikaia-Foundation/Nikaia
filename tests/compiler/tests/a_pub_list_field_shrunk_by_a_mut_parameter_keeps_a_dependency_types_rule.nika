@@ -1,6 +1,6 @@
 // A `pub` list field of a dependency's type handed to a `mut` parameter that
 // shrinks it (`fn shrink(mut xs: Vec[i64]) { xs.pop() }`, `shrink(r.slots)`)
-// is held to the type's length rule (Part I 4.1, ADR-369 D2, #3418): the
+// is held to the type's length rule (Part I 4.1, ADR-contracts-v1 D19, #3418): the
 // prover asks each rule that reads a field handed to a `mut` parameter,
 // not only a method called on the field (`prover_rule_changed_lists_args`
 // in prover_walk.nika). `NK1300` by default; under `unproved-claims =

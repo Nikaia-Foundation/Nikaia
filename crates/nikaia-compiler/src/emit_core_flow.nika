@@ -1442,7 +1442,7 @@ impl EmitState {
 			out.push(").cast_signed()")
 			return
 		}
-		// **The arithmetic of a believed `assume` is exact** (ADR-376 D2): a
+		// **The arithmetic of a believed `assume` is exact** (ADR-contracts-v1 D26): a
 		// claim whose arithmetic overflows is false, and a false believed
 		// claim is undefined behaviour, so `+`, `-` and `*` in it are written
 		// as operations that do not overflow, without their check.

@@ -1262,7 +1262,7 @@ fn sync_test_node(
 }
 
 /// **The per-function entry answers what the whole-package entry answers**
-/// (ADR-100 D7, ADR-403 D3): on a call chain into a function that pauses, a
+/// (ADR-100 D7, ADR-testing-v1 D16): on a call chain into a function that pauses, a
 /// pure chain, a recursive pair that keeps the claim (what a least fixpoint
 /// would get wrong), a recursive pair one of whose members pauses, a caller of
 /// that pair, a function that calls code that may pause, and a call to a name

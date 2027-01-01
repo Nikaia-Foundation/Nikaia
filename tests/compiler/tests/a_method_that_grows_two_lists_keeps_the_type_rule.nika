@@ -1,4 +1,4 @@
-// A type's written rule over the lengths of two of its lists (ADR-369 D2):
+// A type's written rule over the lengths of two of its lists (ADR-contracts-v1 D19):
 // a method that pushes to both, clears both or gives both a new list keeps
 // it, and so does a value built with two empty lists that have room.
 

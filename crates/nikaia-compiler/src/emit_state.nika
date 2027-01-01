@@ -142,7 +142,7 @@ pub struct EmitState {
 	/// key: `--kani` writes them as `kani::ensures`; empty without the switch.
 	pub kani_ensures: collections::BTreeMap[String, Vec[String]],
 	/// **The method calls whose callee's precondition the bounds walk proved
-	/// where they stand** (ADR-269 D20, #776), by the receiver's node, with
+	/// where they stand** (ADR-contracts-v1 D16, #776), by the receiver's node, with
 	/// the callee's key: each calls the entry that does not check it.
 	pub proven_calls: collections::BTreeMap[i64, String],
 	/// The types that implement `Cleanup`.
@@ -250,7 +250,7 @@ pub struct EmitState {
 	/// (ADR-specialization-1 D9, #3583): another file walks its `@stream`
 	/// entries, as another package walks a `pub` grammar's.
 	pub a_copy: bool,
-	/// **Every item is `pub`** (ADR-403 D4): the package as it is lowered for
+	/// **Every item is `pub`** (ADR-testing-v1 D17): the package as it is lowered for
 	/// its own `tests/` programs, which reach its private names.
 	pub every_item_public: bool,
 	/// **The build takes the environment as data from outside**
@@ -268,9 +268,9 @@ pub struct EmitState {
 	pub trusted_input: bool,
 	/// **The build removes checks** (`proven-bounds-checks:remove` or
 	/// `proven-overflow-checks:remove`), so an `assume` is believed, not checked
-	/// (ADR-376 D2).
+	/// (ADR-contracts-v1 D26).
 	pub unchecked_assumes: bool,
-	/// **The arithmetic of a believed `assume` is exact** (ADR-376 D2): the
+	/// **The arithmetic of a believed `assume` is exact** (ADR-contracts-v1 D26): the
 	/// type of each operator, by site, where `unchecked_assumes` holds; the
 	/// walk inside a believed claim writes them without their check, as
 	/// operations that do not overflow.
@@ -586,7 +586,7 @@ pub struct EmitWalk {
 	/// (#3779), by node: a field of a literal whose value goes nowhere the
 	/// result is.
 	pub pinned_values: collections::BTreeSet[i64],
-	/// The walk is inside the claim of a believed `assume` (ADR-376 D2).
+	/// The walk is inside the claim of a believed `assume` (ADR-contracts-v1 D26).
 	pub believing: bool,
 	/// Where the hidden map parameters of a type being written come from
 	/// (ADR-010 D9).

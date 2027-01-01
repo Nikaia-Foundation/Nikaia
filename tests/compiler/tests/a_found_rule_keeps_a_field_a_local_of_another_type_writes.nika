@@ -1,4 +1,4 @@
-// ADR-369 D4 (#1930): another file of the package that writes a field of
+// ADR-contracts-v1 D21 (#1930): another file of the package that writes a field of
 // the same name on a local of another type does not take the rule away.
 // `fill` writes `values` on a `Bag` held by locals bound to a call of a
 // function of a third file (`bag()`), to a literal and with a declared

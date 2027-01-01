@@ -2,7 +2,7 @@
 // hold room ahead, as an option of the anonymous constructor (ADR-140 D2,
 // Part I 5.1). What is pushed is held as without the option, and 64 pushes into
 // `Vec(capacity: 64)` request memory once. The counts are read before and
-// after and printed only after both, since printing may allocate (ADR-400 D1).
+// after and printed only after both, since printing may allocate (ADR-testing-v1 D11).
 use std::collections
 use std::mem
 

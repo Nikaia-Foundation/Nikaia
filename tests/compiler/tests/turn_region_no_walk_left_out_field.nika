@@ -1,7 +1,7 @@
 // ADR-327 D18, *Built whole in the turn* (#4778): a boxed field a literal
 // leaves out takes its default, whose box is made outside the turn. The value
 // keeps its drop at the turn's end, which gives that box back. A scalar left
-// out has no box. The thread's bytes in use (ADR-400 D2) are the same after
+// out has no box. The thread's bytes in use (ADR-testing-v1 D12) are the same after
 // each loop as before it.
 use std::mem
 

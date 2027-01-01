@@ -1,4 +1,4 @@
-// #4876 (ADR-269 D8): the body may have left before the check, so arguments that
+// #4876 (ADR-contracts-v1 D7): the body may have left before the check, so arguments that
 // break the check do not show that a call reaches it. Each function here leaves
 // first, or skips the part that holds the check.
 enum Missing { Three }

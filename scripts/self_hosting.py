@@ -127,7 +127,7 @@ COMPILER_NIKA = {
     "bounds_body.nika": "bounds: what a loop's body does - a break that leaves it, the lists a turn pushes onto once, and the names a deferred body changes (ADR-prover-walk-v1 D1, 0.0.431)",
     "bounds_derived.nika": "bounds: a private function's preconditions, derived from what every call site in the package proves (ADR-prover-found-facts-v1 D11, #1331)",
     "bounds_frame.nika": "bounds: each function's frame, what it may write through `mut self` and its `mut` parameters, over the call graph to a fixed point (ADR-prover-found-facts-v1 D12, #1328)",
-    "bounds_rules.nika": "bounds: rules between a struct's private list fields, read off the source, checked against every method that writes them, and used as facts (ADR-369 D4, #1330)",
+    "bounds_rules.nika": "bounds: rules between a struct's private list fields, read off the source, checked against every method that writes them, and used as facts (ADR-contracts-v1 D21, #1330)",
     "bounds_shape.nika": "bounds: what the aggressive walk reads off a body once - its constants, unsigned names, the lists whose every write it sees and their aliases (ADR-prover-found-facts-v1 D1, 0.0.436)",
     "bounds_report.nika": "bounds: the `--bounds` report - the sites of a file's items, grammars and folds walked, sorted and laid out with their reasons (S2)",
     "cexport_model.nika": "cexport: the entry points of a library C calls and the shapes that cross the boundary, read off the declarations (0.0.746)",

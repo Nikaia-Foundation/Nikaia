@@ -1,4 +1,4 @@
-/// A `mut` parameter drops only the fields it may be handed (ADR-369 D4,
+/// A `mut` parameter drops only the fields it may be handed (ADR-contracts-v1 D21,
 /// #1755): `take`'s `mut out: Vec[u32]` may be another `Tab`'s `trail`, a
 /// `Vec[u32]`, but never its `cols` or `forms`, so `len(cols) ==
 /// len(forms)` is still found and `slack`'s read is proved, as

@@ -956,7 +956,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
 
 /// **Runs the `test` blocks whose name holds one of `filters`** (#2082), all of
 /// them with none, and prints one line each and a summary; `list` prints
-/// only the names; `more` are std's other packages' lists (ADR-403 D3), run
+/// only the names; `more` are std's other packages' lists (ADR-testing-v1 D16), run
 /// with this one. Whether every test run passed and one was run at all.
 pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)>) -> bool {
     let wanted: std::vec::Vec<_> = nikaia_tests().into_iter().chain(more).filter(|(name, _)| filters.is_empty() || filters.iter().any(|f| name.contains(f.as_str()))).collect();
@@ -991,4 +991,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "76e540b7e4b9a84e1b1900bfa3c67303eb153246fc1b26964b0b6b1fd709fcee";
+pub const LOWERED_DIGEST: &str = "c2eab07bfa02a174ffc2381bb5439431bbd8cbf9b04db6a31e4969e90a155d4f";

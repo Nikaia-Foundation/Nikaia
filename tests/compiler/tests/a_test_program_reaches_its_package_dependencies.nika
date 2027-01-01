@@ -1,5 +1,5 @@
 // #2686: a test program `tests/NAME.nika` reaches its package's
-// `[dependencies]`, as a Cargo integration test does (ADR-269 D22). It drew
+// `[dependencies]`, as a Cargo integration test does (ADR-testing-v1 D5). It drew
 // NK1341 *There's no dependency called `pk`*, with a help to add the
 // dependency the manifest already declares: the manifest a test program is
 // built and checked under (`project_tests_program_manifest`,

@@ -334,7 +334,7 @@ fn bm_collected(
 	return out
 }
 
-/// **What each callee the ledgers describe requires** (ADR-269 D5, #776),
+/// **What each callee the ledgers describe requires** (ADR-contracts-v1 D4, #776),
 /// read back over its parameters, by the ledger's key. The first ledger that
 /// has an entry answers; an entry with a condition that does not read back is
 /// left out whole, since proving the rest would not prove it.
@@ -613,7 +613,7 @@ fn bm_read_params(contract: ref FnContract) -> (Vec[(String, bool)], Vec[(String
 /// **The free functions the ledgers describe that a call names by one
 /// word** (`println`), each with its parameters, `true` where one is `mut`:
 /// only such a parameter changes what it is handed (ADR-views-v5 D3), so a field
-/// handed to another is no write (ADR-369 D4, #2796). A function under a
+/// handed to another is no write (ADR-contracts-v1 D21, #2796). A function under a
 /// path (`hash::…`) is not named so and is left out.
 fn bm_free_functions(ledgers: ref Vec[ref Ledger]) -> collections::BTreeMap[String, Vec[bool]] {
 	let mut out: collections::BTreeMap[String, Vec[bool]] = collections::BTreeMap()

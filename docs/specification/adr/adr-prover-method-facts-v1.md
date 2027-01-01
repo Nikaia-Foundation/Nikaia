@@ -9,7 +9,7 @@ without trusting a property nobody checks
 expression function publishes `result == e`), §4 option D (a body read across
 a package is a contract nobody wrote); [ADR-prover-walk-v1](adr-prover-walk-v1.md)
 D11, D13 (a length is one name per path, an `i64` below 2^60 where the elements
-take space); [ADR-269](adr-269.md) D14 (what crosses a package), D19 (a breaking
+take space); [ADR-contracts-v1](adr-contracts-v1.md) D10 (what crosses a package), D19 (a breaking
 change of a contract is warned); [ADR-platform-layer-v1](adr-platform-layer-v1.md)
 (what stays Rust); [ADR-touch-kinds-v2](adr-touch-kinds-v2.md) D5 (a touch set
 says what a call can conflict with, not whether it is deterministic)
@@ -54,7 +54,7 @@ parameters, `self` and `self`'s fields (paths such as `self.bytes`, and a
 length of one, `self.bytes.len()`), publishes `ensures result == e`. At a call
 `r.m(a)` the walk takes `e` with `r` for `self` and `a` for the parameters, so
 `buffer.len()` is the length named by the path `buffer.bytes`, the same name
-at every reading. As in D3, it is a contract like any other: ADR-269 D19 warns
+at every reading. As in D3, it is a contract like any other: ADR-contracts-v1 D15 warns
 when it changes in the breaking direction, and it crosses a package because
 it is published, not observed. A private field in `e` is a path the walk
 names; the caller cannot write it, and needs not to.

@@ -1,6 +1,6 @@
 // crates/nikaia-compiler/src/leaves.nika
 //
-// **What leaves a block** (ADR-269), moved from the compiler's `prove`
+// **What leaves a block** (ADR-contracts-v1), moved from the compiler's `prove`
 // (ADR-294, #436 step 3): whether a statement, a block or an expression can
 // end the function, or the loop it stands in, before the code after it runs -
 // a `return`, a `break`, a `throw`, a `?`, a `continue` where it counts, or a

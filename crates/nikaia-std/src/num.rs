@@ -62,7 +62,7 @@ fn to_int<T: TryFrom<i128>>(value: f64) -> T {
 }
 
 /// **`scalar::from(n)`** (Part I 2.2, #1003): the Unicode scalar value `n`
-/// is. Its precondition is published in `std.contracts` (ADR-269 D5): `n` is
+/// is. Its precondition is published in `std.contracts` (ADR-contracts-v1 D4): `n` is
 /// not negative, not a surrogate and not above U+10FFFF. A caller proves it or
 /// is refused (`NK1300`); under `unproved-claims = "warn"` it is checked here,
 /// and a value that is no character stops the program as a false `assert`

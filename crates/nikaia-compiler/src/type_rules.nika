@@ -1,7 +1,7 @@
 // crates/nikaia-compiler/src/type_rules.nika
 //
 // **A type's rule, an `assert` after a struct's fields**
-// ([ADR-369](../../../docs/specification/adr/adr-369.md)), written out right
+// ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md)), written out right
 // after parsing as the `assert`s it means, moved from the compiler's
 // `type_rules` (ADR-294, #125, R-3). This half reads the tree and builds the
 // `assert`s; the Rust module stays as the adapter that rewrites the bodies in
@@ -28,14 +28,14 @@ use std::node_id
 use std::parsing
 
 /// The option that marks a rule's `assert` as given rather than claimed: a
-/// fact at a function's entry (ADR-369 D3). A name with spaces, which no
+/// fact at a function's entry (ADR-contracts-v1 D20). A name with spaces, which no
 /// program can write.
 fn tr_given() -> String {
 	return "rule of the type"
 }
 
 /// **The option that marks a rule's `assert` as standing before a call**
-/// (ADR-369 D2, #3425): in a method that changes `self` and `throws`, each
+/// (ADR-contracts-v1 D19, #3425): in a method that changes `self` and `throws`, each
 /// call may leave it, so the rule is claimed before each statement that
 /// holds one. The prover drops the claim where no call of that statement can
 /// fail; the ones left are claims as the exit's are. A name with spaces,
@@ -255,7 +255,7 @@ fn tr_on(
 			return Expr::Cast { expr: inner, ty: ty.clone(), id: node_id::NodeId::fresh() }
 		},
 		// **A named property of the fields** (ADR-381 D2): `is_sorted(items)`,
-		// a call by name the claim's purity rule judges (ADR-269 D3).
+		// a call by name the claim's purity rule judges (ADR-contracts-v1 D2).
 		Expr::Call { func, args, config, .. } => {
 			if config.len() > 0 {
 				return null
@@ -894,7 +894,7 @@ fn tr_named_path(e: ref Expr) -> bool {
 }
 
 /// **Whether the prover can ask the rules of a struct again after a write
-/// from outside its methods** (ADR-369 D2, #4620): each reads whole numbers
+/// from outside its methods** (ADR-contracts-v1 D19, #4620): each reads whole numbers
 /// and the lengths of lists alone, with literals and operators, which is
 /// what the prover reads back of a claim. A rule over a list's items or a
 /// call is not followed.
@@ -1022,7 +1022,7 @@ fn tr_a_name(e: ref Expr) -> bool {
 
 /// Whether `func` is one of the print builtins (`println`, `print`,
 /// `eprintln`, `eprint`): each only reads what it is handed, so a field
-/// handed to one is no change of its owner (ADR-369 D2, #3665); `assert`,
+/// handed to one is no change of its owner (ADR-contracts-v1 D19, #3665); `assert`,
 /// which a rule is written out as, reads its claim alike. A file's own
 /// function of that name is read by `tr_readers_of` instead.
 fn tr_prints(words: ref parsing::InternerContext, func: ref Expr) -> bool {
@@ -1335,7 +1335,7 @@ fn tr_kept_by(
 	return seen == allowed
 }
 
-/// **The fields of `self` a body only reads as a value** (ADR-369 D2,
+/// **The fields of `self` a body only reads as a value** (ADR-contracts-v1 D19,
 /// #3636), by their expressions' ids: an operand of an operator or a cast,
 /// the index of an index, or the value of a `let` without `mut`. None of
 /// these can change the field, so a rule over it holds past them as it held
@@ -1676,7 +1676,7 @@ fn tr_rewrite_fn(
 }
 
 /// **A method that changes `self` holds its type's rule where it leaves**
-/// (ADR-369 D2), in whatever file of the package its `impl` stands: before
+/// (ADR-contracts-v1 D19), in whatever file of the package its `impl` stands: before
 /// each call that may fail, at each `return`, at the end; and after a call
 /// that changes `self` the rule is given again (D3).
 fn tr_rewrite_leaving(
@@ -2330,7 +2330,7 @@ fn tr_leaving_id(e: ref Expr) -> u32? {
 struct TrElements {
 	lists: collections::BTreeMap[String, String],
 	holders: collections::BTreeMap[String, String],
-	/// **A binding of a ruled type** (ADR-369 D3, #3651): a `let` of a value built
+	/// **A binding of a ruled type** (ADR-contracts-v1 D20, #3651): a `let` of a value built
 	/// in the body, or written with the type; its type. The rule is given after
 	/// the `let` and after each statement that calls a method changing it.
 	values: collections::BTreeMap[String, String],
@@ -2594,11 +2594,11 @@ fn tr_given_elements(
 		)
 		let mut given: Vec[Spanned[Stmt]] = []
 		// A binding of a ruled type the statement changes holds its rule
-		// again after it (ADR-369 D2, D3, #3651).
+		// again after it (ADR-contracts-v1 D19, D20, #3651).
 		let again: String? = tr_changed_binding(words, own, seen.values, stmt.node)
 		match stmt.node {
 			Stmt::Let { names, ty, mutable, mut_names, value, .. } => {
-				// An element taken from a list holds its rules (ADR-369 D3).
+				// An element taken from a list holds its rules (ADR-contracts-v1 D20).
 				let element: String = tr_taken(words, shapes, seen, value) ?? ""
 				if element != ""
 					&& names.len() == 1
@@ -2803,7 +2803,7 @@ fn tr_ruled_type(
 	return null
 }
 
-/// **The binding of a ruled type a statement changes** (ADR-369 D2, #3651):
+/// **The binding of a ruled type a statement changes** (ADR-contracts-v1 D19, #3651):
 /// one whose value is a call of a method of the type that changes `self`
 /// (`q.bump()`, with its `?` or `catch`), or a new value assigned to it. Each
 /// leaves it holding the rule: the method's exits do, a new value was built
@@ -3278,8 +3278,8 @@ fn tr_checked_literal(
 	}
 }
 
-/// **The rule claimed before each statement that holds a call** (ADR-369
-/// D2, #3425), in a method that changes `self` and `throws`: a call that
+/// **The rule claimed before each statement that holds a call** (ADR-contracts-v1
+/// D19, #3425), in a method that changes `self` and `throws`: a call that
 /// fails leaves the method where it stands, so the rule holds before it.
 /// Marked (`tr_before_a_call`): the prover drops the claim where no call of
 /// the statement can fail, or proves it. A `return`, a `throw` and a claim

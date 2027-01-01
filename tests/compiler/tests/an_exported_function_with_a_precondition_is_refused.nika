@@ -1,5 +1,5 @@
 /// An entry point C calls with a precondition is refused (`NK2710`, #3254,
-/// ADR-269 D20): a caller outside Nikaia cannot be shown it. The same
+/// ADR-contracts-v1 D16): a caller outside Nikaia cannot be shown it. The same
 /// library with the guard the help names, the failure in the result, builds.
 use std::env
 use std::fs

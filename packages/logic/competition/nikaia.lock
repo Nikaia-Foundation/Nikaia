@@ -8,7 +8,7 @@ version = 1
 toolchain = "rustc 1.101.0 (4fe83d837 2026-12-22)"
 
 [units."src/main.nika"]
-source = "d3f96cdcb4f5492fecc4427b2bfdfde821c6e4a677875c2d91254ee222d826dc"
+source = "4c17716e27aba8366e04bf32dec57121e1d40ad6df13aab61cee3c5f47533b1d"
 
 [[dependencies]]
 name = "aho-corasick"

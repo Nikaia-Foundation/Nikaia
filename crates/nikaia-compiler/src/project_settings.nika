@@ -44,12 +44,12 @@ pub struct ProjectWords {
 	/// D15). Empty where neither says anything: every proved check removed.
 	pub proven_checks: String,
 	/// **What a claim shown false with values is**
-	/// ([ADR-269](../../../docs/specification/adr/adr-269.md) D8): `error`, the
+	/// ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md) D7): `error`, the
 	/// default, refuses the program; `warn` builds it, the claim checked where
 	/// it is reached. The bypass for a program a better prover now refutes.
 	pub refuted_claims: String,
 	/// **What a claim the compiler did not prove is**
-	/// ([ADR-380](../../../docs/specification/adr/adr-380.md) D2): `error`, the
+	/// ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md) D30): `error`, the
 	/// default, refuses the program (`NK1300`); `warn` builds it, each such
 	/// claim a warning and a check where it is reached.
 	pub unproved_claims: String,
@@ -99,7 +99,7 @@ pub struct ProjectWords {
 	/// the package's name with `-` written `_`.
 	pub symbol_prefix: String,
 	/// **Whether this is `nikaia test`'s build**
-	/// ([ADR-269](../../../docs/specification/adr/adr-269.md) D1): the program's
+	/// ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md) D1): the program's
 	/// `test` blocks are compiled, and its `main` runs them by number. A
 	/// choice like the others, so the cache and the wrapper both see it.
 	pub tests: bool,
@@ -129,7 +129,7 @@ pub struct ProjectWords {
 }
 
 /// `error` or `warn`, what `--refuted-claims` and `[build] refuted-claims`
-/// may say ([ADR-269](../../../docs/specification/adr/adr-269.md) D8).
+/// may say ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md) D7).
 pub fn refuted_claims(word: String) -> String throws {
 	return match word {
 		"error" | "warn" => word,
@@ -138,7 +138,7 @@ pub fn refuted_claims(word: String) -> String throws {
 }
 
 /// `error` or `warn`, what `--unproved-claims` and `[build] unproved-claims`
-/// may say ([ADR-380](../../../docs/specification/adr/adr-380.md) D2).
+/// may say ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md) D30).
 pub fn unproved_claims(word: String) -> String throws {
 	return match word {
 		"error" | "warn" => word,
@@ -358,7 +358,7 @@ pub fn choices_key(
 	// A build that lets a refuted claim through must not hand its
 	// lowering to one that refuses it.
 	let refuted = if words.refuted_claims == "warn" { "/refuted-claims:warn" } else { "" }
-	// The same for a claim not proved (ADR-380 D2).
+	// The same for a claim not proved (ADR-contracts-v1 D30).
 	let unproved = if words.unproved_claims == "warn" { "/unproved-claims:warn" } else { "" }
 	// A build that refuses every unproved check must not take the lowering
 	// of one that let them through (ADR-prover-refusals-v1 D5).
@@ -384,6 +384,12 @@ pub fn choices_key(
 	// D7).
 	let levels = words.races.join(",")
 	let races = if levels.is_empty() { "" } else { f"/races:{levels}" }
+	// What the build allows at a raw sink decides which findings the
+	// lowering keeps and which paths it checks where they are opened
+	// (ADR-raw-sinks-1 D4, D7): a build must not take the lowering of one
+	// that allowed more.
+	let allowed = words.allow.join(",")
+	let allow = if allowed.is_empty() { "" } else { f"/allow:{allowed}" }
 	let removed_bounds = match bounds {
 		BoundsChecks::Kept => "",
 		else => f"/proven-bounds-checks:{bounds.name()}",
@@ -410,7 +416,7 @@ pub fn choices_key(
 	// A dependency's lowering writes no allocator (ADR-327 D9).
 	let heap = if counts_heap { "" } else { "/dependency" }
 	// A package lowered for its own `tests/` programs has every item `pub`,
-	// a build of its own beside the private one (ADR-403 D4).
+	// a build of its own beside the private one (ADR-testing-v1 D17).
 	let open = if every_item_public { "/every-item-pub" } else { "" }
 	// The crate `cargo kani` checks is a lowering of its own (#2721), and
 	// so is one whose loop invariants the test hook weakens (#3869).
@@ -421,7 +427,7 @@ pub fn choices_key(
 	// A program that keeps a view of its tasks is lowered with the places
 	// before its pauses (ADR-tasks-view-v1 D1); `no` keeps the key it had.
 	let view = if words.task_view == "yes" { "/task-view" } else { "" }
-	return f"{words.target}/{words.reentrancy_check}{view}{tests}{refuted}{unproved}{checks}{sinks}{environment}{trust}{races}{removed_bounds}{removed_overflow}{skip_free}{library}{cpu}{root}{heap}{open}{kani}"
+	return f"{words.target}/{words.reentrancy_check}{view}{tests}{refuted}{unproved}{checks}{sinks}{environment}{trust}{races}{allow}{removed_bounds}{removed_overflow}{skip_free}{library}{cpu}{root}{heap}{open}{kani}"
 }
 
 /// What a panic does on this machine (ADR-037 D1), in Cargo's vocabulary.
@@ -478,9 +484,9 @@ comptime PROJECT_SETTINGS_OPTIMIZATION_VAR: ref String = "NIKAIA_OPTIMIZATION"
 /// `--checks`'s words, resolved
 /// ([ADR-prover-checks-v2](../../../docs/specification/adr/adr-prover-checks-v2.md) D15).
 comptime PROJECT_SETTINGS_CHECKS_VAR: ref String = "NIKAIA_CHECKS"
-/// `--refuted-claims`, resolved ([ADR-269](../../../docs/specification/adr/adr-269.md) D8).
+/// `--refuted-claims`, resolved ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md) D7).
 comptime PROJECT_SETTINGS_REFUTED_VAR: ref String = "NIKAIA_REFUTED_CLAIMS"
-/// `--unproved-claims`, resolved ([ADR-380](../../../docs/specification/adr/adr-380.md) D2).
+/// `--unproved-claims`, resolved ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md) D30).
 comptime PROJECT_SETTINGS_UNPROVED_VAR: ref String = "NIKAIA_UNPROVED_CLAIMS"
 /// `--unproved-checks`, resolved ([ADR-prover-refusals-v1](../../../docs/specification/adr/adr-prover-refusals-v1.md) D5).
 comptime PROJECT_SETTINGS_UNPROVED_CHECKS_VAR: ref String = "NIKAIA_UNPROVED_CHECKS"
@@ -492,13 +498,16 @@ comptime PROJECT_SETTINGS_ENVIRONMENT_VAR: ref String = "NIKAIA_ENVIRONMENT"
 comptime PROJECT_SETTINGS_LINK_VAR: ref String = "NIKAIA_LINK"
 /// The program's `[trust]` (ADR-trust-v1 D3), its entries joined by `\u{1f}`.
 comptime PROJECT_SETTINGS_TRUST_VAR: ref String = "NIKAIA_TRUST"
+/// What the build allows (ADR-raw-sinks-1 D4, D5): the application's `[allow]`
+/// words and the `--allow` ones, joined by `\u{1f}`.
+comptime PROJECT_SETTINGS_ALLOW_VAR: ref String = "NIKAIA_ALLOW"
 /// The program's `[races]` (ADR-races-v1 D7), its entries joined by `\u{1f}`.
 comptime PROJECT_SETTINGS_RACES_VAR: ref String = "NIKAIA_RACES"
 /// `[build] artifact` and `symbol-prefix` (ADR-284 D4, D13).
 comptime PROJECT_SETTINGS_ARTIFACT_VAR: ref String = "NIKAIA_BUILD_ARTIFACT"
 comptime PROJECT_SETTINGS_PREFIX_VAR: ref String = "NIKAIA_SYMBOL_PREFIX"
 /// Set where the build is `nikaia test`'s
-/// ([ADR-269](../../../docs/specification/adr/adr-269.md) D1).
+/// ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md) D1).
 comptime PROJECT_SETTINGS_TESTS_VAR: ref String = "NIKAIA_TESTS"
 /// The CPU level `--cpu` named, so that the wrapper's lowering answers
 /// `target::has` in a `comptime` for it (ADR-371 D6).
@@ -671,12 +680,16 @@ pub fn project_settings_from_env[H: ProjectSettingsHost](
 	if !levels.is_empty() {
 		words.races = levels.split("\u{1f}").map(fn(f) { f.clone() }).collect()
 	}
+	let allowed = host.env_var(PROJECT_SETTINGS_ALLOW_VAR) ?? ""
+	if !allowed.is_empty() {
+		words.allow = allowed.split("\u{1f}").map(fn(f) { f.clone() }).collect()
+	}
 	return words
 }
 
 /// **The command line's `--refuted-claims` and `--unproved-claims` over the
-/// manifest's** ([ADR-269](../../../docs/specification/adr/adr-269.md) D8,
-/// [ADR-380](../../../docs/specification/adr/adr-380.md) D2): a single build
+/// manifest's** ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md) D7,
+/// D30): a single build
 /// may let through a claim a newer prover refutes, as it may name another
 /// target. The two words the build then has, refuted first.
 pub fn project_settings_refutations(
@@ -711,11 +724,30 @@ pub fn project_settings_unproved_checks(words: ref ProjectWords, flag: String?) 
 /// program or by the wrapper. **Without its `test` blocks** (#534): `nikaia
 /// test` runs the tests of the package it is asked for, and those of a
 /// package under it are no contract of that package's; lowered with them, its
-/// committed ledger, proofs and lock took them in.
-pub fn project_settings_of_a_dependency(words: ref ProjectWords) -> ProjectWords {
+/// committed ledger, proofs and lock took them in. **What the application
+/// allows the package holds for the package's own code, and nothing else
+/// does** (ADR-raw-sinks-1 D5): the lowering reads that code as its program's,
+/// so each word `PACKAGE:key` of the application stands there as `key`, and
+/// the application's bare words, which are for its own code, and the words
+/// for another package are left out (#5882). A package with no name can be
+/// named by no word, so it is allowed nothing. The package is then lowered
+/// under the same words in every application that allows it the same, and
+/// its lowering is kept once for all of them.
+pub fn project_settings_of_a_dependency(words: ref ProjectWords, package: String) -> ProjectWords {
 	let mut changed = words.clone()
 	changed.unproved_checks = "allow"
 	changed.tests = false
+	changed.allow = []
+	if package.is_empty() {
+		return changed
+	}
+	let theirs = f"{package}:"
+	for word in words.allow {
+		let key = word.strip_prefix(theirs) ?? continue
+		if !changed.allow.iter().any(fn(given) { given == key }) {
+			changed.allow.push(key.clone())
+		}
+	}
 	return changed
 }
 
@@ -862,6 +894,9 @@ pub fn project_settings_as_env(words: ref ProjectWords) -> Vec[(String, String)]
 	if !words.races.is_empty() {
 		env.push((PROJECT_SETTINGS_RACES_VAR.clone(), words.races.join("\u{1f}")))
 	}
+	// Written where it is empty too: a wrapper that found none would read the
+	// words of a build around this one.
+	env.push((PROJECT_SETTINGS_ALLOW_VAR.clone(), words.allow.join("\u{1f}")))
 	if words.tests {
 		env.push((PROJECT_SETTINGS_TESTS_VAR.clone(), "1"))
 	}
@@ -887,7 +922,7 @@ pub fn project_settings_unbuildable(triple: String, missing: String) -> String {
 }
 
 /// `target/nikaia/`, or a directory under it of the `variant`'s: which of
-/// `nikaia test`'s builds this is (ADR-269 D12), `null` for a plain build.
+/// `nikaia test`'s builds this is (ADR-testing-v1 D3), `null` for a plain build.
 pub fn project_settings_own_dir(root: ref fs::Path, variant: String?) -> fs::Path {
 	let dir = root.join("target").join("nikaia")
 	return match variant?.clone() {

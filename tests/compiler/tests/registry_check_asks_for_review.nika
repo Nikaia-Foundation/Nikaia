@@ -1,4 +1,4 @@
-// #4610: what `tools/registry -- check` leaves to a human (ADR-registry-1 D5,
+// #4610: what `tools/registry -- check` leaves to a human (ADR-registry-v3 D5,
 // D14, D15): a new package, named one typo from another where it is, a change
 // of the owners and a version taken back. An entry that was published is never
 // rewritten, and no version leaves the file. #5525: a change of the owners names
@@ -25,7 +25,7 @@ fn copy_tool(repo: String, tmp: ref fs::Root) throws {
 	fs::create_dir("tool/src", tmp; recursive: true)
 	let manifest = fs::read_to_string("nikaia.toml", tool)
 	fs::write("tool/nikaia.toml", tmp, manifest.replace("\"../../packages/", f"\"{repo}/packages/"))
-	for name in ["src/main.nika", "src/index.nika", "src/publish.nika", "src/check.nika", "src/workflows.nika", "src/pages.nika", "src/search.nika"] {
+	for name in ["src/main.nika", "src/index.nika", "src/publish.nika", "src/check.nika", "src/workflows.nika", "src/pages.nika", "src/search.nika", "src/facts.nika"] {
 		fs::write(f"tool/{name}", tmp, fs::read_to_string(name, tool))
 	}
 }

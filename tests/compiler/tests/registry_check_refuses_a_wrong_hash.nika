@@ -1,5 +1,5 @@
 // #4610: `tools/registry -- check` refuses an entry whose hash is not the one
-// of its commit's files (ADR-registry-1 D3, D4), exit status 1, before any of
+// of its commit's files (ADR-registry-v3 D3, D4), exit status 1, before any of
 // the package's code runs; as it does one whose text is not the manifest's,
 // one that is not its commit's tag, and a change that touches another file.
 use std::env
@@ -24,7 +24,7 @@ fn copy_tool(repo: String, tmp: ref fs::Root) throws {
 	fs::create_dir("tool/src", tmp; recursive: true)
 	let manifest = fs::read_to_string("nikaia.toml", tool)
 	fs::write("tool/nikaia.toml", tmp, manifest.replace("\"../../packages/", f"\"{repo}/packages/"))
-	for name in ["src/main.nika", "src/index.nika", "src/publish.nika", "src/check.nika", "src/workflows.nika", "src/pages.nika", "src/search.nika"] {
+	for name in ["src/main.nika", "src/index.nika", "src/publish.nika", "src/check.nika", "src/workflows.nika", "src/pages.nika", "src/search.nika", "src/facts.nika"] {
 		fs::write(f"tool/{name}", tmp, fs::read_to_string(name, tool))
 	}
 }

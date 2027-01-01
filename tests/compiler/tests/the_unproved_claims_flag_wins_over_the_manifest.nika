@@ -1,4 +1,4 @@
-// #797 (Part I 1.2, ADR-380 D1): `--unproved-claims=warn` on the command
+// #797 (Part I 1.2, ADR-contracts-v1 D29): `--unproved-claims=warn` on the command
 // line wins over the manifest's `unproved-claims = "error"`: the claim it
 // cannot prove is a warning, checked when the program runs, and the program
 // runs.

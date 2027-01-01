@@ -2,7 +2,7 @@
 // next: head }`, and then only lent is given back whole with its turn, without
 // a walk from cell to cell, which a million cells deep overflows the stack.
 // The short lists below hold a box from outside the turn, so they keep their
-// walk; the thread's bytes in use (ADR-400 D2) are the same after each loop.
+// walk; the thread's bytes in use (ADR-testing-v1 D12) are the same after each loop.
 use std::mem
 
 struct Cell { value: i64, next: Cell? }

@@ -2546,7 +2546,7 @@ fn throws_test_node(
 }
 
 /// **The per-function entry answers what the whole-package entry answers**
-/// (ADR-100 D7, ADR-403 D3): on a call chain into a `throw`, a recursive pair
+/// (ADR-100 D7, ADR-testing-v1 D16): on a call chain into a `throw`, a recursive pair
 /// one of whose members throws, a recursive group of three with a fatal error
 /// a `catch` lets through, a declared `throws` that names nothing and its
 /// caller, and a parameter's place its function calls. The chain's head is

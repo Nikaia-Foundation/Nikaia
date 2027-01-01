@@ -33,7 +33,7 @@ fn main() throws {
 "#;
 
 /// A claim the program vouches for: its own `unsafe`, checked where nothing
-/// is dropped (ADR-376 D2).
+/// is dropped (ADR-contracts-v1 D26).
 const VOUCHED: &str = r#"fn f(xs: ref Vec[i64], i: i64) -> i64 {
     unsafe { assume(i >= 0 && i < xs.len()) }
     return xs[i]

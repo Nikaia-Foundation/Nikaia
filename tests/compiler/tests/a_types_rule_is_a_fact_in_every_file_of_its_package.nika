@@ -1,4 +1,4 @@
-// ADR-369 D3 (#4617): the rule a type states is a fact where a value of it is
+// ADR-contracts-v1 D20 (#4617): the rule a type states is a fact where a value of it is
 // read in any file of its package. `src/main.nika` reads `ks` as far as
 // `cols` counts, for a parameter, an element of a list another file's struct
 // holds, `self`, and a binding after a call that changes it: each read is

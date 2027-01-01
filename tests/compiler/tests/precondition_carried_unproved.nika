@@ -1,6 +1,6 @@
 // A precondition carried back to a caller's entry is proved only where the
 // caller's calls prove it: `hb(u)` does not, so `h`'s claim is refused
-// (ADR-269 D15, D20, ADR-380 D1, #1090).
+// (ADR-contracts-v1 D11, D16, D29, #1090).
 
 fn h(b: Vec[u8]) -> i64 sync {
 	assert(b.len() >= 4)
