@@ -873,9 +873,10 @@ fn main() {{
     }
 }
 
-/// **A parameter handed over by value keeps `'a`** (#811): its view fields may
-/// move into the struct, which only `rustc` sees through a call chain, so the
-/// signature does not write a lifetime of its own for it.
+/// **A struct parameter whose view fields go into the impl's struct keeps
+/// `'a`** (#811): only `rustc` sees that through a call chain, so the signature
+/// does not write a lifetime of its own for it. The method only reads `e`, so
+/// it is lent (ADR-views-v5 D2, #5267).
 #[test]
 fn a_struct_parameter_handed_over_by_value_keeps_the_impls_lifetime() {
     let rust = lowered(
@@ -888,5 +889,5 @@ fn a_struct_parameter_handed_over_by_value_keeps_the_impls_lifetime() {
          \n\
          fn main() { println(\"x\") }\n",
     );
-    assert!(rust.contains("fn note(&mut self, e: Hit<'a>)"), "{rust}");
+    assert!(rust.contains("fn note(&mut self, e: &Hit<'a>)"), "{rust}");
 }
