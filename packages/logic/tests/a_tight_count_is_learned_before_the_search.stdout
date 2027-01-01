@@ -10,5 +10,7 @@ cells of 8 without the count: unsat, branch domains (164 of 236 clauses in at-mo
 nine pigeons in eight holes, budget=100000,sym=0: unsat, without a conflict: true, refuted by the count: true
 nine pigeons in eight holes, budget=100000,sym=0,keep=0: unsat, without a conflict: true, refuted by the count: true
 nine pigeons in eight holes, budget=100000,sym=0,count=0: unsat, without a conflict: false, refuted by the count: false
+nine pigeons, their symmetries broken: unsat, branch symmetry (2 colours of 144 literals, 33 breaks), counted 1 families, 89 clauses learned (55 exclusions, 6 groups with a true literal, 23 units, 5 of 9 candidates implied), 6 groups read, 0 made of several, the largest of 9, 1 of 1 sets tight
+nine pigeons, their symmetries broken, without the count: unsat, branch symmetry (2 colours of 144 literals, 33 breaks), counted none
 the plane of 5 less a line: unsat, counted 0 families, 0 clauses learned (0 exclusions, 0 groups with a true literal, 0 units, 0 of 5 candidates implied), 5 groups read, 0 made of several, the largest of 5, 0 of 1 sets tight
 the search as without the count: true

@@ -3,9 +3,9 @@
 // clause holds exactly one true literal and every group exactly one
 // (`sv_count.nika`): the exclusions, the groups' clauses and the units that
 // follow are learned before the search, each with its rows in the log, which
-// the checker replays, beside the search or kept whole (`keep=0`). The
-// branch of the domains takes the count, `count=0` leaves it out. A count
-// with slack learns nothing and leaves the search as it was.
+// the checker replays, beside the search or kept whole (`keep=0`). Every
+// branch but the general one takes the count, `count=0` leaves it out. A
+// count with slack learns nothing and leaves the search as it was.
 use logic
 use std::text
 
@@ -166,6 +166,11 @@ fn main() throws {
 		let line = logic::sv_line_stats(nine, "xor:" + settings, true)
 		println(f"nine pigeons in eight holes, {settings}: {line.lines().next() ?? ""}, without a conflict: {counter(line, "conflicts") == 0}, refuted by the count: {line.contains("refuted: a set has more clauses than its groups satisfy")}")
 	}
+	// With its symmetries broken it is a file of the branch `symmetry`, which
+	// takes the count too: the breaks leave six groups, and their count is
+	// tight.
+	show("nine pigeons, their symmetries broken", nine, "budget=100000")
+	show("nine pigeons, their symmetries broken, without the count", nine, "budget=100000,count=0")
 	// One line fewer: 24 clauses where 5 groups of 5 would need 25.
 	let slack = plane(5, 1)
 	let on = logic::sv_line_stats(slack, "xor:budget=100000", true)

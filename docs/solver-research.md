@@ -3252,8 +3252,9 @@ groups allow `n` true literals, each satisfies at most `k` of `m` clauses, and
 `n·k = m`. Then every clause holds exactly one true literal and every group
 exactly one, and that two literals of a clause exclude each other is a clause
 resolution needs long to find. `sv_count.nika` reads such sets before the
-search and learns what follows; the setting is `count` (1 in the branch
-`domains`, 0 in the others).
+search and learns what follows; the setting is `count` (1 in every branch
+but `general`, 0 there; at first in `domains` alone, see *The other
+branches* below).
 
 **The log.** A DIMACS atom had no row: the log knew it as an atom that says
 nothing (`0 <= 0`). One new step, `AtomColumn(atom, column)`, reads such an
@@ -3321,7 +3322,7 @@ kept whole (`keep=0`) and replayed beside the search. fpga-routing/1890 is
 the pigeons of its channels, which the branch `symmetry` refutes by its
 breaks without the count (default: 415 684 conflicts). On the two oddball
 files the units are few and the difference is within what a seed does.
-The count is therefore on in `domains` alone.
+The count was therefore on in `domains` alone at first.
 
 Of the 21 files of `domains`, 19 have groups and 3 a set with something to
 learn. Where nothing is learned the search is the one without the count: on
@@ -3339,6 +3340,54 @@ largest file on which the count reads is puzzle/a2fe (17 MB): 81 groups,
 888 candidates asked, nothing learned, 544 174 599 (6 722 349 884 against
 6 178 175 285 to the first conflict, `bva=0`) of the 88 768 532 496 of its
 run of 10 000 conflicts, 0.61 %.
+
+**The other branches.** Run of 2027-01-01 over the 128 files, `budget=1`
+and `count=1` against `count=0`. The count reads groups in 52 files: 19 of
+`domains`, 20 of `general`, 6 of `implications`, 7 of `symmetry`, none of
+the 38 of `gates` and the 8 of `uniform`, whose stats lines are the same to
+the letter. In the 44 files where it reads and no set is tight, every
+counter of the stats line is the same in 26; in 18 the log has two steps
+more for each implied clause (written and deleted, 1 to 43 clauses) and the
+count of clauses learned is higher by as many, nothing else. With
+`budget=2000` the same holds for the 44: the same decisions, propagations
+and conflicts.
+
+What the count costs, as the instructions to the first conflict with it
+less those without it, against a run of 10 000 conflicts with it
+(callgrind):
+
+| file | branch | the count | run of 10 000 conflicts | share |
+|---|---|---:|---:|---:|
+| random-circuits/e7ee (64 MB, the largest) | general | 92 001 | 21 394 450 865 | 0.0004 % |
+| at-least-two-sol/cdf5 (39 MB) | general | 13 662 | 50 463 456 466 | 0.00003 % |
+| diagnosis/2407 | general | 1 593 241 028 | 31 659 902 415 | 5.03 % |
+| school-timetabling/24bd | general | 929 896 337 | 47 155 132 585 | 1.97 % |
+| rooks/1b3c | general | 464 947 985 | 37 357 372 052 | 1.24 % |
+| diagnosis/9a83 | domains | 2 001 387 835 | 18 317 597 160 | 10.93 % |
+| oddball-weighing/1c30 | implications | 234 111 208 | 23 666 019 905 | 0.99 % |
+| oddball-weighing/296f | implications | 192 134 391 | 19 266 456 796 | 1.00 % |
+| edge-matching/64cb | symmetry | 23 477 324 | 9 275 640 306 | 0.25 % |
+| independent-set-reconfiguration/2757 | gates | 19 448 | 93 653 640 952 | 0.00002 % |
+| generic-csp/36ba | uniform | 922 706 | 5 301 459 473 | 0.02 % |
+
+The three largest files of the sample (the first two and
+independent-set/41f5 above) have no group or XOR rows, and the count costs
+nothing there. The files on which it works most are those of many small
+groups: diagnosis/2407 has 7 336 groups, learns nothing, and the count is a
+twentieth of its run; it is the file of the most work in `general`, as
+school-timetabling/24bd and rooks/1b3c are the next. In `implications` and
+`symmetry` the files of the most work (oddball-weighing, edge-matching/64cb)
+stay at a hundredth; in `gates` and `uniform` the largest files read no
+group. diagnosis/9a83 in `domains`, where the count was on already, pays a
+tenth and learns 1 504 units without an answer.
+
+The count is therefore on in every branch but `general`: in `symmetry` it
+refutes fpga-routing/1890 without a conflict, in `implications`, `gates`
+and `uniform` it costs a hundredth at most where measured, in `domains` it
+stays as it was, and in `general` it answers no file of
+the sample (edge-matching/cbd0 and modcircuits/d932 learn clauses and stay
+open) and costs up to a twentieth. Not measured: the share on every file,
+and what would make the reading of many small groups cheaper.
 
 **Not built.** The candidates for implied clauses are the places of groups
 of one size only; two literals are no group; a literal is in one group; `k`
