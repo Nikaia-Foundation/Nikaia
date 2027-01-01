@@ -170,6 +170,10 @@ struct SvSearch {
 	/// the shorter clauses they say before the search (`sv_twin.nika`,
 	/// #6355): `1` in every branch.
 	resolve: i64,
+	/// Decisions only where a gate asks for one (`sv_just.nika`, #6293): `0`
+	/// off, `1` counts the decisions on variables not needed, `2` makes
+	/// none.
+	just: i64,
 }
 
 /// The settings where none is given: those of the general branch.
@@ -209,6 +213,7 @@ fn sv_search_settings() -> SvSearch {
 		order: 0,
 		twin: 1,
 		resolve: 1,
+		just: 0,
 	}
 }
 
@@ -250,6 +255,7 @@ fn sv_setting_names() -> Vec[String] {
 		"order",
 		"twin",
 		"resolve",
+		"just",
 	]
 }
 
@@ -324,6 +330,8 @@ impl SvSearch {
 			return self.twin
 		} else if name == "resolve" {
 			return self.resolve
+		} else if name == "just" {
+			return self.just
 		}
 		return null
 	}
@@ -391,6 +399,8 @@ impl SvSearch {
 			self.twin = value
 		} else if name == "resolve" {
 			self.resolve = value
+		} else if name == "just" {
+			self.just = value
 		} else {
 			return false
 		}
@@ -592,6 +602,7 @@ fn sv_search_solver(
 	s.inproc.sweep.effort = simplify.sweep
 	s.inproc.most = simplify.most
 	s.inproc.fraig.most = simplify.fraig_most
+	s.just.kind = set.just
 	if set.order == 1 || set.order == 2 {
 		s.set_order(sv_order_ranks(cnf.inputs.clauses, s.activity.len(), set.order))
 	}

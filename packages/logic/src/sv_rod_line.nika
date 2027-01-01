@@ -337,7 +337,12 @@ fn sv_xor_refused(settings: String, why: String) -> String {
 /// `resolve`, whether the groups of clauses that hold every form of such
 /// variables, or both forms of one, are resolved to the shorter clauses they
 /// say (`sv_twin.nika`, #6355: `1` in every branch), the profile taken again
-/// as after `twin`, the stats line naming the groups and the clauses fewer.
+/// as after `twin`, the stats line naming the groups and the clauses fewer;
+/// `just`, decisions only where a gate asks for one (`sv_just.nika`, #6293):
+/// `0` off, `1` reads the gates' definitions and counts the decisions on a
+/// variable that is not needed, the search as with `0`, `2` skips such a
+/// variable and sets the skipped ones in a model, the stats line naming the
+/// definitions, their clauses and what was counted or skipped.
 /// The stats line names, after the branch, its
 /// settings that differ from the general one's. A name that does not exist is
 /// refused with those that do.

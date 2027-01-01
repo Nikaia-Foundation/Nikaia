@@ -376,6 +376,9 @@ pub struct SvSat {
 	/// The pairs read as a function of two and taken out of the clauses
 	/// before the search (`sv_twin.nika`), for the model.
 	twin: Vec[SvTwinDef],
+	/// The definitions of the gates, for decisions only where one asks
+	/// (`sv_just.nika`, #6293).
+	pub just: SvJust,
 }
 
 /// How many reasons deep a minimization walk goes before it keeps the
@@ -689,6 +692,7 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		inproc: sv_inproc(),
 		walk: sv_probsat(),
 		twin: [],
+		just: sv_just(),
 	}
 	for _ in 0..<2 * sv_sat_glues() {
 		s.used_glue.push(0)
@@ -1919,6 +1923,9 @@ impl SvSat {
 			}
 			at -= 1
 		}
+		if self.just.kind == 2 {
+			self.just_undo(start)
+		}
 		if start < self.undone {
 			self.undone = start
 		}
@@ -2125,6 +2132,9 @@ impl SvSat {
 		if self.walk.first > 0 && self.walk.first_left < 0 && !self.refuted {
 			self.probsat_first()
 		}
+		if self.just.kind > 0 && !self.refuted {
+			self.just_build()
+		}
 		while true {
 			if self.refuted {
 				return SvSatAnswer::Unsat
@@ -2158,6 +2168,9 @@ impl SvSat {
 				self.stats.reused += 1
 				continue
 			}
+			if self.just.kind == 2 {
+				self.just_release()
+			}
 			if self.mode_due() {
 				self.switch_mode()
 				if self.mode_kind == 1 && self.stable {
@@ -2168,6 +2181,9 @@ impl SvSat {
 			}
 			if self.gauss.later.len() > 0 {
 				self.xor_build_later()
+				if self.just.kind > 0 {
+					self.just_rows()
+				}
 			}
 			self.xor_judge()
 			if self.stats.conflicts >= self.next_reduce {
@@ -2181,6 +2197,9 @@ impl SvSat {
 			}
 			if self.inproc_due() {
 				self.inprocess()
+				if self.just.kind > 0 && !self.refuted {
+					self.just_build()
+				}
 			}
 		}
 	}
@@ -2567,11 +2586,18 @@ impl SvSat {
 
 	/// The next decision: the open variable of highest activity in its
 	/// saved phase, its target phase in the stable mode; `null` where every
-	/// variable is assigned.
+	/// variable is assigned. With `just.kind` 2 only a variable that is
+	/// needed is one, and where none is the others are set (`just_pick`).
 	fn pick(ref mut self) -> u32? {
+		if self.just.kind == 2 && self.just.ready {
+			return self.just_pick()
+		}
 		while self.heap.len() > 0 {
 			let v = self.heap_pop()
 			if self.is_open(v as i64) {
+				if self.just.kind == 1 {
+					self.just_count(v as i64)
+				}
 				let p = if self.stable { self.target[v as i64] } else { self.phase[v as i64] }
 				return if p { v << 1 } else { (v << 1) | 1 }
 

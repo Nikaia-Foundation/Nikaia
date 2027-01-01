@@ -36,10 +36,17 @@ impl SvSat {
 			}
 			self.inproc.ticks += self.inproc.occurs.len(l)
 		}
-		let n = self.inproc.occurs.len(p)
+		return self.gate_rest(self.inproc.occurs.len(p), p)
+	}
+
+	/// `gate_find` on clauses laid out already: `inproc.rest` holds those of
+	/// the literal `p`, `split` of them, then those of `p + 1`, each without
+	/// the variable's literal, and `inproc.gate` a `false` for each
+	/// (`sv_just.nika` reads its own copy of the clauses so).
+	fn gate_rest(ref mut self, split: i64, p: i64) -> bool {
 		let all = self.inproc.rest.len()
-		return self.gate_and(0, n, n, all) || self.gate_and(n, all, 0, n) || self.gate_ite(n)
-			|| self.gate_xor(n, p as u32)
+		return self.gate_and(0, split, split, all) || self.gate_and(split, all, 0, split)
+			|| self.gate_ite(split) || self.gate_xor(split, p as u32)
 	}
 
 	/// The AND that the literal of clauses `from..<to` of `inproc.rest`

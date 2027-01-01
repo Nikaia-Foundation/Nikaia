@@ -286,7 +286,8 @@ fn sv_dimacs_file_line(
 	if !stats {
 		return out
 	}
-	return out + sv_dimacs_stats(done.s) + choice.text + done.twins + done.attempt + done.walked()
+	return out + sv_dimacs_stats(done.s) + done.s.just_text() + choice.text + done.twins
+		+ done.attempt + done.walked()
 }
 
 /// The counters of `s`, on a line of their own.
