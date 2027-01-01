@@ -34,11 +34,18 @@
 // is derived and logged as before. Figures: `docs/solver-research.md`
 // section 7.31.
 
-/// The ticks the reading may take: so many for each literal of the clauses,
-/// and the second number more. On the 128 files of the SAT Competition 2025
-/// sample no reading ends at it (section 7.31).
+/// The ticks a reading may take: so many for each literal of the clauses,
+/// and the second number more.
 comptime SV_JUST_TICKS_LITERAL: i64 = 50
 comptime SV_JUST_TICKS: i64 = 1000000
+
+/// The most pairs of a clause of each sign of a variable that is asked for
+/// any gate: the search for a choice or an XOR looks at each pair, that for
+/// an AND at each clause once, so a variable of more is asked for an AND
+/// alone. Without it the readings of polynomial-multiplication/557d took 627
+/// million ticks, 28 million each on a file of 629 356 literals, and those of
+/// three files of the sample ended at the effort (section 7.31).
+comptime SV_JUST_PAIRS: i64 = 4096
 
 /// The most clauses of a variable that is asked for a definition, as the
 /// elimination's (`SvInproc.occ_limit`).
@@ -296,7 +303,12 @@ impl SvSat {
 				}
 			}
 			self.inproc.ticks += np + nn
-			if self.gate_rest(np, p) {
+			let found = if np * nn > SV_JUST_PAIRS {
+				self.gate_and(0, np, np, np + nn) || self.gate_and(np, np + nn, 0, np)
+			} else {
+				self.gate_rest(np, p)
+			}
+			if found {
 				self.just_take(v, np)
 			}
 		}
