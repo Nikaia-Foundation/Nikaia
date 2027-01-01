@@ -1,7 +1,7 @@
 // #4612: `tools/registry -- workflows --index CHECKOUT` names each workflow of
 // the index that differs from the one in `tools/registry/workflows/`, is
 // missing, or is not written there. And what the workflows there have to be
-// (ADR-registry-v2 D3, D5): none runs on `pull_request_target`, the check names
+// (ADR-registry-v3 D3, D5): none runs on `pull_request_target`, the check names
 // no secret, only the job `merge` names the registry's key, every action is
 // pinned to a whole commit, and all build the same toolchain. #4613: the index's
 // `wrangler.jsonc` is compared too, only the job `deploy` names Cloudflare's

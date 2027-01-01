@@ -1,6 +1,6 @@
 // tools/registry/src/main.nika
 //
-// **The registry's commands** (ADR-registry-v2, #1429), run as
+// **The registry's commands** (ADR-registry-v3, #1429), run as
 // `nikaia run --project tools/registry -- COMMAND`:
 //
 // * `format FILE` prints the index file read and written again, which is the

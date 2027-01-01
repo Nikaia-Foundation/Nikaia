@@ -1,5 +1,5 @@
 // #4611: `tools/registry -- publish` signs the version's tag with the author's
-// SSH key and pushes it (ADR-registry-v2 D5). Without a key it names the two
+// SSH key and pushes it (ADR-registry-v3 D5). Without a key it names the two
 // settings, and an unsigned tag of that name is refused and stays.
 use std::env
 use std::fs

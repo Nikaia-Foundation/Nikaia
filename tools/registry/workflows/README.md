@@ -4,7 +4,7 @@ One file for each package, `ba/base85n.toml` for `base85n`: who owns it, and
 for each version where its sources are, at which commit, with which hash, and
 which key signed it. The sources themselves stay in their authors'
 repositories. The format, and the reasons for it, are in
-[ADR-registry-v2](https://github.com/Nikaia-Foundation/Nikaia/blob/main/docs/specification/adr/adr-registry-v2.md).
+[ADR-registry-v3](https://github.com/Nikaia-Foundation/Nikaia/blob/main/docs/specification/adr/adr-registry-v3.md).
 
 ## How a version gets in
 

@@ -1,4 +1,4 @@
-# The registry's tool (ADR-registry-v2, #1429): what works on the index, one
+# The registry's tool (ADR-registry-v3, #1429): what works on the index, one
 # TOML file for each package, whose format is in D1 of that record.
 #
 #     nikaia run --project tools/registry -- format FILE

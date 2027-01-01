@@ -1,5 +1,5 @@
 // #4610: `tools/registry -- check` refuses an entry whose hash is not the one
-// of its commit's files (ADR-registry-v2 D3, D4), exit status 1, before any of
+// of its commit's files (ADR-registry-v3 D3, D4), exit status 1, before any of
 // the package's code runs; as it does one whose text is not the manifest's,
 // one that is not its commit's tag, and a change that touches another file.
 use std::env

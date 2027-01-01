@@ -1,6 +1,6 @@
 // #4611: `tools/registry -- publish` pushes the version's entry on a branch
 // `<name>-<version>` of the author's fork of the index and names the page the
-// pull request is opened at (ADR-registry-v2 D1, D2). `--dry-run` prints the
+// pull request is opened at (ADR-registry-v3 D1, D2). `--dry-run` prints the
 // same entry and leaves neither tag nor branch. The version is refused once
 // the index holds it.
 use std::env

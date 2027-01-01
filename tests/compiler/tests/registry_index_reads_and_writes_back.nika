@@ -1,5 +1,5 @@
 // #4609: `tools/registry -- format FILE` reads an index file and prints it
-// written again. The example of ADR-registry-v2 D1 comes back byte for byte;
+// written again. The example of ADR-registry-v3 D1 comes back byte for byte;
 // a file written by hand in another spelling (comments, another order of the
 // fields, single quotes) comes out in the one spelling, and that comes back
 // byte for byte too.

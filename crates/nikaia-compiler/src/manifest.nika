@@ -198,7 +198,7 @@ fn codegen_key(target: String, key: String) throws {
 }
 
 /// Which of the four shapes a `[dependencies]` entry is (ADR-002 D1,
-/// ADR-286 D15, ADR-registry-v2 D10).
+/// ADR-286 D15, ADR-registry-v3 D10).
 pub enum DependencyShape {
 	/// `type = "rust"`: a crate, handed to Cargo without the marker.
 	Rust,
@@ -207,7 +207,7 @@ pub enum DependencyShape {
 	/// `git = "…"` with `rev`: a Nikaia package in a Git repository, fetched
 	/// by Nikaia into its cache and read from there as one by `path`; Cargo
 	/// sees only the path
-	/// ([ADR-registry-v2](../../../docs/specification/adr/adr-registry-v2.md)
+	/// ([ADR-registry-v3](../../../docs/specification/adr/adr-registry-v3.md)
 	/// D10, decided ahead by the owner 2026-11-29, #2958).
 	Git,
 	/// A version, or a table with `version`: a Nikaia package Cargo finds as
@@ -308,7 +308,7 @@ pub struct ManifestItem {
 	pub machine: bool,
 }
 
-/// **Where a Nikaia package by `git` is** (ADR-registry-v2 D10, #2958): the
+/// **Where a Nikaia package by `git` is** (ADR-registry-v3 D10, #2958): the
 /// repository, the commit and the package's directory inside it.
 pub struct ManifestGit {
 	/// `git = "…"`, as written: a URL or a path `git fetch` takes.
@@ -1005,7 +1005,7 @@ fn git_keys() -> Vec[String] {
 	return ["git", "rev", "subdir"]
 }
 
-/// **A Nikaia package by `git`** (ADR-registry-v2 D10, decided ahead by the
+/// **A Nikaia package by `git`** (ADR-registry-v3 D10, decided ahead by the
 /// owner 2026-11-29, #2958): `git` with the whole commit in `rev`, and the
 /// package's directory in `subdir` where it is not the repository's root.
 ///

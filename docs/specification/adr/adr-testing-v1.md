@@ -19,7 +19,7 @@ a test's claim excepted);
 [ADR-381](adr-381.md) (a property, a named claim a type's rule may state);
 [ADR-prover-loops-v1](adr-prover-loops-v1.md) D5, D6 (values seen in test runs
 are candidates for a loop's invariant, each checked) and D14 (`NAME.bounds`);
-[ADR-registry-v2](adr-registry-v2.md) D18 (a package's examples are `test`
+[ADR-registry-v3](adr-registry-v3.md) D18 (a package's examples are `test`
 blocks, and the registry reads D18's record of them);
 [ADR-threads-v3](adr-threads-v3.md) (one build; `user-pool` sets the number of
 threads that run the user's code);
@@ -491,7 +491,7 @@ it is exact, and the prover does not read it.
 **What is recorded.** For each test the build records how it was held -
 *proved for all values*, *sampled*, or *run for one case* - and which `pub`
 functions the test calls. `nikaia test` prints the first for each test, and
-[ADR-registry-v2](adr-registry-v2.md) D18 reads the record.
+[ADR-registry-v3](adr-registry-v3.md) D18 reads the record.
 
 **Why.** Each test gets the strongest answer that can be had, and the report
 says which one it was. Where the prover succeeds, *tried many values* becomes
@@ -530,7 +530,7 @@ parameters too: an `assert` in a test that is not proved is not `NK1300`.
   visible where it exists and not claimed where it does not.
 * **A `test` block is how a package describes a function by example**, and the
   registry weighs an example by D18's outcome
-  ([ADR-registry-v2](adr-registry-v2.md) D18).
+  ([ADR-registry-v3](adr-registry-v3.md) D18).
 
 ## 6. What this does not decide
 

@@ -1,4 +1,4 @@
-// #4610: what `tools/registry -- check` leaves to a human (ADR-registry-v2 D5,
+// #4610: what `tools/registry -- check` leaves to a human (ADR-registry-v3 D5,
 // D14, D15): a new package, named one typo from another where it is, a change
 // of the owners and a version taken back. An entry that was published is never
 // rewritten, and no version leaves the file. #5525: a change of the owners names

@@ -57,4 +57,4 @@ pub mod main {
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "9d52dcf43e09cfe2a226d62376292ebd7627bb2c4d69910ba6238fc44cfcfb04";
+pub const LOWERED_DIGEST: &str = "c2afa90d11e1d11c45c6f455b2f17ad9a39ca959bea65cde73949d033cb55ead";

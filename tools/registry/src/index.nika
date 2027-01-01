@@ -1,6 +1,6 @@
 // tools/registry/src/index.nika
 //
-// **The registry's index file, read and written** (ADR-registry-v2 D1, #4609):
+// **The registry's index file, read and written** (ADR-registry-v3 D1, #4609):
 // one TOML file for each package, a head and one `[[version]]` table for each
 // version. The one reader and the one writer of the format, for every command
 // of this package.
@@ -163,7 +163,7 @@ fn ordered(name: String, version: ref String) -> Semver throws {
 	}
 }
 
-/// **An index file read** (ADR-registry-v2 D1), or the first thing in it that
+/// **An index file read** (ADR-registry-v3 D1), or the first thing in it that
 /// is not the format.
 fn index_read(text: String) -> IndexFile throws {
 	let file = toml::read[IndexFile](text)
@@ -208,7 +208,7 @@ fn index_check(file: IndexFile) throws {
 	}
 }
 
-/// **A version added to a package's file** (ADR-registry-v2 D2). The entry is
+/// **A version added to a package's file** (ADR-registry-v3 D2). The entry is
 /// itself an index file, the package's head and the one new version, so it has
 /// one format and one reader. The version is put in its place in the order.
 ///

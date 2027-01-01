@@ -1,6 +1,6 @@
 // tools/registry/src/publish.nika
 //
-// **A version published from the author's side** (ADR-registry-v2 D2, D5,
+// **A version published from the author's side** (ADR-registry-v3 D2, D5,
 // #4611): the package is checked, its version's tag signed and pushed, and the
 // version's entry pushed on a branch of the author's fork of the index. The
 // pull request is the author's to open: no token is needed, and none is kept.
@@ -121,7 +121,7 @@ fn manifest_of(dir: String) -> Manifest throws {
 	let name = manifest.package.name.clone()
 	if !is_identifier(name) {
 		throw Refused {
-			why: f"{name}: the name of a registry's package is a lowercase identifier (ADR-registry-v2 D14)"
+			why: f"{name}: the name of a registry's package is a lowercase identifier (ADR-registry-v3 D14)"
 		}
 	}
 	ordered(name, manifest.package.version)
@@ -269,7 +269,7 @@ fn dependencies_of(manifest: ref Manifest) -> Vec[Dependency] throws {
 			}
 		}
 		throw Refused {
-			why: f"{name}: the dependency `{key}` cannot be published yet: the compiler does not say yet whether it is public (ADR-registry-v2 D17)",
+			why: f"{name}: the dependency `{key}` cannot be published yet: the compiler does not say yet whether it is public (ADR-registry-v3 D17)",
 		}
 	}
 	return []
