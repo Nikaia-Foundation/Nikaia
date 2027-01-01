@@ -2716,7 +2716,8 @@ pub fn project_drive_ran_write(
 /// is neither here nor in the second list of
 /// `tests/compiler/tests/ran_vars_hold_every_read.nika`, each with its reason,
 /// fails that test (#5454).
-comptime PROJECT_DRIVE_RAN_VARS: Array[ref String, 71] = [
+comptime PROJECT_DRIVE_RAN_VARS: Array[ref String, 72] = [
+	"NIKAIA_ALLOW",
 	"NIKAIA_ALLOW_READ_FROM_LIST",
 	"NIKAIA_BOUNDS_COUNT",
 	"NIKAIA_BUILD_ARTIFACT",
