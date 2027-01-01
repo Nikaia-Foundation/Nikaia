@@ -1721,7 +1721,9 @@ test "the text since a place is what was read from it on" {
 /// The miss that ends the repetition is recorded, not thrown away, and an
 /// error names the item it came in. An item that took nothing ends the
 /// repetition once there are `min`; it would match for ever.
-@inline
+///
+/// Not `@inline`: its items would stand in the frame of every rule that ends in
+/// a repetition, and a deeply nested expression has one such rule a level.
 pub fn repeat_collecting_bounded[O, K: Collect[O], I: ParserInput + Ctx, E: RtError](
 	mut input: I,
 	min: i64,

@@ -1663,9 +1663,38 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             return self.matched_by(&q("let _ = #counting?;", &vec![(String::from("counting"), counting)]));
         }
         match self.grammar_.collect {
-            Some(ref list) => entered(&q("__wg::repeat_collecting_bounded__sync::<_, #list<_>, _, __WgEr, _>(input, #min, #max, &mut #elem)", &vec![(String::from("list"), ty_toks(list)), (String::from("min"), min.copy_owned()), (String::from("max"), max.copy_owned()), (String::from("elem"), called(&elem))])),
+            Some(ref list) => {
+                let collecting = entered(&q("__wg::repeat_collecting_bounded__sync::<_, #list<_>, _, __WgEr, _>(input, #min, #max, &mut #elem)", &vec![(String::from("list"), ty_toks(list)), (String::from("min"), min.copy_owned()), (String::from("max"), max.copy_owned()), (String::from("elem"), called(&elem))]));
+                let begins = if fixed && fmin == 0 { self.item_begins(inner, is_lexical) } else { None };
+                match begins {
+                    Some(set) => q("
+						{
+							let __wg_next = __wg::ParserInput::rest_bytes(input).first().copied();
+							if #may {
+								#collecting
+							} else {
+								::core::result::Result::Ok(<#list<_> as __wg::Collect<_>>::empty())
+							}
+						}
+					", &vec![(String::from("may"), may_begin(Some(&set))), (String::from("collecting"), collecting), (String::from("list"), ty_toks(list))]),
+                    None => collecting,
+                }
+            },
             None => entered(&q("__wg::repeat_recording_bounded__sync::<_, _, __WgEr, _>(input, #min, #max, &mut #elem)", &vec![(String::from("min"), min.copy_owned()), (String::from("max"), max.copy_owned()), (String::from("elem"), called(&elem))])),
         }
+    }
+    pub(crate) fn item_begins(&self, inner: &ModelPattern, is_lexical: bool) -> Option<Next> {
+        if self.streaming { return None; }
+        if !is_lexical && !self.ws_empty {
+            let name = match inner {
+                ModelPattern::RuleCall(_, path, _, _) => match path_ident(path) { Some(__nikaia_value) => __nikaia_value, None => return None },
+                _ => return None,
+            };
+            if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.grammar_.rules.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |r| { r.name == name && !r.is_lexical }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return None; }
+        }
+        let mut begins = match self.first_bytes.alternative(&vec![inner.clone()], false) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        begins.end = true;
+        Some(begins)
     }
     pub fn generate_parser_expr(&mut self, pattern: &ModelPattern, is_lexical: bool, is_discarded: bool) -> Vec<Tok> {
         let p = self.parser_expr_node(pattern, is_lexical, is_discarded);

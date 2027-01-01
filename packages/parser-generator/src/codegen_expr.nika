@@ -2799,20 +2799,66 @@ impl Codegen {
 		}
 		return match self.grammar_.collect {
 			// `collect L;`: the same loop, into `L<_>` (SYNTAX.md, *Collections*).
-			list => entered(q(
-				"__wg::repeat_collecting_bounded__sync::<_, #list<_>, _, __WgEr, _>(input, #min, #max, &mut #elem)",
-				[
-					("list", ty_toks(list)),
-					("min", min.clone()),
-					("max", max.clone()),
-					("elem", called(elem)),
-				],
-			))
+			list => {
+				let collecting = entered(q(
+					"__wg::repeat_collecting_bounded__sync::<_, #list<_>, _, __WgEr, _>(input, #min, #max, &mut #elem)",
+					[
+						("list", ty_toks(list)),
+						("min", min.clone()),
+						("max", max.clone()),
+						("elem", called(elem)),
+					],
+				))
+				let begins = if fixed && fmin == 0 { self.item_begins(inner, is_lexical) } else {
+					null
+				}
+				match begins {
+					set => q("
+						{
+							let __wg_next = __wg::ParserInput::rest_bytes(input).first().copied();
+							if #may {
+								#collecting
+							} else {
+								::core::result::Result::Ok(<#list<_> as __wg::Collect<_>>::empty())
+							}
+						}
+					", [
+						("may", may_begin(set)),
+						("collecting", collecting),
+						("list", ty_toks(list)),
+					])
+					null => collecting
+				}
+			}
 			null => entered(q(
 				"__wg::repeat_recording_bounded__sync::<_, _, __WgEr, _>(input, #min, #max, &mut #elem)",
 				[("min", min.clone()), ("max", max.clone()), ("elem", called(elem))],
 			))
 		}
+	}
+
+	// What the first item of a repetition begins with, the whitespace in front of
+	// it among it, where that is known: at any other byte the fast pass has no
+	// item and does not enter the loop. Most rules of an expression end in such
+	// a loop that finds nothing. At the end of what is there it asks, and a
+	// stream always does: more may come.
+	fn item_begins(ref self, inner: ref ModelPattern, is_lexical: bool) -> Next? {
+		if self.streaming {
+			return null
+		}
+		if !is_lexical && !self.ws_empty {
+			// A rule that skips by itself says what its skip begins with.
+			let name = match inner {
+				ModelPattern::RuleCall(_, path, _, _) => path_ident(path) ?? return null
+				else => return null
+			}
+			if !self.grammar_.rules.iter().any(fn(r) { r.name == name && !r.is_lexical }) {
+				return null
+			}
+		}
+		let mut begins = self.first_bytes.alternative([inner.clone()], false) ?? return null
+		begins.end = true
+		return begins
 	}
 
 	// The parser for `pattern` - in a grammar that tracks edges, wrapped in

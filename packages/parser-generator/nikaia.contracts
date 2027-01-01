@@ -951,6 +951,14 @@ touches = []
 views = ["p: borrowed"]
 signature = "(ref self, p: ref ModelPattern) -> bool"
 
+[fn."Codegen::item_begins"]
+sync = "inferred"
+panics = true
+reaches = ["stack"]
+touches = []
+views = ["inner: borrowed"]
+signature = "(ref self, inner: ref ModelPattern, is_lexical: bool) -> Next?"
+
 [fn."Codegen::item_parse"]
 sync = "inferred"
 panics = true

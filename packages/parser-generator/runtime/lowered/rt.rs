@@ -1766,7 +1766,6 @@ pub(crate) fn __nikaia_test_36() -> Result<(), std::boxed::Box<dyn std::error::E
 }
 
 #[allow(dead_code)]
-#[inline]
 pub async fn repeat_collecting_bounded<O, K: Collect<O>, I: ParserInput + Ctx, E: RtError, __NikaiaFails: nikaia_std::error::Held>(input: &mut I, min: i64, max: Option<i64>, rule: &mut impl ::core::ops::AsyncFnMut(&mut I) -> Result<O, __NikaiaFails>) -> Result<K, nikaia_std::error::Entering<__NikaiaFails>> where E: ::core::fmt::Debug + 'static {
     let mut all = K::empty();
     while (all.len() as i64) < nikaia_std::index::or(max, || i64::MAX.into()) {
@@ -1802,7 +1801,6 @@ pub async fn repeat_collecting_bounded<O, K: Collect<O>, I: ParserInput + Ctx, E
 }
 
 #[allow(non_snake_case, dead_code)]
-#[inline]
 pub fn repeat_collecting_bounded__sync<O, K: Collect<O>, I: ParserInput + Ctx, E: RtError, __NikaiaFails: nikaia_std::error::Held>(input: &mut I, min: i64, max: Option<i64>, rule: &mut impl ::core::ops::FnMut(&mut I) -> Result<O, __NikaiaFails>) -> Result<K, nikaia_std::error::Entering<__NikaiaFails>> where E: ::core::fmt::Debug + 'static {
     let mut all = K::empty();
     while (all.len() as i64) < nikaia_std::index::or(max, || i64::MAX.into()) {
