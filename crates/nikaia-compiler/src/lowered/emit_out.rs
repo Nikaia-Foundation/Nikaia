@@ -233,6 +233,14 @@ impl EmitOut {
         self.buf.insert_str(nikaia_std::count::of(at), text);
         self.shift_entries(at, text.as_bytes().len() as i64);
     }
+    pub(crate) fn label_loop(&mut self, head: i64, at: i64) {
+        let label = emit_loop_label(at);
+        let written = match nikaia_std::bytes::text_of_a_cut(&*self.buf, nikaia_std::index::get(&self.buf.as_bytes(), nikaia_std::index::part_from(head..))) {
+            Ok(value) => value,
+            Err(_error) => { return; },
+        };
+        if written.contains(&*label) { self.insert_at(head, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = label] 2 + nikaia_std::block::room(__nikaia_f0), "{}: ", __nikaia_f0)); }
+    }
     pub(crate) fn insert_before_last_brace(&mut self, text: &str) {
         let brace = match nikaia_std::text::rfind(&self.buf, &"}") { Some(__nikaia_value) => __nikaia_value, None => return };
         let at = { let __nikaia_at = (brace.start).byte(); unsafe { nikaia_std::proven::text_cut(&self.buf, 0, __nikaia_at) } }.as_bytes().len() as i64;

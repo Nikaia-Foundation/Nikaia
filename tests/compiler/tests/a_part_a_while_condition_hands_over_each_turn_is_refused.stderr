@@ -1,0 +1,36 @@
+error[NK2108]: A turn of this loop leaves `p` without `p.s`: it was taken out and not given back.
+   --> tests/a_part_a_while_condition_hands_over_each_turn_is_refused.nika:15:13
+    |
+ 15 | 	while hand(p.s, all) {
+    |             ^^^ taken out here and not given back before the turn ends
+    |
+    = note: `p` is declared outside the loop, so a part taken out of it is given back before the turn ends. `p.s` was passed to `hand`, which keeps it, and the next turn would find it gone.
+    = help: Assign `p.s` before the turn ends, or hand over a copy each time: `p.s.clone()`.
+error[NK2108]: `p` is left without `p.s`: it was taken out and not given back on every path.
+   --> tests/a_part_a_while_condition_hands_over_each_turn_is_refused.nika:23:13
+    |
+ 23 | 	while hand(p.s, all) {
+    |             ^^^ taken out here and not given back
+    |
+    = note: `p` is a `mut` parameter, so it is the caller's and is whole whenever the caller can see it. `p.s` was passed to `hand`, which keeps it, and nothing has put it back.
+    = help: Assign `p` (or the part) before the function is left, or build the value by value with `fn f(p: T) -> T`.
+error[NK2105]: `x` is passed to `hand`, which keeps it inside a loop, but it was declared outside it.
+   --> tests/a_part_a_while_condition_hands_over_each_turn_is_refused.nika:31:2
+    |
+ 31 | 	while hand(x, all) {
+    |  ^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `x` is a `String`, so it's handed over itself, not a copy - the next time round the loop it would be handed over again, but it's already gone.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: Hand over a copy each time: `x.clone()`.
+error[NK2105]: `x` is passed to `hand`, which keeps it inside a loop, but it was declared outside it.
+   --> tests/a_part_a_while_condition_hands_over_each_turn_is_refused.nika:38:2
+    |
+ 38 | 	while hand(x, all) {
+    |  ^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `x` is a `String`, so it's handed over itself, not a copy - the next time round the loop it would be handed over again, but it's already gone.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = note: The loop gives `x` a new value, but not on every path to its next turn.
+    = help: Hand over a copy each time: `x.clone()`.
+

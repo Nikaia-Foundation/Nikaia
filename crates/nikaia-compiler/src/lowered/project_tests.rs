@@ -1104,7 +1104,7 @@ pub async fn project_tests_order(programs: &[ProgramTest], file: &std::path::Pat
         k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
     }
     keyed.sort();
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match keyed.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |pair| { pair.1 }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match keyed.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |pair| { pair.1 }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
 }
 
 pub async fn project_tests_remember(file: &std::path::Path, ran: &[(String, i64)]) {

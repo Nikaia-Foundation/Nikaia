@@ -1,0 +1,15 @@
+bounds in tests/a_value_read_out_of_a_list_keeps_the_rule_its_type_is_found_later.nika: 5 indexes, 5 proved; 6 operations, 3 proved
+    22  xs[i]                 proved
+    23  xs[i] * 2             checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11): they prove `from <= xs.len()`, `from < xs.len()`, and no claim on `xs` that would do here is proposed for them
+    23  xs[i]                 proved
+    24  i += 1                proved
+    39  t += row.ks[i] % 100  checked: a counter the loop on line 38 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    39  row.ks[i]             proved
+    40  i += 1                proved
+    50  self.rows[0]          proved
+    54  t += row.ks[i] % 100  checked: a counter the loop on line 53 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    54  row.ks[i]             proved
+    55  i += 1                proved
+  derived  first_weight: 0 < self.rows.len(), proved at the calls on lines 63
+  derived  kept: 0 <= from, from <= xs.len(), from < xs.len(), proved at the calls on lines 62, 62
+  derived  reduced: cols.len() <= ks.len(), ks.len() <= cols.len(), proved at the calls on lines 26

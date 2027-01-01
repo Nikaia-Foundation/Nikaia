@@ -606,7 +606,7 @@ pub(crate) fn bounds_counted(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, 
         if (g.bound_args.len() as i64) != g.bounds.len() as i64 { continue; }
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, b) = __nikaia_item; 
-            arguments_counted(world, &view.text(*b), (*(&g.bound_args[nikaia_std::index::at(at)])).len() as i64, "bound", span, refused);
+            arguments_counted(world, &view.text(*b), (*unsafe { nikaia_std::proven::read(&g.bound_args, (at) as usize) }).len() as i64, "bound", span, refused);
         } } } }
     }
 }
@@ -691,9 +691,9 @@ pub(crate) fn bound_arguments_met(asking: &CheckComparable<'_, '_, '_, '_, '_, '
     for g in generics.iter() {
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, b) = __nikaia_item; 
-            if at >= g.bound_args.len() as i64 || (*(&g.bound_args[nikaia_std::index::at(at)])).is_empty() { continue; }
+            if at >= g.bound_args.len() as i64 || (*unsafe { nikaia_std::proven::read(&g.bound_args, (at) as usize) }).is_empty() { continue; }
             let mut args: Vec<Ty> = vec![];
-            args.reserve((*(&g.bound_args[nikaia_std::index::at(at)])).iter().size_hint().0); for t in (*(&g.bound_args[nikaia_std::index::at(at)])).iter() { args.push(written_ty(view.words, view.aliases, t).parameterise(&parameters)); }
+            args.reserve((*unsafe { nikaia_std::proven::read(&g.bound_args, (at) as usize) }).iter().size_hint().0); for t in (*unsafe { nikaia_std::proven::read(&g.bound_args, (at) as usize) }).iter() { args.push(written_ty(view.words, view.aliases, t).parameterise(&parameters)); }
             arguments_meet_parameters(asking, world, &view.text(*b), &args, &scope, "", span, refused);
         } } } }
     }
@@ -818,7 +818,7 @@ pub(crate) fn arguments_meet_parameters(asking: &CheckComparable<'_, '_, '_, '_,
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (n, arg) = __nikaia_item; 
         if n >= wanted.len() as i64 { break; }
-        let (parameter, bounds) = (&wanted[nikaia_std::index::at(n)]);
+        let (parameter, bounds) = unsafe { nikaia_std::proven::read(&wanted, (n) as usize) };
         for b in bounds.iter() {
             if bound_met(asking, world, scope, arg, b) { continue; }
             let note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_text, __nikaia_f1 = parameter, __nikaia_f2 = b, __nikaia_f3 = parameter] 94 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` declares `[{}: {}]`, so every argument written for `{}` has to be one (ADR-generic-traits-v1 D1).", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3);

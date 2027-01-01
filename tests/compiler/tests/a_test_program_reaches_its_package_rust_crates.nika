@@ -3,7 +3,7 @@
 // (ADR-testing-v1 D5). `use keeper` drew NK1341 *`keeper` is declared in the
 // project's `nikaia.toml`, but this file can't reach it*: the test program was
 // checked with no foreign crates (`program_test_open`,
-// `modules_collect_program_test`) and built under a manifest without them
+// `modules_collect_file`) and built under a manifest without them
 // (`project_tests_program_manifest`, `project_tests_program_toml`). Now
 // `check` of the test program, `nikaia test` of one program built alone, and
 // of eight built as one batch, each call `keeper` through `r`'s manifest and

@@ -1,0 +1,33 @@
+// An earlier turn handed over `w[0]` as `w[i]`, and `i` has moved on: what the
+// next turn gives back is another element (#6014, ADR-views-v5 D23).
+
+struct P {
+	s: String,
+	n: i64,
+}
+
+fn store(keep x: String, mut all: Vec[String]) {
+	all.push(x)
+}
+
+fn make(k: i64) -> String {
+	return f"k{k}"
+}
+
+fn run(mut w: Vec[String], mut all: Vec[String]) {
+	for i in 0..<2 {
+		if i == 1 {
+			all.push(f"<{w[0]}>")
+		}
+		w[i] = "x"
+		store(w[i], all)
+	}
+	w = ["a", "b"]
+}
+
+fn main() throws {
+	let mut all: Vec[String] = []
+	let mut w = ["p", "q"]
+	run(w, all)
+	println(all.join(","))
+}

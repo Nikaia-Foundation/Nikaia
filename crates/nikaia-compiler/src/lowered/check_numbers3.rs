@@ -42,7 +42,7 @@ impl CheckState {
             pairs.push_in((self.open_root(low), self.open_root(number)), nikaia_std::block::place::Block);
         }
         self.flow.open_lows.clear();
-        let halves: collections::BTreeSet<i64> = pairs.iter().map(|pair| { pair.0 }).collect();
+        let halves: collections::BTreeSet<i64> = pairs.iter().copied().map(|pair| { pair.0 }).collect();
         let mut asked: collections::BTreeMap<i64, (String, Span)> = collections::BTreeMap::new();
         for (at, number) in self.flow.open_numbers.iter() {
             let at = *at;
@@ -84,7 +84,7 @@ impl CheckState {
                 let mut first = match left.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return };
                 for pair in left.iter() {
                     let pair = *pair;
-                    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match left.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |other| { other.0 == pair.1 && other.1 != pair.1 }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+                    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match left.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |other| { other.0 == pair.1 && other.1 != pair.1 }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
                         first = pair;
                         break;
                     }

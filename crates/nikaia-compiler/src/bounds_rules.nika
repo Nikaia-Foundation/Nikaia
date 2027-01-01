@@ -3745,14 +3745,20 @@ fn rules_traced_body(walk: ref BoundsWalk, body: ref Block) -> bool {
 		&& walk.trace[1] > first.span.start as i64
 }
 
-/// **The rules `rules` of each type of `roots`, by `rules_key`** (#2777):
-/// a type of a root is named even where none of its rules held.
+/// **The rules `rules` of each type of `roots` and of `locals`, by
+/// `rules_key`** (#2777): a type of a root is named even where none of its
+/// rules held, and so is one of a value read out of a list (`rule_locals`,
+/// #5221), so that the body is walked again where the type's rules change.
 fn rules_used(
 	rules: ref Vec[BoundsRule],
 	roots: ref collections::BTreeMap[String, String],
+	locals: ref collections::BTreeMap[String, String],
 ) -> collections::BTreeMap[String, collections::BTreeSet[String]] {
 	let mut out: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
 	for (_, of) in roots {
+		out.insert(of.clone(), collections::BTreeSet())
+	}
+	for (_, of) in locals {
 		out.insert(of.clone(), collections::BTreeSet())
 	}
 	for rule in rules {

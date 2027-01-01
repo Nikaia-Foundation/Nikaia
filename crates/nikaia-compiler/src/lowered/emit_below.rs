@@ -689,7 +689,7 @@ pub(crate) fn emit_bounds_with(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_,
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, bound) = __nikaia_item; 
         let written = escaped_name(world.words.resolve(*bound));
         if emit_is_the_hash_bound(world, &written) { bounds.push(String::from("::core::hash::Hash + ::core::cmp::Eq")); } else if !emit_is_a_shape_bound(world, &written) {
-            let given = if at < args.len() as i64 { nikaia_std::block::Text::from((*(&args[nikaia_std::index::at(at)])).to_string()) } else { String::new() };
+            let given = if at < args.len() as i64 { nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&args, (at) as usize) }).to_string()) } else { String::new() };
             bounds.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = given] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1));
         }
     } } } }

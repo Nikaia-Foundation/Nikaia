@@ -1,0 +1,11 @@
+main.nika:8: A `taken`: not recursive
+main.nika:15: A `leaf`: not recursive
+main.nika:22: D `walk`: linear: each way round goes a struct or a variant deeper into `n`, a `Node`
+main.nika:39: A `node`: not recursive
+main.nika:44: A `put`: not recursive
+main.nika:48: E `walk_put`: no measure found
+main.nika:62: E `walk_pushed`: no measure found
+main.nika:77: A `main`: not recursive
+stack: A 5 B 0 C 0 D 1 E 2 of 8 functions
+stack: of E, 2 with no measure found (0 through a function value whose targets are known), 0 through an unknown call (0 of a function value)
+Checked main.nika

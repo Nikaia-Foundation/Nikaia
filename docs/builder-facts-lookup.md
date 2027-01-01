@@ -27,7 +27,7 @@ Paths: `parser`, `Expr::`, `AsyncGroup`, `syntax tree`
 
 ### Tests and the gate
 
-Paths: `tests/compiler/tests/`, `.stdout`, `.stderr`, `--bless`, `nikaia test`, `cargo test`, `fails-before`
+Paths: `tests/compiler/tests/`, `.stdout`, `.stderr`, `--bless`, `nikaia test`, `cargo test`, `fails-before`, `crates/unsafe/`, `tests/specification`
 
 * **One crate's unit tests**: `cargo test --profile fast -p <crate> --lib <module>::`; crate `nikaia` has none (its tests are `test` blocks of `crates/nikaia-compiler/src/` and `crates/nikaia/src/`, run by `nikaia test --std`, and programs). A `sysroot` test is needed only after a change to `sysroot.rs`, `described.contracts` or a `std` `.nika`. A new test program runs alone first, formatted with `nikaia fmt` and checked with `scripts/warnings.nika -- FILE`.
 * **A test that breaks a list's type rule to reach the run time check changes the list with `insert`**: `push`, `pop`, `clear`, `resize` and `truncate` are followed by the checker, so it is refused with NK1207 before it runs. (qa http)
@@ -146,6 +146,10 @@ Paths: `tests/compiler/tests/`, `.stdout`, `.stderr`, `--bless`, `nikaia test`, 
 * **`scripts/warnings.nika` with no path counts 0 files and prints green**: give it the batch's `.nika` files. (qa http)
 * **`lowered_digest_names_its_set` is a program in `tests/compiler`**: run it with `nikaia test --project tests/compiler --filter`, not with `cargo test`. (qa http)
 * **`nikaia test --project packages/logic` or `packages/logic-sound` writes the test functions into checked-in ledgers** (`nikaia.contracts`, `nikaia.proofs`, `nikaia.lock`): restore those files before the commit. (qa http)
+* **A change to `crates/unsafe/<crate>/` runs its Miri check before the commit**: `sh scripts/check-unsafe-crates.sh crates/unsafe/<crate>/`. The short checks and `cargo test` miss Stacked Borrows UB, and CI's `unsafe_crates` job (`stage.yml`) turns `stage` red and holds `main`. 666f6f534 (task-block, Part of #3859) did: `give_run(&self, chain: &mut Chain, ..)` called `self.refilter()`, which reborrows `self.chain.get()` while the protected `&mut` argument lives. (#3880)
+* A spec commit that adds a block without regenerating `tests/specification/*.txt` leaves `develop` red; 782ea4f7 did, 2026-12-06. (issue-3411)
+* The specification drift test prints both whole files on failure; `cargo run --profile fast -p nikaia --example specification > /tmp/x; diff tests/specification/EXPECTED.txt /tmp/x` shows the one changed block. (qa-task)
+* A spec block that was a "fragment" only because a new form did not parse yet changes to "refused NK2605" once the form is built, if its `main` prints without `throws`. Fix the page with `fn main() throws`. (qa-task)
 
 ### Probes
 
@@ -189,6 +193,9 @@ Paths: `probe`, `reproduce`, `fails-before`, `develop`
 * A match arm can't be an assignment (`null => x = y` fails to parse); write `null => { x = y }`. (issue-1478)
 * `collections::BTreeMap` has no `extend` (NK1171), and from a function reached by a `sync` caller the refusal first shows as NK2202 "can pause"; mark the callee `sync` to see the real error. (issue-1478)
 * A list whose items come from `split()`/`map()` is a list of views of the argument, so a probe of "owned items" must build them with `a + "…"` or `push_str`. (issue-1481)
+* `nikaia lower F.nika` writes `F.rs` beside a scratch probe, and reading it shows the wrong turbofish or type faster than tracing the emitter. (issue-3460)
+* A thrown struct needs `impl Error for T { fn message(ref self) -> String {…} }` (NK1161), so check that a probe copied from an issue has it. (issue-3460)
+* A caught error's fields are read as `catch { error.line }`; `catch error { … }` is a parse error. (issue-3430)
 
 ### Checker and views
 
@@ -279,6 +286,7 @@ Paths: `check_`, `checker`, `text_tiers`, `tiers.nika`, `view_changes`, `keeps.n
 * The emitter's `walk.kept_names` maps each kept name to its `let`'s start, and `emit_stmt_block_plain` restores it at the end of each block; a new binder that shadows a name needs no special handling, because the checker's `declared`/`bound_at` facts resolve each use. (issue-1073)
 * `CheckFacts.declared` and `bound_at` (#1396) are filled on every build, so the emitter can resolve a variable use to its binding's span through them. (issue-1073)
 * **An `assert` on a call that reaches `Vec::sort_by_key` draws NK1194** (it has no `touches` line in `std.contracts`): bind the result with `let` first. (qa http)
+* FnContract.returns describes views (issue-2853)
 
 ### Lowering and lower-std
 
@@ -418,6 +426,8 @@ Paths: `lowered/`, `lowered.rs`, `lower-std`, `sysroot`, `lower_mine`
 * A new `[build]` key is edited along: `manifest` -> `project_settings` (words, cache key, env) -> `project_drive` (`PROJECT_DRIVE_RAN_VARS` and its array size, else NK1157) -> `emit_host`/`EmitWalk` -> `project.rs` `std_features` and `runtime_dependencies`. (issue-3748)
 * **A read-only `self` of a small copy is taken by value** (supervisor decision 2026-12-16, #3939, one rule since #3995): in a type's own `impl` (no trait), on a copy of at most 16 bytes (`CheckState::copy_layout`), the checker's `lent_by_value` (`check_copies.nika`) records the method in `facts.by_value_self` and the body reads `self` as an owned copy; `emit_function.nika` writes `self`. Not where the result holds a view (`copy_holds_a_view`), nor a result that does not copy on a copy that holds views, nor with a `mut` parameter `from self`. There is no `__lent` twin any more. (issue-3939, issue-3995)
 * **`packages/logic` is lowered into the compiler**: a change under `packages/logic/src` needs the `lower-std` cycle too. (qa http)
+* Until lower-std has written a new runtime module, `scripts/probe.nika` fails with NK1343 if io.rs already calls it; run lower-std first. (issue-3426)
+* A compiler `.nika` that calls a new `std` fn (a `process::` entry added to `std.contracts` and `runtime/*.nika` in the same change) needs a bootstrap round: the old binary's `lower-std` lowers the runtime first, the build then knows the fn, and a second `lower-std` lowers the compiler file; plan two cycles. (issue-2723)
 
 ### Function values
 
@@ -535,6 +545,9 @@ Paths: `nikaia.toml`, `nikaia.lock`, `nikaia.proofs`, `ledgers`, `packages/`, `e
 * Building a copy of an example with path dependencies needs a symlink from `crates` to the repo's crates; a copy gives cargo's "package collision in the lockfile". (issue-1591)
 * A package with no `fn main` needs `artifact = "rust-library"` in its manifest; `build` and `check --rustc` refuse it otherwise (NK1351), and `scripts/ledgers.nika` builds every directory with `build`. (issue-1591, #1657)
 * `artifact = "rust-library"` has its own path in `project_drive_drive_to` (`crate_build`): a subcommand added there needs both the program case and the library case probed. (issue-1657)
+* A build goes through Cargo, with three exceptions in `project_drive.nika`: `nikaia run` of a program that needs nothing but `std` and the build of a single test program `nikaia test` starts itself call `rustc` directly, against `std` as a dynamic library (`run_fast`), and a build that would build nothing starts no Cargo. The generated workspace is written all the same.
+* The generated root manifest of a project build is `target/nikaia/build/Cargo.toml`, written before Cargo runs, so a test can read its profile tables after `nikaia build`. (issue-3490)
+* Cargo profiles of program builds (`[profile.dev]`, per-package entries) are written by Rust `Workspace::render` in crates/orchestrator/src/project.rs; only comptime_driver.nika writes its own in Nikaia. (issue-3490)
 
 ### Scripts
 
@@ -659,6 +672,7 @@ Paths: `sv_`, `logic_`, `prover`, `prove.rs`, `bounds_`, `--bounds`, `--asserts`
 * `test` is a reserved word, and the error shows only once the concatenated solver program is built. (issue-1339)
 * The prover (`prover_*.nika`) reads only the syntax tree; a checker fact reaches it only by adding a field to `ProveComptimes`, filled in `comptimes_of` (`prove.rs`, called from `check/host.rs`) and copied into `ProverState` by `prove_state`. (issue-1358)
 * the bounds walk's loop candidates never read a `for`'s binding, and the prover proposes only for a `while`; past a `for`, bound a counter by its turns (D13), not by an invariant over the counter. (issue-1383)
+* **Solver work (`packages/logic`) keeps each try short** (#2012's run spent 93 minutes on tools, half in a single callgrind run and repeated builds): callgrind only on an instance that runs under 1 s natively, a large one once at the end; between tries `nikaia test --filter NAME`, the whole package once before the commit; `lower-std` and the compiler build once per commit, not per try, since the rod (`scripts/solver.nika run`) measures without them. A probe names one file as one path, `compare --files target/smtlib/qflra/sal/F.smt2`: `run`'s names start below the directory it was given, and `target/smtlib/ qflra/...` (two arguments) now stops at once instead of answering the whole set (#2006). `--cases N` and `--budget N` raise a budget without a copy of the repository; a `git archive` copy runs with `NIKAIA=/home/user/Nikaia/target/fast/nikaia` (the checkout's build). **A run stopped by `--timeout` prints no counters** (the process is killed): `run --stats --cases N` (or `--budget N`) ends the file at a budget instead and prints them, which replaces a temporary early `return` in the search; a temporary trace in a function without `throws` is `eprintln(f"...") catch {}` (ADR-392 D2: printing can fail, so a bare `eprintln` there is NK2605). (#2049)
 
 ### Shared checkout
 
@@ -719,10 +733,12 @@ Paths: `callgrind`, `measure`, `instructions`, `cost`, `bench`, `valgrind`
 * **`nikaia build` of a probe with no `[build]` table gives an unoptimized binary**: a figure for Rust comparison needs the table (opt-level, LTO). After changing only `[build]`, delete the probe's `target/` first: the stale cargo profile is reused otherwise. (issue-3838)
 * The println probe of #3490 (100000 lines into a pipe, `nikaia build`, no opt-level) counts 134,068,014 Ir at a154bb90c and 54,583,774 at fcd1757c (2026-12-07), with `valgrind --tool=callgrind BIN 2>log | cat >/dev/null`. (issue-3490)
 * After std's profile changes, the first build that recompiles nikaia-std at opt-level 3 took 10.9 s wall (2026-12-07, fcd1757c). (issue-3490)
+* A program builds against the working tree's std, so a "before" figure needs `NIKAIA_SYSROOT` pointing at a copy of HEAD's `crates/` with `Cargo.toml` and `Cargo.lock` beside it. (issue-3410)
+* Program builds keep overflow checks on, and a `[u8; N]` lane loop vectorized across blocks (strided gathers) until its lanes matched the block's bytes, 64 at a time. (issue-3410)
 
 ### Standard output performance
 
-Paths: `io.rs`, `byte-window`, `stdout`, `print`, `println`, `Buffered`
+Paths: `io.rs`, `byte-window`, `stdout`, `print`, `println`, `Buffered`, `stdin`
 
 * Probes of standard output (#3838): 1M × `print(Bytes)` of 64 B (`bytes64`), 100 × 64 KiB (`big`), 1M × `println(f"...")` (`fmt64`), 1M × plain text `println` (`text64`) and a mixed program (`mixed`). Count each with callgrind, `NIKAIA_RUNTIME_CONFIG` naming a file with `io-method = "blocking"`, stdout piped (`BIN | cat >/dev/null`). (issue-3838)
 * References in tuned Rust: ref64c 18,603,645 Ir, refbig 475,254, reftext 37,631,284. Base figures at a1f077ef8 that a change of the fast path must not raise: `fmt64` 380,124,746 and `mixed` 204,061,958. Run 1 of #3838 reached `big` 497,306 and `text64` 19.60M but raised `fmt64` to 411.0M and `mixed` to 212.3M (about 31 Ir per formatted call in `write_str` and the window's close/open). (issue-3838)
@@ -730,6 +746,7 @@ Paths: `io.rs`, `byte-window`, `stdout`, `print`, `println`, `Buffered`
 * Figures after #3838 (2026-12-14, ed37c366): bytes64 18,605,497 (ref64c 18,602,979), text64 19,604,535, big 494,871 (refbig 474,588), fmt64 380,042,248, mixed 197,325,043 Ir. Prints inside `whole` still take the slow path: "Standard output: prints inside a whole block take the fast path" (#3856). (issue-3838)
 * callgrind's program total includes the Nikaia runtime's start (about +2.5K Ir over a bare Rust `main`): for a per-call target, compare `main` inclusive (`--inclusive=yes`) too. (issue-3838)
 * In hot std Rust, a store after a `memcpy` call keeps callee-saved registers across the call (+12 Ir per `println` in #3838): store first, copy last. Small reshapes of a flush path moved inlining by 20K to 30K Ir; only callgrind on the built probe shows it. (issue-3838)
+* stdin lines are counted once per buffer in Held::append, so any new stdin reader that takes from HELD keeps NotText line numbers right with no extra code. (issue-3426)
 
 ### CI and caches
 

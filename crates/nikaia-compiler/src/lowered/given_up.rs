@@ -117,7 +117,7 @@ pub(crate) fn given_up_read_from(block: &Block, j: i64, facts: &CheckFacts, ask:
 pub(crate) fn given_up_fits(found: &GivenUp, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
     if !found.lends || found.given.is_empty() { return false; }
     let changed = found.changed;
-    if changed.is_some() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match found.given.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.0 <= nikaia_std::index::or(changed, || 0) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
+    if changed.is_some() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match found.given.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |one| { one.0 <= nikaia_std::index::or(changed, || 0) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
     if found.literals && changed.is_none() { return true; }
     let seen: Vec<String> = vec![];
     !found.borrowed && given_up_owned(&found.ty, ask, &seen)

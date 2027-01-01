@@ -246,6 +246,8 @@ fn bm_ensured(
 			}
 			let mut names: collections::BTreeSet[String] = collections::BTreeSet()
 			names.extend(params.clone())
+			// An argument's length, which `bounding_ensured` gives (#5896).
+			names.extend(params.iter().map(fn(name) { length_of(name) }))
 			names.insert("result")
 			// The receiver, a number or a list, is what the call is on.
 			names.insert("self")

@@ -30,6 +30,8 @@ use nikaia_std::text::TextQuoted as _;
 #[allow(unused_imports)]
 use nikaia_std::raw::Address as _;
 #[allow(unused_imports)]
+use nikaia_std::bytes;
+#[allow(unused_imports)]
 use nikaia_std::collections;
 #[allow(unused_imports)]
 use nikaia_std::lock;
@@ -37,6 +39,8 @@ use nikaia_std::lock;
 use nikaia_std::mem;
 #[allow(unused_imports)]
 use nikaia_std::raw;
+#[allow(unused_imports)]
+use nikaia_std::simd;
 #[allow(unused_imports)]
 use nikaia_std::text;
 
@@ -83,6 +87,17 @@ mod error_lowered {
 }
 #[allow(unused_imports)]
 pub use error_lowered::*;
+
+#[allow(unsafe_code)]
+mod find_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/find.rs");
+}
+#[allow(unused_imports)]
+pub use find_lowered::*;
 
 #[allow(unsafe_code)]
 mod input_lowered {
@@ -155,6 +170,10 @@ pub mod error {
     #[allow(unused_imports)]
     pub use super::{PRIO_NORMAL, PRIO_LABELED, PRIO_AGGREGATED, PRIO_STRUCTURAL, Positions, Excerpt, ErrorCore, ParseError, next_word, Lines, Diagnostics, EmptyError};
 }
+pub mod find {
+    #[allow(unused_imports)]
+    pub use super::{FindBytes, FindBytes2, FindBytes3};
+}
 pub mod input {
     #[allow(unused_imports)]
     pub use super::{ParserInput, ParseInputOf, ParseBytesOf, ErrMode, RtError};
@@ -184,6 +203,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(collect_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(context_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(error_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(find_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(input_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(intern_cache_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(interner_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -228,4 +248,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "8bfef6e2e45d4fbad68dcb536adad4d99c4552d96309f087cb6abb4ff9c065cc";
+pub const LOWERED_DIGEST: &str = "3fe5b9fdb4525c1b52d010853f792d5615160e6b3bb156dc866388ceca2dd8bb";

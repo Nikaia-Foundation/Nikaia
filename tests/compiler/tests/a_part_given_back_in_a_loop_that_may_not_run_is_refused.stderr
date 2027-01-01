@@ -1,0 +1,25 @@
+error[NK2108]: `p` is left without `p.s`: it was taken out and not given back on every path.
+   --> tests/a_part_given_back_in_a_loop_that_may_not_run_is_refused.nika:18:8
+    |
+ 18 | 	store(p.s, all)
+    |        ^^^ taken out here and not given back
+    |
+    = note: `p` is a `mut` parameter, so it is the caller's and is whole whenever the caller can see it. `p.s` was passed to `store`, which keeps it, and nothing has put it back.
+    = help: Assign `p` (or the part) before the function is left, or build the value by value with `fn f(p: T) -> T`.
+error[NK2108]: `p` is left without `s`: it was taken out and not given back on every path.
+   --> tests/a_part_given_back_in_a_loop_that_may_not_run_is_refused.nika:25:2
+    |
+ 25 | 	match p {
+    |  ^ taken out here and not given back
+    |
+    = note: `p` is a `mut` parameter, so it is the caller's and is whole whenever the caller can see it. `s` was passed to `store`, which keeps it, and nothing has put it back.
+    = help: Assign `p` (or the part) before the function is left, or build the value by value with `fn f(p: T) -> T`.
+error[NK2108]: `p` is left without `p.s`: it was taken out and not given back on every path.
+   --> tests/a_part_given_back_in_a_loop_that_may_not_run_is_refused.nika:35:9
+    |
+ 35 | 		store(p.s, all)
+    |         ^^^ taken out here and not given back
+    |
+    = note: `p` is a `mut` parameter, so it is the caller's and is whole whenever the caller can see it. `p.s` was passed to `store`, which keeps it, and nothing has put it back.
+    = help: Assign `p` (or the part) before the function is left, or build the value by value with `fn f(p: T) -> T`.
+

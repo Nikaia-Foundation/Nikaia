@@ -216,7 +216,7 @@ impl EmitOut {
             breaks.insert(copy.start);
             entries.reserve(inside.iter().size_hint().0); for entry in inside.iter() {
                 let entry = *entry;
-                if entry.start < rule.start || entry.end > rule.end || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match rule.actions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |action| { action.0 <= entry.start && entry.end <= action.1 }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+                if entry.start < rule.start || entry.end > rule.end || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match rule.actions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |action| { action.0 <= entry.start && entry.end <= action.1 }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
                 let (from, to) = match emit_step_moved(&text, &entry, rust, &copy) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if emit_opens_a_line(&text, entry.start) { breaks.insert(from); }
                 entries.push(EmitMapEntry { start: start.saturating_add(from), end: start.saturating_add(to), source: Span { start: entry.source.start, end: entry.source.end }, unit: entry.unit });

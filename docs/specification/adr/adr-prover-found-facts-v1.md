@@ -584,6 +584,19 @@ the first or the last place, so that `marks[0]` keeps its proof where a caller
 proves no more. At most four such claims are asked of one function. An
 `Array`'s length is in its type and asks nothing. Obvious on the same grounds.
 
+*Widened (#5221):* a relation of two lengths, `a.len() <= b.len()`, where an
+index into `b` is bounded by `a.len()`: `flags[k]` in `for k in
+0..<items.len()`, or under a comparison of `k` with `items.len()` or with a
+`let` of it. Each of the two is a list parameter, a list on a path of fields
+from one that is not `mut`, or a field of a method's `self`; two fields of
+one value are left to the rules of its type (D3, D4). An index `c * k + d` with
+constants `c` above one and `d` proposes the multiple of D6, `c * a.len() <=
+b.len()`, where that proves it (`flags[2 * k + 1]`). Only a pair an index asks
+for is proposed, at most four of one function. Where the body changes the length
+of either list, the claim holds up to that change. At a call, a list another
+call hands straight on (`both(items, marks(items))`) is as long as D4 finds that
+call's result, as a `let` of it would be. Obvious on the same grounds.
+
 ### D12 — What a function may change is derived from its body.
 
 For every function the walk derives its **frame**: the paths it may write
