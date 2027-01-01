@@ -551,14 +551,6 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
         };
         if want.is_none() && check_simd_fixed_within(&found) { shaped = Some(found.clone()); }
         written = written_below(&state, world, &computed, (shaped).as_ref(), &mut |of, variant| { check_walked_payload_of(world, of, variant) }, &mut |number| { host.float_text(number) });
-        let optional = match computed {
-            BuildValue::Variant { ref ty, .. } => ty == "Option",
-            _ => false,
-        };
-        if written.is_some() && !optional && check_core_comptime_nullable(nikaia_std::index::or(want.as_ref(), || &Ty::Unknown)) {
-            let text = nikaia_std::index::or(written, || "".into());
-            written = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text] 30 + nikaia_std::block::room(__nikaia_f0), "::core::option::Option::Some({})", __nikaia_f0));
-        }
     }
     if crossed {
         below = Some(table_below);

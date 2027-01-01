@@ -287,10 +287,22 @@ pub(crate) fn nth_type(declared: &[Ty], at: i64) -> Option<Ty> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub fn crosses_as(ty: &Ty) -> &Ty {
+    match ty {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner },
+        _ => ty,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[inline(always)]
 pub(crate) fn unwritable_payload(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &str, variant: &str, payloads: impl ::core::ops::FnOnce(&str, &str) -> Option<Vec<Ty>>) -> Vec<String> {
     let carried = match payloads(ty, variant) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
-    for held in carried.iter() { if rust_constant_type(world.library, held).is_none() && state.declared_below(world, held).is_none() { return vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = variant] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), held.text()]; } }
+    for each in carried.iter() {
+        let held = crosses_as(each);
+        if rust_constant_type(world.library, held).is_none() && state.declared_below(world, held).is_none() { return vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = variant] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), each.text()]; }
+    }
     vec![]
 }
 
@@ -344,6 +356,24 @@ pub(crate) fn tuple_spelled(parts: &[String]) -> String {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn written_below(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &BuildValue, want: Option<&Ty>, payloads: &mut dyn ::core::ops::FnMut(&str, &str) -> Option<Vec<Ty>>, float_text: &mut dyn ::core::ops::FnMut(f64) -> String) -> Option<String> {
+    let text = match written_plain(state, world, value, want, &mut &mut *payloads, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let optional = match value {
+        BuildValue::Variant { ty, .. } => ty == "Option",
+        _ => false,
+    };
+    let missing = match want {
+        None => false,
+        Some(Ty::Nullable(_)) => true,
+        _ => false,
+    };
+    if missing && !optional { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text] 30 + nikaia_std::block::room(__nikaia_f0), "::core::option::Option::Some({})", __nikaia_f0)); }
+    Some(text)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn written_plain(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &BuildValue, want: Option<&Ty>, payloads: &mut dyn ::core::ops::FnMut(&str, &str) -> Option<Vec<Ty>>, float_text: &mut dyn ::core::ops::FnMut(f64) -> String) -> Option<String> {
     if want.is_none() { return rust_value(value, &mut &mut *float_text); }
     let mut wanted: Ty = nikaia_std::index::or(want.as_ref(), || &Ty::Unknown).clone();
     let mut within: Option<Ty> = None;

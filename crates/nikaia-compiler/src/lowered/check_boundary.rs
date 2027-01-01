@@ -40,12 +40,13 @@ impl CheckState {
         };
         let fields = match self.fields_of(world, &name) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
         for field in fields.iter() {
-            if rust_constant_type(world.library, &field.ty).is_some() || self.declared_below(world, &field.ty).is_some() {
-                let inner = self.unwritable_field(world, &element_of(&field.ty));
+            let held = crosses_as(&field.ty);
+            if rust_constant_type(world.library, held).is_some() || self.declared_below(world, held).is_some() {
+                let inner = self.unwritable_field(world, &element_of(held));
                 if !inner.is_empty() { return inner; }
                 continue;
             }
-            if self.names_a_struct(world, &field.ty) && self.unwritable_field(world, &field.ty).is_empty() { continue; }
+            if self.names_a_struct(world, held) && self.unwritable_field(world, held).is_empty() { continue; }
             return vec![nikaia_std::block::Text::from(field.name.to_string()), field.ty.text()];
         }
         vec![]

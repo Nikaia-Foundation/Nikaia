@@ -371,6 +371,15 @@ fn nth_type(declared: ref Vec[Ty], at: i64) -> Ty? {
 	return null
 }
 
+/// **The type that decides whether a field or a payload crosses**: a `T?`
+/// does where its `T` does (ADR-311 D1, #1087).
+pub fn crosses_as(ty: ref Ty) -> ref Ty sync {
+	return match ty {
+		Ty::Nullable(inner) => inner,
+		else => ty,
+	}
+}
+
 /// **What one variant declares it carries, where a `const` cannot hold
 /// it**, as the variant and the type: nothing when it can. `payloads` reads
 /// the item tree, which is the host's, because a variant's payload is not a
@@ -383,10 +392,11 @@ fn unwritable_payload(
 	payloads: fn(ref String, ref String) -> Vec[Ty]? sync,
 ) -> Vec[String] sync {
 	let carried = payloads(ty, variant) ?? return []
-	for held in carried {
+	for each in carried {
+		let held = crosses_as(each)
 		if rust_constant_type(world.library, held) == null
 			&& state.declared_below(world, held) == null {
-			return [f"{ty}::{variant}", held.text()]
+			return [f"{ty}::{variant}", each.text()]
 		}
 	}
 	return []
@@ -453,9 +463,6 @@ fn unwritable_in(
 	}
 }
 
-/// **A computed value written against the type its declaration states**, so
-/// a `&[T]` inside a row gets its `&` (ADR-179 D2). Without a declaration it
-/// is `rust_value`.
 /// **A tuple as Rust spells one**, a value or a type: `(a, b)`, and `(a,)`
 /// for one part.
 fn tuple_spelled(parts: ref Vec[String]) -> String sync {
@@ -465,7 +472,36 @@ fn tuple_spelled(parts: ref Vec[String]) -> String sync {
 	return f"({parts.join(", ")})"
 }
 
+/// **A computed value written against the type its declaration states**, so
+/// a `&[T]` inside a row gets its `&` (ADR-179 D2). Without a declaration it
+/// is `rust_value`.
 fn written_below(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref BuildValue,
+	want: ref Ty?,
+	payloads: fn(ref String, ref String) -> Vec[Ty]? sync,
+	float_text: fn(f64) -> String sync,
+) -> String? sync {
+	let text = written_plain(state, world, value, want, payloads, float_text) ?? return null
+	// **A `T?` given its `T`** - the literal a program writes - is the value
+	// present, in a field and a payload as in the whole.
+	let optional = match value {
+		BuildValue::Variant { ty, .. } => ty == "Option",
+		else => false,
+	}
+	let missing = match want {
+		null => false,
+		Ty::Nullable(_) => true,
+		else => false,
+	}
+	if missing && !optional {
+		return f"::core::option::Option::Some({text})"
+	}
+	return text
+}
+
+fn written_plain(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	value: ref BuildValue,

@@ -4207,7 +4207,7 @@ pub mod check_compare {
 }
 pub mod check_consts {
     #[allow(unused_imports)]
-    pub use super::{rust_array_type, CheckCrossing, CheckTable};
+    pub use super::{rust_array_type, CheckCrossing, CheckTable, crosses_as};
 }
 pub mod check_copies {
     #[allow(unused_imports)]
@@ -5328,4 +5328,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "c837bb1398a148744d09c514cccb5446079198e991b9eb64bfb868f3cdd308d6";
+pub const LOWERED_DIGEST: &str = "148dc872c16000ca5bfa2d8fc832895b507ff6955bb67c50c566c13b4bdb418a";
