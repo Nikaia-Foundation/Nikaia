@@ -648,7 +648,7 @@ pub(crate) fn builtin_may_consume(name: &str, c: scalar) -> bool {
     if name == "space0" || name == "space1" { return c == ' ' || c == '\t'; }
     if name == "multispace0" || name == "multispace1" { return is_whitespace(c); }
     if name == "line_ending" { return c == '\n' || c == '\r'; }
-    if name == "intern" || name == "text" || name == "bytes" || name == "dec" { return false; }
+    if name == "intern" || name == "text" || name == "bytes" || name == "dec" || name == "output" { return false; }
     true
 }
 

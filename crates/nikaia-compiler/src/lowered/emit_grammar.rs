@@ -477,6 +477,13 @@ impl EmitState {
         }
         walk.grammar_lexical = false;
         if lines { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = emit_same_line_rule(), __nikaia_f1 = name, __nikaia_f2 = emit_same_line_rule()] 27 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "        use super::{}_{} as {};\n", __nikaia_f0, __nikaia_f1, __nikaia_f2)); }
+        match &def.output {
+            Some(output) => {
+                let item = emit_grammar_input_lifetime(&host.ty_named(walk, &output.node)?);
+                out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = item] 18 + nikaia_std::block::room(__nikaia_f0), "        output {};\n", __nikaia_f0));
+            },
+            None => { },
+        }
         if lines || runs { out.push("        state ::nikaia_std::grammar::LineBreaks;\n"); }
         if lines { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = emit_same_line_rule()] 29 + nikaia_std::block::room(__nikaia_f0), "        extern rule {} -> ();\n", __nikaia_f0)); }
         if lines || runs {

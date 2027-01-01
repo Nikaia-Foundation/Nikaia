@@ -10,13 +10,14 @@ pub struct GrammarDefinition {
     pub interner: Option<Vec<Tok>>,
     pub input: InputKind,
     pub collect: Option<Vec<Tok>>,
+    pub output: Option<Vec<Tok>>,
     pub imports: Vec<ImportedGrammar>,
     pub uses: Vec<Vec<Tok>>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for GrammarDefinition {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.extern_rules) + nikaia_std::__nikaia_deep_size!(self.state) + nikaia_std::__nikaia_deep_size!(self.interner) + nikaia_std::__nikaia_deep_size!(self.input) + nikaia_std::__nikaia_deep_size!(self.collect) + nikaia_std::__nikaia_deep_size!(self.imports) + nikaia_std::__nikaia_deep_size!(self.uses)
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.extern_rules) + nikaia_std::__nikaia_deep_size!(self.state) + nikaia_std::__nikaia_deep_size!(self.interner) + nikaia_std::__nikaia_deep_size!(self.input) + nikaia_std::__nikaia_deep_size!(self.collect) + nikaia_std::__nikaia_deep_size!(self.output) + nikaia_std::__nikaia_deep_size!(self.imports) + nikaia_std::__nikaia_deep_size!(self.uses)
     }
 }
 

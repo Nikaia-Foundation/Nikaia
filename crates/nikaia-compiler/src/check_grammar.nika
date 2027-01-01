@@ -1928,19 +1928,6 @@ fn grammar_reached_from(
 	return seen
 }
 
-/// **What `append` and `output(p)` need before a parser can be built with
-/// them**: the parsers do not keep an output yet (#6159), so the grammar is
-/// refused where it asks for one, once its use of it is checked.
-fn grammar_output_unbuilt(grammar_name: String, span: ref Span) -> CheckFinding sync {
-	return check_refusal(
-		"NK2735",
-		span,
-		f"The compiler can't build the parser of `{grammar_name}` yet: it writes into an `output`.",
-		["The line `output Row` is checked with every `append(item)` and `output(p)` of the grammar (ADR-grammar-syntax-v1 D23), but the parsers do not keep an output yet."],
-		"Until they do, let each rule return its value, and collect the values with `*`, `list(item, sep)` or `fold(rule, init, step)`.",
-	)
-}
-
 /// **The rules on the way from `start` to every rule it reaches without an
 /// `output(p)` in between**, `start` among them, by the shortest way.
 fn grammar_ways_outside_an_output(

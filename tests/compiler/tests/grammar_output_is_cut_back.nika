@@ -1,7 +1,7 @@
 // What a rule appended to the grammar's output goes again with the pattern
 // that fails around it, and with what is only tried
 // (ADR-grammar-syntax-v1 D23, #6159). One grammar for each place a parse goes
-// on from a failure; `n` writes one number each time it matches.
+// on from a failure; `N` writes one number each time it matches.
 
 struct Odd {}
 
@@ -14,44 +14,44 @@ impl Error for Odd {
 grammar Choice {
 	output i64
 	entry rule all -> Vec[i64] = rows:output(pair) eof -> { rows }
-	rule pair = n "," n ";" -> { append(1000) } | n "," n "!" -> { append(2000) }
-	rule n = d:dec[i64](digit+) -> { append(d) }
+	rule pair = N "," N ";" -> { append(1000) } | N "," N "!" -> { append(2000) }
+	rule N = d:dec[i64](digit+) -> { append(d) }
 }
 
 // The same inside parentheses, where no rule stands between.
 grammar Group {
 	output i64
-	entry rule all -> Vec[i64] = rows:output((n "," n ";" | n "," n "!")) eof -> { rows }
-	rule n = d:dec[i64](digit+) -> { append(d) }
+	entry rule all -> Vec[i64] = rows:output((N "," N ";" | N "," N "!")) eof -> { rows }
+	rule N = d:dec[i64](digit+) -> { append(d) }
 }
 
 // The last turn reads `3` and no `;`.
 grammar Repeated {
 	output i64
-	entry rule all -> (Vec[i64], String) = rows:output((n ";")*) rest:text(until(eof)) -> { (rows, rest.clone()) }
-	rule n = d:dec[i64](digit+) -> { append(d) }
+	entry rule all -> (Vec[i64], String) = rows:output((N ";")*) rest:text(until(eof)) -> { (rows, rest.clone()) }
+	rule N = d:dec[i64](digit+) -> { append(d) }
 }
 
 // A turn that matches the empty input is none, and what it wrote goes.
 grammar Empty {
 	output i64
 	entry rule all -> Vec[i64] = rows:output(maybe*) eof -> { rows }
-	rule maybe = n -> { } | "" -> { append(-1) }
-	rule n = d:dec[i64](digit+) -> { append(d) }
+	rule maybe = N -> { } | "" -> { append(-1) }
+	rule N = d:dec[i64](digit+) -> { append(d) }
 }
 
 // The separator writes, and the item behind it is missing.
 grammar Separated {
 	output i64
-	entry rule all -> Vec[i64] = rows:output(list(n, comma)) ","? eof -> { rows }
+	entry rule all -> Vec[i64] = rows:output(list(N, comma)) ","? eof -> { rows }
 	rule comma = "," -> { append(0) }
-	rule n = d:dec[i64](digit+) -> { append(d) }
+	rule N = d:dec[i64](digit+) -> { append(d) }
 }
 
 grammar Optional {
 	output i64
-	entry rule all -> Vec[i64] = rows:output(n ("+" n ";")?) "+" digit+ eof -> { rows }
-	rule n = d:dec[i64](digit+) -> { append(d) }
+	entry rule all -> Vec[i64] = rows:output(N ("+" N ";")?) "+" digit+ eof -> { rows }
+	rule N = d:dec[i64](digit+) -> { append(d) }
 }
 
 // The action fails after it appended, and the next alternative matches.
@@ -69,33 +69,33 @@ grammar Action {
 
 grammar Lookahead {
 	output i64
-	entry rule all -> Vec[i64] = rows:output(peek(n) not(n ";") n tail) eof -> { rows }
-	rule tail = until(stop) "." n -> { }
-	rule stop = "." n -> { }
-	rule n = d:dec[i64](digit+) -> { append(d) }
+	entry rule all -> Vec[i64] = rows:output(peek(N) not(N ";") N tail) eof -> { rows }
+	rule tail = until(stop) "." N -> { }
+	rule stop = "." N -> { }
+	rule N = d:dec[i64](digit+) -> { append(d) }
 }
 
 grammar Recovered {
 	output i64
 	entry rule all -> Vec[i64] = rows:output(recover(stmt, ";")*) eof -> { rows }
-	rule stmt = "let" => n "=" n ";" -> { append(7) }
-	rule n = d:dec[i64](digit+) -> { append(d) }
+	rule stmt = "let" => N "=" N ";" -> { append(7) }
+	rule N = d:dec[i64](digit+) -> { append(d) }
 }
 
 // The inner list is its own; what it holds is not in the outer one.
 grammar Nested {
 	output i64
-	entry rule all -> Vec[i64] = rows:output(n block n) eof -> { rows }
-	rule block = "{" inner:output(n*) "}" -> { append(inner.len() * 100) }
-	rule n = d:dec[i64](digit+) -> { append(d) }
+	entry rule all -> Vec[i64] = rows:output(N block N) eof -> { rows }
+	rule block = "{" inner:output(N*) "}" -> { append(inner.len() * 100) }
+	rule N = d:dec[i64](digit+) -> { append(d) }
 }
 
 // A rule that calls itself on its left: each turn of it ends with its action.
 grammar Left {
 	output i64
 	entry rule all -> Vec[i64] = rows:output(sum) ("+" "x")? eof -> { rows }
-	rule sum = sum "+" n -> { append(-1) } | n -> { }
-	rule n = d:dec[i64](digit+) -> { append(d) }
+	rule sum = sum "+" N -> { append(-1) } | N -> { }
+	rule N = d:dec[i64](digit+) -> { append(d) }
 }
 
 fn shown(rows: ref Vec[i64]) -> String {

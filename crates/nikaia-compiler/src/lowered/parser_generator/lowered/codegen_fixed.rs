@@ -153,7 +153,7 @@ pub(crate) fn literal_bytes(lit: &Tok) -> Option<Vec<u8>> {
     Some(out)
 }
 
-impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed> Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13> {
+impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed, __S14: nikaia_std::hash::Seed> Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13, __S14> {
     pub(crate) fn builtin_digit(&self, p: &ModelPattern) -> Option<(DigitClass, Option<String>)> {
         match p {
             ModelPattern::RuleCall(binding, path, generics, args) => {
@@ -294,7 +294,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
     pub(crate) fn inlined_rule(&self, rule: &Rule) -> Option<Vec<Fixed>> {
         if rule.variants.len() != 1 { return None; }
         let v = unsafe { nikaia_std::proven::read(&rule.variants, (0) as usize) };
-        if !rule.is_lexical || !rule.params.is_empty() || !generic_params(&rule.generics).is_empty() || where_predicates(&rule.generics).is_some() || v.with_span || !action_inlines(&v.action, &self.input_ident) { return None; }
+        if !rule.is_lexical || !rule.params.is_empty() || !generic_params(&rule.generics).is_empty() || where_predicates(&rule.generics).is_some() || v.with_span || self.append_rules.contains(nikaia_std::index::as_text(&rule.name)) || !action_inlines(&v.action, &self.input_ident) { return None; }
         let mut elements: Vec<Fixed> = vec![];
         elements.reserve(v.pattern.iter().size_hint().0); for p in v.pattern.iter() {
             let f = match self.fixed_element(p, false) { Some(__nikaia_value) => __nikaia_value, None => return None };

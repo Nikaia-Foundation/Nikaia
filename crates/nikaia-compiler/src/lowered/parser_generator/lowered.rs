@@ -112,6 +112,17 @@ mod codegen_fixed_lowered {
 pub use codegen_fixed_lowered::*;
 
 #[allow(unsafe_code)]
+mod codegen_output_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/codegen_output.rs");
+}
+#[allow(unused_imports)]
+pub use codegen_output_lowered::*;
+
+#[allow(unsafe_code)]
 mod codegen_rule_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -301,6 +312,10 @@ pub mod codegen_fixed {
     #[allow(unused_imports)]
     pub use super::{DigitClass, Fixed, text_bytes};
 }
+pub mod codegen_output {
+    #[allow(unused_imports)]
+    pub use super::{rules_that_append, cut_back, leaves_nothing, length_kept, cut_to_length, repeated, repeated_item};
+}
 pub mod codegen_rule {}
 pub mod codegen_stream {}
 pub mod codegen_variants {}
@@ -356,4 +371,4 @@ pub mod validator {
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "063a60238af31631e3490f52f30e896c8bb9f4f66218d0bc43395322b2f2c989";
+pub const LOWERED_DIGEST: &str = "263de58840bd981288a06cc3b8e8714f009ead8aa7af211a599526f8ec3076ce";

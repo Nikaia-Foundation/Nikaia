@@ -1168,10 +1168,7 @@ pub(crate) fn check_function_grammar<H: CheckHost>(state: &mut CheckState, world
     state.appends = vec![];
     state.grammar_output = None;
     match &gram.output {
-        Some(output) => {
-            state.grammar_output = Some(host.type_of(&output.node));
-            state.findings.push(grammar_output_unbuilt(&named, &output.span));
-        },
+        Some(output) => { state.grammar_output = Some(host.type_of(&output.node)); },
         None => { },
     }
     for rule in gram.rules.iter() { for alt in rule.alts.iter() { state.a_name_the_page_does_not_have(world, &alt.pattern); } }

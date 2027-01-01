@@ -180,7 +180,7 @@ impl KeepWalk {
                 self.one(sync_, &back, &back);
             },
             ModelPattern::RuleCall(_, path, _, args) => {
-                let through = args.len() == 1 && (path_is_ident(path, "text") || path_is_ident(path, "bytes"));
+                let through = args.len() == 1 && (path_is_ident(path, "text") || path_is_ident(path, "bytes") || path_is_ident(path, "output"));
                 for a in args.iter() {
                     match a.pattern() {
                         Some(ref q) => { if through { self.one(q, after, fail); } else { self.one(q, &back, &back); } },

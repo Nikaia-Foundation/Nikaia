@@ -1170,10 +1170,6 @@ pub(crate) fn grammar_reached_from(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn grammar_output_unbuilt(grammar_name: &str, span: &Span) -> CheckFinding { check_refusal("NK2735", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = grammar_name] 74 + nikaia_std::block::room(__nikaia_f0), "The compiler can't build the parser of `{}` yet: it writes into an `output`.", __nikaia_f0), vec![String::from("The line `output Row` is checked with every `append(item)` and `output(p)` of the grammar (ADR-grammar-syntax-v1 D23), but the parsers do not keep an output yet.")], Some(String::from("Until they do, let each rule return its value, and collect the values with `*`, `list(item, sep)` or `fold(rule, init, step)`."))) }
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
 pub(crate) fn grammar_ways_outside_an_output(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, gram: &GrammarDef, start: &str, rules: &collections::BTreeSet<String>) -> collections::BTreeMap<String, String> {
     let mut ways: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     ways.insert(nikaia_std::block::Text::from(start.to_string()), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = start] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0));

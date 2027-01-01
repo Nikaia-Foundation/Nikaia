@@ -741,7 +741,7 @@ pub(crate) fn may_return(p: &[Tok]) -> bool {
     false
 }
 
-impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed> Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13> {
+impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed, __S14: nikaia_std::hash::Seed> Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13, __S14> {
     pub fn generate_sequence_steps(&mut self, patterns: &[ModelPattern], in_cut: bool, is_lexical: bool) -> Vec<Tok> {
         let steps = self.generate_sequence_steps_unscoped(patterns, in_cut, is_lexical);
         if !has_cut(patterns) { return steps; }
@@ -961,6 +961,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
                 let name = match path_last(path) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 for rule in self.grammar_.rules.iter() { if rule.name == name { return Some(rule.return_type.copy_owned()); } }
                 if self.is_bytes() && (name == "line_ending" || name == frame_end_name()) { return Some(tokens("&'a [u8]")); }
+                if name == "output" && self.grammar_.output.is_some() { return Some(self.output_list()); }
                 for b in builtins() { if b.name == name { return Some(tokens(&b.return_type)); } }
                 None
             },
@@ -1249,8 +1250,10 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             let target_rule = match target { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
             if is_template(&target_rule) { return self.inline_template_call(&target_rule, call_generics, args, is_lexical); }
             let fn_name = self.inner_name(&name_str, self.edge_copy());
-            if args.is_empty() { return q("#fn_name(input)", &vec![(String::from("fn_name"), fn_name)]); }
+            let appends = self.append_rules.contains(nikaia_std::index::as_text(&name_str));
+            if args.is_empty() && !appends { return q("#fn_name(input)", &vec![(String::from("fn_name"), fn_name)]); }
             let mut arg_exprs: Vec<Vec<Tok>> = vec![];
+            if appends { arg_exprs.push(ident("__wg_rows")); }
             arg_exprs.reserve(args.iter().size_hint().0); for arg in args.iter() { arg_exprs.push(self.generate_argument_expr(arg, is_lexical)); }
             return q("#fn_name(input, #args)", &vec![(String::from("fn_name"), fn_name), (String::from("args"), joined(&arg_exprs, ","))]);
         }
@@ -1356,7 +1359,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
 		", &vec![(String::from("wide"), self.rtf("class_or_wide"))]);
         let mut p: Vec<Tok> = vec![];
         let name = name_str;
-        if name == "raw_ident" { p = raw_ident; } else if name == "ident" { p = self.intern_with(&raw_ident); } else if name == "text" { return self.capture_text(args, is_lexical); } else if name == "bytes" && self.is_bytes() { return self.capture_bytes(args, is_lexical); } else if name == "dec" { return self.capture_dec(call_generics, args, is_lexical); } else if name == "intern" {
+        if name == "raw_ident" { p = raw_ident; } else if name == "ident" { p = self.intern_with(&raw_ident); } else if name == "text" { return self.capture_text(args, is_lexical); } else if name == "bytes" && self.is_bytes() { return self.capture_bytes(args, is_lexical); } else if name == "dec" { return self.capture_dec(call_generics, args, is_lexical); } else if name == "output" && self.grammar_.output.is_some() { return self.output_element(args, is_lexical); } else if name == "intern" {
             if args.len() != 1 { return compile_error(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = args.len() as i64] 70, "`intern` takes exactly one pattern to intern, got {}", __nikaia_f0)); }
             let inner = self.generate_argument_expr(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, is_lexical);
             p = self.intern_with(&inner);
@@ -1624,7 +1627,8 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
     }
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn generate_repetition_with(&mut self, inner: &ModelPattern, fixed: bool, fmin: i64, fmax: Option<i64>, min: &[Tok], max: &[Tok], is_lexical: bool, is_discarded: bool) -> Vec<Tok> {
-        if is_discarded && fixed {
+        let appends = self.appends(inner);
+        if is_discarded && fixed && !appends {
             match self.char_loop_text(inner, fmin, fmax, is_lexical) {
                 Some(ref run) => {
                     if self.is_bytes() && loop_element_ends_in_any(inner) { return dropped(&self.checked_text(run)); }
@@ -1633,7 +1637,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
                 None => { },
             }
         }
-        if is_lexical && fixed && (fmin == 0 || fmin == 1) && fmax.is_none() {
+        if is_lexical && fixed && !appends && (fmin == 0 || fmin == 1) && fmax.is_none() {
             match self.class_run_of(inner) {
                 Some(ref cw) => {
                     let mut run = self.class_run(&cw.0, fmin);
@@ -1644,11 +1648,13 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
                 None => { },
             }
         }
-        let mostly = if is_discarded && fixed && fmin == 0 && fmax.is_none() { self.mostly_plain(inner, is_lexical) } else { None };
+        let mostly = if is_discarded && fixed && !appends && fmin == 0 && fmax.is_none() { self.mostly_plain(inner, is_lexical) } else { None };
         let p = self.generate_parser_expr(inner, is_lexical, is_discarded);
         let mut elem = p.copy_owned();
         if !is_lexical && !self.ws_empty { elem = self.skipped(&p); }
-        if is_discarded || self.is_char_class(inner) {
+        let tracked = self.item_may_be_dropped(inner, None);
+        if tracked { elem = repeated_item(&elem, min); }
+        if is_discarded || !appends && self.is_char_class(inner) {
             let counting = entered(&q("__wg::repeat_counting_bounded__sync::<_, __WgEr, _>(input, #min, #max, &mut #elem)", &vec![(String::from("min"), min.copy_owned()), (String::from("max"), max.copy_owned()), (String::from("elem"), called(&dropped(&elem)))]));
             match mostly {
                 Some(ref set) => { return q("
@@ -1660,18 +1666,18 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
 				", &vec![(String::from("counting"), dropped(&counting)), (String::from("between"), entered(&q("__wg::repeat_between__sync::<_, __WgEr, _>(input, #others, &mut #plain, &mut #elem)", &vec![(String::from("others"), byte_set_lit(&set.others)), (String::from("plain"), called(&dropped(&self.generate_scan(&set.stops)))), (String::from("elem"), called(&dropped(&elem)))])))]); },
                 None => { },
             }
-            if is_discarded { return dropped(&counting); }
+            if is_discarded { return dropped(&repeated(tracked, &counting)); }
             if self.is_bytes() && !is_byte_call(inner) { return self.checked_text(&counting); }
             return self.matched_by(&q("let _ = #counting?;", &vec![(String::from("counting"), counting)]));
         }
-        match self.grammar_.collect {
+        repeated(tracked, &match self.grammar_.collect {
             Some(ref list) => entered(&q("__wg::repeat_collecting_bounded__sync::<_, #list<_>, _, __WgEr, _>(input, #min, #max, &mut #elem)", &vec![(String::from("list"), ty_toks(list)), (String::from("min"), min.copy_owned()), (String::from("max"), max.copy_owned()), (String::from("elem"), called(&elem))])),
             None => entered(&q("__wg::repeat_recording_bounded__sync::<_, _, __WgEr, _>(input, #min, #max, &mut #elem)", &vec![(String::from("min"), min.copy_owned()), (String::from("max"), max.copy_owned()), (String::from("elem"), called(&elem))])),
-        }
+        })
     }
     pub fn generate_parser_expr(&mut self, pattern: &ModelPattern, is_lexical: bool, is_discarded: bool) -> Vec<Tok> {
         let p = self.parser_expr_node(pattern, is_lexical, is_discarded);
-        self.edge(&p, Some(pattern))
+        self.edge(&self.pattern_cut_back(pattern, &p), Some(pattern))
     }
     pub(crate) fn parser_expr_node(&mut self, pattern: &ModelPattern, is_lexical: bool, is_discarded: bool) -> Vec<Tok> {
         match pattern {
@@ -1772,7 +1778,8 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let mut sets: Vec<Option<ByteSet>> = vec![];
         for a in alts.iter() {
             if is_lexical { sets.push(self.first_bytes.alternative(&a.seq, false)); }
-            let p = self.generate_sequence_parser(&a.seq, is_lexical, is_discarded);
+            let mut p = self.generate_sequence_parser(&a.seq, is_lexical, is_discarded);
+            if self.any_appends(&a.seq) { p = cut_back(&p); }
             if is_discarded { ps.push(dropped(&p)); } else { ps.push(p); }
         }
         choice_of(&ps, &sets)
@@ -1781,7 +1788,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let body_parser = self.generate_parser_expr(body, is_lexical, false);
         let sync_parser = self.generate_parser_expr(sync_, is_lexical, true);
         let skip_to = dropped(&self.generate_skip_to(sync_, is_lexical));
-        let skip = self.edge(&skip_to, None);
+        let skip = self.edge(&*if self.appends(sync_) { nikaia_std::arm::Arm::Own(leaves_nothing(&skip_to)) } else { nikaia_std::arm::Arm::View(&skip_to) }, None);
         let cuts = recover_cuts(&self.grammar_, body);
         let noted = cuts && tells_apart(&self.grammar_, body);
         let kept = bool_lit(self.generic_ctx);
@@ -1836,7 +1843,9 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
     pub(crate) fn count_parser(&mut self, pattern: &ModelPattern, is_lexical: bool) -> Vec<Tok> {
         let mut p = dropped(&self.generate_parser_expr(pattern, is_lexical, true));
         if !is_lexical { p = self.skipped(&p); }
-        let counting = entered(&q("__wg::repeat_counting__sync::<_, __WgEr, _>(input, 0i64, &mut #p)", &vec![(String::from("p"), called(&p))]));
+        let tracked = self.item_may_be_dropped(pattern, None);
+        if tracked { p = repeated_item(&p, &count_lit(0)); }
+        let counting = repeated(tracked, &entered(&q("__wg::repeat_counting__sync::<_, __WgEr, _>(input, 0i64, &mut #p)", &vec![(String::from("p"), called(&p))])));
         q("
 			{
 				let __wg_n = #counting?;
@@ -1901,6 +1910,8 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let mut p = self.generate_parser_expr(&(*f.pattern), is_lexical, false);
         let may_be_empty = bool_lit(!always_consumes(&(*f.pattern), &self.consuming_rules));
         if !is_lexical { p = self.skipped(&p); }
+        let tracked = self.item_may_be_dropped(&(*f.pattern), (*f.sep).as_ref());
+        if tracked { p = repeated_item(&p, &count_lit(0)); }
         let mut fold = ident_path("fold_bounded__sync");
         if step_takes_mut(&f.step) { fold = ident_path("fold_in_place_bounded__sync"); }
         let sep = match &*f.sep {
@@ -1932,7 +1943,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             },
             None => { },
         }
-        let folded = entered(&q("
+        let folded = repeated(tracked, &entered(&q("
 			#fold::<_, _, _, __WgEr, _>(
 				input,
 				#min,
@@ -1944,7 +1955,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
 				::core::convert::identity(#init),
 				&mut #step,
 			)
-		", &vec![(String::from("fold"), fold), (String::from("min"), min), (String::from("may_be_empty"), may_be_empty), (String::from("max"), max), (String::from("merged"), bool_lit(f.merge.is_some())), (String::from("sep"), sep), (String::from("p"), called(&p)), (String::from("init"), expr_toks(&f.init)), (String::from("step"), expr_toks(&f.step))]));
+		", &vec![(String::from("fold"), fold), (String::from("min"), min), (String::from("may_be_empty"), may_be_empty), (String::from("max"), max), (String::from("merged"), bool_lit(f.merge.is_some())), (String::from("sep"), sep), (String::from("p"), called(&p)), (String::from("init"), expr_toks(&f.init)), (String::from("step"), expr_toks(&f.step))])));
         match bounds {
             Some(ref b) => within_bounds(b, &folded),
             None => folded,
