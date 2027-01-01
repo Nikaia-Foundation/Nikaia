@@ -2,23 +2,195 @@
 
 use std::collections
 
-// The first of `alts` that matches, in order: a choice of two, whose second
-// is the choice of the rest.
-pub fn alt_of(alts: ref Vec[Vec[Tok]]) -> Vec[Tok] {
-	let mut n = alts.len()
+// What a repetition of characters with exceptions stops at, and what the
+// exceptions begin with (`mostly_plain`).
+struct MostlyPlain {
+	stops: ScanSet,
+	others: ByteSet,
+}
+
+// The first of `alts` that matches, in order, as one block: each alternative
+// stands in it **once** and is called at once, so that the compiler behind us
+// takes it into the rule. A choice of two nested in a choice of two would
+// write the code of the last one twice for every level.
+//
+// Where the bytes an alternative can begin with are known, the fast pass does
+// not try one whose bytes the next one is not among, and tries nothing after
+// one whose bytes begin none of those behind it. The diagnosing pass tries
+// each, for its expectations. `sets` holds one for each alternative, or
+// nothing at all.
+pub fn choice_of(alts: ref Vec[Vec[Tok]], sets: ref Vec[ByteSet?]) -> Vec[Tok] {
+	let n = alts.len()
 	if n == 0 {
 		return []
 	}
-	let mut out = alts[n - 1].clone()
-	n -= 1
-	while n > 0 {
-		out = entered(q(
-			"__wg::alt__sync::<_, _, __WgEr, _>(input, #first, #second)",
-			[("first", called(alts[n - 1])), ("second", called(out))],
-		))
-		n -= 1
+	if n == 1 {
+		return alts[0].clone()
 	}
-	return out
+	let mut behind: Vec[ByteSet?] = [set_at(sets, n - 1)]
+	let mut at = n - 2
+	while at > 0 {
+		behind.push(joined_sets(behind[behind.len() - 1], set_at(sets, at)))
+		at -= 1
+	}
+	let mut steps: Vec[Tok] = []
+	let mut known = false
+	for i in 0..<n - 1 {
+		let set = set_at(sets, i)
+		let only = match set {
+			own => apart(own, behind[n - 2 - i])
+			null => false
+		}
+		known = known || set != null
+		append(steps, q("
+			if #may {
+				match (|| -> ::core::result::Result<_, __WgThrown<__wg::ErrMode<__WgEr>>> { #alt })() {
+					::core::result::Result::Ok(__wg_found) => {
+						break '__wg_choice ::core::result::Result::Ok(__wg_found);
+					}
+					#alone
+					::core::result::Result::Err(__wg_e) => match __wg_e.split() {
+						(__wg::ErrMode::Backtrack(__wg_e), _) => {
+							__wg::ParserInput::reset(input, &__wg_at);
+							__wg_missed = ::core::option::Option::Some(match __wg_missed {
+								::core::option::Option::Some(__wg_m) => __wg::RtError::or(__wg_m, __wg_e),
+								::core::option::Option::None => __wg_e,
+							});
+						}
+						(__wg_e, __wg_site) => {
+							break '__wg_choice ::core::result::Result::Err(__wg_site.refill(__wg_e));
+						}
+					},
+				}
+			}
+		", [
+			("may", may_begin(set)),
+			("alt", alts[i].clone()),
+			("alone", if only {
+				q("
+					::core::result::Result::Err(__wg_e) if !<__WgEr as __wg::Diagnostics>::recording() => {
+						break '__wg_choice ::core::result::Result::Err(__wg_e);
+					}
+				", [])
+			} else {
+				[]
+			}),
+		]))
+	}
+	let last = set_at(sets, n - 1)
+	known = known || last != null
+	return q("
+		'__wg_choice: {
+			let __wg_at = __wg::ParserInput::kept(input);
+			#next
+			let mut __wg_missed: ::core::option::Option<__WgEr> = ::core::option::Option::None;
+			#steps
+			let __wg_last = if #may {
+				(|| -> ::core::result::Result<_, __WgThrown<__wg::ErrMode<__WgEr>>> { #last })()
+			} else {
+				#unmatched
+			};
+			match __wg_missed {
+				::core::option::Option::None => __wg_last,
+				::core::option::Option::Some(__wg_m) => match __wg_last {
+					::core::result::Result::Ok(__wg_found) => ::core::result::Result::Ok(__wg_found),
+					::core::result::Result::Err(__wg_e) => match __wg_e.split() {
+						(__wg::ErrMode::Backtrack(__wg_e), _) => #both,
+						(__wg_e, __wg_site) => ::core::result::Result::Err(__wg_site.refill(__wg_e)),
+					},
+				},
+			}
+		}
+	", [
+		("next", if known {
+			q("let __wg_next = __wg::ParserInput::rest_bytes(input).first().copied();", [])
+		} else {
+			[]
+		}),
+		("steps", steps),
+		("may", may_begin(last)),
+		("last", alts[n - 1].clone()),
+		("unmatched", thrown(q("__wg::unmatched::<_, __WgEr>(input)", []))),
+		("both", thrown(q("__wg::ErrMode::Backtrack(__wg::RtError::or(__wg_m, __wg_e))", []))),
+	])
+}
+
+// Whether an alternative is tried: where the next byte can begin it, and in
+// the diagnosing pass.
+fn may_begin(set: ref ByteSet?) -> Vec[Tok] {
+	return match set {
+		set => q(
+			"<__WgEr as __wg::Diagnostics>::recording() || #among",
+			[("among", next_among(set))],
+		)
+		null => ident("true")
+	}
+}
+
+// Whether the next byte is one of `set`, as a pattern over its runs: what the
+// compiler behind us turns into one comparison, or one jump for a choice.
+fn next_among(set: ref ByteSet) -> Vec[Tok] {
+	let mut runs: Vec[Tok] = []
+	let mut first = -1
+	for b in 0..<257 {
+		let within = b < 256 && set.contains(b)
+		if within && first < 0 {
+			first = b
+		}
+		if !within && first >= 0 {
+			if runs.len() > 0 {
+				append(runs, q("|", []))
+			}
+			append(runs, q("#a..=#b", [("a", [Tok::Lit(f"{first}u8")]), ("b", [Tok::Lit(f"{b - 1}u8")])]))
+			first = -1
+		}
+	}
+	if runs.len() == 0 {
+		return ident("false")
+	}
+	return q("::core::matches!(__wg_next, ::core::option::Option::Some(#runs))", [("runs", runs)])
+}
+
+// The set an alternative has, where its number has one.
+fn set_at(sets: ref Vec[ByteSet?], at: i64) -> ByteSet? {
+	if at >= sets.len() {
+		return null
+	}
+	return sets[at]?.clone()
+}
+
+// Whether nothing `behind` begins with a byte of `set`, which has to be known.
+fn apart(set: ref ByteSet, behind: ref ByteSet?) -> bool {
+	return match behind {
+		others => {
+			let mut both = set.clone()
+			both.intersect(others)
+			both.same(byte_set())
+		}
+		null => false
+	}
+}
+
+fn joined_sets(a: ref ByteSet?, b: ref ByteSet?) -> ByteSet? {
+	let mut all = a?.clone() ?? return null
+	match b {
+		more => all.union(more)
+		null => return null
+	}
+	return all
+}
+
+// A set of bytes as the runtime's `ByteSet`, by reference.
+pub fn byte_set_lit(set: ref ByteSet) -> Vec[Tok] {
+	return q(
+		"&__wg::ByteSet { bits: [#a, #b, #c, #d] }",
+		[
+			("a", u64_lit(set.w0)),
+			("b", u64_lit(set.w1)),
+			("c", u64_lit(set.w2)),
+			("d", u64_lit(set.w3)),
+		],
+	)
 }
 
 // A sequence: each parser runs where the one before it ended, and the value
@@ -665,6 +837,25 @@ fn has_cut(patterns: ref Vec[ModelPattern]) -> bool {
 	return false
 }
 
+// Can the generated expression `p` leave before its end, by `?` or `return`?
+// Where it can, it is a function of its own, which is what it leaves. A `true`
+// too many costs the call alone.
+fn may_return(p: ref Vec[Tok]) -> bool {
+	for t in p {
+		let leaves = match t {
+			Tok::Ident(s) => s == "return"
+			Tok::Punct(s, _) => s.contains("?")
+			Tok::Group(_, inner) => may_return(inner)
+			Tok::Text(text) => text.contains("?") || text.contains("return")
+			Tok::Lit(_) => false
+		}
+		if leaves {
+			return true
+		}
+	}
+	return false
+}
+
 impl Codegen {
 	// The steps of a sequence. One holding a cut `=>` is a cut scope: what
 	// was recorded before the cut does not compete with an error after it,
@@ -715,14 +906,35 @@ impl Codegen {
 	// with a note that it is a `=>`'s (`rt::cut`; recover.nika). The note is
 	// made on the failing path alone and still slowed the matching one.
 	pub fn cut_of(ref self, p: ref Vec[Tok]) -> Vec[Tok] {
-		let mut cut = "cut_err__sync"
 		if self.noted_rules.contains(self.current_rule) {
-			cut = "cut__sync"
+			return entered(q("__wg::cut__sync::<_, _, __WgEr, _>(input, #p)", [("p", called(p))]))
 		}
-		return entered(q(
-			"__wg::#cut::<_, _, __WgEr, _>(input, #p)",
-			[("cut", ident(cut)), ("p", called(p))],
-		))
+		if may_return(p) {
+			return entered(q("__wg::cut_err__sync::<_, _, __WgEr, _>(input, #p)", [("p", called(p))]))
+		}
+		// An element that is done where its expression ends stands here as
+		// it is, and its failure alone is handed on: as a function of its
+		// own it is called each time.
+		return q(
+			"
+			match { let __wgl_found: #answer = #p; __wgl_found } {
+				::core::result::Result::Ok(__wgl_found) => #done,
+				::core::result::Result::Err(__wgl_e) => #cut,
+			}
+		",
+			[
+				("answer", ok_type(q("_", []))),
+				("p", p.clone()),
+				("done", ok(q("__wgl_found", []))),
+				(
+					"cut",
+					entered(q(
+						"__wg::cut_err__sync::<_, _, __WgEr, _>(&mut (), |_| ::core::result::Result::Err(__wgl_e))",
+						[],
+					)),
+				),
+			],
+		)
 	}
 
 	// `generate_sequence_steps` without the cut scope: for a caller that
@@ -794,7 +1006,7 @@ impl Codegen {
 		return q(
 			"#skip::<#context __WgEr>(input)",
 			[
-				("skip", self.skip_name(in_cut)),
+				("skip", ident(self.skip_name(in_cut))),
 				("context", if self.ctx_param().len() == 0 { [] } else { q("_,", []) }),
 			],
 		)
@@ -802,12 +1014,12 @@ impl Codegen {
 
 	// The name of the grammar's skip, before or behind a cut. The tracked
 	// copies skip by their own.
-	fn skip_name(ref self, in_cut: bool) -> Vec[Tok] {
+	fn skip_name(ref self, in_cut: bool) -> String {
 		let copy = if self.edge_copy() { "__edge" } else { "__wg" }
 		if in_cut {
-			return ident(f"{copy}_skip_cut")
+			return f"{copy}_skip_cut"
 		}
-		return ident(f"{copy}_skip")
+		return f"{copy}_skip"
 	}
 
 	// The two skips of the grammar, before and behind a cut, over the
@@ -820,16 +1032,48 @@ impl Codegen {
 		if self.streaming {
 			which = 2
 		}
+		let blanks = match self.first_bytes.blanks() {
+			set => byte_set_lit(set)
+			null => []
+		}
 		let mut out: Vec[Tok] = []
 		for (in_cut, skip) in [(false, "skip_trivia__sync"), (true, "skip_trivia_cut__sync")] {
-			append(out, self.skip_fn(in_cut, entered(q(
+			let skipping = entered(q(
 				"__wg::#skip::<_, __WgEr, _>(input, #which, #ws)",
 				[
 					("skip", ident(skip)),
 					("which", count_lit(which)),
 					("ws", called(q("#ws(input)", [("ws", self.ws())]))),
 				],
-			))))
+			))
+			let name = self.skip_name(in_cut)
+			if blanks.len() == 0 {
+				append(out, self.skip_fn(name, "inline", skipping))
+				continue
+			}
+			// The fast pass goes on at once where the next byte begins no
+			// whitespace: that is most of the skips, so it stands at each of
+			// them and the skip itself is called. At the end of what is there
+			// it asks: a stream may have more to come.
+			let on = f"{name}_on"
+			let guarded = q(
+				"
+				if !<__WgEr as __wg::Diagnostics>::recording()
+					&& __wg::no_blank(input, #set)
+				{
+					return #done;
+				}
+				#on::<#context __WgEr>(input)
+			",
+				[
+					("set", blanks.clone()),
+					("done", ok_unit()),
+					("on", ident(on)),
+					("context", if self.ctx_param().len() == 0 { [] } else { q("_,", []) }),
+				],
+			)
+			append(out, self.skip_fn(name, "inline(always)", guarded))
+			append(out, self.skip_fn(on, "inline(never)", skipping))
 		}
 		return out
 	}
@@ -840,17 +1084,21 @@ impl Codegen {
 		if self.ws_empty {
 			return []
 		}
-		return concat(self.skip_fn(false, ok_unit()), self.skip_fn(true, ok_unit()))
+		return concat(
+			self.skip_fn(self.skip_name(false), "inline", ok_unit()),
+			self.skip_fn(self.skip_name(true), "inline", ok_unit()),
+		)
 	}
 
-	fn skip_fn(ref self, in_cut: bool, body: ref Vec[Tok]) -> Vec[Tok] {
+	// The skip `name` with `body`, and how Rust is to inline it.
+	fn skip_fn(ref self, name: String, inlined: String, body: ref Vec[Tok]) -> Vec[Tok] {
 		return q("
 			#[allow(dead_code, unused_variables)]
-			#[inline]
+			#[#inlined]
 			fn #name<'a, #ctx_param __WgEr: #rt_error>(input: &mut #input_ty) -> #answer {
 				#body
 			}
-		", [("name", self.skip_name(in_cut)), ("ctx_param", self.ctx_param()), ("rt_error", self.rt_error()), ("input_ty", self.input_ty()), ("answer", ok_type(q("()", []))), ("body", body.clone())])
+		", [("name", ident(name)), ("inlined", tokens(inlined)), ("ctx_param", self.ctx_param()), ("rt_error", self.rt_error()), ("input_ty", self.input_ty()), ("answer", ok_type(q("()", []))), ("body", body.clone())])
 	}
 
 	// `p` after a skip, as one parser; `p` alone where nothing is skipped.
@@ -1451,6 +1699,112 @@ impl Codegen {
 		return null
 	}
 
+	// What a repetition of `element` stops at where one of its alternatives is
+	// a plain character loop's element, `ESC | not("\"") not("\\") any`, and
+	// each of the others begins with a byte that loop stops at - or `null`. The
+	// characters between are then one scan (`rt::repeat_between`).
+	//
+	// Only for text, where every character of a run is one; and only where the
+	// loop stops at single ASCII bytes, at most three: then the byte it stopped
+	// at says which alternatives are left.
+	fn mostly_plain(ref self, element: ref ModelPattern, is_lexical: bool) -> MostlyPlain? {
+		if !is_lexical || self.is_bytes() {
+			return null
+		}
+		let alts = match element {
+			ModelPattern::Group(b, alts) => {
+				if b != null {
+					return null
+				}
+				alts
+			}
+			else => return null
+		}
+		if alts.len() < 2 {
+			return null
+		}
+		let mut stops: ScanSet? = null
+		let mut others = byte_set()
+		for a in alts {
+			match self.plain_character(a, stops) {
+				set => {
+					stops = set
+					continue
+				}
+				null => {}
+			}
+			match self.first_bytes.alternative(a.seq, false) {
+				set => others.union(set)
+				null => return null
+			}
+		}
+		let found = stops ?? return null
+		if found.class != null || found.needles() == 0 {
+			return null
+		}
+		let mut at = byte_set()
+		for l in found.lits {
+			if l.bytes.len() != 1 {
+				return null
+			}
+			at.insert(l.bytes[0] as i64)
+		}
+		// A line may end in `\r\n`: that stop is no single byte.
+		if found.line_ending {
+			return null
+		}
+		let mut covered = others
+		covered.intersect(at)
+		if !covered.same(others) {
+			return null
+		}
+		return MostlyPlain { stops: found, others: others }
+	}
+
+	// Where the alternative `a` is one plain character, up to what: as written,
+	// or as a rule of its own that does nothing else. `null` too where there is
+	// one already.
+	fn plain_character(ref self, a: ref GroupAlt, already: ref ScanSet?) -> ScanSet? {
+		if already != null || a.action != null || a.label != null {
+			return null
+		}
+		let as_written = ModelPattern::Group(null, [a.clone()])
+		match self.char_loop_scan(as_written, true) {
+			set => return set
+			null => {}
+		}
+		if a.seq.len() != 1 {
+			return null
+		}
+		let name = match a.seq[0] {
+			ModelPattern::RuleCall(_, path, generics, args) => {
+				if generics.len() > 0 || args.len() > 0 {
+					return null
+				}
+				path_ident(path) ?? return null
+			}
+			else => return null
+		}
+		if !self.user_rules.contains(name) {
+			return null
+		}
+		for r in self.grammar_.rules {
+			if r.name != name {
+				continue
+			}
+			if !r.is_lexical || r.params.len() > 0 || r.variants.len() != 1 {
+				return null
+			}
+			let v = r.variants[0]
+			if !does_nothing(v.action) || v.with_span {
+				return null
+			}
+			let body = GroupAlt { seq: v.pattern.clone(), action: null, label: null }
+			return self.char_loop_scan(ModelPattern::Group(null, [body]), true)
+		}
+		return null
+	}
+
 	// A character loop repeated at least `min` times with no upper bound, as
 	// the text it matched - or `null` if `element` is not one (see
 	// `char_loop_scan`).
@@ -1997,7 +2351,7 @@ impl Codegen {
 		", [("taken", taken), ("done", ok(q("(__wg_from, __wg::ParserInput::kept(input))", [])))])
 		// `T` is named by the parse: the closure's own value would leave it
 		// open where the call gives none.
-		return entered(q("
+		let general = entered(q("
 			#dec::<#ty, _, __WgEr, _>(
 				input,
 				#place,
@@ -2010,9 +2364,50 @@ impl Codegen {
 			)
 		", [
 			("dec", dec),
-			("ty", ty),
+			("ty", ty.clone()),
 			("place", called(place)),
 		]))
+		// Where nothing is recorded, a number of few enough digits is read in
+		// one pass. Not where edges are tracked: the pass reads by index, past
+		// the parser that would note the end.
+		if self.streaming || seq.len() != 1 || !self.is_digits(seq[0], is_lexical) {
+			return general
+		}
+		if call_generics.len() == 0 {
+			return general
+		}
+		// The pass counts in the 64 bits of an `i64`, which a `u64` reads back
+		// as its own; the types of 128 bits take the numbers both hold.
+		let fits = digits_that_fit(call_generics[0]) ?? return general
+		let most = if fits > 19 { 18 } else { fits }
+		return q(
+			"
+			match (if <__WgEr as __wg::Diagnostics>::recording() {
+				::core::option::Option::None
+			} else {
+				__wg::digits_near(input, #most)
+			}) {
+				::core::option::Option::Some(__wgl_n) => #done,
+				::core::option::Option::None => #general,
+			}
+		",
+			[("most", i64_lit(most)), ("done", ok(q("__wgl_n as #ty", [("ty", ty)]))), ("general", general)],
+		)
+	}
+
+	// Whether `p` is a run of decimal digits of any length.
+	fn is_digits(ref self, p: ref ModelPattern, is_lexical: bool) -> bool {
+		if !self.is_class_run(p, is_lexical) {
+			return false
+		}
+		return match p {
+			ModelPattern::RuleCall(_, path, _, _) => path_is_ident(path, "digit1")
+			ModelPattern::Plus(inner) => match self.class_run_of(inner) {
+				(class, _) => class == "DIGIT"
+				null => false
+			}
+			else => false
+		}
 	}
 
 	// `string` and `char`: a quoted literal and its escapes; in a byte
@@ -2295,6 +2690,11 @@ impl Codegen {
 				null => {}
 			}
 		}
+		let mostly = if is_discarded && fixed && fmin == 0 && fmax == null {
+			self.mostly_plain(inner, is_lexical)
+		} else {
+			null
+		}
 		let p = self.generate_parser_expr(inner, is_lexical, is_discarded)
 		let mut elem = p.clone()
 		if !is_lexical && !self.ws_empty {
@@ -2310,6 +2710,26 @@ impl Codegen {
 					("elem", called(dropped(elem))),
 				],
 			))
+			match mostly {
+				set => return q("
+					if <__WgEr as __wg::Diagnostics>::recording() {
+						#counting
+					} else {
+						#between
+					}
+				", [
+					("counting", dropped(counting)),
+					("between", entered(q(
+						"__wg::repeat_between__sync::<_, __WgEr, _>(input, #others, &mut #plain, &mut #elem)",
+						[
+							("others", byte_set_lit(set.others)),
+							("plain", called(dropped(self.generate_scan(set.stops)))),
+							("elem", called(dropped(elem))),
+						],
+					))),
+				])
+				null => {}
+			}
 			if is_discarded {
 				return dropped(counting)
 			}
@@ -2527,7 +2947,12 @@ impl Codegen {
 			return self.generate_sequence_parser(alts[0].seq, is_lexical, is_discarded)
 		}
 		let mut ps: Vec[Vec[Tok]] = []
+		// A syntactic alternative may skip whitespace before its first byte.
+		let mut sets: Vec[ByteSet?] = []
 		for a in alts {
+			if is_lexical {
+				sets.push(self.first_bytes.alternative(a.seq, false))
+			}
 			let p = self.generate_sequence_parser(a.seq, is_lexical, is_discarded)
 			if is_discarded {
 				ps.push(dropped(p))
@@ -2535,7 +2960,7 @@ impl Codegen {
 				ps.push(p)
 			}
 		}
-		return alt_of(ps)
+		return choice_of(ps, sets)
 	}
 
 	// `recover(body, sync)`: the body, or - when it fails - a skip to the

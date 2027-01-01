@@ -332,7 +332,14 @@ pub fn bytes_scan_to_any<'a, C: Ctx>(input: &mut ParseBytesOf<'a, C>, needles: &
 // this was written - see `contracts::sync`.
 #[inline]
 pub fn bytes_scan_to_set<'a, C: Ctx, F: FindBytes>(input: &mut ParseBytesOf<'a, C>, find: &F, line_ending: bool) -> &'a [u8] {
-    let end = set_end(input.rest_bytes(), find, line_ending);
+    if line_ending {
+        let end = set_end(input.rest_bytes(), find, true);
+        return input.take(end);
+    }
+    let near = input.take_near(find);
+    if near.is_some() { return near.unwrap(); }
+    let rest = input.rest_bytes();
+    let end = nikaia_std::index::or(find.beyond(rest), || (rest.len() as i64).into());
     input.take(end)
 }
 

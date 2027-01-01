@@ -114,6 +114,7 @@ struct Crossing {
 
 impl<S> Tail<S> {
     /// The site alone, in the word itself. No allocation.
+    #[inline]
     fn site(origin: Origin) -> Tail<S> {
         Tail {
             word: RefOrBox::from_ref(origin),
@@ -449,6 +450,7 @@ impl<E> Thrown<E> {
         &self.inner
     }
 
+    #[inline]
     pub fn split(self) -> (E, Site<E>) {
         (self.inner, Site { tail: self.tail })
     }
@@ -708,8 +710,7 @@ pub fn throwing<E>(error: E, origin: Origin) -> Thrown<E> {
 ///
 /// The site stays absent, which [`Full`] already has words for.
 impl<E> From<E> for Thrown<E> {
-    #[cold]
-    #[inline(never)]
+    #[inline]
     fn from(error: E) -> Thrown<E> {
         Thrown {
             inner: error,

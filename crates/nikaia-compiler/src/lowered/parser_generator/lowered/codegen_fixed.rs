@@ -538,18 +538,23 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
 			let __fixed_b = __fixed_s.as_bytes();
 		", &vec![])
     }
-    pub(crate) fn indexed(&self, head: Option<i64>, matches: &[Tok], ok: &[Tok]) -> Vec<Tok> {
-        let block = q("'fixed: { #matches #ok }", &vec![(String::from("matches"), matches.copy_owned()), (String::from("ok"), ok.copy_owned())]);
-        let w = match head { Some(__nikaia_value) => __nikaia_value, None => return block };
+    pub(crate) fn indexed(&self, head: Option<i64>, matches: &[Tok], ok: &[Tok], fail: &[Tok]) -> Vec<Tok> {
+        let w = match head { Some(__nikaia_value) => __nikaia_value, None => return q("'fixed: { #matches __wg::ParserInput::advance(input, __fixed_at as i64); #ok }", &vec![(String::from("matches"), matches.copy_owned()), (String::from("ok"), ok.copy_owned())]) };
         q("
-			match __fixed_b.first_chunk::<#w>() {
-				::core::option::Option::Some(__wgl_head) => {
+			match (if __fixed_b.len() as i64 >= #most {
+				__fixed_b.first_chunk::<#w>()
+			} else {
+				::core::option::Option::None
+			}) {
+				::core::option::Option::Some(__wgl_head) => 'fixed: {
 					let __fixed_b: &[u8; #w] = __wgl_head;
-					#block
+					#matches
+					__wg::ParserInput::advance_within(input, __fixed_at as i64, #most);
+					#ok
 				}
-				::core::option::Option::None => #block,
+				::core::option::Option::None => #fail,
 			}
-		", &vec![(String::from("w"), usize_lit(w)), (String::from("block"), block)])
+		", &vec![(String::from("w"), usize_lit(w)), (String::from("most"), i64_lit(w)), (String::from("matches"), matches.copy_owned()), (String::from("ok"), ok.copy_owned()), (String::from("fail"), fail.copy_owned())])
     }
     #[inline(always)]
     pub(crate) fn fixed_fallback(&mut self, patterns: &[ModelPattern], in_cut: bool) -> Vec<Tok> {
@@ -598,12 +603,11 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
 			let mut __fixed_at = 0usize;
 		", &vec![(String::from("slice_of_rest"), slice_of_rest)]);
         let fast_pass = q("!<__WgEr as __wg::Diagnostics>::recording()", &vec![]);
-        append(&mut matches, &q("__wg::ParserInput::advance(input, __fixed_at as i64);", &vec![]));
         let mut yield_toks: Vec<Vec<Tok>> = vec![];
         yield_toks.reserve(yields.iter().size_hint().0); for y in yields.iter() { yield_toks.push(ident(y)); }
         let yields_tuple = each_followed(&yield_toks, ",");
-        let indexed_bare = self.indexed(head, &matches, &q("true", &vec![]));
-        let indexed_yields = self.indexed(head, &matches, &q("::core::option::Option::Some((#yields))", &vec![(String::from("yields"), yields_tuple.copy_owned())]));
+        let indexed_bare = self.indexed(head, &matches, &q("true", &vec![]), &fail);
+        let indexed_yields = self.indexed(head, &matches, &q("::core::option::Option::Some((#yields))", &vec![(String::from("yields"), yields_tuple.copy_owned())]), &fail);
         if yields.is_empty() {
             return q("
 				{

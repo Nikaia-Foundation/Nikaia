@@ -10,8 +10,12 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             return self.wrap_in_rule_label(body, label, is_rule_start, is_lexical);
         }
         let mut variant_parsers: Vec<Vec<Tok>> = vec![];
-        variant_parsers.reserve(variants.iter().size_hint().0); for v in variants.iter() { variant_parsers.push(self.alternative_parser(v, ret_type, is_lexical, hoist, skip_inside)); }
-        let mut body = alt_of(&variant_parsers);
+        let mut sets: Vec<Option<ByteSet>> = vec![];
+        variant_parsers.reserve(variants.iter().size_hint().0); for v in variants.iter() {
+            if is_lexical || hoist { sets.push(self.first_bytes.alternative(&v.pattern, !is_lexical)); }
+            variant_parsers.push(self.alternative_parser(v, ret_type, is_lexical, skip_inside));
+        }
+        let mut body = choice_of(&variant_parsers, &sets);
         if hoist && label.is_none() && !is_lexical && !self.ws_empty {
             body = { let __nikaia_value = q("
 				{
@@ -35,7 +39,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         steps_code
     }
     pub(crate) fn state_injection(&self) -> Vec<Tok> { self.state_binding(&ident("input")) }
-    pub(crate) fn alternative_parser(&mut self, v: &RuleVariant, ret_type: &[Tok], is_lexical: bool, hoist: bool, skip_inside: bool) -> Vec<Tok> {
+    pub(crate) fn alternative_parser(&mut self, v: &RuleVariant, ret_type: &[Tok], is_lexical: bool, skip_inside: bool) -> Vec<Tok> {
         let steps_code = self.variant_steps(v, is_lexical, skip_inside);
         let state_injection = self.state_injection();
         let mut final_expr: Vec<Tok> = vec![];
@@ -51,13 +55,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             Some(label) => labelled_as(label, &body),
             None => body,
         };
-        let mut guard: Option<ByteSet> = None;
-        if is_lexical || hoist { guard = self.first_bytes.alternative(&v.pattern, !is_lexical); }
-        let guarded = match guard {
-            Some(set) => entered(&q("__wg::first_byte__sync::<_, _, __WgEr, _>(input, &__wg::ByteSet { bits: [#a, #b, #c, #d] }, #labelled)", &vec![(String::from("a"), u64_lit(set.w0)), (String::from("b"), u64_lit(set.w1)), (String::from("c"), u64_lit(set.w2)), (String::from("d"), u64_lit(set.w3)), (String::from("labelled"), called(&labelled))])),
-            None => labelled,
-        };
-        entered(&q("__wg::alternative__sync::<_, _, __WgEr, _>(input, #guarded)", &vec![(String::from("guarded"), called(&guarded))]))
+        entered(&q("__wg::alternative__sync::<_, _, __WgEr, _>(input, #labelled)", &vec![(String::from("labelled"), called(&labelled))]))
     }
     pub(crate) fn single_variant_body(&mut self, v: &RuleVariant, ret_type: &[Tok], is_lexical: bool, skip_inside: bool) -> Vec<Tok> {
         let steps_code = self.variant_steps(v, is_lexical, skip_inside);

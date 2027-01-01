@@ -82,7 +82,7 @@ panics = true
 places = true
 reaches = ["readiness", "tasks", "timers", "stack"]
 views = ["v: borrowed", "ret_type: borrowed"]
-signature = "(ref mut self, v: ref RuleVariant, ret_type: ref Vec[Tok], is_lexical: bool, hoist: bool, skip_inside: bool) -> Vec[Tok]"
+signature = "(ref mut self, v: ref RuleVariant, ret_type: ref Vec[Tok], is_lexical: bool, skip_inside: bool) -> Vec[Tok]"
 
 [fn."Codegen::bind_collected"]
 sync = "inferred"
@@ -763,6 +763,7 @@ signature = "(ref mut self, variants: ref Vec[RuleVariant], ret_type: ref Vec[To
 [fn."Codegen::generate_ws"]
 sync = "inferred"
 panics = true
+places = true
 reaches = ["stack"]
 touches = []
 signature = "(ref mut self) -> Vec[Tok]"
@@ -837,8 +838,8 @@ sync = "inferred"
 panics = true
 reaches = ["stack"]
 touches = []
-views = ["matches: borrowed", "ok: borrowed"]
-signature = "(ref self, head: i64?, matches: ref Vec[Tok], ok: ref Vec[Tok]) -> Vec[Tok]"
+views = ["matches: borrowed", "ok: borrowed", "fail: borrowed"]
+signature = "(ref self, head: i64?, matches: ref Vec[Tok], ok: ref Vec[Tok], fail: ref Vec[Tok]) -> Vec[Tok]"
 
 [fn."Codegen::infer_type"]
 sync = "inferred"
@@ -936,6 +937,13 @@ touches = []
 views = ["p: borrowed"]
 signature = "(ref self, p: ref ModelPattern, is_lexical: bool) -> bool"
 
+[fn."Codegen::is_digits"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["p: borrowed"]
+signature = "(ref self, p: ref ModelPattern, is_lexical: bool) -> bool"
+
 [fn."Codegen::is_text_run"]
 sync = "inferred"
 panics = false
@@ -981,6 +989,14 @@ reaches = ["stack"]
 touches = []
 views = ["steps: borrowed"]
 signature = "(ref self, steps: ref Vec[Tok]) -> Vec[Tok]"
+
+[fn."Codegen::mostly_plain"]
+sync = "inferred"
+panics = true
+reaches = ["stack"]
+touches = []
+views = ["element: borrowed"]
+signature = "(ref self, element: ref ModelPattern, is_lexical: bool) -> MostlyPlain?"
 
 [fn."Codegen::moves_spans"]
 pub = true
@@ -1040,6 +1056,14 @@ panics = true
 reaches = ["stack"]
 touches = []
 signature = "(ref self) -> Vec[Tok]"
+
+[fn."Codegen::plain_character"]
+sync = "inferred"
+panics = true
+reaches = ["stack"]
+touches = []
+views = ["a: borrowed", "already: borrowed"]
+signature = "(ref self, a: ref GroupAlt, already: ref ScanSet?) -> ScanSet?"
 
 [fn."Codegen::quoted_literal"]
 sync = "inferred"
@@ -1178,13 +1202,14 @@ sync = "inferred"
 panics = true
 reaches = ["stack"]
 touches = []
-views = ["body: borrowed"]
-signature = "(ref self, in_cut: bool, body: ref Vec[Tok]) -> Vec[Tok]"
+views = ["name: borrowed", "inlined: borrowed", "body: borrowed"]
+signature = "(ref self, name: String, inlined: String, body: ref Vec[Tok]) -> Vec[Tok]"
 
 [fn."Codegen::skip_fns"]
 pub = true
 sync = "inferred"
 panics = true
+places = true
 reaches = ["stack"]
 touches = []
 maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
@@ -1194,7 +1219,7 @@ signature = "(ref self) -> Vec[Tok]"
 sync = "inferred"
 panics = false
 touches = []
-signature = "(ref self, in_cut: bool) -> Vec[Tok]"
+signature = "(ref self, in_cut: bool) -> String"
 
 [fn."Codegen::skip_nothing_fns"]
 pub = true
@@ -1525,6 +1550,16 @@ views = ["pattern: borrowed"]
 maps = ["self.rules: keyed", "self.starts: keyed"]
 signature = "(ref self, pattern: ref Vec[ModelPattern], trivia_skipped: bool) -> ByteSet?"
 
+[fn."FirstBytes::blanks"]
+pub = true
+sync = "inferred"
+panics = true
+places = true
+reaches = ["stack"]
+touches = []
+maps = ["self.rules: keyed", "self.starts: keyed"]
+signature = "(ref self) -> ByteSet?"
+
 [fn."FirstBytes::element"]
 sync = "inferred"
 panics = true
@@ -1533,12 +1568,36 @@ touches = []
 views = ["p: borrowed"]
 signature = "(ref self, p: ref ModelPattern, trivia_skipped: bool) -> Start"
 
+[fn."FirstBytes::finds_nothing"]
+sync = "inferred"
+panics = false
+reaches = ["stack"]
+touches = []
+views = ["name: borrowed", "within: borrowed"]
+signature = "(ref self, name: String, within: ref Vec[String]) -> bool"
+
+[fn."FirstBytes::is_quiet"]
+sync = "inferred"
+panics = false
+places = true
+touches = []
+views = ["name: borrowed"]
+signature = "(ref self, name: String) -> bool"
+
 [fn."FirstBytes::known"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["name: borrowed"]
 signature = "(ref self, name: String) -> RuleStarts"
+
+[fn."FirstBytes::may_be_missing"]
+sync = "inferred"
+panics = false
+reaches = ["stack"]
+touches = []
+views = ["pattern: borrowed", "within: borrowed"]
+signature = "(ref self, pattern: ref Vec[ModelPattern], within: ref Vec[String]) -> bool"
 
 [fn."FirstBytes::rule"]
 sync = "inferred"
@@ -2097,15 +2156,6 @@ touches = []
 views = ["ps: borrowed"]
 signature = "(ps: ref Vec[ModelPattern]) -> Vec[Tok]"
 
-[fn."alt_of"]
-pub = true
-sync = "inferred"
-panics = true
-reaches = ["stack"]
-touches = []
-views = ["alts: borrowed"]
-signature = "(alts: ref Vec[Vec[Tok]]) -> Vec[Tok]"
-
 [fn."always_consumes"]
 pub = true
 sync = "inferred"
@@ -2150,6 +2200,13 @@ panics = false
 touches = []
 views = ["ps: borrowed"]
 signature = "(ps: ref Vec[ModelPattern]) -> bool"
+
+[fn."apart"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["set: borrowed", "behind: borrowed"]
+signature = "(set: ref ByteSet, behind: ref ByteSet?) -> bool"
 
 [fn."append"]
 pub = true
@@ -2378,6 +2435,15 @@ panics = false
 touches = []
 signature = "() -> ByteSet"
 
+[fn."byte_set_lit"]
+pub = true
+sync = "inferred"
+panics = true
+reaches = ["stack"]
+touches = []
+views = ["set: borrowed"]
+signature = "(set: ref ByteSet) -> Vec[Tok]"
+
 [fn."byte_set_of"]
 sync = "inferred"
 panics = true
@@ -2534,6 +2600,15 @@ panics = false
 touches = []
 views = ["p: borrowed"]
 signature = "(p: ref ModelPattern) -> Vec[ModelPattern]"
+
+[fn."choice_of"]
+pub = true
+sync = "inferred"
+panics = true
+reaches = ["stack"]
+touches = []
+views = ["alts: borrowed", "sets: borrowed"]
+signature = "(alts: ref Vec[Vec[Tok]], sets: ref Vec[ByteSet?]) -> Vec[Tok]"
 
 [fn."chunk_fn"]
 sync = "inferred"
@@ -2848,6 +2923,7 @@ views = ["text: borrowed"]
 signature = "(mut out: Vec[Tok], inner: bool, text: String)"
 
 [fn."does_nothing"]
+pub = true
 sync = "inferred"
 panics = false
 touches = []
@@ -3035,6 +3111,7 @@ signature = "(rule: ref Rule) -> bool"
 [fn."fb_builtin"]
 sync = "inferred"
 panics = true
+reaches = ["stack"]
 touches = []
 views = ["name: borrowed"]
 signature = "(name: String) -> Start"
@@ -3364,6 +3441,13 @@ locks = "?"
 reaches = ["readiness", "tasks", "timers", "stack"]
 views = ["ps: borrowed", "is_one: borrowed"]
 signature = "(ps: ref Vec[ModelPattern], is_one: fn(ref ModelPattern) -> bool sync) -> bool"
+
+[fn."i64_lit"]
+pub = true
+sync = "inferred"
+panics = false
+touches = []
+signature = "(n: i64) -> Vec[Tok]"
 
 [fn."ident"]
 pub = true
@@ -3730,6 +3814,13 @@ touches = []
 views = ["xs: borrowed", "sep: borrowed"]
 signature = "(xs: ref Vec[Vec[Tok]], sep: String) -> Vec[Tok]"
 
+[fn."joined_sets"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["a: borrowed", "b: borrowed"]
+signature = "(a: ref ByteSet?, b: ref ByteSet?) -> ByteSet?"
+
 [fn."keeps_are_cut"]
 pub = true
 sync = "inferred"
@@ -3993,6 +4084,14 @@ touches = []
 inferred = ["!(a > b) || result == a", "!!(a > b) || result == b"]
 signature = "(a: i64, b: i64) -> i64"
 
+[fn."may_begin"]
+sync = "inferred"
+panics = true
+reaches = ["stack"]
+touches = []
+views = ["set: borrowed"]
+signature = "(set: ref ByteSet?) -> Vec[Tok]"
+
 [fn."may_fail"]
 sync = "inferred"
 panics = false
@@ -4032,6 +4131,14 @@ reaches = ["stack"]
 touches = []
 views = ["body: borrowed"]
 signature = "(body: ref Vec[Tok]) -> bool"
+
+[fn."may_return"]
+sync = "inferred"
+panics = false
+reaches = ["stack"]
+touches = []
+views = ["p: borrowed"]
+signature = "(p: ref Vec[Tok]) -> bool"
 
 [fn."mentions_value"]
 sync = "inferred"
@@ -4080,6 +4187,14 @@ reaches = ["stack"]
 touches = []
 views = ["ts: borrowed", "name: borrowed"]
 signature = "(ts: ref Vec[Tok], name: String) -> bool"
+
+[fn."next_among"]
+sync = "inferred"
+panics = true
+reaches = ["stack"]
+touches = []
+views = ["set: borrowed"]
+signature = "(set: ref ByteSet) -> Vec[Tok]"
 
 [fn."next_anything"]
 sync = "inferred"
@@ -4910,6 +5025,13 @@ reaches = ["stack"]
 touches = []
 views = ["seq1: borrowed", "seq2: borrowed"]
 signature = "(seq1: ref Vec[ModelPattern], seq2: ref Vec[ModelPattern]) -> bool"
+
+[fn."set_at"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["sets: borrowed"]
+signature = "(sets: ref Vec[ByteSet?], at: i64) -> ByteSet?"
 
 [fn."set_binding"]
 pub = true
@@ -5838,7 +5960,7 @@ pub = true
 fields = ["rules: collections::HashMap[String, Rule]", "starts: collections::HashMap[String, RuleStarts]"]
 compares = true
 equates = true
-functions = ["alternative"]
+functions = ["alternative", "blanks"]
 
 [type."Fixed"]
 pub = true
@@ -5963,6 +6085,12 @@ hashes = true
 [type."ModelPattern"]
 pub = true
 variants = ["Cut", "Lit(String?, Tok)", "RuleCall(String?, Vec[Tok], Vec[Vec[Tok]], Vec[Argument])", "Group(String?, Vec[GroupAlt])", "Bracketed(Vec[ModelPattern])", "Braced(Vec[ModelPattern])", "Parenthesized(Vec[ModelPattern])", "Optional(ModelPattern)", "Repeat(ModelPattern)", "Plus(ModelPattern)", "Bounded(ModelPattern, i64, i64?, DynBounds?)", "SpanBinding(ModelPattern, String)", "Recover(String?, ModelPattern, ModelPattern, Vec[Tok]?)", "Peek(ModelPattern, String?)", "Not(ModelPattern)", "Until(String?, ModelPattern, UntilLimit?)", "Count(String?, ModelPattern)", "Fold(Fold)", "LexicalScope(ModelPattern)", "SpacedScope(ModelPattern)", "Fail(Tok?)", "Guard(Vec[Tok], String?)"]
+compares = true
+equates = true
+hashes = true
+
+[type."MostlyPlain"]
+fields = ["stops: ScanSet", "others: ByteSet"]
 compares = true
 equates = true
 hashes = true

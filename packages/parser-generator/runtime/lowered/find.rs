@@ -3,12 +3,22 @@
 
 pub trait FindBytes {
     fn find(&self, hay: &[u8]) -> Option<i64>;
+    fn near(&self, hay: &[u8]) -> Option<i64>;
+    fn beyond(&self, hay: &[u8]) -> Option<i64>;
     fn fields(&self, hay: &[u8], sep: u8, n: i64) -> (i64, i64);
 }
 
 pub(crate) trait ByteSearch {
     fn hits(&self, chunk: simd::Fixed<u8, 16>) -> simd::Mask<u8, 16>;
     fn far(&self, hay: &[u8]) -> Option<i64>;
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn near_in<S: ByteSearch>(of: &S, hay: &[u8]) -> Option<i64> {
+    if hay.len() < 16 { return None; }
+    of.hits(simd::load_proven(unsafe { nikaia_std::proven::lanes::<u8, 16>(&hay, (0) as usize) })).first()
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -90,6 +100,10 @@ impl ByteSearch for FindBytes2 {
 impl FindBytes for FindBytes2 {
     #[inline]
     fn find(&self, hay: &[u8]) -> Option<i64> { first_in(self, &hay) }
+    #[inline(always)]
+    fn near(&self, hay: &[u8]) -> Option<i64> { near_in(self, &hay) }
+    #[inline(always)]
+    fn beyond(&self, hay: &[u8]) -> Option<i64> { self.far(&hay) }
     #[inline]
     fn fields(&self, hay: &[u8], sep: u8, n: i64) -> (i64, i64) { fields_in(self, &hay, sep, n) }
 }
@@ -133,6 +147,10 @@ impl ByteSearch for FindBytes3 {
 impl FindBytes for FindBytes3 {
     #[inline]
     fn find(&self, hay: &[u8]) -> Option<i64> { first_in(self, &hay) }
+    #[inline(always)]
+    fn near(&self, hay: &[u8]) -> Option<i64> { near_in(self, &hay) }
+    #[inline(always)]
+    fn beyond(&self, hay: &[u8]) -> Option<i64> { self.far(&hay) }
     #[inline]
     fn fields(&self, hay: &[u8], sep: u8, n: i64) -> (i64, i64) { fields_in(self, &hay, sep, n) }
 }

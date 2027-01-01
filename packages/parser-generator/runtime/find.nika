@@ -23,6 +23,12 @@ pub trait FindBytes {
 	/// The first position in `hay` whose byte is in the set.
 	fn find(self, hay: Bytes) -> i64? sync
 
+	/// `find` in the first 16 bytes alone; `null` too where `hay` is shorter.
+	fn near(self, hay: Bytes) -> i64? sync
+
+	/// `find` where `near` gave nothing.
+	fn beyond(self, hay: Bytes) -> i64? sync
+
 	/// Up to `n` fields of `hay`, each ended by `sep`, one of the set's bytes:
 	/// `(end, m)`, the `m` fields found and the position just after the last
 	/// one's `sep` (0 when there is none). It stops at the first byte of the set
@@ -41,7 +47,17 @@ trait ByteSearch {
 	fn far(self, hay: Bytes) -> i64? sync
 }
 
-/// `FindBytes.find`.
+/// `FindBytes.near`.
+@inline(always)
+fn near_in[S: ByteSearch](of: S, hay: Bytes) -> i64? sync {
+	if hay.len() < 16 {
+		return null
+	}
+	return of.hits(simd::load(hay, 0)).first()
+}
+
+/// `FindBytes.find`. The compare stands here and is not `near_in(…) ?? …`,
+/// for which the compiler builds slower code.
 @inline(always)
 fn first_in[S: ByteSearch](of: S, hay: Bytes) -> i64? sync {
 	if hay.len() >= 16 {
@@ -130,6 +146,16 @@ impl FindBytes for FindBytes2 {
 		return first_in(self, hay)
 	}
 
+	@inline(always)
+	fn near(self, hay: Bytes) -> i64? {
+		return near_in(self, hay)
+	}
+
+	@inline(always)
+	fn beyond(self, hay: Bytes) -> i64? {
+		return self.far(hay)
+	}
+
 	@inline
 	fn fields(self, hay: Bytes, sep: u8, n: i64) -> (i64, i64) {
 		return fields_in(self, hay, sep, n)
@@ -175,6 +201,16 @@ impl FindBytes for FindBytes3 {
 	@inline
 	fn find(self, hay: Bytes) -> i64? {
 		return first_in(self, hay)
+	}
+
+	@inline(always)
+	fn near(self, hay: Bytes) -> i64? {
+		return near_in(self, hay)
+	}
+
+	@inline(always)
+	fn beyond(self, hay: Bytes) -> i64? {
+		return self.far(hay)
 	}
 
 	@inline

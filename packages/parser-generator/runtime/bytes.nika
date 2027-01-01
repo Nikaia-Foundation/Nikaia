@@ -406,7 +406,18 @@ pub fn bytes_scan_to_set[C: Ctx, F: FindBytes](
 	find: F,
 	line_ending: bool,
 ) -> Bytes from input sync {
-	let end = set_end(input.rest_bytes(), find, line_ending)
+	if line_ending {
+		let end = set_end(input.rest_bytes(), find, true)
+		return input.take(end)
+	}
+	// A short field is cut where the compare found its end: nothing is joined
+	// with the longer ones, and no place is compared with the end again.
+	let near = input.take_near(find)
+	if near != null {
+		return near
+	}
+	let rest = input.rest_bytes()
+	let end = find.beyond(rest) ?? rest.len()
 	return input.take(end)
 }
 

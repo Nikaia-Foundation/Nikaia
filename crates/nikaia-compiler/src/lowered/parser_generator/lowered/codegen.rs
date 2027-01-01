@@ -46,7 +46,7 @@ pub(crate) fn has_rule(grammar_: &GrammarDefinition, name: &str) -> bool {
     false
 }
 
-pub(crate) fn does_nothing(action: &[Tok]) -> bool {
+pub fn does_nothing(action: &[Tok]) -> bool {
     if action.is_empty() { return true; }
     let e = without_outer_attrs(action);
     if e.len() != 1 { return false; }
@@ -722,6 +722,8 @@ pub fn ty_toks(ts: &[Tok]) -> Vec<Tok> { spaced(ts, 1) }
 pub fn expr_toks(ts: &[Tok]) -> Vec<Tok> { spaced(ts, 2) }
 
 pub fn usize_lit(n: i64) -> Vec<Tok> { vec![Tok::Lit(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 25, "{}usize", __nikaia_f0))] }
+
+pub fn i64_lit(n: i64) -> Vec<Tok> { vec![Tok::Lit(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 23, "{}i64", __nikaia_f0))] }
 
 pub fn u8_lit(n: i64) -> Vec<Tok> { vec![Tok::Lit(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 22, "{}u8", __nikaia_f0))] }
 

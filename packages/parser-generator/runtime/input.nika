@@ -45,6 +45,12 @@ pub trait ParserInput {
 	/// Moves on by `n` bytes, which the caller has seen in `rest_bytes`. Past
 	/// the end, or over text into the middle of a scalar, it stops the program.
 	fn advance(mut self, n: i64) sync
+
+	/// `advance` by at most `most` bytes, of which the caller has seen `most`
+	/// to be left: one comparison with a constant, where the generated code
+	/// reads the head of the input as an array. Past `most` it stops the
+	/// program too.
+	fn advance_within(mut self, n: i64, most: i64) sync
 }
 
 /// **An input over text**, with the context `state` of the parse.
@@ -123,85 +129,167 @@ impl[C] ParserInput for ParseInputOf[C] {
 	fn advance(mut self, n: i64) {
 		let _ = self.text.take(n) ?? off_the_text(n)
 	}
+
+	@inline
+	fn advance_within(mut self, n: i64, most: i64) {
+		if n > most {
+			off_the_text(n)
+		}
+		self.advance(n)
+	}
 }
 
 /// **An input over bytes** (`input bytes;`), with the context `state` of the
 /// parse.
 pub struct ParseBytesOf[C] {
+	// Both names are of this type alone in the package: its rule is a fact in
+	// every file only where no other type's field of the same name is handed on.
+
 	/// All of the input.
-	source: Bytes,
-	/// How many of its bytes are read; never more than there are.
-	at: i64,
+	input_bytes: Bytes,
+	/// How many of its bytes are read.
+	bytes_read: i64,
 	/// The context of the parse.
 	pub state: C,
+
+	// So that what looks at the bytes left has no place to check.
+	assert(0 <= bytes_read && bytes_read <= input_bytes.len(); message: "a place lies within its input"),
 }
 
 impl[C] ParseBytesOf[C] {
 	/// `source` from its start.
 	pub fn new(source: Bytes, keep state: C) -> ParseBytesOf[C] sync {
-		return ParseBytesOf { source: source, at: 0, state: state }
+		return ParseBytesOf { input_bytes: source, bytes_read: 0, state: state }
 	}
 
 	/// The bytes not read yet: a view of the source, not of the input, so it
-	/// stays while the parse goes on. It stops the program where `advance`
-	/// does.
+	/// stays while the parse goes on.
+	@inline
 	pub fn rest(self) -> Bytes from self sync {
-		if self.at < 0 || self.at > self.source.len() as i64 {
-			panic(f"no input at byte {self.at}: past the end")
-		}
-		return self.source[self.at..]
+		return self.input_bytes[self.bytes_read..]
 	}
 
 	/// The next `n` bytes, and moves past them: a view of the source, not of
 	/// the input, so it stays while the parse goes on. It stops the program
 	/// where `advance` does.
+	@inline
 	pub fn take(mut self, n: i64) -> Bytes from self sync {
-		let start = self.at
-		let end = self.source.len() as i64
-		if n < 0 || start < 0 || start > end || n > end - start {
-			panic(f"cannot take {n} bytes: past the end")
+		let start = self.bytes_read
+		let end = self.input_bytes.len() as i64
+		if n < 0 || n > end - start {
+			// Without the number: made into text, it would stay in a register
+			// through the loops this is inlined into.
+			panic("cannot move on: past the end of the input")
 		}
 		let to = start + n
-		self.at = to
-		return self.source[start..<to]
+		self.bytes_read = to
+		return self.input_bytes[start..<to]
+	}
+
+	/// What lies before the first byte of `find`'s set, where that is one of
+	/// the next 16, and moves past it; `null` where it is not.
+	@inline
+	fn take_near[F: FindBytes](mut self, find: F) -> Bytes? from self sync {
+		let start = self.bytes_read
+		let end = self.input_bytes.len() as i64
+		let head = find.near(self.input_bytes[start..]) ?? return null
+		if head < 0 || head >= 16 || end - start < 16 {
+			return null
+		}
+		let to = start + head
+		self.bytes_read = to
+		return self.input_bytes[start..<to]
 	}
 
 	/// **The same bytes at the same place**, with `state` as the context: as
 	/// `ParseInputOf`'s.
-	pub fn over[D](self, keep state: D) -> ParseBytesOf[D] from self sync {
-		return ParseBytesOf { source: self.source[0..], at: self.at, state: state }
+	pub fn over[D](self, keep state: D) -> ParseBytesOf[D] sync {
+		return ParseBytesOf {
+			input_bytes: self.input_bytes[0..],
+			bytes_read: self.bytes_read,
+			state: state,
+		}
 	}
+}
+
+// Out of line, as `off_the_text`.
+@cold
+fn outside_the_bytes(to: i64) -> never sync {
+	panic(f"no input at byte {to}: past the end")
+}
+
+/// `source` read up to `at`; past its end, it stops the program.
+@inline
+fn read_up_to[C](source: Bytes, at: i64, keep state: C) -> ParseBytesOf[C] sync {
+	if at < 0 || at > source.len() {
+		outside_the_bytes(at)
+	}
+	return ParseBytesOf { input_bytes: source, bytes_read: at, state: state }
 }
 
 impl[C] ParserInput for ParseBytesOf[C] {
 	type Kept = i64
 
+	@inline
 	fn kept(self) -> i64 {
-		return self.at
+		return self.bytes_read
 	}
 
+	@inline
 	fn reset(mut self, to: i64) {
-		self.at = to
-	}
-
-	fn offset(self) -> i64 {
-		return self.at
-	}
-
-	fn rest_bytes(self) -> Bytes from self {
-		return self.rest()
-	}
-
-	fn whole_bytes(self) -> Bytes from self {
-		return self.source
-	}
-
-	fn advance(mut self, n: i64) {
-		let end = self.source.len() as i64
-		if n < 0 || self.at < 0 || self.at > end || n > end - self.at {
-			panic(f"cannot move on by {n} bytes: past the end")
+		if to < 0 || to > self.input_bytes.len() as i64 {
+			outside_the_bytes(to)
 		}
-		self.at += n
+		self.bytes_read = to
+	}
+
+	@inline
+	fn offset(self) -> i64 {
+		return self.bytes_read
+	}
+
+	@inline
+	fn rest_bytes(self) -> Bytes from self {
+		return self.input_bytes[self.bytes_read..]
+	}
+
+	@inline
+	fn whole_bytes(self) -> Bytes from self {
+		return self.input_bytes
+	}
+
+	@inline
+	fn advance(mut self, n: i64) {
+		let end = self.input_bytes.len() as i64
+		if n < 0 || n > end - self.bytes_read {
+			// Without the number: made into text, it would stay in a register
+			// through the loops this is inlined into.
+			panic("cannot move on: past the end of the input")
+		}
+		self.bytes_read += n
+	}
+
+	@inline
+	fn advance_within(mut self, n: i64, most: i64) {
+		let end = self.input_bytes.len() as i64
+		if n < 0 || n > most || most > end - self.bytes_read {
+			panic("cannot move on: past the end of the input")
+		}
+		self.bytes_read += n
+	}
+}
+
+// Here and not beside `Ctx`: in another file, a method that changes the value
+// takes its rule out of the facts of all of them.
+impl[C: Ctx] Ctx for ParseBytesOf[C] {
+	type State = C.State
+	@inline
+	fn cx(self) -> ParseContext[C.State] from self {
+		return self.state.cx()
+	}
+	@inline
+	fn with_context[R](mut self, body: fn(mut cx: ParseContext[C.State]) -> R sync) -> R {
+		return self.state.with_context(body)
 	}
 }
 

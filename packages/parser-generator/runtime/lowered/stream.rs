@@ -1151,21 +1151,19 @@ pub(crate) fn asks_the_buffer(drops: Option<&StepDrops>) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn emitting<'r, C, E, H>(input: ParseBytesOf<'r, C>, spare: &mut Spare, shelf: H) -> ParseBytesOf<'r, Emitting<C, E, H>> {
-    let at = input.at;
+    let at = input.bytes_read;
+    let source = &unsafe { nikaia_std::proven::cut(&input.input_bytes, (0) as usize, (input.input_bytes.len() as i64) as usize) };
     let state = Emitting { cx: input.state, sink: Sink::from_spare(spare), shelf };
-    let mut step = ParseBytesOf::new(input.source, state);
-    step.at = at;
-    step
+    read_up_to(source, at, state)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn emitted<'r, C, E, H>(input: ParseBytesOf<'r, Emitting<C, E, H>>, spare: &mut Spare) -> ParseBytesOf<'r, C> {
-    let at = input.at;
+    let at = input.bytes_read;
+    let source = &unsafe { nikaia_std::proven::cut(&input.input_bytes, (0) as usize, (input.input_bytes.len() as i64) as usize) };
     input.state.sink.recycle(spare);
-    let mut read = ParseBytesOf::new(input.source, input.state.cx);
-    read.at = at;
-    read
+    read_up_to(source, at, input.state.cx)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

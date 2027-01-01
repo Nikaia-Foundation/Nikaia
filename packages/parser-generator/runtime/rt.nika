@@ -300,6 +300,15 @@ impl ByteSet {
 	}
 }
 
+/// Whether a next byte is there and is none of `set`: where `set` is all a skip
+/// of blanks can begin with, the skip has nothing to do. At the end of the input
+/// read so far the answer is no, for a stream may still read a blank.
+@inline
+pub fn no_blank[I: ParserInput](input: I, set: ByteSet) -> bool sync {
+	let rest = input.rest_bytes()
+	return !rest.is_empty() && !set.contains(rest[0])
+}
+
 /// **An integer a decimal number is read as.**
 pub trait Decimal {
 	/// `size`, negated where `negative`; `null` where the type does not hold
@@ -1109,6 +1118,10 @@ pub fn alternative[O, I: ParserInput + Ctx, E: RtError](
 	mut input: I,
 	rule: fn(mut input: I) -> O throws,
 ) -> O sync(rule) throws {
+	// The fast pass records nothing: its failure is thrown away.
+	if !E::recording() {
+		return rule(input)
+	}
 	let start = input.offset()
 	return rule(input) catch {
 		match error {
@@ -1119,24 +1132,6 @@ pub fn alternative[O, I: ParserInput + Ctx, E: RtError](
 			else => throw error,
 		}
 	}
-}
-
-/// **An alternative that the fast pass does not try** where the next byte is
-/// none it can begin with. The diagnosing pass tries it regardless: one that
-/// was not tried would be missing from `expected one of: …`.
-@inline
-pub fn first_byte[O, I: ParserInput + Ctx, E: RtError](
-	mut input: I,
-	set: ByteSet,
-	rule: fn(mut input: I) -> O throws,
-) -> O sync(rule) throws {
-	if !E::recording() {
-		let rest = input.rest_bytes()
-		if rest.is_empty() || !set.contains(rest[0]) {
-			throw unmatched[I, E](input)
-		}
-	}
-	return rule(input)
 }
 
 /// **An element behind a cut `=>`**: its miss is a cut failure, which no
@@ -1285,6 +1280,53 @@ pub fn dec_run[T, C: Ctx, E: RtError](
 			input.reset(start)
 			throw ErrMode::Backtrack(E::external(input.offset(), input.rest_bytes(), reason))
 		}
+	}
+}
+
+/// A decimal number of at least one digit, read in one pass: as `dec` reads
+/// `digit+`, where nothing is recorded. `null`, and nothing read, where no digit
+/// stands there and where there are more than `most` digits: the number may then
+/// not fit, and the general way says so.
+@inline
+pub fn digits_near[I: ParserInput](mut input: I, most: i64) -> i64? sync {
+	let rest = input.rest_bytes()
+	if rest.is_empty() || rest[0] < '0' || rest[0] > '9' {
+		return null
+	}
+	let mut value = (rest[0] - '0') as i64
+	let mut n = 1
+	while n < rest.len() && rest[n] >= '0' && rest[n] <= '9' {
+		value = value.wrapping_mul(10).wrapping_add((rest[n] - '0') as i64)
+		n += 1
+	}
+	if n > most {
+		return null
+	}
+	input.advance(n)
+	return value
+}
+
+test "a number is read in one pass where it is sure to fit" {
+	let cases = [
+		("42;", 18, 42, 2),
+		("0", 18, 0, 1),
+		("007x", 18, 7, 3),
+		("999999999999999999", 18, 999999999999999999, 18),
+		("1000000000000000000", 18, -1, 0),
+		("123", 2, -1, 0),
+		("-1", 18, -1, 0),
+		("x", 18, -1, 0),
+		("", 18, -1, 0),
+	]
+	for (source, most, want, at) in cases {
+		let mut text = ParseInputOf(source, ParseContext(0))
+		let read = digits_near(text, most) ?? -1
+		assert(read == want; message: source)
+		assert(text.offset() == at; message: source)
+		let mut bytes = ParseBytesOf(source.bytes, ParseContext(0))
+		let read = digits_near(bytes, most) ?? -1
+		assert(read == want; message: source)
+		assert(bytes.offset() == at; message: source)
 	}
 }
 
@@ -1476,48 +1518,6 @@ test "an alternative that had begun is recorded" {
 		let seen = run_noted(source, fn(mut i) { alternative_said(i, sure) })
 		assert(seen == want; message: f"{source}: {seen}")
 	}
-}
-
-fn first_fast(source: String, sure: bool) -> String {
-	let mut tried = 0
-	let mut input = ParseInputOf(source, ParseContext(0))
-	let said = first_byte[String, ParseInputOf[ParseContext[i64]], EmptyError](
-		input,
-		ByteSet { bits: [0, 8589934592, 0, 0] },
-		fn(mut i) {
-			tried += 1
-			if sure { throw ErrMode::Cut(EmptyError {}) }
-			literal[ParseInputOf[ParseContext[i64]], EmptyError](i, "ab".bytes)
-			"ab"
-		},
-	) catch {
-		ErrMode[EmptyError]::Backtrack(_) => "back",
-		ErrMode[EmptyError]::Cut(_) => "cut",
-		else => "another failure",
-	}
-	return f"{said} {tried} at {input.offset()}"
-}
-
-test "the fast pass tries an alternative only where it can begin" {
-	let cases = [
-		("abc", false, "ab 1 at 2"),
-		("axc", false, "back 1 at 0"),
-		("xbc", false, "back 0 at 0"),
-		("", false, "back 0 at 0"),
-		("abc", true, "cut 1 at 0"),
-	]
-	for (source, sure, want) in cases {
-		let seen = first_fast(source, sure)
-		assert(seen == want; message: f"{source}: {seen}")
-	}
-	let seen = run_on("-xbc", fn(mut i) {
-		first_byte[String, ParseInputOf[ParseContext[i64]], ParseError](
-			i,
-			ByteSet { bits: [0, 8589934592, 0, 0] },
-			fn(mut i) { pair(i) },
-		)
-	})
-	assert(seen == "back 1 expected `a`; found unexpected token `xbc` at 1"; message: seen)
 }
 
 fn cut_said(mut i: ParseInputOf[ParseContext[i64]], sure: bool) -> String throws {
@@ -1813,6 +1813,44 @@ pub fn repeat_counting_bounded[I: ParserInput + Ctx, E: RtError](
 	return n
 }
 
+/// **A repetition most of whose items are one plain character**: `plain` takes
+/// all of those in one scan, and never fails, and `rule` is the item as it is
+/// written, which is asked only where `plain` stopped. An item that is not
+/// plain begins with a byte of `others`, so the repetition is over at any
+/// other byte. For the fast pass: it says nothing about why it ended.
+@inline
+pub fn repeat_between[I: ParserInput + Ctx, E: RtError](
+	mut input: I,
+	others: ByteSet,
+	plain: fn(mut input: I) throws,
+	rule: fn(mut input: I) throws,
+) sync(plain, rule) throws {
+	while true {
+		plain(input)
+		let rest = input.rest_bytes()
+		// At the end of what is there the item is asked: a stream may have
+		// more to come.
+		if !rest.is_empty() && !others.contains(rest[0]) {
+			return
+		}
+		let back = input.kept()
+		let start = input.offset()
+		rule(input) catch {
+			match error {
+				ErrMode[E]::Backtrack(_) => {
+					input.reset(back)
+					return
+				}
+				else => throw error,
+			}
+		}
+		if input.offset() == start {
+			input.reset(back)
+			return
+		}
+	}
+}
+
 /// What one step of a fold came to.
 enum Folded[O] {
 	/// The next item.
@@ -1840,14 +1878,9 @@ fn fold_item[O, I: ParserInput + Ctx, E: RtError](
 ) -> Folded[O] sync(sep, rule) throws {
 	let back = input.kept()
 	let start = input.offset()
-	let base = if tracked { input.cx().fold.base } else { 0 }
-	let nth = base.saturating_add(seen).saturating_add(1)
-	let item = {
-		if seen > 0 {
-			sep(input)
-		}
-		rule(input)
-	} catch {
+	let item = behind_sep(input, seen > 0, sep, rule) catch {
+		let base = if tracked { input.cx().fold.base } else { 0 }
+		let nth = base.saturating_add(seen).saturating_add(1)
 		if tracked {
 			fold_stopped(input, seen, start)
 		}
@@ -1875,6 +1908,22 @@ fn fold_item[O, I: ParserInput + Ctx, E: RtError](
 	return Folded::Item(item)
 }
 
+// An item, `sep` before it where it is not the first. It is a function of its
+// own so that what fails keeps its type and is not put into a box: a fold ends
+// on a failure each time, and throws it away.
+@inline
+fn behind_sep[O, I](
+	mut input: I,
+	parted: bool,
+	sep: fn(mut input: I) throws,
+	rule: fn(mut input: I) -> O throws,
+) -> O sync(sep, rule) throws {
+	if parted {
+		sep(input)
+	}
+	return rule(input)
+}
+
 fn fold_stopped[I: Ctx](mut input: I, seen: i64, at: i64) sync {
 	input.with_context fn(mut cx) {
 		cx.fold.seen = seen
@@ -1887,7 +1936,7 @@ fn fold_loop[O, A, I: ParserInput + Ctx, E: RtError](
 	mut input: I,
 	min: i64,
 	may_be_empty: bool,
-	max: i64,
+	max: i64?,
 	tracked: bool,
 	sep: fn(mut input: I) throws,
 	rule: fn(mut input: I) -> O throws,
@@ -1895,15 +1944,19 @@ fn fold_loop[O, A, I: ParserInput + Ctx, E: RtError](
 	step: fn(keep A, keep O) -> A sync,
 ) -> A sync(sep, rule) throws {
 	let mut all = init()
+	// Without a bound the count is not compared with one: an input holds fewer
+	// items than `i64` counts.
+	let bounded = max != null
+	let most = max ?? 0
 	let mut seen = 0
-	while seen < max {
+	while !bounded || seen < most {
 		match fold_item[O, I, E](input, seen, min, may_be_empty, tracked, sep, rule) {
 			Folded::Item(item) => {
 				all = step(all, item)
 			}
 			Folded::Over => break,
 		}
-		seen = seen.saturating_add(1)
+		seen = seen.wrapping_add(1)
 	}
 	return all
 }
@@ -1913,7 +1966,7 @@ fn fold_in_place_loop[O, A, I: ParserInput + Ctx, E: RtError](
 	mut input: I,
 	min: i64,
 	may_be_empty: bool,
-	max: i64,
+	max: i64?,
 	tracked: bool,
 	sep: fn(mut input: I) throws,
 	rule: fn(mut input: I) -> O throws,
@@ -1921,13 +1974,17 @@ fn fold_in_place_loop[O, A, I: ParserInput + Ctx, E: RtError](
 	step: fn(mut all: A, keep O) sync,
 ) -> A sync(sep, rule) throws {
 	let mut all = init()
+	// Without a bound the count is not compared with one: an input holds fewer
+	// items than `i64` counts.
+	let bounded = max != null
+	let most = max ?? 0
 	let mut seen = 0
-	while seen < max {
+	while !bounded || seen < most {
 		match fold_item[O, I, E](input, seen, min, may_be_empty, tracked, sep, rule) {
 			Folded::Item(item) => step(all, item),
 			Folded::Over => break,
 		}
-		seen = seen.saturating_add(1)
+		seen = seen.wrapping_add(1)
 	}
 	return all
 }
@@ -1955,7 +2012,7 @@ pub fn fold_bounded[O, A, I: ParserInput + Ctx, E: RtError](
 		input,
 		min,
 		may_be_empty,
-		max ?? i64::MAX,
+		max,
 		tracked,
 		sep,
 		rule,
@@ -1980,7 +2037,7 @@ pub fn fold_in_place_bounded[O, A, I: ParserInput + Ctx, E: RtError](
 		input,
 		min,
 		may_be_empty,
-		max ?? i64::MAX,
+		max,
 		tracked,
 		sep,
 		rule,

@@ -762,25 +762,37 @@ impl Codegen {
 
 	// The indexed match `matches` ending in `ok`, as a block that breaks
 	// out of `'fixed` with the failure. A run at most `head` bytes wide
-	// (ADR 24 §8e) is matched twice over: over the first `head` bytes as an
-	// array where that many are left, so that every index is below a
-	// constant and LLVM drops its length test, and over the rest as a
-	// slice, with the tests, where fewer are.
-	fn indexed(ref self, head: i64?, matches: ref Vec[Tok], ok: ref Vec[Tok]) -> Vec[Tok] {
-		let block = q(
-			"'fixed: { #matches #ok }",
+	// (ADR 24 §8e) is matched over the first `head` bytes as an array, so that
+	// every index is below a constant and LLVM drops its length test. Where
+	// fewer are left - at the end of the input alone - it answers `fail`, and
+	// the elements are matched as written. The length is compared as the signed
+	// number the advance compares it as, so LLVM sees one test, not two.
+	fn indexed(
+		ref self,
+		head: i64?,
+		matches: ref Vec[Tok],
+		ok: ref Vec[Tok],
+		fail: ref Vec[Tok],
+	) -> Vec[Tok] {
+		let w = head ?? return q(
+			"'fixed: { #matches __wg::ParserInput::advance(input, __fixed_at as i64); #ok }",
 			[("matches", matches.clone()), ("ok", ok.clone())],
 		)
-		let w = head ?? return block
 		return q("
-			match __fixed_b.first_chunk::<#w>() {
-				::core::option::Option::Some(__wgl_head) => {
+			match (if __fixed_b.len() as i64 >= #most {
+				__fixed_b.first_chunk::<#w>()
+			} else {
+				::core::option::Option::None
+			}) {
+				::core::option::Option::Some(__wgl_head) => 'fixed: {
 					let __fixed_b: &[u8; #w] = __wgl_head;
-					#block
+					#matches
+					__wg::ParserInput::advance_within(input, __fixed_at as i64, #most);
+					#ok
 				}
-				::core::option::Option::None => #block,
+				::core::option::Option::None => #fail,
 			}
-		", [("w", usize_lit(w)), ("block", block)])
+		", [("w", usize_lit(w)), ("most", i64_lit(w)), ("matches", matches.clone()), ("ok", ok.clone()), ("fail", fail.clone())])
 	}
 
 	// The run's elements generated as they always were, a `=>` among them
@@ -857,20 +869,19 @@ impl Codegen {
 		// not match leaves "also possible here" behind, which the indexed
 		// match has no reason to know about.
 		let fast_pass = q("!<__WgEr as __wg::Diagnostics>::recording()", [])
-		// The advance is part of each copy of the match, where what the
-		// match compared is still known: LLVM then drops its test of the
-		// byte before the cut.
-		append(matches, q("__wg::ParserInput::advance(input, __fixed_at as i64);", []))
+		// The advance is part of the match, where what it compared is still
+		// known: LLVM then drops its test of the byte before the cut.
 		let mut yield_toks: Vec[Vec[Tok]] = []
 		for y in yields {
 			yield_toks.push(ident(y))
 		}
 		let yields_tuple = each_followed(yield_toks, ",")
-		let indexed_bare = self.indexed(head, matches, q("true", []))
+		let indexed_bare = self.indexed(head, matches, q("true", []), fail)
 		let indexed_yields = self.indexed(
 			head,
 			matches,
 			q("::core::option::Option::Some((#yields))", [("yields", yields_tuple.clone())]),
+			fail,
 		)
 		if yields.len() == 0 {
 			// Nothing yielded: no tuple, so no `()` for Clippy to point at.

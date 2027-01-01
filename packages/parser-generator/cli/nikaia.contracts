@@ -90,7 +90,7 @@ panics = true
 places = true
 reaches = ["readiness", "tasks", "timers", "stack"]
 views = ["v: borrowed", "ret_type: borrowed"]
-signature = "(ref mut self, v: ref parser_generator::RuleVariant, ret_type: ref Vec[parser_generator::Tok], is_lexical: bool, hoist: bool, skip_inside: bool) -> Vec[parser_generator::Tok]"
+signature = "(ref mut self, v: ref parser_generator::RuleVariant, ret_type: ref Vec[parser_generator::Tok], is_lexical: bool, skip_inside: bool) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::bind_collected"]
 sync = "inferred"
@@ -771,6 +771,7 @@ signature = "(ref mut self, variants: ref Vec[parser_generator::RuleVariant], re
 [fn."parser_generator::Codegen::generate_ws"]
 sync = "inferred"
 panics = true
+places = true
 reaches = ["stack"]
 touches = []
 signature = "(ref mut self) -> Vec[parser_generator::Tok]"
@@ -845,8 +846,8 @@ sync = "inferred"
 panics = true
 reaches = ["stack"]
 touches = []
-views = ["matches: borrowed", "ok: borrowed"]
-signature = "(ref self, head: i64?, matches: ref Vec[parser_generator::Tok], ok: ref Vec[parser_generator::Tok]) -> Vec[parser_generator::Tok]"
+views = ["matches: borrowed", "ok: borrowed", "fail: borrowed"]
+signature = "(ref self, head: i64?, matches: ref Vec[parser_generator::Tok], ok: ref Vec[parser_generator::Tok], fail: ref Vec[parser_generator::Tok]) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::infer_type"]
 sync = "inferred"
@@ -944,6 +945,13 @@ touches = []
 views = ["p: borrowed"]
 signature = "(ref self, p: ref parser_generator::ModelPattern, is_lexical: bool) -> bool"
 
+[fn."parser_generator::Codegen::is_digits"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["p: borrowed"]
+signature = "(ref self, p: ref parser_generator::ModelPattern, is_lexical: bool) -> bool"
+
 [fn."parser_generator::Codegen::is_text_run"]
 sync = "inferred"
 panics = false
@@ -989,6 +997,14 @@ reaches = ["stack"]
 touches = []
 views = ["steps: borrowed"]
 signature = "(ref self, steps: ref Vec[parser_generator::Tok]) -> Vec[parser_generator::Tok]"
+
+[fn."parser_generator::Codegen::mostly_plain"]
+sync = "inferred"
+panics = true
+reaches = ["stack"]
+touches = []
+views = ["element: borrowed"]
+signature = "(ref self, element: ref parser_generator::ModelPattern, is_lexical: bool) -> parser_generator::MostlyPlain?"
 
 [fn."parser_generator::Codegen::moves_spans"]
 pub = true
@@ -1048,6 +1064,14 @@ panics = true
 reaches = ["stack"]
 touches = []
 signature = "(ref self) -> Vec[parser_generator::Tok]"
+
+[fn."parser_generator::Codegen::plain_character"]
+sync = "inferred"
+panics = true
+reaches = ["stack"]
+touches = []
+views = ["a: borrowed", "already: borrowed"]
+signature = "(ref self, a: ref parser_generator::GroupAlt, already: ref parser_generator::ScanSet?) -> parser_generator::ScanSet?"
 
 [fn."parser_generator::Codegen::quoted_literal"]
 sync = "inferred"
@@ -1186,13 +1210,14 @@ sync = "inferred"
 panics = true
 reaches = ["stack"]
 touches = []
-views = ["body: borrowed"]
-signature = "(ref self, in_cut: bool, body: ref Vec[parser_generator::Tok]) -> Vec[parser_generator::Tok]"
+views = ["name: borrowed", "inlined: borrowed", "body: borrowed"]
+signature = "(ref self, name: String, inlined: String, body: ref Vec[parser_generator::Tok]) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::skip_fns"]
 pub = true
 sync = "inferred"
 panics = true
+places = true
 reaches = ["stack"]
 touches = []
 maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
@@ -1202,7 +1227,7 @@ signature = "(ref self) -> Vec[parser_generator::Tok]"
 sync = "inferred"
 panics = false
 touches = []
-signature = "(ref self, in_cut: bool) -> Vec[parser_generator::Tok]"
+signature = "(ref self, in_cut: bool) -> String"
 
 [fn."parser_generator::Codegen::skip_nothing_fns"]
 pub = true
@@ -1533,6 +1558,16 @@ views = ["pattern: borrowed"]
 maps = ["self.rules: keyed", "self.starts: keyed"]
 signature = "(ref self, pattern: ref Vec[parser_generator::ModelPattern], trivia_skipped: bool) -> parser_generator::ByteSet?"
 
+[fn."parser_generator::FirstBytes::blanks"]
+pub = true
+sync = "inferred"
+panics = true
+places = true
+reaches = ["stack"]
+touches = []
+maps = ["self.rules: keyed", "self.starts: keyed"]
+signature = "(ref self) -> parser_generator::ByteSet?"
+
 [fn."parser_generator::FirstBytes::element"]
 sync = "inferred"
 panics = true
@@ -1541,12 +1576,36 @@ touches = []
 views = ["p: borrowed"]
 signature = "(ref self, p: ref parser_generator::ModelPattern, trivia_skipped: bool) -> parser_generator::Start"
 
+[fn."parser_generator::FirstBytes::finds_nothing"]
+sync = "inferred"
+panics = false
+reaches = ["stack"]
+touches = []
+views = ["name: borrowed", "within: borrowed"]
+signature = "(ref self, name: String, within: ref Vec[String]) -> bool"
+
+[fn."parser_generator::FirstBytes::is_quiet"]
+sync = "inferred"
+panics = false
+places = true
+touches = []
+views = ["name: borrowed"]
+signature = "(ref self, name: String) -> bool"
+
 [fn."parser_generator::FirstBytes::known"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["name: borrowed"]
 signature = "(ref self, name: String) -> parser_generator::RuleStarts"
+
+[fn."parser_generator::FirstBytes::may_be_missing"]
+sync = "inferred"
+panics = false
+reaches = ["stack"]
+touches = []
+views = ["pattern: borrowed", "within: borrowed"]
+signature = "(ref self, pattern: ref Vec[parser_generator::ModelPattern], within: ref Vec[String]) -> bool"
 
 [fn."parser_generator::FirstBytes::rule"]
 sync = "inferred"
@@ -2105,15 +2164,6 @@ touches = []
 views = ["ps: borrowed"]
 signature = "(ps: ref Vec[parser_generator::ModelPattern]) -> Vec[parser_generator::Tok]"
 
-[fn."parser_generator::alt_of"]
-pub = true
-sync = "inferred"
-panics = true
-reaches = ["stack"]
-touches = []
-views = ["alts: borrowed"]
-signature = "(alts: ref Vec[Vec[parser_generator::Tok]]) -> Vec[parser_generator::Tok]"
-
 [fn."parser_generator::always_consumes"]
 pub = true
 sync = "inferred"
@@ -2158,6 +2208,13 @@ panics = false
 touches = []
 views = ["ps: borrowed"]
 signature = "(ps: ref Vec[parser_generator::ModelPattern]) -> bool"
+
+[fn."parser_generator::apart"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["set: borrowed", "behind: borrowed"]
+signature = "(set: ref parser_generator::ByteSet, behind: ref parser_generator::ByteSet?) -> bool"
 
 [fn."parser_generator::append"]
 pub = true
@@ -2386,6 +2443,15 @@ panics = false
 touches = []
 signature = "() -> parser_generator::ByteSet"
 
+[fn."parser_generator::byte_set_lit"]
+pub = true
+sync = "inferred"
+panics = true
+reaches = ["stack"]
+touches = []
+views = ["set: borrowed"]
+signature = "(set: ref parser_generator::ByteSet) -> Vec[parser_generator::Tok]"
+
 [fn."parser_generator::byte_set_of"]
 sync = "inferred"
 panics = true
@@ -2542,6 +2608,15 @@ panics = false
 touches = []
 views = ["p: borrowed"]
 signature = "(p: ref parser_generator::ModelPattern) -> Vec[parser_generator::ModelPattern]"
+
+[fn."parser_generator::choice_of"]
+pub = true
+sync = "inferred"
+panics = true
+reaches = ["stack"]
+touches = []
+views = ["alts: borrowed", "sets: borrowed"]
+signature = "(alts: ref Vec[Vec[parser_generator::Tok]], sets: ref Vec[parser_generator::ByteSet?]) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::chunk_fn"]
 sync = "inferred"
@@ -2856,6 +2931,7 @@ views = ["text: borrowed"]
 signature = "(mut out: Vec[parser_generator::Tok], inner: bool, text: String)"
 
 [fn."parser_generator::does_nothing"]
+pub = true
 sync = "inferred"
 panics = false
 touches = []
@@ -3043,6 +3119,7 @@ signature = "(rule: ref parser_generator::Rule) -> bool"
 [fn."parser_generator::fb_builtin"]
 sync = "inferred"
 panics = true
+reaches = ["stack"]
 touches = []
 views = ["name: borrowed"]
 signature = "(name: String) -> parser_generator::Start"
@@ -3372,6 +3449,13 @@ locks = "?"
 reaches = ["readiness", "tasks", "timers", "stack"]
 views = ["ps: borrowed", "is_one: borrowed"]
 signature = "(ps: ref Vec[parser_generator::ModelPattern], is_one: fn(ref parser_generator::ModelPattern) -> bool sync) -> bool"
+
+[fn."parser_generator::i64_lit"]
+pub = true
+sync = "inferred"
+panics = false
+touches = []
+signature = "(n: i64) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::ident"]
 pub = true
@@ -3738,6 +3822,13 @@ touches = []
 views = ["xs: borrowed", "sep: borrowed"]
 signature = "(xs: ref Vec[Vec[parser_generator::Tok]], sep: String) -> Vec[parser_generator::Tok]"
 
+[fn."parser_generator::joined_sets"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["a: borrowed", "b: borrowed"]
+signature = "(a: ref parser_generator::ByteSet?, b: ref parser_generator::ByteSet?) -> parser_generator::ByteSet?"
+
 [fn."parser_generator::keeps_are_cut"]
 pub = true
 sync = "inferred"
@@ -4001,6 +4092,14 @@ touches = []
 inferred = ["!(a > b) || result == a", "!!(a > b) || result == b"]
 signature = "(a: i64, b: i64) -> i64"
 
+[fn."parser_generator::may_begin"]
+sync = "inferred"
+panics = true
+reaches = ["stack"]
+touches = []
+views = ["set: borrowed"]
+signature = "(set: ref parser_generator::ByteSet?) -> Vec[parser_generator::Tok]"
+
 [fn."parser_generator::may_fail"]
 sync = "inferred"
 panics = false
@@ -4040,6 +4139,14 @@ reaches = ["stack"]
 touches = []
 views = ["body: borrowed"]
 signature = "(body: ref Vec[parser_generator::Tok]) -> bool"
+
+[fn."parser_generator::may_return"]
+sync = "inferred"
+panics = false
+reaches = ["stack"]
+touches = []
+views = ["p: borrowed"]
+signature = "(p: ref Vec[parser_generator::Tok]) -> bool"
 
 [fn."parser_generator::mentions_value"]
 sync = "inferred"
@@ -4088,6 +4195,14 @@ reaches = ["stack"]
 touches = []
 views = ["ts: borrowed", "name: borrowed"]
 signature = "(ts: ref Vec[parser_generator::Tok], name: String) -> bool"
+
+[fn."parser_generator::next_among"]
+sync = "inferred"
+panics = true
+reaches = ["stack"]
+touches = []
+views = ["set: borrowed"]
+signature = "(set: ref parser_generator::ByteSet) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::next_anything"]
 sync = "inferred"
@@ -4918,6 +5033,13 @@ reaches = ["stack"]
 touches = []
 views = ["seq1: borrowed", "seq2: borrowed"]
 signature = "(seq1: ref Vec[parser_generator::ModelPattern], seq2: ref Vec[parser_generator::ModelPattern]) -> bool"
+
+[fn."parser_generator::set_at"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["sets: borrowed"]
+signature = "(sets: ref Vec[parser_generator::ByteSet?], at: i64) -> parser_generator::ByteSet?"
 
 [fn."parser_generator::set_binding"]
 pub = true
@@ -5852,7 +5974,7 @@ pub = true
 fields = ["rules: collections::HashMap[String, parser_generator::Rule]", "starts: collections::HashMap[String, parser_generator::RuleStarts]"]
 compares = true
 equates = true
-functions = ["alternative"]
+functions = ["alternative", "blanks"]
 
 [type."parser_generator::Fixed"]
 pub = true
@@ -5977,6 +6099,12 @@ hashes = true
 [type."parser_generator::ModelPattern"]
 pub = true
 variants = ["Cut", "Lit(String?, parser_generator::Tok)", "RuleCall(String?, Vec[parser_generator::Tok], Vec[Vec[parser_generator::Tok]], Vec[parser_generator::Argument])", "Group(String?, Vec[parser_generator::GroupAlt])", "Bracketed(Vec[parser_generator::ModelPattern])", "Braced(Vec[parser_generator::ModelPattern])", "Parenthesized(Vec[parser_generator::ModelPattern])", "Optional(parser_generator::ModelPattern)", "Repeat(parser_generator::ModelPattern)", "Plus(parser_generator::ModelPattern)", "Bounded(parser_generator::ModelPattern, i64, i64?, parser_generator::DynBounds?)", "SpanBinding(parser_generator::ModelPattern, String)", "Recover(String?, parser_generator::ModelPattern, parser_generator::ModelPattern, Vec[parser_generator::Tok]?)", "Peek(parser_generator::ModelPattern, String?)", "Not(parser_generator::ModelPattern)", "Until(String?, parser_generator::ModelPattern, parser_generator::UntilLimit?)", "Count(String?, parser_generator::ModelPattern)", "Fold(parser_generator::Fold)", "LexicalScope(parser_generator::ModelPattern)", "SpacedScope(parser_generator::ModelPattern)", "Fail(parser_generator::Tok?)", "Guard(Vec[parser_generator::Tok], String?)"]
+compares = true
+equates = true
+hashes = true
+
+[type."parser_generator::MostlyPlain"]
+fields = ["stops: parser_generator::ScanSet", "others: parser_generator::ByteSet"]
 compares = true
 equates = true
 hashes = true

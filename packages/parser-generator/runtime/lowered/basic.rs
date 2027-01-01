@@ -410,7 +410,7 @@ pub fn not__sync<O, I: ParserInput + Ctx, E: RtError, __NikaiaFails: nikaia_std:
 }
 
 #[allow(dead_code)]
-#[inline]
+#[inline(always)]
 pub async fn cut_err<O, I, E: RtError, __NikaiaFails: nikaia_std::error::Held>(input: &mut I, rule: impl ::core::ops::AsyncFnOnce(&mut I) -> Result<O, __NikaiaFails>) -> Result<O, nikaia_std::error::Entering<__NikaiaFails>> where E: ::core::fmt::Debug + 'static {
     Ok(match rule(input).await { __nikaia_result => match __nikaia_result {
         Ok(value) => value,
@@ -426,7 +426,7 @@ pub async fn cut_err<O, I, E: RtError, __NikaiaFails: nikaia_std::error::Held>(i
 }
 
 #[allow(non_snake_case, dead_code)]
-#[inline]
+#[inline(always)]
 pub fn cut_err__sync<O, I, E: RtError, __NikaiaFails: nikaia_std::error::Held>(input: &mut I, rule: impl ::core::ops::FnOnce(&mut I) -> Result<O, __NikaiaFails>) -> Result<O, nikaia_std::error::Entering<__NikaiaFails>> where E: ::core::fmt::Debug + 'static {
     Ok(match rule(input) {
         Ok(value) => value,
@@ -445,79 +445,54 @@ pub fn cut_err__sync<O, I, E: RtError, __NikaiaFails: nikaia_std::error::Held>(i
 #[inline]
 pub async fn alt<O, I: ParserInput, E: RtError, __NikaiaFails: nikaia_std::error::Held>(input: &mut I, first: impl ::core::ops::AsyncFnOnce(&mut I) -> Result<O, __NikaiaFails>, second: impl ::core::ops::AsyncFnOnce(&mut I) -> Result<O, __NikaiaFails>) -> Result<O, nikaia_std::error::Entering<__NikaiaFails>> where E: ::core::fmt::Debug + 'static {
     let start = input.kept();
-    let mut missed: Option<E> = None;
-    let taken: Option<O> = match first(input).await { __nikaia_result => match __nikaia_result {
-        Ok(value) => Some(value),
-        Err(error) => {
-            if nikaia_std::error::holds_in::<ErrMode<E>, _>(&error) { let (error, __nikaia_site) = nikaia_std::error::taken::<ErrMode<E>, _>(error).split(); match error {
-                    ErrMode::Backtrack(e) => {
-                        missed = Some(e);
-                        None
-                    },
-                    #[allow(unreachable_patterns)] _ => return Err(__nikaia_site.refill(error).into()),
-                } } else { match error {
-                    _ => return Err(error.into()),
-                } }
-        },
-    } };
-    match taken {
-        None => { },
-        Some(value) => { return Ok(value); },
-    }
-    input.reset(&start);
-    Ok(match second(input).await { __nikaia_result => match __nikaia_result {
-        Ok(value) => value,
-        Err(error) => {
-            if nikaia_std::error::holds_in::<ErrMode<E>, _>(&error) { let (error, __nikaia_site) = nikaia_std::error::taken::<ErrMode<E>, _>(error).split(); match error {
-                    ErrMode::Backtrack(e) => {
-                        let both = match missed {
-                            None => e,
-                            Some(before) => { let mut before = before; before.or(e) },
-                        };
-                        return Err(nikaia_std::error::throwing(ErrMode::Backtrack(both), &"alt").into())
-                    },
-                    #[allow(unreachable_patterns)] _ => return Err(__nikaia_site.refill(error).into()),
-                } } else { match error {
-                    _ => return Err(error.into()),
-                } }
-        },
-    } })
+    Ok(match match first(input).await { __nikaia_result => match __nikaia_result {
+        Ok(value) => (Some(value), None),
+        Err(error) => (None, Some(nikaia_std::error::boxed(error))),
+    } } { __nikaia_result => { let (__nikaia_value, __nikaia_caught): (_, ::core::option::Option<std::boxed::Box<dyn std::error::Error>>) = { __nikaia_result }; if let Some(value) = __nikaia_value { value } else {
+        let __nikaia_caught = __nikaia_caught.unwrap();
+        { let (__nikaia_held, __nikaia_caught) = { let error = __nikaia_caught; let __nikaia_held = nikaia_std::error::holds::<ErrMode<E>>(&*error); (__nikaia_held, error) }; if __nikaia_held { let (error, __nikaia_site) = nikaia_std::error::reopened::<ErrMode<E>>(__nikaia_caught).split(); match error {
+                ErrMode::Backtrack(missed) => {
+                    let mut missed = missed;
+                    input.reset(&start);
+                    match second(input).await { __nikaia_result => match __nikaia_result {
+                        Ok(value) => value,
+                        Err(error) => {
+                            if nikaia_std::error::holds_in::<ErrMode<E>, _>(&error) { let (error, __nikaia_site) = nikaia_std::error::taken::<ErrMode<E>, _>(error).split(); match error {
+                                    ErrMode::Backtrack(e) => return Err(nikaia_std::error::throwing(ErrMode::Backtrack(missed.or(e)), &"alt").into()),
+                                    #[allow(unreachable_patterns)] _ => return Err(__nikaia_site.refill(error).into()),
+                                } } else { match error {
+                                    _ => return Err(error.into()),
+                                } }
+                        },
+                    } }
+                },
+                #[allow(unreachable_patterns)] _ => return Err(__nikaia_site.refill(error).into()),
+            } } else { let error = __nikaia_caught; return Err(error.into()) } }
+    } } })
 }
 
 #[allow(non_snake_case, dead_code)]
 #[inline]
 pub fn alt__sync<O, I: ParserInput, E: RtError, __NikaiaFails: nikaia_std::error::Held>(input: &mut I, first: impl ::core::ops::FnOnce(&mut I) -> Result<O, __NikaiaFails>, second: impl ::core::ops::FnOnce(&mut I) -> Result<O, __NikaiaFails>) -> Result<O, nikaia_std::error::Entering<__NikaiaFails>> where E: ::core::fmt::Debug + 'static {
     let start = input.kept();
-    let mut missed: Option<E> = None;
-    let taken: Option<O> = match first(input) {
-        Ok(value) => Some(value),
-        Err(error) => {
-            if nikaia_std::error::holds_in::<ErrMode<E>, _>(&error) { let (error, __nikaia_site) = nikaia_std::error::taken::<ErrMode<E>, _>(error).split(); match error {
-                    ErrMode::Backtrack(e) => {
-                        missed = Some(e);
-                        None
-                    },
-                    #[allow(unreachable_patterns)] _ => return Err(__nikaia_site.refill(error).into()),
-                } } else { match error {
-                    _ => return Err(error.into()),
-                } }
-        },
-    };
-    match taken {
-        None => { },
-        Some(value) => { return Ok(value); },
-    }
-    input.reset(&start);
-    Ok(match second(input) {
+    Ok(match first(input) {
         Ok(value) => value,
         Err(error) => {
             if nikaia_std::error::holds_in::<ErrMode<E>, _>(&error) { let (error, __nikaia_site) = nikaia_std::error::taken::<ErrMode<E>, _>(error).split(); match error {
-                    ErrMode::Backtrack(e) => {
-                        let both = match missed {
-                            None => e,
-                            Some(before) => { let mut before = before; before.or(e) },
-                        };
-                        return Err(nikaia_std::error::throwing(ErrMode::Backtrack(both), &"alt").into())
+                    ErrMode::Backtrack(missed) => {
+                        let mut missed = missed;
+                        input.reset(&start);
+                        match second(input) {
+                            Ok(value) => value,
+                            Err(error) => {
+                                if nikaia_std::error::holds_in::<ErrMode<E>, _>(&error) { let (error, __nikaia_site) = nikaia_std::error::taken::<ErrMode<E>, _>(error).split(); match error {
+                                        ErrMode::Backtrack(e) => return Err(nikaia_std::error::throwing(ErrMode::Backtrack(missed.or(e)), &"alt").into()),
+                                        #[allow(unreachable_patterns)] _ => return Err(__nikaia_site.refill(error).into()),
+                                    } } else { match error {
+                                        _ => return Err(error.into()),
+                                    } }
+                            },
+                        }
                     },
                     #[allow(unreachable_patterns)] _ => return Err(__nikaia_site.refill(error).into()),
                 } } else { match error {

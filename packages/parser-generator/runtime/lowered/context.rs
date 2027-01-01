@@ -469,14 +469,6 @@ impl<'a, C: Ctx> Ctx for ParseInputOf<'a, C> {
     fn with_context<R>(&mut self, body: impl ::core::ops::FnOnce(&mut ParseContext<C::State>) -> R) -> R { self.state.with_context(body) }
 }
 
-impl<'a, C: Ctx> Ctx for ParseBytesOf<'a, C> {
-    type State = C::State;
-    #[inline]
-    fn cx(&self) -> &ParseContext<C::State> { self.state.cx() }
-    #[inline]
-    fn with_context<R>(&mut self, body: impl ::core::ops::FnOnce(&mut ParseContext<C::State>) -> R) -> R { self.state.with_context(body) }
-}
-
 impl<C, E, H> Emits<E> for Emitting<C, E, H> {
     #[inline]
     fn emit(&mut self, value: E) -> bool {

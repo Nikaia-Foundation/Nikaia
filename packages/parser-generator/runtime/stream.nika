@@ -983,11 +983,10 @@ fn emitting[C, E, H](
 	mut spare: Spare,
 	keep shelf: H,
 ) -> ParseBytesOf[Emitting[C, E, H]] sync {
-	let at = input.at
+	let at = input.bytes_read
+	let source = input.input_bytes[0..]
 	let state = Emitting { cx: input.state, sink: Sink::from_spare(spare), shelf: shelf }
-	let mut step = ParseBytesOf(input.source, state)
-	step.at = at
-	return step
+	return read_up_to(source, at, state)
 }
 
 /// The input `emitting` was given, as far as it is read now; the sink's room
@@ -996,11 +995,10 @@ fn emitted[C, E, H](
 	keep input: ParseBytesOf[Emitting[C, E, H]],
 	mut spare: Spare,
 ) -> ParseBytesOf[C] sync {
-	let at = input.at
+	let at = input.bytes_read
+	let source = input.input_bytes[0..]
 	input.state.sink.recycle(spare)
-	let mut read = ParseBytesOf(input.source, input.state.cx)
-	read.at = at
-	return read
+	return read_up_to(source, at, input.state.cx)
 }
 
 /// **How far the failures of a matched prefix or suffix may matter**, in the

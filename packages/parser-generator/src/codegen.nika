@@ -92,7 +92,7 @@ fn has_rule(grammar_: ref GrammarDefinition, name: String) -> bool {
 // as doing something. The action is its tokens without the braces it was
 // written in, as `syn::parse2::<syn::Expr>` reads it in the macro; outer
 // attributes are part of the expression there.
-fn does_nothing(action: ref Vec[Tok]) -> bool {
+pub fn does_nothing(action: ref Vec[Tok]) -> bool {
 	if action.len() == 0 {
 		return true
 	}
@@ -178,7 +178,7 @@ pub struct Codegen {
 	// The rules whose cuts say that they are a `=>`'s (`Codegen::cut`).
 	pub noted_rules: collections::HashSet[String],
 	// The bytes each alternative can begin with, where that is known - the
-	// fast pass's guard on a rule's alternatives (`rt::first_byte`).
+	// fast pass's guard on a rule's alternatives (`choice_of`).
 	pub first_bytes: FirstBytes,
 	// Numbers the cut scopes of one grammar, for their depth bindings.
 	pub cut_counter: i64,
@@ -1221,6 +1221,11 @@ pub fn expr_toks(ts: ref Vec[Tok]) -> Vec[Tok] {
 // `quote!(#n)` for a `usize`: `3usize`.
 pub fn usize_lit(n: i64) -> Vec[Tok] {
 	return [Tok::Lit(f"{n}usize")]
+}
+
+/// A literal `7i64`.
+pub fn i64_lit(n: i64) -> Vec[Tok] {
+	return [Tok::Lit(f"{n}i64")]
 }
 
 pub fn u8_lit(n: i64) -> Vec[Tok] {

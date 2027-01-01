@@ -396,7 +396,7 @@ where
     C: engine::Ctx,
     E: engine::RtError,
 {
-    let all: &'a [u8] = input.source;
+    let all: &'a [u8] = input.input_bytes;
     let at = in_window(&input.state, at);
     let start = at.start as i64;
     std::str::from_utf8(&all[at])
@@ -410,7 +410,7 @@ pub fn covered_raw<'a, C: engine::Ctx>(
     input: &engine::ParseBytesOf<'a, C>,
     at: std::ops::Range<usize>,
 ) -> &'a [u8] {
-    let all: &'a [u8] = input.source;
+    let all: &'a [u8] = input.input_bytes;
     &all[in_window(&input.state, at)]
 }
 

@@ -286,7 +286,7 @@ pub mod builtins {
 }
 pub mod codegen {
     #[allow(unused_imports)]
-    pub use super::{is_template, generate_rust, Codegen, called, no_step, ok, ok_type, reported, ok_unit, dropped, thrown, ident_path, entered, count_lit, byte_str, codegen_new, q, ident, joined, each_followed, each_preceded, concat, ty_toks, expr_toks, usize_lit, u8_lit, u64_lit, bool_lit, str_lit, lit_str, lit_char, lit_byte_str, display, generic_params, where_predicates, is_lifetime_param, type_param_name, path_get_ident, path_is_ident, path_segments, str_or_char_value, rustc_display};
+    pub use super::{is_template, does_nothing, generate_rust, Codegen, called, no_step, ok, ok_type, reported, ok_unit, dropped, thrown, ident_path, entered, count_lit, byte_str, codegen_new, q, ident, joined, each_followed, each_preceded, concat, ty_toks, expr_toks, usize_lit, i64_lit, u8_lit, u64_lit, bool_lit, str_lit, lit_str, lit_char, lit_byte_str, display, generic_params, where_predicates, is_lifetime_param, type_param_name, path_get_ident, path_is_ident, path_segments, str_or_char_value, rustc_display};
 }
 pub mod codegen_edge {
     #[allow(unused_imports)]
@@ -294,7 +294,7 @@ pub mod codegen_edge {
 }
 pub mod codegen_expr {
     #[allow(unused_imports)]
-    pub use super::{alt_of, compile_error, set_binding, replace_type, ScanSet, substitute_pattern, get_inner_binding, literal_named, boxed, unboxed};
+    pub use super::{choice_of, byte_set_lit, compile_error, set_binding, replace_type, ScanSet, substitute_pattern, get_inner_binding, literal_named, boxed, unboxed};
 }
 pub mod codegen_fields {}
 pub mod codegen_fixed {
@@ -356,4 +356,4 @@ pub mod validator {
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "ddfcc905f27aa47a34a5b8a52a9d65cdd67182e8e09d72866624f4b82faa9c34";
+pub const LOWERED_DIGEST: &str = "063a60238af31631e3490f52f30e896c8bb9f4f66218d0bc43395322b2f2c989";

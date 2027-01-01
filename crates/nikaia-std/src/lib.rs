@@ -474,7 +474,10 @@ pub mod runtime {
     clippy::wrong_self_convention,
     // A `let mut` a loop sets first is written with a value, as every `let` is
     // (`walks.nika`'s `run`); the compiler crate's list allows it too.
-    unused_assignments
+    unused_assignments,
+    // A value whose type has a rule is held under the type's name while the
+    // rule is asked (`input.nika`'s `parseBytesOf`).
+    non_snake_case
 )]
 pub mod parser_runtime {
     include!("../../../packages/parser-generator/runtime/lowered.rs");

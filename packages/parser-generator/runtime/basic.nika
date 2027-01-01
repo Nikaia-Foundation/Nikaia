@@ -388,8 +388,10 @@ pub fn not[O, I: ParserInput + Ctx, E: RtError](
 	}
 }
 
-/// Makes a miss of `rule` a cut: no other alternative is tried after it.
-@inline
+/// Makes a miss of `rule` a cut: no other alternative is tried after it. It is
+/// two lines around each element behind a cut, and a call of them costs more
+/// than they do.
+@inline(always)
 pub fn cut_err[O, I, E: RtError](
 	mut input: I,
 	rule: fn(mut input: I) -> O throws,
@@ -412,29 +414,16 @@ pub fn alt[O, I: ParserInput, E: RtError](
 	second: fn(mut input: I) -> O throws,
 ) -> O sync(first, second) throws {
 	let start = input.kept()
-	let mut missed: E? = null
-	let taken: O? = first(input) catch {
+	return first(input) catch {
 		match error {
-			ErrMode[E]::Backtrack(e) => {
-				missed = e
-				null
-			}
-			else => throw error,
-		}
-	}
-	match taken {
-		null => {}
-		value => return value,
-	}
-	input.reset(start)
-	return second(input) catch {
-		match error {
-			ErrMode[E]::Backtrack(e) => {
-				let both = match missed {
-					null => e,
-					before => before.or(e),
+			ErrMode[E]::Backtrack(missed) => {
+				input.reset(start)
+				second(input) catch {
+					match error {
+						ErrMode[E]::Backtrack(e) => throw ErrMode::Backtrack(missed.or(e)),
+						else => throw error,
+					}
 				}
-				throw ErrMode::Backtrack(both)
 			}
 			else => throw error,
 		}

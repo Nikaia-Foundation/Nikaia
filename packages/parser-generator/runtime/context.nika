@@ -383,7 +383,10 @@ pub trait Ctx {
 	/// The context.
 	fn cx(self) -> ParseContext[Self.State] from self sync
 	/// Runs `body` on the context, which it may change.
-	fn with_context[R](mut self, once body: fn(mut cx: ParseContext[Self.State]) -> R sync) -> R sync
+	fn with_context[R](
+		mut self,
+		once body: fn(mut cx: ParseContext[Self.State]) -> R sync,
+	) -> R sync
 }
 
 impl[S] Ctx for ParseContext[S] {
@@ -634,18 +637,6 @@ impl[C: Ctx, E, H] Ctx for Emitting[C, E, H] {
 }
 
 impl[C: Ctx] Ctx for ParseInputOf[C] {
-	type State = C.State
-	@inline
-	fn cx(self) -> ParseContext[C.State] from self {
-		return self.state.cx()
-	}
-	@inline
-	fn with_context[R](mut self, body: fn(mut cx: ParseContext[C.State]) -> R sync) -> R {
-		return self.state.with_context(body)
-	}
-}
-
-impl[C: Ctx] Ctx for ParseBytesOf[C] {
 	type State = C.State
 	@inline
 	fn cx(self) -> ParseContext[C.State] from self {
