@@ -3111,114 +3111,6 @@ miter the search that decides the inputs first can be the shorter one. Two
 adders of 16 bits that differ in one gate (`choose=0,rows=0,congr=0`):
 `just=0` 33 decisions and no conflict, all 33 counted as not needed; `just=2`
 128 decisions and 76 conflicts.
-### 7.33 A tight count is learned before the search, as a sum of rows (#6359)
-
-Two files of the branch `domains` (7.26) have no short refutation by
-resolution and a short one by counting: battleship/d88c, a design in which 13
-groups of 13 literals, at most one true in each, stand against 169 clauses
-each of which needs one of them, and hidoku/6147, where the cells and the
-values of a path are each at most once. In both the count is tight: the
-groups allow `n` true literals, each satisfies at most `k` of `m` clauses, and
-`n·k = m`. Then every clause holds exactly one true literal and every group
-exactly one, and that two literals of a clause exclude each other is a clause
-resolution needs long to find. `sv_count.nika` reads such sets before the
-search and learns what follows; the setting is `count` (1 in the branch
-`domains`, 0 in the others).
-
-**The log.** A DIMACS atom had no row: the log knew it as an atom that says
-nothing (`0 <= 0`). One new step, `AtomColumn(atom, column)`, reads such an
-atom as `1 - x <= 0` over a fresh integer column `x` and gives the column's
-two bounds `0 <= x <= 1`. From there the steps are those the log had: a
-clause is a row by `ClauseBound` ("its literals add up to at least 1"), rows
-are added by `Combine` and divided by `Round`, and a clause is read back from
-a row by `Farkas` with the literals it negates. The checker keeps for every
-bound whether it assumes a literal; a lemma over bounds that assume none
-needs no walk through the clauses and is accepted in the replay beside the
-search too. What is logged for a set:
-
-* a group's row "at most 1", from its binary clauses, one member at a time:
-  `t - 1` times the row of `t` members and the `t` clauses of the new one,
-  divided by `t`. A group said with helper variables (hidoku's cells: 18
-  groups of up to four literals a cell, linked by 17 helpers) is the sum of
-  its parts, in which the helpers cancel;
-* for a clause of the set, `k` times all groups and all other clauses: its
-  literals add up to at most 1, and each pair of them is a clause (the
-  exclusions);
-* for a group, all clauses and `k` times the other groups: it has a true
-  literal;
-* for a literal in fewer than `k` of the clauses, `k` times all groups and
-  all clauses: it is false;
-* where `n·k < m`, the same sum is `0 >= 1`: the empty clause.
-
-A sum is written as one `Combine` of the rows it started from, never of a
-sum multiplied again: `Combine` divides a row by the gcd of its numbers,
-and a product would not be found again.
-
-**What is read.** Groups are cliques of three literals or more in the binary
-clauses, of literals open at level zero, each literal in one group; groups
-linked by a literal and its negation are made one. Clauses are those whose
-open literals are all in groups. Covering clauses the file does not write
-are asked of unit propagation: of the groups of one size, the literals at
-one place; all of them false and a conflict gives the clause with its hints
-(hidoku's "some cell holds value v": 32 of 36 candidates). The count is
-taken for each set that hangs together, first of all clauses; where that
-says nothing and there are implied clauses, of those and the shortest clause
-within each group. The reading visits at most 4 binary clauses a literal of
-the file, the propagation and the rows at most 64 ticks a literal (4 million
-at least); where a bound ends it the stats line says `cut`.
-
-**Measured.** Run of 2027-01-01, the rod at the commit of this section,
-`budget=3000000`, a limit of 60 s, one run at a time, times of single runs.
-With `count=1` forced in every branch, the count alone (`budget=1`) finds a
-set with something to learn in 8 of the 128 files of the sample; in 44 more
-it reads groups and learns nothing (an implied clause that no tight set uses
-is taken out of the log again). Conflicts with the seed as set, 1 and 2;
-`-` is no answer in 60 s:
-
-| file | branch | learned | count=1 | count=0 |
-|---|---|---|---|---|
-| battleship/d88c | domains | 13 182 exclusions, 13 groups | unsat 14 / 14 / 14 (0.3 s) | - / - / - |
-| hidoku/6147 | domains | 10 869 exclusions, 360 units, 32 implied | unsat 1 / 1 / 1 (0.3 s) | - / - / - |
-| diagnosis/9a83 | domains | 1 504 units in 107 sets, 7 implied | - / - / - | - / - / - |
-| fpga-routing/1890 | symmetry | the empty clause | unsat 0 / 0 / 0 (0.3 s) | unsat 415 684 / 557 954 / 419 920 (6.8 s) |
-| edge-matching/cbd0 | general | 24 exclusions, 4 groups, 3 implied | - / - / - | - / - / - |
-| modcircuits/d932 | general | 1 group | - / - / - | - / - / - |
-| oddball-weighing/1c30 | implications | 37 units, 4 implied | unsat 559 477 / 579 964 / 849 683 | unsat 631 756 / 502 774 / 620 060 |
-| oddball-weighing/296f | implications | 3 units, 6 implied | unsat 133 802 / 136 356 / 126 094 | unsat 155 981 / 158 908 / 188 511 |
-
-The first two are the files the count was built for; each log is accepted,
-kept whole (`keep=0`) and replayed beside the search. fpga-routing/1890 is
-the pigeons of its channels, which the branch `symmetry` refutes by its
-breaks without the count (default: 415 684 conflicts). On the two oddball
-files the units are few and the difference is within what a seed does.
-The count is therefore on in `domains` alone.
-
-Of the 21 files of `domains`, 19 have groups and 3 a set with something to
-learn. Where nothing is learned the search is the one without the count: on
-scheduling/081f, scheduling/0e1d, planning/21b1, subgraph-isomorphism/5c29
-and argumentation/00d5, `budget=20000`, every counter of the stats line is
-the same but the log's steps (two to 86 more: implied clauses written and
-deleted) and the count of clauses learned that goes with them.
-
-**Cost.** Counted with callgrind, instructions. The largest file of the
-branch, independent-set/41f5 (2.9 million clauses), has two XOR rows, and
-beside XOR rows the count is not taken: a run of 10 000 conflicts is
-148 590 889 976, and the run to the first conflict differs by 11 618 between
-`count=1` and `count=0` (`bva=0`: 19 962 366 943 and 19 962 355 325). The
-largest file on which the count reads is puzzle/a2fe (17 MB): 81 groups,
-888 candidates asked, nothing learned, 544 174 599 (6 722 349 884 against
-6 178 175 285 to the first conflict, `bva=0`) of the 88 768 532 496 of its
-run of 10 000 conflicts, 0.61 %.
-
-**Not built.** The candidates for implied clauses are the places of groups
-of one size only; two literals are no group; a literal is in one group; `k`
-is the largest number of clauses a literal is in, so a set in which the
-literals differ has slack unless the few are the units. Neither the VeriPB
-nor the DRAT export says the rows yet, so the program of the competition
-(`sv_cnf_run`) runs without the count. The rows are what a cardinality read
-from a counter needs next (independent-set: a one-hot counter bounded by the
-cliques' rows): the counter's clauses as rows over the same columns, and a
-sum that is not tight but contradicts the bound.
 
 **Item 2, built** (`just=2`). `pick` skips an open variable that is not
 needed and remembers it with the length of the trail. It returns to the heap
@@ -3235,9 +3127,9 @@ them, as a learned clause does. (Counting every row's variables as needed,
 as the issue says it, left nothing to skip on a circuit of XORs: the rows
 gathered from the clauses name each of its variables.)
 
-**Item 3, measured.** Runs of 2026-12-31 and 2027-01-01, the rod at 2a8436ba, `just=0`
-against `just=2` in every branch, a limit of 60 s of processor time, three
-runs at once on four cores that other work shared; times are processor time of
+**Item 3, measured.** Runs of 2026-12-31 and 2027-01-01, the rod at
+2a8436ba, `just=0` against `just=2` in every branch, a limit of 60 s of
+processor time, three runs at once on four cores that other work shared; times are processor time of
 single runs, PAR-2 counts a file without an answer as 120 s. No run of either
 setting answered against a file's stated status, with a model that breaks a
 clause or with a log that `sv_check` rejects (the rod prints `sat` and `unsat`
@@ -3348,6 +3240,115 @@ phases and elimination by gates the J-frontier is worth nothing measurable
 on these files. What could still be tried, not built: `just=2` with the
 gates kept from elimination, which is another search and costs the
 elimination's gain (7.8).
+
+### 7.33 A tight count is learned before the search, as a sum of rows (#6359)
+
+Two files of the branch `domains` (7.26) have no short refutation by
+resolution and a short one by counting: battleship/d88c, a design in which 13
+groups of 13 literals, at most one true in each, stand against 169 clauses
+each of which needs one of them, and hidoku/6147, where the cells and the
+values of a path are each at most once. In both the count is tight: the
+groups allow `n` true literals, each satisfies at most `k` of `m` clauses, and
+`n·k = m`. Then every clause holds exactly one true literal and every group
+exactly one, and that two literals of a clause exclude each other is a clause
+resolution needs long to find. `sv_count.nika` reads such sets before the
+search and learns what follows; the setting is `count` (1 in the branch
+`domains`, 0 in the others).
+
+**The log.** A DIMACS atom had no row: the log knew it as an atom that says
+nothing (`0 <= 0`). One new step, `AtomColumn(atom, column)`, reads such an
+atom as `1 - x <= 0` over a fresh integer column `x` and gives the column's
+two bounds `0 <= x <= 1`. From there the steps are those the log had: a
+clause is a row by `ClauseBound` ("its literals add up to at least 1"), rows
+are added by `Combine` and divided by `Round`, and a clause is read back from
+a row by `Farkas` with the literals it negates. The checker keeps for every
+bound whether it assumes a literal; a lemma over bounds that assume none
+needs no walk through the clauses and is accepted in the replay beside the
+search too. What is logged for a set:
+
+* a group's row "at most 1", from its binary clauses, one member at a time:
+  `t - 1` times the row of `t` members and the `t` clauses of the new one,
+  divided by `t`. A group said with helper variables (hidoku's cells: 18
+  groups of up to four literals a cell, linked by 17 helpers) is the sum of
+  its parts, in which the helpers cancel;
+* for a clause of the set, `k` times all groups and all other clauses: its
+  literals add up to at most 1, and each pair of them is a clause (the
+  exclusions);
+* for a group, all clauses and `k` times the other groups: it has a true
+  literal;
+* for a literal in fewer than `k` of the clauses, `k` times all groups and
+  all clauses: it is false;
+* where `n·k < m`, the same sum is `0 >= 1`: the empty clause.
+
+A sum is written as one `Combine` of the rows it started from, never of a
+sum multiplied again: `Combine` divides a row by the gcd of its numbers,
+and a product would not be found again.
+
+**What is read.** Groups are cliques of three literals or more in the binary
+clauses, of literals open at level zero, each literal in one group; groups
+linked by a literal and its negation are made one. Clauses are those whose
+open literals are all in groups. Covering clauses the file does not write
+are asked of unit propagation: of the groups of one size, the literals at
+one place; all of them false and a conflict gives the clause with its hints
+(hidoku's "some cell holds value v": 32 of 36 candidates). The count is
+taken for each set that hangs together, first of all clauses; where that
+says nothing and there are implied clauses, of those and the shortest clause
+within each group. The reading visits at most 4 binary clauses a literal of
+the file, the propagation and the rows at most 64 ticks a literal (4 million
+at least); where a bound ends it the stats line says `cut`.
+
+**Measured.** Run of 2027-01-01, the rod at the commit of this section,
+`budget=3000000`, a limit of 60 s, one run at a time, times of single runs.
+With `count=1` forced in every branch, the count alone (`budget=1`) finds a
+set with something to learn in 8 of the 128 files of the sample; in 44 more
+it reads groups and learns nothing (an implied clause that no tight set uses
+is taken out of the log again). Conflicts with the seed as set, 1 and 2;
+`-` is no answer in 60 s:
+
+| file | branch | learned | count=1 | count=0 |
+|---|---|---|---|---|
+| battleship/d88c | domains | 13 182 exclusions, 13 groups | unsat 14 / 14 / 14 (0.3 s) | - / - / - |
+| hidoku/6147 | domains | 10 869 exclusions, 360 units, 32 implied | unsat 1 / 1 / 1 (0.3 s) | - / - / - |
+| diagnosis/9a83 | domains | 1 504 units in 107 sets, 7 implied | - / - / - | - / - / - |
+| fpga-routing/1890 | symmetry | the empty clause | unsat 0 / 0 / 0 (0.3 s) | unsat 415 684 / 557 954 / 419 920 (6.8 s) |
+| edge-matching/cbd0 | general | 24 exclusions, 4 groups, 3 implied | - / - / - | - / - / - |
+| modcircuits/d932 | general | 1 group | - / - / - | - / - / - |
+| oddball-weighing/1c30 | implications | 37 units, 4 implied | unsat 559 477 / 579 964 / 849 683 | unsat 631 756 / 502 774 / 620 060 |
+| oddball-weighing/296f | implications | 3 units, 6 implied | unsat 133 802 / 136 356 / 126 094 | unsat 155 981 / 158 908 / 188 511 |
+
+The first two are the files the count was built for; each log is accepted,
+kept whole (`keep=0`) and replayed beside the search. fpga-routing/1890 is
+the pigeons of its channels, which the branch `symmetry` refutes by its
+breaks without the count (default: 415 684 conflicts). On the two oddball
+files the units are few and the difference is within what a seed does.
+The count is therefore on in `domains` alone.
+
+Of the 21 files of `domains`, 19 have groups and 3 a set with something to
+learn. Where nothing is learned the search is the one without the count: on
+scheduling/081f, scheduling/0e1d, planning/21b1, subgraph-isomorphism/5c29
+and argumentation/00d5, `budget=20000`, every counter of the stats line is
+the same but the log's steps (two to 86 more: implied clauses written and
+deleted) and the count of clauses learned that goes with them.
+
+**Cost.** Counted with callgrind, instructions. The largest file of the
+branch, independent-set/41f5 (2.9 million clauses), has two XOR rows, and
+beside XOR rows the count is not taken: a run of 10 000 conflicts is
+148 590 889 976, and the run to the first conflict differs by 11 618 between
+`count=1` and `count=0` (`bva=0`: 19 962 366 943 and 19 962 355 325). The
+largest file on which the count reads is puzzle/a2fe (17 MB): 81 groups,
+888 candidates asked, nothing learned, 544 174 599 (6 722 349 884 against
+6 178 175 285 to the first conflict, `bva=0`) of the 88 768 532 496 of its
+run of 10 000 conflicts, 0.61 %.
+
+**Not built.** The candidates for implied clauses are the places of groups
+of one size only; two literals are no group; a literal is in one group; `k`
+is the largest number of clauses a literal is in, so a set in which the
+literals differ has slack unless the few are the units. Neither the VeriPB
+nor the DRAT export says the rows yet, so the program of the competition
+(`sv_cnf_run`) runs without the count. The rows are what a cardinality read
+from a counter needs next (independent-set: a one-hot counter bounded by the
+cliques' rows): the counter's clauses as rows over the same columns, and a
+sum that is not tight but contradicts the bound.
 
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
