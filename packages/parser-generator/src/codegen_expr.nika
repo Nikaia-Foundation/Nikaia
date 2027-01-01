@@ -1375,6 +1375,9 @@ impl Codegen {
 				if self.is_bytes() && (name == "line_ending" || name == frame_end_name()) {
 					return tokens("&'a [u8]")
 				}
+				if name == "output" && self.grammar_.output != null {
+					return self.output_list()
+				}
 				for b in builtins() {
 					if b.name == name {
 						return tokens(b.return_type)
@@ -1928,10 +1931,14 @@ impl Codegen {
 
 			// --- Normal function call for NON-template rules ---
 			let fn_name = self.inner_name(name_str, self.edge_copy())
-			if args.len() == 0 {
+			let appends = self.append_rules.contains(name_str)
+			if args.len() == 0 && !appends {
 				return q("#fn_name(input)", [("fn_name", fn_name)])
 			}
 			let mut arg_exprs: Vec[Vec[Tok]] = []
+			if appends {
+				arg_exprs.push(ident("__wg_rows"))
+			}
 			for arg in args {
 				arg_exprs.push(self.generate_argument_expr(arg, is_lexical))
 			}
@@ -2150,6 +2157,9 @@ impl Codegen {
 			// A value too large for `T` says why: the reader's error is the
 			// failure's message.
 			return self.capture_dec(call_generics, args, is_lexical)
+		} else if name == "output" && self.grammar_.output != null {
+			// `output(p)`: the items `p` appended, as a list.
+			return self.output_element(args, is_lexical)
 		} else if name == "intern" {
 			// `intern(p)`: the one builtin that takes an argument. The
 			// argument is an ordinary pattern, so `intern(until(";"))` and
@@ -2718,7 +2728,8 @@ impl Codegen {
 		// A character loop nobody looks at is a scan. One that is bound still
 		// collects its elements, which is what its type says it does; under
 		// `text(…)` it is taken as a scan there.
-		if is_discarded && fixed {
+		let appends = self.appends(inner)
+		if is_discarded && fixed && !appends {
 			match self.char_loop_text(inner, fmin, fmax, is_lexical) {
 				run => {
 					if self.is_bytes() && loop_element_ends_in_any(inner) {
@@ -2729,7 +2740,7 @@ impl Codegen {
 				null => {}
 			}
 		}
-		if is_lexical && fixed && (fmin == 0 || fmin == 1) && fmax == null {
+		if is_lexical && fixed && !appends && (fmin == 0 || fmin == 1) && fmax == null {
 			match self.class_run_of(inner) {
 				cw => {
 					// `digit+` is `digit1`: one word scan, not a call per digit.
@@ -2746,7 +2757,7 @@ impl Codegen {
 				null => {}
 			}
 		}
-		let mostly = if is_discarded && fixed && fmin == 0 && fmax == null {
+		let mostly = if is_discarded && fixed && !appends && fmin == 0 && fmax == null {
 			self.mostly_plain(inner, is_lexical)
 		} else {
 			null
@@ -2756,7 +2767,11 @@ impl Codegen {
 		if !is_lexical && !self.ws_empty {
 			elem = self.skipped(p)
 		}
-		if is_discarded || self.is_char_class(inner) {
+		let tracked = self.item_may_be_dropped(inner, null)
+		if tracked {
+			elem = repeated_item(elem, min)
+		}
+		if is_discarded || (!appends && self.is_char_class(inner)) {
 			// Nobody reads the elements: they are counted, not collected.
 			let counting = entered(q(
 				"__wg::repeat_counting_bounded__sync::<_, __WgEr, _>(input, #min, #max, &mut #elem)",
@@ -2787,7 +2802,7 @@ impl Codegen {
 				null => {}
 			}
 			if is_discarded {
-				return dropped(counting)
+				return dropped(repeated(tracked, counting))
 			}
 			// A run of digits is text in a byte grammar too (ADR 25 D2); a
 			// run of `any` there is checked text, as `any` is a checked
@@ -2797,7 +2812,7 @@ impl Codegen {
 			}
 			return self.matched_by(q("let _ = #counting?;", [("counting", counting)]))
 		}
-		return match self.grammar_.collect {
+		return repeated(tracked, match self.grammar_.collect {
 			// `collect L;`: the same loop, into `L<_>` (SYNTAX.md, *Collections*).
 			list => {
 				let collecting = entered(q(
@@ -2834,7 +2849,7 @@ impl Codegen {
 				"__wg::repeat_recording_bounded__sync::<_, _, __WgEr, _>(input, #min, #max, &mut #elem)",
 				[("min", min.clone()), ("max", max.clone()), ("elem", called(elem))],
 			))
-		}
+		})
 	}
 
 	// What the first item of a repetition begins with, the whitespace in front of
@@ -2870,7 +2885,7 @@ impl Codegen {
 		is_discarded: bool,
 	) -> Vec[Tok] {
 		let p = self.parser_expr_node(pattern, is_lexical, is_discarded)
-		return self.edge(p, pattern)
+		return self.edge(self.pattern_cut_back(pattern, p), pattern)
 	}
 
 	fn parser_expr_node(
@@ -3065,7 +3080,10 @@ impl Codegen {
 			if is_lexical {
 				sets.push(self.first_bytes.alternative(a.seq, false))
 			}
-			let p = self.generate_sequence_parser(a.seq, is_lexical, is_discarded)
+			let mut p = self.generate_sequence_parser(a.seq, is_lexical, is_discarded)
+			if self.any_appends(a.seq) {
+				p = cut_back(p)
+			}
 			if is_discarded {
 				ps.push(dropped(p))
 			} else {
@@ -3093,7 +3111,10 @@ impl Codegen {
 		// recovery: it is what runs over the broken region, and it is
 		// reached exactly when a file has many errors.
 		let skip_to = dropped(self.generate_skip_to(sync_, is_lexical))
-		let skip = self.edge(skip_to, null)
+		let skip = self.edge(
+			if self.appends(sync_) { leaves_nothing(skip_to) } else { skip_to },
+			null,
+		)
 		// Which failures of the body it recovers from (recover.nika), and
 		// whether the fast pass keeps the cut stash (`rt::recorded_commit`).
 		let cuts = recover_cuts(self.grammar_, body)
@@ -3190,10 +3211,14 @@ impl Codegen {
 		if !is_lexical {
 			p = self.skipped(p)
 		}
-		let counting = entered(q(
+		let tracked = self.item_may_be_dropped(pattern, null)
+		if tracked {
+			p = repeated_item(p, count_lit(0))
+		}
+		let counting = repeated(tracked, entered(q(
 			"__wg::repeat_counting__sync::<_, __WgEr, _>(input, 0i64, &mut #p)",
 			[("p", called(p))],
-		))
+		)))
 		return q("
 			{
 				let __wg_n = #counting?;
@@ -3313,6 +3338,11 @@ impl Codegen {
 		if !is_lexical {
 			p = self.skipped(p)
 		}
+		let tracked = self.item_may_be_dropped(f.pattern, f.sep)
+		if tracked {
+			// An empty item ends a `fold`, however few it has.
+			p = repeated_item(p, count_lit(0))
+		}
 		// A step whose accumulator is written `&mut` changes it in
 		// place (ADR 24 §11); any other step takes and returns it.
 		let mut fold = ident_path("fold_bounded__sync")
@@ -3352,7 +3382,7 @@ impl Codegen {
 		}
 		// `init` as the argument of a call is read before `step`, which so knows
 		// the type of what it folds into: rustc leaves a bare closure for last.
-		let folded = entered(q("
+		let folded = repeated(tracked, entered(q("
 			#fold::<_, _, _, __WgEr, _>(
 				input,
 				#min,
@@ -3374,7 +3404,7 @@ impl Codegen {
 			("p", called(p)),
 			("init", expr_toks(f.init)),
 			("step", expr_toks(f.step)),
-		]))
+		])))
 		return match bounds {
 			b => within_bounds(b, folded)
 			null => folded

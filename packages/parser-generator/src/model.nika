@@ -15,6 +15,9 @@ pub struct GrammarDefinition {
 	pub input: InputKind,
 	// `collect L;`: the path, `None` is `Vec`.
 	pub collect: Vec[Tok]?,
+	// `output T;`: what an item of the grammar's output is (grammar-syntax
+	// D23).
+	pub output: Vec[Tok]?,
 	pub imports: Vec[ImportedGrammar],
 	// The `use` items, each with its `use` and `;`; an inherited grammar's
 	// `use super::Name::*;` first.

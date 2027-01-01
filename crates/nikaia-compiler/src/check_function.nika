@@ -1728,10 +1728,7 @@ fn check_function_grammar[H: CheckHost](
 	state.appends = []
 	state.grammar_output = null
 	match gram.output {
-		output => {
-			state.grammar_output = host.type_of(output.node)
-			state.findings.push(grammar_output_unbuilt(named, output.span))
-		},
+		output => state.grammar_output = host.type_of(output.node),
 		null => {},
 	}
 	for rule in gram.rules {

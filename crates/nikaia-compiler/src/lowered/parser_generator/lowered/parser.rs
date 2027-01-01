@@ -489,6 +489,7 @@ pub fn parse_grammar(ts: Vec<Tok>) -> Result<GrammarDefinition, std::boxed::Box<
     let mut interner: Option<Vec<Tok>> = None;
     let mut input: Option<InputKind> = None;
     let mut collect: Option<Vec<Tok>> = None;
+    let mut output: Option<Vec<Tok>> = None;
     while !content.is_empty() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         if content.peek_word(0, "use") { uses.push(parse_use(&mut content)?); } else if content.peek_word(0, "import") { nested.push_in(parse_import(&mut content)?, nikaia_std::block::place::Block); } else if content.peek_word(0, "state") && !content.peek_punct_at(1, "->") {
@@ -510,6 +511,12 @@ pub fn parse_grammar(ts: Vec<Tok>) -> Result<GrammarDefinition, std::boxed::Box<
             content.punct(";")?;
             if input.is_some() { return Err(nikaia_std::error::raise(fail(String::from("a grammar declares its `input` at most once")), &"parse_grammar")); }
             input = Some(InputKind::Bytes);
+        } else if content.peek_word(0, "output") && !content.peek_punct_at(1, "->") {
+            content.pos += 1;
+            let ty = parse_type(&mut content)?;
+            content.punct(";")?;
+            if output.is_some() { return Err(nikaia_std::error::raise(fail(String::from("a grammar declares at most one `output`")), &"parse_grammar")); }
+            output = Some(ty);
         } else if peek_collect_decl(&mut content) {
             content.pos += 1;
             let path = parse_mod_path(&mut content)?;
@@ -528,7 +535,7 @@ pub fn parse_grammar(ts: Vec<Tok>) -> Result<GrammarDefinition, std::boxed::Box<
         },
         None => { },
     }
-    Ok(GrammarDefinition { name, rules, extern_rules, state, interner, input: nikaia_std::index::or(input, || InputKind::Text), collect, imports, uses })
+    Ok(GrammarDefinition { name, rules, extern_rules, state, interner, input: nikaia_std::index::or(input, || InputKind::Text), collect, output, imports, uses })
 }
 
 #[inline(always)]
@@ -1062,7 +1069,7 @@ pub(crate) fn parse_rule_call(s: &mut Stream, binding: Option<String>, cx: &mut 
         };
         let simple = path.len() == 1;
         let word = if simple { show(&path) } else { String::from("") };
-        let builtin = simple && (word == "separated" || word == "repeated" || word == "intern" || word == "text" || word == "bytes" || word == "dec");
+        let builtin = simple && (word == "separated" || word == "repeated" || word == "intern" || word == "output" || word == "text" || word == "bytes" || word == "dec");
         if named || builtin || valued { args = parse_args(s, cx)?; }
     }
     Ok(ModelPattern::RuleCall(binding, path, generics, args))

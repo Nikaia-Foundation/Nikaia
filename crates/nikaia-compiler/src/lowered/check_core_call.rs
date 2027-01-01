@@ -2610,6 +2610,7 @@ pub(crate) fn check_core_call<H: CheckHost>(state: &mut CheckState, world: &Chec
             for arg in args.iter() { let _ = check_core_expr(state, world, host, arg, span); }
             return Ty::Tuple(vec![]);
         }
+        state.facts.action_appends.insert(id_of(func) as i64);
         let row: Ty = nikaia_std::index::or(match state.appending.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,

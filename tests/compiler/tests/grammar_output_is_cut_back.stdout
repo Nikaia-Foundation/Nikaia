@@ -1,0 +1,11 @@
+choice: 1 2 1000 | 1 2 2000
+group: 1 2 | 1 2
+repeated: 1 2, left 3
+empty: 1 2.
+separated: 1 0 2 | 1 0 2
+optional: 1
+action: 2 20 4 40
+lookahead: 1 2
+recovered: 1 2 7 4 5 7
+nested: 1 300 5 | 1 0 5
+left: 1 2 -1 3 -1 | 1 2 -1

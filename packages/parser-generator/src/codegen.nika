@@ -238,6 +238,10 @@ pub struct Codegen {
 	// stream whose root is among them shelves on its steps' shelves.
 	// Worked out once; empty in a grammar without a `#[stream]` rule.
 	pub shelve_rules: collections::HashSet[String],
+	// The rules that append to the grammar's output, themselves or through
+	// one they call: their parsers take the list they append to
+	// (`codegen_output`). Empty in a grammar without an `output T;`.
+	pub append_rules: collections::HashSet[String],
 	// Whether every rule's parser is generated twice (ADR 27 §3, *Per-mode
 	// copies*): untracked for the plain entry points, and tracked under
 	// `__edge_…` names for the stream readers and everything they reach.
@@ -800,6 +804,7 @@ pub fn codegen_new(grammar_: GrammarDefinition, frames: Frames, streams: Streams
 	let edge_k = lookahead(grammar_)
 	let literal = literal_rules(grammar_)
 	let consuming = consuming_rules(grammar_)
+	let appending = rules_that_append(grammar_)
 	let fb = first_bytes_new(grammar_)
 	let items = fold_items(grammar_)
 	let ws_empty = empty_ws(grammar_)
@@ -837,6 +842,7 @@ pub fn codegen_new(grammar_: GrammarDefinition, frames: Frames, streams: Streams
 		error_bound: [],
 		emit_bounds: collections::HashMap(),
 		shelve_rules: collections::HashSet(),
+		append_rules: appending,
 		dual: dual,
 		generic_ctx: generic_ctx,
 		tracked_rules: tracked_rules,

@@ -227,7 +227,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed> FirstBytes<__S0
                     },
                     None => { },
                 }
-                let captures = if name == "text" || name == "bytes" { !args.is_empty() && generics.is_empty() } else if name == "dec" { !args.is_empty() } else if name == "intern" { args.len() == 1 && generics.is_empty() } else { false };
+                let captures = if name == "text" || name == "bytes" || name == "output" { !args.is_empty() && generics.is_empty() } else if name == "dec" { !args.is_empty() } else if name == "intern" { args.len() == 1 && generics.is_empty() } else { false };
                 if captures {
                     let mut seq: Vec<ModelPattern> = vec![];
                     seq.reserve(args.iter().size_hint().0); for a in args.iter() { seq.push(match a.pattern() { Some(__nikaia_value) => __nikaia_value, None => return start_unknown() }); }

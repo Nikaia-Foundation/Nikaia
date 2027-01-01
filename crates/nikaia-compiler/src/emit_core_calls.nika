@@ -2528,6 +2528,16 @@ impl EmitState {
 			out.push(")))")
 			return
 		}
+		// **`append(item)` in a grammar's action** (ADR-grammar-syntax-v1 D23):
+		// at the end of `__wg_rows`, the output the generator hands each rule
+		// that reaches an `append`. The item is made first, so an action
+		// inside it finds the output free.
+		if args.len() == 1 && self.facts.action_appends.contains(node_key(func)) {
+			out.push("{ let __wg_item = ")
+			self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
+			out.push("; __wg_rows.borrow_mut().push(__wg_item); }")
+			return
+		}
 		if self.emit_wide_call(
 			world,
 			walk,

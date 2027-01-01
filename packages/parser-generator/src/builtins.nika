@@ -25,6 +25,10 @@ pub fn builtins() -> Vec[BuiltIn] {
 		builtin_entry("raw_ident", "&'a str"),
 		// Takes one argument - the pattern whose text is interned.
 		builtin_entry("intern", "Symbol"),
+		// Takes one argument - the pattern whose appended items it
+		// yields. Only in a grammar that declares `output T;`, and the
+		// type is a list of that `T`.
+		builtin_entry("output", "Vec<T>"),
 		// Takes one argument - the pattern whose matched input is
 		// handed back instead of its value.
 		builtin_entry("text", "&'a str"),

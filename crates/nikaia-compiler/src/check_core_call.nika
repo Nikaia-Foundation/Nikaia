@@ -4367,6 +4367,7 @@ fn check_core_call[H: CheckHost](
 			}
 			return Ty::Tuple([])
 		}
+		state.facts.action_appends.insert(id_of(func) as i64)
 		let row: Ty = state.appending?.clone() ?? Ty::Unknown
 		let found = check_core_expr(state, world, host, args[0], span)
 		// A text literal is an item of its own, as an `emit`'s is (#3278).
