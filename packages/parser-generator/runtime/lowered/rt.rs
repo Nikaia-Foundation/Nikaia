@@ -1422,10 +1422,10 @@ pub fn dec_run__sync<T, C: Ctx, E: RtError, __NikaiaFails: nikaia_std::error::He
 pub fn digits_near<I: ParserInput>(input: &mut I, most: i64) -> Option<i64> {
     let rest = input.rest_bytes();
     if rest.is_empty() || *unsafe { nikaia_std::proven::read(&rest, (0) as usize) } < b'0' || *unsafe { nikaia_std::proven::read(&rest, (0) as usize) } > b'9' { return None; }
-    let mut value = (*unsafe { nikaia_std::proven::read(&rest, (0) as usize) } - b'0') as i64;
+    let mut value = (*unsafe { nikaia_std::proven::read(&rest, (0) as usize) }).wrapping_sub(b'0') as i64;
     let mut n: i64 = 1;
     while ((n) as usize) < rest.len() && *unsafe { nikaia_std::proven::read(&rest, (n) as usize) } >= b'0' && *unsafe { nikaia_std::proven::read(&rest, (n) as usize) } <= b'9' {
-        value = value.wrapping_mul(10).wrapping_add((*unsafe { nikaia_std::proven::read(&rest, (n) as usize) } - b'0') as i64);
+        value = value.wrapping_mul(10).wrapping_add((*unsafe { nikaia_std::proven::read(&rest, (n) as usize) }).wrapping_sub(b'0') as i64);
         n = unsafe { nikaia_std::proven::add::<i64>(n, 1) };
     }
     if n > most { return None; }

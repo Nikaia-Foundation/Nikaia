@@ -1293,10 +1293,10 @@ pub fn digits_near[I: ParserInput](mut input: I, most: i64) -> i64? sync {
 	if rest.is_empty() || rest[0] < '0' || rest[0] > '9' {
 		return null
 	}
-	let mut value = (rest[0] - '0') as i64
+	let mut value = rest[0].wrapping_sub('0') as i64
 	let mut n = 1
 	while n < rest.len() && rest[n] >= '0' && rest[n] <= '9' {
-		value = value.wrapping_mul(10).wrapping_add((rest[n] - '0') as i64)
+		value = value.wrapping_mul(10).wrapping_add(rest[n].wrapping_sub('0') as i64)
 		n += 1
 	}
 	if n > most {
