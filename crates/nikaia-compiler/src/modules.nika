@@ -2877,7 +2877,13 @@ pub fn modules_program_of[P: EmitHolesHost, H: ModulesProgramHost[P] + ModulesLe
 	over_std: bool,
 ) -> ModulesProgramParts {
 	let mut contracts = host.empty_ledger()
-	let mut library = host.library().clone()
+	// What the program's own files read: `std`'s ledger with the dependencies
+	// and what is described added. Where there is neither, it is the host's
+	// as it stands, and no copy of it is made.
+	let untouched = described.functions.is_empty()
+		&& described.types.is_empty()
+		&& packages.iter().all(fn(p) { p == null })
+	let mut library = if untouched { host.empty_ledger() } else { host.library().clone() }
 	let none: Vec[i64] = []
 	// A dependency is inferred against `std` alone: its own dependencies
 	// are deliberately invisible here (ADR-286 D21), which is exactly why a
@@ -2936,6 +2942,7 @@ pub fn modules_program_of[P: EmitHolesHost, H: ModulesProgramHost[P] + ModulesLe
 	let mut as_its_own = theirs.as_its_own
 
 	modules_beneath(dependencies, as_its_own, host)
+	let reading: ref Ledger = if untouched { host.library() } else { library }
 
 	// The library is `std`'s exactly when nothing was added to it above.
 	let std_alone = described.functions.is_empty()
@@ -2976,7 +2983,7 @@ pub fn modules_program_of[P: EmitHolesHost, H: ModulesProgramHost[P] + ModulesLe
 			from,
 			to,
 			beside,
-			library,
+			reading,
 		)
 		// What the inference noted, its units placed among all the
 		// program's units.

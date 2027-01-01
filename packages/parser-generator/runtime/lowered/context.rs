@@ -110,7 +110,8 @@ impl StepDrops {
 
 #[derive(Debug, Clone)]
 pub struct ParseContext<S> {
-    pub interner: InternerContext,
+    pub(crate) given: Option<InternerContext>,
+    pub(crate) own: lock::Once<InternerContext>,
     pub intern_cache: InternCache,
     pub user_state: S,
     pub furthest: Option<ParseError>,
@@ -136,7 +137,7 @@ pub struct ParseContext<S> {
 #[automatically_derived]
 impl<S> nikaia_std::block::DeepSize for ParseContext<S> {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.interner) + nikaia_std::__nikaia_deep_size!(self.intern_cache) + nikaia_std::__nikaia_deep_size!(self.user_state) + nikaia_std::__nikaia_deep_size!(self.furthest) + nikaia_std::__nikaia_deep_size!(self.cut_stash) + nikaia_std::__nikaia_deep_size!(self.cut_by) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.diagnose) + nikaia_std::__nikaia_deep_size!(self.positions) + nikaia_std::__nikaia_deep_size!(self.recoveries) + nikaia_std::__nikaia_deep_size!(self.recovered) + nikaia_std::__nikaia_deep_size!(self.fold) + nikaia_std::__nikaia_deep_size!(self.in_trivia) + nikaia_std::__nikaia_deep_size!(self.in_lookahead) + nikaia_std::__nikaia_deep_size!(self.last_trivia) + nikaia_std::__nikaia_deep_size!(self.trivia_memo) + nikaia_std::__nikaia_deep_size!(self.diagnosing) + nikaia_std::__nikaia_deep_size!(self.touched) + nikaia_std::__nikaia_deep_size!(self.origin) + nikaia_std::__nikaia_deep_size!(self.reach) + nikaia_std::__nikaia_deep_size!(self.emitting) + nikaia_std::__nikaia_deep_size!(self.drops)
+        nikaia_std::__nikaia_deep_size!(self.given) + nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.intern_cache) + nikaia_std::__nikaia_deep_size!(self.user_state) + nikaia_std::__nikaia_deep_size!(self.furthest) + nikaia_std::__nikaia_deep_size!(self.cut_stash) + nikaia_std::__nikaia_deep_size!(self.cut_by) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.diagnose) + nikaia_std::__nikaia_deep_size!(self.positions) + nikaia_std::__nikaia_deep_size!(self.recoveries) + nikaia_std::__nikaia_deep_size!(self.recovered) + nikaia_std::__nikaia_deep_size!(self.fold) + nikaia_std::__nikaia_deep_size!(self.in_trivia) + nikaia_std::__nikaia_deep_size!(self.in_lookahead) + nikaia_std::__nikaia_deep_size!(self.last_trivia) + nikaia_std::__nikaia_deep_size!(self.trivia_memo) + nikaia_std::__nikaia_deep_size!(self.diagnosing) + nikaia_std::__nikaia_deep_size!(self.touched) + nikaia_std::__nikaia_deep_size!(self.origin) + nikaia_std::__nikaia_deep_size!(self.reach) + nikaia_std::__nikaia_deep_size!(self.emitting) + nikaia_std::__nikaia_deep_size!(self.drops)
     }
 }
 
@@ -144,7 +145,7 @@ impl<S: Clone> ParseContext<S> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn clone(&self) -> ParseContext<S> {
-        let mut copy = ParseContext::with_state_and_interner(self.user_state.clone(), self.interner.clone());
+        let mut copy = ParseContext::with_state_and_interner(self.user_state.clone(), self.interner().clone());
         copy.intern_cache = self.intern_cache.clone();
         copy.diagnose = self.diagnose;
         copy.positions = self.positions;
@@ -155,10 +156,21 @@ impl<S: Clone> ParseContext<S> {
 impl<S> ParseContext<S> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn new(user_state: S) -> ParseContext<S> { ParseContext::with_state_and_interner(user_state, InternerContext::new()) }
+    pub fn new(user_state: S) -> ParseContext<S> { ParseContext::with_state_and_names(user_state, None) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn with_state_and_interner(user_state: S, interner: InternerContext) -> ParseContext<S> { ParseContext { interner, intern_cache: InternCache::new(), user_state, furthest: None, cut_stash: vec![], cut_by: CutBy::Unnoted, rules: vec![], diagnose: Diagnose::Replay, positions: Positions::Lines, recoveries: 0, recovered: vec![], fold: FoldProgress { base: 0, seen: 0, at: 0 }, in_trivia: false, in_lookahead: false, last_trivia: (i64::MAX, i64::MAX), trivia_memo: (0, i64::MAX, i64::MAX), diagnosing: true, touched: false, origin: 0, reach: i64::MAX, emitting: false, drops: None } }
+    pub fn with_state_and_interner(user_state: S, interner: InternerContext) -> ParseContext<S> { ParseContext::with_state_and_names(user_state, Some(interner)) }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn with_state_and_names(user_state: S, given: Option<InternerContext>) -> ParseContext<S> { ParseContext { given, own: lock::Once::new(), intern_cache: InternCache::new(), user_state, furthest: None, cut_stash: vec![], cut_by: CutBy::Unnoted, rules: vec![], diagnose: Diagnose::Replay, positions: Positions::Lines, recoveries: 0, recovered: vec![], fold: FoldProgress { base: 0, seen: 0, at: 0 }, in_trivia: false, in_lookahead: false, last_trivia: (i64::MAX, i64::MAX), trivia_memo: (0, i64::MAX, i64::MAX), diagnosing: true, touched: false, origin: 0, reach: i64::MAX, emitting: false, drops: None } }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn interner(&self) -> &InternerContext {
+        match &self.given {
+            Some(given) => given,
+            None => self.own.get(|| { InternerContext::new() }),
+        }
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn with_positions(self, positions: Positions) -> ParseContext<S> {
@@ -183,8 +195,14 @@ impl<S> ParseContext<S> {
         self.fold = FoldProgress { base: 0, seen: 0, at: 0 };
         self.recoveries = 0;
         self.recovered.clear();
-        self.intern_cache.rebind(&self.interner.clone());
         self.trivia_memo = (0, i64::MAX, i64::MAX);
+        match self.given {
+            Some(ref names) => { self.intern_cache.rebind(names); },
+            None => {
+                let names = match self.own.peek() { Some(__nikaia_value) => __nikaia_value, None => return };
+                self.intern_cache.rebind(names);
+            },
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -201,14 +219,27 @@ impl<S> ParseContext<S> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline]
-    pub fn intern(&mut self, text: &str) -> Symbol { self.intern_cache.intern(&self.interner, text) }
+    pub fn intern(&mut self, text: &str) -> Symbol {
+        if self.intern_cache.is_empty() { self.open_cache(); }
+        self.intern_cache.intern_bound(text)
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline]
     pub fn intern_bytes(&mut self, bytes: &[u8]) -> Result<Symbol, nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
-        let known = self.intern_cache.lookup_bytes(&self.interner, &bytes);
+        if self.intern_cache.is_empty() { self.open_cache(); }
+        let known = self.intern_cache.lookup_bound(&bytes);
         if known.is_some() { return Ok(known.unwrap()); }
         Ok(self.intern(bytes.text()?))
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline(never)]
+    pub(crate) fn open_cache(&mut self) {
+        match self.given {
+            Some(ref names) => { self.intern_cache.fill(names); },
+            None => { self.intern_cache.fill(self.own.get(|| { InternerContext::new() })); },
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

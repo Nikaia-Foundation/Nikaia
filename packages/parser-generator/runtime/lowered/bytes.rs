@@ -1227,7 +1227,7 @@ pub(crate) fn intern_seen(text: &[u8]) -> String {
             }
         },
     };
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = input.state.interner.resolve(&given), __nikaia_f1 = input.kept()] 24 + nikaia_std::block::room(__nikaia_f0), "{} at {}", __nikaia_f0, __nikaia_f1)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = input.state.interner().resolve(&given), __nikaia_f1 = input.kept()] 24 + nikaia_std::block::room(__nikaia_f0), "{} at {}", __nikaia_f0, __nikaia_f1)
 }
 
 pub(crate) fn __nikaia_test_25() -> Result<(), std::boxed::Box<dyn std::error::Error>> {

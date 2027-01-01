@@ -102,7 +102,7 @@ impl InternCache {
 	/// The table for the first word, so a grammar that interns nothing pays for
 	/// none.
 	@inline(never)
-	fn fill(mut self, interner: InternerContext) sync {
+	pub fn fill(mut self, interner: InternerContext) sync {
 		self.slots = self.empty_table()
 		self.interner = interner.clone()
 	}
@@ -120,27 +120,37 @@ impl InternCache {
 		if self.slots.is_empty() {
 			self.fill(interner)
 		}
+		return self.lookup_bound(bytes)
+	}
+
+	/// Whether the table is still to be made.
+	@inline
+	pub fn is_empty(self) -> bool sync {
+		return self.slots.is_empty()
+	}
+
+	/// `lookup_bytes` in a table that is made.
+	@inline
+	pub fn lookup_bound(self, bytes: Bytes) -> Symbol? sync {
 		let (head, tail) = cache_key(bytes)
-		return self.held(interner, self.index(head, tail), head, tail, bytes)
+		return self.held(self.index(head, tail), head, tail, bytes)
+	}
+
+	/// The interner the table belongs to.
+	fn names(self) -> ref InternerContext sync {
+		return self.interner ?? panic("a cache without an interner")
 	}
 
 	/// The symbol slot `at` holds, where its text is `bytes`. Beyond sixteen
 	/// bytes two texts can share a key, so the text itself is compared.
 	@inline
-	fn held(
-		self,
-		interner: InternerContext,
-		at: i64,
-		head: u64,
-		tail: u64,
-		bytes: Bytes,
-	) -> Symbol? sync {
+	fn held(self, at: i64, head: u64, tail: u64, bytes: Bytes) -> Symbol? sync {
 		let slot = self.slots[at]
 		if slot.sym == 0 || slot.head != head || slot.tail != tail || slot.len != bytes.len() {
 			return null
 		}
 		let symbol = Symbol::from_index((slot.sym - 1).truncating_u32())
-		if slot.len <= 16 || interner.resolve(symbol).bytes == bytes {
+		if slot.len <= 16 || self.names().resolve(symbol).bytes == bytes {
 			return symbol
 		}
 		return null
@@ -152,14 +162,20 @@ impl InternCache {
 		if self.slots.is_empty() {
 			self.fill(interner)
 		}
+		return self.intern_bound(text)
+	}
+
+	/// `intern` in a table that is made.
+	@inline
+	pub fn intern_bound(mut self, text: String) -> Symbol sync {
 		let bytes = text.bytes
 		let (head, tail) = cache_key(bytes)
 		let at = self.index(head, tail)
-		let held = self.held(interner, at, head, tail, bytes)
+		let held = self.held(at, head, tail, bytes)
 		if held != null {
 			return held
 		}
-		let symbol = interner.intern_string(text)
+		let symbol = self.names().intern_string(text)
 		self.slots[at] = InternSlot {
 			head: head,
 			tail: tail,

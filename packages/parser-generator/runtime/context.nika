@@ -16,6 +16,7 @@
 // is made by `ParseContext(state)`, since a user state need not have a value of
 // its own to start from.
 
+use std::lock
 use std::mem
 
 /// **How the generated parser makes its messages.** `Replay` is the default.
@@ -133,8 +134,11 @@ impl StepDrops {
 /// **The context of a parse**: the user's state, the interner, and what the
 /// engine notes to say what failed.
 pub struct ParseContext[S] {
-	/// The names seen so far.
-	pub interner: InternerContext,
+	/// The interner the names go to, where the caller gave one.
+	given: InternerContext?,
+	/// Where it did not, one of this parse's own. It is made with the first
+	/// name, since most parses of a short text have none.
+	own: lock::Once[InternerContext],
 	/// A cache in front of the interner.
 	pub intern_cache: InternCache,
 	/// The user's own state; an action reaches it as `_state`.
@@ -195,7 +199,7 @@ impl[S: Clone] ParseContext[S] {
 	pub fn clone(self) -> ParseContext[S] sync {
 		let mut copy = ParseContext::with_state_and_interner(
 			self.user_state.clone(),
-			self.interner.clone(),
+			self.interner().clone(),
 		)
 		copy.intern_cache = self.intern_cache.clone()
 		copy.diagnose = self.diagnose
@@ -207,7 +211,7 @@ impl[S: Clone] ParseContext[S] {
 impl[S] ParseContext[S] {
 	/// A context around a user state, with a fresh interner.
 	pub fn new(keep user_state: S) -> ParseContext[S] sync {
-		return ParseContext::with_state_and_interner(user_state, InternerContext())
+		return ParseContext::with_state_and_names(user_state, null)
 	}
 
 	/// A context around a user state and an interner that has names already.
@@ -215,8 +219,16 @@ impl[S] ParseContext[S] {
 		keep user_state: S,
 		keep interner: InternerContext,
 	) -> ParseContext[S] sync {
+		return ParseContext::with_state_and_names(user_state, interner)
+	}
+
+	fn with_state_and_names(
+		keep user_state: S,
+		keep given: InternerContext?,
+	) -> ParseContext[S] sync {
 		return ParseContext {
-			interner: interner,
+			given: given,
+			own: lock::Once(),
 			intern_cache: InternCache(),
 			user_state: user_state,
 			furthest: null,
@@ -238,6 +250,14 @@ impl[S] ParseContext[S] {
 			reach: i64::MAX,
 			emitting: false,
 			drops: null,
+		}
+	}
+
+	/// The interner the names of this parse go to.
+	pub fn interner(self) -> ref InternerContext sync {
+		return match self.given {
+			given => given
+			null => self.own.get fn() { InternerContext() }
 		}
 	}
 
@@ -268,8 +288,14 @@ impl[S] ParseContext[S] {
 		self.fold = FoldProgress { base: 0, seen: 0, at: 0 }
 		self.recoveries = 0
 		self.recovered.clear()
-		self.intern_cache.rebind(self.interner.clone())
 		self.trivia_memo = (0, i64::MAX, i64::MAX)
+		match self.given {
+			names => self.intern_cache.rebind(names)
+			null => {
+				let names = self.own.peek() ?? return
+				self.intern_cache.rebind(names)
+			}
+		}
 	}
 
 	/// Notes that a `recover(…)` went on past `error`; `null` in the fast pass,
@@ -290,7 +316,10 @@ impl[S] ParseContext[S] {
 	/// The symbol of `text`.
 	@inline
 	pub fn intern(mut self, text: String) -> Symbol sync {
-		return self.intern_cache.intern(self.interner, text)
+		if self.intern_cache.is_empty() {
+			self.open_cache()
+		}
+		return self.intern_cache.intern_bound(text)
 	}
 
 	/// The symbol of the text that `bytes` spell. Bytes the cache knows are not
@@ -298,11 +327,23 @@ impl[S] ParseContext[S] {
 	/// where the text ends.
 	@inline
 	pub fn intern_bytes(mut self, bytes: Bytes) -> Symbol sync throws {
-		let known = self.intern_cache.lookup_bytes(self.interner, bytes)
+		if self.intern_cache.is_empty() {
+			self.open_cache()
+		}
+		let known = self.intern_cache.lookup_bound(bytes)
 		if known != null {
 			return known
 		}
 		return self.intern(bytes.text())
+	}
+
+	/// The cache's table, and the interner behind it, for the first name.
+	@inline(never)
+	fn open_cache(mut self) sync {
+		match self.given {
+			names => self.intern_cache.fill(names)
+			null => self.intern_cache.fill(self.own.get fn() { InternerContext() })
+		}
 	}
 
 	/// Whether an attempt that started at `start` and failed at `offset` had
