@@ -602,6 +602,84 @@ places = true
 touches = []
 signature = "(ref mut self, l: u32, atoms: i64) -> bool"
 
+[fn."SvCard::chain"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+signature = "(ref mut self, first: u32, one: u32, zero: u32, one_id: u32, zero_id: u32) -> SvCardFound"
+
+[fn."SvCard::counted"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["found: borrowed"]
+signature = "(ref self, found: ref SvCardFound, at: i64) -> u32"
+
+[fn."SvCard::fits"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["to: borrowed"]
+signature = "(ref self, to: ref Vec[i64], l: u32, at: i64, placed: i64) -> bool"
+
+[fn."SvCard::grow"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+signature = "(ref mut self, mut found: SvCardFound, mine: i64) -> bool"
+
+[fn."SvCard::next"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["from: borrowed"]
+signature = "(ref mut self, from: ref Vec[u32], low: i64, mine: i64) -> SvCardStep?"
+
+[fn."SvCard::pair"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, a: u32, b: u32) -> i64"
+
+[fn."SvCard::read"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+signature = "(ref mut self, screen: i64) -> SvCardFound?"
+
+[fn."SvCard::step"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["from: borrowed"]
+signature = "(ref mut self, from: ref Vec[u32], low: i64, by: u32) -> SvCardStep?"
+
+[fn."SvCard::step_read"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["from: borrowed"]
+signature = "(ref mut self, from: ref Vec[u32], low: i64, by: u32, mark: i64, choice: i64) -> SvCardStep?"
+
+[fn."SvCard::thirds"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, a: u32, w: u32, mut lits: Vec[u32], mut ids: Vec[u32]) -> bool"
+
+[fn."SvCard::weigh"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+signature = "(ref mut self, mut found: SvCardFound) -> bool"
+
 [fn."SvChains::text"]
 sync = "inferred"
 panics = false
@@ -2485,6 +2563,61 @@ panics = true
 touches = []
 signature = "(ref mut self, v: i64)"
 
+[fn."SvSat::card_cut"]
+sync = "inferred"
+keeps = ["by", "sources"]
+panics = true
+places = true
+signature = "(ref mut self, keep sources: Vec[SvSrc], keep by: Vec[i64], mut made: Vec[u32]) -> u32?"
+
+[fn."SvSat::card_drop"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref mut self, id: u32)"
+
+[fn."SvSat::card_most"]
+sync = "inferred"
+panics = true
+places = true
+views = ["members: borrowed"]
+signature = "(ref mut self, mut k: SvCounter, members: ref Vec[u32], mut made: Vec[u32]) -> Vec[SvSrc]?"
+
+[fn."SvSat::card_refute"]
+sync = "inferred"
+panics = true
+places = true
+views = ["c: borrowed", "found: borrowed"]
+signature = "(ref mut self, mut k: SvCounter, c: ref SvCard, found: ref SvCardFound) -> bool"
+
+[fn."SvSat::card_same"]
+sync = "inferred"
+panics = true
+places = true
+views = ["step: borrowed"]
+signature = "(ref mut self, mut k: SvCounter, step: ref SvCardStep, r: i64, mut made: Vec[u32]) -> u32?"
+
+[fn."SvSat::card_step"]
+sync = "inferred"
+panics = true
+places = true
+views = ["step: borrowed", "last: borrowed", "had: borrowed"]
+signature = "(ref mut self, mut k: SvCounter, step: ref SvCardStep, last: ref Vec[i64], last_low: i64, had: ref SvCardRows) -> SvCardRows?"
+
+[fn."SvSat::card_sum"]
+sync = "inferred"
+keeps = ["by", "sources"]
+panics = true
+places = true
+signature = "(ref mut self, keep sources: Vec[SvSrc], keep by: Vec[i64], mut made: Vec[u32]) -> SvSrc?"
+
+[fn."SvSat::card_up"]
+sync = "inferred"
+panics = true
+places = true
+views = ["step: borrowed"]
+signature = "(ref mut self, mut k: SvCounter, step: ref SvCardStep, r: i64, mut made: Vec[u32]) -> u32?"
+
 [fn."SvSat::carried"]
 sync = "inferred"
 panics = true
@@ -2777,6 +2910,12 @@ reaches = ["stack"]
 signature = "(ref mut self)"
 
 [fn."SvSat::count"]
+sync = "inferred"
+panics = true
+places = true
+signature = "(ref mut self, literals: i64) -> String"
+
+[fn."SvSat::count_cards"]
 sync = "inferred"
 panics = true
 places = true
@@ -9250,6 +9389,37 @@ sync = "inferred"
 panics = true
 touches = []
 signature = "(xj: i64, yj: i64) -> Vec[i64]?"
+
+[fn."sv_card"]
+sync = "inferred"
+keeps = ["threes", "value"]
+panics = true
+places = true
+touches = []
+views = ["twos: borrowed"]
+signature = "(twos: ref Vec[u32], keep threes: Vec[u32], keep value: Vec[u8], most: i64) -> SvCard"
+
+[fn."sv_card_of"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["s: borrowed"]
+signature = "(s: ref SvSat, most: i64) -> SvCard"
+
+[fn."sv_card_screen"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["clauses: borrowed"]
+signature = "(clauses: ref SvClauses, vars: i64) -> bool"
+
+[fn."sv_card_visits"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(literals: i64) -> i64"
 
 [fn."sv_cases_per_pivot"]
 sync = "inferred"
@@ -15863,6 +16033,31 @@ hashes = true
 [type."SvCandidate"]
 pub = true
 fields = ["values: Vec[i64]", "phases: Vec[bool]", "score: i64"]
+compares = true
+equates = true
+hashes = true
+
+[type."SvCard"]
+fields = ["two_from: Vec[i64]", "two: Vec[u32]", "two_id: Vec[u32]", "three: Vec[u32]", "occ_from: Vec[i64]", "occ: Vec[u32]", "value: Vec[u8]", "stamp: i64", "neg_at: Vec[i64]", "neg_id: Vec[u32]", "pos_at: Vec[i64]", "pos_id: Vec[u32]", "put_at: Vec[i64]", "put: Vec[i64]", "out_at: Vec[i64]", "used: Vec[i64]", "visits: i64", "most: i64", "cut: bool"]
+compares = true
+equates = true
+hashes = true
+
+[type."SvCardFound"]
+fields = ["first: u32", "one: u32", "zero: u32", "one_id: u32", "zero_id: u32", "steps: Vec[SvCardStep]", "last: Vec[i64]", "last_low: i64", "most: i64", "over: i64", "asked: i64", "bound: i64", "cliques: Vec[Vec[i64]]", "cover: Vec[i64]", "times: i64"]
+compares = true
+equates = true
+hashes = true
+
+[type."SvCardRows"]
+fields = ["total: u32", "least: u32"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."SvCardStep"]
+fields = ["by: u32", "low: i64", "from: Vec[u32]", "to: Vec[i64]", "up: Vec[i64]", "up_id: Vec[u32]", "same: Vec[i64]", "same_id: Vec[u32]"]
 compares = true
 equates = true
 hashes = true

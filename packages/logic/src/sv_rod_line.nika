@@ -346,7 +346,9 @@ fn sv_xor_refused(settings: String, why: String) -> String {
 /// `count`, whether the tight count is taken before the search
 /// (`sv_count.nika`, #6359: `1` in every branch but the general one), the
 /// stats line then saying `counted: N families, M clauses learned` and what
-/// was read.
+/// was read; with it a file that has a counter is asked for the number that
+/// one asks (`sv_count_card.nika`, #6367), the line saying
+/// `a counter of K over N literals, bound B`.
 /// The stats line names, after the branch, its
 /// settings that differ from the general one's. A name that does not exist is
 /// refused with those that do.

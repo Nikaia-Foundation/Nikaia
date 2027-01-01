@@ -52,8 +52,12 @@
 //   propagation and the rows written take at most `SV_COUNT_TICKS` a
 //   literal, `SV_COUNT_TICKS_LEAST` at least. Where a bound ends it, what is
 //   learned by then stands and the stats line says `cut`.
-// * **XORs and constraints.** Not beside XOR rows or pseudo-Boolean
-//   constraints: only clauses are read.
+// * **XORs and constraints.** Only clauses are read. Beside XOR rows that
+//   is as good as without them (#6367): what is learned follows from the
+//   clauses, the unit of a literal an XOR row set at level zero is a clause
+//   of the log as any other, and the whole checker knows the XORs' entries.
+//   Not beside pseudo-Boolean constraints, whose columns are the log's
+//   already.
 //
 // The argument is the one of Cook, Coullard and Turán for the pigeonhole
 // clauses (*On the complexity of cutting-plane proofs*, Discrete Applied
@@ -621,8 +625,7 @@ impl SvSat {
 	/// The tight count (`sv_count.nika`), at level zero before the search,
 	/// over a file of `literals` literals; what it did, for the stats line.
 	fn count(ref mut self, literals: i64) -> String {
-		if self.refuted || self.pb.on || self.gauss.kind.len() > 0 || self.limits.len() > 0
-			|| self.loading {
+		if self.refuted || self.pb.on || self.limits.len() > 0 || self.loading {
 			return ""
 		}
 		// Read twice: a file without a group is left as it is, and in one
@@ -1219,7 +1222,13 @@ impl SvSat {
 	/// how many there are where `only`, at most one counted; else each is
 	/// learned from the row `one`, "they add up to at most 1", and `-1`
 	/// tells of a row the log refused.
-	fn count_pairs(ref mut self, mut k: SvCounter, open: ref Vec[u32], one: i64, only: bool) -> i64 {
+	fn count_pairs(
+		ref mut self,
+		mut k: SvCounter,
+		open: ref Vec[u32],
+		one: i64,
+		only: bool,
+	) -> i64 {
 		let mut found: i64 = 0
 		for i in 0..<open.len() {
 			let a = open[i]

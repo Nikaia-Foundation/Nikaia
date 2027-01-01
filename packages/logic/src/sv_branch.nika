@@ -177,12 +177,13 @@ struct SvSearch {
 	/// `0` answers 62, and no share of clauses in gates marks the files it
 	/// gains (`docs/solver-research.md` section 7.31).
 	just: i64,
-	/// Whether the tight count is taken before the search (`sv_count.nika`,
-	/// #6359): `1` in every branch but the general one. Where it learns
-	/// nothing the search is the one without it; in the general branch the
-	/// reading is up to a twentieth of a run of 10 000 conflicts and no file
-	/// of the sample is answered by it (`docs/solver-research.md` section
-	/// 7.33).
+	/// Whether the counts are taken before the search: the number a counter
+	/// asks against the cliques of its literals (`sv_count_card.nika`,
+	/// #6367) and the tight count (`sv_count.nika`, #6359): `1` in every
+	/// branch but the general one. Where it learns nothing the search is the
+	/// one without it; in the general branch the reading is up to a
+	/// twentieth of a run of 10 000 conflicts and no file of the sample is
+	/// answered by it (`docs/solver-research.md` section 7.33).
 	count: i64,
 }
 
@@ -722,6 +723,27 @@ fn sv_search_twins(
 	twins: ref SvTwinPlan,
 	told: String,
 ) -> SvSearched? {
+	// A file with a counter is asked for the number that one asks before its
+	// clauses are rewritten, which leaves no counter to read
+	// (`sv_count_card.nika`): where the cliques of the literals counted allow
+	// fewer, that search is the answer; else the search is the one without.
+	let mut counted: String = ""
+	if set.count > 0 && sv_card_screen(cnf.inputs.clauses, cnf.vars) {
+		let none = sv_twin_none()
+		let mut plain = sv_search_solver(cnf, set, set.simplify, choice, sv_bva_none(), none)
+			?? return null
+		counted = plain.count_cards(cnf.inputs.clauses.words.len())
+		if plain.refuted {
+			let answer = plain.solve(budget)
+			let said = if counted == "" { "" } else { "; counted: " + counted }
+			return SvSearched { s: plain, answer: answer, attempt: said, twins: "" }
+		}
+		if counted == "" {
+			// Read from the file's clauses, and at level zero it is none or
+			// asks for nothing: said, for the file was loaded twice.
+			counted = "a counter that asks for nothing"
+		}
+	}
 	let mut plan = sv_bva_none()
 	if set.bva > 0 && cnf.vars < SV_BVA_ATOMS {
 		plan = if twins.changed() {
@@ -762,7 +784,11 @@ fn sv_search_twins(
 	let mut s = sv_search_solver(cnf, set, simplify, choice, plan, twins) ?? return null
 	// The count is the search's too (`sv_count.nika`).
 	if set.count > 0 {
-		attempt += s.count(cnf.inputs.clauses.words.len())
+		let tight = s.count(cnf.inputs.clauses.words.len())
+		attempt += tight
+		if counted != "" {
+			attempt += if tight == "" { "; counted: " + counted } else { ", " + counted }
+		}
 	}
 	// The walk before the first decision is the search's: the attempt has none.
 	s.walk.first = set.walk_first
