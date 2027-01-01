@@ -3011,6 +3011,107 @@ Not built: several starts, clause weights, and leaving the walk out beside
 native XORs, which the walk does not know (it then leaves phases that hold
 the clauses alone; the search goes on from them).
 
+### 7.31 Decisions only where a gate asks for one (#6293)
+
+In a circuit a gate whose output nothing asks for needs no decision: its value
+follows from its inputs. Circuit solvers decide only at gates whose value their
+inputs do not yet justify (QuteSAT, Wu, Wu, Lai and Huang, DATE 2007). Our
+search decides every variable before it answers `sat`. `sv_just.nika` gets the
+circuit solvers' decisions out of the clauses: each irredundant clause is
+ordinary or part of the definition of one gate, and an open variable is
+*needed* where it stands in a clause no assigned literal satisfies that is
+ordinary, or part of a definition whose output is assigned.
+
+**The reading.** The definitions are found by the gate search of the
+elimination (`gate_rest`, `sv_gates.nika`: AND, choice, XOR of up to five) on a
+copy of the irredundant clauses without what level zero settles, the
+variables from the highest number down, at most one definition a variable,
+each clause in at most one, none that closes a cycle; before the first search
+and after each round of inprocessing. A variable with more than 4096 pairs of
+a clause of each sign is asked for an AND alone: without that the readings of
+polynomial-multiplication/557d took 180 million ticks in 20 000 conflicts,
+with it 23 million, for the same 56 693 definitions. The profile's own reading
+of the gates (`sv_profile.nika`) is not used for it: it reads the file's
+clauses once and keeps no outputs, and after a round of inprocessing the
+clauses are others.
+
+**Item 1, counted** (`just=1`: the search of `just=0`, each decision on a
+variable that is not needed counted). Run of 2026-12-31, the rod at c7ad1e18,
+on the 91 of the 128 files of the sample whose profile shows a gate (all 38 of
+the branch `gates`, 26 of `general`, 17 of `domains`, 5 of `implications`, 5 of
+`symmetry`), a limit of 60 s of processor time. 29 files were answered within
+it. The stats line is lost with a run that is stopped, so the 62 others were
+run again within 100 000 conflicts, and two of them
+(independent-set/41f5, multiplier-verification/3ec8) within 10 000: their
+counts are those of that many conflicts. The run is from before the limit of
+4096 pairs: the readings of independent-set/2bdf, 41f5 and waerden/4657 ended
+at their effort in it, and no longer do. "In definitions" is the share of the
+clauses at the first reading that are part of one:
+
+| family | files | branch | in definitions | decisions | not needed | share |
+| :--- | ---: | :--- | ---: | ---: | ---: | ---: |
+| bitvector | 1 | gates | 99 % | 5 686 | 3 334 | 58.6 % |
+| tseitin-formulas | 2 | gates | 75 % | 8 937 269 | 4 932 497 | 55.2 % |
+| termination-analysis | 1 | gates | 86 % | 3 571 | 1 461 | 40.9 % |
+| polynomial-multiplication | 2 | gates | 99 % | 6 738 199 | 2 589 044 | 38.4 % |
+| summle | 1 | gates | 50 % | 201 237 | 57 702 | 28.7 % |
+| hardware-verification | 1 | gates | 37 % | 528 367 | 48 553 | 9.2 % |
+| miter | 2 | gates | 100 % | 289 627 | 26 085 | 9.0 % |
+| grs-fp-comm | 2 | gates | 100 % | 875 355 | 77 822 | 8.9 % |
+| fermat | 1 | gates | 62 % | 260 817 | 20 822 | 8.0 % |
+| multiplier-circuits | 2 | gates | 49 % | 31 657 | 2 364 | 7.5 % |
+| coloring-clique | 1 | symmetry | 2 % | 852 778 | 63 539 | 7.5 % |
+| clique-coloring | 2 | general | 0 % | 8 982 492 | 643 153 | 7.2 % |
+| ensemble-computation | 1 | gates | 98 % | 251 942 | 17 804 | 7.1 % |
+| scheduling | 1 | domains | 2 % | 76 | 5 | 6.6 % |
+| sum-of-3-cubes | 1 | gates | 58 % | 159 239 | 6 132 | 3.9 % |
+| algorithm-equivalence-checking | 2 | gates, general | 45 % | 405 425 | 13 410 | 3.3 % |
+| multiplier-equivalence-checking | 2 | gates | 100 % | 284 317 | 8 708 | 3.1 % |
+| discrete-logarithm | 1 | gates | 60 % | 214 354 | 6 265 | 2.9 % |
+| maximum-constraint-partition | 1 | general | 57 % | 1 815 409 | 50 559 | 2.8 % |
+| coloring-mycielski-graph | 1 | gates | 91 % | 255 255 | 6 918 | 2.7 % |
+| cryptography | 1 | gates | 74 % | 103 651 | 2 805 | 2.7 % |
+| coloring | 2 | general, symmetry | 0 % | 751 605 | 18 558 | 2.5 % |
+| diagnosis | 2 | domains, general | 18 % | 587 637 | 12 492 | 2.1 % |
+| independent-set-reconfiguration | 1 | gates | 57 % | 1 083 525 | 14 672 | 1.4 % |
+| circuit-equialence-checking | 1 | general | 48 % | 323 704 | 3 978 | 1.2 % |
+| planning | 2 | domains, general | 17 % | 520 564 | 5 019 | 1.0 % |
+| purdom-instances | 2 | gates | 47 % | 869 416 | 6 288 | 0.7 % |
+| minimal-disagreement-parity | 1 | gates | 65 % | 99 044 | 651 | 0.7 % |
+| crafted-cec | 2 | gates | 90 % | 154 584 | 932 | 0.6 % |
+| school-timetabling | 2 | general | 3 % | 17 715 130 | 104 647 | 0.6 % |
+| multiplier-verification | 2 | gates | 67 % | 8 597 | 50 | 0.6 % |
+| independent-set | 2 | domains | 44 % | 293 774 | 1 366 | 0.5 % |
+| influence-maximization | 2 | general | 26 % | 417 714 | 1 796 | 0.4 % |
+| station-repacking | 2 | domains | 0 % | 336 818 | 690 | 0.2 % |
+| circuit-equivalence-checking | 2 | general | 41 % | 289 859 | 539 | 0.2 % |
+| oddball-weighing | 2 | implications | 0 % | 931 179 | 1 301 | 0.1 % |
+| belpyramid-puzzle | 2 | gates, general | 17 % | 204 694 | 255 | 0.1 % |
+| mutilated-chessboard | 1 | symmetry | 59 % | 232 153 | 229 | 0.1 % |
+| mechanical-master-key | 2 | implications | 20 % | 398 480 | 369 | 0.1 % |
+| modcircuits | 1 | general | 0 % | 140 541 | 115 | 0.1 % |
+| circuit-multiplier | 2 | general | 6 % | 340 482 | 213 | 0.1 % |
+| subgraph-isomorphism | 1 | domains | 0 % | 145 008 | 85 | 0.1 % |
+
+Under 0.05 %: gray_codes, at-least-two-sol, hamiltonian, pigeon-hole, edge-matching, argumentation, cryptography-simon, grandtour-puzzle, hamiltonian-cycle, puzzle, random-csp, rbsat, stedman-triples, unknown-cases, waerden. No decision at all, answered
+before the search: hardware-model-checking (2 files), random-graph-xorsat,
+belpyramid-puzzle/09cd, tseitin-formulas/42f1.
+
+By branch: `gates` 36.2 % of 21.7 million decisions (74 % of the clauses in
+definitions), `symmetry` 3.1 %, `general` 2.0 %, `domains` 0.2 %,
+`implications` 0.1 %. Five families have a tenth or more of their decisions on
+variables not needed, each one of the branch `gates`: bitvector,
+tseitin-formulas (41d1 alone; 42f1 is answered before the search),
+termination-analysis, polynomial-multiplication and summle. So the stop of
+item 1 does not apply, and `just=2` was built.
+
+What the count does not say: a decision on an input of the circuit is one on
+a variable not needed as long as no output above it is assigned, and on a
+miter the search that decides the inputs first can be the shorter one. Two
+adders of 16 bits that differ in one gate (`choose=0,rows=0,congr=0`):
+`just=0` 33 decisions and no conflict, all 33 counted as not needed; `just=2`
+128 decisions and 76 conflicts.
+
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
 Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`
