@@ -3658,6 +3658,121 @@ larger than the file's. `-` is none, or no round.
 | waerden/57b4 | general | 231 | 0 | - | 215 | 230 | 231 | 0 | 215 | 230 |
 | xor_op/bea8 | general | 2 520 | 0 | - | 2 504 | 2 244 | 1 260 | 0 | 1 244 | 1 122 |
 
+### 7.35 The number a counter asks against the cliques of its literals (#6367)
+
+The two independent-set files of the sample (branch `domains`) ask for an
+independent set of 65 of 256 vertices (2bdf) and of 120 of 512 (41f5).
+Neither was answered in 60 s, by us or by kissat 4.0.5. Both are refuted
+without a search by a count: the cliques of the graph allow fewer vertices
+than the file's counter asks for. `sv_count_card.nika` reads the counter,
+weighs the cliques and writes the sum; the setting is `count`, as for the
+tight count of 7.33.
+
+**How the files say the number.** The vertices are the first variables, an
+edge is a clause of two negative vertices. After each vertex `i` the file
+has one state variable for each number of vertices chosen so far that can
+still reach `k` without passing it, exactly one of them true (a clause over
+them and a binary clause for each two). A state and the next vertex give
+the next state, forwards (`a ∧ x → b'`, `a ∧ ¬x → b`) and backwards
+(`b' ∧ x → a`, `b ∧ ¬x → a`, `b' ∧ a → x`, `b ∧ a → ¬x`); the state `k`
+excludes the next vertex by a binary clause. At the end a unit says the
+state `k`, and units deny the states that cannot reach it. Read with `¬x`
+as the literal counted, the same clauses are a counter of the vertices not
+chosen that ends at `n - k` at most.
+
+**The counter's row follows by the steps the log has.** For the literals
+`u` counted and the states of values `v`, the row kept from step to step is
+`Σ u ≤ Σ v·state(v)`. A step adds `Σ v·a + u ≤ Σ v·b` for the states `a`
+before and `b` after it. With `G = Σ v·b - Σ v·a`:
+
+* `G ≥ 1 - M·(1 - u)` is the clauses `a ∧ u → b'` as rows (`ClauseBound`),
+  each `v + 1` times, with "a state holds before" (`Combine`);
+* `G ≥ 0` is the sum of the rows "a state of value at least `v` before, one
+  of at least `v` after". Each of these is the one for `v + 1`, "`a`
+  becomes `b` or `b'`" (the two forward clauses added and divided by two)
+  and "at most one of the states from `a` up", added and divided by two
+  (`Round`);
+* `M - 1` times the second and the first are `M·G ≥ 1 - M + M·u`, which
+  divided by `M` is `G ≥ u`.
+
+"At most one" is the states' binary clauses, a state at a time as in 7.33;
+"a state holds" after the step is the sum of "`a` becomes `b` or `b'`",
+divided by two. Only the forward clauses and the exclusions are read. At
+the end the states false at level zero leave the row by their units:
+`Σ u ≤ n - k`, which is "at least `k` vertices".
+
+**The cliques.** A greedy cover of the vertices by cliques, each with
+weight 1, does not reach below `k`: 73 cliques on 2bdf and 144 on 41f5
+(the scripts of the session), against 65 and 120. The linear program over
+all maximal cliques (664 and 1 802 of them) has the optima 57.73 and
+106.63. Fractional weights are needed, but not the program: a clique is
+grown from the vertex covered least so far, by the vertices covered least
+that all its members exclude, one clique a round, until the cliques are
+fewer than `k` times the least cover. On 2bdf that is 191 cliques covering
+every vertex three times (63 < 65), on 41f5 475 covering every vertex four
+times (118 < 120). The weights stay integers: each clique's row as often
+as it was grown, each vertex' bound as often as it is covered beyond the
+least, and the least cover times the counter's row add up to a number above
+zero that is at most zero, one `Farkas` step. At most 4 rounds a literal.
+
+**Before the clauses are rewritten.** Bounded variable addition replaces
+400 051 of the 456 502 clauses of 2bdf, the exclusions and the clauses of
+three alike, and deletes their entries in the log; no counter is left to
+read. So a file is first asked from its clauses as they stand whether it
+holds a counter (one read for three steps, every literal taken as open).
+One that does is loaded as it is, read at level zero and weighed; where
+that refutes it, this is the answer, else the search is loaded again as it
+would be without. A file without a counter pays the question alone.
+
+**Beside XOR rows.** The count was not taken where a file has XOR rows;
+both files have two, each a layer of two states, gathered from their
+clauses. Nothing in either count needs that: only clauses are read, what is
+learned follows from them, the unit of a literal that an XOR row set at
+level zero is a clause of the log as any other, the whole checker knows the
+XORs' entries, and the XOR rows follow the trail by a place of their own.
+The guard is lifted for both counts; beside pseudo-Boolean constraints the
+counts stay off.
+
+**Measured.** Run of 2027-01-01, the rod at the commit of this section, no
+setting given, one run each, times of single runs:
+
+| file | counter | bound | with the count | `count=0` |
+|---|---|---|---|---|
+| independent-set/2bdf | 65 of 256 | 63 | unsat, 0 conflicts, 1.2 s, 1 433 084 log steps | no answer in 60 s |
+| independent-set/41f5 | 120 of 512 | 118 | unsat, 0 conflicts, 7.4 s, 8 937 901 log steps | no answer in 60 s |
+
+Each log is accepted, replayed beside the search and kept whole (`keep=0`).
+With `count=1` forced in every branch (`attempt=0`, `budget=1`), these two
+are the files of the 128 in which a counter is read, and no other file
+passes the question. Against `count=0` the answer differs on four files:
+these two, and hidoku/6147 and fpga-routing/1890 by the tight count of
+7.33; 4 are satisfiable and 2 refuted either way, 118 not answered at one
+conflict. Where there is no counter the search is the one before:
+on scheduling/081f, subgraph-isomorphism/5c29, planning/21b1 and
+hidoku/6147 (`budget=20000`) the whole stats line is the same as at the
+commit before.
+
+**Cost.** Counted with callgrind, instructions, on independent-set/41f5
+(2.9 million clauses). The run is 84 295 498 943. The question and the
+reading, both times the clauses are laid out and read, are at most
+1 392 467 875 (`sv_card` 674 429 078, `SvCard.read` 333 293 212 and all of
+`sv_search_twins`' own 384 745 585), 0.94 % of the 148 590 889 976 of the
+run of 10 000 conflicts of 7.33. The rows are the cost: 61 687 794 932, of
+which 56 839 133 432 are the rows "at most one" of the layers, 2.6 million
+binary clauses each read as a row (`ClauseBound`) and replayed as it is
+written (36 549 887 551 of it the replay). The run's memory is at most
+866 MB, below the 1 015 MB of the load with bounded variable addition.
+
+**Not built.** The linear program's dual: the rounds reach below `k` on
+both files, and the bound they give (63, 118) is not the optimum (57, 106).
+The rows "at most one" of a layer from those of the layer before and the
+backward clauses, which would take a clause a state in place of one for
+each two states. A file whose counter does not refute it is loaded twice.
+The counter is read from the clauses, not from the profile's gates: the
+ends of a step are binary clauses, which the profile lists as no
+if-then-else. Neither export says the rows, so the competition program
+stays at `count=0`.
+
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
 Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`
