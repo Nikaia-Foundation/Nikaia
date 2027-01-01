@@ -389,6 +389,51 @@ impl SvLog {
 		self.walk = sv_assumes()
 	}
 
+	/// From here on the whole checker replays in place of the one of clauses
+	/// and XORs (#6359): a step over bounds is to come, which only it knows.
+	/// The steps held are replayed first, and what the replay holds becomes
+	/// that checker's entries. Once every input is read: its query has the
+	/// atoms and no clause, so it refuses an input. Nothing where the log is
+	/// kept whole or the whole checker replays already.
+	fn stream_enrich(ref mut self) {
+		if !self.stream.on || self.stream.rich != null {
+			return
+		}
+		self.stream_take(SvInputs { clauses: sv_clauses(), xors: [] })
+		let mut atoms: Vec[SvAtom] = []
+		for _ in 0..<self.atoms as i64 {
+			atoms.push(SvAtom { row: sv_row_constant(0), rel: SvRel::Le })
+		}
+		let columns: u32 = 0
+		let query = SvQuery {
+			atoms: atoms,
+			clauses: [],
+			columns: columns,
+			reals: [],
+			xors: [],
+			apps: [],
+		}
+		let mut checker = sv_checker(query, false)
+		let mut ids: Vec[u32] = []
+		for id in 0..<self.stream.place.len() {
+			ids.push(id as u32)
+		}
+		checker.replay.entries = self.stream.named(ids)
+		checker.replay.mark_bare(false)
+		checker.replay.refuted = self.stream.refuted
+		checker.at = self.stream.done
+		if self.stream.failed >= 0 {
+			checker.failed = SvVerdict {
+				ok: false,
+				step: self.stream.failed,
+				reason: self.stream.why.clone(),
+			}
+		}
+		self.stream.place = []
+		self.stream.words = []
+		self.stream.rich = SvRich { query: query, checker: checker }
+	}
+
 	/// Whether the log is replayed as it is written, and long enough.
 	fn stream_due(ref self) -> bool {
 		return self.stream.on

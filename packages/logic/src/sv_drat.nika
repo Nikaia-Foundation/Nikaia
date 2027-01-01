@@ -97,6 +97,8 @@ pub fn sv_cnf_run(source: String, budget: i64, xor: bool, sym: i64, alg: i64) ->
 	// The proof is written from the whole log, and without definitions.
 	set.bva = 0
 	set.keep = 0
+	// Nor with the rows of the count, which neither export says yet (#6359).
+	set.count = 0
 	let mut done = sv_search(cnf, set, choice, budget) ?? return sv_cnf_unknown("overflow")
 	return match done.answer {
 		SvSatAnswer::Sat => {

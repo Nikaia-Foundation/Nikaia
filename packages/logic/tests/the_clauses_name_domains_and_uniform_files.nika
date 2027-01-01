@@ -120,8 +120,10 @@ fn file(vars: i64, clauses: ref Vec[String]) -> String {
 }
 
 // The answer, what the profile says of groups and lengths, and the branch.
+// The count of the branch `domains` (#6359) is off: it refutes the pigeons
+// before the search, and there is then no round to name the parts after.
 fn show(name: String, source: String) throws {
-	let line = logic::sv_line_stats(source, "xor:choose=1,sym=0", true)
+	let line = logic::sv_line_stats(source, "xor:choose=1,sym=0,count=0", true)
 	println(f"{name}: {line.lines().next() ?? ""}")
 	let profile = match line.find("clauses in gates, ") {
 		null => "no profile",

@@ -1,0 +1,180 @@
+// #6359: where the at-most-one groups of a file allow at most `n` true
+// literals, each in at most `k` of `m` clauses over them, and `n·k = m`, every
+// clause holds exactly one true literal and every group exactly one
+// (`sv_count.nika`): the exclusions, the groups' clauses and the units that
+// follow are learned before the search, each with its rows in the log, which
+// the checker replays, beside the search or kept whole (`keep=0`). The
+// branch of the domains takes the count, `count=0` leaves it out. A count
+// with slack learns nothing and leaves the search as it was.
+use logic
+use std::text
+
+// The lines of the plane over `p` points a side, `p` a prime: a variable per
+// point, of each row at most one, and of each line that is no row, `y = s·x
+// + b`, at least one. A row has `p` lines through each of its points and
+// there are `p·p` lines, so each line holds exactly one: a point per row
+// whose differences avoid every slope, which two rows cannot. Without the
+// last `fewer` lines the count has slack.
+fn plane(p: i64, fewer: i64) -> String {
+	let mut clauses: Vec[String] = []
+	for row in 0..<p {
+		for a in 0..<p {
+			for b in a + 1..<p {
+				clauses.push(f"-{row * p + a + 1} -{row * p + b + 1} 0")
+			}
+		}
+	}
+	let mut lines = 0
+	for slope in 0..<p {
+		for start in 0..<p {
+			if lines >= p * p - fewer {
+				continue
+			}
+			lines += 1
+			let mut line = ""
+			for row in 0..<p {
+				line += f"{row * p + (slope * row + start) % p + 1} "
+			}
+			clauses.push(line + "0")
+		}
+	}
+	return f"p cnf {p * p} {clauses.len()}\n" + clauses.join("\n") + "\n"
+}
+
+// `n` cells with one of `n` values each, a value's variable `cell·n + value
+// + 1`: of a cell's values at most one, said in two halves with a helper
+// variable between them, and at least one; a cell with a value has another
+// cell with the next value. That each value is somewhere follows by unit
+// propagation alone, around the values, and with it that each is there
+// once. With `held` cells kept to the first `held - 1` values there is no
+// way.
+fn cells(n: i64, held: i64) -> String {
+	let mut clauses: Vec[String] = []
+	let half = n / 2
+	for cell in 0..<n {
+		let helper = n * n + cell + 1
+		let mut first: Vec[i64] = [helper]
+		let mut second: Vec[i64] = [-helper]
+		let mut all = ""
+		for value in 0..<n {
+			let x = cell * n + value + 1
+			if value < half {
+				first.push(x)
+			} else {
+				second.push(x)
+			}
+			all += f"{x} "
+			let mut others = ""
+			for other in 0..<n {
+				if other != cell {
+					others += f"{other * n + (value + 1) % n + 1} "
+				}
+			}
+			clauses.push(f"-{x} {others}0")
+		}
+		clauses.push(all + "0")
+		for part in [first, second] {
+			for a in 0..<part.len() {
+				for b in a + 1..<part.len() {
+					clauses.push(f"{-part[a]} {-part[b]} 0")
+				}
+			}
+		}
+	}
+	for cell in 0..<held {
+		let mut some = ""
+		for value in 0..<held - 1 {
+			some += f"{cell * n + value + 1} "
+		}
+		clauses.push(some + "0")
+	}
+	return f"p cnf {n * n + n} {clauses.len()}\n" + clauses.join("\n") + "\n"
+}
+
+// `holes + 1` pigeons, each in a hole, and of a hole's pigeons at most one:
+// more clauses than the groups can satisfy.
+fn pigeons(holes: i64) -> String {
+	let mut clauses: Vec[String] = []
+	for hole in 0..<holes {
+		for a in 0..<holes + 1 {
+			for b in a + 1..<holes + 1 {
+				clauses.push(f"-{a * holes + hole + 1} -{b * holes + hole + 1} 0")
+			}
+		}
+	}
+	for pigeon in 0..<holes + 1 {
+		let mut some = ""
+		for hole in 0..<holes {
+			some += f"{pigeon * holes + hole + 1} "
+		}
+		clauses.push(some + "0")
+	}
+	return f"p cnf {(holes + 1) * holes} {clauses.len()}\n" + clauses.join("\n") + "\n"
+}
+
+// What the stats line says after `name`, up to the next `;`.
+fn part(line: String, name: String) -> String {
+	let at = line.find(name) ?? return "none"
+	let rest = line.after(at.end)
+	return match rest.find(";") {
+		null => rest.trim(),
+		cut => rest.before(cut.start).trim(),
+	}
+}
+
+// The counted part without the work it took.
+fn counted(line: String) -> String {
+	let all = part(line, "counted: ")
+	return match all.find(" sets tight") {
+		null => all,
+		cut => all.before(cut.end),
+	}
+}
+
+// The number after `name ` in a stats line, or -1.
+fn counter(line: String, name: String) -> i64 {
+	let at = line.find(name + " ") ?? return -1
+	let rest = line.after(at.end)
+	let digits = match rest.find(",") {
+		null => rest,
+		cut => rest.before(cut.start),
+	}
+	return text::parse_i64(digits.trim()) ?? -1
+}
+
+fn show(name: String, source: String, settings: String) throws {
+	let line = logic::sv_line_stats(source, "xor:" + settings, true)
+	println(f"{name}: {line.lines().next() ?? ""}, branch {part(line, "branch: ")}, counted {counted(line)}")
+}
+
+fn main() throws {
+	show("the plane of 5", plane(5, 0), "budget=100000")
+	show("the plane of 5, the log kept whole", plane(5, 0), "budget=100000,keep=0")
+	show("the plane of 5 without the count", plane(5, 0), "budget=100000,count=0")
+	show("the plane of 7", plane(7, 0), "budget=100000")
+	show("cells of 6, three held to two values", cells(6, 3), "budget=100000")
+	show("cells of 6, the log kept whole", cells(6, 3), "budget=100000,keep=0")
+	show("cells of 6, none held", cells(6, 0), "budget=100000")
+	// A cell held to three values has a second clause in its group: counted
+	// with all clauses there is slack, with the shortest of each group none.
+	show("cells of 8, four held to three values", cells(8, 4), "budget=100000")
+	show("cells of 8 without the count", cells(8, 4), "budget=100000,count=0")
+	// Nine clauses over eight groups: the rows add up to the empty clause.
+	// Without its symmetries broken (`sym=0`) the file is one of domains.
+	let nine = pigeons(8)
+	for settings in ["budget=100000,sym=0", "budget=100000,sym=0,keep=0", "budget=100000,sym=0,count=0"] {
+		let line = logic::sv_line_stats(nine, "xor:" + settings, true)
+		println(f"nine pigeons in eight holes, {settings}: {line.lines().next() ?? ""}, without a conflict: {counter(line, "conflicts") == 0}, refuted by the count: {line.contains("refuted: a set has more clauses than its groups satisfy")}")
+	}
+	// One line fewer: 24 clauses where 5 groups of 5 would need 25.
+	let slack = plane(5, 1)
+	let on = logic::sv_line_stats(slack, "xor:budget=100000", true)
+	let off = logic::sv_line_stats(slack, "xor:budget=100000,count=0", true)
+	println(f"the plane of 5 less a line: {on.lines().next() ?? ""}, counted {counted(on)}")
+	let same = counter(on, "decisions") == counter(off, "decisions")
+		&& counter(on, "conflicts") == counter(off, "conflicts")
+		&& counter(on, "propagations") == counter(off, "propagations")
+		&& counter(on, "log steps") == counter(off, "log steps")
+		&& counter(on, "decisions") > 0
+	println(f"the search as without the count: {same}")
+}

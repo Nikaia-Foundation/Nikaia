@@ -174,6 +174,9 @@ struct SvSearch {
 	/// off, `1` counts the decisions on variables not needed, `2` makes
 	/// none.
 	just: i64,
+	/// Whether the tight count is taken before the search (`sv_count.nika`,
+	/// #6359): `1` in the branch of the domains, `0` in the others.
+	count: i64,
 }
 
 /// The settings where none is given: those of the general branch.
@@ -214,6 +217,7 @@ fn sv_search_settings() -> SvSearch {
 		twin: 1,
 		resolve: 1,
 		just: 0,
+		count: 0,
 	}
 }
 
@@ -256,6 +260,7 @@ fn sv_setting_names() -> Vec[String] {
 		"twin",
 		"resolve",
 		"just",
+		"count",
 	]
 }
 
@@ -332,6 +337,8 @@ impl SvSearch {
 			return self.resolve
 		} else if name == "just" {
 			return self.just
+		} else if name == "count" {
+			return self.count
 		}
 		return null
 	}
@@ -401,6 +408,8 @@ impl SvSearch {
 			self.resolve = value
 		} else if name == "just" {
 			self.just = value
+		} else if name == "count" {
+			self.count = value
 		} else {
 			return false
 		}
@@ -437,6 +446,9 @@ fn sv_branches() -> SvBranches {
 		if name == "uniform" {
 			set.walk_first = SV_UNIFORM_WALK
 			set.walk_keep = 0
+		}
+		if name == "domains" {
+			set.count = 1
 		}
 		out.sets.push(set)
 	}
@@ -740,6 +752,10 @@ fn sv_search_twins(
 		}
 	}
 	let mut s = sv_search_solver(cnf, set, simplify, choice, plan, twins) ?? return null
+	// The count is the search's too (`sv_count.nika`).
+	if set.count > 0 {
+		attempt += s.count(cnf.inputs.clauses.words.len())
+	}
 	// The walk before the first decision is the search's: the attempt has none.
 	s.walk.first = set.walk_first
 	s.walk.first_keep = set.walk_keep != 0
