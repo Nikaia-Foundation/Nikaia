@@ -2136,7 +2136,7 @@ pub(crate) fn fold_loop__sync<O, A, I: ParserInput + Ctx, E: RtError, __NikaiaFa
     let most = nikaia_std::index::or(max, || 0);
     let mut seen: i64 = 0;
     while !bounded || seen < most {
-        match fold_item__sync::<O, I, E, _>(input, seen, min, may_be_empty, tracked, &mut *sep, &mut *rule).map_err(nikaia_std::error::Entering::<__NikaiaFails>::held)? {
+        match fold_item__sync::<O, I, E, _>(input, seen, min, may_be_empty, tracked, |__nikaia_a0| sep(__nikaia_a0), |__nikaia_a0| rule(__nikaia_a0)).map_err(nikaia_std::error::Entering::<__NikaiaFails>::held)? {
             Folded::Item(item) => { all = step(all, item); },
             Folded::Over => { break; },
         }
@@ -2172,7 +2172,7 @@ pub(crate) fn fold_in_place_loop__sync<O, A, I: ParserInput + Ctx, E: RtError, _
     let most = nikaia_std::index::or(max, || 0);
     let mut seen: i64 = 0;
     while !bounded || seen < most {
-        match fold_item__sync::<O, I, E, _>(input, seen, min, may_be_empty, tracked, &mut *sep, &mut *rule).map_err(nikaia_std::error::Entering::<__NikaiaFails>::held)? {
+        match fold_item__sync::<O, I, E, _>(input, seen, min, may_be_empty, tracked, |__nikaia_a0| sep(__nikaia_a0), |__nikaia_a0| rule(__nikaia_a0)).map_err(nikaia_std::error::Entering::<__NikaiaFails>::held)? {
             Folded::Item(item) => { step(&mut all, item); },
             Folded::Over => { break; },
         }
@@ -2183,24 +2183,28 @@ pub(crate) fn fold_in_place_loop__sync<O, A, I: ParserInput + Ctx, E: RtError, _
 
 #[allow(dead_code)]
 #[allow(clippy::too_many_arguments)]
+#[inline]
 pub async fn fold_bounded<O, A, I: ParserInput + Ctx, E: RtError, __NikaiaFails: nikaia_std::error::Held>(input: &mut I, min: i64, may_be_empty: bool, max: Option<i64>, tracked: bool, sep: &mut impl ::core::ops::AsyncFnMut(&mut I) -> Result<(), __NikaiaFails>, rule: &mut impl ::core::ops::AsyncFnMut(&mut I) -> Result<O, __NikaiaFails>, init: impl ::core::ops::FnOnce() -> A, step: &mut impl ::core::ops::FnMut(A, O) -> A) -> Result<A, nikaia_std::error::Entering<__NikaiaFails>> where E: ::core::fmt::Debug + 'static {
     Ok((match fold_loop::<O, A, I, E, _>(input, min, may_be_empty, max, tracked, &mut *sep, &mut *rule, init, &mut *step).await.map_err(nikaia_std::error::Entering::<__NikaiaFails>::held) { __nikaia_result => __nikaia_result? }))
 }
 
 #[allow(non_snake_case, dead_code)]
 #[allow(clippy::too_many_arguments)]
+#[inline]
 pub fn fold_bounded__sync<O, A, I: ParserInput + Ctx, E: RtError, __NikaiaFails: nikaia_std::error::Held>(input: &mut I, min: i64, may_be_empty: bool, max: Option<i64>, tracked: bool, sep: &mut impl ::core::ops::FnMut(&mut I) -> Result<(), __NikaiaFails>, rule: &mut impl ::core::ops::FnMut(&mut I) -> Result<O, __NikaiaFails>, init: impl ::core::ops::FnOnce() -> A, step: &mut impl ::core::ops::FnMut(A, O) -> A) -> Result<A, nikaia_std::error::Entering<__NikaiaFails>> where E: ::core::fmt::Debug + 'static {
     Ok(fold_loop__sync::<O, A, I, E, _>(input, min, may_be_empty, max, tracked, &mut *sep, &mut *rule, init, &mut *step).map_err(nikaia_std::error::Entering::<__NikaiaFails>::held)?)
 }
 
 #[allow(dead_code)]
 #[allow(clippy::too_many_arguments)]
+#[inline]
 pub async fn fold_in_place_bounded<O, A, I: ParserInput + Ctx, E: RtError, __NikaiaFails: nikaia_std::error::Held>(input: &mut I, min: i64, may_be_empty: bool, max: Option<i64>, tracked: bool, sep: &mut impl ::core::ops::AsyncFnMut(&mut I) -> Result<(), __NikaiaFails>, rule: &mut impl ::core::ops::AsyncFnMut(&mut I) -> Result<O, __NikaiaFails>, init: impl ::core::ops::FnOnce() -> A, step: &mut impl ::core::ops::FnMut(&mut A, O)) -> Result<A, nikaia_std::error::Entering<__NikaiaFails>> where E: ::core::fmt::Debug + 'static {
     Ok((match fold_in_place_loop::<O, A, I, E, _>(input, min, may_be_empty, max, tracked, &mut *sep, &mut *rule, init, &mut *step).await.map_err(nikaia_std::error::Entering::<__NikaiaFails>::held) { __nikaia_result => __nikaia_result? }))
 }
 
 #[allow(non_snake_case, dead_code)]
 #[allow(clippy::too_many_arguments)]
+#[inline]
 pub fn fold_in_place_bounded__sync<O, A, I: ParserInput + Ctx, E: RtError, __NikaiaFails: nikaia_std::error::Held>(input: &mut I, min: i64, may_be_empty: bool, max: Option<i64>, tracked: bool, sep: &mut impl ::core::ops::FnMut(&mut I) -> Result<(), __NikaiaFails>, rule: &mut impl ::core::ops::FnMut(&mut I) -> Result<O, __NikaiaFails>, init: impl ::core::ops::FnOnce() -> A, step: &mut impl ::core::ops::FnMut(&mut A, O)) -> Result<A, nikaia_std::error::Entering<__NikaiaFails>> where E: ::core::fmt::Debug + 'static {
     Ok(fold_in_place_loop__sync::<O, A, I, E, _>(input, min, may_be_empty, max, tracked, &mut *sep, &mut *rule, init, &mut *step).map_err(nikaia_std::error::Entering::<__NikaiaFails>::held)?)
 }
@@ -2718,17 +2722,17 @@ pub fn entry_framed__sync<O, I: ParserInput + Ctx>(input: &mut I, fast: impl ::c
         Fast::Took(found) => { return Ok(found); },
         Fast::Left => { },
     }
-    if input.cx().diagnose == Diagnose::Eager { return Ok(diagnose_from_here__sync(input, &mut *diagnose).map_err(nikaia_std::error::Entering::<std::boxed::Box<dyn std::error::Error>>::held)?); }
+    if input.cx().diagnose == Diagnose::Eager { return Ok(diagnose_from_here__sync(input, |__nikaia_a0| diagnose(__nikaia_a0)).map_err(nikaia_std::error::Entering::<std::boxed::Box<dyn std::error::Error>>::held)?); }
     let back = input.kept();
     let seen = input.cx().fold.seen;
     let at = input.cx().fold.at;
     let left = input.rest_bytes().len() as i64;
     input.advance(at.saturating_sub(origin).max(0).min(left));
     input.with_context(|cx| { (*cx).fold = FoldProgress { base: seen, seen: 0, at }; });
-    diagnose_from_here__sync(input, &mut *diagnose).map_err(nikaia_std::error::Entering::<std::boxed::Box<dyn std::error::Error>>::held)?;
+    diagnose_from_here__sync(input, |__nikaia_a0| diagnose(__nikaia_a0)).map_err(nikaia_std::error::Entering::<std::boxed::Box<dyn std::error::Error>>::held)?;
     input.reset(&back);
     input.with_context(|cx| { (*cx).fold = FoldProgress { base: 0, seen: 0, at: origin }; });
-    Ok(diagnose_from_here__sync(input, &mut *diagnose).map_err(nikaia_std::error::Entering::<std::boxed::Box<dyn std::error::Error>>::held)?)
+    Ok(diagnose_from_here__sync(input, |__nikaia_a0| diagnose(__nikaia_a0)).map_err(nikaia_std::error::Entering::<std::boxed::Box<dyn std::error::Error>>::held)?)
 }
 
 #[allow(dead_code)]

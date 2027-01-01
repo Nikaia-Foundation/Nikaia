@@ -262,9 +262,9 @@ fn check_walks_starts_the_handle(
 		Stmt::Expr(value) => match value {
 			Expr::MethodCall { receiver, method, args, .. } if args.len() == 0
 				&& f"{world.words.resolve(method)}" == "start" => match receiver {
-					Expr::Variable(word, _) => f"{world.words.resolve(word)}" == names[0],
-					else => false,
-				},
+				Expr::Variable(word, _) => f"{world.words.resolve(word)}" == names[0],
+				else => false,
+			},
 			else => false,
 		},
 		else => false,
@@ -446,8 +446,8 @@ fn check_walks_typed(
 			|| state.enums.contains_key(ty)
 			|| walking.own.types.contains_key(ty)
 			|| state.type_parameters.contains_key(ty) {
-				continue
-			}
+			continue
+		}
 		out.insert(name.clone(), ty)
 	}
 	return out
@@ -923,8 +923,8 @@ fn check_walks_resource_door(
 	}
 	if !ty.contains("::")
 		&& (state.structs.contains_key(ty) || state.enums.contains_key(ty) || walking.own.types.contains_key(ty)) {
-			return CheckWalksDoor::NotADoor
-		}
+		return CheckWalksDoor::NotADoor
+	}
 	let owner = bound_owner(ty) ?? return CheckWalksDoor::NotADoor
 	let mut options: Vec[String] = []
 	for option in config {
@@ -1178,8 +1178,8 @@ fn check_walks_insert_family(
 				|| config.len() != 0
 				|| !check_walks_is_the_value(receiver, value, words)
 				|| check_walks_reads_the_value(args[0], value, words) {
-					return ""
-				}
+				return ""
+			}
 			"insert"
 		},
 		else => "",
@@ -1688,8 +1688,8 @@ fn check_walks_window(
 			let again = task.repeats && stmt.span.start as i64 >= task.again
 			if (stmt.span.start < task.span.end && !again)
 				|| stmt.span.start as i64 >= task.until {
-					continue
-				}
+				continue
+			}
 			let changed = check_walks_changes_a_name(state, stmt.span, task.names)
 			if changed != null {
 				let (name, moved) = changed ?? ("", false)
@@ -1833,8 +1833,8 @@ impl CheckState {
 			while each < self.flow.changes_seen.len() && each < self.flow.changes_bound.len() {
 				if self.flow.changes_seen[each].1 >= from
 					&& moved.contains(self.flow.changes_bound[each].1) {
-						again = true
-					}
+					again = true
+				}
 				each += 1
 			}
 			// **Another task that names it may still read it** (D8): it
@@ -1950,8 +1950,8 @@ impl CheckState {
 					&& earlier.span.end <= later.span.end
 				if !itself
 					&& (!before || inside || held || later.span.start as i64 >= earlier.until) {
-						continue
-					}
+					continue
+				}
 				let noted = rows.len()
 				let mut clash: Verdict? = null
 				if itself {
@@ -2565,7 +2565,7 @@ impl CheckState {
 			} else if arg.lambda {
 				1
 			} else if arg.handed != "" && !at_once.contains(from) {
-				2
+				if arg.once && arg.arity >= 0 { 10 + arg.arity } else { 2 }
 			} else if arg.handed != "" { 3 } else if arg.bound { 5 } else if arg.item { 6 } else {
 				4
 			}

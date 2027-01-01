@@ -645,6 +645,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
+    #[inline(always)]
     pub(crate) fn emit_core_argument<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, callee: &str, method_callee: Option<&str>, arg: &Expr, i: i64, boxed_mask: &[bool], constant_mask: &[bool], boxed_built: &str, part_counts: &[Count], takes_a_handle: &[bool], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         if nikaia_std::index::or(self.raw_path_checks.get(&node_key(arg)), || -1) >= 0 {
             out.push("&nikaia_std::runtime::root_confined(&(");
@@ -756,6 +757,8 @@ impl EmitState {
         if lent_path && !emit_arg_names_a_place(arg) { lend = false; }
         let mut changing_code = nikaia_std::index::or(self.facts.changing_code_args.get(&node), || 0);
         if changing_code == 7 { lend = false; } else if changing_code > 0 && self.facts.fitted_run_code.contains_key(&node) { changing_code = 4; }
+        let once_arity = changing_code - 10;
+        if once_arity >= 0 { changing_code = 2; }
         if changing_code == 3 { out.push("&mut &*"); } else if changing_code == 4 || changing_code == 6 {
             out.push("&mut ");
             lend = false;
@@ -844,8 +847,15 @@ impl EmitState {
         let mut slotted = String::new();
         let mut lent_whole = false;
         let mut unwalked = false;
+        let mut once_given = String::new();
         if pointer == 0 {
-            if changing_code == 3 { } else if changing_code == 2 && self.held_boxed_code(world, &walk, arg, false) != "" { out.push("&mut "); } else if changing_code == 2 && walk.dyn_code && self.emit_arg_dyn_code_handed_on(world, &walk.keep_function, arg) { out.push("&mut &mut *"); } else if changing_code == 2 || change && self.facts.reborrowed_args.contains(&node) { out.push("&mut *"); } else if change { out.push("&mut "); } else {
+            if changing_code == 3 { } else if changing_code == 2 && self.held_boxed_code(world, &walk, arg, false) != "" { out.push("&mut "); } else if changing_code == 2 && walk.dyn_code && self.emit_arg_dyn_code_handed_on(world, &walk.keep_function, arg) { out.push("&mut &mut *"); } else if once_arity >= 0 && before == "" && walk.sync_args.contains(&node) {
+                let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+                for n in 0..once_arity { names.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 30, "__nikaia_a{}", __nikaia_f0), nikaia_std::block::place::Block); }
+                let given = nikaia_std::block::Text::from(names.join(", "));
+                out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = given] 3 + nikaia_std::block::room(__nikaia_f0), "|{}| ", __nikaia_f0));
+                once_given = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = given] 2 + nikaia_std::block::room(__nikaia_f0), "({})", __nikaia_f0);
+            } else if changing_code == 2 || change && self.facts.reborrowed_args.contains(&node) { out.push("&mut *"); } else if change { out.push("&mut "); } else {
                 let keep = if lend && made_in_the_call(arg) && !self.facts.lent_run_views.contains(&node) { nikaia_std::index::or(self.argument_keep(&walk, &scope.function, flow.statement, callee, i), || "".into()) } else { String::from("") };
                 let either_keep = if !lend && self.a_mixed_choice_of_text(arg) { nikaia_std::index::or(self.argument_keep(&walk, &scope.function, flow.statement, callee, i), || "".into()) } else { String::from("") };
                 let slot = if keep != "" { nikaia_std::index::or(self.argument_slot(&walk, &scope.function, flow.statement, callee, i, node), || "".into()) } else { String::from("") };
@@ -892,6 +902,7 @@ impl EmitState {
         let ahead = self.facts.read_ahead.contains(&node) && vc_is_a_place(arg);
         if ahead { out.push("{ "); }
         if shared != "" && (out.buf.as_bytes().len() as i64) == arg_start && in_place == 0 && !future && !self.facts.lent_reads.contains(&node) { out.push(&emit_pending_read_caught(&shared, inside.breaks_to)); } else if future { self.emit_arg_future(world, walk, out, host, arg, i, depth, &inside, scope)?; } else { self.emit_arg_value(world, walk, out, host, arg, i, depth, inside, scope)?; }
+        out.push(&once_given);
         if ahead { out.push(" }"); }
         if in_place > 0 { out.push("); __nk_acc }"); }
         if pointer == 1 { out.push(".as_ptr()"); } else if pointer == 2 { out.push(".as_mut_ptr()"); }

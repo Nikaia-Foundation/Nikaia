@@ -1408,6 +1408,14 @@ impl EmitState {
 			// Written as a lambda around the code (ADR-277 D7, #5427).
 			changing_code = 4
 		}
+		// Lent on to code run at most once (`10 + n`): a reference to code is
+		// called through a function of Rust's `core` there, which rustc inlines
+		// only within one codegen unit, so the `sync` form is handed a closure
+		// that calls it.
+		let once_arity = changing_code - 10
+		if once_arity >= 0 {
+			changing_code = 2
+		}
 		if changing_code == 3 {
 			out.push("&mut &*")
 		} else if changing_code == 4 || changing_code == 6 {
@@ -1613,6 +1621,7 @@ impl EmitState {
 		let mut slotted = String()
 		let mut lent_whole = false
 		let mut unwalked = false
+		let mut once_given = String()
 		if pointer == 0 {
 			if changing_code == 3 {
 				// `&mut &*` is written above.
@@ -1626,6 +1635,14 @@ impl EmitState {
 					// lent on: `&mut &mut *f` is sized, so it fits a parameter
 					// written `impl FnMut` as well as one written `dyn FnMut`.
 					out.push("&mut &mut *")
+				} else if once_arity >= 0 && before == "" && walk.sync_args.contains(node) {
+					let mut names: Vec[String] = []
+					for n in 0..<once_arity {
+						names.push(f"__nikaia_a{n}")
+					}
+					let given = names.join(", ")
+					out.push(f"|{given}| ")
+					once_given = f"({given})"
 				} else if changing_code == 2 || (change
 						&& self.facts.reborrowed_args.contains(node)) {
 				out.push("&mut *")
@@ -1783,6 +1800,7 @@ impl EmitState {
 		} else {
 			self.emit_arg_value(world, walk, out, host, arg, i, depth, inside, scope)
 		}
+		out.push(once_given)
 		if ahead {
 			out.push(" }")
 		}
@@ -1946,7 +1964,10 @@ impl EmitState {
 				// over before the capture's frame is (Part I 5.4 A), and the
 				// kept lambda's `Send` future holds the capture, so its type
 				// is `Send` already.
-				let owns = runs && !plain && host.overlaps_user_code() && walk.in_a_pausing_kept_lambda > 0
+				let owns = runs
+					&& !plain
+					&& host.overlaps_user_code()
+					&& walk.in_a_pausing_kept_lambda > 0
 				let changes: Vec[String] = self.facts.changed_captures
 					.get(node_key(arg))
 					?.clone()
@@ -2291,7 +2312,9 @@ impl EmitState {
 		}
 		// **A synchronous form's own code, handed to code that may wait** (ADR-288
 		// D31), a method's `sync(f)`: an `async` closure around it, which never does.
-		let own_code = if world.sync_form && !plain { self.own_code_read(world, walk, arg) } else { null }
+		let own_code = if world.sync_form && !plain { self.own_code_read(world, walk, arg) } else {
+			null
+		}
 		if own_code != null {
 			let (local, count, _) = own_code ?? return
 			let mut names: Vec[String] = []

@@ -285,10 +285,10 @@ pub(crate) fn check_core_call_code_args(state: &mut CheckState, world: &CheckWor
     for (param, ty) in signature.params.iter() {
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         if i < 0 || i >= args.len() as i64 || nikaia_std::list::contains(&contract.keeps, &param) || nikaia_std::list::contains(&signature.mutable, &param) { continue; }
-        match ty {
-            Ty::Fn { .. } => { },
-            _ => { continue; },
-        }
+        let arity = match ty {
+            Ty::Fn { params, .. } => params.len() as i64,
+            _ => continue,
+        };
         let arg = unsafe { nikaia_std::proven::read(&args, (i) as usize) };
         let node = id_of(arg) as i64;
         let mut handed: String = String::from("");
@@ -317,7 +317,7 @@ pub(crate) fn check_core_call_code_args(state: &mut CheckState, world: &CheckWor
         let at_once = nikaia_std::list::contains(&contract.at_once, &param);
         let once = nikaia_std::list::contains(&contract.once, &param);
         let once_here = check_core_call_runs_once(world, &caller, &handed);
-        state.code_args.push(CheckCodeArg { caller: nikaia_std::block::Text::from(caller.to_string()), callee: nikaia_std::block::Text::from(seen.to_string()), param: nikaia_std::block::Text::from(param.to_string()), node, lambda, changes, runs, handed, bound: bound_code, item, at_once, once, once_here, span: check_span_at(world, arg, span) });
+        state.code_args.push(CheckCodeArg { caller: nikaia_std::block::Text::from(caller.to_string()), callee: nikaia_std::block::Text::from(seen.to_string()), param: nikaia_std::block::Text::from(param.to_string()), node, lambda, changes, runs, handed, bound: bound_code, item, at_once, once, once_here, arity, span: check_span_at(world, arg, span) });
     }
 }
 
@@ -348,7 +348,7 @@ pub(crate) fn check_core_call_std_code_args(state: &mut CheckState, world: &Chec
         if !state.run_code.contains(nikaia_std::index::as_text(&named)) { continue; }
         state.a_code_parameter_named(&named);
         if !check_core_call_a_parameter(&state, &named) { continue; }
-        state.code_args.push(CheckCodeArg { caller: nikaia_std::block::Text::from(caller.to_string()), callee: nikaia_std::block::Text::from(key.to_string()), param: nikaia_std::block::Text::from(param.to_string()), node: id_of(arg) as i64, lambda: false, changes: String::from(""), runs: vec![], handed: state.code_origin(&named), bound: false, item: false, at_once: false, once: nikaia_std::list::contains(&contract.once, &param), once_here: check_core_call_runs_once(world, &caller, &state.code_origin(&named)), span: check_span_at(world, arg, span) });
+        state.code_args.push(CheckCodeArg { caller: nikaia_std::block::Text::from(caller.to_string()), callee: nikaia_std::block::Text::from(key.to_string()), param: nikaia_std::block::Text::from(param.to_string()), node: id_of(arg) as i64, lambda: false, changes: String::from(""), runs: vec![], handed: state.code_origin(&named), bound: false, item: false, at_once: false, once: nikaia_std::list::contains(&contract.once, &param), once_here: check_core_call_runs_once(world, &caller, &state.code_origin(&named)), arity: -1, span: check_span_at(world, arg, span) });
     }
 }
 

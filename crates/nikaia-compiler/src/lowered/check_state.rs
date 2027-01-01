@@ -958,12 +958,13 @@ pub struct CheckCodeArg {
     pub at_once: bool,
     pub once: bool,
     pub once_here: bool,
+    pub arity: i64,
     pub span: Span,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckCodeArg {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.caller) + nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.param) + nikaia_std::__nikaia_deep_size!(self.node) + nikaia_std::__nikaia_deep_size!(self.lambda) + nikaia_std::__nikaia_deep_size!(self.changes) + nikaia_std::__nikaia_deep_size!(self.runs) + nikaia_std::__nikaia_deep_size!(self.handed) + nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.item) + nikaia_std::__nikaia_deep_size!(self.at_once) + nikaia_std::__nikaia_deep_size!(self.once) + nikaia_std::__nikaia_deep_size!(self.once_here) + nikaia_std::__nikaia_deep_size!(self.span)
+        nikaia_std::__nikaia_deep_size!(self.caller) + nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.param) + nikaia_std::__nikaia_deep_size!(self.node) + nikaia_std::__nikaia_deep_size!(self.lambda) + nikaia_std::__nikaia_deep_size!(self.changes) + nikaia_std::__nikaia_deep_size!(self.runs) + nikaia_std::__nikaia_deep_size!(self.handed) + nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.item) + nikaia_std::__nikaia_deep_size!(self.at_once) + nikaia_std::__nikaia_deep_size!(self.once) + nikaia_std::__nikaia_deep_size!(self.once_here) + nikaia_std::__nikaia_deep_size!(self.arity) + nikaia_std::__nikaia_deep_size!(self.span)
     }
 }
 

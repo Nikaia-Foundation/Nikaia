@@ -603,7 +603,7 @@ pub fn text_until__sync<'a, O, C: Ctx, E: RtError, __NikaiaFails: nikaia_std::er
     let start = input.kept();
     let from = input.offset();
     while !input.rest_bytes().is_empty() {
-        if peek__sync(input, |i| -> Result<_, std::boxed::Box<dyn std::error::Error>> { let __nikaia_done = { opt__sync::<O, ParseInputOf<'_, C>, E, _>(i, &mut *rule).map_err(nikaia_std::error::Entering::<__NikaiaFails>::held).map_err(nikaia_std::error::boxed)? }; Ok(__nikaia_done) }).map_err(nikaia_std::error::Entering::<std::boxed::Box<dyn std::error::Error>>::held).map_err(nikaia_std::error::passed::<std::boxed::Box<dyn std::error::Error>, __NikaiaFails>)?.is_some() { break; }
+        if peek__sync(input, |i| -> Result<_, std::boxed::Box<dyn std::error::Error>> { let __nikaia_done = { opt__sync::<O, ParseInputOf<'_, C>, E, _>(i, |__nikaia_a0| rule(__nikaia_a0)).map_err(nikaia_std::error::Entering::<__NikaiaFails>::held).map_err(nikaia_std::error::boxed)? }; Ok(__nikaia_done) }).map_err(nikaia_std::error::Entering::<std::boxed::Box<dyn std::error::Error>>::held).map_err(nikaia_std::error::passed::<std::boxed::Box<dyn std::error::Error>, __NikaiaFails>)?.is_some() { break; }
         any_char::<C, E>(input)?;
     }
     let n = input.offset().saturating_sub(from);
@@ -627,7 +627,7 @@ pub async fn bytes_until<'a, O, C: Ctx, E: RtError, __NikaiaFails: nikaia_std::e
 pub fn bytes_until__sync<'a, O, C: Ctx, E: RtError, __NikaiaFails: nikaia_std::error::Held>(input: &mut ParseBytesOf<'a, C>, rule: &mut impl ::core::ops::FnMut(&mut ParseBytesOf<'_, C>) -> Result<O, __NikaiaFails>) -> Result<&'a [u8], nikaia_std::error::Entering<__NikaiaFails>> where E: ::core::fmt::Debug + 'static {
     let start = input.kept();
     while !input.rest_bytes().is_empty() {
-        if peek__sync(input, |i| -> Result<_, std::boxed::Box<dyn std::error::Error>> { let __nikaia_done = { opt__sync::<O, ParseBytesOf<'_, C>, E, _>(i, &mut *rule).map_err(nikaia_std::error::Entering::<__NikaiaFails>::held).map_err(nikaia_std::error::boxed)? }; Ok(__nikaia_done) }).map_err(nikaia_std::error::Entering::<std::boxed::Box<dyn std::error::Error>>::held).map_err(nikaia_std::error::passed::<std::boxed::Box<dyn std::error::Error>, __NikaiaFails>)?.is_some() { break; }
+        if peek__sync(input, |i| -> Result<_, std::boxed::Box<dyn std::error::Error>> { let __nikaia_done = { opt__sync::<O, ParseBytesOf<'_, C>, E, _>(i, |__nikaia_a0| rule(__nikaia_a0)).map_err(nikaia_std::error::Entering::<__NikaiaFails>::held).map_err(nikaia_std::error::boxed)? }; Ok(__nikaia_done) }).map_err(nikaia_std::error::Entering::<std::boxed::Box<dyn std::error::Error>>::held).map_err(nikaia_std::error::passed::<std::boxed::Box<dyn std::error::Error>, __NikaiaFails>)?.is_some() { break; }
         input.advance(1);
     }
     let n = input.offset().saturating_sub(start);

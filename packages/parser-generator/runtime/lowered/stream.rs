@@ -379,7 +379,7 @@ pub fn slice_passes__sync<S: Clone, T, __NikaiaFails: nikaia_std::error::Held>(c
                             None => { },
                             Some(state) => { context.user_state = state; },
                         }
-                        return Ok(diagnosed_pass__sync(context, &mut *run).map_err(nikaia_std::error::Entering::<__NikaiaFails>::held)?);
+                        return Ok(diagnosed_pass__sync(context, |__nikaia_a0, __nikaia_a1| run(__nikaia_a0, __nikaia_a1)).map_err(nikaia_std::error::Entering::<__NikaiaFails>::held)?);
                     },
                 } }
         },
@@ -1037,7 +1037,7 @@ pub(crate) fn scan_window__sync<S: Clone, I: ParserInput + Ctx<State = S>>(input
             (*cx).reach = i64::MAX;
         });
         let start = input.kept();
-        let tried = try_item__sync(input, &pass, n.saturating_add(1), &mut *item);
+        let tried = try_item__sync(input, &pass, n.saturating_add(1), |__nikaia_a0, __nikaia_a1, __nikaia_a2| item(__nikaia_a0, __nikaia_a1, __nikaia_a2));
         if input.cx().touched && !pass.last {
             ::core::mem::drop(tried); input.reset(&start);
             set_user_state(input, state);

@@ -180,6 +180,9 @@ pub struct Codegen {
 	// The bytes each alternative can begin with, where that is known - the
 	// fast pass's guard on a rule's alternatives (`choice_of`).
 	pub first_bytes: FirstBytes,
+	// The rules a fold takes its items from, once for each: each is one call in
+	// the loop, which the compiler behind us may cut off from it.
+	pub item_rules: collections::HashSet[String],
 	// Numbers the cut scopes of one grammar, for their depth bindings.
 	pub cut_counter: i64,
 	// `#[stream]` rules and their paths (ADR 27 §3).
@@ -294,7 +297,10 @@ impl Codegen {
 		match self.grammar_.state {
 			ty => {
 				match self.grammar_.interner {
-					names => return q("(#ty, #names)", [("ty", ty_toks(ty)), ("names", ty_toks(names))])
+					names => return q(
+						"(#ty, #names)",
+						[("ty", ty_toks(ty)), ("names", ty_toks(names))],
+					)
 					null => return ty_toks(ty)
 				}
 			}
@@ -795,6 +801,7 @@ pub fn codegen_new(grammar_: GrammarDefinition, frames: Frames, streams: Streams
 	let literal = literal_rules(grammar_)
 	let consuming = consuming_rules(grammar_)
 	let fb = first_bytes_new(grammar_)
+	let items = fold_items(grammar_)
 	let ws_empty = empty_ws(grammar_)
 	let noted = noted_rules(grammar_)
 	let covered = if dual {
@@ -814,6 +821,7 @@ pub fn codegen_new(grammar_: GrammarDefinition, frames: Frames, streams: Streams
 		consuming_rules: consuming,
 		noted_rules: noted,
 		first_bytes: fb,
+		item_rules: items,
 		cut_counter: 0,
 		streams: streams,
 		streaming: all_edges,
@@ -1646,6 +1654,36 @@ pub fn path_get_ident(path: ref Vec[Tok]) -> String? {
 // `path.is_ident(name)`
 pub fn path_is_ident(path: ref Vec[Tok], name: String) -> bool {
 	return path.len() == 1 && is_ident(path[0], name)
+}
+
+// The rules that are the item of a `fold` or a `par_fold`, by name.
+fn fold_items(g: ref GrammarDefinition) -> collections::HashSet[String] {
+	let mut items: collections::HashSet[String] = collections::HashSet()
+	let mut inside: Vec[ModelPattern] = []
+	for r in g.rules {
+		for v in r.variants {
+			for p in v.pattern {
+				inside.push(p.clone())
+			}
+		}
+	}
+	while inside.len() > 0 {
+		let p = inside.pop() ?? ModelPattern::Cut
+		match p {
+			ModelPattern::Fold(f) => match f.pattern {
+				ModelPattern::RuleCall(_, path, _, _) => match path_ident(path) {
+					name => items.insert(name)
+					null => {}
+				}
+				else => {}
+			}
+			else => {}
+		}
+		for q in children(p) {
+			inside.push(q)
+		}
+	}
+	return items
 }
 
 // `path.segments.len()`

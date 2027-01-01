@@ -459,7 +459,7 @@ fn check_core_call_kept[H: CheckHost](
 	// D3), though its type says `throws`.
 	let sure = fails
 		&& (check_core_call_never_filled(state, world, name)
-			|| check_core_call_kept_never_filled(state, world, name))
+				|| check_core_call_kept_never_filled(state, world, name))
 	if sure {
 		state.facts.sure_calls.insert(id_of(func) as i64)
 	}
@@ -579,8 +579,8 @@ fn check_core_call_code_args(
 			|| signature.mutable.contains(param) {
 			continue
 		}
-		match ty {
-			Ty::Fn { .. } => {},
+		let arity = match ty {
+			Ty::Fn { params, .. } => params.len() as i64,
 			else => continue,
 		}
 		let arg = args[i]
@@ -631,6 +631,7 @@ fn check_core_call_code_args(
 			at_once: at_once,
 			once: once,
 			once_here: once_here,
+			arity: arity,
 			span: check_span_at(world, arg, span),
 		})
 	}
@@ -699,6 +700,7 @@ fn check_core_call_std_code_args(
 			at_once: false,
 			once: contract.once.contains(param),
 			once_here: check_core_call_runs_once(world, caller, state.code_origin(named)),
+			arity: -1,
 			span: check_span_at(world, arg, span),
 		})
 	}

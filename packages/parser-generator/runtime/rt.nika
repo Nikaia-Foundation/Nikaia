@@ -2009,6 +2009,7 @@ fn fold_in_place_loop[O, A, I: ParserInput + Ctx, E: RtError](
 /// `tracked` is a `par_fold`'s: it notes how far it came, so that a parse of a
 /// failing input is told apart from that item on, and pieces of the input
 /// number their items through.
+@inline
 pub fn fold_bounded[O, A, I: ParserInput + Ctx, E: RtError](
 	mut input: I,
 	min: i64,
@@ -2034,6 +2035,7 @@ pub fn fold_bounded[O, A, I: ParserInput + Ctx, E: RtError](
 }
 
 /// `fold_bounded` whose `step` changes the value in place.
+@inline
 pub fn fold_in_place_bounded[O, A, I: ParserInput + Ctx, E: RtError](
 	mut input: I,
 	min: i64,

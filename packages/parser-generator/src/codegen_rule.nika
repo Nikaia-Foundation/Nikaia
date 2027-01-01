@@ -229,6 +229,7 @@ impl Codegen {
 
 		return q("
 			#[allow(dead_code)]
+			#inline
 			fn #inner_fn_name<#all_generics>(input: &mut #input_ty, #inner_params) -> #answer
 			where
 				#where_preds
@@ -252,7 +253,7 @@ impl Codegen {
 				}
 				__wgl_result
 			}
-		", [("inner_fn_name", inner_fn_name), ("all_generics", all_generics), ("input_ty", input_ty), ("inner_params", joined(inner_params_tokens, ",")), ("answer", answer), ("where_preds", where_preds.clone()), ("ws_shadow", ws_shadow), ("body", body.clone()), ("context", self.context_of(ident("input"))), ("within", within), ("name", name_lit)])
+		", [("inline", if self.item_rules.contains(rule_name_str) { q("#[inline]", []) } else { [] }), ("inner_fn_name", inner_fn_name), ("all_generics", all_generics), ("input_ty", input_ty), ("inner_params", joined(inner_params_tokens, ",")), ("answer", answer), ("where_preds", where_preds.clone()), ("ws_shadow", ws_shadow), ("body", body.clone()), ("context", self.context_of(ident("input"))), ("within", within), ("name", name_lit)])
 	}
 
 	// The body of the public `parse_<rule>()`: the entry point running the
@@ -319,9 +320,15 @@ impl Codegen {
 			],
 		)
 		// A `par_fold` rule replays from the item the fast pass stopped in.
-		let mut entry = q("__wg::entry__sync(input, #fast, #slow)", [("fast", fast.clone()), ("slow", slow.clone())])
+		let mut entry = q(
+			"__wg::entry__sync(input, #fast, #slow)",
+			[("fast", fast.clone()), ("slow", slow.clone())],
+		)
 		if is_par_fold {
-			entry = q("__wg::entry_framed__sync(input, #fast, &mut #slow)", [("fast", fast), ("slow", slow)])
+			entry = q(
+				"__wg::entry_framed__sync(input, #fast, &mut #slow)",
+				[("fast", fast), ("slow", slow)],
+			)
 		}
 
 		// The lines an error made in the parse is placed by are this input's.

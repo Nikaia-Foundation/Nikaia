@@ -1365,6 +1365,8 @@ pub struct CheckCodeArg {
 	pub once: bool,
 	/// Whether the argument is a parameter `caller` runs at most once.
 	pub once_here: bool,
+	/// How many values the callee hands `param`; -1 for a method of `std`.
+	pub arity: i64,
 	pub span: Span,
 }
 

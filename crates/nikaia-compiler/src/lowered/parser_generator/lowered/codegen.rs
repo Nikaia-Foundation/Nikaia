@@ -90,12 +90,12 @@ pub(crate) fn is_bracket(t: &Tok) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn generate_rust<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed>(g: GrammarDefinition, v: Validated<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7>) -> Result<String, std::boxed::Box<dyn std::error::Error>> {
-    let mut codegen = codegen_new::<_, _, _, _, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast>(g, v.frames, v.streams);
+    let mut codegen = codegen_new::<_, _, _, _, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast>(g, v.frames, v.streams);
     Ok(display(&codegen.generate()))
 }
 
 #[derive(Debug, Clone)]
-pub struct Codegen<__S0: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S1: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S2: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S3: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S4: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S5: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S6: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S7: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S8: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S9: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S10: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S11: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S12: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S13: nikaia_std::hash::Seed = nikaia_std::hash::Keyed> {
+pub struct Codegen<__S0: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S1: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S2: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S3: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S4: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S5: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S6: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S7: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S8: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S9: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S10: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S11: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S12: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S13: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S14: nikaia_std::hash::Seed = nikaia_std::hash::Keyed> {
     pub grammar_: GrammarDefinition,
     pub user_rules: collections::HashSet<String, __S0>,
     pub input_ident: String,
@@ -107,8 +107,9 @@ pub struct Codegen<__S0: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S1:
     pub consuming_rules: collections::HashSet<String, __S5>,
     pub noted_rules: collections::HashSet<String, __S6>,
     pub first_bytes: FirstBytes<__S7, __S8>,
+    pub item_rules: collections::HashSet<String, __S9>,
     pub cut_counter: i64,
-    pub streams: Streams<__S9>,
+    pub streams: Streams<__S10>,
     pub streaming: bool,
     pub inexact: bool,
     pub plain_steps: bool,
@@ -118,29 +119,29 @@ pub struct Codegen<__S0: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S1:
     pub shelf_body: bool,
     pub async_body: bool,
     pub current_rule: String,
-    pub emit_bounds: collections::HashMap<String, Vec<Vec<Tok>>, __S10>,
-    pub shelve_rules: collections::HashSet<String, __S11>,
+    pub emit_bounds: collections::HashMap<String, Vec<Vec<Tok>>, __S11>,
+    pub shelve_rules: collections::HashSet<String, __S12>,
     pub dual: bool,
     pub generic_ctx: bool,
-    pub tracked_rules: collections::HashSet<String, __S12>,
+    pub tracked_rules: collections::HashSet<String, __S13>,
     pub edge_k: i64,
     pub reach: bool,
     pub ws_empty: bool,
-    pub covered: collections::HashSet<String, __S13>,
+    pub covered: collections::HashSet<String, __S14>,
     pub covering: bool,
 }
-impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed> ::core::cmp::PartialEq for Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13> {
-    fn eq(&self, other: &Self) -> bool { self.grammar_ == other.grammar_ && self.user_rules == other.user_rules && self.input_ident == other.input_ident && self.input_type == other.input_type && self.error_bound == other.error_bound && self.frames == other.frames && self.current_boundary == other.current_boundary && self.literal_rules == other.literal_rules && self.consuming_rules == other.consuming_rules && self.noted_rules == other.noted_rules && self.first_bytes == other.first_bytes && self.cut_counter == other.cut_counter && self.streams == other.streams && self.streaming == other.streaming && self.inexact == other.inexact && self.plain_steps == other.plain_steps && self.plain_calls == other.plain_calls && self.plain_items == other.plain_items && self.each_body == other.each_body && self.shelf_body == other.shelf_body && self.async_body == other.async_body && self.current_rule == other.current_rule && self.emit_bounds == other.emit_bounds && self.shelve_rules == other.shelve_rules && self.dual == other.dual && self.generic_ctx == other.generic_ctx && self.tracked_rules == other.tracked_rules && self.edge_k == other.edge_k && self.reach == other.reach && self.ws_empty == other.ws_empty && self.covered == other.covered && self.covering == other.covering }
+impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed, __S14: nikaia_std::hash::Seed> ::core::cmp::PartialEq for Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13, __S14> {
+    fn eq(&self, other: &Self) -> bool { self.grammar_ == other.grammar_ && self.user_rules == other.user_rules && self.input_ident == other.input_ident && self.input_type == other.input_type && self.error_bound == other.error_bound && self.frames == other.frames && self.current_boundary == other.current_boundary && self.literal_rules == other.literal_rules && self.consuming_rules == other.consuming_rules && self.noted_rules == other.noted_rules && self.first_bytes == other.first_bytes && self.item_rules == other.item_rules && self.cut_counter == other.cut_counter && self.streams == other.streams && self.streaming == other.streaming && self.inexact == other.inexact && self.plain_steps == other.plain_steps && self.plain_calls == other.plain_calls && self.plain_items == other.plain_items && self.each_body == other.each_body && self.shelf_body == other.shelf_body && self.async_body == other.async_body && self.current_rule == other.current_rule && self.emit_bounds == other.emit_bounds && self.shelve_rules == other.shelve_rules && self.dual == other.dual && self.generic_ctx == other.generic_ctx && self.tracked_rules == other.tracked_rules && self.edge_k == other.edge_k && self.reach == other.reach && self.ws_empty == other.ws_empty && self.covered == other.covered && self.covering == other.covering }
 }
-impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed> ::core::cmp::Eq for Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13> {}
+impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed, __S14: nikaia_std::hash::Seed> ::core::cmp::Eq for Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13, __S14> {}
 #[automatically_derived]
-impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed> nikaia_std::block::DeepSize for Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13> {
+impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed, __S14: nikaia_std::hash::Seed> nikaia_std::block::DeepSize for Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13, __S14> {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.grammar_) + nikaia_std::__nikaia_deep_size!(self.user_rules) + nikaia_std::__nikaia_deep_size!(self.input_ident) + nikaia_std::__nikaia_deep_size!(self.input_type) + nikaia_std::__nikaia_deep_size!(self.error_bound) + nikaia_std::__nikaia_deep_size!(self.frames) + nikaia_std::__nikaia_deep_size!(self.current_boundary) + nikaia_std::__nikaia_deep_size!(self.literal_rules) + nikaia_std::__nikaia_deep_size!(self.consuming_rules) + nikaia_std::__nikaia_deep_size!(self.noted_rules) + nikaia_std::__nikaia_deep_size!(self.first_bytes) + nikaia_std::__nikaia_deep_size!(self.cut_counter) + nikaia_std::__nikaia_deep_size!(self.streams) + nikaia_std::__nikaia_deep_size!(self.streaming) + nikaia_std::__nikaia_deep_size!(self.inexact) + nikaia_std::__nikaia_deep_size!(self.plain_steps) + nikaia_std::__nikaia_deep_size!(self.plain_calls) + nikaia_std::__nikaia_deep_size!(self.plain_items) + nikaia_std::__nikaia_deep_size!(self.each_body) + nikaia_std::__nikaia_deep_size!(self.shelf_body) + nikaia_std::__nikaia_deep_size!(self.async_body) + nikaia_std::__nikaia_deep_size!(self.current_rule) + nikaia_std::__nikaia_deep_size!(self.emit_bounds) + nikaia_std::__nikaia_deep_size!(self.shelve_rules) + nikaia_std::__nikaia_deep_size!(self.dual) + nikaia_std::__nikaia_deep_size!(self.generic_ctx) + nikaia_std::__nikaia_deep_size!(self.tracked_rules) + nikaia_std::__nikaia_deep_size!(self.edge_k) + nikaia_std::__nikaia_deep_size!(self.reach) + nikaia_std::__nikaia_deep_size!(self.ws_empty) + nikaia_std::__nikaia_deep_size!(self.covered) + nikaia_std::__nikaia_deep_size!(self.covering)
+        nikaia_std::__nikaia_deep_size!(self.grammar_) + nikaia_std::__nikaia_deep_size!(self.user_rules) + nikaia_std::__nikaia_deep_size!(self.input_ident) + nikaia_std::__nikaia_deep_size!(self.input_type) + nikaia_std::__nikaia_deep_size!(self.error_bound) + nikaia_std::__nikaia_deep_size!(self.frames) + nikaia_std::__nikaia_deep_size!(self.current_boundary) + nikaia_std::__nikaia_deep_size!(self.literal_rules) + nikaia_std::__nikaia_deep_size!(self.consuming_rules) + nikaia_std::__nikaia_deep_size!(self.noted_rules) + nikaia_std::__nikaia_deep_size!(self.first_bytes) + nikaia_std::__nikaia_deep_size!(self.item_rules) + nikaia_std::__nikaia_deep_size!(self.cut_counter) + nikaia_std::__nikaia_deep_size!(self.streams) + nikaia_std::__nikaia_deep_size!(self.streaming) + nikaia_std::__nikaia_deep_size!(self.inexact) + nikaia_std::__nikaia_deep_size!(self.plain_steps) + nikaia_std::__nikaia_deep_size!(self.plain_calls) + nikaia_std::__nikaia_deep_size!(self.plain_items) + nikaia_std::__nikaia_deep_size!(self.each_body) + nikaia_std::__nikaia_deep_size!(self.shelf_body) + nikaia_std::__nikaia_deep_size!(self.async_body) + nikaia_std::__nikaia_deep_size!(self.current_rule) + nikaia_std::__nikaia_deep_size!(self.emit_bounds) + nikaia_std::__nikaia_deep_size!(self.shelve_rules) + nikaia_std::__nikaia_deep_size!(self.dual) + nikaia_std::__nikaia_deep_size!(self.generic_ctx) + nikaia_std::__nikaia_deep_size!(self.tracked_rules) + nikaia_std::__nikaia_deep_size!(self.edge_k) + nikaia_std::__nikaia_deep_size!(self.reach) + nikaia_std::__nikaia_deep_size!(self.ws_empty) + nikaia_std::__nikaia_deep_size!(self.covered) + nikaia_std::__nikaia_deep_size!(self.covering)
     }
 }
 
-impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed> Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13> {
+impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed, __S14: nikaia_std::hash::Seed> Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13, __S14> {
     pub fn state_param(&self) -> Vec<Tok> {
         if self.declares_state() { return vec![]; }
         q("__WgS: ::core::fmt::Debug + ::core::clone::Clone,", &vec![])
@@ -181,7 +182,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn with_plain_calls<T>(&mut self, items: bool, f: impl ::core::ops::FnOnce(&mut Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13>) -> T) -> T {
+    pub fn with_plain_calls<T>(&mut self, items: bool, f: impl ::core::ops::FnOnce(&mut Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13, __S14>) -> T) -> T {
         let before = (self.plain_calls, self.plain_items);
         self.plain_calls = self.dual;
         self.plain_items = self.dual && items;
@@ -228,7 +229,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         if self.declares_state() { return q("__WgC: __WgCtx<State = __WgS> #more,", &vec![(String::from("more"), more.copy_owned())]); }
         q("__WgC: __WgCtx<State: ::core::fmt::Debug + ::core::clone::Clone> #more,", &vec![(String::from("more"), more.copy_owned())])
     }
-    pub(crate) fn compute_emit_bounds(&self) -> collections::HashMap<String, Vec<Vec<Tok>>, __S10> {
+    pub(crate) fn compute_emit_bounds(&self) -> collections::HashMap<String, Vec<Vec<Tok>>, __S11> {
         let mut bounds: collections::HashMap<String, Vec<Vec<Tok>>, _> = collections::HashMap::default();
         let mut keys: collections::TrustedMap<String, Vec<String>> = collections::TrustedMap::default();
         if !self.generic_ctx { return bounds; }
@@ -281,7 +282,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         bounds
     }
     #[inline(always)]
-    pub(crate) fn reaches_emit<__S14: nikaia_std::hash::Seed>(&self, rule: &str, emitting: &collections::HashSet<String, __S14>) -> bool {
+    pub(crate) fn reaches_emit<__S15: nikaia_std::hash::Seed>(&self, rule: &str, emitting: &collections::HashSet<String, __S15>) -> bool {
         if emitting.contains(nikaia_std::index::as_text(&rule)) { return true; }
         for r in reached_rules::<nikaia_std::hash::Fast>(&self.grammar_, &vec![nikaia_std::block::Text::from(rule.to_string())]) { if emitting.contains(nikaia_std::index::as_text(&r)) { return true; } }
         false
@@ -305,7 +306,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         append(&mut out, &self.shelves_bound(root));
         out
     }
-    pub(crate) fn compute_shelve_rules(&self) -> collections::HashSet<String, __S11> {
+    pub(crate) fn compute_shelve_rules(&self) -> collections::HashSet<String, __S12> {
         let mut out: collections::HashSet<String, _> = collections::HashSet::default();
         if !self.generic_ctx { return out; }
         let mut shelving: collections::HashSet<String, _> = collections::HashSet::default();
@@ -395,7 +396,7 @@ pub fn count_lit(n: i64) -> Vec<Tok> { vec![Tok::Lit(nikaia_std::__nikaia_sized_
 
 pub fn byte_str(text: &str) -> Vec<Tok> { q("#text.as_bytes()", &vec![(String::from("text"), str_lit(text))]) }
 
-pub fn codegen_new<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed>(grammar_: GrammarDefinition, frames: Frames<__S0, __S1, __S2>, streams: Streams<__S3>) -> Codegen<__S4, __S0, __S1, __S2, __S5, __S6, __S7, __S8, __S9, __S3, __S10, __S11, __S12, __S13> {
+pub fn codegen_new<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed, __S14: nikaia_std::hash::Seed>(grammar_: GrammarDefinition, frames: Frames<__S0, __S1, __S2>, streams: Streams<__S3>) -> Codegen<__S4, __S0, __S1, __S2, __S5, __S6, __S7, __S8, __S9, __S10, __S3, __S11, __S12, __S13, __S14> {
     let mut user_rules: collections::HashSet<String, _> = collections::HashSet::default();
     for r in grammar_.rules.iter() { user_rules.insert(nikaia_std::block::Text::from(r.name.to_string())); }
     let all_edges = env::var("WINNOW_GRAMMAR_EDGES").is_some();
@@ -413,10 +414,11 @@ pub fn codegen_new<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, _
     let literal = literal_rules::<_>(&grammar_);
     let consuming = consuming_rules::<_>(&grammar_);
     let fb = first_bytes_new::<_, _>(&grammar_);
+    let items = fold_items::<_>(&grammar_);
     let ws_empty = empty_ws(&grammar_);
     let noted = noted_rules::<_>(&grammar_);
     let covered = if dual { covered_rules::<_, _, _>(&grammar_, &tracked_rules, &streams) } else if all_edges && streams.any() { covered_rules::<_, _, _>(&grammar_, &user_rules, &streams) } else { collections::HashSet::default() };
-    let mut cg = Codegen { grammar_, user_rules, input_ident: String::from("input"), frames, current_boundary: None, literal_rules: literal, consuming_rules: consuming, noted_rules: noted, first_bytes: fb, cut_counter: 0, streams, streaming: all_edges, inexact: false, plain_steps: false, plain_calls: false, plain_items: false, each_body: false, shelf_body: false, async_body: false, current_rule: String::from(""), input_type: vec![], error_bound: vec![], emit_bounds: collections::HashMap::default(), shelve_rules: collections::HashSet::default(), dual, generic_ctx, tracked_rules, edge_k, reach, ws_empty, covered, covering: false };
+    let mut cg = Codegen { grammar_, user_rules, input_ident: String::from("input"), frames, current_boundary: None, literal_rules: literal, consuming_rules: consuming, noted_rules: noted, first_bytes: fb, item_rules: items, cut_counter: 0, streams, streaming: all_edges, inexact: false, plain_steps: false, plain_calls: false, plain_items: false, each_body: false, shelf_body: false, async_body: false, current_rule: String::from(""), input_type: vec![], error_bound: vec![], emit_bounds: collections::HashMap::default(), shelve_rules: collections::HashSet::default(), dual, generic_ctx, tracked_rules, edge_k, reach, ws_empty, covered, covering: false };
     cg.input_type = cg.input_ty_written();
     cg.error_bound = cg.rt_error_written();
     cg.emit_bounds = cg.compute_emit_bounds();
@@ -424,7 +426,7 @@ pub fn codegen_new<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, _
     cg
 }
 
-impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed> Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13> {
+impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed, __S14: nikaia_std::hash::Seed> Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13, __S14> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn generate_rules(&mut self) -> (Vec<Tok>, Vec<Tok>) {
@@ -1011,6 +1013,27 @@ pub fn path_get_ident(path: &[Tok]) -> Option<String> {
 }
 
 pub fn path_is_ident(path: &[Tok], name: &str) -> bool { path.len() == 1 && is_ident(unsafe { nikaia_std::proven::read(&path, (0) as usize) }, name) }
+
+pub(crate) fn fold_items<__S0: nikaia_std::hash::Seed>(g: &GrammarDefinition) -> collections::HashSet<String, __S0> {
+    let mut items: collections::HashSet<String, _> = collections::HashSet::default();
+    let mut inside: Vec<ModelPattern> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for r in g.rules.iter() { for v in r.variants.iter() { inside.reserve_in(v.pattern.iter().size_hint().0, nikaia_std::block::place::Block); for p in v.pattern.iter() { inside.push_in(p.clone(), nikaia_std::block::place::Block); } } }
+    while !inside.is_empty() {
+        let p = nikaia_std::index::or(inside.pop(), || ModelPattern::Cut);
+        match p {
+            ModelPattern::Fold(ref f) => { let f = nikaia_std::boxed::open(f); match *f.pattern {
+                ModelPattern::RuleCall(_, ref path, _, _) => { match path_ident(path) {
+                    Some(name) => { items.insert(name); },
+                    None => { },
+                }; },
+                _ => { },
+            }; },
+            _ => { },
+        }
+        for q in children(&p) { inside.push_in(q, nikaia_std::block::place::Block); }
+    }
+    items
+}
 
 pub fn path_segments(path: &[Tok]) -> i64 {
     let mut n: i64 = 0;
