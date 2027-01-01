@@ -356,6 +356,7 @@ fn sv_dimacs_stats(s: ref SvSat) -> String {
 		out = out
 			+ f"; backbone rounds {b.rounds}, literals probed {b.probes}, failed literals {b.failed}, implied by them {b.implied}, backbone ticks {b.ticks}"
 	}
+	out = out + s.inproc.yields.text()
 	if s.inproc.eliminated > 0 {
 		out = out
 			+ f"; variables eliminated {s.inproc.eliminated}, by a gate {s.inproc.gates}, clauses removed {s.inproc.removed}, resolvents {s.inproc.resolvents}"

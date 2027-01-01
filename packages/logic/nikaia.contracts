@@ -4730,6 +4730,19 @@ panics = true
 touches = []
 signature = "(ref mut self, c: i64)"
 
+[fn."SvSat::yield_note"]
+sync = "inferred"
+keeps = ["before"]
+panics = true
+touches = []
+signature = "(ref mut self, pass: i64, keep before: SvYieldRound)"
+
+[fn."SvSat::yield_so_far"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, pass: i64) -> SvYieldRound"
+
 [fn."SvSearch::put"]
 sync = "inferred"
 panics = false
@@ -6937,6 +6950,25 @@ sync = "inferred"
 panics = true
 touches = []
 signature = "(ref self, v: i64) -> i64"
+
+[fn."SvYield::add"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, round: i64, before: SvYieldRound, now: SvYieldRound)"
+
+[fn."SvYield::text"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["name: borrowed"]
+signature = "(ref self, name: String) -> String"
+
+[fn."SvYields::text"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> String"
 
 [fn."TermArena::add"]
 pub = true
@@ -15418,6 +15450,18 @@ inferred = ["result == 17179869184"]
 from = ["return"]
 signature = "() -> i64"
 
+[fn."sv_yield"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> SvYield"
+
+[fn."sv_yields"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> SvYields"
+
 [fn."term_binary"]
 sync = "inferred"
 locks = "?"
@@ -16474,7 +16518,7 @@ hashes = true
 
 [type."SvInproc"]
 pub = true
-fields = ["pub on: bool", "pub first: i64", "pub step: i64", "pub effort: i64", "pub most: i64", "next: i64", "propagated: i64", "ticked: i64", "changed: i64", "round_ticks: i64", "changed_given: i64", "pub rounds: i64", "pub satisfied: i64", "pub vivify: SvVivify", "pub sweep: SvSweep", "pub subst: SvSubst", "merge: SvMerge", "pub congr: SvCongr", "pub fraig: SvFraig", "pub backbone: SvBackbone", "pub subsume: bool", "pub sub_glue: i64", "seen: i64", "fresh: Vec[bool]", "pub subsumed: i64", "pub strengthened: i64", "pub promoted: i64", "pub elim: i64", "pub bound: i64", "pub bound_limit: i64", "pub occ_limit: i64", "pub size_limit: i64", "ticks: i64", "gone: Vec[bool]", "tried: Vec[bool]", "occurs: SvLists[u32]", "laid: i64", "marked: Vec[bool]", "made: Vec[u32]", "made_of: Vec[(u32, u32, i64)]", "side: Vec[u32]", "held: Vec[u32]", "gate: Vec[bool]", "rest: SvClauses", "number: Vec[u32]", "stack: Vec[u32]", "stack_at: Vec[i64]", "pub eliminated: i64", "pub gates: i64", "pub removed: i64", "pub resolvents: i64", "parts: SvComponents", "parts_at: i64"]
+fields = ["pub on: bool", "pub first: i64", "pub step: i64", "pub effort: i64", "pub most: i64", "next: i64", "propagated: i64", "ticked: i64", "changed: i64", "round_ticks: i64", "changed_given: i64", "pub rounds: i64", "pub satisfied: i64", "pub vivify: SvVivify", "pub sweep: SvSweep", "pub subst: SvSubst", "merge: SvMerge", "pub congr: SvCongr", "pub fraig: SvFraig", "pub backbone: SvBackbone", "pub subsume: bool", "pub sub_glue: i64", "seen: i64", "fresh: Vec[bool]", "pub subsumed: i64", "pub strengthened: i64", "pub promoted: i64", "pub elim: i64", "pub bound: i64", "pub bound_limit: i64", "pub occ_limit: i64", "pub size_limit: i64", "ticks: i64", "gone: Vec[bool]", "tried: Vec[bool]", "occurs: SvLists[u32]", "laid: i64", "marked: Vec[bool]", "made: Vec[u32]", "made_of: Vec[(u32, u32, i64)]", "side: Vec[u32]", "held: Vec[u32]", "gate: Vec[bool]", "rest: SvClauses", "number: Vec[u32]", "stack: Vec[u32]", "stack_at: Vec[i64]", "pub eliminated: i64", "pub gates: i64", "pub removed: i64", "pub resolvents: i64", "parts: SvComponents", "parts_at: i64", "pub yields: SvYields"]
 compares = true
 equates = true
 hashes = true
@@ -17378,6 +17422,28 @@ copies = true
 
 [type."SvXorSum"]
 fields = ["vars: Vec[u32]", "odd: bool", "why: String"]
+compares = true
+equates = true
+hashes = true
+
+[type."SvYield"]
+pub = true
+fields = ["pub rounds: Vec[SvYieldRound]"]
+compares = true
+equates = true
+hashes = true
+
+[type."SvYieldRound"]
+pub = true
+fields = ["pub round: i64", "pub clauses: i64", "pub literals: i64", "pub units: i64", "pub equal: i64", "pub ticks: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."SvYields"]
+pub = true
+fields = ["pub vivify: SvYield", "pub vivify_irr: SvYield", "pub subst: SvYield", "pub backbone: SvYield", "pub congr: SvYield", "pub sweep: SvYield"]
 compares = true
 equates = true
 hashes = true

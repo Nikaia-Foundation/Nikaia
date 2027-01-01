@@ -162,6 +162,9 @@ pub struct SvInproc {
 	/// and the variables fixed and eliminated then; `-1` before the first.
 	parts: SvComponents,
 	parts_at: i64,
+	/// What each step that can be switched on did in its first rounds
+	/// (`sv_yield.nika`).
+	pub yields: SvYields,
 }
 
 /// What `sv_elim_live` found of one list: how many clauses stay, how many it
@@ -396,6 +399,7 @@ fn sv_inproc() -> SvInproc {
 		resolvents: 0,
 		parts: sv_components_none(),
 		parts_at: -1,
+		yields: sv_yields(),
 	}
 }
 
@@ -475,7 +479,9 @@ impl SvSat {
 		}
 		if self.inproc.sweep.effort > 0 && !self.refuted
 			&& self.inproc_lasts(self.inproc.sweep.small.ticks) {
+			let before = self.yield_so_far(SV_PASS_SWEEP)
 			self.sweep()
+			self.yield_note(SV_PASS_SWEEP, before)
 		}
 		if self.inproc_probes() && !self.refuted {
 			self.rewatch()
@@ -555,7 +561,9 @@ impl SvSat {
 		}
 		let base = self.stats.propagations
 		self.inproc_units()
+		let before = self.yield_so_far(SV_PASS_CONGR)
 		self.congruence()
+		self.yield_note(SV_PASS_CONGR, before)
 		self.stats.propagations = base
 	}
 
@@ -573,11 +581,15 @@ impl SvSat {
 		let base = self.stats.propagations
 		self.merge_units()
 		if self.inproc.subst.effort > 0 && self.inproc_lasts(self.inproc.subst.ticks) {
+			let before = self.yield_so_far(SV_PASS_SUBST)
 			self.substitute()
+			self.yield_note(SV_PASS_SUBST, before)
 		}
 		if self.inproc.backbone.effort > 0 && !self.refuted
 			&& self.inproc_lasts(self.inproc.backbone.ticks) {
+			let before = self.yield_so_far(SV_PASS_BACKBONE)
 			self.backbone()
+			self.yield_note(SV_PASS_BACKBONE, before)
 		}
 		self.stats.propagations = base
 	}
