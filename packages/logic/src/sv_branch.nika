@@ -172,7 +172,10 @@ struct SvSearch {
 	resolve: i64,
 	/// Decisions only where a gate asks for one (`sv_just.nika`, #6293): `0`
 	/// off, `1` counts the decisions on variables not needed, `2` makes
-	/// none.
+	/// none. `0` in every branch: on 13 files of the branch `gates`, four
+	/// starts and two shuffled copies each, `2` answers 57 of 78 runs where
+	/// `0` answers 62, and no share of clauses in gates marks the files it
+	/// gains (`docs/solver-research.md` section 7.31).
 	just: i64,
 	/// Whether the tight count is taken before the search (`sv_count.nika`,
 	/// #6359): `1` in the branch of the domains, `0` in the others.

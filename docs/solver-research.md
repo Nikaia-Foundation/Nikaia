@@ -3220,6 +3220,135 @@ from a counter needs next (independent-set: a one-hot counter bounded by the
 cliques' rows): the counter's clauses as rows over the same columns, and a
 sum that is not tight but contradicts the bound.
 
+**Item 2, built** (`just=2`). `pick` skips an open variable that is not
+needed and remembers it with the length of the trail. It returns to the heap
+where the output of a definition that reads it was assigned since (the trail
+is read for such outputs at the next decision, so propagation has no added
+work), and where a backjump cuts the trail below the length at which it was
+skipped. Where the heap is empty the skipped variables without a definition
+take their saved phase and each output the value its inputs force, inputs
+first, before the eliminated variables are set. Every restart that does work
+at level zero puts the skipped ones back, and the definitions are read again
+after a round of inprocessing. A variable of an XOR row that the clauses do
+not spell out counts as needed; a row the clauses spell out follows from
+them, as a learned clause does. (Counting every row's variables as needed,
+as the issue says it, left nothing to skip on a circuit of XORs: the rows
+gathered from the clauses name each of its variables.)
+
+**Item 3, measured.** Runs of 2026-12-31 and 2027-01-01, the rod at 2a8436ba, `just=0`
+against `just=2` in every branch, a limit of 60 s of processor time, three
+runs at once on four cores that other work shared; times are processor time of
+single runs, PAR-2 counts a file without an answer as 120 s. No run of either
+setting answered against a file's stated status, with a model that breaks a
+clause or with a log that `sv_check` rejects (the rod prints `sat` and `unsat`
+only after those checks), and no file was answered `sat` by one setting and
+`unsat` by the other.
+
+The 91 files with gates, as set, split by the share of their clauses in
+definitions at the first reading; conflicts and decisions are summed over the
+files both settings answered:
+
+| files | | answered `just=0` | `just=2` | PAR-2 `just=0` | `just=2` | both | conflicts `just=0` | `just=2` | decisions `just=0` | `just=2` |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| branch `gates` | 38 | 18 | 19 | 68.0 s | 65.0 s | 17 | 772 162 | 842 443 | 4 386 684 | 2 980 113 |
+| other branches | 53 | 10 | 9 | 100.7 s | 103.0 s | 9 | 1 832 734 | 1 685 658 | 14 168 880 | 12 459 129 |
+| 90 % or more in definitions | 12 | 4 | 4 | 87.6 s | 84.5 s | 3 | 286 702 | 219 409 | 3 615 421 | 2 042 766 |
+| 50 to 90 % | 16 | 7 | 7 | 70.8 s | 69.7 s | 7 | 485 744 | 183 248 | 2 082 121 | 417 949 |
+| 10 to 50 % | 26 | 6 | 6 | 96.1 s | 96.9 s | 5 | 523 119 | 577 834 | 757 616 | 846 656 |
+| under 10 % | 32 | 6 | 6 | 100.7 s | 101.9 s | 6 | 1 309 331 | 1 547 610 | 12 100 406 | 12 131 871 |
+| answered before the search | 5 | 5 | 5 | 3.6 s | 3.4 s | 5 | 0 | 0 | 0 | 0 |
+| all | 91 | 28 | 28 | 87.1 s | 87.1 s | 26 | 2 604 896 | 2 528 101 | 18 555 564 | 15 439 242 |
+
+Answered by one setting alone, as set: `just=2` ensemble-computation/67aa
+(69 146 conflicts) and purdom-instances/d07b (153 775); `just=0`
+polynomial-multiplication/7e58 (210 623) and hamiltonian/22df (branch
+`domains`, 67 784 conflicts, 2.4 s). The other files outside the branch
+`gates` whose search changed: maximum-constraint-partition/53c2 (`general`,
+57 % in definitions) 376 348 conflicts against 16 105, which makes the fall
+of the 50 to 90 % row; influence-maximization/9316 139 478 against 114 366;
+school-timetabling/1d18 116 706 against 126 172; oddball-weighing/1c30
+631 756 against 833 680 and 296f 155 981 against 182 870. Three answered
+files of those branches have the same search, decision for decision
+(hamiltonian/695d, stedman-triples/6cd9, unknown-cases/2de9).
+
+**Other starts.** The 13 files of the branch `gates` that either setting
+answered and whose search changed were run again with `seed=1`, `2` and `3`
+(the seed is the walks', and moves the search after the first rephasing), and
+as two shuffled copies each (variables renamed, signs flipped, clauses and
+their literals reordered, by a script of the measurement). "Not needed" is the
+share of item 1; the conflicts are the least and the most of the starts
+answered:
+
+| file | in definitions | not needed | as set and 3 seeds: `just=0` answered | conflicts | `just=2` answered | conflicts | 2 copies: `just=0` | `just=2` |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| bitvector/9b5f | 99 % | 58.6 % | 4 | 504 | 4 | 509 | 0 | 0 |
+| crafted-cec/0876 | 91 % | 0.5 % | 4 | 67 426 to 82 592 | 4 | 41 932 | 2 | 2 |
+| crafted-cec/e7ad | 90 % | 0.8 % | 4 | 52 185 | 4 | 79 326 to 103 430 | 2 | 2 |
+| ensemble-computation/67aa | 98 % | 7.1 % | 0 | - | 3 | 69 146 | 0 | 1 |
+| multiplier-circuits/362d | 48 % | 6.4 % | 4 | 5 961 to 208 899 | 4 | 11 508 to 97 732 | 2 | 2 |
+| multiplier-circuits/90be | 49 % | 7.9 % | 3 | 10 565 to 107 751 | 3 | 16 981 to 69 177 | 2 | 2 |
+| multiplier-verification/03e8 | 67 % | 0.8 % | 4 | 89 | 4 | 88 | 2 | 1 |
+| polynomial-multiplication/557d | 99 % | 35.3 % | 4 | 8 283 to 203 606 | 3 | 176 968 to 196 931 | 0 | 0 |
+| polynomial-multiplication/7e58 | 99 % | 41.8 % | 4 | 21 089 to 210 623 | 1 | 82 016 | 0 | 0 |
+| purdom-instances/d07b | 48 % | 0.4 % | 3 | 181 074 to 322 955 | 3 | 153 775 to 192 053 | 2 | 1 |
+| purdom-instances/e318 | 46 % | 1.0 % | 3 | 87 774 to 359 538 | 1 | 341 178 | 1 | 0 |
+| summle/6ef0 | 50 % | 28.7 % | 4 | 56 122 to 140 253 | 4 | 17 441 to 98 849 | 2 | 2 |
+| termination-analysis/ad9e | 86 % | 40.9 % | 4 | 1 000 | 4 | 2 024 | 2 | 2 |
+
+Per start, the same 13 files:
+
+| start | answered `just=0` | `just=2` | PAR-2 `just=0` | `just=2` | both | conflicts `just=0` | `just=2` | decisions `just=0` | `just=2` |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| as set | 11 | 12 | 31.3 s | 22.5 s | 10 | 772 162 | 842 443 | 4 386 620 | 2 980 049 |
+| `seed=1` | 11 | 11 | 32.3 s | 28.5 s | 10 | 869 956 | 715 229 | 2 909 254 | 2 868 799 |
+| `seed=2` | 11 | 12 | 29.9 s | 20.1 s | 10 | 642 145 | 663 360 | 2 245 993 | 3 894 357 |
+| `seed=3` | 12 | 7 | 17.9 s | 58.7 s | 7 | 271 125 | 218 893 | 528 178 | 355 627 |
+| copy 1 | 9 | 7 | 47.9 s | 65.4 s | 7 | 873 789 | 704 506 | 1 649 212 | 1 001 372 |
+| copy 2 | 8 | 8 | 54.8 s | 57.1 s | 7 | 332 313 | 358 237 | 855 456 | 614 271 |
+
+Over the 78 runs `just=0` answers 62 and `just=2` 57; over the four starts of
+the files as given 45 and 42.
+
+**What it shows.**
+
+* **The decisions fall, the conflicts do not.** On the files both answer,
+  `just=2` makes a third fewer decisions in the branch `gates` as set and
+  9 % more conflicts; over the six starts the conflicts are lower in three
+  and higher in three.
+* **The share of item 1 does not say where it helps.** The two files of
+  polynomial-multiplication have 35 and 42 % of their decisions on variables
+  not needed and 99 % of their clauses in definitions: `just=0` answers all
+  eight starts of the files as given, in 8 283 to 210 623 conflicts,
+  `just=2` four, in 82 016 to 196 931. ensemble-computation/67aa has 7 % and
+  is the one file `just=2` alone answers, in three of four starts, and in
+  one of its two copies.
+* **Where the start does not move the search, the two settings differ by a
+  fixed factor either way**: crafted-cec/0876 41 932 conflicts against 67 426
+  to 82 592, its sister e7ad 79 326 to 103 430 against 52 185,
+  termination-analysis/ad9e 2 024 against 1 000 (its attempt).
+* **The spread between starts is wider than the difference between the
+  settings**: multiplier-circuits/362d takes 5 961 to 208 899 conflicts with
+  `just=0` and 11 508 to 97 732 with `just=2`.
+* **The definitions do not last.** Elimination by gates takes most of them
+  away in the first rounds: of the 56 693 definitions of
+  polynomial-multiplication/557d the last reading finds 1 274, of the 26 455
+  of crafted-cec/0876 1 363; after that `just=2` has little to skip there.
+  ensemble-computation/67aa keeps 7 979 of its 10 437.
+* **The reading is cheap**: 69 million ticks in 20 readings on
+  polynomial-multiplication/557d, whose search propagates 140 million
+  literals.
+
+**The default.** `just` stays `0` in the branch `gates` and in every other:
+no share of clauses in definitions marks files that `just=2` answers more
+of, so there is none to hold against other families, and the files of
+families not used before, which item 3 asks for that share, were not run.
+The setting stays for a branch to switch (`gates.just=2`). QuteSAT's 75 times
+were against the clause solvers of 2007; against a search with restarts,
+phases and elimination by gates the J-frontier is worth nothing measurable
+on these files. What could still be tried, not built: `just=2` with the
+gates kept from elimination, which is another search and costs the
+elimination's gain (7.8).
+
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
 Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`
