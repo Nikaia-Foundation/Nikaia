@@ -3319,9 +3319,9 @@ fn check_core_shown_operand(world: ref CheckWorld, operand: ref Expr) -> String?
 	return written_expression(world.words, operand)
 }
 
-/// **`assert(condition; message: text)`** (ADR-269): one `bool` condition that
+/// **`assert(condition; message: text)`** (ADR-contracts-v1): one `bool` condition that
 /// changes nothing (`NK1194`), an optional text message, and the claim as
-/// written kept for the run. An `assume` (ADR-376 D1), as `assumed` says, is
+/// written kept for the run. An `assume` (ADR-contracts-v1 D25), as `assumed` says, is
 /// read the same way and kept as one.
 fn check_core_an_assert[H: CheckHost](
 	mut state: CheckState,
@@ -3370,7 +3370,7 @@ fn check_core_an_assert[H: CheckHost](
 	for option in config {
 		let name = world.words.resolve(option.name).clone()
 		let given = check_core_expr(state, world, host, option.value, span)
-		// **A type's rule, given at an entry** (ADR-369 D3), or claimed
+		// **A type's rule, given at an entry** (ADR-contracts-v1 D20), or claimed
 		// before a call that may fail (D2, #3425): an option no program can
 		// write, which the compiler adds.
 		if name == "rule of the type" || name == "rule before a call" {

@@ -1,5 +1,5 @@
 // A `pub` field of a dependency's type handed to a `mut` parameter is a
-// write to it (Part I 4.1, ADR-369 D2, #2816): the type's rule must hold
+// write to it (Part I 4.1, ADR-contracts-v1 D19, #2816): the type's rule must hold
 // once the call returns. The callee may write anything there, so each rule
 // that reads the field is a claim not proved: `NK1300`, or, where the build
 // goes on (`unproved-claims = "warn"`), a check after the call that fails

@@ -965,7 +965,7 @@ fn panics_blocks(expr: ref Expr) -> Vec[ref Block] {
 // A call by name: `panic` panics; one of this package is a call; one of a
 // library brings its ledger's answer; one nobody can name is unknown. An
 // `assert` the program was accepted with is proved, or its caller's
-// precondition (ADR-269 D4); an `assume` is checked where the build keeps
+// precondition (ADR-contracts-v1 D3); an `assume` is checked where the build keeps
 // its checks.
 fn panics_call(
 	expr: ref Expr,
@@ -1033,7 +1033,7 @@ fn panics_test_node(
 }
 
 /// **The per-function entry answers what the whole-package entry answers**
-/// (ADR-100 D7, ADR-403 D3): on a call chain into a panic that places a list,
+/// (ADR-100 D7, ADR-testing-v1 D16): on a call chain into a panic that places a list,
 /// a recursive pair that panics nowhere, a recursive group of three one of
 /// whose members panics, and a call nothing describes. The chain's head is
 /// derived from its callee's stored column alone, each group as one unit.

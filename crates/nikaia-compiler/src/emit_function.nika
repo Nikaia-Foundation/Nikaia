@@ -2717,8 +2717,8 @@ impl EmitState {
 					},
 					null => {},
 				}
-				// **A function with a precondition has one body** (ADR-269
-				// D20, #3254): every way in proves it or is refused, and a
+				// **A function with a precondition has one body** (ADR-contracts-v1
+				// D16, #3254): every way in proves it or is refused, and a
 				// call that does not prove it checks it where it stands. A
 				// copy made per type checks at the top of its body.
 				let checks: Vec[PreconditionCheck] = self.facts.entries.get(key)?.clone() ?? []
@@ -4470,7 +4470,7 @@ fn emit_kani_whole(spelled: String) -> bool sync {
 /// the whole-number parameters `wholes`, the lengths and room of the lists
 /// `lists` (`xs.len()`, `xs.capacity()`), `result` where `result` is a
 /// whole number, numbers, `+ - *`, comparisons, `&& || !` and brackets,
-/// each value in `i128`, as the checks are (ADR-269 D20), so that the
+/// each value in `i128`, as the checks are (ADR-contracts-v1 D16), so that the
 /// claim itself cannot overflow. `null` for anything else.
 fn emit_kani_claim(
 	text: String,

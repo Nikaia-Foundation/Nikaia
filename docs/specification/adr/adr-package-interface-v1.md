@@ -11,7 +11,7 @@ deprecates ring", #3150)
 **Supersedes / Related:**
 [ADR-net-serve-v1](adr-net-serve-v1.md) D1: the socket is `std`'s and the protocol is the package's; D34 (TLS) is changed by D7 here.
 [ADR-trust-v1](adr-trust-v1.md): a property of the whole program is written in its own manifest; a dependency's trust is ignored.
-[ADR-registry-1](adr-registry-1.md): the resolver, semver checked from the API and the ledger, two majors side by side where no public edge joins them.
+[ADR-registry-v3](adr-registry-v3.md): the resolver, semver checked from the API and the ledger, two majors side by side where no public edge joins them.
 [ADR-rust-boundary-1](adr-rust-boundary-1.md): a package reaches its own Rust through a description; how `tls-aws-lc` reaches `aws-lc-rs`.
 [ADR-324](adr-324.md): a package links a C library by name, with no build script.
 
@@ -134,7 +134,7 @@ second dependency system whose slot has no version.
 An interface package is an ordinary package whose public trait is the
 contract; it may also hold the types and functions a consumer calls. Its
 version follows semver, checked from its API like every package's
-(ADR-registry-1). An interface stays small: the less it says, the more rarely
+(ADR-registry-v3). An interface stays small: the less it says, the more rarely
 its major moves.
 
 ### D2 — A consumer depends on the interface, never on an implementation, to use the interface.

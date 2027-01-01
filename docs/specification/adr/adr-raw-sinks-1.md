@@ -36,7 +36,7 @@ at such a path is refused while the program is built)
 [ADR-397](adr-397.md), [ADR-399](adr-399.md) (which data is from outside);
 [ADR-017](adr-017.md) and [ADR-398](adr-398.md) (escaping in templates and in
 the log); [ADR-243](adr-243.md) (a process without a shell);
-[ADR-database-v2](adr-database-v2.md) D5 (dynamic SQL); [ADR-380](adr-380.md) D2 and
+[ADR-database-v2](adr-database-v2.md) D5 (dynamic SQL); [ADR-contracts-v1](adr-contracts-v1.md) D30 and
 [ADR-prover-refusals-v1](adr-prover-refusals-v1.md) D6, D7, D11 (a claim on outside data is proved, and the
 way out is a guard)
 
@@ -115,7 +115,7 @@ A call is accepted when each outside part either:
 2. has a type that cannot carry an attack: a whole number, a float, a `bool`
    or an `enum` (its text is a number or a variant name);
 3. is proved to meet the precondition, from a guard where the data arrives,
-   by the prover of ADR-380 and ADR-prover-refusals-v1.
+   by the prover of ADR-contracts-v1 and ADR-prover-refusals-v1.
 
 The parts are what the compiler sees where the text is built in the function:
 each hole of an f-string and each operand of `+` on `String`, judged on its
@@ -189,7 +189,7 @@ one build. `raw-sinks` is read from the application only: a package's own
 A `pub` function's parameter that reaches a raw sink is outside data, as for
 an index (ADR-prover-refusals-v1 D11). The body proves the precondition with a guard, or
 states it, `assert process::is_word(name)`, published as `requires`
-(ADR-269 D18, D20), and the obligation goes to each caller; otherwise the
+(ADR-contracts-v1 D14, D16), and the obligation goes to each caller; otherwise the
 package needs the `[allow]` key (D4).
 
 ### D7 — The run time check throws the sink's own error.
@@ -332,7 +332,7 @@ root built by `Root::join` from one of these (D13) pass.
 
 ### D12 — A directory `std` made is a root, and it replaces `mktemp`.
 
-`fs::scratch()` (ADR-247 D5) makes a fresh, empty directory and hands it
+`fs::scratch()` (ADR-testing-v1 D10) makes a fresh, empty directory and hands it
 back as a `Root`. Nobody but the program chose it, so it is not outside and
 what is written under it with names that are not outside is proved. It is
 the form for a temporary directory: `process::run("mktemp", ["-d"])` hands

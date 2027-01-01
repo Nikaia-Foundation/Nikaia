@@ -1,5 +1,5 @@
 // A write to a `pub` field of a type of a dependency that breaks the rule
-// the type publishes is refused (ADR-369 D2, ADR-269 D8, #2766): `l.v = 11`
+// the type publishes is refused (ADR-contracts-v1 D7, D19, #2766): `l.v = 11`
 // directly, and `put(l, 12)` through the precondition the write in `put`
 // carries back, are shown false; `l.v = l.v + 1` in `grow`, where
 // nothing shows the value keeps it, is not proved. All were built unchecked.

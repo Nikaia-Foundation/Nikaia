@@ -55,8 +55,8 @@ pub trait CliTestHost {
 	) -> i32 sync throws
 }
 
-/// **`nikaia test`** ([ADR-269](../../../docs/specification/adr/adr-269.md)
-/// D1, D12, D8): the test build and the program, each built once
+/// **`nikaia test`** ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md)
+/// D1, D3, [ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md) D7): the test build and the program, each built once
 /// (ADR-threads-v3 D1), then every test run against them at each `user-pool`
 /// setting asked for: `1` and the runtime's `default` under `both_settings`,
 /// else the `default`. `blocks`, `outputs` and `own` say

@@ -414,7 +414,7 @@ fn check_core_method_ledger_type(on: ref Ty, bytes: bool) -> String {
 /// The name of the program's own type whose method `written` is, its type
 /// arguments left off; empty for any other. **A generic type's method is
 /// one body for every instance** (#3605): its frame and its postconditions
-/// are keyed by the bare name (ADR-prover-found-facts-v1 D12, ADR-269 D17),
+/// are keyed by the bare name (ADR-prover-found-facts-v1 D12, ADR-contracts-v1 D13),
 /// so a call of a method that only lends `self` changes none of its fields.
 fn check_core_method_own_type(
 	world: ref CheckWorld,
@@ -1613,7 +1613,7 @@ fn check_core_method_called[H: CheckHost](
 	if std_type != "" {
 		state.facts.std_receivers.insert(id_of(expr) as i64, std_type)
 	} else {
-		// **And on the program's own type** (ADR-269 D17, #776): what its
+		// **And on the program's own type** (ADR-contracts-v1 D13, #776): what its
 		// method's postconditions say of the result.
 		let own_type = check_core_method_own_type(world, on, written)
 		if own_type != "" {

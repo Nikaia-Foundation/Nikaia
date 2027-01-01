@@ -1,4 +1,4 @@
-// ADR-369 D4 (#1755): a rule is found only where every method that writes
+// ADR-contracts-v1 D21 (#1755): a rule is found only where every method that writes
 // the fields keeps it. Another file of the package may write a private field
 // too (`spoil` empties `cols`), and the search does not walk its bodies, so
 // no rule over that field is found and `last`'s read stays checked. A field

@@ -1,4 +1,4 @@
-// #1375 (ADR-269 D9): a `mut` list's length is a name the prover reads where
+// #1375 (ADR-contracts-v1 D8): a `mut` list's length is a name the prover reads where
 // the body keeps it. `get` and `swapped` write `a` only through its elements,
 // `swap` and `sort`, which keep the length, so `a.len()` in their
 // preconditions is read, each is proved at its call, and so are the indexes.

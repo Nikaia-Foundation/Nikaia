@@ -3,7 +3,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // crates/nikaia/src/prove.rs
 //
 // Every `assert` outside a `test` block, proved while the program is built
-// ([ADR-269](../../docs/specification/adr/adr-269.md)).
+// ([ADR-contracts-v1](../../docs/specification/adr/adr-contracts-v1.md)).
 //
 // The prover is `tools/prove_run.nika` (the rounds of walks and runs, the
 // integer `comptime`s, what a ledger publishes, whether one contract implies
@@ -61,9 +61,9 @@ pub struct Proved {
     /// By the ledger's key (`f`, `Type::m`): what the checked entry checks.
     pub entries: BTreeMap<String, Vec<Check>>,
     pub reaches: Reaches,
-    /// By the ledger's key: what the ledger publishes (ADR-269 D18).
+    /// By the ledger's key: what the ledger publishes (ADR-contracts-v1 D14).
     pub published: BTreeMap<String, Published>,
-    /// **`std`'s preconditions at the calls** (ADR-269 D5, #1003): claims
+    /// **`std`'s preconditions at the calls** (ADR-contracts-v1 D4, #1003): claims
     /// no `assert` states, keyed as `held` is, each written
     /// `callee: condition`.
     pub std_claims: BTreeMap<(i64, i64), String>,
@@ -343,7 +343,7 @@ fn finished(walked: prove_run::ProveWalked) -> Proved {
 }
 
 /// **What a `pub` function's contract changed in the breaking direction**
-/// since the committed ledger (ADR-269 D19), as warnings: a precondition the
+/// since the committed ledger (ADR-contracts-v1 D15), as warnings: a precondition the
 /// old one does not imply - a caller that showed the old may now stop where
 /// it is checked - and a postcondition the new one does not imply - a caller's
 /// proof that leaned on it may no longer hold. The solver decides each
@@ -366,7 +366,7 @@ pub fn changed_contracts(
     )
 }
 
-/// **A condition the ledger states, read back** (ADR-269 D18): the text is
+/// **A condition the ledger states, read back** (ADR-contracts-v1 D14): the text is
 /// the language's own syntax, so the compiler's parser reads it, inside an
 /// `assert` of a function nobody calls, and the prover's own reading turns it
 /// into a term. Only `names` are variables of it. It is read unrefined: the
@@ -420,8 +420,8 @@ fn model_of(held: &TermArena, facts: &[i64], goal: i64) -> Option<BTreeMap<Strin
     prove_run::prove_model(held, facts, goal, crate::proofs::ask(held, facts, goal))
 }
 
-/// **The ledger with what the prover published of each function** (ADR-269
-/// D17, #776): `prove_run::prove_with_published`.
+/// **The ledger with what the prover published of each function** (ADR-contracts-v1
+/// D13, #776): `prove_run::prove_with_published`.
 pub fn with_published(own: &Ledger, published: &BTreeMap<String, Published>) -> Ledger {
     prove_run::prove_with_published(own, published)
 }

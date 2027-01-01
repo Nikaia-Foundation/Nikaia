@@ -1,6 +1,6 @@
 // Lists of two lengths that one method fills: which are of one length is
 // guessed from the blocks they grow in, not from the first list by name
-// alone (`all` here), and checked as any found rule is (ADR-369 D4, #4737).
+// alone (`all` here), and checked as any found rule is (ADR-contracts-v1 D21, #4737).
 
 // Grown: `size` and `big` grow together.
 struct Grown {

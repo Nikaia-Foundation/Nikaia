@@ -129,6 +129,13 @@ touches = []
 views = ["digits: borrowed"]
 signature = "(digits: String) -> String"
 
+[fn."wire_name"]
+sync = "inferred"
+keeps = ["f"]
+panics = false
+touches = []
+signature = "(keep f: meta::Field) -> String?"
+
 [fn."write"]
 pub = true
 sync = true
@@ -140,6 +147,7 @@ signature = "[T: Struct](value: T) -> String"
 
 [fn."write_entry"]
 sync = true
+mixed = ["name"]
 panics = false
 places = true
 reaches = ["stack"]
@@ -149,6 +157,7 @@ signature = "[T](: T, name: String, value: T, mut out: Vec[String])"
 
 [fn."write_field"]
 sync = true
+mixed = ["name"]
 panics = false
 places = true
 reaches = ["stack"]
@@ -193,6 +202,14 @@ fields = ["pub key: String"]
 compares = true
 equates = true
 hashes = true
+
+[type."Name"]
+pub = true
+fields = ["pub value: String"]
+compares = true
+equates = true
+hashes = true
+attribute = "field"
 
 [type."NotTables"]
 pub = true

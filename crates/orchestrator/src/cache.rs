@@ -195,7 +195,7 @@ pub struct Lockfile {
     pub pins: String,
     /// The Nikaia packages by `git`, per dependency name: where each was
     /// fetched from and the content hash of what was there
-    /// ([ADR-registry-1](../../../docs/specification/adr/adr-registry-1.md)
+    /// ([ADR-registry-v3](../../../docs/specification/adr/adr-registry-v3.md)
     /// D4, D10; #2958). Written and checked by the compiler's
     /// `project_git_resolve`; held here only so that a save keeps it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -791,7 +791,7 @@ impl Layout {
     }
 
     /// **The file as one outside every project**, whatever is above it: a
-    /// test program (ADR-269 D22, #972) is a program of its own, built by
+    /// test program (ADR-testing-v1 D5, #972) is a program of its own, built by
     /// `nikaia test` in a project of its own, so the project around it keeps
     /// no record of it and lends it no committed ledger.
     pub fn alone(input: &Path) -> Layout {

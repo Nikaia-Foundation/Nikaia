@@ -1,0 +1,10 @@
+-- the application allows the library's key
+ran
+exit 0, a raw sink named: false
+-- the application allows it no longer
+exit 1, a raw sink named: true
+-- a program allows its own key
+ran
+exit 0, a raw sink named: false
+-- the program allows it no longer
+exit 1, a raw sink named: true

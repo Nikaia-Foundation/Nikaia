@@ -10,7 +10,7 @@ One of them reaches a **package by a path**: `hello-http/` is a program over
 on its own.
 
 **Eleven of them are packages that test themselves**
-([ADR-269](../docs/specification/adr/adr-269.md) D13, [ADR-247](../docs/specification/adr/adr-247.md)):
+([ADR-testing-v1](../docs/specification/adr/adr-testing-v1.md) D4, D6-D10):
 `calc/`, `access-log/`, `config/`, `json/`, `n-body/`, `k-nucleotide/`, `escaping/`, `trend/`,
 `tally/`, `report/` and `inventory/` each hold `nikaia.toml`, `src/` and a `tests/` directory:
 `NAME.stdout` is what the program must print and `NAME.out/` the files it must write;

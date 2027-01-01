@@ -17,7 +17,7 @@ a claim is an `assert`. Shown with runnable examples in
 [`guide/contracts.md`](../guide/contracts.md) and
 [`guide/prover.md`](../guide/prover.md).
 
-* **Contracts** ([ADR-269](specification/adr/adr-269.md)): an `assert` at the
+* **Contracts** ([ADR-contracts-v1](specification/adr/adr-contracts-v1.md)): an `assert` at the
   top of a function is its precondition, proved at every call or carried back
   to the caller (D5); a claim about the value every `return` hands back is its
   postcondition (D17), which a caller proves with; a `pub fn`'s contract is
@@ -98,7 +98,7 @@ compiler uses, the certificate checker, the operating system.
 | No `assert` is written into the compiler to raise the figure: what can be derived is derived; a written contract states an interface rule | owner, 2026-11-08, on #1053 | holds |
 | "Formally verified" is not written in `README.md`, on the website or in `guide/` until the lowering is proved to preserve meaning | owner, 2026-10-24, on #796 | holds |
 | A formal semantics starts as a proof of concept: `*`, `while` and `match` as rules in Nikaia, the prose normative; whether it goes further is decided from its findings | owner, 2026-11-30, on #796 | ready, #3006 |
-| A contract is an `assert` | ADR-269 | built |
+| A contract is an `assert` | ADR-contracts-v1 | built |
 | Nobody has to write an invariant; an `assert` may be one | ADR-prover-loops-v1 D3 | built |
 | A pure `bool` call is a named property | ADR-381 | built (#797) |
 | A proof is used only with a checked certificate | ADR-270 D5 | built |

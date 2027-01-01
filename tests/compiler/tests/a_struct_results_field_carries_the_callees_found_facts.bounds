@@ -5,8 +5,8 @@ bounds in tests/a_struct_results_field_carries_the_callees_found_facts.nika: 1 i
     51  e.offset - 1      proved
     52  e.line - 1        proved
     54  g.offset - 1      proved
-    56  l.offset - 1      checked: a field no rule of its type bounds: the walk finds `a <= b` only of two private fields a method compares (ADR-369 D4, #1681), and a count of work done has none (#1531)
+    56  l.offset - 1      checked: a field no rule of its type bounds: the walk finds `a <= b` only of two private fields a method compares (ADR-contracts-v1 D21, #1681), and a count of work done has none (#1531)
     59  f.offset - 1      proved
     61  k - 1             proved
-    64  m.offset - 1      checked: a field no rule of its type bounds: the walk finds `a <= b` only of two private fields a method compares (ADR-369 D4, #1681), and a count of work done has none (#1531)
+    64  m.offset - 1      checked: a field no rule of its type bounds: the walk finds `a <= b` only of two private fields a method compares (ADR-contracts-v1 D21, #1681), and a count of work done has none (#1531)
   derived  up: 0 <= at, at < 1152921504606846976, proved at the calls on lines 53

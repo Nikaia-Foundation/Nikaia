@@ -63,7 +63,7 @@ fn lower(dir: &Path, source: &str) -> String {
         .args(["lower", input.to_str().expect("utf-8 path")])
         .args(["--output", output.to_str().expect("utf-8 path")])
         .args(["--no-cache"])
-        // The overflow is the subject: build it, keep its check (ADR-269 D8).
+        // The overflow is the subject: build it, keep its check (ADR-contracts-v1 D7).
         .args(["--refuted-claims=warn"])
         // Every check as written: the default drops a proved one (ADR-prover-checks-v2 D11).
         .args([

@@ -101,7 +101,7 @@ percent(140)</code></pre></div><div class="home-code markdown-body"><pre class="
         <span class="safe-chip safe-chip-build">Caught at compile time</span>
         <h3>A type keeps its rule</h3>
         <p>An <code>assert</code> written inside a struct is the type's rule. It has to hold after every construction, at the end of every method that changes the value and after every write to a field from outside, proved where the compiler can and checked while the program runs where it cannot. A binding marked <code>immutable</code> is refused if anything reachable from its value can change, so every task that reads it sees the same value.</p>
-        <a class="safe-more" href="{{ "/docs/specification/adr/adr-369.html" | relative_url }}">ADR-369 →</a>
+        <a class="safe-more" href="{{ "/docs/specification/adr/adr-contracts-v1.html" | relative_url }}">ADR-contracts-v1 →</a>
       </div>
       <div class="safe-tile safe-tile-b">
         <span class="safe-chip safe-chip-build">Caught at compile time</span>

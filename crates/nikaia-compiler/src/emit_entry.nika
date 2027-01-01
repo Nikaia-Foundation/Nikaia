@@ -140,7 +140,7 @@ impl EmitState {
 		// before anything starts; a wrong word ends the program here.
 		text = f"{text}{reads}"
 		// `main`'s preconditions were checked where the words arrive, and
-		// its body is its one entry (ADR-269 D20, #3254).
+		// its body is its one entry (ADR-contracts-v1 D16, #3254).
 		let body: String = "__nikaia_main"
 		// **A `main` declared `-> never` hands back `nikaia_std::Never`**
 		// (ADR-never-v1 D11): `.absurd()` makes it Rust's `!`, which the

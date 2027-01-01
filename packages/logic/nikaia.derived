@@ -9,7 +9,7 @@ inference = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenan
 [sources]
 "logic_alethe.nika" = "a814b69229a5acc90cd980c989a5dd1373c1937651cfe61574169e774ede3666"
 "logic_horn.nika" = "21bd88dd0b159708cee48b0f1e8f3b1556b16ea3781d0e787a148de21814f2c1"
-"logic_lia.nika" = "c1e13a1e00cce93ea302fc4a5286aedd98a02e9f34e25fab41e92b2722f84b5f"
+"logic_lia.nika" = "c3dd3686a90aec13ee62a39aee1f80afb5f0799bf796da188ddd4388477f1a5e"
 "logic_meaning.nika" = "cf92c4428514dc001375d2cb7812b3c168439d2ba4651a0d867489bcf39cb44c"
 "logic_normal.nika" = "35bf6312301ee6332eda542a9ee019b941c0af38a9dd7c9c7ed2b404e3e05855"
 "logic_search.nika" = "5b08d4d3482ed0b802dbaf799f014b5aed845816b1d4dc20d8cce85639663aab"
@@ -66,4 +66,4 @@ inference = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenan
 "sv_vivify.nika" = "be434e418d42b48c920bb5b448682d1ef6371be6c2704112f7051d168f5e5060"
 "sv_walk.nika" = "1ec07b821189e82b343dad9846404ef7d64f96b534cac0135a474e1009a7bf4a"
 "sv_xor.nika" = "f3fed27c5e4921e32ddaad3c99a8887015205a04e6f8f087012cbe4aafce94b3"
-"term_text.nika" = "f4d359da8e58876c71be7305b27d0079ca5b6fffd3b2473a7df90008f5dde719"
+"term_text.nika" = "929ac57ca990427ba37fca16cb4e145d5e29af67425ea51422306d9082e74e7e"

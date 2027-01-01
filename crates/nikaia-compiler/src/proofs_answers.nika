@@ -333,7 +333,7 @@ pub struct ProofsThread {
 	/// held; past that it starts over.
 	pub unrecorded: collections::BTreeMap[String, String],
 	/// **What the book had marked when a walk's trial run started**
-	/// (ADR-369 D4 as amended on 2026-12-16): the run is taken back to it.
+	/// (ADR-contracts-v1 D21 as amended on 2026-12-16): the run is taken back to it.
 	pub marked: ProofsMark?,
 	/// Whether `SV_ASK_COUNT` was set when the thread was made: read once,
 	/// since the environment is otherwise read for every question.
@@ -1725,7 +1725,7 @@ pub fn proofs_record_at(
 	}
 }
 
-/// **The rules the book holds of the file's types** (ADR-369 D4 as amended
+/// **The rules the book holds of the file's types** (ADR-contracts-v1 D21 as amended
 /// on 2026-12-16), by the place after the file's (`Type/rules/WALK/DIGEST`):
 /// the rules that held, joined by `;`, `-` for none. Nothing under
 /// `--search-unproved`, which searches every candidate, and nothing outside
@@ -1756,7 +1756,7 @@ pub fn proofs_rules_here(t: ref ProofsThread) -> collections::BTreeMap[String, S
 	return out
 }
 
-/// **Keep the rules each type's searches kept** (ADR-369 D4 as amended on
+/// **Keep the rules each type's searches kept** (ADR-contracts-v1 D21 as amended on
 /// 2026-12-16): `texts` holds each place after the file's and its rules,
 /// in pairs, as [`proofs_rules_here`] reads them.
 fn proofs_record_rules(mut t: ProofsThread, texts: ref Vec[String]) {
@@ -1776,7 +1776,7 @@ fn proofs_record_rules(mut t: ProofsThread, texts: ref Vec[String]) {
 	}
 }
 
-/// **A walk's trial run starts** (ADR-369 D4 as amended on 2026-12-16):
+/// **A walk's trial run starts** (ADR-contracts-v1 D21 as amended on 2026-12-16):
 /// what the book has marked now, for [`proofs_back_to_mark`]. False where
 /// no book is open: nothing is kept, and a trial is not needed.
 fn proofs_mark(mut t: ProofsThread) -> bool {
@@ -1791,7 +1791,7 @@ fn proofs_mark(mut t: ProofsThread) -> bool {
 	return true
 }
 
-/// **A walk's trial run, taken back** (ADR-369 D4 as amended on
+/// **A walk's trial run, taken back** (ADR-contracts-v1 D21 as amended on
 /// 2026-12-16): the book marks what it marked when the run started, so
 /// that only the run after it says what the build asks. The entries the
 /// trial searched stay, as an entry nothing asked does, unwritten.
@@ -2026,7 +2026,7 @@ pub fn proofs_book_for_worker(book: ref ProofsBook) -> ProofsBook {
 /// [`proofs_book_merge`] adds none of them, so a part kept until every item
 /// is done holds only what is new. An entry or invariant the worker wrote
 /// anew for a key or place the shelf holds is new (a stale entry searched
-/// again, D20; the rules a type's searches kept, ADR-369 D4 as amended on
+/// again, D20; the rules a type's searches kept, ADR-contracts-v1 D21 as amended on
 /// 2026-12-16), and replaces the one read. Only the part's own entries and
 /// invariants are walked, not the shelf.
 pub fn proofs_book_found(mut part: ProofsBook) {

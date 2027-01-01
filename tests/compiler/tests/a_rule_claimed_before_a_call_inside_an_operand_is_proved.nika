@@ -1,5 +1,5 @@
 // A rule claimed before a call that hands `self` on is looked at where the
-// call stands inside an operand (ADR-369 D2, #3605): the value of a `??`,
+// call stands inside an operand (ADR-contracts-v1 D19, #3605): the value of a `??`,
 // an operator, a conversion and an index's base. Each stands in a method
 // that wrote `mask` first, so the rule is proved from that write.
 

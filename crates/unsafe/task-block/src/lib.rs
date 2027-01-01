@@ -123,10 +123,10 @@ pub struct Block {
     /// here or later (#3859: set by a mark, not by every cut).
     turn_floor: Cell<usize>,
     /// The bytes cut from the region since the block began, for the
-    /// thread's tally (ADR-400 D2): a reset gives back what its turn cut.
+    /// thread's tally (ADR-testing-v1 D12): a reset gives back what its turn cut.
     turn_bytes: Cell<usize>,
     /// The region's cuts and growths since the block began, the requests
-    /// of ADR-400 D1 it met (#3859): counted here, not in the thread's
+    /// of ADR-testing-v1 D11 it met (#3859): counted here, not in the thread's
     /// [`TALLY`], so a cut touches no thread-local.
     turn_cuts: Cell<usize>,
     /// What of `turn_cuts` and `turn_bytes` the thread's tally holds
@@ -489,7 +489,7 @@ thread_local! {
     /// **Blocks of tasks that ended**, kept for the next task on this thread:
     /// a short task then costs no call to the system for its memory.
     static SPARE: Spares = const { Spares(Cell::new([std::ptr::null_mut(); SPARES])) };
-    /// **What this thread asked of the allocator** (ADR-400 D1, D2): how
+    /// **What this thread asked of the allocator** (ADR-testing-v1 D11, D12): how
     /// many times it requested memory, and the bytes it holds now. Constant
     /// and without a destructor, so the allocator may read it at any time,
     /// a thread's last frees included.
@@ -594,7 +594,7 @@ struct Tally {
 }
 
 /// One request of `bytes` and a change of `bytes` in use on this thread
-/// (ADR-400): `requested` says whether it was a request for memory.
+/// (ADR-testing-v1): `requested` says whether it was a request for memory.
 #[inline(always)]
 fn tally(requested: bool, bytes: isize) {
     TALLY.with(|tally| {
@@ -630,7 +630,7 @@ fn tally_counted(requested: bool, bytes: isize) {
 }
 
 /// **How many times the calling thread has requested memory** since it
-/// started (ADR-400 D1): `std::mem::allocations()`.
+/// started (ADR-testing-v1 D11): `std::mem::allocations()`.
 #[inline]
 pub fn allocations() -> i64 {
     if let Some(block) = current() {
@@ -639,7 +639,7 @@ pub fn allocations() -> i64 {
     TALLY.with(|tally| tally.allocations.get())
 }
 
-/// **The calling thread's bytes in use** (ADR-400 D2): what it allocated
+/// **The calling thread's bytes in use** (ADR-testing-v1 D12): what it allocated
 /// less what it freed, negative where it freed more; `std::mem::usage()`.
 #[inline]
 pub fn usage() -> i64 {
@@ -1330,7 +1330,7 @@ impl Block {
                 .any(|&(start, n)| n > 1 && ptr >= start && ptr.addr() < start.addr() + n * BLOCK)
     }
 
-    /// **The region's counts into the thread's tally** (ADR-400 D1, D2;
+    /// **The region's counts into the thread's tally** (ADR-testing-v1 D11, D12;
     /// #3859): the cuts and bytes counted in the block since it last
     /// settled, where there are any.
     #[inline]
@@ -1621,7 +1621,7 @@ impl Block {
             self.turn_bytes
                 .set(self.turn_bytes.get().wrapping_add(new).wrapping_sub(old));
             if new > old {
-                // A growth asks for memory (ADR-400 D1).
+                // A growth asks for memory (ADR-testing-v1 D11).
                 self.turn_cuts.set(self.turn_cuts.get().wrapping_add(1));
             }
             return true;
@@ -1942,7 +1942,7 @@ pub fn leftover() -> usize {
 }
 
 /// **The counting allocator** (ADR-327 D9, D10): [`Classes`] (#3298), and
-/// every allocation and free counted in the thread's tally (ADR-400), which
+/// every allocation and free counted in the thread's tally (ADR-testing-v1), which
 /// the block in place takes its share of ([`Tally::mark`]), so a budget
 /// counts what a task holds outside its block too. A free counts against
 /// whoever runs (D9: frees go to the running account). One thread-local
@@ -1989,7 +1989,7 @@ unsafe impl GlobalAlloc for Counting {
         let moved = unsafe { Classes.realloc(ptr, layout, size) };
         if !moved.is_null() {
             let change = size.cast_signed().wrapping_sub(layout.size().cast_signed());
-            // A request for memory (ADR-400 D1) where it asked for more, or
+            // A request for memory (ADR-testing-v1 D11) where it asked for more, or
             // where the system handed back another place: either way memory
             // was requested. Only a shrink kept in place is none. Comparing
             // the two addresses reads neither.
@@ -2218,7 +2218,7 @@ impl Where {
             }
         }
         let taken = block.take_quick(size, align)?;
-        // A request for memory, met by the block (ADR-400 D1).
+        // A request for memory, met by the block (ADR-testing-v1 D11).
         tally(true, size.cast_signed());
         // SAFETY: a block's cut is never null.
         Some(unsafe { NonNull::new_unchecked(taken) })
@@ -2322,8 +2322,8 @@ unsafe impl Allocator for Where {
                 } else {
                     let taken = block.take(layout.size(), layout.align());
                     if taken.is_some() {
-                        // A request for memory, met by the block (ADR-400
-                        // D1); the global allocator's are counted by
+                        // A request for memory, met by the block (ADR-testing-v1
+                        // D11); the global allocator's are counted by
                         // `Counting`.
                         tally(true, layout.size().cast_signed());
                     }
@@ -2424,7 +2424,7 @@ unsafe impl Allocator for Where {
         if new.align() <= PAGE {
             let grown = block.grow(ptr.as_ptr(), old.size(), new.size(), new.align());
             if grown.is_some() {
-                // A growth asks for memory (ADR-400 D1), as `Counting`'s
+                // A growth asks for memory (ADR-testing-v1 D11), as `Counting`'s
                 // `realloc` counts it.
                 tally(
                     new.size() > old.size(),

@@ -1,4 +1,4 @@
-// ADR-369 D4 (#1943): another file of the package that writes a field of
+// ADR-contracts-v1 D21 (#1943): another file of the package that writes a field of
 // the same name through an item of a list (`next[0].values`), a `clone()`
 // (`let mut p = path.clone()`), a `for` binding's field (`end.path`) or a
 // field of a parameter (`x.path.values`), each of another type, does not

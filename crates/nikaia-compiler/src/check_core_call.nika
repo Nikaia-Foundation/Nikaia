@@ -3947,7 +3947,7 @@ fn check_core_call[H: CheckHost](
 	if check_core_call_the_prelude_claim(state, world, func, "assert") {
 		return check_core_an_assert(state, world, host, args, config, span, false)
 	}
-	// **`unsafe { assume(claim) }`** (ADR-376 D1): read as an `assert`'s
+	// **`unsafe { assume(claim) }`** (ADR-contracts-v1 D25): read as an `assert`'s
 	// claim, written only inside `unsafe`.
 	if check_core_call_the_prelude_claim(state, world, func, "assume") {
 		state.an_assume_outside_unsafe(span)

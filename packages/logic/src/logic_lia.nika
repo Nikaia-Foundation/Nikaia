@@ -1,6 +1,6 @@
 // packages/logic/src/logic_lia.nika
 //
-// **The reference solver: linear integer arithmetic** (ADR-270 D1, ADR-269 D10)
+// **The reference solver: linear integer arithmetic** (ADR-270 D1, ADR-contracts-v1 D9)
 // and **the checker** (D5), moved from `nikaia-logic`'s `lia` and `certificate`
 // (ADR-294, #125). A goal is proved when every case of its negation, joined with
 // the facts, has no integer solution. Fourier-Motzkin elimination over the

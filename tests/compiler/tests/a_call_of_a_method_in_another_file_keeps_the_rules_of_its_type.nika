@@ -1,5 +1,5 @@
 /// A call of a method of a type that another file of the package declares
-/// keeps the rules found of the type's fields (ADR-369 D4, #4466): what
+/// keeps the rules found of the type's fields (ADR-contracts-v1 D21, #4466): what
 /// that method writes of its receiver is in that file's `changed`, which
 /// drops only those fields. Before, its receiver counted as written whole,
 /// and the call dropped every rule of the type: `self.trail[self.head]`

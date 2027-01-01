@@ -1,4 +1,4 @@
-// #6138: a build-time run compiles no `test` block (ADR-269 D1), so it proves
+// #6138: a build-time run compiles no `test` block (ADR-testing-v1 D1), so it proves
 // none. A build sets the blocks aside for its own walks, and the copies a run
 // made of the project's files took them along: each value proved the tests of
 // every directory again. The `WORK` lines name the file whose value is

@@ -14,4 +14,4 @@ bounds in tests/a_heap_pop_keeps_its_top_bound_past_many_length_equations.nika: 
     56  self.heap[0]         proved
     57  self.place[…]        proved
     59  self.place[…]        proved
-    80  h.place[0]           checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+    80  h.place[0]           checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-contracts-v1 D4) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would

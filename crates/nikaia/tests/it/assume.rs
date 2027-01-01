@@ -1,5 +1,5 @@
 //! **`unsafe { assume(claim) }`, a claim the program vouches for**
-//! ([ADR-376](../../../docs/specification/adr/adr-376.md)): written only inside
+//! ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md)): written only inside
 //! `unsafe` (`NK1294`) and never in `std` (`NK1295`), a fact from where it
 //! stands (D1), checked as an `assert` is in a build that removes no checks and
 //! believed in one that does (D2), and listed by `--asserts` (D3).

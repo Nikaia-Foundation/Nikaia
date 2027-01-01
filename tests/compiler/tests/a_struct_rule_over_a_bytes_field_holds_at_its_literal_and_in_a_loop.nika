@@ -1,6 +1,6 @@
 // A type's rule over a `Bytes` field is proved where a literal builds the
 // value, and is a fact for each element a loop takes from a list of it
-// (ADR-369 D2, D3, #2890).
+// (ADR-contracts-v1 D19, D20, #2890).
 
 struct Slot {
     len: i64,

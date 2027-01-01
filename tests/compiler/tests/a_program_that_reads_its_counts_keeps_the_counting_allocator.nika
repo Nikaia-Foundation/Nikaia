@@ -1,5 +1,5 @@
 // A program that reads `std::mem::allocations` or `usage` keeps the counting
-// allocator (ADR-327 D9 as amended, #4244; ADR-400), here through a function
+// allocator (ADR-327 D9 as amended, #4244; ADR-testing-v1), here through a function
 // it calls: its `reaches` names `counts`. One that reads none runs on plain
 // `Classes` and pays nothing per allocation (#2379).
 use std::mem

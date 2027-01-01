@@ -1,4 +1,4 @@
-// #1385 (ADR-269 D9, D17): a loop that writes a `mut` list parameter's
+// #1385 (ADR-contracts-v1 D8, D13): a loop that writes a `mut` list parameter's
 // elements keeps the list's length, so the loop no longer binds the list
 // again and loses `a.len()`: `part`'s postcondition `i <= hi`, proved
 // through the loop, holds at the call, and `p <= 4` in `main` is proved.

@@ -1,6 +1,6 @@
 // crates/nikaia-compiler/src/prove_text.nika
 //
-// **How the prover writes a term and a value** (ADR-269 D7, D18), moved from
+// **How the prover writes a term and a value** (ADR-contracts-v1 D6, D14), moved from
 // the compiler's `prove` (ADR-294, #436 step 1): a term as the language below
 // writes it for a check, as a reader writes it in a message, and as the
 // ledger writes it; a model's values as a sentence. The terms are read one

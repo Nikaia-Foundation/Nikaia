@@ -2,7 +2,7 @@
 //
 // **The calls of the emitter's core** (ADR-294, #125, #558, E9 unit U6): `call`
 // (the anonymous constructor, the attributes of a walked type, the precondition
-// checks of ADR-269 D20), `call_inner` (an `assert`, a kept function value, a
+// checks of ADR-contracts-v1 D16), `call_inner` (an `assert`, a kept function value, a
 // grammar entry, a variant with a boxed part, the `.await` and the `?` around
 // the call), `method_call` (the conversions `truncating_*` and `checked_*`, the
 // door of a stamped value, `drain`, `par_iter`, a lambda that pauses, the held
@@ -14,7 +14,7 @@
 use std::collections
 
 /// The failure text of one precondition check, written in front of a call that
-/// does not prove it (ADR-269 D20).
+/// does not prove it (ADR-contracts-v1 D16).
 fn emit_call_failed_check(check: ref PreconditionCheck) -> String {
 	let mut shown: String = "None"
 	if check.message != null {
@@ -29,7 +29,7 @@ fn emit_call_failed_check(check: ref PreconditionCheck) -> String {
 }
 
 /// **The checks of another package's type's rule at the write, literal or
-/// copy of node `key`** (ADR-369 D2, #714), over the value bound as
+/// copy of node `key`** (ADR-contracts-v1 D19, #714), over the value bound as
 /// `__nikaia_rule`; `null` where the prover proved the rule there, or did not
 /// ask.
 fn emit_rule_checks_of(facts: ref CheckFacts, key: i64) -> String? {
@@ -47,7 +47,7 @@ fn emit_rule_checks_of(facts: ref CheckFacts, key: i64) -> String? {
 }
 
 /// **The checks of the types' rules after the statement at `start`**
-/// (ADR-369 D2, #714): a `pub` list of another package's type a method of
+/// (ADR-contracts-v1 D19, #714): a `pub` list of another package's type a method of
 /// the statement may have grown or shrunk, read through its path.
 fn emit_rule_checks_after(facts: ref CheckFacts, start: i64) -> String? {
 	let reach = facts.reaches.get(prover_rule_after_key(start)) ?? return null
@@ -118,7 +118,7 @@ fn emit_call_word_scalar(c: scalar) -> bool {
 	return c == '_' || c.is_alphanumeric()
 }
 
-/// **The checks of a call that binds its arguments first** (ADR-269 D20,
+/// **The checks of a call that binds its arguments first** (ADR-contracts-v1 D16,
 /// #3254), as a block: each hoisted argument `__nikaia_arg{k}` lent to the
 /// name of its parameter, then every precondition over those names; `self`
 /// read as `receiver` where the call is a method's (the parameters' first
@@ -166,7 +166,7 @@ fn emit_call_bound_checks(
 }
 
 /// Whether a claim is held before the program runs, which costs nothing when it
-/// does (ADR-269 D4, D5).
+/// does (ADR-contracts-v1 D3, D4).
 fn emit_call_claim_held(claim: ref FactClaim) -> bool {
 	let held = claim.held ?? return false
 	return match held {
@@ -1872,9 +1872,9 @@ impl EmitState {
 		// where the prover saw this call prove it; else it checks it here,
 		// with the call's arguments in place of the parameters, or with them
 		// bound to the parameters first, so that a failure names the caller
-		// (ADR-269 D20, D21, #3254). A function of this file, or one of
+		// (ADR-contracts-v1 D16, D17, #3254). A function of this file, or one of
 		// another file or package whose ledger states a precondition
-		// (ADR-269 D18).
+		// (ADR-contracts-v1 D14).
 		let callee = self.emit_call_checked_callee(world, func)
 		if callee != null {
 			let mut written: Vec[String] = []
@@ -1967,7 +1967,7 @@ impl EmitState {
 	}
 
 	/// **A call that binds its arguments to the parameters, then checks the
-	/// precondition over them** (ADR-269 D20, #3254): one an argument of
+	/// precondition over them** (ADR-contracts-v1 D16, #3254): one an argument of
 	/// which the prover doesn't read, so the check cannot be written with the
 	/// arguments in place. Each is bound once, as a hoisted argument is,
 	/// except one lent to a `mut` parameter and code.
@@ -2022,8 +2022,8 @@ impl EmitState {
 		out.push(" })")
 	}
 
-	/// **How a method call reaches a method with a precondition** (ADR-269
-	/// D20, #3254), as the prover recorded it under the key of the callee
+	/// **How a method call reaches a method with a precondition** (ADR-contracts-v1
+	/// D16, #3254), as the prover recorded it under the key of the callee
 	/// and the receiver and arguments as written; `null` where the method
 	/// has none, or the bounds walk proved the call.
 	fn emit_method_reach[H: EmitHost](
@@ -2054,7 +2054,7 @@ impl EmitState {
 		return self.facts.reaches.get((callee, written.join(", ")))?.clone()
 	}
 
-	/// The callee whose precondition a call proves or checks (ADR-269 D20):
+	/// The callee whose precondition a call proves or checks (ADR-contracts-v1 D16):
 	/// a function of this file, or one of another file or package by the
 	/// ledger's key, a bare name too (#3272, #3254).
 	fn emit_call_checked_callee(ref self, world: ref EmitWorld, func: ref Expr) -> String? {
@@ -2081,8 +2081,8 @@ impl EmitState {
 		return qualified
 	}
 
-	/// An `assert`: a claim checked here unless it was proved (ADR-269 D2, D4).
-	/// An `assume` (ADR-376 D2): checked as an `assert` is where the build
+	/// An `assert`: a claim checked here unless it was proved (ADR-contracts-v1 D1, D3).
+	/// An `assume` (ADR-contracts-v1 D26): checked as an `assert` is where the build
 	/// **`@likely(c)` and `@unlikely(c)`** (ADR-370 D3): `c`, with the
 	/// side it is said not to take calling std's empty cold function
 	/// `nikaia_std::runtime::cold_path`, which is how a stable toolchain says
@@ -2167,7 +2167,7 @@ impl EmitState {
 			failed = "assumption_failed"
 		}
 		// **A claim held before the program runs costs nothing when it does**
-		// (ADR-269 D4, D5): a precondition is checked by the calls that do not
+		// (ADR-contracts-v1 D3, D4): a precondition is checked by the calls that do not
 		// prove it, and every other claim here.
 		if !claim.assumed && emit_call_claim_held(claim) {
 			out.push("()")
@@ -2338,7 +2338,7 @@ impl EmitState {
 		out.push("))).shown()), ")
 	}
 
-	/// A call, past `call`'s precondition check (ADR-269 D20): to the one
+	/// A call, past `call`'s precondition check (ADR-contracts-v1 D16): to the one
 	/// body the function has (#3254).
 	fn emit_core_call_inner[H: EmitHost](
 		ref self,
@@ -2458,7 +2458,7 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
-		// **An `assert` is a claim checked here** (ADR-269 D2, D4) unless it was
+		// **An `assert` is a claim checked here** (ADR-contracts-v1 D1, D3) unless it was
 		// proved, and the failure is written with what only this compiler knew -
 		// the claim as written and its operands by name.
 		// **`path::f[T](…)` is the call to the path** (ADR-type-kinds-v1 D9,
@@ -3658,7 +3658,7 @@ impl EmitState {
 	/// `emit_core_method_call`, its arguments bound first where they lend the
 	/// receiver's local. **A call to a method with a precondition** proves
 	/// it, or checks it with its arguments in place, or binds them to the
-	/// parameters and checks it over those (ADR-269 D20, #3254): the method
+	/// parameters and checks it over those (ADR-contracts-v1 D16, #3254): the method
 	/// has one body, with no entry that checks.
 	fn emit_core_method_call_hoisted[H: EmitHost](
 		ref self,

@@ -1,4 +1,4 @@
-// ADR-403 D2-D3: `is_float_word` is a private name of std's `runtime`
+// ADR-testing-v1 D15-D16: `is_float_word` is a private name of std's `runtime`
 // package (`text_float.nika`, behind `text::parse_f64`), which a `test`
 // block in that file calls. A program outside the package reaches std's
 // public API only, so naming it through `text` is refused.

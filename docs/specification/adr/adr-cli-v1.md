@@ -15,7 +15,7 @@ means (issue [#449](https://github.com/Nikaia-Foundation/Nikaia/issues/449))
 preconditions still checked where the words arrive*);
 Part I 5.1 (subject and options; an option's default);
 [ADR-call-spread-v1](adr-call-spread-v1.md) (a call spreads a tuple and a
-struct); [ADR-269](adr-269.md) D5, D6, D14-D21 (a claim about parameters is
+struct); [ADR-contracts-v1](adr-contracts-v1.md) D4, D5, D10, D11, D12, D13, D14, D15, D16, D17 (a claim about parameters is
 the caller's; data from outside is checked where it arrives; a claim is
 carried back to the entry); [ADR-option-default-v1](adr-option-default-v1.md) (a default is a build-time
 value); [ADR-010](adr-010.md) (`cli::args`; *changed by
@@ -159,7 +159,7 @@ parameters are what `main`'s may be, without a `Command` of its own.
 
 ### D3 — `main`'s preconditions are derived as every function's are.
 
-What becomes a precondition of `main` is what ADR-269 D5 and D14-D21 make one
+What becomes a precondition of `main` is what ADR-contracts-v1 D4 and D14-D21 make one
 for any function: a claim carried back to the entry - through `let`s,
 branches, guards and the preconditions of the calls it makes - that then reads
 only parameters, at least one of them, with its path; one that reads none the
@@ -171,7 +171,7 @@ prover decides, proved or refuted as any claim is. `assert(a > 0)` at the top is
 
 Before `main`'s body runs, the words are read into the parameters and every
 precondition of `main` is checked; this is the check where outside data
-arrives that ADR-269 D6 asks for, so a claim about `main`'s parameters is not
+arrives that ADR-contracts-v1 D5 asks for, so a claim about `main`'s parameters is not
 refused with `NK1202`. A word missing, a word left over, a word that is not of
 its type, or a precondition that does not hold, prints one line to standard
 error in the program's terms - the parameter, the claim as written, the value
@@ -268,7 +268,7 @@ prints `main`'s, followed by `main`'s options.
 * **One rule for contracts.** `main` is a function; its contract is derived,
   written and used as every function's is (D3, D6). Only its caller differs,
   and that caller is outside the program, so the check stands where the words
-  arrive (ADR-269 D6) and fails as a message, not as a defect (D4).
+  arrive (ADR-contracts-v1 D5) and fails as a message, not as a defect (D4).
 * **Exit status 2** is the usage error scripts already test for.
 * **A command is an ordinary function.** A test calls `focus_next(…; global:
   Global { verbose: true })`; nothing reads a context object. `main` shows the

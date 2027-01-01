@@ -146,7 +146,7 @@ On one file, `nikaia check scripts/analysis_scale.nika` (179 lines,
 | handles (ADR-312) | 2,502 | 0.0 % |
 | outside data (ADR-prover-refusals-v1) | 10,176,230 | 8.2 % |
 | bounds (ADR-prover-walk-v1) | 0 | 0.0 % |
-| proofs (ADR-269 D4, ADR-prover-refusals-v1 D10) | 43,878,584 | 35.4 % |
+| proofs (ADR-contracts-v1 D3, ADR-prover-refusals-v1 D10) | 43,878,584 | 35.4 % |
 | views (NK2302, NK2305, NK2303) | 26,228,170 | 21.2 % |
 | lints (NK1261, NK1350) | 189,707 | 0.2 % |
 | rest of the walk | 43,371,707 | 35.0 % |
@@ -186,7 +186,7 @@ files are sorted by lines. The sample takes the smallest file, the 5
 largest, and 18 files at evenly spaced ranks in between. The quarters and
 the fit below are over all 274 files.
 
-| File | Lines | handles (ADR-312) | outside data (ADR-prover-refusals-v1) | bounds (ADR-prover-walk-v1) | proofs (ADR-269 D4, ADR-prover-refusals-v1 D10) | views (NK2302, NK2305, NK2303) | lints (NK1261, NK1350) | rest of the walk | the walk | walk per line |
+| File | Lines | handles (ADR-312) | outside data (ADR-prover-refusals-v1) | bounds (ADR-prover-walk-v1) | proofs (ADR-contracts-v1 D3, ADR-prover-refusals-v1 D10) | views (NK2302, NK2305, NK2303) | lints (NK1261, NK1350) | rest of the walk | the walk | walk per line |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | sources.nika | 35 | 55 | 685,647 | 0 | 20,651,575 | 366,162,522 | 4,780 | 354,691,850 | 742,196,429 | 21,205,612 |
 | prover_results.nika | 103 | 72 | 669,850 | 0 | 19,351,944 | 365,651,323 | 8,395 | 355,029,915 | 740,711,499 | 7,191,373 |
@@ -221,7 +221,7 @@ Instructions per line, all files sorted by lines and cut into quarters
 | handles (ADR-312) | 328 | 208 | 94 | 180 |
 | outside data (ADR-prover-refusals-v1) | 17,935 | 16,218 | 17,801 | 19,989 |
 | bounds (ADR-prover-walk-v1) | 0 | 0 | 0 | 0 |
-| proofs (ADR-269 D4, ADR-prover-refusals-v1 D10) | 332,098 | 248,021 | 238,360 | 273,062 |
+| proofs (ADR-contracts-v1 D3, ADR-prover-refusals-v1 D10) | 332,098 | 248,021 | 238,360 | 273,062 |
 | views (NK2302, NK2305, NK2303) | 2,449,744 | 1,114,172 | 625,034 | 249,300 |
 | lints (NK1261, NK1350) | 2,568 | 1,440 | 693 | 553 |
 | rest of the walk | 2,196,567 | 1,209,843 | 734,726 | 398,662 |
@@ -237,7 +237,7 @@ alone over the smaller and the larger half of the files by lines:
 | handles (ADR-312) | -11,944 | 189 | 52 | 202 |
 | outside data (ADR-prover-refusals-v1) | 116,778 | 18,861 | 15,468 | 18,587 |
 | bounds (ADR-prover-walk-v1) | 0 | 0 | 0 | 0 |
-| proofs (ADR-269 D4, ADR-prover-refusals-v1 D10) | -4,247,843 | 271,672 | 217,940 | 274,214 |
+| proofs (ADR-contracts-v1 D3, ADR-prover-refusals-v1 D10) | -4,247,843 | 271,672 | 217,940 | 274,214 |
 | views (NK2302, NK2305, NK2303) | 358,543,347 | 60,850 | 38,750 | 61,354 |
 | lints (NK1261, NK1350) | 211,314 | 503 | 514 | 551 |
 | rest of the walk | 320,894,061 | 225,442 | 406,827 | 222,174 |
@@ -268,7 +268,7 @@ than its size.
   fixed cost.
 * **bounds (ADR-prover-walk-v1)**: not measured. The unsigned-slot pass does not run
   in `lower-std --findings`, so every row is 0.
-* **proofs (ADR-269 D4, ADR-prover-refusals-v1 D10)**: linear, about 272,000 per line,
+* **proofs (ADR-contracts-v1 D3, ADR-prover-refusals-v1 D10)**: linear, about 272,000 per line,
   with no fixed cost. `check_facts.nika` is the outlier, at 915,000 per
   line.
 * **views (NK2302, NK2305, NK2303)**: linear, about 61,000 per line, plus
@@ -302,7 +302,7 @@ Measured again on November 22, 2026, at 0.0.1541, over a sample of 24 files
 | handles (ADR-312) | -14,072 | 193 | 155 | 205 |
 | outside data (ADR-prover-refusals-v1) | -651,838 | 24,366 | 19,019 | 24,203 |
 | bounds (ADR-prover-walk-v1) | 0 | 0 | 0 | 0 |
-| proofs (ADR-269 D4, ADR-prover-refusals-v1 D10) | -30,994,485 | 321,103 | 231,293 | 331,750 |
+| proofs (ADR-contracts-v1 D3, ADR-prover-refusals-v1 D10) | -30,994,485 | 321,103 | 231,293 | 331,750 |
 | views (NK2302, NK2305, NK2303) | 46,319,293 | 62,477 | 45,547 | 62,917 |
 | lints (NK1261, NK1350) | 40,755 | 532 | 376 | 548 |
 | rest of the walk | 33,870,860 | 215,309 | 179,967 | 214,797 |

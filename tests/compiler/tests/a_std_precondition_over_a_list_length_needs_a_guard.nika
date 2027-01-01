@@ -1,6 +1,6 @@
 /// Without a guard, a `std` function's `requires` over a list argument's
 /// length is not proved, and the call is refused with the claim named
-/// (ADR-269 D5, ADR-platform-layer-v1 D1, #3010). The guarded form is
+/// (ADR-contracts-v1 D4, ADR-platform-layer-v1 D1, #3010). The guarded form is
 /// `a_std_precondition_over_a_mut_list_length_is_proved_by_a_guard`.
 use std::hash
 

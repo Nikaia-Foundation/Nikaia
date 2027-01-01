@@ -1361,7 +1361,7 @@ fn check_core_expr_variable[H: CheckHost](
 		}
 		return check_narrow_read_as_proved(state, expr, name, ty, span)
 	}
-	// **`assert` is called** (ADR-269 D2).
+	// **`assert` is called** (ADR-contracts-v1 D1).
 	if check_core_call_the_prelude_claim(state, world, expr, "assert") {
 		state.an_assert_of_another_shape(
 			"`assert` is a function, and is called: write `assert(cond)`",

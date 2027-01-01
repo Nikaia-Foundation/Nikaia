@@ -307,8 +307,8 @@ pub(crate) fn project_check_words(paths: &collections::BTreeMap<String, String>,
     let mut out: Vec<(String, String)> = vec![];
     for (path, word) in paths.iter() {
         if word.is_empty() || *word == project_members_prefix(path) { continue; }
-        let called = nikaia_std::index::or(match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match aliases.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&__nikaia_tuple34644| {
-            let (_, whole) = __nikaia_tuple34644;
+        let called = nikaia_std::index::or(match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match aliases.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&__nikaia_tuple34726| {
+            let (_, whole) = __nikaia_tuple34726;
             ::core::convert::AsRef::<str>::as_ref(&(whole)) == ::core::convert::AsRef::<str>::as_ref(&(word))
         }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }).map(|__nikaia_it| __nikaia_it.0) {
             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
@@ -431,14 +431,14 @@ pub fn project_check_keeps_that_moved(committed: &Ledger, inferred: &Ledger) -> 
         let before = match committed.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let now = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
         let then = match before.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let moved: Vec<ProjectCheckKept> = now.params.iter().filter(move |__nikaia_tuple43431| {
-            let (param, _) = __nikaia_tuple43431;
-            ::core::convert::AsRef::<str>::as_ref(&(param)) != ::core::convert::AsRef::<str>::as_ref(&("self")) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match then.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple43493| {
-                let (p, _) = __nikaia_tuple43493;
+        let moved: Vec<ProjectCheckKept> = now.params.iter().filter(move |__nikaia_tuple43513| {
+            let (param, _) = __nikaia_tuple43513;
+            ::core::convert::AsRef::<str>::as_ref(&(param)) != ::core::convert::AsRef::<str>::as_ref(&("self")) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match then.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple43575| {
+                let (p, _) = __nikaia_tuple43575;
                 ::core::convert::AsRef::<str>::as_ref(&(p)) == ::core::convert::AsRef::<str>::as_ref(&(param))
             }) { __nikaia_found = true; break; } } __nikaia_found } } })
-        }).filter_map(move |__nikaia_tuple43536| {
-            let (param, ty) = __nikaia_tuple43536;
+        }).filter_map(move |__nikaia_tuple43618| {
+            let (param, ty) = __nikaia_tuple43618;
             let kept = nikaia_std::list::contains(&contract.keeps, &param);
             if kept != nikaia_std::list::contains(&before.keeps, &param) { Some(ProjectCheckKept { param: nikaia_std::block::Text::from(param.to_string()), now: kept, ty: ty.text() }) } else { None }
         }).collect::<Vec<_>>();
@@ -528,11 +528,11 @@ pub(crate) fn project_check_json(text: &str) -> String {
 
 #[allow(clippy::too_many_arguments)]
 pub fn project_check_explain_kinds(overlaps: bool, sharing: bool, tethers: bool, asserts: bool, bounds: bool, trust: bool, order_free: bool, constructs: bool, reuse: bool, terminates: bool, stack: bool, races: Option<&str>) -> Vec<String> {
-    let mut kinds: Vec<String> = vec![("overlaps", overlaps), ("sharing", sharing), ("tethers", tethers), ("asserts", asserts), ("bounds", bounds), ("trust", trust), ("order-free", order_free), ("constructs", constructs), ("reuse", reuse), ("terminates", terminates), ("stack", stack)].iter().filter(|&__nikaia_tuple49808| {
-        let (_, asked) = __nikaia_tuple49808; let asked = nikaia_std::num::value(asked);
+    let mut kinds: Vec<String> = vec![("overlaps", overlaps), ("sharing", sharing), ("tethers", tethers), ("asserts", asserts), ("bounds", bounds), ("trust", trust), ("order-free", order_free), ("constructs", constructs), ("reuse", reuse), ("terminates", terminates), ("stack", stack)].iter().filter(|&__nikaia_tuple49890| {
+        let (_, asked) = __nikaia_tuple49890; let asked = nikaia_std::num::value(asked);
         asked
-    }).map(|__nikaia_tuple49843| {
-        let (kind, _) = __nikaia_tuple49843;
+    }).map(|__nikaia_tuple49925| {
+        let (kind, _) = __nikaia_tuple49925;
         nikaia_std::block::Text::from(kind.to_string())
     }).collect::<Vec<_>>();
     let filter = match races { Some(__nikaia_value) => __nikaia_value, None => return kinds };

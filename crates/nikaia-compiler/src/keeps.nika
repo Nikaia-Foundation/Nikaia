@@ -7185,7 +7185,7 @@ fn keeps_test_contract(keeps: bool) -> FnContract {
 }
 
 /// **The per-function entry answers what the whole-package entry answers**
-/// (ADR-100 D7, ADR-403 D3): on a call chain into a keeping body, a recursive
+/// (ADR-100 D7, ADR-testing-v1 D16): on a call chain into a keeping body, a recursive
 /// pair that keeps nothing, a recursive group of three one of whose members
 /// keeps, a call into a library that lends and one nothing describes. The
 /// chain's head is derived from its callee's stored column alone.

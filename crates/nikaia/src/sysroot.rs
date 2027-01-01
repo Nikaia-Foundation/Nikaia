@@ -776,7 +776,7 @@ fn check_tools_file(
 /// first, then the `check --asserts` one (`check_claims_report`), so that
 /// `scripts/proved.nika` can count the claims left at run time too. The
 /// claims are read as the tools build reads them: an unproved one is
-/// refused (`check_against` refuses it, ADR-380 D1).
+/// refused (`check_against` refuses it, ADR-contracts-v1 D29).
 ///
 /// **`--findings`** (#1625) adds each file's warnings, one line each with
 /// its code (`findings_report`), after the other blocks; a refused file
@@ -875,7 +875,7 @@ pub fn bounds_tools(
                 bounds,
                 overflow,
                 through_loops,
-                // The tools refuse an unproved claim (ADR-380 D1).
+                // The tools refuse an unproved claim (ADR-contracts-v1 D29).
                 false,
             ));
         }

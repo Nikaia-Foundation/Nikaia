@@ -2,7 +2,7 @@
 // turn, each where the last one lay, give the counts they give apart. Lives
 // lie in one another and in an `if` of the turn; a `continue`, a `break`, a
 // `return` and a throw leave the turn between a `let` and the last use. The
-// bytes in use after the loops (ADR-400 D2) are those before them,
+// bytes in use after the loops (ADR-testing-v1 D12) are those before them,
 // read after the first loop, which leaves the region its list of chunks.
 use std::mem
 

@@ -1,4 +1,4 @@
-// ADR-369 D4, ADR-prover-found-facts-v1 D11 (#2777): `heap_insert` keeps
+// ADR-contracts-v1 D21, ADR-prover-found-facts-v1 D11 (#2777): `heap_insert` keeps
 // every element of `heap` a position of `value` only with its derived
 // precondition `v < self.place.len()`, which is known only once every
 // caller is walked (callers before callees), after `pick`. `pick` is

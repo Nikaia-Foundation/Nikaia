@@ -1,6 +1,6 @@
 // tools/registry/src/check.nika
 //
-// **The verdict for a pull request on the index** (ADR-registry-1 D3, D5, D14,
+// **The verdict for a pull request on the index** (ADR-registry-v3 D3, D5, D14,
 // #4610): whether the entry it adds is the one its commit gives, whether the
 // package builds and passes its tests, and whether its owner signed it.
 //
@@ -119,7 +119,7 @@ fn judged(asked: ref Asked) -> Verdict throws {
 	let name = asked.package
 	if !is_identifier(name) {
 		throw Refused {
-			why: f"{name}: the name of a registry's package is a lowercase identifier (ADR-registry-1 D14)"
+			why: f"{name}: the name of a registry's package is a lowercase identifier (ADR-registry-v3 D14)"
 		}
 	}
 	if !is_commit(asked.base) {

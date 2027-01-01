@@ -1,6 +1,6 @@
 // A type rule over a list's length holds at the end of a method that writes
 // one element of the list at an index masked by a field the rule reads
-// (ADR-369 D2, #3636): reading `self.mask` as a value, as `i & self.mask`
+// (ADR-contracts-v1 D19, #3636): reading `self.mask` as a value, as `i & self.mask`
 // and `let m = self.mask` do, changes no field, and writing an element keeps
 // the length, so the rule needs no check where `set` ends.
 

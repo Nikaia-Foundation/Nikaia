@@ -133,7 +133,7 @@ fn bounds_around(
 		moved = grown
 	}
 	// **The rules between list fields** read with the frames found
-	// (ADR-369 D4, `bounds_rules.nika`): checked where a body uses them.
+	// (ADR-contracts-v1 D21, `bounds_rules.nika`): checked where a body uses them.
 	let rules = rules_candidates(program, beside, context, opened, words)
 	context.around.rules = rules.0
 	context.around.rules_unread = rules.1

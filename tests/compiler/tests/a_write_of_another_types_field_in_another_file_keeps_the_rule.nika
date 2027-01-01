@@ -1,5 +1,5 @@
-/// A field another file of the package writes is named with its type (ADR-369
-/// D4, #4803): `at` of an `Other` is no write of `Walk.at`, so the rule
+/// A field another file of the package writes is named with its type (ADR-contracts-v1
+/// D21, #4803): `at` of an `Other` is no write of `Walk.at`, so the rule
 /// `0 <= at` found of `Walk` stays and `self.xs[self.at]` is proved. The type
 /// is read off a list's item, a map's value, a call's result, a part of a
 /// tuple and a `match` with an arm that leaves. Each

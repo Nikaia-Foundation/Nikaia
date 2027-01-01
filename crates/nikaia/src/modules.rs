@@ -139,7 +139,7 @@ pub fn collect_with(entry: &Path, dependencies: &[Dependency], open: &Open) -> R
 }
 
 /// A test program alone and the packages it depends on
-/// (`modules_collect_file`, ADR-269 D22, #972).
+/// (`modules_collect_file`, ADR-testing-v1 D5, #972).
 pub fn collect_program_test(
     entry: &Path,
     dependencies: &[Dependency],
@@ -701,7 +701,7 @@ fn called_by(unit: &Unit, package: &String) -> Option<String> {
 }
 
 /// Whether `unit` is the program's and that program is one of the test programs
-/// of the package `theirs` is a file of (`project_tests_tests_of`, ADR-403 D1).
+/// of the package `theirs` is a file of (`project_tests_tests_of`, ADR-testing-v1 D14).
 fn tests_of(unit: &Unit, theirs: &Unit) -> bool {
     unit.package.is_none()
         && theirs.parsed.package_root.as_ref().is_some_and(|root| {
@@ -713,7 +713,7 @@ fn tests_of(unit: &Unit, theirs: &Unit) -> bool {
 /// a grammar's rule that takes types, a function that hands its types on to
 /// one, or a function that exists only as copies (#5012). A program that calls it holds the copy (ADR-specialization-1
 /// D9), which reaches what the original reaches, so the package is lowered for
-/// it with every item `pub`, as for the package's own tests (ADR-403 D4). The
+/// it with every item `pub`, as for the package's own tests (ADR-testing-v1 D17). The
 /// refusal of a private name stays the checker's.
 pub fn offers_typed_rules(root: &Path) -> bool {
     // A `crate` directory of a project holds its files itself (ADR-286 D40).
@@ -868,7 +868,7 @@ pub struct Program {
     /// ([ADR-286](../../../docs/specification/adr/adr-286.md) D21).
     pub beneath: BTreeSet<String>,
     /// **The program's `test` blocks**, in the order `nikaia test` numbers
-    /// them ([ADR-269](../../../docs/specification/adr/adr-269.md) D1). Empty
+    /// them ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md) D1). Empty
     /// in every build but a test build, which is the only one that keeps them.
     pub tests: Vec<TestCase>,
     /// **The program's own functions that pause only where their lambdas do**
@@ -958,7 +958,7 @@ impl Gathered {
     ) -> Result<Gathered> {
         Ok(Gathered {
             units: collect_program_test(entry, dependencies, open)?,
-            // The package's Rust crates and their descriptions (ADR-269 D22, #2955).
+            // The package's Rust crates and their descriptions (ADR-testing-v1 D5, #2955).
             foreign: foreign_beside(entry),
             tests: Vec::new(),
         })
@@ -1097,7 +1097,7 @@ impl Program {
     }
 
     /// **A test program as `nikaia test` builds it**
-    /// ([ADR-269](../../../docs/specification/adr/adr-269.md) D22, #972):
+    /// ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md) D5, #972):
     /// the file alone, with the packages it depends on, and no ledger
     /// described beside it, as in the project of its own the test builds.
     pub fn read_program_test(entry: &Path, dependencies: &[Dependency]) -> Result<Program> {
@@ -1114,7 +1114,7 @@ impl Program {
     }
 
     /// **The program as `nikaia test` builds it**
-    /// ([ADR-269](../../../docs/specification/adr/adr-269.md) D1): every
+    /// ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md) D1): every
     /// `test` block of the program's own files is a function, and the entry's
     /// `main` is replaced by one that runs the test whose number it is given
     /// as its first argument - so the program is compiled once and each test
@@ -1179,7 +1179,7 @@ impl Program {
             elsewhere.push((name.clone(), ledger));
         }
         let over_std = !foreign.over_std.functions.is_empty() || !foreign.over_std.types.is_empty();
-        // **A `test` block is compiled only by `nikaia test`** (ADR-269 D1),
+        // **A `test` block is compiled only by `nikaia test`** (ADR-testing-v1 D1),
         // which has turned every one it runs into a function by now: what is
         // left is left out, set aside for the walks, which read it as code that
         // may break a fact (ADR-prover-loops-v1 D18), so the program is proved
@@ -1195,7 +1195,7 @@ impl Program {
             }
         }
         // **A type's rule is a fact only where no file of its package, and
-        // no package using it, can break it** (ADR-369 D3).
+        // no package using it, can break it** (ADR-contracts-v1 D20).
         for range in groups(&units) {
             let mut files: Vec<(&mut crate::parser::Parsed, &str)> = units[range.clone()]
                 .iter_mut()
@@ -2108,7 +2108,7 @@ impl collecting::ModulesEmitHost for EmitHost<'_> {
 
 /// **Every `test` block of the program's own files, as a function**, and the
 /// entry's `main` replaced by the one that runs them by number
-/// ([ADR-269](../../../docs/specification/adr/adr-269.md) D1).
+/// ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md) D1).
 ///
 /// The dispatcher is Nikaia, appended to the entry's text and parsed with it,
 /// so it goes through every check and the one lowering a program does: a test

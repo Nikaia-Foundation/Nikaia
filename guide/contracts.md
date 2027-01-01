@@ -329,7 +329,7 @@ $ target/nikaia/bin/outb
 commit 7e84ae5c523c8b9937bb4faacc6d029bf49d4f75
 ```
 
-**Specification:** [ADR-269](../docs/specification/adr/adr-269.md) (the rules),
+**Specification:** [ADR-contracts-v1](../docs/specification/adr/adr-contracts-v1.md) (the rules),
 [ADR-270](../docs/specification/adr/adr-270.md) (the solver),
 [ADR-prover-loops-v1](../docs/specification/adr/adr-prover-loops-v1.md) (loops),
 [ADR-cli-v1](../docs/specification/adr/adr-cli-v1.md) (`main`'s parameters).

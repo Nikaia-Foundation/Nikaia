@@ -1,5 +1,5 @@
 // A rule claimed at `?? return` in a method that changes `self` is looked at
-// by the prover (ADR-369 D2, #3653): the claim stands in the block `??` falls
+// by the prover (ADR-contracts-v1 D19, #3653): the claim stands in the block `??` falls
 // back to, which knows what is known where the `??` stands, so the rule, a
 // fact at the entry that nothing before changed, is proved there; so at
 // `?? throw` and at the end of a chain of `??`.

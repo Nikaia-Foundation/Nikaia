@@ -17,8 +17,8 @@ bounds in tests/prove_a_list_twice_as_long.nika: 8 indexes, 6 proved; 15 operati
     60  2 * a + 1                                 proved
     60  2 * a                                     proved
     79  self.lits[2 * a].len() + self.lits[2 * a + 1].len()  proved
-    79  self.lits[2 * a]                          checked: a parameter no precondition bounds, of a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14): an `assert` at the top of the function makes it one (ADR-269 D5)
+    79  self.lits[2 * a]                          checked: a parameter no precondition bounds, of a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14): an `assert` at the top of the function makes it one (ADR-contracts-v1 D4)
     79  2 * a                                     proved
-    79  self.lits[2 * a + 1]                      checked: a parameter no precondition bounds, of a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14): an `assert` at the top of the function makes it one (ADR-269 D5)
+    79  self.lits[2 * a + 1]                      checked: a parameter no precondition bounds, of a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14): an `assert` at the top of the function makes it one (ADR-contracts-v1 D4)
     79  2 * a + 1                                 proved
     79  2 * a                                     proved

@@ -1,9 +1,9 @@
 //! **Every `assert` outside a test is proved while the program is built
 //! where it can be, and checked when the program runs where it cannot**
-//! ([ADR-269](../../../docs/specification/adr/adr-269.md) D4). A proved claim
+//! ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md) D3). A proved claim
 //! leaves nothing behind in the emitted Rust. One that is not proved is
 //! `NK1300` and builds only at `unproved-claims = "warn"`
-//! ([ADR-380](../../../docs/specification/adr/adr-380.md)), as `ran` does.
+//! ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md)), as `ran` does.
 use crate::common;
 use nikaia::testing::check::CodeOps;
 #[allow(unused_imports)]
@@ -42,7 +42,7 @@ fn held(source: &str) -> Vec<nikaia::testing::prove::Held> {
 }
 
 /// How many calls in the emitted Rust check a precondition where they
-/// stand (ADR-269 D20): `(if !… , call).1`.
+/// stand (ADR-contracts-v1 D16): `(if !… , call).1`.
 fn call_checks(rust: &str) -> usize {
     rust.matches("(if !").count() + rust.matches("({ if !").count()
 }
@@ -55,7 +55,7 @@ fn the_one(source: &str, code: &str) -> nikaia::testing::check::Finding {
 }
 
 /// Lowers, compiles and runs, as a build at `unproved-claims = "warn"` does
-/// (ADR-380 D2): a claim not proved is no refusal there, and is checked; the
+/// (ADR-contracts-v1 D30): a claim not proved is no refusal there, and is checked; the
 /// program's output, and the Rust it came from.
 fn ran(purpose: &str, source: &str) -> (String, String) {
     let refused: Vec<_> = findings(source)
@@ -142,7 +142,7 @@ fn branches_lets_ranges_and_guards_are_facts() {
 /// why it was not proved.
 #[test]
 fn a_claim_nothing_shows_is_checked_when_the_program_runs() {
-    // After a loop the claim is not carried back to the entry (ADR-269 D16),
+    // After a loop the claim is not carried back to the entry (ADR-contracts-v1 D12),
     // so it is no precondition either.
     let source = "fn f(x: i64) -> i64 {\n\
                   \x20   let y = x * 2\n\
@@ -161,7 +161,7 @@ fn a_claim_nothing_shows_is_checked_when_the_program_runs() {
             "nothing before it shows it".to_text()
         )]
     );
-    // Refused unless the build says `warn` (ADR-380 D1).
+    // Refused unless the build says `warn` (ADR-contracts-v1 D29).
     assert_eq!(codes(source), ["NK1300"]);
     let (out, rust) = ran("prove-at-run-time", source);
     assert_eq!(out, "2\n");
@@ -244,7 +244,7 @@ fn a_parameter_claim_is_a_precondition_the_caller_proves() {
     assert_eq!(call_checks(&rust), 1, "{rust}");
 }
 
-/// **ADR-269 D20: a function with a precondition has one body** (#3254): a
+/// **ADR-contracts-v1 D16: a function with a precondition has one body** (#3254): a
 /// `pub fn` and a method have a precondition like any function, and the
 /// calls that prove it call the body with no check.
 #[test]
@@ -278,7 +278,7 @@ fn a_function_with_a_precondition_has_one_body() {
     );
     let (out, rust) = ran("prove-entries", source);
     assert_eq!(out, "2 3 3\n");
-    // One body (ADR-269 D20, #3254), called where the call proves it.
+    // One body (ADR-contracts-v1 D16, #3254), called where the call proves it.
     assert!(rust.contains("pub fn half(n: i64)"), "{rust}");
     assert!(!rust.contains("__unchecked"), "{rust}");
     assert!(rust.contains("half(4)"), "{rust}");
@@ -348,7 +348,7 @@ fn a_tests_claim_is_not_the_provers() {
     );
 }
 
-/// **A list's length is a number the prover reads** (ADR-269 D9, 0.0.273):
+/// **A list's length is a number the prover reads** (ADR-contracts-v1 D8, 0.0.273):
 /// `xs.len()` of a binding that does not change, never negative, known for a
 /// literal, and carried into a callee's precondition.
 #[test]
@@ -469,7 +469,7 @@ fn a_shadowing_binding_is_not_a_contradiction() {
 }
 
 /// The program's warnings with one code.
-/// **The claims the compiler shows false** (ADR-269 D8), each one an error:
+/// **The claims the compiler shows false** (ADR-contracts-v1 D7), each one an error:
 /// a proof of a defect does not build.
 fn shown_false(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
@@ -489,7 +489,7 @@ fn shown_false(source: &str) -> Vec<nikaia::testing::check::Finding> {
     found
 }
 
-/// **ADR-269 D8: a claim the facts rule out is refused, with values**: a
+/// **ADR-contracts-v1 D7: a claim the facts rule out is refused, with values**: a
 /// proof of a defect does not build. Shown false only where it is false every
 /// time it is reached - proved so, certificate and all - with a model of what
 /// is known for the values. The bypass builds it as a check.
@@ -552,7 +552,7 @@ fn a_call_that_always_breaks_a_precondition_is_refused() {
     assert_eq!(found[0].notes[0], "Here `whole` is 0.");
 }
 
-/// **A claim about an option is a precondition** (ADR-269 D5, #651), as one
+/// **A claim about an option is a precondition** (ADR-contracts-v1 D4, #651), as one
 /// about a subject parameter is: the call proves it with the value it names,
 /// or with the default where it names none, and takes the unchecked entry; a
 /// call that breaks it is refused, and so is one whose default does.
@@ -614,7 +614,7 @@ fn a_claim_that_can_hold_is_not_refused() {
     assert!(shown_false(source).is_empty());
 }
 
-/// **ADR-269 D15 through a call: a callee's precondition this function
+/// **ADR-contracts-v1 D11 through a call: a callee's precondition this function
 /// cannot show is its callers'**, carried back to its entry as an `assert`
 /// of it at the call would be - across two functions here - so the caller
 /// that breaks it is the one told, with its values and the `assert` it
@@ -698,7 +698,7 @@ fn a_recursive_call_is_not_carried_back() {
     );
 }
 
-/// **ADR-269 D8 for a claim false for some of the values that reach it**:
+/// **ADR-contracts-v1 D7 for a claim false for some of the values that reach it**:
 /// where what is known pins every name the claim depends on - a range's
 /// counter, what a `let` computed from it - a value that breaks it is one the
 /// program reaches, and the refusal shows it.
@@ -786,7 +786,7 @@ fn a_value_the_facts_allow_but_nothing_shows_reaches_is_not_refused() {
     assert!(found.is_empty(), "{found:#?}");
 }
 
-/// **ADR-269 D15: a claim is carried back to the entry.** A parameter changed
+/// **ADR-contracts-v1 D11: a claim is carried back to the entry.** A parameter changed
 /// before the claim (`let x = x + 1`), a value computed from one, a branch and
 /// a guard: each claim is a precondition over the parameters, its callers
 /// prove it, and no check is left in the program.
@@ -829,7 +829,7 @@ fn a_claim_carried_back_to_the_entry_is_a_precondition() {
 }
 
 /// **A call that breaks a computed precondition** is told the condition at
-/// the entry and the `assert` it came from (ADR-269 D21), and the call checks
+/// the entry and the `assert` it came from (ADR-contracts-v1 D17), and the call checks
 /// the condition at the entry with its arguments in place (D7).
 #[test]
 fn a_computed_precondition_names_both_ends() {
@@ -863,7 +863,7 @@ fn a_computed_precondition_names_both_ends() {
     );
 }
 
-/// **ADR-269 D17: a claim about the value returned, shown at every exit, is a
+/// **ADR-contracts-v1 D13: a claim about the value returned, shown at every exit, is a
 /// postcondition**, and a caller knows it of the result: `clamp`'s
 /// `result >= 0` proves `a >= 0`, and a chain of them proves `t >= 0`. One
 /// exit that does not show it - `wrong`'s `return -1` - and it is none, so

@@ -1,4 +1,4 @@
-# The registry's tool (ADR-registry-1, #1429): what works on the index, one
+# The registry's tool (ADR-registry-v3, #1429): what works on the index, one
 # TOML file for each package, whose format is in D1 of that record.
 #
 #     nikaia run --project tools/registry -- format FILE
@@ -9,12 +9,14 @@
 #         [--reviews FILE --head COMMIT] [--out FILE] [--static]
 #     nikaia run --project tools/registry -- workflows --index CHECKOUT
 #     nikaia run --project tools/registry -- pages --index CHECKOUT --out DIR
-#     nikaia run --project tools/registry -- search WORD (--index CHECKOUT | --list FILE)
+#     nikaia run --project tools/registry -- search WORD [--index CHECKOUT | --list FILE | --from URL]
+#     nikaia run --project tools/registry -- facts PACKAGE
 [package]
 name = "registry"
 version = "0.1.0"
 
 [dependencies]
+http = { path = "../../packages/http" }
 json = { path = "../../packages/json" }
 nkpkg = { path = "../../packages/nkpkg" }
 toml = { path = "../../packages/toml" }
@@ -24,3 +26,10 @@ toml = { path = "../../packages/toml" }
 [allow]
 untrusted-paths-read = ["args"]
 untrusted-paths-write = ["args"]
+
+# `http` is here for `http::get`, which fetches the list of packages. The
+# package's `File::new` takes its root from its caller, which is why it has
+# this key (ADR-raw-sinks-1 D4: a key is the whole package's), and a program
+# that uses the package repeats it (D5). The tool serves no file.
+[allow.packages.http]
+untrusted-paths-read = true

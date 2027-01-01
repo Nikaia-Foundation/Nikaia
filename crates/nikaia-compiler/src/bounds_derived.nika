@@ -399,7 +399,7 @@ fn derived_of(
 			else => {},
 		}
 	}
-	// **A callee's claim handed straight on** (ADR-269 D5 and D15, #3199):
+	// **A callee's claim handed straight on** (ADR-contracts-v1 D4 and D15, #3199):
 	// proposed again until no caller's carried claims change, at most once
 	// per body and once more.
 	let mut handed: Vec[Vec[(String, Vec[String])]] = []
@@ -730,7 +730,7 @@ fn derived_candidate(
 			for claim in derived_read_claims(args, body, method, reads, words) {
 				claims.push(claim)
 			}
-			// **A callee's claim handed straight on** (ADR-269 D5, #3199).
+			// **A callee's claim handed straight on** (ADR-contracts-v1 D4, #3199).
 			for claim in passed {
 				if claims.len() >= most_claims() + most_widened() {
 					break
@@ -836,7 +836,7 @@ fn derived_again(
 	return true
 }
 
-/// **What `item` hands its own parameters on as** (ADR-269 D5, #3199): of
+/// **What `item` hands its own parameters on as** (ADR-contracts-v1 D4, #3199): of
 /// each call to a function of this file, the callee and, per argument, the
 /// path of a parameter the body never binds again, or of the one a cut
 /// (`xs[a..<b]`) is taken of (#5521), empty for any other argument.
@@ -908,7 +908,7 @@ fn derived_put(side: String, params: ref Vec[String], paths: ref Vec[String]) ->
 	return null
 }
 
-/// **The callees' claims carried back to the caller's entry** (ADR-269 D5
+/// **The callees' claims carried back to the caller's entry** (ADR-contracts-v1 D4
 /// and D15, ADR-prover-checks-v2 D13, #3199): each claim of a candidate
 /// the caller calls, its sides put in from the call's arguments, where
 /// both name only the caller's parameters.

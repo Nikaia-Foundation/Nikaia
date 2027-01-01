@@ -1,5 +1,5 @@
 // A generic struct's whole-number field is a name of the walk as any
-// struct's is (ADR-369 D6, ADR-prover-walk-v1 D15): `grow` doubles `mask`
+// struct's is (ADR-contracts-v1 D23, ADR-prover-walk-v1 D15): `grow` doubles `mask`
 // and `put` counts an item under a guard, each keeping the rule, for every
 // `K` the table is given.
 

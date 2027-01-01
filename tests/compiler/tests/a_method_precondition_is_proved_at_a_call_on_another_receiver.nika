@@ -1,5 +1,5 @@
 /// A program method's precondition is proved at a call on another receiver
-/// as a free function's is at a call by name (ADR-269 D20, #2225): the `if`
+/// as a free function's is at a call by name (ADR-contracts-v1 D16, #2225): the `if`
 /// around `b.take(n)` shows `n >= 0`.
 use std::text
 

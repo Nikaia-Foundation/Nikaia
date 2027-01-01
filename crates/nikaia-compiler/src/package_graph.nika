@@ -16,7 +16,7 @@ use std::collections
 pub struct BoundsGraph {
 	pub places: Vec[String],
 	/// Of each place, what another package publishes of it (its `ensures`,
-	/// ADR-269 D18): a fixed place; `""` for one of this package.
+	/// ADR-contracts-v1 D14): a fixed place; `""` for one of this package.
 	pub fixed: Vec[String],
 	pub programs: Vec[String],
 	pub files: Vec[i64],
@@ -847,7 +847,7 @@ fn graph_all(
 	}
 }
 
-/// **A call of a function another package publishes** (ADR-269 D18): its
+/// **A call of a function another package publishes** (ADR-contracts-v1 D14): its
 /// result is a fixed place, holding what the entry `ensures`; an entry
 /// without one is no place, nothing being written of it.
 fn graph_published(

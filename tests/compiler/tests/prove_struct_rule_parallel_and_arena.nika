@@ -1,4 +1,4 @@
-// #1330 (ADR-369 D4): rules between a struct's private list fields, found,
+// #1330 (ADR-contracts-v1 D21): rules between a struct's private list fields, found,
 // checked against every method that writes the fields, and used as facts.
 // `Row::add` pushes `cols` and `ks` together, so `cols.len() == ks.len()`
 // holds and `self.ks[i]` under `i < self.cols.len()` is proved, in a method

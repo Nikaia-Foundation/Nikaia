@@ -1,5 +1,5 @@
 /// A whole-number field that every literal builds at most another and every
-/// method keeps so is a rule the walk finds (#1681, ADR-369 D4): `used <=
+/// method keeps so is a rule the walk finds (#1681, ADR-contracts-v1 D21): `used <=
 /// limit` is a fact at each method's entry, so `used != limit` leaves room
 /// for `used + 1`. A literal that gives the limit by a name is asked where
 /// it stands.

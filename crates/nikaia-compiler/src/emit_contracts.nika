@@ -47,7 +47,7 @@ pub struct EmitContractsBuild {
 	/// The file holds what was copied from a library (`ParsedView`, #3583).
 	pub a_copy: bool,
 	/// Every item is `pub`, for the package's own `tests/` programs
-	/// (`Build::every_item_public`, ADR-403 D4).
+	/// (`Build::every_item_public`, ADR-testing-v1 D17).
 	pub every_item_public: bool,
 	/// The file is of a directory of the project (`Build::in_directory`,
 	/// ADR-286 D38).
@@ -249,7 +249,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 	graphs: EmitReachGraphs?,
 ) -> EmitContractsMade? sync {
 	// No unit is no file to emit: the Rust host calls this, so the failure
-	// is in the result, not a precondition (#3254, ADR-269 D20).
+	// is in the result, not a precondition (#3254, ADR-contracts-v1 D16).
 	if units.is_empty() {
 		return null
 	}
@@ -391,7 +391,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		}).map(fn((at, ty)) {
 			(at, ty.clone())
 		}).collect()
-	// **The arithmetic of a believed `assume` is exact** (ADR-376 D2).
+	// **The arithmetic of a believed `assume` is exact** (ADR-contracts-v1 D26).
 	let believed_arithmetic: collections::BTreeMap[i64, String] = if unchecked {
 		propagation.arithmetic.clone()
 	} else {
@@ -519,7 +519,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		bounds_tested: !build.bounds_removed,
 		overflow_tested: !build.overflow_removed,
 		// **A method call whose precondition is proved where it stands**
-		// calls the entry that does not check it (ADR-269 D20, #776), as
+		// calls the entry that does not check it (ADR-contracts-v1 D16, #776), as
 		// a call the prover proved does, whatever the build removes.
 		proven_calls: proven.calls,
 		facts: propagation,

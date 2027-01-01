@@ -1,6 +1,6 @@
 # ADR-registry-1: Nikaia Packages Have a Registry of Their Own — a Git Index Whose Versions Arrive by Pull Request, a Canonical Archive Hashed With SHA-256, and Mirrors Anyone Can Run; crates.io Carries No Nikaia Package
 
-**Status:** Accepted (owner, December 22, 2026: D5 and D13 as rewritten that day; [#1429](https://github.com/Nikaia-Foundation/Nikaia/issues/1429)); the file's format in D1 December 25, 2026 (#4609); how a review is given in D5 December 26, 2026 (#5525)
+**Status:** Accepted (owner, December 22, 2026: D5 and D13 as rewritten that day; [#1429](https://github.com/Nikaia-Foundation/Nikaia/issues/1429)); the file's format in D1 December 25, 2026 (#4609); how a review is given in D5 December 26, 2026 (#5525); the registry's signatures in D5 December 31, 2026 (#5431); D18 and D19 December 31, 2026 (owner)
 **Date:** November 8, 2026
 **Answers:** whether a Nikaia package keeps being published to crates.io under
 the `nikaia_` prefix with its `.nika` sources ([ADR-286](adr-286.md) D23-D27),
@@ -288,11 +288,31 @@ not get a version through before the owners have heard of it.
 commit of the index with the registry's own key, held only by that workflow.
 A client accepts an index commit only with that signature; it checks one key,
 not one per author. The authors' signatures stay in the index, for whoever
-wants to check them too.
+wants to check them too. The registry's public key, as one line of an
+`allowed_signers` file (2026-12-31):
 
-A **new package and a change of owner** need a human review and the same
-waiting period, with the current owners told. A new version of a known
-package is merged automatically when every check is green.
+```
+registry@packages.nikaia-lang.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGZHz6Ttoki6ugx2QoxjWjJV1emMFkRXP1IqA1F7mMcl
+```
+
+**The index may carry more than one signature of the registry** (owner,
+2026-12-31). It starts with one: Git's SSH signature of each merge, made with
+an Ed25519 key of its own that is used for nothing else, so Git and GitHub can
+check it. Ed25519 does not hold against a quantum computer. So two more may be
+added later, ML-DSA (FIPS 204) and SLH-DSA (FIPS 205), which rest on different
+assumptions, a lattice problem and a hash function. Each signature names its
+scheme and has a key of its own, never one derived from another's, so that
+each key can be held by a different party. A signature added later is made
+over a SHA-256 hash of the index's files, not over Git's commit id, which is
+SHA-1. Which signatures a client asks for is the client's rule, and it asks
+for every one of them: a scheme that is added makes a forgery harder and none
+easier. Where the added signatures are kept, and who holds which key, is
+decided when the first of them is added.
+
+A **new package and a change of owner** wait out the same period, with the
+current owners told, and D18 says which of them a person reviews. A new
+version of a known package is merged automatically when every check is green,
+but for the versions D18 names.
 
 **A review is an approving review on GitHub** (2026-12-26, #5525). The index
 repository's `reviewers.toml` names the reviewers' GitHub accounts, and the
@@ -482,6 +502,61 @@ audience; the registry neither requires nor reads it.
 
 Two major versions side by side are a case of this rule, not a separate one.
 
+### D18 — A review is the exception: the registry derives what a package reaches and how much of it is proved, and a person looks only where that is much or grows.
+
+(Owner, 2026-12-31. It replaces D5's rule that every new package and every
+change of owner needs a human review: with thousands of authors no group of
+reviewers reads every new package.)
+
+**The registry's CI works out a value for each version**, from the sources it
+builds (D3), never from what the entry says:
+
+* what the package's `pub` functions reach, as the ledger's `touches` says:
+  nothing, the clock and the environment, files, sockets, processes;
+* whether it opens a boundary to C or takes in foreign code;
+* which keys its `[allow]` table holds, each a check the package asks to be
+  let off ([ADR-raw-sinks-1](adr-raw-sinks-1.md) D4);
+* how many of its checks are not proved, and whether a `pub` function can
+  panic.
+
+**Proved examples lower it.** A package describes a function by examples:
+`test` blocks with an `assert`, which the compiler proves where it can and
+else runs ([ADR-269](adr-269.md)). The value falls with the share of `pub`
+functions that a proved example calls. A package without examples is not
+marked down for it: an example that is missing claims nothing false.
+
+**What a person still decides:**
+
+* a **new package** whose value is above the limit, or whose name is close to
+  an existing one (D14). Every other new package is merged when its checks are
+  green and its 72 hours have passed;
+* a **new version** that reaches a kind of thing no earlier version of the
+  package reached, needs a new `[allow]` key, or is the first to open a
+  boundary to C. Every other version is merged as before;
+* a **change of owner** that no current owner asked for. One that comes in a
+  pull request of a current owner waits its 72 hours and is merged;
+* a version that is **removed** (D15). An owner yanks a version of their own
+  without a review.
+
+**The index records the value and what it was worked out from**, for each
+version. The package's page (D13) shows both, and shows the examples as the
+package's description, each marked as proved or as run.
+
+**A model may read what the compiler cannot** (decided, not built): whether a
+name imitates another, whether the description fits the examples, whether the
+code hides what it does. It can only raise a version's value, never lower it,
+because the author of the package writes the text it reads.
+
+### D19 — The foundation's own packages come from `main` of the Nikaia repository, with no pull request.
+
+(Owner, 2026-12-31.) The names of the official packages are reserved (D14) and
+come from `Nikaia-Foundation/Nikaia` alone. The registry's daily workflow
+reads that repository's `main`; where an official package there has a version
+the index does not hold, it builds and checks it as any other (D3), writes the
+entry and signs the merge (D5). That the commit is on `main` stands in place
+of the author's signature and of the owners; there is no pull request, no
+review and no waiting period.
+
 ## 5. Consequences
 
 * Nikaia has a name space of its own, and crates.io carries no Nikaia sources;
@@ -518,6 +593,12 @@ Two major versions side by side are a case of this rule, not a separate one.
 * How a private registry authenticates access.
 * How the owners are told of a new key (D5), and how the registry's own key
   is replaced and announced to clients.
+* Where a signature of the registry beside Git's is kept, and who holds its
+  key (D5).
+* How much each fact counts in D18's value and where its limit lies: they are
+  set once the value has been worked out for the packages of the Nikaia
+  repository.
+* Whether `std` itself becomes a package of the registry.
 * Which compression a mirror may offer besides zstd, and the values of D4's
   limits on archive size, file size, file count and path length.
 * Who keeps the registry: its maintainers, its reviewers, who decides a

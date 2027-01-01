@@ -128,14 +128,14 @@ control bytes (3.3 M), the bounds checks of the two control-byte writes of
 conversions of the hash (1.0 M). A proof cannot drop them: `simd::load`
 from a list is proved only for an `Array[u8, N]` of a constant length, and
 the table's rule `ctrl.len() == mask + 17`, written as a type invariant
-(ADR-369), is not proved at the end of a method that writes an element of
+(ADR-contracts-v1), is not proved at the end of a method that writes an element of
 `ctrl`. The rest is even or in the reference's favour: the `memset` of the
 new control bytes is 1.05 M on both sides, the pair moves 2.8 M against
 hashbrown's 4.2 M.
 
 ## The table's rules (2026-12-13, on 12ff9a2c, #3605 step 5)
 
-`Table` states its rules (ADR-369): `mask >= 0 && mask < (1 << 40)` and
+`Table` states its rules (ADR-contracts-v1): `mask >= 0 && mask < (1 << 40)` and
 `items >= 0 && items <= mask + 1`. `table_of` refuses a bucket count
 outside 1 to 2^40 with the empty table, and the probe stride is masked,
 `stride = (stride + 16) & mask`, which visits the same buckets as
@@ -147,7 +147,7 @@ the new region and returns where it is smaller than `items`
 (`buckets_for(cap)` holds `cap` items). `items` is raised before
 `set_ctrl`, and lowered before the erase, so the rule holds at each call.
 Every claim of the rules is proved (`nikaia check --asserts`: 144 proved,
-none checked), with ADR-369 D7 (the rule as a loop's invariant in
+none checked), with ADR-contracts-v1 D24 (the rule as a loop's invariant in
 `rehash_in_place` and `resize`) and a `let mut` of a call's result read
 through its fields (`grown` in `resize`).
 
@@ -444,8 +444,8 @@ With "The prover drops every field of `self` after a call of a function
 parameter" (#3764) fixed, `runtime/table.nika` states the reference's rules
 (`0 <= mask < 2^40`, `0 <= items <= mask + 1`). Two changes let them stand:
 `copy` builds its result as one literal, since a write to a field of a table
-other than `self` takes the rules out of every method's entry facts (ADR-369
-D3, `tr_changed_outside`); and `shrink_to` with no items goes through
+other than `self` takes the rules out of every method's entry facts (ADR-contracts-v1
+D20, `tr_changed_outside`); and `shrink_to` with no items goes through
 `resize`, which leaves the same fresh table hashbrown's `with_capacity` does.
 `nikaia check --asserts` proves all 222 claims; `--bounds` proves 18 of the
 table's 24 indexes (9 before; the reference 15 of 21) and 184 of 205
@@ -512,7 +512,7 @@ The table's checks on its hot paths are now proved or gone:
 * `insert_at` keeps its guard: an `assert` at the top of a `mut self` method
   reads fields the body changes, which the prover takes for no precondition
   (`prover_walk.nika`, *No precondition reads them*, #2816), and a `pub`
-  method's precondition may not name private fields (ADR-269 D16).
+  method's precondition may not name private fields (ADR-contracts-v1 D12).
 
 `nikaia check --bounds`: 23 of the table's 24 indexes proved (18 before; the
 reference 15 of 21), 184 of 200 operations; left is the cursor's

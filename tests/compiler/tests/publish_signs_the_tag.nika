@@ -1,5 +1,5 @@
 // #4611: `tools/registry -- publish` signs the version's tag with the author's
-// SSH key and pushes it (ADR-registry-1 D5). Without a key it names the two
+// SSH key and pushes it (ADR-registry-v3 D5). Without a key it names the two
 // settings, and an unsigned tag of that name is refused and stays.
 use std::env
 use std::fs
@@ -23,7 +23,7 @@ fn copy_tool(repo: String, tmp: ref fs::Root) throws {
 	fs::create_dir("tool/src", tmp; recursive: true)
 	let manifest = fs::read_to_string("nikaia.toml", tool)
 	fs::write("tool/nikaia.toml", tmp, manifest.replace("\"../../packages/", f"\"{repo}/packages/"))
-	for name in ["src/main.nika", "src/index.nika", "src/publish.nika", "src/check.nika", "src/workflows.nika", "src/pages.nika", "src/search.nika"] {
+	for name in ["src/main.nika", "src/index.nika", "src/publish.nika", "src/check.nika", "src/workflows.nika", "src/pages.nika", "src/search.nika", "src/facts.nika"] {
 		fs::write(f"tool/{name}", tmp, fs::read_to_string(name, tool))
 	}
 }

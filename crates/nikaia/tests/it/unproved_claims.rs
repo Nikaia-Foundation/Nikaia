@@ -1,5 +1,5 @@
 //! **An `assert` the compiler does not prove refuses the program, unless the
-//! build says `warn`** ([ADR-380](../../../docs/specification/adr/adr-380.md)).
+//! build says `warn`** ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md)).
 //!
 //! Through the command line, as a user meets it: `NK1300` and what it says,
 //! `--unproved-claims` and `[build] unproved-claims`, the claims it does not

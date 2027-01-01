@@ -1,5 +1,5 @@
 // **A method that changes `self` and hands a value back keeps the type's rule
-// before the value its body ends with** (ADR-369 D2, #3860): `take` leaves
+// before the value its body ends with** (ADR-contracts-v1 D19, #3860): `take` leaves
 // `left` at -3 for `left: 2` and hands it back as its last value, so the rule
 // is not proved there: NK1300, where it ran and printed -3 before.
 struct Countdown {

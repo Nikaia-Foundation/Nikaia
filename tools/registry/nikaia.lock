@@ -5,10 +5,10 @@
 # `[[dependencies]]` are the crates Cargo resolved, written back as its
 # `Cargo.lock` before each build (ADR-021 §5); `nikaia update` renews them.
 version = 1
-toolchain = "rustc 1.100.1 (20ddd0171 2026-11-25)"
+toolchain = "rustc 1.101.0 (4fe83d837 2026-12-22)"
 
 [units."src/main.nika"]
-source = "208058bc3040aa6e2c396f83cf59046808c5fa9f835e441102eec5b3ce174d3a"
+source = "8a3e6706af861848b2dc4e038ad9eb5dccc07824d51eaf4ba3a8c991f648b850"
 
 [[dependencies]]
 name = "ahash"
@@ -342,6 +342,23 @@ dependencies = [
 ]
 
 [[dependencies]]
+name = "http"
+version = "0.1.0"
+dependencies = [
+ "http1",
+ "nikaia-std",
+]
+
+[[dependencies]]
+name = "http1"
+version = "0.1.0"
+dependencies = [
+ "nikaia-std",
+ "winnow",
+ "winnow-grammar",
+]
+
+[[dependencies]]
 name = "io-uring"
 version = "0.7.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -507,6 +524,7 @@ dependencies = [
  "stack-limit",
  "stack-return",
  "stand-in",
+ "sum-blocks",
  "task-block",
  "tether",
  "text-key",
@@ -693,6 +711,7 @@ name = "registry"
 version = "0.1.0"
 dependencies = [
  "html",
+ "http",
  "json",
  "nikaia-std",
  "nkpkg",
@@ -919,6 +938,10 @@ name = "subtle"
 version = "2.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
+
+[[dependencies]]
+name = "sum-blocks"
+version = "0.1.0"
 
 [[dependencies]]
 name = "syn"

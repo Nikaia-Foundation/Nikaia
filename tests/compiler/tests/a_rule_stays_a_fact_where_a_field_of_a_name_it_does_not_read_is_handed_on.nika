@@ -1,4 +1,4 @@
-// ADR-369 D3: a type's rule is a fact at its methods' entries even where the
+// ADR-contracts-v1 D20: a type's rule is a fact at its methods' entries even where the
 // file hands a field of the same name as one of the type's to a call, when
 // no rule of the type reads a field of that name. `Table`'s rule reads
 // `mask` only; `after` hands a found match's `end` to a method, and `Table`

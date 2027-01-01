@@ -140,7 +140,7 @@ fn the_hints_change_nothing_the_program_prints() {
     assert_eq!(String::from_utf8_lossy(&out.stdout), "2 6 -4 3 4\n");
 }
 
-/// A function with a precondition has one body (ADR-269 D20, #3254), and it
+/// A function with a precondition has one body (ADR-contracts-v1 D16, #3254), and it
 /// carries what was written.
 #[test]
 fn the_one_body_of_a_checked_function_carries_the_hint() {

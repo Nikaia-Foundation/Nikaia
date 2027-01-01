@@ -167,7 +167,7 @@ impl Manifest {
         })
     }
 
-    /// **The packages by `git`, fetched** (ADR-registry-1 D10, #2958):
+    /// **The packages by `git`, fetched** (ADR-registry-v3 D10, #2958):
     /// `project_git_resolve` fetches and checks them against the pins of
     /// the manifest's `nikaia.lock`, and each is from then on a
     /// `Dependency::Path` to where it was fetched. The pins it answers are
