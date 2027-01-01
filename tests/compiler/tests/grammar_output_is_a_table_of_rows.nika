@@ -1,0 +1,70 @@
+// A small list language that writes its rows straight into one table
+// (ADR-grammar-syntax-v1 D23, #6159): no value of a list is built and walked.
+// A row may hold a view of the input, its place, or text of its own.
+
+enum Kind { Open, Close, Word, Number, Named }
+
+struct Row {
+	kind: Kind,
+	text: String,
+	at: u32,
+}
+
+grammar Lists {
+	output Row
+	entry rule file -> Vec[Row] = rows:output(item*) eof -> { rows }
+	rule item = list -> { } | pair -> { } | atom -> { }
+	rule list = open item* close -> { }
+	rule open = at:here t:text("(") -> { append(Row { kind: Kind::Open, text: t, at: at }) }
+	rule close = at:here t:text(")") -> { append(Row { kind: Kind::Close, text: t, at: at }) }
+	// The key is written before the `=` is seen: a word alone takes it back.
+	rule pair = key "=" atom -> { }
+	rule key = at:here t:WORD -> { append(Row { kind: Kind::Named, text: t, at: at }) }
+	rule atom = at:here t:WORD -> { append(Row { kind: Kind::Word, text: t, at: at }) }
+		| at:here t:text(digit+) -> { append(Row { kind: Kind::Number, text: t, at: at }) }
+	rule WORD -> String = t:text(LETTER+) -> { t }
+	rule LETTER = x:any if(x >= 'a' && x <= 'z') -> { }
+}
+
+// Each item of a stream holds the rows that were written for it.
+grammar Lines {
+	output i64
+	rule WS = "" -> { }
+	@stream entry rule lines -> Vec[i64] = line*
+	rule line -> Vec[i64] = rows:output(cell ("," cell)*) "\n" -> { rows }
+	rule cell = a:N "+" N -> { append(a * 100) } | N -> { }
+	rule N -> i64 = d:dec[i64](digit+) -> {
+		append(d)
+		d
+	}
+}
+
+// The rows of a grammar over bytes, whose items own what they hold.
+grammar Parts {
+	output (String, i64)
+	entry rule all -> Vec[(String, i64)] = rows:output(part*) eof -> { rows }
+	rule part = name:text(LETTER+) n:dec[i64](digit+) ";" -> { append((name.to_uppercase(), n)) }
+	rule LETTER = x:any if(x >= 'a' && x <= 'z') -> { }
+}
+
+fn letter(kind: Kind) -> String {
+	return match kind {
+		Kind::Open => "open",
+		Kind::Close => "close",
+		Kind::Word => "word",
+		Kind::Number => "number",
+		Kind::Named => "named",
+	}
+}
+
+fn main() throws {
+	for row in Lists::file(Bytes("(a b=1 (22) c=d) e".bytes().collect())) {
+		println(f"{row.at} {letter(row.kind)} {row.text}")
+	}
+	for rows in Lines::lines(Bytes("1,2+3\n4\n".bytes().collect())) {
+		println(f"line: {rows.iter().map(fn(x) { f"{x}" }).join(" ")}")
+	}
+	for (name, n) in Parts::all(Bytes("ab1;c22;".bytes().collect())) {
+		println(f"{name} {n}")
+	}
+}
