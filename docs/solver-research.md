@@ -3241,6 +3241,147 @@ on these files. What could still be tried, not built: `just=2` with the
 gates kept from elimination, which is another search and costs the
 elimination's gain (7.8).
 
+### 7.32 The simplifications branch by branch: no branch's default changes (#4438, #4439, #4730, #4996)
+
+Since 2026-12-31 a simplification is a tool of the branches where it wins,
+not one default for all files. So each of the four that are built and off was
+measured in each branch of the profile (7.26), with the settings of one
+branch (`NAME.SETTING=N`, #6345).
+
+**What switches what**, read from the code (`sv_branch.nika`,
+`sv_inproc.nika`):
+
+| technique | settings | on means here | default in every branch | in the attempt of `gates` |
+| :--- | :--- | :--- | :--- | :--- |
+| vivification of learned clauses (#4438) | `vivify` | 70 | 0 | 0 |
+| the same with the clauses of the query (#4438) | `vivify`, `vivify_irr` | 70, 30 | 0, 0 | 0, 0 |
+| equal literals and failed literals of the binary clauses (#4439) | `subst`, `backbone` | 10, 20 | 0, 0 | 10, 20 |
+| equal gates by congruence closure (#4730) | `congr` | 1000 | 0 | 1000 |
+| sweeping (#4996, step 3) | `sweep` | 1000 | 0 | 1000 |
+
+Every branch but `gates` and `uniform` starts as a copy of the general one;
+those two differ in `attempt`, and in `walk_first` and `walk_keep`. The
+attempt of `gates` takes its five efforts from `sv_gates_simplify`, not from
+these settings: `gates.congr=1000` and the like set the search after a
+dropped attempt. `vivify` and `vivify_irr` hold for the attempt and the
+search alike. Blocked and covered clause elimination (#4996, steps 1 and 2)
+are not built: no setting, no code.
+
+**Measured.** Run of 2027-01-01, the rod at f37d5b0702, `budget=3000000`, a
+limit of 60 s of processor time for each run (`ulimit -t 60`), three runs at
+once; no seed given, `seed=1` and `seed=2`. The machine was shared and ran
+at a load of 6 to 28 on four cores the whole time, so a run took up to four
+times its processor time and no time is given: the figures are runs answered
+and conflicts. The file's branch is the one its stats line names.
+
+* **The files.** All 128 ran without a seed with everything off, with
+  `vivify=70` and with `subst=10,backbone=20`: 53 have an answer in one of
+  those, or in a run of the other seeds begun before the plan was cut. The
+  75 others (18 of `gates`, 15 of `domains`, 5 of `uniform`, 4 of
+  `implications`, 5 of `symmetry`, 28 of `general`) have none in the three
+  and were left out of the rest. That is less than planned (all files, three
+  seeds, two techniques before a file is left out); the whole plan would
+  have taken about twenty hours at that load.
+* **No answer was wrong**: none contradicts another setting's, every
+  refutation passed its checker and every model the clauses.
+
+Runs answered of those of the branch's files (three for each file), without
+and with the technique; in brackets the runs won and lost; then the
+conflicts of the runs answered both ways, with over without:
+
+| branch (files of 53) | `vivify=70` | `vivify=70,vivify_irr=30` | `subst=10,backbone=20` | `congr=1000` | `sweep=1000` |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| gates (20), 55 of 60 without | 55 (1, 1), x0.43 | 54 (2, 3), x0.68 | 57 (4, 2), x0.88 | 52 (1, 4), x0.81 | 54 (3, 4), x1.12 |
+| domains (6), 15 of 18 | 14 (1, 2), x0.46 | 14 (1, 2), x0.62 | 15 (0, 0), x0.99 | 15 (0, 0), x1.10 | 15 (0, 0), x1.00 |
+| uniform (3), 6 of 9 | 4 (1, 3) | 6 (1, 1), x2.38 | 7 (1, 0), x1.30 | 5 (0, 1), x1.00 | 6 (1, 1), x1.00 |
+| implications (4), 12 of 12 | 12 (0, 0), x1.08 | 6 (0, 6) | 11 (0, 1), x1.98 | 12 (0, 0), x1.69 | 10 (0, 2), x3.40 |
+| symmetry (2), 5 of 6 | 4 (1, 2), x1.08 | 5 (0, 0), x1.27 | 5 (1, 1), x0.94 | 4 (0, 1), x0.93 | 5 (1, 1), x1.02 |
+| general (18), 42 of 54 | 45 (8, 5), x0.85 | 44 (7, 5), x1.04 | 42 (5, 5), x0.89 | 45 (8, 5), x0.79 | 44 (5, 3), x0.96 |
+| all (53), 135 of 159 | 134 (12, 13), x0.78 | 129 (11, 17), x1.01 | 137 (11, 9), x1.06 | 133 (9, 11), x0.99 | 134 (10, 11), x1.20 |
+
+**Two cells looked like a gain, and two more seeds took both back.** In
+`gates`, `vivify=70` answers the same 55 runs with 0.43 times the conflicts,
+and `subst=10,backbone=20` two runs more. Both, and the two together, ran
+again on the 20 files with `seed=3` and `seed=4`, which played no part in
+finding them:
+
+| gates, 20 files | seeds as set, 1, 2: runs of 60 | conflicts | `seed=3`, `seed=4`: runs of 40 | conflicts |
+| :--- | :--- | ---: | :--- | ---: |
+| without | 55 | | 37 | |
+| `vivify=70` | 55 (1, 1) | x0.43 | 34 (0, 3) | x0.70 |
+| `subst=10,backbone=20` | 57 (4, 2) | x0.88 | 37 (2, 2) | x1.39 |
+| the three together | 56 (4, 3) | x0.73 | 38 (3, 2) | x1.43 |
+
+Over the five seeds vivification answers 89 runs of 100 against 92, and
+equal literals 94 with the same conflicts (x1.00): three runs fewer, two
+more.
+
+**What the figures say:**
+
+* **In `gates` a technique fits a file, not the branch.** Ten of the 20
+  files change at all, all ten satisfiable; the seven refuted ones and
+  three that need no conflict are answered alike with every setting. On
+  the ten the sign is the file's over the five seeds: vivification takes
+  purdom-instances/d07b from 181 074 to 347 170 conflicts to 4 122 in every
+  run, polynomial-multiplication/557d from 8 283 to 203 606 to 8 321 to
+  11 761, and crafted-cec/0876 to about half; it answers
+  purdom-instances/e318 in one run of five instead of three, loses a run of
+  multiplier-circuits/362d and adds a fifth to a half to
+  crafted-cec/e7ad. Equal literals answer ensemble-computation/67aa in three
+  runs of five, with vivification in all five, and nothing else does; they
+  take multiplier-circuits/362d from about 7 000 conflicts in four runs of
+  five to 10 847 to 290 718.
+* **In `implications` everything but vivifying learned clauses loses**, on
+  the two oddball-weighing files (7.15, 7.18): with `vivify_irr=30` neither
+  is refuted in any run; equal literals, equal gates and sweeping take 1.2
+  to 7 times the conflicts on them, and the first and the last lose one
+  and two runs of 1c30.
+  p-center/1a93 and 2412 take 1 and 5 conflicts with any setting, 0 and 2
+  with equal gates.
+* **In `domains` sweeping changes nothing**, not one conflict in 15 runs;
+  equal literals change two runs of one file (hamiltonian/22df); equal
+  gates take more conflicts in 6 runs and fewer in none
+  (scheduling/0e1d, 081f).
+* **In `uniform`, `symmetry` and `domains` the runs won and lost are one or
+  two satisfiable files each** (random-modularity/59fc, fixed-shape-random/474e,
+  edge-matching/64cb, hamiltonian/22df, unknown-cases/2de9), which are
+  answered in one to two runs of three with everything off as well.
+* **In `general` nothing separates**: 8 runs won and 5 lost for
+  vivification and for equal gates is what two settings of the same search
+  give on satisfiable files (7.19). Of its seven refuted files
+  vivification takes more conflicts on four
+  (ordering-principle-xor/4f4d and 22c8, set-covering/663b, reg-n/4635) and
+  fewer on reg-n/8285; sweeping leaves all seven at the same conflicts.
+  school-timetabling/1d18 and 24bd are answered in all three runs with
+  vivification, in two and in one without; stedman-triples/6cd9 in one run
+  without and in none with any of the five.
+
+**The rule, and the defaults.** A branch's default goes to on where the
+technique answers more runs, or the same runs with fewer conflicts; it
+stays off where it loses, and where it is, where the figures show nothing.
+
+| | gates | domains | uniform | implications | symmetry | general |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `vivify` | off: three runs fewer over five seeds | off: a run fewer | off: two runs fewer | off: more conflicts | off: a run fewer | off: nothing shown |
+| `vivify_irr` | off: a run fewer | off: a run fewer | off: more conflicts | off: six runs fewer | off: more conflicts | off: nothing shown |
+| `subst`, `backbone` | off: nothing shown | off: nothing shown | off: nothing shown | off: a run fewer | off: nothing shown | off: nothing shown |
+| `congr` | off: three runs fewer | off: more conflicts | off: a run fewer | off: more conflicts | off: a run fewer | off: nothing shown |
+| `sweep` | off: a run fewer | off: nothing changes | off: nothing shown | off: two runs fewer | off: nothing shown | off: nothing shown |
+
+"Nothing shown" is a difference in runs that the runs won and lost do not
+carry (a sign test over them, and over the runs with fewer and with more
+conflicts, gives p above 0.1), or one the two further seeds took back. So
+**every default stays as it was**: 0 in all branches, and in `gates` the
+attempt with its own five efforts (7.21). No cell of the 30 has a gain
+that holds.
+
+What this leaves is the finding of the first point: the files a
+simplification helps and those it harms lie in the same branch. To use
+vivification for purdom-instances/d07b and not for e318 takes something
+counted on the file that the profile does not count yet, or a second
+search with the other setting beside the first; neither is built, and
+neither is measured here.
+
 ### 7.33 A tight count is learned before the search, as a sum of rows (#6359)
 
 Two files of the branch `domains` (7.26) have no short refutation by
