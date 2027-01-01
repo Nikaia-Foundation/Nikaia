@@ -1419,7 +1419,12 @@ impl EmitState {
 			out.push("((")
 			self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)
 			out.push(f") as {twin} {binary_op(op)} ")
-			self.emit_expr(world, walk, out, host, rhs, depth, wide, scope)
+			// The literal is written without a type and takes the twin's: one
+			// above 32 bits would be written `4294967296i64` here.
+			match rhs {
+				Expr::LitInt { value, .. } => out.push(f"{value}"),
+				else => self.emit_expr(world, walk, out, host, rhs, depth, wide, scope),
+			}
 			out.push(").cast_signed()")
 			return
 		}

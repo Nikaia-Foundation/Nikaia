@@ -1,0 +1,38 @@
+// A signed number proved never negative is divided as its unsigned twin
+// (#1840). A literal above 32 bits is written with its type, `i64`, which
+// does not divide a `u64`: it was refused by Rust (NK1343).
+
+fn low(exact: i64) -> i64 sync {
+	if exact < 0 {
+		return 0
+	}
+	return exact % 4294967296
+}
+
+fn high(exact: i64) -> i64 sync {
+	if exact < 0 {
+		return 0
+	}
+	return exact / 4294967296
+}
+
+// At and below the border the literal was written without a type.
+fn at_the_border(exact: i64) -> i64 sync {
+	if exact < 0 {
+		return 0
+	}
+	return exact / 2147483647 + exact % 2147483648
+}
+
+// A number that may be negative stays signed.
+fn signed(exact: i64) -> i64 sync {
+	return exact % 4294967296
+}
+
+fn main() throws {
+	println(low(4294967299))
+	println(high(12884901890))
+	println(low(9223372036854775807))
+	println(at_the_border(2147483649))
+	println(signed(-4294967299))
+}
