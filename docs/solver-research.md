@@ -3399,6 +3399,265 @@ from a counter needs next (independent-set: a one-hot counter bounded by the
 cliques' rows): the counter's clauses as rows over the same columns, and a
 sum that is not tight but contradicts the bound.
 
+### 7.34 Joints: no file of the sample is cut by sixteen variables (#6366)
+
+The parts of a file that share no variable (7.26, #6347) are three
+files' worth, and where they exist the hard part stays whole. The next
+question is whether a part has joints: a variable, or a few, whose fixing
+leaves pieces that share nothing, so that a cut by cases would hand each
+piece to the method that fits it. A cut pays only where the pieces are much
+smaller than the whole; `2^w` cases of a cut of `w` variables that leave the
+part as large as it was multiply the work. `sv_joints` (`sv_parts.nika`)
+counts three things for the largest part, in the profile and again on the
+search's clauses after the first round of inprocessing (units, substitution
+and elimination applied, learned clauses left out):
+
+* **Joints of one variable**: the articulation points of the graph with a
+  node for each variable and each clause, by one depth-first visit. This
+  count is exact. The best is the one that leaves the smallest largest
+  piece.
+* **A cut by occurrences**: the variable in the most literals of the largest
+  piece is taken, and the largest piece of the rest looked at again, until
+  it is at most half the part or 16 variables (`SV_JOINT_WIDTH`) are taken.
+* **A cut by layers**: the part is laid in layers by a breadth-first visit
+  from a far variable (the last one a visit from any variable reaches). No
+  clause spans a layer, so whole layers cut. The layers taken are the
+  lightest ones that leave no run of layers between them above half the
+  part (one pass with a window over the layers).
+
+The last two are bounded searches and find a cut, not the thinnest: "none
+found" is what these two ways see, not a proof that a part has no cut of 16
+variables. A cut counts only where it leaves two pieces and none above half
+the part.
+
+**The text.** After the parts, in the profile and in `left:`:
+`..., 168 joints of one variable, the best leaves 3003 of 3013 variables in
+the largest of 2 pieces, no cut of 16 variables by occurrences (2997 of 3013
+left in the largest piece), the thinnest cut by layers takes 353 variables`;
+where a cut is found, `a cut of 6 variables by layers leaves 90 in the
+largest of 2 pieces`. No branch is chosen from it.
+
+**Counted.** Run of 2027-01-01 over the 128 files, with the work limit at
+400 million visits so that every file but one is read whole; the profile
+with `budget=1`, the clauses after the first round with `budget=3000` (no
+round runs before 500 conflicts; 114 files have one, the other 14 are
+answered before). Files with a cut of at most 16 variables that leaves no
+piece above half: **none**, in the file or after the round, by any of the
+three ways.
+
+| branch | files | with joints of one | thinnest cut by layers: least | median | after the round: files | with joints of one | least | median |
+|---|---|---|---|---|---|---|---|---|
+| domains | 21 | 3 | 63 | 835 | 18 | 2 | 131 | 1 633 |
+| gates | 38 | 9 | 56 | 2 215 | 30 | 1 | 64 | 1 212 |
+| general | 46 | 4 | 104 | 2 244 | 46 | 2 | 72 | 1 212 |
+| implications | 8 | 0 | 725 | 5 999 | 6 | 0 | 1 703 | 5 495 |
+| symmetry | 7 | 0 | 39 | 266 | 7 | 0 | 54 | 255 |
+| uniform | 8 | 0 | 35 | 524 | 7 | 0 | 33 | 557 |
+
+* **One variable.** 16 files have joints of one variable, up to 3 180
+  (diagnosis/9a83). In each the best leaves at least 99.4 % of the part in
+  one piece: they hold a pendant of a few variables (an output, a counter's
+  end), at most 64 (station-repacking/e2d2). After the round 5 files have
+  any (bitvector/9b5f 6 004, each of two variables), with the same picture.
+* **By occurrences.** After 16 variables the largest piece has lost at most
+  2 variables beside them in the file and 9 after the round: the variables
+  in the most clauses are hubs, and a part does not hang on its hubs.
+* **By layers.** The thinnest cut of whole layers is 35 variables
+  (subset-cardinality/b628, of 149), then 39 (mutilated-chessboard/4574, of
+  756) and 56 (tseitin-formulas/42f1, of 282). As a share of the part the
+  median is 48 %: half the files are so tightly knit that the layers which
+  halve them hold half their variables. Eight files are under 5 %:
+  hamiltonian-cycle/9da3 (104 of 40 718, 0.26 %), polynomial-multiplication
+  /557d and /7e58 (1 301 of 57 935 and of 56 634), grs-fp-comm/5691 and
+  /3ef7 (2 743 of 90 661, 3 027 of 87 737), minimal-disagreement-parity/0c9b
+  (102 of 3 176), random-circuits/8499 (115 of 3 236) and planning/21b1
+  (138 of 3 084). After the round the thinnest is 33 (subset-cardinality
+  /b628) and hamiltonian-cycle/9da3 has 178 of 37 582.
+
+**Cost and the work limit.** Counted with callgrind, instructions. Read
+whole, the joints are no reading for every run: with the limit at 400
+million visits they took 16 024 600 713 of the 37 610 056 951 instructions
+of a run of 10 000 conflicts on random-circuits/e7ee (43 %) and
+14 024 623 099 of 65 642 475 405 on at-least-two-sol/cdf5 (21 %), most of it
+the sixteen rounds by occurrences, each a union-find over the piece. The
+limit built is therefore `SV_JOINT_WORK` = 16 million visits of a literal or
+a variable, counted before each step in the order one variable, layers,
+occurrences; a step that would pass it is left out and the text says
+`joints cut off at the work limit`, or `no joints looked for, the clauses
+are over the work limit` where not even the first fits (above 2.6 million
+literals). With it, of the 128 files 6 are not looked at, 108 have their
+cut by layers and 85 all sixteen rounds by occurrences; after the round, of
+114, 3 are not looked at and 24 are cut off in a step. The search is the
+same: with `budget=1` every output of the 128 files is that of the commit
+before but for the inserted text. Whole runs against the commit before,
+`budget=3000`, which holds both readings:
+
+| file | literals | before | with the joints | more | of a run of 10 000 conflicts |
+|---|---|---|---|---|---|
+| random-circuits/e7ee | 14 565 408 | 16 340 579 864 | 16 500 947 778 | 160 367 914 | 0.74 % of 21 585 456 238 |
+| independent-set/41f5 | 6 162 414 | 134 838 810 352 | 135 136 428 037 | 297 617 685 | 0.20 % of 148 590 889 976 (7.33) |
+| at-least-two-sol/cdf5 | 5 681 192 | 34 790 446 341 | 35 038 561 047 | 248 114 706 | 0.48 % of 51 617 852 306 |
+
+The runs of 10 000 conflicts of the first and the third are those above
+less their joints. On e7ee and cdf5 nothing is looked at, and the cost is
+the copy of the clauses left after the round, made before their number is
+known; on 41f5 the clauses after the round fit the first two steps. The
+dearest reading within the limit seen is puzzle/a2fe (2.5 million
+literals): 795 520 473 of the 77 466 996 227 of its run of 3 000 conflicts,
+1.03 %.
+
+**Read.** No file of the sample has pieces to hand on by a cut of cases
+over 16 variables or fewer. The only pieces there are remain the parts
+without a shared variable of station-repacking/a2ca and /e2d2 and of
+fpga-routing/1890 (7.26), which need no cut. A cut by cases on a branching variable of
+the search (cube and conquer) is a different thing: it leaves one piece,
+smaller by what propagation fixes, and is judged by that, not by this count.
+What the count leaves open is a cut of tens to a hundred variables where it
+is thin against the part (hamiltonian-cycle/9da3: a quarter of a per cent):
+not by cases, but as the seam of a decomposition in which the two sides
+agree on the seam's values (a tree decomposition, or interpolation between
+the sides). And a real smallest-cut search (flow between far variables, or a
+multilevel partitioner) could find thinner cuts than whole layers; the
+widths above are upper bounds.
+
+In the table of all files, per file: the variables of the largest part, the
+joints of one variable, the largest piece the best of them leaves, the
+largest piece after 16 variables by occurrences, the thinnest cut by
+layers; then the same after the first round, where the part is that of the
+search's clauses, which the definitions of `bva` and of the twins can make
+larger than the file's. `-` is none, or no round.
+
+| file | branch | variables | joints of one | largest piece left | by occurrences | by layers | after the round: variables | joints of one | by occurrences | by layers |
+|---|---|---|---|---|---|---|---|---|---|---|
+| algorithm-equivalence-checking/1a92 | gates | 3 013 | 168 | 3 003 | 2 997 | 353 | 1 053 | 0 | 1 037 | 177 |
+| algorithm-equivalence-checking/389b | general | 3 492 | 315 | 3 471 | 3 476 | 449 | 1 493 | 0 | 1 477 | 462 |
+| argumentation/00d5 | domains | 2 670 | 0 | - | 2 654 | 2 583 | 2 229 | 0 | 2 213 | 1 633 |
+| argumentation/1656 | implications | 802 | 0 | - | 786 | 725 | 3 465 | 0 | 3 449 | 2 992 |
+| at-least-two-sol/4ba2 | general | 2 352 | 0 | - | 2 336 | 1 566 | 2 352 | 0 | 2 336 | 1 566 |
+| at-least-two-sol/cdf5 | general | 103 530 | 0 | - | 103 514 | 67 700 | 101 526 | 0 | 101 510 | 65 697 |
+| battleship/d88c | domains | 169 | 0 | - | 153 | 168 | - | - | - | - |
+| battleship/ed6d | domains | 496 | 0 | - | 480 | 340 | 713 | 0 | 697 | 439 |
+| belpyramid-puzzle/0205 | general | 103 337 | 0 | - | 103 321 | 43 044 | 67 449 | 0 | 67 433 | 40 059 |
+| belpyramid-puzzle/09cd | gates | 20 100 | 4 | 20 097 | 20 084 | 4 750 | - | - | - | - |
+| bitvector/9b5f | gates | 12 526 | 0 | - | 12 510 | 4 712 | 12 128 | 6 004 | 12 103 | 5 104 |
+| circuit-equialence-checking/b18b | general | 49 658 | 0 | - | 49 642 | 25 262 | 30 689 | 0 | 30 673 | 21 438 |
+| circuit-equivalence-checking/16ff | general | 3 484 | 1 | 3 481 | 3 468 | 1 376 | 2 089 | 0 | 2 073 | 1 144 |
+| circuit-equivalence-checking/31e8 | general | 3 039 | 1 | 3 036 | 3 023 | 1 331 | 1 817 | 0 | 1 801 | 974 |
+| circuit-multiplier/115f | general | 1 106 | 0 | - | 1 090 | 318 | 1 029 | 0 | 1 013 | 180 |
+| circuit-multiplier/9ea8 | general | 1 100 | 0 | - | 1 084 | 283 | 1 039 | 0 | 1 023 | 177 |
+| clique-coloring/06d2 | general | 6 050 | 0 | - | 6 034 | 5 847 | 7 765 | 0 | 7 749 | 6 258 |
+| clique-coloring/110f | general | 825 | 0 | - | 809 | 761 | 1 370 | 0 | 1 354 | 1 002 |
+| clustered-random/6d35 | uniform | 1 075 | 0 | - | 1 059 | 524 | 966 | 0 | 950 | 444 |
+| coloring/08d5 | general | 663 | 0 | - | 647 | 607 | 1 098 | 0 | 1 082 | 753 |
+| coloring/b1c8 | symmetry | 300 | 0 | - | 284 | 266 | 365 | 0 | 349 | 255 |
+| coloring-clique/292b | symmetry | 784 | 0 | - | 768 | 718 | 1 061 | 0 | 1 045 | 824 |
+| coloring-mycielski-graph/4822 | gates | 2 550 | 0 | - | 2 534 | 1 347 | 275 | 0 | 259 | 140 |
+| crafted-cec/0876 | gates | 30 587 | 0 | - | 30 571 | 13 226 | 4 016 | 0 | 4 000 | 3 315 |
+| crafted-cec/e7ad | gates | 19 491 | 0 | - | 19 475 | 10 949 | 2 447 | 0 | 2 431 | 2 083 |
+| cryptography/9971 | gates | 598 | 0 | - | 582 | 266 | 550 | 0 | 534 | 255 |
+| cryptography-simon/8428 | gates | 3 328 | 32 | 3 326 | 3 312 | 1 000 | - | - | - | - |
+| cryptography-simon/8af3 | gates | 3 808 | 32 | 3 806 | 3 792 | 1 155 | - | - | - | - |
+| diagnosis/2407 | general | 199 290 | 0 | - | 199 274 | 26 083 | 94 297 | 0 | 94 281 | 7 682 |
+| diagnosis/9a83 | domains | 151 952 | 3 180 | 151 950 | 151 936 | 26 315 | 34 927 | 0 | 34 911 | 15 330 |
+| discrete-logarithm/0ae9 | gates | 22 151 | 56 | 22 137 | 22 135 | 1 805 | 13 850 | 0 | 13 834 | 1 212 |
+| edge-matching/64cb | symmetry | 2 420 | 0 | - | 2 404 | 1 452 | 2 400 | 0 | 2 384 | 1 377 |
+| edge-matching/cbd0 | general | 8 713 | 0 | - | 8 697 | 6 712 | 8 709 | 0 | 8 693 | 4 617 |
+| ensemble-computation/67aa | gates | 11 607 | 0 | - | 11 591 | 6 621 | 8 626 | 0 | 8 610 | 6 797 |
+| erdos-discrepancy/9dcb | general | 90 956 | 0 | - | 90 940 | 41 295 | 90 014 | 0 | 89 998 | 39 245 |
+| fermat/e207 | gates | 12 258 | 0 | - | 12 242 | 7 452 | 4 581 | 0 | 4 565 | 2 137 |
+| fixed-shape-random/474e | uniform | 3 486 | 0 | - | 3 470 | 2 977 | 2 057 | 0 | 2 041 | 1 631 |
+| fixed-shape-random/4c30 | uniform | 3 486 | 0 | - | 3 470 | 2 943 | 2 046 | 0 | 2 030 | 1 599 |
+| fpga-routing/1890 | symmetry | 110 | 0 | - | 94 | 90 | 84 | 0 | 68 | 58 |
+| generic-csp/36ba | uniform | 1 124 | 0 | - | 1 108 | 480 | 1 418 | 0 | 1 402 | 557 |
+| grandtour-puzzle/3f67 | gates | 750 | 2 | 747 | 734 | 397 | 131 | 0 | 115 | 64 |
+| gray_codes/4368 | general | 9 072 | 0 | - | 9 056 | 5 833 | 5 381 | 0 | 5 365 | 4 375 |
+| grs-fp-comm/3ef7 | gates | 87 737 | 0 | - | 87 721 | 3 027 | 46 633 | 0 | 46 617 | 12 461 |
+| grs-fp-comm/5691 | gates | 90 661 | 0 | - | 90 645 | 2 743 | 56 863 | 0 | 56 847 | 18 694 |
+| hamiltonian/22df | domains | 500 | 0 | - | 484 | 273 | 500 | 0 | 484 | 301 |
+| hamiltonian/695d | domains | 350 | 0 | - | 334 | 216 | 350 | 0 | 334 | 228 |
+| hamiltonian-cycle/334a | general | 29 934 | 0 | - | 29 918 | 1 689 | 27 119 | 0 | 27 103 | 1 253 |
+| hamiltonian-cycle/9da3 | general | 40 718 | 0 | - | 40 702 | 104 | 37 582 | 0 | 37 566 | 178 |
+| hardware-model-checking/3b5d | gates | 172 500 | 0 | - | 172 484 | 83 434 | - | - | - | - |
+| hardware-model-checking/5148 | gates | 51 108 | 0 | - | 51 092 | 14 415 | - | - | - | - |
+| hardware-verification/d672 | gates | 17 710 | 0 | - | 17 694 | 14 650 | 15 700 | 0 | 15 684 | 10 641 |
+| hgen/2d0c | uniform | 322 | 0 | - | 306 | 237 | - | - | - | - |
+| hidoku/6147 | domains | 1 908 | 0 | - | 1 892 | 731 | - | - | - | - |
+| independent-set/2bdf | domains | 15 072 | 0 | - | 15 056 | 2 806 | 19 069 | 0 | 19 053 | 4 619 |
+| independent-set/41f5 | domains | 55 324 | 0 | - | 55 308 | 6 772 | 73 379 | 0 | 73 363 | 16 408 |
+| independent-set-reconfiguration/2757 | gates | 120 036 | 0 | - | 120 020 | 69 440 | 99 877 | 0 | 99 861 | 52 123 |
+| influence-maximization/9316 | general | 27 146 | 0 | - | 27 130 | 11 561 | 20 085 | 0 | 20 069 | 10 210 |
+| influence-maximization/f32b | general | 21 208 | 0 | - | 21 192 | 8 773 | 14 510 | 0 | 14 494 | 5 999 |
+| ktf/8617 | general | 60 247 | 0 | - | 60 231 | 10 016 | 31 781 | 0 | 31 765 | 13 525 |
+| maximum-constraint-partition/53c2 | general | 30 231 | 0 | - | 30 215 | 3 707 | 18 767 | 0 | 18 751 | 2 995 |
+| mechanical-master-key/3958 | implications | 17 792 | 0 | - | 17 776 | 14 920 | 16 794 | 0 | 16 778 | 15 067 |
+| mechanical-master-key/3cda | implications | 18 272 | 0 | - | 18 256 | 15 534 | 17 244 | 0 | 17 228 | 15 473 |
+| minimal-disagreement-parity/0c9b | gates | 3 176 | 66 | 3 169 | 3 160 | 102 | 741 | 0 | 725 | 128 |
+| miter/1d90 | gates | 5 776 | 0 | - | 5 760 | 1 782 | 1 625 | 0 | 1 609 | 583 |
+| miter/539a | gates | 5 052 | 0 | - | 5 035 | 1 358 | 1 416 | 0 | 1 400 | 529 |
+| modcircuits/d932 | general | 574 | 0 | - | 558 | 414 | 353 | 0 | 337 | 250 |
+| multiplier-circuits/362d | gates | 5 892 | 0 | - | 5 876 | 2 754 | 2 330 | 0 | 2 314 | 994 |
+| multiplier-circuits/90be | gates | 15 479 | 0 | - | 15 463 | 2 215 | 6 323 | 0 | 6 307 | 1 650 |
+| multiplier-equivalence-checking/3217 | gates | 2 967 | 0 | - | 2 951 | 803 | 1 484 | 0 | 1 468 | 636 |
+| multiplier-equivalence-checking/418b | gates | 2 754 | 0 | - | 2 738 | 600 | 1 355 | 0 | 1 339 | 405 |
+| multiplier-verification/03e8 | gates | 50 777 | 0 | - | 50 761 | 41 445 | - | - | - | - |
+| multiplier-verification/3ec8 | gates | 52 092 | 0 | - | 52 076 | 37 460 | 39 724 | 0 | 39 708 | 33 991 |
+| mutilated-chessboard/4574 | symmetry | 756 | 0 | - | 740 | 39 | 525 | 0 | 509 | 54 |
+| oddball-weighing/1c30 | implications | 15 816 | 0 | - | 15 800 | 6 646 | 10 351 | 0 | 10 335 | 5 495 |
+| oddball-weighing/296f | implications | 14 240 | 0 | - | 14 224 | 5 999 | 8 824 | 0 | 8 808 | 4 993 |
+| ordering-principle-xor/22c8 | general | 3 120 | 0 | - | 3 104 | 2 812 | 1 560 | 0 | 1 544 | 1 406 |
+| ordering-principle-xor/4f4d | general | 2 812 | 0 | - | 2 796 | 2 520 | 1 406 | 0 | 1 390 | 1 260 |
+| p-center/1a93 | implications | 4 487 | 0 | - | 4 471 | 2 842 | - | - | - | - |
+| p-center/2412 | implications | 2 320 | 0 | - | 2 304 | 1 425 | - | - | - | - |
+| pigeon-hole/6f40 | symmetry | 240 | 0 | - | 224 | 210 | 377 | 0 | 361 | 209 |
+| planning/16c9 | general | 50 277 | 1 408 | 50 265 | 50 261 | 5 939 | 35 155 | 0 | 35 139 | 11 059 |
+| planning/21b1 | domains | 3 084 | 0 | - | 3 068 | 138 | 2 645 | 0 | 2 629 | 131 |
+| polynomial-multiplication/557d | gates | 57 935 | 0 | - | 57 919 | 1 301 | 29 907 | 0 | 29 891 | 664 |
+| polynomial-multiplication/7e58 | gates | 56 634 | 0 | - | 56 618 | 1 301 | 29 243 | 0 | 29 227 | 664 |
+| purdom-instances/d07b | gates | 4 404 | 0 | - | 4 388 | 2 036 | 1 952 | 0 | 1 936 | 925 |
+| purdom-instances/e318 | gates | 4 551 | 0 | - | 4 535 | 783 | 1 897 | 0 | 1 881 | 654 |
+| puzzle/a2fe | domains | 7 371 | 0 | - | 7 355 | 7 200 | 5 154 | 0 | 5 138 | 4 686 |
+| pythagorean-triples/4c7e | general | 3 687 | 0 | - | 3 671 | 2 146 | 2 349 | 0 | 2 333 | 1 160 |
+| quasigroup-completion/1e0d | symmetry | 728 | 0 | - | 712 | 403 | 635 | 0 | 619 | 333 |
+| ramsey-numbers/0464 | general | 171 | 0 | - | 155 | 170 | 171 | 0 | 155 | 170 |
+| ramsey-numbers/1b84 | uniform | 153 | 0 | - | 137 | 152 | 153 | 0 | 137 | 152 |
+| random-circuits/8499 | general | 3 236 | 0 | - | 3 220 | 115 | 2 251 | 0 | 2 235 | 72 |
+| random-circuits/e7ee | general | 468 | 0 | - | 458 (10) | - | 322 | 0 | 306 | 85 |
+| random-csp/72a0 | domains | 1 120 | 0 | - | 1 104 | 928 | 1 040 | 0 | 1 024 | 826 |
+| random-csp/9b99 | general | 175 | 0 | - | 159 | 125 | 175 | 0 | 159 | 125 |
+| random-graph-xorsat/b543 | gates | 352 | 0 | - | 336 | 148 | - | - | - | - |
+| random-modularity/59fc | uniform | 2 200 | 0 | - | 2 184 | 1 132 | 2 122 | 0 | 2 106 | 1 128 |
+| rbsat/780b | domains | 1 375 | 0 | - | 1 359 | 1 222 | 1 320 | 0 | 1 304 | 1 021 |
+| rbsat/a860 | domains | 945 | 0 | - | 929 | 835 | 900 | 0 | 884 | 675 |
+| reg-n/4635 | general | 4 608 | 0 | - | 4 592 | 2 424 | 2 404 | 0 | 2 388 | 1 212 |
+| reg-n/8285 | general | 4 608 | 0 | - | 4 592 | 2 424 | 2 412 | 0 | 2 396 | 787 |
+| relativized-pigeon-hole/cb95 | general | 500 | 0 | - | 484 | 445 | 445 | 0 | 429 | 386 |
+| relativized-pigeon-hole/e128 | general | 850 | 0 | - | 834 | 760 | 760 | 0 | 744 | 666 |
+| rooks/062f | general | 137 748 | 0 | - | 137 732 | 123 534 | 137 742 | 0 | 137 726 | 123 528 |
+| rooks/1b3c | general | 181 773 | 0 | - | 181 757 | 164 833 | 181 769 | 0 | 181 753 | 164 829 |
+| scheduling/081f | domains | 251 | 0 | - | 233 | 63 | - | - | - | - |
+| scheduling/0e1d | domains | 14 035 | 0 | - | 14 019 | 3 593 | 12 629 | 0 | 12 613 | 4 823 |
+| school-timetabling/1d18 | general | 213 083 | 0 | - | 213 067 | 73 788 | 184 071 | 37 | 184 055 | 60 779 |
+| school-timetabling/24bd | general | 292 405 | 0 | - | 292 389 | 108 867 | 267 195 | 30 | 267 179 | 86 058 |
+| set-covering/0ccb | general | 500 | 0 | - | 484 | 490 | 500 | 0 | 484 | 474 |
+| set-covering/663b | general | 500 | 0 | - | 484 | 459 | 499 | 0 | 483 | 491 |
+| station-repacking/a2ca | domains | 20 717 | 2 | - | 20 701 | 2 962 | 50 791 | 2 | 50 775 | 4 896 |
+| station-repacking/e2d2 | domains | 20 476 | 3 | 20 412 | 20 460 | 2 924 | 50 431 | 2 | 50 415 | 6 114 |
+| stedman-triples/6cd9 | general | 13 431 | 0 | - | 13 415 | 7 948 | 12 875 | 0 | 12 859 | 7 517 |
+| stedman-triples/85ba | general | 5 032 | 0 | - | 5 016 | 2 152 | 2 503 | 0 | 2 487 | 898 |
+| subgraph-isomorphism/5c29 | domains | 600 | 0 | - | 584 | 474 | 3 186 | 0 | 3 170 | 2 095 |
+| subset-cardinality/b628 | uniform | 149 | 0 | - | 133 | 35 | 149 | 0 | 133 | 33 |
+| sum-of-3-cubes/7a04 | gates | 33 163 | 95 | 33 160 | 33 147 | 15 718 | 8 104 | 0 | 8 088 | 2 553 |
+| summle/6ef0 | gates | 44 127 | 1 181 | 44 082 | 44 111 | 12 326 | 16 850 | 0 | 16 834 | 5 649 |
+| termination-analysis/ad9e | gates | 3 189 | 0 | - | 3 173 | 1 247 | 1 427 | 0 | 1 411 | 494 |
+| tseitin-formulas/41d1 | gates | 150 000 | 0 | - | 149 984 | 34 143 | 112 349 | 0 | 112 333 | 31 733 |
+| tseitin-formulas/42f1 | gates | 282 | 0 | - | 266 | 56 | - | - | - | - |
+| unknown/967b | implications | 14 901 | 0 | - | 14 885 | 3 999 | 4 267 | 0 | 4 251 | 1 703 |
+| unknown-cases/2de9 | domains | 760 | 0 | - | 744 | 680 | 720 | 0 | 704 | 538 |
+| unknown-cases/3bfa | domains | 600 | 0 | - | 584 | 287 | 600 | 0 | 584 | 287 |
+| waerden/4657 | general | 332 | 0 | - | 316 | 331 | 332 | 0 | 316 | 331 |
+| waerden/57b4 | general | 231 | 0 | - | 215 | 230 | 231 | 0 | 215 | 230 |
+| xor_op/bea8 | general | 2 520 | 0 | - | 2 504 | 2 244 | 1 260 | 0 | 1 244 | 1 122 |
+
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
 Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`
