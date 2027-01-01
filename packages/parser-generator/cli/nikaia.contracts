@@ -228,7 +228,7 @@ sync = "inferred"
 panics = true
 reaches = ["stack"]
 touches = []
-maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
+maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.item_rules: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
 signature = "(ref self) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::compute_emit_bounds"]
@@ -255,7 +255,7 @@ panics = true
 reaches = ["stack"]
 touches = []
 views = ["input: borrowed"]
-maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
+maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.item_rules: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
 signature = "(ref self, input: ref Vec[parser_generator::Tok]) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::context_traits"]
@@ -281,7 +281,7 @@ panics = true
 reaches = ["stack"]
 touches = []
 views = ["more: borrowed"]
-maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
+maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.item_rules: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
 signature = "(ref self, more: ref Vec[parser_generator::Tok]) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::ctx_param"]
@@ -290,7 +290,7 @@ sync = "inferred"
 panics = true
 reaches = ["stack"]
 touches = []
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref self) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::ctx_ty"]
@@ -299,7 +299,7 @@ sync = "inferred"
 panics = true
 reaches = ["stack"]
 touches = []
-maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
+maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.item_rules: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
 signature = "(ref self) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::cut_of"]
@@ -309,7 +309,7 @@ panics = true
 reaches = ["stack"]
 touches = []
 views = ["p: borrowed"]
-maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
+maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.item_rules: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
 signature = "(ref self, p: ref Vec[parser_generator::Tok]) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::cut_scope_stmts"]
@@ -318,7 +318,7 @@ sync = "inferred"
 panics = true
 reaches = ["stack"]
 touches = []
-maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
+maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.item_rules: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
 signature = "(ref mut self) -> (Vec[parser_generator::Tok], Vec[parser_generator::Tok])"
 
 [fn."parser_generator::Codegen::dec_match"]
@@ -336,7 +336,7 @@ panics = true
 reaches = ["stack"]
 touches = []
 views = ["held: borrowed"]
-maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
+maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.item_rules: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
 signature = "(ref self, held: ref Vec[parser_generator::Tok]) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::declared_state"]
@@ -351,7 +351,7 @@ pub = true
 sync = "inferred"
 panics = false
 touches = []
-maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
+maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.item_rules: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
 signature = "(ref self) -> bool"
 
 [fn."parser_generator::Codegen::delimiter"]
@@ -361,7 +361,7 @@ panics = true
 reaches = ["stack"]
 touches = []
 views = ["d: borrowed"]
-maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
+maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.item_rules: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
 signature = "(ref self, d: String) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::dynamic_repetition"]
@@ -388,7 +388,7 @@ panics = true
 reaches = ["stack"]
 touches = []
 views = ["p: borrowed"]
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref self, p: ref Vec[parser_generator::Tok], pattern: parser_generator::ModelPattern?) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::edge_copy"]
@@ -396,7 +396,7 @@ pub = true
 sync = "inferred"
 panics = false
 touches = []
-maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
+maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.item_rules: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
 signature = "(ref self) -> bool"
 
 [fn."parser_generator::Codegen::emits_bound"]
@@ -405,7 +405,7 @@ sync = "inferred"
 panics = true
 reaches = ["stack"]
 touches = []
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref self) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::end_skip"]
@@ -439,7 +439,7 @@ panics = true
 reaches = ["stack"]
 touches = []
 views = ["patterns: borrowed"]
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref mut self, patterns: ref Vec[parser_generator::ModelPattern], at: i64, is_lexical: bool) -> i64?"
 
 [fn."parser_generator::Codegen::field_run_steps"]
@@ -450,7 +450,7 @@ panics = true
 places = true
 reaches = ["readiness", "tasks", "timers", "stack"]
 views = ["patterns: borrowed"]
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref mut self, patterns: ref Vec[parser_generator::ModelPattern], at: i64, n: i64, in_cut: bool) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::field_stops"]
@@ -519,7 +519,7 @@ panics = true
 places = true
 reaches = ["readiness", "tasks", "timers", "stack"]
 views = ["patterns: borrowed"]
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref mut self, patterns: ref Vec[parser_generator::ModelPattern], in_cut_in: bool) -> Vec[parser_generator::Tok]?"
 
 [fn."parser_generator::Codegen::fold_parser"]
@@ -545,7 +545,7 @@ locks = "?"
 panics = true
 places = true
 reaches = ["readiness", "tasks", "timers", "stack"]
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref mut self) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::generate_argument_expr"]
@@ -556,7 +556,7 @@ panics = true
 places = true
 reaches = ["readiness", "tasks", "timers", "stack"]
 views = ["arg: borrowed"]
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref mut self, arg: ref parser_generator::Argument, is_lexical: bool) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::generate_covered"]
@@ -576,7 +576,7 @@ panics = true
 places = true
 reaches = ["readiness", "tasks", "timers", "stack"]
 views = ["inner: borrowed", "open: borrowed", "close: borrowed"]
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref mut self, inner: ref Vec[parser_generator::ModelPattern], open: String, close: String, is_lexical: bool, is_discarded: bool) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::generate_delimited_step"]
@@ -587,7 +587,7 @@ panics = true
 places = true
 reaches = ["readiness", "tasks", "timers", "stack"]
 views = ["inner: borrowed", "open: borrowed", "close: borrowed"]
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref mut self, inner: ref Vec[parser_generator::ModelPattern], open: String, close: String, in_cut: bool, is_lexical: bool) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::generate_frame_fns"]
@@ -606,7 +606,7 @@ panics = true
 places = true
 reaches = ["readiness", "tasks", "timers", "stack"]
 views = ["pattern: borrowed"]
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref mut self, pattern: ref parser_generator::ModelPattern, is_lexical: bool, is_discarded: bool) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::generate_reader_fns"]
@@ -625,7 +625,7 @@ panics = true
 places = true
 reaches = ["readiness", "tasks", "timers", "stack"]
 views = ["variants: borrowed", "ret_type: borrowed", "lhs_ident: borrowed"]
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref mut self, variants: ref Vec[parser_generator::RuleVariant], ret_type: ref Vec[parser_generator::Tok], lhs_ident: ref Vec[parser_generator::Tok], is_lexical: bool) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::generate_repetition"]
@@ -654,7 +654,7 @@ panics = true
 places = true
 reaches = ["readiness", "tasks", "timers", "stack"]
 views = ["rule: borrowed"]
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref mut self, rule: ref parser_generator::Rule) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::generate_rule_call_parser"]
@@ -665,7 +665,7 @@ panics = true
 places = true
 reaches = ["readiness", "tasks", "timers", "stack"]
 views = ["rule_path: borrowed", "call_generics: borrowed", "args: borrowed"]
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref mut self, rule_path: ref Vec[parser_generator::Tok], call_generics: ref Vec[Vec[parser_generator::Tok]], args: ref Vec[parser_generator::Argument], is_lexical: bool) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::generate_rules"]
@@ -692,7 +692,7 @@ panics = true
 places = true
 reaches = ["readiness", "tasks", "timers", "stack"]
 views = ["seq: borrowed"]
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref mut self, seq: ref Vec[parser_generator::ModelPattern], is_lexical: bool, discard: bool) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::generate_sequence_steps"]
@@ -703,7 +703,7 @@ panics = true
 places = true
 reaches = ["readiness", "tasks", "timers", "stack"]
 views = ["patterns: borrowed"]
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref mut self, patterns: ref Vec[parser_generator::ModelPattern], in_cut: bool, is_lexical: bool) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::generate_sequence_steps_unscoped"]
@@ -714,7 +714,7 @@ panics = true
 places = true
 reaches = ["readiness", "tasks", "timers", "stack"]
 views = ["patterns: borrowed"]
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref mut self, patterns: ref Vec[parser_generator::ModelPattern], in_cut_in: bool, is_lexical: bool) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::generate_skip_to"]
@@ -734,7 +734,7 @@ panics = true
 places = true
 reaches = ["readiness", "tasks", "timers", "stack"]
 views = ["pattern: borrowed"]
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref mut self, pattern: ref parser_generator::ModelPattern, in_cut: bool, is_lexical: bool) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::generate_stream_fns"]
@@ -745,7 +745,7 @@ panics = true
 places = true
 reaches = ["readiness", "tasks", "timers", "stack"]
 views = ["rule: borrowed"]
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref mut self, rule: ref parser_generator::Rule) -> String"
 
 [fn."parser_generator::Codegen::generate_until"]
@@ -765,7 +765,7 @@ panics = true
 places = true
 reaches = ["readiness", "tasks", "timers", "stack"]
 views = ["variants: borrowed", "ret_type: borrowed"]
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref mut self, variants: ref Vec[parser_generator::RuleVariant], ret_type: ref Vec[parser_generator::Tok], is_lexical: bool, is_rule_start: bool, label: String?) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::generate_ws"]
@@ -806,7 +806,7 @@ sync = "inferred"
 panics = true
 reaches = ["stack"]
 touches = []
-maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
+maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.item_rules: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
 signature = "(ref self) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::here"]
@@ -815,7 +815,7 @@ sync = "inferred"
 panics = true
 reaches = ["stack"]
 touches = []
-maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
+maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.item_rules: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
 signature = "(ref self) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::holes"]
@@ -830,7 +830,7 @@ pub = true
 sync = "inferred"
 panics = false
 touches = []
-maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
+maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.item_rules: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
 signature = "(ref mut self) -> bool"
 
 [fn."parser_generator::Codegen::in_repetition_end"]
@@ -838,7 +838,7 @@ pub = true
 sync = "inferred"
 panics = false
 touches = []
-maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
+maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.item_rules: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
 signature = "(ref mut self, was: bool)"
 
 [fn."parser_generator::Codegen::indexed"]
@@ -888,7 +888,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["rule: borrowed"]
-maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
+maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.item_rules: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
 signature = "(ref self, rule: String, tracked: bool) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::input_ty"]
@@ -896,7 +896,7 @@ pub = true
 sync = "inferred"
 panics = false
 touches = []
-maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
+maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.item_rules: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
 signature = "(ref self) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::input_ty_written"]
@@ -919,7 +919,7 @@ pub = true
 sync = "inferred"
 panics = false
 touches = []
-maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
+maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.item_rules: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
 signature = "(ref self) -> bool"
 
 [fn."parser_generator::Codegen::is_char_class"]
@@ -928,7 +928,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["p: borrowed"]
-maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
+maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.item_rules: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
 signature = "(ref self, p: ref parser_generator::ModelPattern) -> bool"
 
 [fn."parser_generator::Codegen::is_char_run"]
@@ -958,6 +958,14 @@ panics = false
 touches = []
 views = ["p: borrowed"]
 signature = "(ref self, p: ref parser_generator::ModelPattern) -> bool"
+
+[fn."parser_generator::Codegen::item_begins"]
+sync = "inferred"
+panics = true
+reaches = ["stack"]
+touches = []
+views = ["inner: borrowed"]
+signature = "(ref self, inner: ref parser_generator::ModelPattern, is_lexical: bool) -> parser_generator::Next?"
 
 [fn."parser_generator::Codegen::item_parse"]
 sync = "inferred"
@@ -1011,7 +1019,7 @@ pub = true
 sync = "inferred"
 panics = false
 touches = []
-maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
+maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.item_rules: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
 signature = "(ref self) -> bool"
 
 [fn."parser_generator::Codegen::not_byte_parser"]
@@ -1046,7 +1054,7 @@ panics = true
 reaches = ["stack"]
 touches = []
 views = ["path: borrowed"]
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref self, path: ref parser_generator::StreamPath) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::pieces_call"]
@@ -1104,7 +1112,7 @@ pub = true
 sync = "inferred"
 panics = false
 touches = []
-maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
+maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.item_rules: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
 signature = "(ref self) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::rt_error_written"]
@@ -1121,7 +1129,7 @@ panics = true
 reaches = ["stack"]
 touches = []
 views = ["name: borrowed"]
-maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
+maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.item_rules: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
 signature = "(ref self, name: String) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::rule"]
@@ -1147,7 +1155,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["rule: borrowed"]
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref self, rule: String) -> Vec[Vec[parser_generator::Tok]]"
 
 [fn."parser_generator::Codegen::scan_set_of"]
@@ -1165,7 +1173,7 @@ panics = true
 reaches = ["stack"]
 touches = []
 views = ["pattern: borrowed"]
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref self, pattern: ref parser_generator::ModelPattern) -> parser_generator::ScanSet?"
 
 [fn."parser_generator::Codegen::shelves"]
@@ -1174,7 +1182,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["rule: borrowed"]
-maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
+maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.item_rules: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
 signature = "(ref self, rule: String) -> bool"
 
 [fn."parser_generator::Codegen::shelves_bound"]
@@ -1184,7 +1192,7 @@ panics = true
 reaches = ["stack"]
 touches = []
 views = ["rule: borrowed"]
-maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
+maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.item_rules: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
 signature = "(ref self, rule: String) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::single_variant_body"]
@@ -1202,7 +1210,7 @@ sync = "inferred"
 panics = true
 reaches = ["stack"]
 touches = []
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref self, in_cut: bool) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::skip_fn"]
@@ -1220,7 +1228,7 @@ panics = true
 places = true
 reaches = ["stack"]
 touches = []
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref self) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::skip_name"]
@@ -1235,7 +1243,7 @@ sync = "inferred"
 panics = true
 reaches = ["stack"]
 touches = []
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref self) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::skip_stmt"]
@@ -1244,7 +1252,7 @@ sync = "inferred"
 panics = true
 reaches = ["stack"]
 touches = []
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref self, in_cut: bool) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::skipped"]
@@ -1254,7 +1262,7 @@ panics = true
 reaches = ["stack"]
 touches = []
 views = ["p: borrowed"]
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref self, p: ref Vec[parser_generator::Tok]) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::slice_of_rest"]
@@ -1280,7 +1288,7 @@ panics = true
 reaches = ["stack"]
 touches = []
 views = ["input: borrowed"]
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref self, input: ref Vec[parser_generator::Tok]) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::state_injection"]
@@ -1296,7 +1304,7 @@ sync = "inferred"
 panics = true
 reaches = ["stack"]
 touches = []
-maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
+maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.item_rules: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
 signature = "(ref self) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::step_name"]
@@ -1305,7 +1313,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["base: borrowed"]
-maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
+maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.item_rules: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
 signature = "(ref self, base: String) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::stops_of"]
@@ -1367,7 +1375,7 @@ locks = "?"
 panics = true
 touches = []
 views = ["path: borrowed"]
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref self, path: ref parser_generator::StreamPath) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::Codegen::stream_kind"]
@@ -1486,7 +1494,7 @@ sync = "inferred"
 once = ["f"]
 locks = "?"
 reaches = ["readiness", "tasks", "timers", "stack"]
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "[T](ref mut self, on: bool, f: fn(mut parser_generator::Codegen) -> T sync) -> T"
 
 [fn."parser_generator::Codegen::with_plain_calls"]
@@ -1495,7 +1503,7 @@ sync = true
 once = ["f"]
 locks = "?"
 reaches = ["readiness", "tasks", "timers", "stack"]
-maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
+maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "[T](ref mut self, items: bool, f: fn(mut parser_generator::Codegen) -> T sync) -> T"
 
 [fn."parser_generator::Codegen::wrap_in_rule_label"]
@@ -1511,7 +1519,7 @@ pub = true
 sync = "inferred"
 panics = false
 touches = []
-maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
+maps = ["self.consuming_rules: from()", "self.covered: from()", "self.emit_bounds: from()", "self.first_bytes.rules: from()", "self.first_bytes.starts: from()", "self.frames.bounded: from()", "self.frames.frames: from()", "self.frames.par_folds: from()", "self.item_rules: from()", "self.literal_rules: from()", "self.noted_rules: from()", "self.shelve_rules: from()", "self.streams.paths: from()", "self.tracked_rules: from()", "self.user_rules: from()"]
 signature = "(ref self) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::DigitClass::ascii_class"]
@@ -1556,7 +1564,7 @@ reaches = ["stack"]
 touches = []
 views = ["pattern: borrowed"]
 maps = ["self.rules: keyed", "self.starts: keyed"]
-signature = "(ref self, pattern: ref Vec[parser_generator::ModelPattern], trivia_skipped: bool) -> parser_generator::ByteSet?"
+signature = "(ref self, pattern: ref Vec[parser_generator::ModelPattern], trivia_skipped: bool) -> parser_generator::Next?"
 
 [fn."parser_generator::FirstBytes::blanks"]
 pub = true
@@ -1829,6 +1837,7 @@ views = ["holes: borrowed"]
 signature = "(ref mut self, mut out: String, mut at: parser_generator::Spacing, holes: ref Vec[(String, Vec[parser_generator::Tok])])"
 
 [fn."parser_generator::Next::and"]
+pub = true
 sync = "inferred"
 panics = false
 touches = []
@@ -1836,6 +1845,7 @@ views = ["other: borrowed"]
 signature = "(ref self, other: ref parser_generator::Next) -> parser_generator::Next"
 
 [fn."parser_generator::Next::or"]
+pub = true
 sync = "inferred"
 panics = false
 touches = []
@@ -1843,6 +1853,7 @@ views = ["other: borrowed"]
 signature = "(ref self, other: ref parser_generator::Next) -> parser_generator::Next"
 
 [fn."parser_generator::Next::same"]
+pub = true
 sync = "inferred"
 panics = false
 touches = []
@@ -2214,7 +2225,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["set: borrowed", "behind: borrowed"]
-signature = "(set: ref parser_generator::ByteSet, behind: ref parser_generator::ByteSet?) -> bool"
+signature = "(set: ref parser_generator::Next, behind: ref parser_generator::Next?) -> bool"
 
 [fn."parser_generator::append"]
 pub = true
@@ -2616,7 +2627,7 @@ panics = true
 reaches = ["stack"]
 touches = []
 views = ["alts: borrowed", "sets: borrowed"]
-signature = "(alts: ref Vec[Vec[parser_generator::Tok]], sets: ref Vec[parser_generator::ByteSet?]) -> Vec[parser_generator::Tok]"
+signature = "(alts: ref Vec[Vec[parser_generator::Tok]], sets: ref Vec[parser_generator::Next?]) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::chunk_fn"]
 sync = "inferred"
@@ -2668,7 +2679,7 @@ locks = "?"
 panics = true
 places = true
 reaches = ["readiness", "tasks", "timers", "stack"]
-maps = ["<result>.consuming_rules: keyed", "<result>.covered: keyed", "<result>.emit_bounds: keyed", "<result>.first_bytes.rules: keyed", "<result>.first_bytes.starts: keyed", "<result>.frames.bounded | frames.bounded: keyed", "<result>.frames.frames | frames.frames: keyed", "<result>.frames.par_folds | frames.par_folds: keyed", "<result>.literal_rules: keyed", "<result>.noted_rules: keyed", "<result>.shelve_rules: keyed", "<result>.streams.paths | streams.paths: keyed", "<result>.tracked_rules: keyed", "<result>.user_rules: keyed"]
+maps = ["<result>.consuming_rules: keyed", "<result>.covered: keyed", "<result>.emit_bounds: keyed", "<result>.first_bytes.rules: keyed", "<result>.first_bytes.starts: keyed", "<result>.frames.bounded | frames.bounded: keyed", "<result>.frames.frames | frames.frames: keyed", "<result>.frames.par_folds | frames.par_folds: keyed", "<result>.item_rules: keyed", "<result>.literal_rules: keyed", "<result>.noted_rules: keyed", "<result>.shelve_rules: keyed", "<result>.streams.paths | streams.paths: keyed", "<result>.tracked_rules: keyed", "<result>.user_rules: keyed"]
 signature = "(keep grammar_: parser_generator::GrammarDefinition, keep frames: parser_generator::Frames, keep streams: parser_generator::Streams) -> parser_generator::Codegen"
 
 [fn."parser_generator::collect_bindings"]
@@ -3226,6 +3237,14 @@ panics = true
 reaches = ["stack"]
 touches = []
 signature = "(computed: parser_generator::FoldBounds?, min: i64, max: i64?, deferred: bool) -> (Vec[parser_generator::Tok], Vec[parser_generator::Tok], Vec[parser_generator::Tok])"
+
+[fn."parser_generator::fold_items"]
+sync = "inferred"
+panics = false
+places = true
+touches = []
+views = ["g: borrowed"]
+signature = "(g: ref parser_generator::GrammarDefinition) -> collections::HashSet[String]"
 
 [fn."parser_generator::for_each_bound"]
 sync = "inferred"
@@ -3827,7 +3846,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["a: borrowed", "b: borrowed"]
-signature = "(a: ref parser_generator::ByteSet?, b: ref parser_generator::ByteSet?) -> parser_generator::ByteSet?"
+signature = "(a: ref parser_generator::Next?, b: ref parser_generator::Next?) -> parser_generator::Next?"
 
 [fn."parser_generator::keeps_are_cut"]
 pub = true
@@ -4098,7 +4117,7 @@ panics = true
 reaches = ["stack"]
 touches = []
 views = ["set: borrowed"]
-signature = "(set: ref parser_generator::ByteSet?) -> Vec[parser_generator::Tok]"
+signature = "(set: ref parser_generator::Next?) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::may_fail"]
 sync = "inferred"
@@ -4202,7 +4221,7 @@ panics = true
 reaches = ["stack"]
 touches = []
 views = ["set: borrowed"]
-signature = "(set: ref parser_generator::ByteSet) -> Vec[parser_generator::Tok]"
+signature = "(set: ref parser_generator::Next) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::next_anything"]
 sync = "inferred"
@@ -4217,6 +4236,7 @@ touches = []
 signature = "(bs: Bytes, from: i64) -> i64"
 
 [fn."parser_generator::next_nothing"]
+pub = true
 sync = "inferred"
 panics = false
 touches = []
@@ -5039,7 +5059,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["sets: borrowed"]
-signature = "(sets: ref Vec[parser_generator::ByteSet?], at: i64) -> parser_generator::ByteSet?"
+signature = "(sets: ref Vec[parser_generator::Next?], at: i64) -> parser_generator::Next?"
 
 [fn."parser_generator::set_binding"]
 pub = true
@@ -5903,7 +5923,7 @@ functions = ["insert", "insert_range", "union", "intersect", "same", "contains",
 
 [type."parser_generator::Codegen"]
 pub = true
-fields = ["pub grammar_: parser_generator::GrammarDefinition", "pub user_rules: collections::HashSet[String]", "pub input_ident: String", "input_type: Vec[parser_generator::Tok]", "error_bound: Vec[parser_generator::Tok]", "pub frames: parser_generator::Frames", "pub current_boundary: String?", "pub literal_rules: collections::HashMap[String, Vec[String]]", "pub consuming_rules: collections::HashSet[String]", "pub noted_rules: collections::HashSet[String]", "pub first_bytes: parser_generator::FirstBytes", "pub cut_counter: i64", "pub streams: parser_generator::Streams", "pub streaming: bool", "pub inexact: bool", "pub plain_steps: bool", "pub plain_calls: bool", "pub plain_items: bool", "pub each_body: bool", "pub shelf_body: bool", "pub async_body: bool", "pub current_rule: String", "pub emit_bounds: collections::HashMap[String, Vec[Vec[parser_generator::Tok]]]", "pub shelve_rules: collections::HashSet[String]", "pub dual: bool", "pub generic_ctx: bool", "pub tracked_rules: collections::HashSet[String]", "pub edge_k: i64", "pub reach: bool", "pub ws_empty: bool", "pub covered: collections::HashSet[String]", "pub covering: bool"]
+fields = ["pub grammar_: parser_generator::GrammarDefinition", "pub user_rules: collections::HashSet[String]", "pub input_ident: String", "input_type: Vec[parser_generator::Tok]", "error_bound: Vec[parser_generator::Tok]", "pub frames: parser_generator::Frames", "pub current_boundary: String?", "pub literal_rules: collections::HashMap[String, Vec[String]]", "pub consuming_rules: collections::HashSet[String]", "pub noted_rules: collections::HashSet[String]", "pub first_bytes: parser_generator::FirstBytes", "pub item_rules: collections::HashSet[String]", "pub cut_counter: i64", "pub streams: parser_generator::Streams", "pub streaming: bool", "pub inexact: bool", "pub plain_steps: bool", "pub plain_calls: bool", "pub plain_items: bool", "pub each_body: bool", "pub shelf_body: bool", "pub async_body: bool", "pub current_rule: String", "pub emit_bounds: collections::HashMap[String, Vec[Vec[parser_generator::Tok]]]", "pub shelve_rules: collections::HashSet[String]", "pub dual: bool", "pub generic_ctx: bool", "pub tracked_rules: collections::HashSet[String]", "pub edge_k: i64", "pub reach: bool", "pub ws_empty: bool", "pub covered: collections::HashSet[String]", "pub covering: bool"]
 compares = true
 equates = true
 functions = ["state_param", "declares_state", "declared_interner", "collection", "ws", "step_name", "with_plain_calls", "edge_copy", "inner_name", "is_bytes", "input_ty", "held_input_ty", "ctx_ty", "ctx_param", "ctx_bound", "rule_emit_items", "emits_bound", "path_emits_bound", "shelves", "shelves_bound", "context_of", "state_binding", "rt_error", "rtf", "generate", "with_covering", "in_repetition_begin", "in_repetition_end", "edge", "moves_spans", "here", "generate_sequence_steps", "cut_scope_stmts", "cut_of", "generate_sequence_steps_unscoped", "skip_stmt", "skip_expr", "skip_fns", "skip_nothing_fns", "skipped", "generate_step", "delimiter", "generate_delimited_step", "generate_argument_expr", "scan_terminator", "generate_rule_call_parser", "is_char_class", "generate_parser_expr", "generate_sequence_parser", "generate_delimited_expr", "field_run", "field_run_steps", "fixed_sequence_steps", "generate_rule", "generate_stream_fns", "stream_item_type", "generate_variants_body", "generate_recursive_loop_body"]
@@ -6110,11 +6130,13 @@ equates = true
 hashes = true
 
 [type."parser_generator::Next"]
-fields = ["bytes: parser_generator::ByteSet", "end: bool"]
+pub = true
+fields = ["pub bytes: parser_generator::ByteSet", "pub end: bool"]
 compares = true
 equates = true
 hashes = true
 copies = true
+functions = ["or", "and", "same"]
 
 [type."parser_generator::ReturnTypeKind"]
 pub = true
