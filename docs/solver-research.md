@@ -4123,6 +4123,272 @@ yield can only be held against a gain or a loss that is there. Whether a
 second search with the other setting beside the first (7.32, last
 paragraph) uses the files that gain is still open.
 
+### 7.37 One step of another kind: 13 of the 58 unanswered files of the other branches fall to one (#6371, #6372, #6373, #6374)
+
+Run of 2027-01-01. Solver `target/solver-rod/041d3cb85a017d2b/solver_rod --stats xor:budget=2000000000`,
+kissat `--time=60`, a limit of 60 s, one run a file, at most 4 at a time. Nothing in the repository was changed.
+The scripts named are in the comments of the issues #6371 to #6374.
+
+#### Result in short
+
+58 of the 99 files are not answered by us in 60 s (22 sat, 19 unsat answered). kissat answers 2 of the 58.
+13 of the 58 fall to one step that was checked here, in four kinds:
+
+| # | kind | files | check |
+|---|---|---|---|
+| 1 | two functions composed, then pigeons | 7: clique-coloring/06d2, 110f; coloring/08d5, b1c8; coloring-clique/292b; relativized-pigeon-hole/cb95, e128 | implied clauses added: both solvers refute each in 0.06 to 1.1 s |
+| 2 | the tight count on the right cliques (a matching) | 2: pigeon-hole/6f40, mutilated-chessboard/4574 | computed: 15 groups against 16 clauses; 198 cells against 200 |
+| 3 | the sum of all XOR rows | 1: tseitin-formulas/41d1 | computed: every variable in two rows, the right sides add up to 1 |
+| 4 | a counter against cliques, in two more encodings of the counter | 3: rooks/062f, 1b3c; unknown/967b | computed: 52 > 51, 57 > 56, 51 > 50 |
+
+#### The unanswered files
+
+`expected` is the file's own comment `c EXPECT:`, `-` where it has none. kissat's runs shared the machine
+with other runs of this reading; only "answers / does not answer" is meant.
+
+| file | branch | expected | kissat 60 s | what it encodes | kind |
+|---|---|---|---|---|---|
+| algorithm-equivalence-checking/1a92 | gates | unsat | none | two programs as gates (XOR, AND, if-then-else), outputs compared | equivalence of circuits; none found |
+| algorithm-equivalence-checking/389b | general | unsat | none | two programs as gates (XOR, AND, if-then-else), outputs compared | equivalence of circuits; none found |
+| argumentation/1656 | implications | sat | none | 401 pairs "one of two" and long clauses, an argumentation framework (family name) | satisfiable; not examined further |
+| at-least-two-sol/4ba2 | general | sat | none | 28 x 28 cells in 112 exactly-one rows, twice, and "the two differ" (784 XORs, one clause of 784) | satisfiable; none found |
+| at-least-two-sol/cdf5 | general | unsat | none | a formula twice and "the two differ" (34 510 XORs, one clause of 34 510) | uniqueness of a solution; none found |
+| belpyramid-puzzle/0205 | general | unsat | none | not decoded (28 518 XORs, 185 844 positive clauses) | not decoded |
+| circuit-equialence-checking/b18b | general | - | none | miter of two circuits | equivalence of circuits; none found |
+| circuit-equivalence-checking/16ff | general | unsat | none | miter of two circuits | equivalence of circuits; none found |
+| circuit-equivalence-checking/31e8 | general | unsat | none | miter of two circuits | equivalence of circuits; none found |
+| circuit-multiplier/115f | general | sat | none | a product with given output, satisfiable (factoring) | arithmetic, satisfiable; none found |
+| circuit-multiplier/9ea8 | general | sat | none | a product with given output, satisfiable (factoring) | arithmetic, satisfiable; none found |
+| clique-coloring/06d2 | general | - | none | a clique of k vertices in a graph of free edges that is coloured with k-1 colours | CANDIDATE 1: two functions composed, then pigeons |
+| clique-coloring/110f | general | - | none | a clique of k vertices in a graph of free edges that is coloured with k-1 colours | CANDIDATE 1: two functions composed, then pigeons |
+| coloring-clique/292b | symmetry | unsat | none | the same: clique of 5, 4 colours, 32 vertices | CANDIDATE 1 |
+| coloring-mycielski-graph/4822 | gates | unsat | none | 6 colours (3 bits a vertex, two codes refused) for a graph of 95 vertices and 755 edges (Mycielski, chromatic number 7, by the name) | colouring bound by induction on the construction; no single step known to me |
+| coloring/08d5 | general | - | none | the same: clique of 7, 6 colours, 26 and 15 vertices | CANDIDATE 1 |
+| coloring/b1c8 | symmetry | - | none | the same: clique of 7, 6 colours, 26 and 15 vertices | CANDIDATE 1 |
+| cryptography/9971 | gates | unsat | none | 444 XORs, 197 ANDs; not decoded | not decoded |
+| diagnosis/2407 | general | unsat | none | 5 680 exactly-one groups of 6, 45 293 ANDs; not decoded (the domains reading had its sibling 9a83) | not decoded |
+| discrete-logarithm/0ae9 | gates | sat | none | modular arithmetic as gates, satisfiable | arithmetic, satisfiable; none found |
+| edge-matching/64cb | symmetry | sat | sat (19.98 s) | tiles on a board: exactly-one rows of places and tiles, edge colours | satisfiable; none found |
+| edge-matching/cbd0 | general | sat | none | tiles on a board: exactly-one rows of places and tiles, edge colours | satisfiable; none found |
+| ensemble-computation/67aa | gates | sat | none | not decoded | satisfiable; not examined |
+| fermat/e207 | gates | sat | none | arithmetic as gates, two all-negative clauses of 61 | arithmetic, satisfiable; none found |
+| grandtour-puzzle/3f67 | gates | unsat | none | a closed tour on a grid with reachability (family name); numbering scrambled, not decoded | not decoded |
+| gray_codes/4368 | general | unsat | none | 42 words of 8 bits, 903 pairs "differ in some bit", and 8 x 42 choice variables that tie a bit of word w to another bit of word w+s (a code with a prescribed symmetry) | partly decoded; exactly-one rows as XOR rows tried, no effect |
+| grs-fp-comm/3ef7 | gates | unsat | none | floating-point circuits compared (family name) | equivalence of circuits; none found |
+| grs-fp-comm/5691 | gates | unsat | none | floating-point circuits compared (family name) | equivalence of circuits; none found |
+| hamiltonian-cycle/334a | general | sat | none | a cycle through all vertices, exactly-one rows of successors | satisfiable; none found |
+| hamiltonian-cycle/9da3 | general | sat | none | a cycle through all vertices, exactly-one rows of successors | satisfiable; none found |
+| hardware-verification/d672 | gates | unsat | unsat (40.54 s) | gates; kissat refutes it in 41 s | plain search suffices (kissat) |
+| independent-set-reconfiguration/2757 | gates | sat | none | 400 vertices over 273 steps, a counter each step | satisfiable; not examined |
+| influence-maximization/f32b | general | sat | none | 10 888 ANDs and counters | satisfiable; not examined |
+| mechanical-master-key/3958 | implications | - | none | 304 exactly-one groups of 4 (pin heights) and clauses of 32 | satisfiable; the tight count reads 304 tight sets and learns nothing |
+| mechanical-master-key/3cda | implications | sat | none | 304 exactly-one groups of 4 (pin heights) and clauses of 32 | satisfiable; the tight count reads 304 tight sets and learns nothing |
+| minimal-disagreement-parity/0c9b | gates | sat | none | parity learning with noise (1 536 XORs) | satisfiable; none found |
+| miter/1d90 | gates | unsat | none | miter of two AND circuits | equivalence of circuits; none found |
+| miter/539a | gates | unsat | none | miter of two AND circuits | equivalence of circuits; none found |
+| modcircuits/d932 | general | unsat | none | a circuit of few gates for a MOD function (family name); truth tables as clauses of 6 | none found |
+| multiplier-equivalence-checking/3217 | gates | unsat | none | two multipliers compared | arithmetic identity; NOT CHECKED (see below) |
+| multiplier-equivalence-checking/418b | gates | unsat | none | two multipliers compared | arithmetic identity; NOT CHECKED (see below) |
+| multiplier-verification/3ec8 | gates | unsat | none | a multiplier against its specification, 73 095 if-then-elses | arithmetic identity; NOT CHECKED (see below) |
+| mutilated-chessboard/4574 | symmetry | unsat | none | dominoes on a 20 x 20 board without two corners of one colour | CANDIDATE 2: matching, 200 cells against 198 |
+| pigeon-hole/6f40 | symmetry | unsat | none | 16 pigeons, 15 holes, each pigeon in one hole at most, signs flipped | CANDIDATE 2: the count on the right cliques |
+| planning/16c9 | general | unsat | none | a plan of bounded length, unsatisfiable | not examined further |
+| quasigroup-completion/1e0d | symmetry | unsat | none | 728 variables, signs flipped, clauses of 3 and 6 to 8; not decoded | not decoded |
+| ramsey-numbers/0464 | general | - | none | 19 vertices: every 3 hold an edge, no 6 are a clique (R(3,6) = 18, from memory) | Ramsey bound; no single step |
+| random-circuits/e7ee | general | sat | none | 480 variables, 1 040 416 clauses of 14 | satisfiable; none found |
+| relativized-pigeon-hole/cb95 | general | unsat | none | 5 pigeons into 50 / 85 resting places, those into 4 holes, signs flipped | CANDIDATE 1: two functions composed, then pigeons |
+| relativized-pigeon-hole/e128 | general | unsat | none | 5 pigeons into 50 / 85 resting places, those into 4 holes, signs flipped | CANDIDATE 1: two functions composed, then pigeons |
+| rooks/062f | general | unsat | none | 52 rooks on 51 x 51 and 57 on 56 x 56, the number as a decision diagram | CANDIDATE 4: a counter against cliques |
+| rooks/1b3c | general | unsat | none | 52 rooks on 51 x 51 and 57 on 56 x 56, the number as a decision diagram | CANDIDATE 4: a counter against cliques |
+| stedman-triples/85ba | general | sat | none | change-ringing composition (family name), not decoded | satisfiable; not examined |
+| sum-of-3-cubes/7a04 | gates | sat | none | arithmetic as gates | arithmetic, satisfiable; none found |
+| tseitin-formulas/41d1 | gates | - | none | 100 000 XORs of three, each variable in two (a graph of degree 3) | CANDIDATE 3: the sum of all rows |
+| unknown/967b | implications | unsat | none | a vertex cover of at most 99 of 150 vertices, 298 edges, sequential counter | CANDIDATE 4: a counter against cliques (100 triangles) |
+| waerden/4657 | general | sat | none | van der Waerden colourings: no progression in either colour | satisfiable; none found |
+| waerden/57b4 | general | sat | none | van der Waerden colourings: no progression in either colour | satisfiable; none found |
+
+#### Checked candidates
+
+**1. Two functions composed, then pigeons (7 files)**
+
+**Files.** The five files of the families `clique-coloring`, `coloring-clique` and `coloring` are one
+shape (read from the clauses, the counts of all blocks fit exactly): edge variables `x(u,v)` of a graph on
+`n` vertices, `q(k,v)` "the k-th member of the clique is v" (a clause of `n` per `k`, exclusions both
+ways), `r(v,c)` "v has colour c" (a clause per vertex, exclusions), `q(k,u) ∧ q(l,v) → x(u,v)` and
+`x(u,v) → ¬r(u,c) ∨ ¬r(v,c)`. Sizes: 06d2 100 vertices, clique 6, 5 colours; 110f 30, 7, 6;
+08d5 26, 7, 6; b1c8 15, 7, 6; 292b 32, 5, 4. The two relativized pigeon-hole files: `p(u,v)` pigeon `u`
+rests at `v` (5 clauses of 50 / 85), `p(u,v) → r(v)`, two pigeons not at one place, `r(v) → q(v,1..4)`,
+`r(v) ∧ r(v') → ¬q(v,w) ∨ ¬q(v',w)`; all signs flipped at random.
+
+**The step.** Both say a function after a function: clique member → vertex → colour, pigeon → resting
+place → hole. Composed, `h(k,c) = ∃v: q(k,v) ∧ r(v,c)`, it is a map of 7 (6, 5) things into 6 (5, 4) that
+takes no value twice: two members at one vertex are excluded, two at different vertices are joined by an
+edge, which refuses them one colour. That is the pigeon-hole formula on 42 (30, 20) variables, which the
+tight count (7.33) refutes as `n·k < m`. Resolution has to find each `¬h(k,c) ∨ ¬h(l,c)` through all pairs
+of vertices and then still do the pigeons over the long clauses.
+
+**The check** (`cc.py`, `rphp.py`; files in `w/`). To a copy of each file were added the definitions of
+`h` (an AND per `(k,v,c)`, an OR per `(k,c)`) and the exclusions `¬h(k,c) ∨ ¬h(l,c)`:
+
+| file | before (we / kissat) | with definitions and exclusions: kissat | we | definitions alone |
+|---|---|---|---|---|
+| clique-coloring/06d2 | - / - | unsat, 4 058 conflicts, 0.61 s | unsat, 5 883, 1.06 s | - / - |
+| coloring/08d5 | - / - | unsat, 3 613, 0.15 s | unsat, 5 244, 0.30 s | - / - |
+| clique-coloring/110f | - / - | unsat, 2 021, 0.08 s | unsat, 6 466, 0.42 s | - / - |
+| coloring-clique/292b | - / - | unsat, 832, 0.06 s | unsat, 915, 0.20 s | - / - |
+| coloring/b1c8 | - / - | unsat, 4 140, 0.08 s | unsat, 12 977, 1.07 s | - / - |
+| relativized-pigeon-hole/cb95 | - / - | unsat, 2 225, 0.07 s | unsat, 3 378, 0.25 s | - / - |
+| relativized-pigeon-hole/e128 | - / - | unsat, 5 168, 0.19 s | unsat, 4 341, 0.46 s | - / - |
+
+`-` is no answer in 60 s. That each added exclusion follows from the file and the definitions was checked
+one by one (both `h` assumed, kissat refutes): 126 of 126, 126 of 126, 126 of 126, 40 of 40, 75 of 75 for
+the five, 40 of 40 for each relativized file; the most conflicts one needed were 849 (b1c8), 2 103 (08d5),
+2 925 (110f), 3 184 (292b), 18 963 (06d2), 6 025 (cb95), 17 218 (e128). The definitions are an extension
+(new variables); with them alone neither solver answers, so it is the exclusions that must be derived.
+Not done: the derivation as rows of our log; I only showed that the clauses follow and suffice.
+
+**What the solver would read.** Two blocks of "a true literal in each row" (the long clauses; rows of
+exactly one in the colourings, of at least one with a guard `r(v)` in the relativized files), the second
+block's rows indexed by the first block's columns; clauses of three or four that turn two choices of the
+first block into an exclusion in the second, directly or through one middle variable (`x(u,v)`, `r(v)`).
+Then: the classes of the second block's columns (colours, holes; here read as the components of the
+exclusions), one new variable per row of the first block and class, and the count of 7.33 on those.
+The signs must be read from the long clauses, not from the file (relativized: flipped).
+
+**Shared shape.** These 7; among the other 51 unanswered files none has the two blocks by its clause shapes (the
+families with exactly-one rows and clauses of three, edge-matching and hamiltonian-cycle, are satisfiable).
+The 41 answered files and the other 29 of the 128 were not read for it. From memory,
+not read from the files: for a clique and colours of fixed small size these formulas have resolution
+refutations of size about `n^k` only, which is what 60 s do not reach.
+
+**2. The tight count on the right cliques (2 files)**
+
+**pigeon-hole/6f40.** 16 clauses of 15 literals (signs flipped), and two families of exclusions: 1 800
+between literals of different clauses, which are 15 cliques of 16 (the holes, `ph.py`), and 1 680 inside
+a clause (a pigeon in one hole). The count's `n·k < m` is there: 15 groups, each literal in one clause,
+16 clauses. Our count does not find it, for two reasons that were both checked:
+
+* Every literal lies in two cliques, its hole's and its pigeon's, and the count puts a literal in "the
+  first found". With the pigeons' cliques the set is tight and says nothing. Stats on the file with
+  `bva=0`: `26 groups read, the largest of 13, 1 of 2 sets tight`, no refutation.
+* Bounded variable addition runs before the count and takes the cliques apart. On the copy without the
+  1 680 inner exclusions (`w/php_weak.cnf`, a subset of the clauses, so its refutation is one of the
+  file): default `15 groups read, 15 made of several, 0 of 1 sets tight`, no answer in 60 s (kissat none,
+  3 466 026 conflicts); with `bva=0` `refuted: a set has more clauses than its groups satisfy`, 0
+  conflicts. (`bva=0` was used only to see which step loses the groups, not as a setting to compare.)
+
+**mutilated-chessboard/4574.** 756 dominoes, 398 cells of a 20 x 20 board without two corners; a cell is
+a clause "one of its dominoes" and its exclusions. Every domino is in exactly two cells, the cells
+two-colour without an odd cycle (`weak.py`): 200 of one colour, 198 of the other, and every domino has a
+cell of the 198. So the 198 groups allow 198 true dominoes, each satisfies one of the 200 clauses of the
+other colour: `198·1 < 200`. Computed, not run through a solver. Our count reads 197 groups and says
+`0 of 2 sets tight` on the copy that keeps only the 198 cells' exclusions and the 200 cells' clauses
+(`w/mc_weak.cnf`; neither solver answers it in 60 s either): 6 of the 200 clauses have two literals
+(cells beside the missing corners and in the other corners) and the count reads clauses "of three
+literals or more", so it sees 194 clauses against 197 groups, slack.
+
+**What the solver would read.** Nothing new in kind: (a) where a literal is in two cliques, the cliques
+are the vertices and the literals the edges of a graph; take the count for a side of it (for the
+pigeons: the cliques that no clause spans; for the board: one colour of the two-colouring), or in
+general ask for a perfect matching; (b) clauses of two literals count as clauses of the set; (c) the
+groups are read before bounded variable addition, as 7.35 already does for the counter.
+
+**Shared shape.** pigeon-hole/6f40 and mutilated-chessboard/4574; fpga-routing/1890 and battleship/d88c
+are the same count and already refuted. Not checked: whether (a) to (c) together are enough on the whole
+files; the two computed sums are.
+
+**3. The sum of all XOR rows (1 file)**
+
+**tseitin-formulas/41d1.** 400 000 clauses of three are exactly 100 000 XORs of three variables
+(`xorsum.py`: no clause outside a row); each of the 150 000 variables is in exactly two rows; the rows are
+one connected part; the right sides add up to 1. The sum of all rows is `0 = 1`. Our solver gathers the
+100 000 rows (`dense rows 100000, pivots 81322, row additions 2539` at budget 1) and does not answer in
+60 s, nor in 900 s (one run); kissat none. The small sibling 42f1 (188 rows, same shape, same sum by the
+script) is refuted by us at 0 conflicts in 0.1 s, so the step is known to the elimination and only its
+cost at this size is in the way.
+
+**What the solver would read.** Per connected part of the rows: does every variable occur an even number
+of times; then the right sides' sum decides, one pass over the rows and one log step of their sum. Beyond
+that exact shape the same thing is an elimination order that follows the graph (rows are sparse: three
+variables, two occurrences), which I did not try.
+
+**Shared shape.** 2 of the 128 (41d1, 42f1). `xorsum.py` was run on these two only.
+
+**4. A counter against cliques, in two more encodings (3 files)**
+
+The finding of 7.35 again, but the counter is written differently, so the question "does the file hold a
+counter" is not passed.
+
+**rooks/062f, 1b3c.** Cells of a 51 x 51 (56 x 56) board, every two in a row or column excluded
+(each cell in 100 / 110 exclusions), and the number asked as a decision diagram in one direction only:
+a unit on the root state, and per state `s → (x ? b : a)` as `¬s ∨ x ∨ a`, `¬s ∨ ¬x ∨ b`, `¬s ∨ a ∨ b`,
+with a missing branch as a clause of two; no "exactly one state". Followed from the root (`rooks.py`,
+least number of true cells over all paths; the order of the cells along it has no cycle, so no cell is
+counted twice): at least 52 and 57. A greedy cover by cliques, each of weight 1: 51 and 56. `52 > 51`,
+`57 > 56`.
+
+**unknown/967b.** 150 vertices, 298 clauses `x ∨ y` (a vertex cover), and Sinz's sequential counter "at
+most 99 true" (149·99 helper variables, 14 504 clauses `¬x ∨ ¬s ∨ s'`, 149 closing exclusions, 98 units;
+the counts fit k = 99 exactly). So 51 vertices are false, and no two of them share an edge. The graph has
+100 triangles and every vertex is in exactly two of them (`vc.py`; it is the line graph of a graph of
+degree 3, which is my reading, not in the file): the 100 cliques cover every vertex twice, at most 50
+false. `51 > 50`. The cliques are of the negated literals (`x ∨ y` excludes `¬x`, `¬y`), as 7.35 says of
+its own files read the other way.
+
+Both are computed contradictions; no solver was run on a changed file. kissat answers none of the three.
+
+**What the solver would read.** (a) a counter given as a one-directional diagram from a unit (the bound
+is the shortest path in true literals); (b) Sinz's counter `¬x(i) ∨ s(i,1)`, `¬s(i-1,j) ∨ s(i,j)`,
+`¬x(i) ∨ ¬s(i-1,j-1) ∨ s(i,j)`, `¬x(i) ∨ ¬s(i-1,k)`. The cliques and their weighing are those of 7.35
+(weight 1 on the rooks, every vertex twice on 967b).
+
+**Shared shape.** 3 new files, 2 old (independent-set). Other files with counters (p-center,
+influence-maximization, independent-set-reconfiguration) were not read for this.
+
+#### Ideas not checked
+
+* **Multipliers as an arithmetic identity** (multiplier-equivalence-checking/3217, 418b;
+  multiplier-verification/3ec8; perhaps miter/1d90, 539a). The known specialist is algebraic (the circuit
+  as polynomials, reduced against the product); our profile says `multiplier off (the gates are no
+  miter)` on all of them. Not checked: it is no single step that a script adds as clauses, and I did not
+  decode what the two miter files compare.
+* **gray_codes/4368.** 43 or 42 words of 8 bits with a prescribed symmetry; a parity argument on a closed
+  walk in the cube suggested itself. Tried: each of the 50 exactly-one groups added as an XOR row
+  (`eoxor.py`): no answer from either solver in 60 s. The encoding is only partly decoded, so the parity
+  argument itself is neither confirmed nor excluded.
+* **quasigroup-completion/1e0d, grandtour-puzzle/3f67.** Hall's condition on rows and columns, and the
+  two colours of a grid for a closed tour, are the steps one would try; both files have flipped signs or
+  scrambled numbers and were not decoded.
+* **The derivation in our log** for candidate 1, and whether the repairs of candidate 2 suffice on the
+  whole files: not done (no change to the solver here).
+
+#### Families where nothing was found
+
+* **Equivalence of circuits** (algorithm-equivalence-checking, circuit-equi(v)alence-checking, miter,
+  grs-fp-comm, hardware-verification, cryptography): gates throughout; what is hard there is the
+  structure of the two circuits, not a count. Read by profile and clause shapes only.
+* **Arithmetic, satisfiable** (circuit-multiplier, fermat, sum-of-3-cubes, discrete-logarithm): a solution
+  has to be found; no identity refutes anything.
+* **Ramsey, van der Waerden, Mycielski, modcircuits**: the known bounds are case analyses or inductions,
+  not one sum (from memory; ramsey is `R(3,6)` on 19 vertices by its clause counts, Mycielski a graph of
+  95 vertices with 6 colours in 3 bits).
+* **Satisfiable files** (20 of the 58 by their own comment, among them edge-matching, hamiltonian-cycle, mechanical-master-key,
+  waerden, stedman-triples, at-least-two-sol/4ba2, argumentation, random-circuits,
+  minimal-disagreement-parity): looked at by shapes only; a deduction that collapses a satisfiable file
+  was not found and, by the method, not looked for by running seeds.
+* **Not decoded**: belpyramid-puzzle/0205, diagnosis/2407, planning/16c9, at-least-two-sol/cdf5,
+  ensemble-computation, influence-maximization, independent-set-reconfiguration.
+
+#### What is verified and what is not
+
+Verified by a run: the 58 (one run each); candidate 1 on all 7 files (added clauses follow, and suffice
+for both solvers); on the pigeons that the count refutes the weakened file once the cliques survive.
+Verified by a computed bound only: chessboard, tseitin, rooks, 967b. Not verified: any change in the
+solver, any log derivation, and everything under "not checked". Statements marked "from memory" are not
+read from the files.
+
+Built from this: nothing yet. The four kinds are filed as #6371 (composed map, then pigeons), #6372 (the tight count on a choice of groups), #6373 (the sum of a part's XOR rows) and #6374 (two more counters against the cliques).
+
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
 Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`
