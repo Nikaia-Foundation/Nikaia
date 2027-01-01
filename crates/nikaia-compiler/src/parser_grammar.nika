@@ -3109,9 +3109,10 @@ grammar ParserComments {
 		range:span("//" until(line_ending)) -> { [pg_span(range)] }
 		| range:span(block_comment) -> { [pg_span(range)] }
 		| "f\"" found:f_part* "\"" -> { pg_joined(found) }
-		| "\"" string_char* "\"" -> { [] }
+		| "\"" ("\\" any | not("\"") not("\\") any)* "\"" -> { [] }
 		| "'" char_char+ "'" -> { [] }
 		| "dsl" not(ident) (not("{") any)* "{" until("} eod") "} eod" -> { [] }
+		| multispace1 -> { [] }
 		| ident -> { [] }
 		| any -> { [] }
 
@@ -3407,6 +3408,7 @@ fn pg_joined(lists: Vec[Vec[Span]]) -> Vec[Span] sync {
 	return lists.iter().flat_map(fn(l) { l.iter() }).map(fn(s) { s.clone() }).collect()
 }
 
+@inline
 fn pg_span(range: text::Span) -> Span sync {
 	return Span { start: range.start, end: range.end }
 }

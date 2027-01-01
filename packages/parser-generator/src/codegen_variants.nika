@@ -33,7 +33,7 @@ impl Codegen {
 		// An alternative that cannot begin with the next byte is not tried in
 		// the fast pass - see `first_bytes`. Only where the position is known:
 		// a lexical rule's own, or a syntactic rule's after its hoisted skip.
-		let mut sets: Vec[ByteSet?] = []
+		let mut sets: Vec[Next?] = []
 		for v in variants {
 			if is_lexical || hoist {
 				sets.push(self.first_bytes.alternative(v.pattern, !is_lexical))

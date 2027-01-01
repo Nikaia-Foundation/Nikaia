@@ -13,11 +13,11 @@ impl nikaia_std::block::DeepSize for MostlyPlain {
     }
 }
 
-pub fn choice_of(alts: &[Vec<Tok>], sets: &[Option<ByteSet>]) -> Vec<Tok> {
+pub fn choice_of(alts: &[Vec<Tok>], sets: &[Option<Next>]) -> Vec<Tok> {
     let n = alts.len() as i64;
     if n == 0 { return vec![]; }
     if n == 1 { return (*unsafe { nikaia_std::proven::read(&alts, (0) as usize) }).copy_owned(); }
-    let mut behind: Vec<Option<ByteSet>> = vec![set_at(sets, unsafe { nikaia_std::proven::sub::<i64>(n, 1) })];
+    let mut behind: Vec<Option<Next>> = vec![set_at(sets, unsafe { nikaia_std::proven::sub::<i64>(n, 1) })];
     let mut at = unsafe { nikaia_std::proven::sub::<i64>(n, 2) };
     while at > 0 {
         behind.push(joined_sets((*unsafe { nikaia_std::proven::read(&behind, (nikaia_std::proven::sub::<i64>(behind.len() as i64, 1)) as usize) }).as_ref(), (set_at(sets, at)).as_ref()));
@@ -88,7 +88,7 @@ pub fn choice_of(alts: &[Vec<Tok>], sets: &[Option<ByteSet>]) -> Vec<Tok> {
 	", &vec![(String::from("next"), if known { q("let __wg_next = __wg::ParserInput::rest_bytes(input).first().copied();", &vec![]) } else { vec![] }), (String::from("steps"), steps), (String::from("may"), may_begin((last).as_ref())), (String::from("last"), (*unsafe { nikaia_std::proven::read(&alts, (nikaia_std::proven::sub::<i64>(n, 1)) as usize) }).copy_owned()), (String::from("unmatched"), thrown(&q("__wg::unmatched::<_, __WgEr>(input)", &vec![]))), (String::from("both"), thrown(&q("__wg::ErrMode::Backtrack(__wg::RtError::or(__wg_m, __wg_e))", &vec![])))])
 }
 
-pub(crate) fn may_begin(set: Option<&ByteSet>) -> Vec<Tok> {
+pub(crate) fn may_begin(set: Option<&Next>) -> Vec<Tok> {
     match set {
         Some(set) => q("<__WgEr as __wg::Diagnostics>::recording() || #among", &vec![(String::from("among"), next_among(set))]),
         None => ident("true"),
@@ -96,11 +96,11 @@ pub(crate) fn may_begin(set: Option<&ByteSet>) -> Vec<Tok> {
 }
 
 #[inline(always)]
-pub(crate) fn next_among(set: &ByteSet) -> Vec<Tok> {
+pub(crate) fn next_among(set: &Next) -> Vec<Tok> {
     let mut runs: Vec<Tok> = vec![];
     let mut first: i64 = -1;
     for b in 0i64..257i64 {
-        let within = b < 256 && set.contains(b);
+        let within = b < 256 && set.bytes.contains(b);
         if within && first < 0 { first = b; }
         if !within && first >= 0 {
             if !runs.is_empty() { append(&mut runs, &q("|", &vec![])); }
@@ -108,11 +108,11 @@ pub(crate) fn next_among(set: &ByteSet) -> Vec<Tok> {
             first = -1;
         }
     }
-    if runs.is_empty() { return ident("false"); }
-    q("::core::matches!(__wg_next, ::core::option::Option::Some(#runs))", &vec![(String::from("runs"), runs)])
+    if runs.is_empty() { return if set.end { q("::core::matches!(__wg_next, ::core::option::Option::None)", &vec![]) } else { ident("false") }; }
+    q("::core::matches!(__wg_next, #end ::core::option::Option::Some(#runs))", &vec![(String::from("end"), if set.end { q("::core::option::Option::None |", &vec![]) } else { vec![] }), (String::from("runs"), runs)])
 }
 
-pub(crate) fn set_at(sets: &[Option<ByteSet>], at: i64) -> Option<ByteSet> {
+pub(crate) fn set_at(sets: &[Option<Next>], at: i64) -> Option<Next> {
     if ((at) as usize) >= sets.len() { return None; }
     match unsafe { nikaia_std::proven::read(&sets, (at) as usize) } {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -120,27 +120,22 @@ pub(crate) fn set_at(sets: &[Option<ByteSet>], at: i64) -> Option<ByteSet> {
     }
 }
 
-pub(crate) fn apart(set: &ByteSet, behind: Option<&ByteSet>) -> bool {
+pub(crate) fn apart(set: &Next, behind: Option<&Next>) -> bool {
     match behind {
-        Some(others) => {
-            let mut both = set.clone();
-            both.intersect(others);
-            both.same(&byte_set())
-        },
+        Some(others) => set.and(others).same(&next_nothing()),
         None => false,
     }
 }
 
-pub(crate) fn joined_sets(a: Option<&ByteSet>, b: Option<&ByteSet>) -> Option<ByteSet> {
-    let mut all = match match a {
+pub(crate) fn joined_sets(a: Option<&Next>, b: Option<&Next>) -> Option<Next> {
+    let all = match match a {
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return None };
     match b {
-        Some(more) => { all.union(more); },
-        None => { return None; },
+        Some(more) => Some(all.or(more)),
+        None => None,
     }
-    Some(all)
 }
 
 pub fn byte_set_lit(set: &ByteSet) -> Vec<Tok> { q("&__wg::ByteSet { bits: [#a, #b, #c, #d] }", &vec![(String::from("a"), u64_lit(set.w0)), (String::from("b"), u64_lit(set.w1)), (String::from("c"), u64_lit(set.w2)), (String::from("d"), u64_lit(set.w3))]) }
@@ -1162,7 +1157,10 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
                 None => { },
             }
             match self.first_bytes.alternative(&a.seq, false) {
-                Some(set) => { others.union(&set); },
+                Some(set) => {
+                    if set.end { return None; }
+                    others.union(&set.bytes);
+                },
                 None => { return None; },
             }
         }
@@ -1363,7 +1361,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         } else if name == "string" || name == "char" { p = self.quoted_literal(name); } else if name == "any" && self.is_bytes() { p = q("__wg::bytes_char_except::<_, __WgEr>(input, b\"\")", &vec![]); } else if name == "byte" && self.is_bytes() { p = q("__wg::any_byte::<_, __WgEr>(input)", &vec![]); } else if name == "any" { p = q("__wg::any_char::<_, __WgEr>(input)", &vec![]); } else if name == "digit" { p = self.one_digit("digit", "DIGIT"); } else if name == "hex_digit" { p = self.one_digit("hex_digit", "HEX_DIGIT"); } else if ascii_class(name).is_some() {
             let c = nikaia_std::index::or(ascii_class(name), || ("".into(), 0));
             p = self.class_run(&c.0, c.1);
-        } else if name == "line_ending" { p = q("__wg::line_ending::<_, __WgEr>(input)", &vec![]); } else if name == "empty" { p = ok_unit(); } else if name == "eof" { p = q("__wg::eof::<_, __WgEr>(input)", &vec![]); } else if name == frame_end_name() { return self.frame_end_parser(); } else if name == "u8" || name == "u16" || name == "u32" || name == "u64" || name == "u128" || name == "usize" { p = q("__wg::dec_uint::<_, #ty, __WgEr>(input)", &vec![(String::from("ty"), ident(name))]); } else if name == "i8" || name == "i16" || name == "i32" || name == "i64" || name == "i128" || name == "isize" { p = q("__wg::dec_int::<_, #ty, __WgEr>(input)", &vec![(String::from("ty"), ident(name))]); } else if name == "f32" || name == "f64" {
+        } else if name == "line_ending" { p = q("__wg::line_ending::<_, __WgEr>(input).map(|__wg_cr| if __wg_cr { \"\\r\\n\" } else { \"\\n\" })", &vec![]); } else if name == "empty" { p = ok_unit(); } else if name == "eof" { p = q("__wg::eof::<_, __WgEr>(input)", &vec![]); } else if name == frame_end_name() { return self.frame_end_parser(); } else if name == "u8" || name == "u16" || name == "u32" || name == "u64" || name == "u128" || name == "usize" { p = q("__wg::dec_uint::<_, #ty, __WgEr>(input)", &vec![(String::from("ty"), ident(name))]); } else if name == "i8" || name == "i16" || name == "i32" || name == "i64" || name == "i128" || name == "isize" { p = q("__wg::dec_int::<_, #ty, __WgEr>(input)", &vec![(String::from("ty"), ident(name))]); } else if name == "f32" || name == "f64" {
             let float: String = if name == "f32" { String::from("float_32") } else { String::from("float_64") };
             p = q("#float::<_, __WgEr>(input)", &vec![(String::from("float"), ident_path(&float))]);
         } else if name == "bool" { p = q("__wg::bool_word::<_, __WgEr>(input)", &vec![]); } else { p = self.external_parser_call(rule_path, args, is_lexical); }
@@ -1677,7 +1675,10 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         match pattern {
             ModelPattern::SpanBinding(inner, _) => { let inner = nikaia_std::boxed::open(inner); return self.generate_parser_expr(inner, is_lexical, false) },
             ModelPattern::Guard(cond, message) => return self.guard_parser(cond, (message).as_deref()),
-            ModelPattern::RuleCall(_, path, generics, args) => return self.generate_rule_call_parser(path, generics, args, is_lexical),
+            ModelPattern::RuleCall(_, path, generics, args) => {
+                let unread = is_discarded && path_is_ident(path, "ident") && !self.user_rules.contains("ident");
+                return self.generate_rule_call_parser(&if unread { ident("raw_ident") } else { path.copy_owned() }, generics, args, is_lexical);
+            },
             ModelPattern::Lit(_, lit) => return self.lit_parser(lit),
             ModelPattern::Group(_, alts) => return self.group_parser(alts, is_lexical, is_discarded),
             ModelPattern::Optional(inner) => {
@@ -1769,7 +1770,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
     pub(crate) fn group_parser(&mut self, alts: &[GroupAlt], is_lexical: bool, is_discarded: bool) -> Vec<Tok> {
         if alts.len() == 1 { return self.generate_sequence_parser(&unsafe { nikaia_std::proven::read(&alts, (0) as usize) }.seq, is_lexical, is_discarded); }
         let mut ps: Vec<Vec<Tok>> = vec![];
-        let mut sets: Vec<Option<ByteSet>> = vec![];
+        let mut sets: Vec<Option<Next>> = vec![];
         for a in alts.iter() {
             if is_lexical { sets.push(self.first_bytes.alternative(&a.seq, false)); }
             let p = self.generate_sequence_parser(&a.seq, is_lexical, is_discarded);

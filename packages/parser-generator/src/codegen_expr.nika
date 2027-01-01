@@ -19,7 +19,7 @@ struct MostlyPlain {
 // one whose bytes begin none of those behind it. The diagnosing pass tries
 // each, for its expectations. `sets` holds one for each alternative, or
 // nothing at all.
-pub fn choice_of(alts: ref Vec[Vec[Tok]], sets: ref Vec[ByteSet?]) -> Vec[Tok] {
+pub fn choice_of(alts: ref Vec[Vec[Tok]], sets: ref Vec[Next?]) -> Vec[Tok] {
 	let n = alts.len()
 	if n == 0 {
 		return []
@@ -27,7 +27,7 @@ pub fn choice_of(alts: ref Vec[Vec[Tok]], sets: ref Vec[ByteSet?]) -> Vec[Tok] {
 	if n == 1 {
 		return alts[0].clone()
 	}
-	let mut behind: Vec[ByteSet?] = [set_at(sets, n - 1)]
+	let mut behind: Vec[Next?] = [set_at(sets, n - 1)]
 	let mut at = n - 2
 	while at > 0 {
 		behind.push(joined_sets(behind[behind.len() - 1], set_at(sets, at)))
@@ -117,7 +117,7 @@ pub fn choice_of(alts: ref Vec[Vec[Tok]], sets: ref Vec[ByteSet?]) -> Vec[Tok] {
 
 // Whether an alternative is tried: where the next byte can begin it, and in
 // the diagnosing pass.
-fn may_begin(set: ref ByteSet?) -> Vec[Tok] {
+fn may_begin(set: ref Next?) -> Vec[Tok] {
 	return match set {
 		set => q(
 			"<__WgEr as __wg::Diagnostics>::recording() || #among",
@@ -127,13 +127,14 @@ fn may_begin(set: ref ByteSet?) -> Vec[Tok] {
 	}
 }
 
-// Whether the next byte is one of `set`, as a pattern over its runs: what the
-// compiler behind us turns into one comparison, or one jump for a choice.
-fn next_among(set: ref ByteSet) -> Vec[Tok] {
+// Whether the next byte is one of `set`, or the end where it holds that, as a
+// pattern over its runs: what the compiler behind us turns into one comparison,
+// or one jump for a choice.
+fn next_among(set: ref Next) -> Vec[Tok] {
 	let mut runs: Vec[Tok] = []
 	let mut first = -1
 	for b in 0..<257 {
-		let within = b < 256 && set.contains(b)
+		let within = b < 256 && set.bytes.contains(b)
 		if within && first < 0 {
 			first = b
 		}
@@ -141,43 +142,51 @@ fn next_among(set: ref ByteSet) -> Vec[Tok] {
 			if runs.len() > 0 {
 				append(runs, q("|", []))
 			}
-			append(runs, q("#a..=#b", [("a", [Tok::Lit(f"{first}u8")]), ("b", [Tok::Lit(f"{b - 1}u8")])]))
+			append(
+				runs,
+				q("#a..=#b", [("a", [Tok::Lit(f"{first}u8")]), ("b", [Tok::Lit(f"{b - 1}u8")])]),
+			)
 			first = -1
 		}
 	}
 	if runs.len() == 0 {
-		return ident("false")
+		return if set.end {
+			q("::core::matches!(__wg_next, ::core::option::Option::None)", [])
+		} else {
+			ident("false")
+		}
 	}
-	return q("::core::matches!(__wg_next, ::core::option::Option::Some(#runs))", [("runs", runs)])
+	return q(
+		"::core::matches!(__wg_next, #end ::core::option::Option::Some(#runs))",
+		[
+			("end", if set.end { q("::core::option::Option::None |", []) } else { [] }),
+			("runs", runs),
+		],
+	)
 }
 
 // The set an alternative has, where its number has one.
-fn set_at(sets: ref Vec[ByteSet?], at: i64) -> ByteSet? {
+fn set_at(sets: ref Vec[Next?], at: i64) -> Next? {
 	if at >= sets.len() {
 		return null
 	}
 	return sets[at]?.clone()
 }
 
-// Whether nothing `behind` begins with a byte of `set`, which has to be known.
-fn apart(set: ref ByteSet, behind: ref ByteSet?) -> bool {
+// Whether nothing `behind` begins where `set` does, which has to be known.
+fn apart(set: ref Next, behind: ref Next?) -> bool {
 	return match behind {
-		others => {
-			let mut both = set.clone()
-			both.intersect(others)
-			both.same(byte_set())
-		}
+		others => set.and(others).same(next_nothing())
 		null => false
 	}
 }
 
-fn joined_sets(a: ref ByteSet?, b: ref ByteSet?) -> ByteSet? {
-	let mut all = a?.clone() ?? return null
-	match b {
-		more => all.union(more)
-		null => return null
+fn joined_sets(a: ref Next?, b: ref Next?) -> Next? {
+	let all = a?.clone() ?? return null
+	return match b {
+		more => all.or(more)
+		null => null
 	}
-	return all
 }
 
 // A set of bytes as the runtime's `ByteSet`, by reference.
@@ -241,10 +250,16 @@ fn seq_bound(parsers: ref Vec[Vec[Tok]], names_: ref Vec[String?]) -> Vec[Tok] {
 	let mut runs: Vec[Tok] = []
 	let mut k = 0
 	while k < os.len() && k < parsers.len() {
-		append(runs, q("let #o = #parser?;", [("o", os[k].clone()), ("parser", parsers[k].clone())]))
+		append(
+			runs,
+			q("let #o = #parser?;", [("o", os[k].clone()), ("parser", parsers[k].clone())]),
+		)
 		k += 1
 	}
-	return q("{ #runs #done }", [("runs", runs), ("done", ok(q("( #os )", [("os", joined(os, ","))])))])
+	return q(
+		"{ #runs #done }",
+		[("runs", runs), ("done", ok(q("( #os )", [("os", joined(os, ","))])))],
+	)
 }
 
 // `p`, whose failure without an expectation of its own says `what`.
@@ -910,7 +925,10 @@ impl Codegen {
 			return entered(q("__wg::cut__sync::<_, _, __WgEr, _>(input, #p)", [("p", called(p))]))
 		}
 		if may_return(p) {
-			return entered(q("__wg::cut_err__sync::<_, _, __WgEr, _>(input, #p)", [("p", called(p))]))
+			return entered(q(
+				"__wg::cut_err__sync::<_, _, __WgEr, _>(input, #p)",
+				[("p", called(p))],
+			))
 		}
 		// An element that is done where its expression ends stands here as
 		// it is, and its failure alone is handed on: as a function of its
@@ -1220,7 +1238,10 @@ impl Codegen {
 	// A step whose span is bound with `@`: in the whole input's positions
 	// where spans are moved (a stream's steps).
 	fn spanned_step(ref self, name: Vec[Tok], span_var: String, p: ref Vec[Tok]) -> Vec[Tok] {
-		let mut span = q("let (__wg_from, __wg_to) = (__wg_from, __wg::ParserInput::offset(input));", [])
+		let mut span = q(
+			"let (__wg_from, __wg_to) = (__wg_from, __wg::ParserInput::offset(input));",
+			[],
+		)
 		if self.moves_spans() {
 			let at = ident(if self.streams.drops { "span_past" } else { "span_at" })
 			span = q(
@@ -1242,7 +1263,11 @@ impl Codegen {
 	pub fn delimiter(ref self, d: String) -> Vec[Tok] {
 		return q(
 			"#lit::<_, __WgEr>(input, #byte, #d)",
-			[("lit", self.rtf("lit_byte")), ("byte", u8_lit(d.bytes[0] as i64)), ("d", str_lit(literal_named(d, false)))],
+			[
+				("lit", self.rtf("lit_byte")),
+				("byte", u8_lit(d.bytes[0] as i64)),
+				("d", str_lit(literal_named(d, false))),
+			],
 		)
 	}
 
@@ -1515,7 +1540,10 @@ impl Codegen {
 			l => l
 			null => return scan
 		}
-		let n = q("(::core::convert::identity::<usize>(#value) as i64)", [("value", expr_toks(l.value))])
+		let n = q(
+			"(::core::convert::identity::<usize>(#value) as i64)",
+			[("value", expr_toks(l.value))],
+		)
 		let mut found = self.scan_terminator(terminator)
 		match found {
 			set => if set.needles() > 3 {
@@ -1734,7 +1762,12 @@ impl Codegen {
 				null => {}
 			}
 			match self.first_bytes.alternative(a.seq, false) {
-				set => others.union(set)
+				set => {
+					if set.end {
+						return null
+					}
+					others.union(set.bytes)
+				}
 				null => return null
 			}
 		}
@@ -1831,7 +1864,10 @@ impl Codegen {
 			"__wg::repeat_counting_bounded__sync::<_, __WgEr, _>(input, #min, ::core::option::Option::Some(#min), &mut #p)",
 			[("min", count_lit(min)), ("p", called(dropped(p)))],
 		))
-		return self.matched_by(q("let _ = #first?; let _ = #scan?;", [("first", first), ("scan", scan)]))
+		return self.matched_by(q(
+			"let _ = #first?; let _ = #scan?;",
+			[("first", first), ("scan", scan)],
+		))
 	}
 
 	// The piece of the input that `steps` read.
@@ -2149,7 +2185,10 @@ impl Codegen {
 			let c = ascii_class(name) ?? ("", 0)
 			p = self.class_run(c.0, c.1)
 		} else if name == "line_ending" {
-			p = q("__wg::line_ending::<_, __WgEr>(input)", [])
+			p = q(
+				"__wg::line_ending::<_, __WgEr>(input).map(|__wg_cr| if __wg_cr { \"\\r\\n\" } else { \"\\n\" })",
+				[],
+			)
 		} else if name == "empty" {
 			p = ok_unit()
 		} else if name == "eof" {
@@ -2159,9 +2198,19 @@ impl Codegen {
 			// by the frame check; the check rejects a `frame_end` no frame
 			// reaches, so the fallback only keeps the generator total.
 			return self.frame_end_parser()
-		} else if name == "u8" || name == "u16" || name == "u32" || name == "u64" || name == "u128" || name == "usize" {
+		} else if name == "u8"
+			|| name == "u16"
+			|| name == "u32"
+			|| name == "u64"
+			|| name == "u128"
+			|| name == "usize" {
 			p = q("__wg::dec_uint::<_, #ty, __WgEr>(input)", [("ty", ident(name))])
-		} else if name == "i8" || name == "i16" || name == "i32" || name == "i64" || name == "i128" || name == "isize" {
+		} else if name == "i8"
+			|| name == "i16"
+			|| name == "i32"
+			|| name == "i64"
+			|| name == "i128"
+			|| name == "isize" {
 			p = q("__wg::dec_int::<_, #ty, __WgEr>(input)", [("ty", ident(name))])
 		} else if name == "f32" || name == "f64" {
 			let float = if name == "f32" { "float_32" } else { "float_64" }
@@ -2391,7 +2440,11 @@ impl Codegen {
 				::core::option::Option::None => #general,
 			}
 		",
-			[("most", i64_lit(most)), ("done", ok(q("__wgl_n as #ty", [("ty", ty)]))), ("general", general)],
+			[
+				("most", i64_lit(most)),
+				("done", ok(q("__wgl_n as #ty", [("ty", ty)]))),
+				("general", general),
+			],
 		)
 	}
 
@@ -2489,7 +2542,10 @@ impl Codegen {
 			("done", ok(q("__wg_value", []))),
 			(
 				"failed",
-				thrown(q("__wg::ErrMode::Backtrack(<__WgEr as __wg::Diagnostics>::from_parse_error(__wg_e))", [])),
+				thrown(q(
+					"__wg::ErrMode::Backtrack(<__WgEr as __wg::Diagnostics>::from_parse_error(__wg_e))",
+					[],
+				)),
 			),
 		])
 	}
@@ -2786,12 +2842,19 @@ impl Codegen {
 			)
 			// `if(cond)` (ADR 26 D4): evaluated where the parser gets here.
 			ModelPattern::Guard(cond, message) => return self.guard_parser(cond, message)
-			ModelPattern::RuleCall(_, path, generics, args) => return self.generate_rule_call_parser(
-				path,
-				generics,
-				args,
-				is_lexical,
-			)
+			ModelPattern::RuleCall(_, path, generics, args) => {
+				// A word nobody reads gets no number: `not(ident)` behind a
+				// keyword would enter the rest of every longer name.
+				let unread = is_discarded
+					&& path_is_ident(path, "ident")
+					&& !self.user_rules.contains("ident")
+				return self.generate_rule_call_parser(
+					if unread { ident("raw_ident") } else { path.clone() },
+					generics,
+					args,
+					is_lexical,
+				)
+			}
 			ModelPattern::Lit(_, lit) => return self.lit_parser(lit)
 			ModelPattern::Group(_, alts) => return self.group_parser(alts, is_lexical, is_discarded)
 			ModelPattern::Optional(inner) => {
@@ -2869,7 +2932,10 @@ impl Codegen {
 					"__wg::lookahead__sync::<_, _, __WgEr, _>(input, #p)",
 					[(
 						"p",
-						called(entered(q("__wg::peek__sync::<_, _, _>(input, #p)", [("p", called(p))]))),
+						called(entered(q(
+							"__wg::peek__sync::<_, _, _>(input, #p)",
+							[("p", called(p))],
+						))),
 					)],
 				))
 			}
@@ -2948,7 +3014,7 @@ impl Codegen {
 		}
 		let mut ps: Vec[Vec[Tok]] = []
 		// A syntactic alternative may skip whitespace before its first byte.
-		let mut sets: Vec[ByteSet?] = []
+		let mut sets: Vec[Next?] = []
 		for a in alts {
 			if is_lexical {
 				sets.push(self.first_bytes.alternative(a.seq, false))
@@ -3051,7 +3117,10 @@ impl Codegen {
 			return unboxed(q("
 				#recover::<_, _, __WgEr>(input, #books, #body, #skip, #onto)
 			", [
-				("recover", ident_path(if noted { "recover_noted__sync" } else { "recover_cut__sync" })),
+				(
+					"recover",
+					ident_path(if noted { "recover_noted__sync" } else { "recover_cut__sync" }),
+				),
 				("books", kept),
 				("body", boxed(body_parser)),
 				("skip", boxed(skip)),

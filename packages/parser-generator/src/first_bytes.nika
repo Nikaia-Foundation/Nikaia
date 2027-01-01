@@ -153,12 +153,12 @@ fn one_byte(b: i64) -> ByteSet {
 }
 
 // What may stand at a position: one of these bytes, or the end of the input.
-struct Next {
-	bytes: ByteSet,
-	end: bool,
+pub struct Next {
+	pub bytes: ByteSet,
+	pub end: bool,
 }
 
-fn next_nothing() -> Next {
+pub fn next_nothing() -> Next {
 	return Next { bytes: byte_set(), end: false }
 }
 
@@ -168,19 +168,19 @@ fn next_anything() -> Next {
 }
 
 impl Next {
-	fn or(ref self, other: ref Next) -> Next {
+	pub fn or(ref self, other: ref Next) -> Next {
 		let mut bytes = self.bytes.clone()
 		bytes.union(other.bytes)
 		return Next { bytes: bytes, end: self.end || other.end }
 	}
 
-	fn and(ref self, other: ref Next) -> Next {
+	pub fn and(ref self, other: ref Next) -> Next {
 		let mut bytes = self.bytes.clone()
 		bytes.intersect(other.bytes)
 		return Next { bytes: bytes, end: self.end && other.end }
 	}
 
-	fn same(ref self, other: ref Next) -> bool {
+	pub fn same(ref self, other: ref Next) -> bool {
 		return self.end == other.end && self.bytes.same(other.bytes)
 	}
 }
@@ -302,19 +302,20 @@ pub fn first_bytes_new(g: ref GrammarDefinition) -> FirstBytes {
 }
 
 impl FirstBytes {
-	// The bytes an alternative can begin with, or `null` if it may begin
-	// with anything or match nothing at all.
+	// What an alternative can begin with, or `null` if it may begin with any
+	// byte. `eof` begins at the end alone, so one that matches nothing but
+	// there is known too.
 	//
 	// `trivia_skipped`: the alternative begins where a whitespace skip has
 	// just run - a syntactic rule's alternatives, whose skip is hoisted out of
 	// them. Only there does a syntactic rule called first begin at its own
 	// first token: anywhere else its skip may consume whitespace first.
-	pub fn alternative(ref self, pattern: ref Vec[ModelPattern], trivia_skipped: bool) -> ByteSet? {
+	pub fn alternative(ref self, pattern: ref Vec[ModelPattern], trivia_skipped: bool) -> Next? {
 		let begins = self.sequence(pattern, trivia_skipped).any()
-		if begins.end || begins.bytes.is_full() {
+		if begins.bytes.is_full() {
 			return null
 		}
-		return begins.bytes
+		return begins
 	}
 
 	fn sequence(ref self, pattern: ref Vec[ModelPattern], trivia_skipped: bool) -> Start {
@@ -587,9 +588,9 @@ fn fb_is_template(rule: ref Rule) -> bool {
 	return false
 }
 
-// The builtins whose first byte is known, and `empty`, which consumes
-// nothing. Every other one - `any`, `eof`, the `*0` runs, the numbers with a
-// sign - says nothing.
+// The builtins whose first byte is known, `empty`, which consumes nothing, and
+// `eof`, which consumes nothing either and matches at the end alone. Every
+// other one - `any`, the `*0` runs, the numbers with a sign - says nothing.
 fn fb_builtin(name: String) -> Start {
 	// `raw_ident` is the ASCII class or a wide alphanumeric character, whose
 	// first byte is a UTF-8 lead byte.
@@ -620,6 +621,8 @@ fn fb_builtin(name: String) -> Start {
 		['\t' as i64, '\t' as i64, ' ' as i64, ' ' as i64]
 	} else if name == "multispace1" {
 		['\t' as i64, '\r' as i64, ' ' as i64, ' ' as i64]
+	} else if name == "line_ending" {
+		['\n' as i64, '\n' as i64, '\r' as i64, '\r' as i64]
 	} else if name == "string" {
 		['"' as i64, '"' as i64]
 	} else if name == "char" {
@@ -629,6 +632,12 @@ fn fb_builtin(name: String) -> Start {
 	}
 	if name == "empty" {
 		return start_transparent()
+	}
+	if name == "eof" {
+		return Start {
+			consuming: next_nothing(),
+			empty: Next { bytes: byte_set(), end: true },
+		}
 	}
 	if name == "multispace0" {
 		return fb_builtin("multispace1").optional()

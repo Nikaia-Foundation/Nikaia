@@ -867,10 +867,10 @@ pub fn ledger_infer_package<H: LedgerInferHost>(ledger: &mut Ledger, units: &[Pa
     host.infer_throws(&mut typed);
     let catching = ledger_units_catching(units);
     if !catching.is_empty() && ledger_error_sets_named(&typed, &ledger) { host.check_units_again(&typed, &catching); }
+    host.infer_touch(ledger);
     host.infer_panics(ledger, &typed);
     for contract in ledger.functions.values_mut() { (*contract).lands = vec![]; }
     host.infer_throws(ledger);
-    host.infer_touch(ledger);
     ledger_result_sources(ledger, units.len() as i64, host);
     host.infer_keeps(ledger);
     for _round in 0..8 {

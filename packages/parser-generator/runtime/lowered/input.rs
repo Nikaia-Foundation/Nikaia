@@ -370,6 +370,7 @@ impl RtError for ParseError {
 }
 
 impl RtError for EmptyError {
+    #[inline]
     fn or(self, _other: EmptyError) -> EmptyError { self }
     fn told(&self) -> String { String::from("the input does not match") }
 }

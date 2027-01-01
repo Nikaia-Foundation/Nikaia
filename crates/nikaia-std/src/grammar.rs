@@ -302,6 +302,7 @@ impl Span {
     /// input past 4 GiB has a position no `u32` holds, and stops the program
     /// as an overflow does.
     #[doc(hidden)]
+    #[inline]
     pub fn of(range: std::ops::Range<usize>) -> Span {
         let offset = |at: usize| {
             u32::try_from(at)

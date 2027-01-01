@@ -366,6 +366,7 @@ impl RtError for ParseError {
 }
 
 impl RtError for EmptyError {
+	@inline
 	fn or(keep self, keep _other: EmptyError) -> EmptyError {
 		return self
 	}

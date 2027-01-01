@@ -2287,9 +2287,20 @@ pub fn method_index(ledger: &Ledger) -> MethodIndex {
     MethodIndex { keys }
 }
 
+pub(crate) fn method_bucket<'r>(index: &'r MethodIndex, method: &str) -> Option<&'r [String]> { (*nikaia_std::index::get(&index.keys, nikaia_std::index::or(method.rsplit(':').next(), || ""))).map(|__nikaia_run| &__nikaia_run[..]) }
+
+pub(crate) fn has_a_method(index: &MethodIndex, method: &str) -> bool {
+    let bucket = match method_bucket(index, method) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match bucket.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |key| {
+        nikaia_std::index::or(match key.strip_suffix(::core::convert::AsRef::<str>::as_ref(method)) {
+            Some(__nikaia_it) => Some(__nikaia_it.ends_with("::")),
+            None => None,
+        }, || false)
+    }) { __nikaia_found = true; break; } } __nikaia_found } } })
+}
+
 pub(crate) fn method_keys(index: &MethodIndex, method: &str) -> Vec<String> {
-    let last = nikaia_std::index::or(method.rsplit(':').next(), || "");
-    let bucket = match *nikaia_std::index::get(&index.keys, last) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+    let bucket = match method_bucket(index, method) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     let suffix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0);
     let mut out: Vec<String> = vec![];
     for key in bucket.iter() { if key.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix)) { out.push(nikaia_std::block::Text::from(key.to_string())); } }

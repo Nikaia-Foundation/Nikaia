@@ -1684,6 +1684,12 @@ pub fn ledger_infer_package[H: LedgerInferHost](
 	if !catching.is_empty() && ledger_error_sets_named(typed, ledger) {
 		host.check_units_again(typed, catching)
 	}
+	// **The fourth derived column** (ADR-288 D2), before the proof too: whether
+	// the order of an assignment can matter to a walk rests on what its calls
+	// touch (`bounds_moved`, #6273), and the lowering asks with it filled, so a
+	// proof made without it is walked again there. It reads the bodies and what
+	// the check resolved in them, and nothing `throws` or the proof produces.
+	host.infer_touch(ledger)
 	host.infer_panics(ledger, typed)
 	// `keeps` works `lands` out again, on the settled columns.
 	for (_, mut contract) in ledger.functions {
@@ -1694,9 +1700,6 @@ pub fn ledger_infer_package[H: LedgerInferHost](
 	// this one needs nothing from the other, and both read the same method
 	// answers (ADR-288).
 	host.infer_throws(ledger)
-	// **The fourth derived column** (ADR-288 D2). After `throws` for
-	// tidiness: it reads the same bodies and needs nothing either produced.
-	host.infer_touch(ledger)
 	// **The fifth derived column** (ADR-views-v5 D2): its fixpoint reads a
 	// callee's `signature`, which the item loop wrote, and a callee's own
 	// `keeps`. **What each result points into is written first** (#697).

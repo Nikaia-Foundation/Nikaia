@@ -10,7 +10,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             return self.wrap_in_rule_label(body, label, is_rule_start, is_lexical);
         }
         let mut variant_parsers: Vec<Vec<Tok>> = vec![];
-        let mut sets: Vec<Option<ByteSet>> = vec![];
+        let mut sets: Vec<Option<Next>> = vec![];
         variant_parsers.reserve(variants.iter().size_hint().0); for v in variants.iter() {
             if is_lexical || hoist { sets.push(self.first_bytes.alternative(&v.pattern, !is_lexical)); }
             variant_parsers.push(self.alternative_parser(v, ret_type, is_lexical, skip_inside));

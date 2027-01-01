@@ -1548,7 +1548,7 @@ reaches = ["stack"]
 touches = []
 views = ["pattern: borrowed"]
 maps = ["self.rules: keyed", "self.starts: keyed"]
-signature = "(ref self, pattern: ref Vec[ModelPattern], trivia_skipped: bool) -> ByteSet?"
+signature = "(ref self, pattern: ref Vec[ModelPattern], trivia_skipped: bool) -> Next?"
 
 [fn."FirstBytes::blanks"]
 pub = true
@@ -1821,6 +1821,7 @@ views = ["holes: borrowed"]
 signature = "(ref mut self, mut out: String, mut at: Spacing, holes: ref Vec[(String, Vec[Tok])])"
 
 [fn."Next::and"]
+pub = true
 sync = "inferred"
 panics = false
 touches = []
@@ -1828,6 +1829,7 @@ views = ["other: borrowed"]
 signature = "(ref self, other: ref Next) -> Next"
 
 [fn."Next::or"]
+pub = true
 sync = "inferred"
 panics = false
 touches = []
@@ -1835,6 +1837,7 @@ views = ["other: borrowed"]
 signature = "(ref self, other: ref Next) -> Next"
 
 [fn."Next::same"]
+pub = true
 sync = "inferred"
 panics = false
 touches = []
@@ -2206,7 +2209,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["set: borrowed", "behind: borrowed"]
-signature = "(set: ref ByteSet, behind: ref ByteSet?) -> bool"
+signature = "(set: ref Next, behind: ref Next?) -> bool"
 
 [fn."append"]
 pub = true
@@ -2608,7 +2611,7 @@ panics = true
 reaches = ["stack"]
 touches = []
 views = ["alts: borrowed", "sets: borrowed"]
-signature = "(alts: ref Vec[Vec[Tok]], sets: ref Vec[ByteSet?]) -> Vec[Tok]"
+signature = "(alts: ref Vec[Vec[Tok]], sets: ref Vec[Next?]) -> Vec[Tok]"
 
 [fn."chunk_fn"]
 sync = "inferred"
@@ -3819,7 +3822,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["a: borrowed", "b: borrowed"]
-signature = "(a: ref ByteSet?, b: ref ByteSet?) -> ByteSet?"
+signature = "(a: ref Next?, b: ref Next?) -> Next?"
 
 [fn."keeps_are_cut"]
 pub = true
@@ -4090,7 +4093,7 @@ panics = true
 reaches = ["stack"]
 touches = []
 views = ["set: borrowed"]
-signature = "(set: ref ByteSet?) -> Vec[Tok]"
+signature = "(set: ref Next?) -> Vec[Tok]"
 
 [fn."may_fail"]
 sync = "inferred"
@@ -4194,7 +4197,7 @@ panics = true
 reaches = ["stack"]
 touches = []
 views = ["set: borrowed"]
-signature = "(set: ref ByteSet) -> Vec[Tok]"
+signature = "(set: ref Next) -> Vec[Tok]"
 
 [fn."next_anything"]
 sync = "inferred"
@@ -4209,6 +4212,7 @@ touches = []
 signature = "(bs: Bytes, from: i64) -> i64"
 
 [fn."next_nothing"]
+pub = true
 sync = "inferred"
 panics = false
 touches = []
@@ -5031,7 +5035,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["sets: borrowed"]
-signature = "(sets: ref Vec[ByteSet?], at: i64) -> ByteSet?"
+signature = "(sets: ref Vec[Next?], at: i64) -> Next?"
 
 [fn."set_binding"]
 pub = true
@@ -6096,11 +6100,13 @@ equates = true
 hashes = true
 
 [type."Next"]
-fields = ["bytes: ByteSet", "end: bool"]
+pub = true
+fields = ["pub bytes: ByteSet", "pub end: bool"]
 compares = true
 equates = true
 hashes = true
 copies = true
+functions = ["or", "and", "same"]
 
 [type."ReturnTypeKind"]
 pub = true

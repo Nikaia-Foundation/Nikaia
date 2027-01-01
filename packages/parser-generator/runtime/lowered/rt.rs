@@ -1191,6 +1191,7 @@ pub fn recorded_cut_scope__sync<O, I: Ctx, E: Diagnostics, __NikaiaFails: nikaia
 }
 
 #[allow(dead_code)]
+#[inline]
 pub async fn opt_recording<O, I: ParserInput + Ctx, E: RtError, __NikaiaFails: nikaia_std::error::Held>(input: &mut I, rule: impl ::core::ops::AsyncFnOnce(&mut I) -> Result<O, __NikaiaFails>) -> Result<Option<O>, nikaia_std::error::Entering<__NikaiaFails>> where E: ::core::fmt::Debug + 'static {
     let back = input.kept();
     let start = input.offset();
@@ -1213,6 +1214,7 @@ pub async fn opt_recording<O, I: ParserInput + Ctx, E: RtError, __NikaiaFails: n
 }
 
 #[allow(non_snake_case, dead_code)]
+#[inline]
 pub fn opt_recording__sync<O, I: ParserInput + Ctx, E: RtError, __NikaiaFails: nikaia_std::error::Held>(input: &mut I, rule: impl ::core::ops::FnOnce(&mut I) -> Result<O, __NikaiaFails>) -> Result<Option<O>, nikaia_std::error::Entering<__NikaiaFails>> where E: ::core::fmt::Debug + 'static {
     let back = input.kept();
     let start = input.offset();
@@ -1269,6 +1271,7 @@ pub fn labelled__sync<O, I: ParserInput, E: RtError, __NikaiaFails: nikaia_std::
 }
 
 #[allow(dead_code)]
+#[inline]
 pub async fn expected<O, I: ParserInput, E: RtError, __NikaiaFails: nikaia_std::error::Held>(input: &mut I, what: &str, rule: impl ::core::ops::AsyncFnOnce(&mut I) -> Result<O, __NikaiaFails>) -> Result<O, nikaia_std::error::Entering<__NikaiaFails>> where E: ::core::fmt::Debug + 'static {
     let start = input.offset();
     Ok(match rule(input).await { __nikaia_result => match __nikaia_result {
@@ -1285,6 +1288,7 @@ pub async fn expected<O, I: ParserInput, E: RtError, __NikaiaFails: nikaia_std::
 }
 
 #[allow(non_snake_case, dead_code)]
+#[inline]
 pub fn expected__sync<O, I: ParserInput, E: RtError, __NikaiaFails: nikaia_std::error::Held>(input: &mut I, what: &str, rule: impl ::core::ops::FnOnce(&mut I) -> Result<O, __NikaiaFails>) -> Result<O, nikaia_std::error::Entering<__NikaiaFails>> where E: ::core::fmt::Debug + 'static {
     let start = input.offset();
     Ok(match rule(input) {
@@ -1762,6 +1766,7 @@ pub(crate) fn __nikaia_test_36() -> Result<(), std::boxed::Box<dyn std::error::E
 }
 
 #[allow(dead_code)]
+#[inline]
 pub async fn repeat_collecting_bounded<O, K: Collect<O>, I: ParserInput + Ctx, E: RtError, __NikaiaFails: nikaia_std::error::Held>(input: &mut I, min: i64, max: Option<i64>, rule: &mut impl ::core::ops::AsyncFnMut(&mut I) -> Result<O, __NikaiaFails>) -> Result<K, nikaia_std::error::Entering<__NikaiaFails>> where E: ::core::fmt::Debug + 'static {
     let mut all = K::empty();
     while (all.len() as i64) < nikaia_std::index::or(max, || i64::MAX.into()) {
@@ -1797,6 +1802,7 @@ pub async fn repeat_collecting_bounded<O, K: Collect<O>, I: ParserInput + Ctx, E
 }
 
 #[allow(non_snake_case, dead_code)]
+#[inline]
 pub fn repeat_collecting_bounded__sync<O, K: Collect<O>, I: ParserInput + Ctx, E: RtError, __NikaiaFails: nikaia_std::error::Held>(input: &mut I, min: i64, max: Option<i64>, rule: &mut impl ::core::ops::FnMut(&mut I) -> Result<O, __NikaiaFails>) -> Result<K, nikaia_std::error::Entering<__NikaiaFails>> where E: ::core::fmt::Debug + 'static {
     let mut all = K::empty();
     while (all.len() as i64) < nikaia_std::index::or(max, || i64::MAX.into()) {
@@ -1862,6 +1868,7 @@ pub fn repeat_counting__sync<I: ParserInput + Ctx, E: RtError, __NikaiaFails: ni
 }
 
 #[allow(dead_code)]
+#[inline]
 pub async fn repeat_counting_bounded<I: ParserInput + Ctx, E: RtError, __NikaiaFails: nikaia_std::error::Held>(input: &mut I, min: i64, max: Option<i64>, rule: &mut impl ::core::ops::AsyncFnMut(&mut I) -> Result<(), __NikaiaFails>) -> Result<i64, nikaia_std::error::Entering<__NikaiaFails>> where E: ::core::fmt::Debug + 'static {
     let mut n: i64 = 0;
     while n < nikaia_std::index::or(max, || i64::MAX.into()) {
@@ -1897,6 +1904,7 @@ pub async fn repeat_counting_bounded<I: ParserInput + Ctx, E: RtError, __NikaiaF
 }
 
 #[allow(non_snake_case, dead_code)]
+#[inline]
 pub fn repeat_counting_bounded__sync<I: ParserInput + Ctx, E: RtError, __NikaiaFails: nikaia_std::error::Held>(input: &mut I, min: i64, max: Option<i64>, rule: &mut impl ::core::ops::FnMut(&mut I) -> Result<(), __NikaiaFails>) -> Result<i64, nikaia_std::error::Entering<__NikaiaFails>> where E: ::core::fmt::Debug + 'static {
     let mut n: i64 = 0;
     while n < nikaia_std::index::or(max, || i64::MAX.into()) {

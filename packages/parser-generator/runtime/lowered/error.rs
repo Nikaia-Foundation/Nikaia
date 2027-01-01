@@ -510,6 +510,7 @@ pub trait Diagnostics {
 }
 
 impl Diagnostics for ParseError {
+    #[inline]
     fn recording() -> bool { true }
     fn fail(offset: i64, rest: &[u8], message: &str) -> ParseError { ParseError::from_stream(offset, &rest).with_message(nikaia_std::block::Text::from(message.to_string())).with_priority(PRIO_STRUCTURAL) }
     fn item(self, index: i64) -> ParseError {
@@ -578,20 +579,35 @@ impl nikaia_std::block::DeepSize for EmptyError {
 }
 
 impl Diagnostics for EmptyError {
+    #[inline]
     fn recording() -> bool { false }
+    #[inline]
     fn fail(_offset: i64, _rest: &[u8], _message: &str) -> EmptyError { EmptyError {  } }
+    #[inline]
     fn item(self, _index: i64) -> EmptyError { self }
+    #[inline]
     fn labelled(self, _start: i64, _label: &str) -> EmptyError { self }
+    #[inline]
     fn expected(self, _start: i64, _what: &str) -> EmptyError { self }
+    #[inline]
     fn in_lookahead(self) -> EmptyError { self }
+    #[inline]
     fn counted_from(self, _at: i64) -> EmptyError { self }
+    #[inline]
     fn from_parse_error(_e: ParseError) -> EmptyError { EmptyError {  } }
+    #[inline]
     fn into_parse_error(self) -> Option<ParseError> { None }
+    #[inline]
     fn external(_offset: i64, _rest: &[u8], _message: &str) -> EmptyError { EmptyError {  } }
+    #[inline]
     fn refusal(_offset: i64, _rest: &[u8], _message: &str) -> EmptyError { EmptyError {  } }
+    #[inline]
     fn invalid_utf8(_offset: i64, _rest: &[u8], _byte: u8) -> EmptyError { EmptyError {  } }
+    #[inline]
     fn record<S>(&self, _cx: &mut ParseContext<S>, _start: i64) { }
+    #[inline]
     fn record_if_begun<S>(&self, _cx: &mut ParseContext<S>, _start: i64) { }
+    #[inline]
     fn keep<S>(self, _cx: &mut ParseContext<S>, _start: i64) { }
 }
 

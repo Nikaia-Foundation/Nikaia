@@ -123,8 +123,8 @@ grammar LedgerValue {
 
 	rule TRAILING = "," -> { } | empty -> { }
 	rule QUOTED -> ref String = "\"" s:text(INSIDE) "\"" -> { s }
-	rule INSIDE = PIECE* -> { }
-	rule PIECE = ESCAPED -> { } | not("\"") not("\\") any -> { }
+	// In one choice, so what stands between two escapes is found in one scan.
+	rule INSIDE = (ESCAPED | not("\"") not("\\") any)* -> { }
 	rule ESCAPED = "\\" any -> { }
 }
 

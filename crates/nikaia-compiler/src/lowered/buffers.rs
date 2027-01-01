@@ -3420,16 +3420,31 @@ pub(crate) fn text_by_every_method(ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '
 
 pub(crate) fn methods_judged(index: &MethodIndex, method: &str, owner: Option<&str>, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Vec<String> {
     let typed = match owner { Some(__nikaia_value) => __nikaia_value, None => return method_keys(index, method) };
-    if !methods_of(ask.own_methods, method, typed).is_empty() || !methods_of(ask.library_methods, method, typed).is_empty() { return methods_of(index, method, typed); }
+    if has_a_method_of(ask.own_methods, method, typed) || has_a_method_of(ask.library_methods, method, typed) { return methods_of(index, method, typed); }
     method_keys(index, method)
 }
 
 pub(crate) fn methods_of(index: &MethodIndex, method: &str, owner: &str) -> Vec<String> {
-    let own = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = method] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
-    let suffix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = own] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0);
     let mut out: Vec<String> = vec![];
-    for key in method_keys(index, method) { if key == own || key.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix)) { out.push(key); } }
+    let bucket = match method_bucket(index, method) { Some(__nikaia_value) => __nikaia_value, None => return out };
+    for key in bucket.iter() { if a_key_of(key, method, owner) { out.push(nikaia_std::block::Text::from(key.to_string())); } }
     out
+}
+
+pub(crate) fn has_a_method_of(index: &MethodIndex, method: &str, owner: &str) -> bool {
+    let bucket = match method_bucket(index, method) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match bucket.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |key| { a_key_of(key, method, owner) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+}
+
+pub(crate) fn a_key_of(key: &str, method: &str, owner: &str) -> bool {
+    let of = match match match key.strip_suffix(::core::convert::AsRef::<str>::as_ref(method)) {
+        Some(__nikaia_it) => __nikaia_it.strip_suffix("::"),
+        None => None,
+    } {
+        Some(__nikaia_it) => __nikaia_it.strip_suffix(owner),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return false };
+    of.is_empty() || of.ends_with("::")
 }
 
 pub(crate) fn receiver_written_type(receiver: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &BufferWalk) -> Option<String> {
@@ -5401,7 +5416,7 @@ pub(crate) fn judged_type(receiver: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '
         Expr::MethodCall { method, .. } => {
             let method = *method;
             let called = ask.names.resolve(&method);
-            if !method_keys(ask.own_methods, called).is_empty() { return None; }
+            if has_a_method(ask.own_methods, called) { return None; }
             std_method_result_type(ask.library, ask.library_methods, called)
         },
         _ => None,

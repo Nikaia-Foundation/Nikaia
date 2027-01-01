@@ -19,15 +19,19 @@ impl nikaia_std::block::DeepSize for BoundsOrderSide {
 
 pub(crate) fn bounds_order_side() -> BoundsOrderSide { BoundsOrderSide { reads: collections::BTreeSet::new(), changes: collections::BTreeSet::new(), anything: false, calls: false, acts: false, checks: false } }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) struct BoundsOrderWalk {
-    pub(crate) by_lambdas: collections::BTreeSet<String>,
-    pub(crate) asked: Vec<(i64, BoundsOrderSide, BoundsOrderSide)>,
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct BoundsOrderAsked<'a, 'a1> {
+    pub(crate) assigns: Vec<(&'a Expr, &'a Expr)>,
+    pub(crate) lambdas: Vec<&'a1 Expr>,
+}
+impl<'a, 'a1> BoundsOrderAsked<'a, 'a1> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
 }
 #[automatically_derived]
-impl nikaia_std::block::DeepSize for BoundsOrderWalk {
+impl<'a, 'a1> nikaia_std::block::DeepSize for BoundsOrderAsked<'a, 'a1> {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.by_lambdas) + nikaia_std::__nikaia_deep_size!(self.asked)
+        nikaia_std::__nikaia_deep_size!(self.assigns) + nikaia_std::__nikaia_deep_size!(self.lambdas)
     }
 }
 
@@ -41,125 +45,168 @@ pub(crate) fn bounds_ordered(program: &Program, moved: collections::BTreeSet<i64
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn bounds_moved(program: &Program, facts: &CheckFacts, ledgers: &[&Ledger], words: &parsing::InternerContext) -> collections::BTreeSet<i64> {
-    let mut walk = BoundsOrderWalk { by_lambdas: collections::BTreeSet::new(), asked: vec![] };
-    for item in program.items.iter() { bounds_order_item(&mut walk, &item.node, facts, ledgers, words); }
-    for item in program.set_aside.iter() { bounds_order_item(&mut walk, &item.node, facts, ledgers, words); }
+    let asked = bounds_order_asked(program);
     let mut moved: collections::BTreeSet<i64> = collections::BTreeSet::new();
-    for (target, inside, right) in walk.asked.iter() {
-        let target = *target;
-        if bounds_order_matters(inside, right, &walk.by_lambdas) { moved.insert(target); }
+    let mut by_lambdas: Option<collections::BTreeSet<String>> = None;
+    for (target, value) in asked.assigns.iter() {
+        let target = *target;let value = *value;
+        let mut inside = bounds_order_side();
+        for part in emit_noticed_parts(target) { bounds_order_expr(part, &mut inside, facts, ledgers, words); }
+        let mut right = bounds_order_side();
+        bounds_order_expr(value, &mut right, facts, ledgers, words);
+        if bounds_order_matters(&inside, &right) {
+            moved.insert(node_key(target));
+            continue;
+        }
+        if !right.calls || inside.reads.is_empty() { continue; }
+        if by_lambdas.is_none() {
+            let mut held = bounds_order_side();
+            for lambda in asked.lambdas.iter() {
+                let lambda = *lambda;
+                bounds_order_expr(lambda, &mut held, facts, ledgers, words);
+            }
+            by_lambdas = Some(held.changes.copy_owned());
+        }
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match inside.reads.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| {
+            nikaia_std::index::or(match by_lambdas.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.contains(nikaia_std::index::as_text(&name))),
+                None => None,
+            }, || false)
+        }) { __nikaia_found = true; break; } } __nikaia_found } } }) { moved.insert(node_key(target)); }
     }
     moved
 }
 
-#[inline(always)]
-pub(crate) fn bounds_order_matters(inside: &BoundsOrderSide, right: &BoundsOrderSide, by_lambdas: &collections::BTreeSet<String>) -> bool {
-    if inside.anything || inside.acts || !inside.changes.is_empty() { return true; }
-    if right.anything || inside.checks && right.acts { return true; }
-    for name in inside.reads.iter() { if right.changes.contains(nikaia_std::index::as_text(&name)) || right.calls && by_lambdas.contains(nikaia_std::index::as_text(&name)) { return true; } }
-    false
+pub(crate) fn bounds_order_asked(program: &Program) -> BoundsOrderAsked<'_, '_> {
+    let mut asked = BoundsOrderAsked { assigns: vec![], lambdas: vec![] };
+    let mut blocks: Vec<&Block> = vec![];
+    for item in program.items.iter() { bounds_order_bodies(&item.node, &mut blocks); }
+    for item in program.set_aside.iter() { bounds_order_bodies(&item.node, &mut blocks); }
+    let mut nodes: Vec<&Expr> = vec![];
+    let mut at: i64 = 0;
+    while ((at) as usize) < blocks.len() {
+        let block = *unsafe { nikaia_std::proven::read(&blocks, (at) as usize) };
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        for stmt in block.stmts.iter() {
+            match &stmt.node {
+                Stmt::Assign { target, value, .. } => { if !emit_noticed_parts(target).is_empty() { asked.assigns.push((target, value)); } },
+                Stmt::For { body, handler, .. } => {
+                    blocks.push(body);
+                    match handler {
+                        None => { },
+                        Some(caught) => { blocks.push(caught); },
+                    }
+                },
+                Stmt::While { body, .. } => { blocks.push(body); },
+                _ => { },
+            }
+            nodes.clear();
+            check_visit_stmt_into(&stmt.node, &mut nodes);
+            let mut next: i64 = 0;
+            while ((next) as usize) < nodes.len() {
+                let node = *unsafe { nikaia_std::proven::read(&nodes, (next) as usize) };
+                next = unsafe { nikaia_std::proven::add::<i64>(next, 1) };
+                match node {
+                    Expr::Closure { .. } => { asked.lambdas.push(node); },
+                    Expr::LitInterpolated { parts, .. } => {
+                        for part in parts.iter() {
+                            match part {
+                                FPart::Hole { expr: hole, .. } => { check_visit_preorder_into(hole, &mut nodes); },
+                                _ => { },
+                            }
+                        }
+                    },
+                    _ => { },
+                }
+                check_visit_own_blocks_into(node, &mut blocks);
+            }
+        }
+    }
+    asked
 }
 
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub(crate) fn bounds_order_item(walk: &mut BoundsOrderWalk, item: &Item, facts: &CheckFacts, ledgers: &[&Ledger], words: &parsing::InternerContext) {
-    let mut unread = bounds_order_side();
+pub(crate) fn bounds_order_bodies<'a>(item: &'a Item, out: &mut Vec<&'a Block>) {
     match item {
-        Item::Fn { body, .. } => { bounds_order_block(walk, body, &mut unread, facts, ledgers, words); },
-        Item::Test { body, .. } => { bounds_order_block(walk, body, &mut unread, facts, ledgers, words); },
-        Item::Bench { body, .. } => { bounds_order_block(walk, body, &mut unread, facts, ledgers, words); },
-        Item::Impl { methods, .. } => { for method in methods.iter() { bounds_order_item(walk, &method.node, facts, ledgers, words); } },
+        Item::Fn { body, .. } => { out.push(body); },
+        Item::Test { body, .. } => { out.push(body); },
+        Item::Bench { body, .. } => { out.push(body); },
+        Item::Impl { methods, .. } => { for method in methods.iter() { bounds_order_bodies(&method.node, out); } },
         _ => { },
     }
 }
 
+pub(crate) fn bounds_order_matters(inside: &BoundsOrderSide, right: &BoundsOrderSide) -> bool {
+    if inside.anything || inside.acts || !inside.changes.is_empty() { return true; }
+    if right.anything || inside.checks && right.acts { return true; }
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match inside.reads.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { right.changes.contains(nikaia_std::index::as_text(&name)) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+}
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn bounds_order_block(walk: &mut BoundsOrderWalk, block: &Block, side: &mut BoundsOrderSide, facts: &CheckFacts, ledgers: &[&Ledger], words: &parsing::InternerContext) {
+pub(crate) fn bounds_order_block(block: &Block, side: &mut BoundsOrderSide, facts: &CheckFacts, ledgers: &[&Ledger], words: &parsing::InternerContext) {
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::Assign { target, value, .. } => {
-                bounds_order_assign(walk, target, value, side, facts, ledgers, words);
+                bounds_order_assign(target, value, side, facts, ledgers, words);
                 continue;
             },
             Stmt::For { iter, mutable, body, handler, .. } => {
                 let mutable = *mutable;
                 if mutable { bounds_order_change(iter, side, words); }
-                bounds_order_block(walk, body, side, facts, ledgers, words);
+                bounds_order_block(body, side, facts, ledgers, words);
                 match handler {
                     None => { },
-                    Some(caught) => { bounds_order_block(walk, caught, side, facts, ledgers, words); },
+                    Some(caught) => { bounds_order_block(caught, side, facts, ledgers, words); },
                 }
             },
-            Stmt::While { body, .. } => { bounds_order_block(walk, body, side, facts, ledgers, words); },
+            Stmt::While { body, .. } => { bounds_order_block(body, side, facts, ledgers, words); },
             Stmt::Emit(_) => { side.acts = true; },
             _ => { },
         }
-        for root in emit_holes_stmt_roots(&stmt.node) { bounds_order_expr(walk, root, side, facts, ledgers, words); }
+        for root in emit_holes_stmt_roots(&stmt.node) { bounds_order_expr(root, side, facts, ledgers, words); }
     }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn bounds_order_assign(walk: &mut BoundsOrderWalk, target: &Expr, value: &Expr, side: &mut BoundsOrderSide, facts: &CheckFacts, ledgers: &[&Ledger], words: &parsing::InternerContext) {
+pub(crate) fn bounds_order_assign(target: &Expr, value: &Expr, side: &mut BoundsOrderSide, facts: &CheckFacts, ledgers: &[&Ledger], words: &parsing::InternerContext) {
     bounds_order_change(target, side, words);
-    let parts = emit_noticed_parts(target);
-    let mut right = bounds_order_side();
-    bounds_order_expr(walk, value, &mut right, facts, ledgers, words);
-    bounds_order_onto(&right, side);
-    let mut inside = bounds_order_side();
-    for part in parts.iter() {
-        let part = *part;
-        bounds_order_expr(walk, part, &mut inside, facts, ledgers, words);
-    }
-    bounds_order_onto(&inside, side);
+    bounds_order_expr(value, side, facts, ledgers, words);
+    for part in emit_noticed_parts(target) { bounds_order_expr(part, side, facts, ledgers, words); }
     match root_of(words, target) {
         None => { },
         Some(root) => { side.reads.insert(root); },
     }
-    if !parts.is_empty() { walk.asked.push((node_key(target), inside, right)); }
-}
-
-pub(crate) fn bounds_order_onto(from: &BoundsOrderSide, side: &mut BoundsOrderSide) {
-    side.reads.extend(from.reads.iter().cloned());
-    side.changes.extend(from.changes.iter().cloned());
-    side.anything = side.anything || from.anything;
-    side.calls = side.calls || from.calls;
-    side.acts = side.acts || from.acts;
-    side.checks = side.checks || from.checks;
 }
 
 pub(crate) fn bounds_order_change(place: &Expr, side: &mut BoundsOrderSide, words: &parsing::InternerContext) { side.changes.insert(match root_of(words, place) { Some(__nikaia_value) => __nikaia_value, None => return }); }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn bounds_order_expr(walk: &mut BoundsOrderWalk, expr: &Expr, side: &mut BoundsOrderSide, facts: &CheckFacts, ledgers: &[&Ledger], words: &parsing::InternerContext) {
+pub(crate) fn bounds_order_expr(expr: &Expr, side: &mut BoundsOrderSide, facts: &CheckFacts, ledgers: &[&Ledger], words: &parsing::InternerContext) {
     bounds_order_node(expr, side, facts, ledgers, words);
     match expr {
         Expr::Closure { body, .. } => {
-            let mut held = bounds_order_side();
-            bounds_order_block(walk, body, &mut held, facts, ledgers, words);
-            walk.by_lambdas.extend(held.changes.iter().cloned());
-            bounds_order_onto(&held, side);
+            bounds_order_block(body, side, facts, ledgers, words);
             return;
         },
         Expr::LitInterpolated { parts, .. } => {
             for part in parts.iter() {
                 match part {
-                    FPart::Hole { expr: hole, .. } => { bounds_order_expr(walk, hole, side, facts, ledgers, words); },
+                    FPart::Hole { expr: hole, .. } => { bounds_order_expr(hole, side, facts, ledgers, words); },
                     _ => { },
                 }
             }
         },
         _ => { },
     }
-    for child in check_visit_children(expr) { bounds_order_expr(walk, child, side, facts, ledgers, words); }
+    for child in check_visit_children(expr) { bounds_order_expr(child, side, facts, ledgers, words); }
     let mut blocks: Vec<&Block> = vec![];
     check_visit_own_blocks_into(expr, &mut blocks);
     for block in blocks.iter() {
         let block = *block;
-        bounds_order_block(walk, block, side, facts, ledgers, words);
+        bounds_order_block(block, side, facts, ledgers, words);
     }
 }
 

@@ -257,15 +257,18 @@ pub fn literal[I: ParserInput + Ctx, E: RtError](mut input: I, what: Bytes) sync
 	input.advance(what.len())
 }
 
-/// Moves past a line feed, or a carriage return and a line feed, and gives
-/// them.
-pub fn line_ending[I: ParserInput + Ctx, E: RtError](mut input: I) -> String sync throws {
-	if input.rest_bytes().starts_with("\n".bytes) {
+/// Moves past a line feed, or a carriage return and a line feed, and says
+/// whether the carriage return was there: the generated code names the text it
+/// stands for, so no text is made for it.
+@inline
+pub fn line_ending[I: ParserInput + Ctx, E: RtError](mut input: I) -> bool sync throws {
+	let rest = input.rest_bytes()
+	if !rest.is_empty() && rest[0] == '\n' {
 		input.advance(1)
-		return "\n"
+		return false
 	}
 	literal[I, E](input, "\r\n".bytes)
-	return "\r\n"
+	return true
 }
 
 /// The word `true` or `false`.
@@ -558,7 +561,11 @@ pub fn quoted_char_bytes[C: Ctx, E: RtError](mut input: ParseBytesOf[C]) -> scal
 }
 
 /// The quote that ends a character or a text, expected where it is missing.
-fn closing_quote[I: ParserInput + Ctx, E: RtError](mut input: I, quote: Bytes, name: String) sync throws {
+fn closing_quote[I: ParserInput + Ctx, E: RtError](
+	mut input: I,
+	quote: Bytes,
+	name: String,
+) sync throws {
 	literal[I, E](input, quote) catch {
 		ErrMode[E]::Backtrack(e) => throw ErrMode::Backtrack(expected_too(e, name)),
 		else => throw error,
@@ -708,7 +715,8 @@ fn line_ending_seen(source: String) -> String {
 	let found = line_ending[ParseInputOf[ParseContext[i64]], ParseError](input) catch {
 		else => return failed_at(error)
 	}
-	return f"{found.bytes.len()} at {input.offset()}"
+	let read = if found { 2 } else { 1 }
+	return f"{read} at {input.offset()}"
 }
 
 test "a line ends with a line feed or with both" {

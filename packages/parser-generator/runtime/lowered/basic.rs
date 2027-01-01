@@ -210,13 +210,15 @@ pub fn literal<I: ParserInput + Ctx, E: RtError>(input: &mut I, what: &[u8]) -> 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn line_ending<I: ParserInput + Ctx, E: RtError>(input: &mut I) -> Result<String, nikaia_std::error::Thrown<ErrMode<E>>> {
-    if input.rest_bytes().starts_with(&"\n".as_bytes()) {
+#[inline]
+pub fn line_ending<I: ParserInput + Ctx, E: RtError>(input: &mut I) -> Result<bool, nikaia_std::error::Thrown<ErrMode<E>>> {
+    let rest = input.rest_bytes();
+    if !rest.is_empty() && *unsafe { nikaia_std::proven::read(&rest, (0) as usize) } == b'\x0a' {
         input.advance(1);
-        return Ok(String::from("\n"));
+        return Ok(false);
     }
     literal::<I, E>(input, &"\r\n".as_bytes())?;
-    Ok(String::from("\r\n"))
+    Ok(true)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -866,7 +868,8 @@ pub(crate) fn line_ending_seen(source: &str) -> String {
             }
         },
     };
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found.as_bytes().len() as i64, __nikaia_f1 = input.offset()] 44, "{} at {}", __nikaia_f0, __nikaia_f1)
+    let read = if found { 2 } else { 1 };
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = read, __nikaia_f1 = input.offset()] 44, "{} at {}", __nikaia_f0, __nikaia_f1)
 }
 
 pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {

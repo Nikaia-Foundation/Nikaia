@@ -190,7 +190,10 @@ pub fn fail[I: ParserInput, E: RtError](input: I, message: String) -> ErrMode[E]
 /// cut: the next alternative is tried, and what it finds may win. The reason
 /// is written only where the error is kept, so the pass without a record pays
 /// nothing for it.
-pub fn turned_down[I: ParserInput, E: Diagnostics](input: I, reason: fn() -> String sync) -> ErrMode[E] sync {
+pub fn turned_down[I: ParserInput, E: Diagnostics](
+	input: I,
+	reason: fn() -> String sync,
+) -> ErrMode[E] sync {
 	if !E::recording() {
 		return ErrMode::Backtrack(E::external(input.offset(), "".bytes, ""))
 	}
@@ -200,7 +203,10 @@ pub fn turned_down[I: ParserInput, E: Diagnostics](input: I, reason: fn() -> Str
 
 /// **What an action refused behind a cut**: the parse ends with it, and no
 /// failure recorded before it competes.
-pub fn refused[I: ParserInput, E: Diagnostics](input: I, reason: fn() -> String sync) -> ErrMode[E] sync {
+pub fn refused[I: ParserInput, E: Diagnostics](
+	input: I,
+	reason: fn() -> String sync,
+) -> ErrMode[E] sync {
 	if !E::recording() {
 		return ErrMode::Cut(E::refusal(input.offset(), "".bytes, ""))
 	}
@@ -1178,6 +1184,7 @@ pub fn recorded_cut_scope[O, I: Ctx, E: Diagnostics](
 
 /// `x?`: at most once. A miss is recorded, not thrown away: if the rule later
 /// fails at an earlier place, or input is left over, it is the better message.
+@inline
 pub fn opt_recording[O, I: ParserInput + Ctx, E: RtError](
 	mut input: I,
 	rule: fn(mut input: I) -> O throws,
@@ -1215,6 +1222,7 @@ pub fn labelled[O, I: ParserInput, E: RtError](
 
 /// Gives a built-in element that fails where it began, with nothing to say, the
 /// expectation `what`.
+@inline
 pub fn expected[O, I: ParserInput, E: RtError](
 	mut input: I,
 	what: String,
@@ -1713,6 +1721,7 @@ test "the text since a place is what was read from it on" {
 /// The miss that ends the repetition is recorded, not thrown away, and an
 /// error names the item it came in. An item that took nothing ends the
 /// repetition once there are `min`; it would match for ever.
+@inline
 pub fn repeat_collecting_bounded[O, K: Collect[O], I: ParserInput + Ctx, E: RtError](
 	mut input: I,
 	min: i64,
@@ -1778,6 +1787,7 @@ pub fn repeat_counting[I: ParserInput + Ctx, E: RtError](
 }
 
 /// `repeat_counting` up to `max` times.
+@inline
 pub fn repeat_counting_bounded[I: ParserInput + Ctx, E: RtError](
 	mut input: I,
 	min: i64,
@@ -2431,7 +2441,13 @@ struct Gathered[T] {
 
 impl[T] Gathered[T] {
 	/// `value` of `items` items, from the piece that begins at `start`.
-	fn hold(mut self, start: i64, keep value: T, items: i64, merge: fn(keep T, keep T) -> T sync) sync {
+	fn hold(
+		mut self,
+		start: i64,
+		keep value: T,
+		items: i64,
+		merge: fn(keep T, keep T) -> T sync,
+	) sync {
 		self.join(value, merge)
 		self.counts.push((start, items))
 	}

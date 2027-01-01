@@ -46,6 +46,7 @@ pub struct InternCache {
 }
 
 /// The first and the last eight bytes of a text, as a slot holds them.
+@inline
 fn cache_key(bytes: Bytes) -> (u64, u64) sync {
 	let len = bytes.len()
 	if len > 8 {
@@ -82,6 +83,7 @@ impl InternCache {
 	}
 
 	/// The slot a key falls on.
+	@inline
 	fn index(self, head: u64, tail: u64) -> i64 sync {
 		let tag = head ^ tail.rotate_left(31)
 		return (tag.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> (64 - self.bits)) as i64
@@ -99,6 +101,7 @@ impl InternCache {
 
 	/// The table for the first word, so a grammar that interns nothing pays for
 	/// none.
+	@inline(never)
 	fn fill(mut self, interner: InternerContext) sync {
 		self.slots = self.empty_table()
 		self.interner = interner.clone()
@@ -112,6 +115,7 @@ impl InternCache {
 
 	/// **The symbol of `bytes` where the cache has it**, or null, and then the
 	/// caller makes the text and interns that.
+	@inline
 	pub fn lookup_bytes(mut self, interner: InternerContext, bytes: Bytes) -> Symbol? sync {
 		if self.slots.is_empty() {
 			self.fill(interner)
@@ -122,6 +126,7 @@ impl InternCache {
 
 	/// The symbol slot `at` holds, where its text is `bytes`. Beyond sixteen
 	/// bytes two texts can share a key, so the text itself is compared.
+	@inline
 	fn held(
 		self,
 		interner: InternerContext,
@@ -142,6 +147,7 @@ impl InternCache {
 	}
 
 	/// **The symbol of `text`**, from the cache or else from the interner.
+	@inline
 	pub fn intern(mut self, interner: InternerContext, text: String) -> Symbol sync {
 		if self.slots.is_empty() {
 			self.fill(interner)

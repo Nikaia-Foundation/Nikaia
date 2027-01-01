@@ -33,6 +33,7 @@ pub fn line_breaks() -> LineBreaks {
 impl LineBreaks {
 	/// Records a run of whitespace from `start` to `end`. A run that starts
 	/// where the last one ended carries its line break on.
+	@inline
 	pub fn ran(ref mut self, start: i64, end: i64, newline: bool) {
 		let carried = self.end == start && self.newline
 		self.end = end
@@ -40,6 +41,7 @@ impl LineBreaks {
 	}
 
 	/// Whether the token at `at` came right after a run with a line break.
+	@inline
 	pub fn began_a_line(ref self, at: i64) -> bool {
 		return self.end == at && self.newline
 	}
@@ -48,6 +50,7 @@ impl LineBreaks {
 	/// a place the parser went back to replaces what it had recorded from there
 	/// on. `origin` is where the input still to be read began: a stream never
 	/// goes back before it, so what ended there is let go.
+	@inline
 	pub fn skipped(ref mut self, start: i64, end: i64, origin: i64) {
 		while self.runs.len() > 0 {
 			let (from, to) = self.runs[self.runs.len() - 1]
@@ -64,6 +67,7 @@ impl LineBreaks {
 	/// Where a range from `start` to `end` ends without the whitespace skipped
 	/// last in it. The last run recorded nearly always starts before `end`;
 	/// only a look ahead leaves runs past it, which `before` passes over.
+	@inline
 	pub fn cut(ref self, start: i64, end: i64) -> i64 {
 		let mut at = end
 		for (from, to) in self.runs.iter().rev() {
@@ -80,6 +84,7 @@ impl LineBreaks {
 
 	/// `cut` where a look ahead left runs from `end` on: `before` passes over
 	/// them, and the walk back starts there.
+	@inline(never)
 	fn cut_past_a_look_ahead(ref self, start: i64, end: i64) -> i64 {
 		let count = self.runs.len() as i64
 		let mut low = self.before(end)

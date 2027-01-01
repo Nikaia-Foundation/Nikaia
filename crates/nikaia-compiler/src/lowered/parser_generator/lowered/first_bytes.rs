@@ -79,9 +79,9 @@ pub(crate) fn byte_set_of(ranges: &[i64]) -> ByteSet {
 pub(crate) fn one_byte(b: i64) -> ByteSet { byte_set_of(&vec![b, b]) }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct Next {
-    pub(crate) bytes: ByteSet,
-    pub(crate) end: bool,
+pub struct Next {
+    pub bytes: ByteSet,
+    pub end: bool,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for Next {
@@ -90,7 +90,7 @@ impl nikaia_std::block::DeepSize for Next {
     }
 }
 
-pub(crate) fn next_nothing() -> Next { Next { bytes: byte_set(), end: false } }
+pub fn next_nothing() -> Next { Next { bytes: byte_set(), end: false } }
 
 pub(crate) fn next_anything() -> Next {
     let all: u64 = 18446744073709551615u64;
@@ -98,17 +98,17 @@ pub(crate) fn next_anything() -> Next {
 }
 
 impl Next {
-    pub(crate) fn or(&self, other: &Next) -> Next {
+    pub fn or(&self, other: &Next) -> Next {
         let mut bytes = self.bytes.clone();
         bytes.union(&other.bytes);
         Next { bytes, end: self.end || other.end }
     }
-    pub(crate) fn and(&self, other: &Next) -> Next {
+    pub fn and(&self, other: &Next) -> Next {
         let mut bytes = self.bytes.clone();
         bytes.intersect(&other.bytes);
         Next { bytes, end: self.end && other.end }
     }
-    pub(crate) fn same(&self, other: &Next) -> bool { self.end == other.end && self.bytes.same(&other.bytes) }
+    pub fn same(&self, other: &Next) -> bool { self.end == other.end && self.bytes.same(&other.bytes) }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -197,10 +197,10 @@ pub fn first_bytes_new<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::See
 }
 
 impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed> FirstBytes<__S0, __S1> {
-    pub fn alternative(&self, pattern: &[ModelPattern], trivia_skipped: bool) -> Option<ByteSet> {
+    pub fn alternative(&self, pattern: &[ModelPattern], trivia_skipped: bool) -> Option<Next> {
         let begins = self.sequence(pattern, trivia_skipped).any();
-        if begins.end || begins.bytes.is_full() { return None; }
-        Some(begins.bytes)
+        if begins.bytes.is_full() { return None; }
+        Some(begins)
     }
     pub(crate) fn sequence(&self, pattern: &[ModelPattern], trivia_skipped: bool) -> Start {
         let mut all = start_transparent();
@@ -379,8 +379,9 @@ pub(crate) fn fb_is_template(rule: &Rule) -> bool {
 }
 
 pub(crate) fn fb_builtin(name: &str) -> Start {
-    let ranges: Vec<i64> = if name == "ident" || name == "raw_ident" { vec!['0' as i64, '9' as i64, 'a' as i64, 'z' as i64, 'A' as i64, 'Z' as i64, '_' as i64, '_' as i64, 128, 255] } else if name == "digit" || name == "digit1" { vec!['0' as i64, '9' as i64] } else if name == "alpha1" { vec!['a' as i64, 'z' as i64, 'A' as i64, 'Z' as i64] } else if name == "hex_digit" || name == "hex_digit1" { vec!['0' as i64, '9' as i64, 'a' as i64, 'f' as i64, 'A' as i64, 'F' as i64] } else if name == "oct_digit1" { vec!['0' as i64, '7' as i64] } else if name == "binary_digit1" { vec!['0' as i64, '1' as i64] } else if name == "space1" { vec!['\t' as i64, '\t' as i64, ' ' as i64, ' ' as i64] } else if name == "multispace1" { vec!['\t' as i64, '\r' as i64, ' ' as i64, ' ' as i64] } else if name == "string" { vec!['"' as i64, '"' as i64] } else if name == "char" { vec!['\'' as i64, '\'' as i64] } else { vec![] };
+    let ranges: Vec<i64> = if name == "ident" || name == "raw_ident" { vec!['0' as i64, '9' as i64, 'a' as i64, 'z' as i64, 'A' as i64, 'Z' as i64, '_' as i64, '_' as i64, 128, 255] } else if name == "digit" || name == "digit1" { vec!['0' as i64, '9' as i64] } else if name == "alpha1" { vec!['a' as i64, 'z' as i64, 'A' as i64, 'Z' as i64] } else if name == "hex_digit" || name == "hex_digit1" { vec!['0' as i64, '9' as i64, 'a' as i64, 'f' as i64, 'A' as i64, 'F' as i64] } else if name == "oct_digit1" { vec!['0' as i64, '7' as i64] } else if name == "binary_digit1" { vec!['0' as i64, '1' as i64] } else if name == "space1" { vec!['\t' as i64, '\t' as i64, ' ' as i64, ' ' as i64] } else if name == "multispace1" { vec!['\t' as i64, '\r' as i64, ' ' as i64, ' ' as i64] } else if name == "line_ending" { vec!['\n' as i64, '\n' as i64, '\r' as i64, '\r' as i64] } else if name == "string" { vec!['"' as i64, '"' as i64] } else if name == "char" { vec!['\'' as i64, '\'' as i64] } else { vec![] };
     if name == "empty" { return start_transparent(); }
+    if name == "eof" { return Start { consuming: next_nothing(), empty: Next { bytes: byte_set(), end: true } }; }
     if name == "multispace0" { return fb_builtin("multispace1").optional(); }
     if name == "space0" { return fb_builtin("space1").optional(); }
     if ranges.is_empty() { return start_unknown(); }

@@ -5394,8 +5394,8 @@ fn methods_judged(
 	ask: ref BufferAsk,
 ) -> Vec[String] {
 	let typed = owner ?? return method_keys(index, method)
-	if methods_of(ask.own_methods, method, typed).len() > 0
-		|| methods_of(ask.library_methods, method, typed).len() > 0 {
+	if has_a_method_of(ask.own_methods, method, typed)
+		|| has_a_method_of(ask.library_methods, method, typed) {
 		return methods_of(index, method, typed)
 	}
 	return method_keys(index, method)
@@ -5404,15 +5404,26 @@ fn methods_judged(
 // The keys of `method` on the type named `owner`: `Vec::join`, or one ending
 // in `::Path::join` for `owner` `Path`.
 fn methods_of(index: ref MethodIndex, method: String, owner: String) -> Vec[String] {
-	let own = f"{owner}::{method}"
-	let suffix = f"::{own}"
 	let mut out: Vec[String] = []
-	for key in method_keys(index, method) {
-		if key == own || key.ends_with(ref suffix) {
-			out.push(key)
+	let bucket = method_bucket(index, method) ?? return out
+	for key in bucket {
+		if a_key_of(key, method, owner) {
+			out.push(key.clone())
 		}
 	}
 	return out
+}
+
+// Whether `methods_of` finds one: no list is made for the answer.
+fn has_a_method_of(index: ref MethodIndex, method: String, owner: String) -> bool {
+	let bucket = method_bucket(index, method) ?? return false
+	return bucket.iter().any(fn(key) { a_key_of(key, method, owner) })
+}
+
+// Whether `key` is `{owner}::{method}`, or ends in `::` and that.
+fn a_key_of(key: String, method: String, owner: String) -> bool {
+	let of = key.strip_suffix(method)?.strip_suffix("::")?.strip_suffix(owner) ?? return false
+	return of.is_empty() || of.ends_with("::")
 }
 
 // The type of a method's receiver as far as its text shows it: a local
@@ -8084,7 +8095,7 @@ fn judged_type(receiver: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> 
 	return match receiver {
 		Expr::MethodCall { method, .. } => {
 			let called = ask.names.resolve(method)
-			if method_keys(ask.own_methods, called).len() > 0 {
+			if has_a_method(ask.own_methods, called) {
 				return null
 			}
 			std_method_result_type(ask.library, ask.library_methods, called)

@@ -3806,14 +3806,25 @@ pub fn method_index(ledger: ref Ledger) -> MethodIndex {
 	return MethodIndex { keys: keys }
 }
 
+/// The keys whose last segment is `method`'s. The last segment of `::{method}`
+/// is the method's own: no text is made for a name no key ends in (#727).
+fn method_bucket(index: ref MethodIndex, method: String) -> ref Vec[String]? {
+	return index.keys[method.rsplit(':').next() ?? ""]
+}
+
+/// Whether `method_keys` finds one: no list is made for the answer.
+fn has_a_method(index: ref MethodIndex, method: String) -> bool {
+	let bucket = method_bucket(index, method) ?? return false
+	return bucket.iter().any fn(key) {
+		key.strip_suffix(method)?.ends_with("::") ?? false
+	}
+}
+
 /// Every key of the indexed ledger that ends in `::{method}`, in key order:
 /// what a scan with `key.ends_with(f"::{method}")` finds. A key ending so has
 /// the same last `::` segment as the suffix, so the bucket holds them all.
 fn method_keys(index: ref MethodIndex, method: String) -> Vec[String] {
-	// The last segment of `::{method}` is the method's own: no text is made
-	// for a name no key ends in (#727).
-	let last = method.rsplit(':').next() ?? ""
-	let bucket = index.keys[last] ?? return []
+	let bucket = method_bucket(index, method) ?? return []
 	let suffix = f"::{method}"
 	let mut out: Vec[String] = []
 	for key in bucket {

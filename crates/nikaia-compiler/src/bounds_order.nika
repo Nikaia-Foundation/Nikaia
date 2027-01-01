@@ -48,12 +48,14 @@ fn bounds_order_side() -> BoundsOrderSide {
 	}
 }
 
-/// What the walk over a program asks, and the targets it found.
-struct BoundsOrderWalk {
-	/// The names a lambda of the program changes: a call may be one of it.
-	by_lambdas: collections::BTreeSet[String],
-	/// The assignments with a part to work out inside their target.
-	asked: Vec[(i64, BoundsOrderSide, BoundsOrderSide)],
+/// What may matter to the order of a program's assignments, found without a
+/// ledger or a name.
+struct BoundsOrderAsked {
+	/// The assignments with a part to work out inside their target, each its
+	/// target and its right side. Most programs have few.
+	assigns: Vec[(ref Expr, ref Expr)],
+	/// The lambdas: what one changes, a call may change.
+	lambdas: Vec[ref Expr],
 }
 
 /// **The program the walks read**: `program` itself, `null` here, where no
@@ -76,70 +78,131 @@ pub fn bounds_moved(
 	ledgers: ref Vec[ref Ledger],
 	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[i64] sync {
-	let mut walk = BoundsOrderWalk { by_lambdas: collections::BTreeSet(), asked: [] }
-	for item in program.items {
-		bounds_order_item(walk, item.node, facts, ledgers, words)
-	}
-	for item in program.set_aside {
-		bounds_order_item(walk, item.node, facts, ledgers, words)
-	}
+	let asked = bounds_order_asked(program)
 	let mut moved: collections::BTreeSet[i64] = collections::BTreeSet()
-	for (target, inside, right) in walk.asked {
-		if bounds_order_matters(inside, right, walk.by_lambdas) {
-			moved.insert(target)
+	// Worked out with the first assignment whose answer hangs on it.
+	let mut by_lambdas: collections::BTreeSet[String]? = null
+	for (target, value) in asked.assigns {
+		let mut inside = bounds_order_side()
+		for part in emit_noticed_parts(target) {
+			bounds_order_expr(part, inside, facts, ledgers, words)
+		}
+		let mut right = bounds_order_side()
+		bounds_order_expr(value, right, facts, ledgers, words)
+		if bounds_order_matters(inside, right) {
+			moved.insert(node_key(target))
+			continue
+		}
+		if !right.calls || inside.reads.is_empty() {
+			continue
+		}
+		if by_lambdas == null {
+			let mut held = bounds_order_side()
+			for lambda in asked.lambdas {
+				bounds_order_expr(lambda, held, facts, ledgers, words)
+			}
+			by_lambdas = held.changes.clone()
+		}
+		if inside.reads.iter().any(fn(name) { by_lambdas?.contains(name) ?? false }) {
+			moved.insert(node_key(target))
 		}
 	}
 	return moved
 }
 
-/// Whether a proof about the parts inside a target, made after the right side,
-/// may be wrong of the values they were worked out with: a side changes what
-/// the other reads, a part does more than read, or a check in a part, which
-/// then runs in front of a right side seen from outside, could rest on what
-/// only the right side shows.
-fn bounds_order_matters(
-	inside: ref BoundsOrderSide,
-	right: ref BoundsOrderSide,
-	by_lambdas: ref collections::BTreeSet[String],
-) -> bool {
-	if inside.anything || inside.acts || !inside.changes.is_empty() {
-		return true
+/// The assignments and the lambdas of `program`, in its bodies and in the holes
+/// of its texts.
+fn bounds_order_asked(program: ref Program) -> BoundsOrderAsked {
+	let mut asked = BoundsOrderAsked { assigns: [], lambdas: [] }
+	let mut blocks: Vec[ref Block] = []
+	for item in program.items {
+		bounds_order_bodies(item.node, blocks)
 	}
-	if right.anything || (inside.checks && right.acts) {
-		return true
+	for item in program.set_aside {
+		bounds_order_bodies(item.node, blocks)
 	}
-	for name in inside.reads {
-		if right.changes.contains(name) || (right.calls && by_lambdas.contains(name)) {
-			return true
+	let mut nodes: Vec[ref Expr] = []
+	let mut at = 0
+	while at < blocks.len() {
+		let block = blocks[at]
+		at += 1
+		for stmt in block.stmts {
+			match stmt.node {
+				Stmt::Assign { target, value, .. } => {
+					if !emit_noticed_parts(target).is_empty() {
+						asked.assigns.push((target, value))
+					}
+				},
+				Stmt::For { body, handler, .. } => {
+					blocks.push(body)
+					match handler {
+						null => {},
+						caught => blocks.push(caught),
+					}
+				},
+				Stmt::While { body, .. } => blocks.push(body),
+				else => {},
+			}
+			nodes.clear()
+			check_visit_stmt_into(stmt.node, nodes)
+			let mut next = 0
+			while next < nodes.len() {
+				let node = nodes[next]
+				next += 1
+				match node {
+					Expr::Closure { .. } => asked.lambdas.push(node),
+					Expr::LitInterpolated { parts, .. } => {
+						for part in parts {
+							match part {
+								FPart::Hole { expr: hole, .. } => check_visit_preorder_into(
+									hole,
+									nodes,
+								),
+								else => {},
+							}
+						}
+					},
+					else => {},
+				}
+				check_visit_own_blocks_into(node, blocks)
+			}
 		}
 	}
-	return false
+	return asked
 }
 
-fn bounds_order_item(
-	mut walk: BoundsOrderWalk,
-	item: ref Item,
-	facts: ref CheckFacts,
-	ledgers: ref Vec[ref Ledger],
-	words: ref parsing::InternerContext,
-) sync {
-	let mut unread = bounds_order_side()
+/// The bodies an item has, its methods' included.
+fn bounds_order_bodies(item: ref Item, mut out: Vec[ref Block]) {
 	match item {
-		Item::Fn { body, .. } => bounds_order_block(walk, body, unread, facts, ledgers, words),
-		Item::Test { body, .. } => bounds_order_block(walk, body, unread, facts, ledgers, words),
-		Item::Bench { body, .. } => bounds_order_block(walk, body, unread, facts, ledgers, words),
+		Item::Fn { body, .. } => out.push(body),
+		Item::Test { body, .. } => out.push(body),
+		Item::Bench { body, .. } => out.push(body),
 		Item::Impl { methods, .. } => {
 			for method in methods {
-				bounds_order_item(walk, method.node, facts, ledgers, words)
+				bounds_order_bodies(method.node, out)
 			}
 		},
 		else => {},
 	}
 }
 
-/// What `block` does, onto `side`, and each assignment in it onto `walk`.
+/// Whether a proof about the parts inside a target, made after the right side,
+/// may be wrong of the values they were worked out with: a side changes what
+/// the other reads, a part does more than read, or a check in a part, which
+/// then runs in front of a right side seen from outside, could rest on what
+/// only the right side shows. What a lambda changes is asked apart.
+fn bounds_order_matters(inside: ref BoundsOrderSide, right: ref BoundsOrderSide) -> bool {
+	if inside.anything || inside.acts || !inside.changes.is_empty() {
+		return true
+	}
+	if right.anything || (inside.checks && right.acts) {
+		return true
+	}
+	return inside.reads.iter().any(fn(name) { right.changes.contains(name) })
+}
+
+/// What `block` does, onto `side`.
 fn bounds_order_block(
-	mut walk: BoundsOrderWalk,
 	block: ref Block,
 	mut side: BoundsOrderSide,
 	facts: ref CheckFacts,
@@ -149,33 +212,31 @@ fn bounds_order_block(
 	for stmt in block.stmts {
 		match stmt.node {
 			Stmt::Assign { target, value, .. } => {
-				bounds_order_assign(walk, target, value, side, facts, ledgers, words)
+				bounds_order_assign(target, value, side, facts, ledgers, words)
 				continue
 			},
 			Stmt::For { iter, mutable, body, handler, .. } => {
 				if mutable {
 					bounds_order_change(iter, side, words)
 				}
-				bounds_order_block(walk, body, side, facts, ledgers, words)
+				bounds_order_block(body, side, facts, ledgers, words)
 				match handler {
 					null => {},
-					caught => bounds_order_block(walk, caught, side, facts, ledgers, words),
+					caught => bounds_order_block(caught, side, facts, ledgers, words),
 				}
 			},
-			Stmt::While { body, .. } => bounds_order_block(walk, body, side, facts, ledgers, words),
+			Stmt::While { body, .. } => bounds_order_block(body, side, facts, ledgers, words),
 			Stmt::Emit(_) => { side.acts = true },
 			else => {},
 		}
 		for root in emit_holes_stmt_roots(stmt.node) {
-			bounds_order_expr(walk, root, side, facts, ledgers, words)
+			bounds_order_expr(root, side, facts, ledgers, words)
 		}
 	}
 }
 
-/// One assignment: what its parts do and what its right side does, each on its
-/// own where the target has a part, and both onto `side`.
+/// One assignment: what its target, the parts in it and its right side do.
 fn bounds_order_assign(
-	mut walk: BoundsOrderWalk,
 	target: ref Expr,
 	value: ref Expr,
 	mut side: BoundsOrderSide,
@@ -184,32 +245,14 @@ fn bounds_order_assign(
 	words: ref parsing::InternerContext,
 ) sync {
 	bounds_order_change(target, side, words)
-	let parts = emit_noticed_parts(target)
-	let mut right = bounds_order_side()
-	bounds_order_expr(walk, value, right, facts, ledgers, words)
-	bounds_order_onto(right, side)
-	let mut inside = bounds_order_side()
-	for part in parts {
-		bounds_order_expr(walk, part, inside, facts, ledgers, words)
+	bounds_order_expr(value, side, facts, ledgers, words)
+	for part in emit_noticed_parts(target) {
+		bounds_order_expr(part, side, facts, ledgers, words)
 	}
-	bounds_order_onto(inside, side)
 	match root_of(words, target) {
 		null => {},
 		root => side.reads.insert(root),
 	}
-	if !parts.is_empty() {
-		walk.asked.push((node_key(target), inside, right))
-	}
-}
-
-/// `from`'s doings onto `side`.
-fn bounds_order_onto(from: ref BoundsOrderSide, mut side: BoundsOrderSide) {
-	side.reads.extend(from.reads.clone())
-	side.changes.extend(from.changes.clone())
-	side.anything = side.anything || from.anything
-	side.calls = side.calls || from.calls
-	side.acts = side.acts || from.acts
-	side.checks = side.checks || from.checks
 }
 
 /// `place` is changed: the name it is rooted in, and nothing where it is a
@@ -224,7 +267,6 @@ fn bounds_order_change(
 
 /// What `expr` does, its holes and the statements of its blocks included.
 fn bounds_order_expr(
-	mut walk: BoundsOrderWalk,
 	expr: ref Expr,
 	mut side: BoundsOrderSide,
 	facts: ref CheckFacts,
@@ -235,17 +277,13 @@ fn bounds_order_expr(
 	match expr {
 		// What a lambda changes is changed where it is called, wherever that is.
 		Expr::Closure { body, .. } => {
-			let mut held = bounds_order_side()
-			bounds_order_block(walk, body, held, facts, ledgers, words)
-			walk.by_lambdas.extend(held.changes.clone())
-			bounds_order_onto(held, side)
+			bounds_order_block(body, side, facts, ledgers, words)
 			return
 		},
 		Expr::LitInterpolated { parts, .. } => {
 			for part in parts {
 				match part {
 					FPart::Hole { expr: hole, .. } => bounds_order_expr(
-						walk,
 						hole,
 						side,
 						facts,
@@ -259,12 +297,12 @@ fn bounds_order_expr(
 		else => {},
 	}
 	for child in check_visit_children(expr) {
-		bounds_order_expr(walk, child, side, facts, ledgers, words)
+		bounds_order_expr(child, side, facts, ledgers, words)
 	}
 	let mut blocks: Vec[ref Block] = []
 	check_visit_own_blocks_into(expr, blocks)
 	for block in blocks {
-		bounds_order_block(walk, block, side, facts, ledgers, words)
+		bounds_order_block(block, side, facts, ledgers, words)
 	}
 }
 
