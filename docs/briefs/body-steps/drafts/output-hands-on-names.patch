@@ -1,0 +1,475 @@
+diff --git a/crates/nikaia-compiler/src/check_grammar.nika b/crates/nikaia-compiler/src/check_grammar.nika
+index fd0375d32f..d374775a07 100644
+--- a/crates/nikaia-compiler/src/check_grammar.nika
++++ b/crates/nikaia-compiler/src/check_grammar.nika
+@@ -124,9 +124,9 @@ fn grammar_a_stream_entry_in(
+ 	return false
+ }
+ 
+-/// The built-in `text(..)` or `bytes(..)` with a pattern inside, not a rule
+-/// of that name: what its pattern binds is the alternative's (Part II 10,
+-/// #2409).
++/// The built-in `text(..)`, `bytes(..)` or `output(..)` with a pattern
++/// inside, not a rule of that name: what its pattern binds is the
++/// alternative's (Part II 10, #2409, #6163).
+ fn grammar_a_text_call(
+ 	world: ref CheckWorld,
+ 	pattern: ref Pattern,
+@@ -135,7 +135,9 @@ fn grammar_a_text_call(
+ 	return match pattern {
+ 		Pattern::Ref { name, generics, args, .. } => generics.len() == 0
+ 			&& args.len() >= 1
+-			&& (world.words.resolve(name) == "text" || world.words.resolve(name) == "bytes")
++			&& (world.words.resolve(name) == "text"
++					|| world.words.resolve(name) == "bytes"
++					|| world.words.resolve(name) == "output")
+ 			&& !rules.contains(world.words.resolve(name)),
+ 		else => false,
+ 	}
+@@ -1131,6 +1133,9 @@ impl CheckState {
+ 						..
+ 					} if grammar_a_text_call(world, pat.node, rules) => {
+ 						self.grammar_until_bound(world, host, called, config, scope, pat.span)
++						if world.words.resolve(called) == "output" {
++							self.grammar_output_element(world, gram, args.len() as i64, pat.span)
++						}
+ 						for arg in args {
+ 							out = self.grammar_values(world, host, gram, arg, rules, out)
+ 						}
+@@ -1187,6 +1192,9 @@ impl CheckState {
+ 				..
+ 			} if grammar_a_text_call(world, pattern.node, rules) => {
+ 				self.grammar_until_bound(world, host, name, config, scope, pattern.span)
++				if world.words.resolve(name) == "output" {
++					self.grammar_output_element(world, gram, args.len() as i64, pattern.span)
++				}
+ 				let mut out = scope
+ 				for arg in args {
+ 					out = self.grammar_values(world, host, gram, arg, rules, out)
+diff --git a/crates/nikaia-compiler/src/emit_grammar.nika b/crates/nikaia-compiler/src/emit_grammar.nika
+index f6ec0e39b3..47f081e62a 100644
+--- a/crates/nikaia-compiler/src/emit_grammar.nika
++++ b/crates/nikaia-compiler/src/emit_grammar.nika
+@@ -334,7 +334,7 @@ fn emit_span_bindings(
+ 					world,
+ 					walk,
+ 					pattern,
+-				))
++				) || emit_is_an_output(world, walk, pattern))
+ 			for arg in args {
+ 				emit_span_bindings(world, walk, arg.node, found, ranges, cuts, !open)
+ 			}
+@@ -394,6 +394,10 @@ fn emit_text_bindings(
+ 						for arg in args {
+ 							emit_text_bindings(world, walk, arg, found, ranges, cuts)
+ 						}
++					} else if emit_is_an_output(world, walk, pat.node) {
++						for arg in args {
++							emit_text_bindings(world, walk, arg, found, ranges, cuts)
++						}
+ 					}
+ 				},
+ 				else => {},
+@@ -404,6 +408,10 @@ fn emit_text_bindings(
+ 			if emit_is_a_binding_text(world, walk, pattern.node) {
+ 				cuts.push(emit_cuts(world, walk, pattern.node))
+ 				emit_text_binding(world, walk, emit_hidden_text(pattern), args, found, ranges, cuts)
++			} else if emit_is_an_output(world, walk, pattern.node) {
++				for arg in args {
++					emit_text_bindings(world, walk, arg, found, ranges, cuts)
++				}
+ 			}
+ 		},
+ 		Pattern::Seq(parts) => {
+@@ -1370,7 +1378,9 @@ impl EmitState {
+ 					// grammar's `__WgCtx`, and a rule that emits lends it as
+ 					// `__WgAct`, whose `emit` reaches the step's typed sink.
+ 					if as_texts.len() > 0 || (positions && as_spans.len() > 0) {
+-						let lent = if !streams { "&mut input.state" } else if grammar_rule_emits(rule) {
++						let lent = if !streams {
++							"&mut input.state"
++						} else if grammar_rule_emits(rule) {
+ 							"&mut __WgAct(&mut input.state)"
+ 						} else {
+ 							"__WgCtx::cx_mut(&mut input.state)"
+@@ -2813,7 +2823,7 @@ impl EmitState {
+ 		either: bool,
+ 		tail: EmitTail,
+ 	) sync throws {
+-				// **After a cut, the `throw` is the error** (#2624): no failure
++		// **After a cut, the `throw` is the error** (#2624): no failure
+ 		// recorded before it competes. Before one, the next alternative is
+ 		// tried, and what it finds may win.
+ 		let refusal = if cut { "refused" } else { "turned_down" }
+diff --git a/crates/nikaia-compiler/src/emit_pattern.nika b/crates/nikaia-compiler/src/emit_pattern.nika
+index b19f8e2f73..ce536f2fb1 100644
+--- a/crates/nikaia-compiler/src/emit_pattern.nika
++++ b/crates/nikaia-compiler/src/emit_pattern.nika
+@@ -43,7 +43,7 @@ impl EmitState {
+ 			Pattern::Seq(_) => nested,
+ 			Pattern::Group(_) => nested,
+ 			Pattern::Bind { .. } => nested,
+-			else => true,
++			else => nested || !emit_is_an_output(world, walk, pattern.node),
+ 		}
+ 		// What a label binds is read, and so is all below it.
+ 		let read = walk.grammar_read
+@@ -936,6 +936,17 @@ fn emit_is_a_binding_text(world: ref EmitWorld, walk: ref EmitWalk, pattern: ref
+ 	}
+ }
+ 
++/// Whether a pattern is the built-in `output(p)` (ADR-grammar-syntax-v1 D23),
++/// not a rule of that name: what `p` binds is the alternative's.
++fn emit_is_an_output(world: ref EmitWorld, walk: ref EmitWalk, pattern: ref Pattern) -> bool {
++	return match pattern {
++		Pattern::Ref { name, args, .. } => args.len() > 0
++			&& emit_text(world, name) == "output"
++			&& !walk.grammar_rules.contains("output"),
++		else => false,
++	}
++}
++
+ /// Whether a pattern is the built-in `bytes(..)`, not a rule of that name:
+ /// over a `Bytes` what it covers is read raw (`any` is a `byte`).
+ fn emit_is_a_bytes_call(world: ref EmitWorld, walk: ref EmitWalk, pattern: ref Pattern) -> bool {
+diff --git a/docs/specification/20-nikaia-advance.md b/docs/specification/20-nikaia-advance.md
+index df4d9e1465..16ac84e873 100644
+--- a/docs/specification/20-nikaia-advance.md
++++ b/docs/specification/20-nikaia-advance.md
+@@ -883,7 +883,7 @@ and `rule WS = "" { }` skips nothing.
+ | element | matches | yields |
+ | :--- | :--- | :--- |
+ | `"text"` | that text, exactly | nothing; a label on it binds the text matched |
+-| `x:p` | `p`, and binds what it yields to `x` for the action; a name below a repeat, a counted repeat, a choice or a built-in's argument other than `text(..)`, `bytes(..)` and a labelled `span(..)` is not in the action's scope (`xs:(d:P ",")*` binds `xs`, not `d`); a label on a group of a sequence, `x:( p q )`, has no single value to bind and is refused (`NK1397`) | — |
++| `x:p` | `p`, and binds what it yields to `x` for the action; a name below a repeat, a counted repeat, a choice or a built-in's argument other than `text(..)`, `bytes(..)`, `output(..)` and a labelled `span(..)` is not in the action's scope (`xs:(d:P ",")*` binds `xs`, not `d`); a label on a group of a sequence, `x:( p q )`, has no single value to bind and is refused (`NK1397`) | — |
+ | `p q` | `p` then `q` (whitespace between them in a syntactic rule) | each binding |
+ | `p \| q` | `p`, or where `p` fails without a cut, `q` | the alternative's action |
+ | `p => q` | the **cut**: after `p`, `q` must follow; a failure in `q` is an error and no enclosing alternative is retried | as `p q` |
+@@ -905,7 +905,7 @@ and `rule WS = "" { }` skips nothing.
+ | `same_line` | nothing; fails where the whitespace skipped just before this position held a line break | nothing |
+ | `dec[T](p)` | `p`, its text read as the number type `T`; an error where it does not fit | `T` |
+ | `intern(p)`, `ident` | `p`'s text interned (10.6); `ident` is an identifier, interned. In an action, `intern(s)` interns a `String` the action built into the same table ([ADR-grammar-syntax-v1](adr/adr-grammar-syntax-v1.md) D22) | a symbol |
+-| `output(p)` | `p`, beginning an empty output, for a grammar with the line `output T`; an action under `p` writes into it with `append(item)`, as below | a `Vec[T]` of what was appended |
++| `output(p)` | `p`, beginning an empty output, for a grammar with the line `output T`; an action under `p` writes into it with `append(item)`, as below; a name inside `p` is bound as it is without the `output(..)` around it, so one parse can yield a value and write a list | a `Vec[T]` of what was appended |
+ | `raw_ident` | an identifier | text |
+ | `string` | a quoted string, quotes excluded | text |
+ | `char` | a character literal such as `'\n'` | a `scalar` |
+diff --git a/docs/specification/adr/adr-grammar-syntax-v1.md b/docs/specification/adr/adr-grammar-syntax-v1.md
+index d172b4e5cc..bd9acd6df0 100644
+--- a/docs/specification/adr/adr-grammar-syntax-v1.md
++++ b/docs/specification/adr/adr-grammar-syntax-v1.md
+@@ -299,6 +299,10 @@ grammar Sums {
+   item's place nor the length. The output is no name, and a rule sees it only
+   as the finished list `output(p)` yields. So what a rule accepts depends on
+   the input alone (D18 stands), and trying a rule again gives the same.
++* **`output(p)` hands on the names `p` binds**, as `text(p)` and `bytes(p)` do:
++  `rows:output(items:item*)` gives the action both lists. *(January 1, 2027, on
++  #6163: the compiler's parser writes the rows of a body beside the tree, from
++  one parse.)* Without a label on it the written list is dropped.
+ * **An output within an output** is its own: what is written in the inner
+   `output(p)` is not in the outer one.
+ * **An `append` that a rule can reach from an entry without an `output(p)`
+diff --git a/packages/parser-generator/src/codegen_expr.nika b/packages/parser-generator/src/codegen_expr.nika
+index 48efecaf4c..606787601f 100644
+--- a/packages/parser-generator/src/codegen_expr.nika
++++ b/packages/parser-generator/src/codegen_expr.nika
+@@ -1158,6 +1158,11 @@ impl Codegen {
+ 			else => {}
+ 		}
+ 
++		let handed = self.output_names(pattern)
++		if handed.len() > 0 {
++			return self.output_step(pattern, handed, in_cut, is_lexical)
++		}
++
+ 		let binding = get_inner_binding(pattern)
+ 		let is_discarded = binding == null
+ 
+@@ -1237,7 +1242,7 @@ impl Codegen {
+ 
+ 	// A step whose span is bound with `@`: in the whole input's positions
+ 	// where spans are moved (a stream's steps).
+-	fn spanned_step(ref self, name: Vec[Tok], span_var: String, p: ref Vec[Tok]) -> Vec[Tok] {
++	pub fn spanned_step(ref self, name: Vec[Tok], span_var: String, p: ref Vec[Tok]) -> Vec[Tok] {
+ 		let mut span = q(
+ 			"let (__wg_from, __wg_to) = (__wg_from, __wg::ParserInput::offset(input));",
+ 			[],
+diff --git a/packages/parser-generator/src/codegen_output.nika b/packages/parser-generator/src/codegen_output.nika
+index e6b13c91cc..6ba53a3540 100644
+--- a/packages/parser-generator/src/codegen_output.nika
++++ b/packages/parser-generator/src/codegen_output.nika
+@@ -144,6 +144,61 @@ pub fn repeated_item(p: ref Vec[Tok], min: ref Vec[Tok]) -> Vec[Tok] {
+ 	", [("p", p.clone()), ("min", min.clone())])
+ }
+ 
++// The names the step of `p` leaves in scope (`Codegen::generate_step`).
++fn step_names(p: ref ModelPattern, mut out: Vec[String]) {
++	match p {
++		ModelPattern::Group(_, alts) => if alts.len() == 1 {
++			for q in alts[0].seq {
++				step_names(q, out)
++			}
++			return
++		}
++		ModelPattern::Parenthesized(ps) => {
++			for q in ps {
++				step_names(q, out)
++			}
++			return
++		}
++		ModelPattern::Bracketed(ps) => {
++			for q in ps {
++				step_names(q, out)
++			}
++			return
++		}
++		ModelPattern::Braced(ps) => {
++			for q in ps {
++				step_names(q, out)
++			}
++			return
++		}
++		ModelPattern::SpanBinding(inner, span) => {
++			step_names(inner, out)
++			out.push(span.clone())
++			return
++		}
++		ModelPattern::RuleCall(_, path, _, _) => if path_is_ident(path, "output") {
++			for n in bindings_of(p) {
++				out.push(n)
++			}
++			return
++		}
++		else => {}
++	}
++	match get_inner_binding(p) {
++		n => out.push(n)
++		null => {}
++	}
++}
++
++// `(a, b,)`, a pattern and a value alike.
++fn names_tuple(names: ref Vec[String]) -> Vec[Tok] {
++	let mut parts: Vec[Tok] = []
++	for n in names {
++		append(parts, q("#name,", [("name", ident(n))]))
++	}
++	return q("(#parts)", [("parts", parts)])
++}
++
+ impl Codegen {
+ 	pub fn appends(ref self, p: ref ModelPattern) -> bool {
+ 		return !self.append_rules.is_empty() && pattern_appends(p, self.append_rules)
+@@ -240,6 +295,111 @@ impl Codegen {
+ 		return q("__wg_rows: &::core::cell::RefCell<#list>", [("list", self.output_list())])
+ 	}
+ 
++	// The names `output(p)` binds where `p` binds some: its own, if it has
++	// one, and those of `p`, which are the alternative's as they are without
++	// the `output(…)`. Empty for every other pattern.
++	pub fn output_names(ref self, pattern: ref ModelPattern) -> Vec[String] {
++		if self.grammar_.output == null {
++			return []
++		}
++		return match pattern {
++			ModelPattern::RuleCall(b, path, _, args) => {
++				if !path_is_ident(path, "output") {
++					return []
++				}
++				let mut inside: Vec[String] = []
++				let parts = pattern_args(args) ?? return []
++				for p in parts {
++					step_names(p, inside)
++				}
++				if inside.len() == 0 {
++					return []
++				}
++				let mut names: Vec[String] = []
++				match b {
++					own => names.push(own.clone())
++					null => {}
++				}
++				for n in inside {
++					names.push(n.clone())
++				}
++				names
++			}
++			ModelPattern::SpanBinding(inner, _) => self.output_names(inner)
++			else => []
++		}
++	}
++
++	// The step of such an `output(p)`: the names come out of it as a tuple.
++	pub fn output_step(
++		mut self,
++		pattern: ref ModelPattern,
++		names: ref Vec[String],
++		in_cut: bool,
++		is_lexical: bool,
++	) -> Vec[Tok] {
++		let bound = names_tuple(names)
++		let inner: ref ModelPattern = match pattern {
++			ModelPattern::SpanBinding(q, _) => q
++			else => pattern
++		}
++		let mut p = match inner {
++			ModelPattern::RuleCall(b, _, _, args) => self.output_handing_on(
++				args,
++				b != null,
++				names,
++				is_lexical,
++			)
++			else => []
++		}
++		p = self.edge(p, pattern)
++		if in_cut {
++			p = self.cut_of(p)
++		}
++		return match pattern {
++			ModelPattern::SpanBinding(_, span_var) => self.spanned_step(bound, span_var, p)
++			else => q("let #bound = #p?;", [("bound", bound), ("p", p)])
++		}
++	}
++
++	fn output_handing_on(
++		mut self,
++		args: ref Vec[Argument],
++		listed: bool,
++		names: ref Vec[String],
++		is_lexical: bool,
++	) -> Vec[Tok] {
++		let pattern = pattern_args(args) ?? return pattern_args_error()
++		let steps = self.generate_sequence_steps(pattern, false, is_lexical)
++		let mut inside: Vec[String] = []
++		for p in pattern {
++			step_names(p, inside)
++		}
++		let own = if listed {
++			q("let #name = __wg_rows.into_inner();", [("name", ident(names[0]))])
++		} else {
++			[]
++		}
++		return q("
++			{
++				let __wg_rows: ::core::cell::RefCell<#list> = ::core::default::Default::default();
++				let #inside = {
++					let __wg_rows = &__wg_rows;
++					#steps
++					#inside
++				};
++				#own
++				#done
++			}
++		", [
++			("list", self.output_list()),
++			("inside", names_tuple(inside)),
++			("steps", steps),
++			("own", own),
++			("done", ok(names_tuple(names))),
++		])
++	}
++
+ 	// `output(p)`: a list of its own, `p` appending to it, and the list.
+ 	pub fn output_element(mut self, args: ref Vec[Argument], is_lexical: bool) -> Vec[Tok] {
+ 		let pattern = pattern_args(args) ?? return pattern_args_error()
+diff --git a/packages/parser-generator/src/model.nika b/packages/parser-generator/src/model.nika
+index a607deaff1..5a1f0e0fb3 100644
+--- a/packages/parser-generator/src/model.nika
++++ b/packages/parser-generator/src/model.nika
+@@ -192,7 +192,18 @@ impl Argument {
+ pub fn collect_bindings(p: ref ModelPattern, mut acc: Vec[String]) {
+ 	match p {
+ 		ModelPattern::Lit(b, _) => push_some(acc, b)
+-		ModelPattern::RuleCall(b, _, _, _) => push_some(acc, b)
++		ModelPattern::RuleCall(b, path, _, args) => {
++			push_some(acc, b)
++			if path_is_ident(path, "output") {
++				// `output(p)` hands on what `p` binds (`output_names`).
++				for a in args {
++					match a.pattern() {
++						q => collect_bindings(q, acc)
++						null => {}
++					}
++				}
++			}
++		}
+ 		ModelPattern::Group(b, alts) => {
+ 			if b != null {
+ 				push_some(acc, b)
+diff --git a/packages/parser-generator/src/streams.nika b/packages/parser-generator/src/streams.nika
+index 499da57dc7..44dcb344b4 100644
+--- a/packages/parser-generator/src/streams.nika
++++ b/packages/parser-generator/src/streams.nika
+@@ -472,6 +472,18 @@ fn stream_typed(
+ // `bindings_of`: the bindings an element of a sequence makes visible to what
+ // follows it.
+ fn stream_bindings_of(p: ref ModelPattern, mut out: Vec[Bound]) {
++	match p {
++		ModelPattern::RuleCall(_, path, _, args) => if path_is_ident(path, "output") {
++			// `output(p)` hands on what `p` binds (`output_names`).
++			for a in args {
++				match a.pattern() {
++					q => stream_bindings_of(q, out)
++					null => {}
++				}
++			}
++		}
++		else => {}
++	}
+ 	let named: String? = match p {
+ 		ModelPattern::Lit(b, _) => b?.clone()
+ 		ModelPattern::RuleCall(b, _, _, _) => b?.clone()
+diff --git a/tests/compiler/tests/grammar_output_hands_on_the_names_in_it.nika b/tests/compiler/tests/grammar_output_hands_on_the_names_in_it.nika
+new file mode 100644
+index 0000000000..d735e1f37a
+--- /dev/null
++++ b/tests/compiler/tests/grammar_output_hands_on_the_names_in_it.nika
+@@ -0,0 +1,36 @@
++// The names inside `output(p)` are the alternative's, as those inside `text(p)`
++// are (ADR-grammar-syntax-v1 D23, #6163): one parse yields a value and writes a
++// list. A guard after it reads them too, and a list nobody labels is dropped.
++grammar Both {
++	output i64
++	entry rule all -> i64 = rows:output(ns:N*) eof -> { ns.len() * 100 + rows.len() }
++	entry rule value -> i64 = output(ns:N*) eof -> { ns.len() }
++	entry rule two -> String = rows:output(a:N "," b:text(x:N y:N)) if(a < 5) ";" -> {
++		f"{a} [{b}] {x} {y}, {rows.len()} rows"
++	}
++	entry rule cut -> i64 = "=" => rows:output(n:N) ";" -> { n * 10 + rows.len() }
++	entry rule covered -> String = s:span(rows:output(n:N)) eof -> {
++		f"{n} {rows.len()} {s.start}..{s.end}"
++	}
++	entry rule within -> i64 = o:output(a:N i:output(b:N c:N)) eof -> {
++		a * 10000 + b * 1000 + c * 100 + o.len() * 10 + i.len()
++	}
++	rule N -> i64 = d:dec[i64](digit+) -> {
++		append(d)
++		append(-d)
++		d
++	}
++}
++
++fn bytes_of(text: String) -> Bytes {
++	return Bytes(text.bytes().collect())
++}
++
++fn main() throws {
++	println(f"{Both::all("7 8 9")} {Both::value("7 8 9")}")
++	println(Both::two("1, 2 3;"))
++	println(Both::two("6, 2 3;") catch { "refused" })
++	println(f"{Both::cut("= 4;")}")
++	println(Both::covered(bytes_of("42")))
++	println(f"{Both::within("1 2 3")}")
++}
+diff --git a/tests/compiler/tests/grammar_output_hands_on_the_names_in_it.stdout b/tests/compiler/tests/grammar_output_hands_on_the_names_in_it.stdout
+new file mode 100644
+index 0000000000..eff310fc87
+--- /dev/null
++++ b/tests/compiler/tests/grammar_output_hands_on_the_names_in_it.stdout
+@@ -0,0 +1,6 @@
++306 3
++1 [2 3] 2 3, 6 rows
++refused
++42
++42 2 0..2
++12324
