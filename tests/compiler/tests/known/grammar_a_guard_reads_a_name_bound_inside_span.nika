@@ -1,0 +1,40 @@
+// Known defect: A guard reads a name bound inside a labelled `span(..)` (#6398)
+// What the pattern inside binds is in scope for what follows in the sequence,
+// a guard, a rule's value and a bound, as after `text(..)` (Part II 10.8).
+
+grammar G {
+	rule WS = "" -> { }
+	rule Less(n: i64) -> i64 = m:i64 if(m < n) -> { m }
+	entry rule one -> String = s:span(d:i64) if(d < 5) -> { f"{d} [{s.text()}]" }
+	entry rule run -> String = s:span("<" d:i64 ">") if(d < 5) -> { f"{d} [{s.text()}]" }
+	entry rule value -> String = s:span("<" d:i64 ">") m:Less(d) -> { f"{d} {m} [{s.text()}]" }
+	entry rule bound -> String = s:span(d:i64) ":" t:text("x"{d}) eof -> { f"{t} [{s.text()}]" }
+	entry rule inner -> String = s:span("(" t:span(d:i64 "," e:i64) ")") if(d < e) -> {
+		f"{d} {e} [{t.text()}] [{s.text()}]"
+	}
+	entry rule texts -> String = s:span("<" t:text(a:alpha1 "=" d:i64) ">") if(d < 5 && t != "a=1") -> {
+		f"{a} {d} {t} [{s.text()}]"
+	}
+}
+
+grammar B {
+	rule WS = "" -> { }
+	entry rule run -> String = s:span("<" d:i64 ">") if(d < 5) -> { f"{d} {s.start}..{s.end}" }
+}
+
+fn main() throws {
+	println(G::one("4") catch { "refused" })
+	println(G::one("5") catch { "refused" })
+	println(G::run("<4>") catch { "refused" })
+	println(G::run("<5>") catch { "refused" })
+	println(G::value("<4>3") catch { "refused" })
+	println(G::value("<4>4") catch { "refused" })
+	println(G::bound("3:xxx") catch { "refused" })
+	println(G::bound("3:xx") catch { "refused" })
+	println(G::inner("(1,2)") catch { "refused" })
+	println(G::inner("(2,1)") catch { "refused" })
+	println(G::texts("<b=1>") catch { "refused" })
+	println(G::texts("<a=1>") catch { "refused" })
+	println(B::run(Bytes("<4>".bytes().collect())) catch { "refused" })
+	println(B::run(Bytes("<5>".bytes().collect())) catch { "refused" })
+}
