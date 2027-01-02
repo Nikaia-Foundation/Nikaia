@@ -1,22 +1,31 @@
 // benches/columns/src/main.nika
 //
 // **What a table costs in the stores of `packages/columns`, beside the plain
-// form** (ADR-body-table-v1 D3, #6404). It is a made-up table: the parser
-// writes no rows of a program yet.
+// form** (ADR-body-table-v1 D3, #6404, #6406). It is a made-up table: the
+// parser writes no rows of a program yet.
 //
-// The table has 100,000 rows and nine columns. Of 100 rows, a number is in
+// The table has 100,000 rows and ten columns. Of 100 rows, a number is in
 // 72, another in 38 and a third in 25, one of five states in 28, a `bool` in
-// 54, two more `bool` in the same 13, and a list of one or two numbers in 21
-// and in 8. Which rows a column fills comes from a counter (`has`), and so
-// does each value. Every fill names the rule of its column.
+// 54, two more `bool` in the same 13, a list of one or two numbers in 21 and
+// in 8, and one more number in 2. Which rows a column fills comes from a
+// counter (`has`), and so does each value. Every fill names the rule of its
+// column.
 //
 // * **The plain form** is a copy of what `RowsColumn[T]` keeps today
 //   (`rows_cells.nika` at ed4a995e): a column is `Vec[Filled[T]?]`, a value
 //   and the number of its rule behind the mark for "open", for every row up
 //   to the last filled one, and a cell that is a list owns a `Vec[i64]`.
-// * **The stores**: a `Marked` for each of the seven columns of values (32
-//   bits for a number, 3 for a state, 1 for a `bool`) and a `Runs` for each
-//   of the two of lists.
+// * **The stores**, each column in the store the record names for it: the
+//   three numbers (32 bits a row), the state (4 bits) and the three `bool`
+//   (2 bits) in a `Full`, the two lists in a `Runs`, and the number that 2
+//   of 100 rows have in a `Marked`.
+//
+// **It reads in two ways.** By the row: every cell of a column by
+// `read(row)`, a column at a time. In order: the rows as a pass goes through
+// them, every cell of a row and then the next row, where the stores read the
+// marked column and the two of lists through a reader that goes along
+// (`read_along`). Both forms read the same cells and the same sum in both
+// ways, which `sizes` prints.
 //
 // **The figures** (2 January 2027, x86-64, callgrind of valgrind 3.22;
 // instructions, never seconds). The stores are counted in two places: as the
@@ -26,33 +35,38 @@
 // file and whose `src/columns` is a link to the package's files, which makes
 // them a package of that project, Part I 9.1).
 //
-// |                         | plain form | stores, a dependency | stores, own crate |
-// | :---------------------- | ---------: | -------------------: | ----------------: |
-// | bytes a row             |     271.42 |                10.20 |             10.20 |
-// | instructions to fill it | 21,465,043 |           32,631,655 |        39,732,313 |
-// | instructions to read it |  9,559,770 |           49,960,364 |        53,866,681 |
+// |                               | plain form | stores, a dependency | stores, own crate |
+// | :---------------------------- | ---------: | -------------------: | ----------------: |
+// | bytes a row                   |     302.88 |                16.80 |             16.80 |
+// | instructions to fill it       | 22,090,647 |           17,424,454 |        18,166,460 |
+// | to read every cell by its row | 10,367,585 |           22,605,845 |        23,991,731 |
+// | to read the rows in order     |  9,380,973 |           26,529,226 |        26,529,213 |
 //
 // * The bytes of the plain form are what the allocator holds for it
-//   (`mem::usage`), 27,142,400; those of the stores what `bytes()` says,
-//   1,019,616. The allocator holds 1,527,808 for the stores, 15.28 a row: a
+//   (`mem::usage`), 30,288,128; those of the stores what `bytes()` says,
+//   1,679,512. The allocator holds 2,179,072 for the stores, 21.79 a row: a
 //   list that grows keeps room beyond its end, in both forms.
-// * Filling is 272,000 cells, and the count includes handing the table back
-//   at the end of the run. Reading is 900,000 cells, 272,000 of them filled.
-// * **What the border costs** (#6406, item 1). Before any function of the
-//   package carried `@inline` (99c6a167) the stores filled in 34,807,932 as a
-//   dependency and in 35,108,846 in the own crate, and read in 53,866,681 in
-//   both: the program is linked as one piece (`lto = true`), so the border
-//   between the two crates cost nothing here. With `@inline` before every
-//   function a read or a fill goes through, the figures are those of the
-//   table: the dependency reads 7 % and fills 6 % cheaper, the own crate
-//   reads the same and fills 13 % dearer.
-// * The count of bits is about 20 instructions on the least x86-64.
+// * Filling is 274,000 cells, and the count includes handing the table back
+//   at the end of the run. Reading is 1,000,000 cells, 274,000 of them
+//   filled.
+// * **Before the columns stood in their stores** (#6406, items 1 to 3), with
+//   all nine columns of that table in a `Marked`, the stores filled in
+//   32,631,659 as a dependency and 39,732,313 in the own crate, and read by
+//   the row in 51,357,342 and 53,837,685, where the plain form took
+//   21,465,043 and 9,559,770. The program is linked as one piece
+//   (`lto = true`): before any function of the package carried `@inline`
+//   (99c6a167) the two places filled in 34,807,932 and 35,108,846 and read in
+//   53,866,681 both, so the border between the crates cost nothing.
+// * A count of bits is about 20 instructions on the least x86-64, which has
+//   no instruction for it.
 //
 // **How they are counted** (docs/measuring.md). The argument says what runs:
-// nothing or `sizes` prints the bytes a row of each form; `inputs` only makes
-// the table up; `plain-fill` and `stores-fill` also fill one form from it;
-// `plain-read` and `stores-read` fill it and read every cell of every row
-// once. A run that reads prints what it read, the same for both forms.
+// nothing or `sizes` prints the bytes a row of each form and whether both
+// read the same; `inputs` only makes the table up; `plain-fill` and
+// `stores-fill` also fill one form from it; `plain-read` and `stores-read`
+// fill it and read every cell by its row; `plain-pass` and `stores-pass` fill
+// it and read the rows in order. A run that reads prints what it read, the
+// same for both forms and both ways.
 //
 //     cd benches/columns && nikaia build --release
 //     NIKAIA_RUNTIME_CONFIG=F valgrind --tool=callgrind \
@@ -60,12 +74,15 @@
 //
 // and the same in `benches/columns/own`, whose program is
 // `columns-bench-own`. F holds the line `io-method = "blocking"`. Filling is
-// the count of `plain-fill` less that of `inputs`, reading that of
-// `plain-read` less that of `plain-fill`, and the same for the stores. The
-// five counts were 23,779,403 (`inputs`), 45,244,446, 54,804,216, 56,411,058
-// and 106,371,422 as a dependency, and 23,778,999, 45,244,042, 54,803,812,
-// 63,511,312 and 117,377,993 in the own crate. A count moves by a few hundred
-// with the length of the program's path; the differences do not.
+// the count of `plain-fill` less that of `inputs`, a read that of
+// `plain-read` or `plain-pass` less that of `plain-fill`, and the same for
+// the stores. The seven counts, in the order `inputs`, `plain-fill`,
+// `plain-read`, `plain-pass`, `stores-fill`, `stores-read`, `stores-pass`,
+// were 25,834,326, 47,924,973, 58,292,558, 57,305,946,
+// 43,258,780, 65,864,625 and 69,788,006 as a dependency, and 25,833,717,
+// 47,924,364, 58,291,949, 57,305,337, 44,000,177, 67,991,908 and
+// 70,529,390 in the own crate. A count moves by a few hundred with the
+// length of the program's path; the differences do not.
 
 use columns
 use std::cli
@@ -138,6 +155,7 @@ struct Made {
 	pair13_b: Fills[bool],
 	list21: ListFills,
 	list8: ListFills,
+	number2: Fills[i64],
 }
 
 /// A number in `share` of 100 rows: the number of a row, a place or a type,
@@ -208,6 +226,7 @@ fn made() -> Made sync {
 		pair13_b: made_flags(13, 29, 5),
 		list21: made_lists(21, 47),
 		list8: made_lists(8, 59),
+		number2: made_numbers(2, 67),
 	}
 }
 
@@ -222,6 +241,7 @@ fn made_cells(made: ref Made) -> i64 sync {
 		+ made.pair13_b.rows.len()
 		+ made.list21.rows.len()
 		+ made.list8.rows.len()
+		+ made.number2.rows.len()
 }
 
 /// What a form read: how many cells were filled, and the sum of what they
@@ -270,6 +290,7 @@ struct PlainTable {
 	pair13_b: Plain[bool],
 	list21: Plain[Vec[i64]],
 	list8: Plain[Vec[i64]],
+	number2: Plain[i64],
 }
 
 fn plain_values[T: Clone](fills: ref Fills[T]) -> Plain[T] sync throws {
@@ -304,51 +325,74 @@ fn plain_filled(made: ref Made) -> PlainTable sync throws {
 		pair13_b: plain_values(made.pair13_b),
 		list21: plain_lists(made.list21),
 		list8: plain_lists(made.list8),
+		number2: plain_values(made.number2),
+	}
+}
+
+/// Reads the cell of `row` of a column of numbers.
+@inline
+fn plain_number(column: ref Plain[i64], row: i64, mut read: Read) sync {
+	let cell = column.cells.get(row)
+	if cell != null {
+		read.cells = read.cells + 1
+		read.sum = read.sum + cell.value
+	}
+}
+
+@inline
+fn plain_state(column: ref Plain[State], row: i64, mut read: Read) sync {
+	let cell = column.cells.get(row)
+	if cell != null {
+		read.cells = read.cells + 1
+		read.sum = read.sum + (cell.value.code() as i64)
+	}
+}
+
+@inline
+fn plain_flag(column: ref Plain[bool], row: i64, mut read: Read) sync {
+	let cell = column.cells.get(row)
+	if cell != null {
+		read.cells = read.cells + 1
+		if cell.value == true { read.sum = read.sum + 1 }
+	}
+}
+
+@inline
+fn plain_list(column: ref Plain[Vec[i64]], row: i64, mut read: Read) sync {
+	let cell = column.cells.get(row)
+	if cell != null {
+		read.cells = read.cells + 1
+		for item in cell.value {
+			read.sum = read.sum + item
+		}
 	}
 }
 
 fn plain_read_numbers(column: ref Plain[i64], mut read: Read) sync {
 	for row in 0..<ROWS {
-		let cell = column.cells.get(row)
-		if cell != null {
-			read.cells = read.cells + 1
-			read.sum = read.sum + cell.value
-		}
+		plain_number(column, row, read)
 	}
 }
 
 fn plain_read_states(column: ref Plain[State], mut read: Read) sync {
 	for row in 0..<ROWS {
-		let cell = column.cells.get(row)
-		if cell != null {
-			read.cells = read.cells + 1
-			read.sum = read.sum + (cell.value.code() as i64)
-		}
+		plain_state(column, row, read)
 	}
 }
 
 fn plain_read_flags(column: ref Plain[bool], mut read: Read) sync {
 	for row in 0..<ROWS {
-		let cell = column.cells.get(row)
-		if cell != null {
-			read.cells = read.cells + 1
-			if cell.value == true { read.sum = read.sum + 1 }
-		}
+		plain_flag(column, row, read)
 	}
 }
 
 fn plain_read_lists(column: ref Plain[Vec[i64]], mut read: Read) sync {
 	for row in 0..<ROWS {
-		let cell = column.cells.get(row)
-		if cell != null {
-			read.cells = read.cells + 1
-			for item in cell.value {
-				read.sum = read.sum + item
-			}
-		}
+		plain_list(column, row, read)
 	}
 }
 
+/// Every cell by its row, a column at a time.
 fn plain_read(table: ref PlainTable) -> Read sync {
 	let mut read = Read { cells: 0, sum: 0 }
 	plain_read_numbers(table.number72, read)
@@ -360,26 +404,61 @@ fn plain_read(table: ref PlainTable) -> Read sync {
 	plain_read_flags(table.pair13_b, read)
 	plain_read_lists(table.list21, read)
 	plain_read_lists(table.list8, read)
+	plain_read_numbers(table.number2, read)
+	return read
+}
+
+/// The rows in order, as a pass goes through them: every cell of a row, then
+/// the next row.
+fn plain_pass(table: ref PlainTable) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	for row in 0..<ROWS {
+		plain_number(table.number72, row, read)
+		plain_number(table.number38, row, read)
+		plain_number(table.number25, row, read)
+		plain_state(table.state28, row, read)
+		plain_flag(table.flag54, row, read)
+		plain_flag(table.pair13_a, row, read)
+		plain_flag(table.pair13_b, row, read)
+		plain_list(table.list21, row, read)
+		plain_list(table.list8, row, read)
+		plain_number(table.number2, row, read)
+	}
 	return read
 }
 
 // --- the stores -------------------------------------------------------------
 
 struct StoresTable {
-	number72: columns::Marked[i64],
-	number38: columns::Marked[i64],
-	number25: columns::Marked[i64],
-	state28: columns::Marked[State],
-	flag54: columns::Marked[bool],
-	pair13_a: columns::Marked[bool],
-	pair13_b: columns::Marked[bool],
+	number72: columns::Full[i64],
+	number38: columns::Full[i64],
+	number25: columns::Full[i64],
+	state28: columns::Full[State],
+	flag54: columns::Full[bool],
+	pair13_a: columns::Full[bool],
+	pair13_b: columns::Full[bool],
 	list21: columns::Runs,
 	list8: columns::Runs,
+	number2: columns::Marked[i64],
 }
 
-/// A column `width` bits wide filled from `fills`, and settled as a pass
-/// settles it at its end.
-fn stores_values[T: columns::Coded + Clone](
+/// A full column whose numbers need `width` bits, filled from `fills` and
+/// settled as a pass settles it at its end.
+fn stores_full[T: columns::Coded + Clone](
+	width: i64,
+	fills: ref Fills[T],
+) -> columns::Full[T] sync throws {
+	assert(width >= 1 && width <= 32)
+	let mut column: columns::Full[T] = columns::Full(width, 0)
+	for at in 0..<fills.rows.len() {
+		column.fill(fills.rows[at], fills.values[at].clone(), 0)
+	}
+	column.settle()
+	return column
+}
+
+/// A marked column `width` bits wide, filled and settled the same way.
+fn stores_marked[T: columns::Coded + Clone](
 	width: i64,
 	fills: ref Fills[T],
 ) -> columns::Marked[T] sync throws {
@@ -404,15 +483,16 @@ fn stores_lists(fills: ref ListFills) -> columns::Runs sync throws {
 
 fn stores_filled(made: ref Made) -> StoresTable sync throws {
 	return StoresTable {
-		number72: stores_values(32, made.number72),
-		number38: stores_values(32, made.number38),
-		number25: stores_values(32, made.number25),
-		state28: stores_values(3, made.state28),
-		flag54: stores_values(1, made.flag54),
-		pair13_a: stores_values(1, made.pair13_a),
-		pair13_b: stores_values(1, made.pair13_b),
+		number72: stores_full(32, made.number72),
+		number38: stores_full(32, made.number38),
+		number25: stores_full(32, made.number25),
+		state28: stores_full(3, made.state28),
+		flag54: stores_full(1, made.flag54),
+		pair13_a: stores_full(1, made.pair13_a),
+		pair13_b: stores_full(1, made.pair13_b),
 		list21: stores_lists(made.list21),
 		list8: stores_lists(made.list8),
+		number2: stores_marked(32, made.number2),
 	}
 }
 
@@ -426,50 +506,88 @@ fn stores_bytes(table: ref StoresTable) -> i64 sync {
 		+ table.pair13_b.bytes()
 		+ table.list21.bytes()
 		+ table.list8.bytes()
+		+ table.number2.bytes()
 }
 
-fn stores_read_numbers(column: ref columns::Marked[i64], mut read: Read) sync {
-	for row in 0..<ROWS {
-		let value = column.read(row)
-		if value != null {
-			read.cells = read.cells + 1
-			read.sum = read.sum + value
+/// Reads the cell of `row` of a full column of numbers.
+@inline
+fn stores_number(column: ref columns::Full[i64], row: i64, mut read: Read) sync {
+	let value = column.read(row)
+	if value != null {
+		read.cells = read.cells + 1
+		read.sum = read.sum + value
+	}
+}
+
+@inline
+fn stores_state(column: ref columns::Full[State], row: i64, mut read: Read) sync {
+	let value = column.read(row)
+	if value != null {
+		read.cells = read.cells + 1
+		read.sum = read.sum + (value.code() as i64)
+	}
+}
+
+@inline
+fn stores_flag(column: ref columns::Full[bool], row: i64, mut read: Read) sync {
+	let value = column.read(row)
+	if value != null {
+		read.cells = read.cells + 1
+		if value == true { read.sum = read.sum + 1 }
+	}
+}
+
+/// What a column of lists gave for a row.
+@inline
+fn stores_listed(list: ref Array[u32]?, mut read: Read) sync {
+	if list != null {
+		read.cells = read.cells + 1
+		for item in list {
+			read.sum = read.sum + (item as i64)
 		}
 	}
 }
 
-fn stores_read_states(column: ref columns::Marked[State], mut read: Read) sync {
-	for row in 0..<ROWS {
-		let value = column.read(row)
-		if value != null {
-			read.cells = read.cells + 1
-			read.sum = read.sum + (value.code() as i64)
-		}
+/// What the marked column gave for a row.
+@inline
+fn stores_marked_number(value: i64?, mut read: Read) sync {
+	if value != null {
+		read.cells = read.cells + 1
+		read.sum = read.sum + value
 	}
 }
 
-fn stores_read_flags(column: ref columns::Marked[bool], mut read: Read) sync {
+fn stores_read_numbers(column: ref columns::Full[i64], mut read: Read) sync {
 	for row in 0..<ROWS {
-		let value = column.read(row)
-		if value != null {
-			read.cells = read.cells + 1
-			if value == true { read.sum = read.sum + 1 }
-		}
+		stores_number(column, row, read)
+	}
+}
+
+fn stores_read_states(column: ref columns::Full[State], mut read: Read) sync {
+	for row in 0..<ROWS {
+		stores_state(column, row, read)
+	}
+}
+
+fn stores_read_flags(column: ref columns::Full[bool], mut read: Read) sync {
+	for row in 0..<ROWS {
+		stores_flag(column, row, read)
 	}
 }
 
 fn stores_read_lists(column: ref columns::Runs, mut read: Read) sync {
 	for row in 0..<ROWS {
-		let list = column.read(row)
-		if list != null {
-			read.cells = read.cells + 1
-			for item in list {
-				read.sum = read.sum + (item as i64)
-			}
-		}
+		stores_listed(column.read(row), read)
 	}
 }
 
+fn stores_read_marked(column: ref columns::Marked[i64], mut read: Read) sync {
+	for row in 0..<ROWS {
+		stores_marked_number(column.read(row), read)
+	}
+}
+
+/// Every cell by its row, a column at a time.
 fn stores_read(table: ref StoresTable) -> Read sync {
 	let mut read = Read { cells: 0, sum: 0 }
 	stores_read_numbers(table.number72, read)
@@ -481,6 +599,30 @@ fn stores_read(table: ref StoresTable) -> Read sync {
 	stores_read_flags(table.pair13_b, read)
 	stores_read_lists(table.list21, read)
 	stores_read_lists(table.list8, read)
+	stores_read_marked(table.number2, read)
+	return read
+}
+
+/// The rows in order, as a pass goes through them: every cell of a row, then
+/// the next row. The marked column and the two of lists are read through a
+/// reader that goes along.
+fn stores_pass(table: ref StoresTable) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	let mut list21 = table.list21.along()
+	let mut list8 = table.list8.along()
+	let mut number2 = table.number2.along()
+	for row in 0..<ROWS {
+		stores_number(table.number72, row, read)
+		stores_number(table.number38, row, read)
+		stores_number(table.number25, row, read)
+		stores_state(table.state28, row, read)
+		stores_flag(table.flag54, row, read)
+		stores_flag(table.pair13_a, row, read)
+		stores_flag(table.pair13_b, row, read)
+		stores_listed(table.list21.read_along(list21, row), read)
+		stores_listed(table.list8.read_along(list8, row), read)
+		stores_marked_number(table.number2.read_along(number2, row), read)
+	}
 	return read
 }
 
@@ -506,24 +648,34 @@ fn main() throws {
 	println(f"{ROWS} rows, {made_cells(made)} filled cells")
 	if mode == "inputs" { return }
 
-	if mode == "plain-fill" || mode == "plain-read" {
+	if mode == "plain-fill" || mode == "plain-read" || mode == "plain-pass" {
 		let table = plain_filled(made)
 		if mode == "plain-read" {
 			let read = plain_read(table)
 			println(f"read {read.cells} filled cells, sum {read.sum}")
 		}
+		if mode == "plain-pass" {
+			let read = plain_pass(table)
+			println(f"read {read.cells} filled cells, sum {read.sum}")
+		}
 		return
 	}
-	if mode == "stores-fill" || mode == "stores-read" {
+	if mode == "stores-fill" || mode == "stores-read" || mode == "stores-pass" {
 		let table = stores_filled(made)
 		if mode == "stores-read" {
 			let read = stores_read(table)
 			println(f"read {read.cells} filled cells, sum {read.sum}")
 		}
+		if mode == "stores-pass" {
+			let read = stores_pass(table)
+			println(f"read {read.cells} filled cells, sum {read.sum}")
+		}
 		return
 	}
 	if mode != "sizes" {
-		println("usage: columns-bench [sizes | inputs | plain-fill | plain-read | stores-fill | stores-read]")
+		println(
+			"usage: columns-bench [sizes | inputs | plain-fill | plain-read | plain-pass | stores-fill | stores-read | stores-pass]",
+		)
 		return
 	}
 
@@ -539,7 +691,14 @@ fn main() throws {
 	let stores_say = stores_bytes(stores)
 	let plain_read = plain_read(plain)
 	let stores_read = stores_read(stores)
+	let plain_pass = plain_pass(plain)
+	let stores_pass = stores_pass(stores)
+	let same_by_row = plain_read.cells == stores_read.cells && plain_read.sum == stores_read.sum
+	let same_in_order = plain_pass.cells == stores_pass.cells && plain_pass.sum == stores_pass.sum
+	let same_both_ways = plain_read.cells == plain_pass.cells && plain_read.sum == plain_pass.sum
 	println(f"plain:  {a_row(plain_held)} bytes a row ({plain_held} bytes held)")
 	println(f"stores: {a_row(stores_say)} bytes a row ({stores_say} bytes by bytes(), {stores_held} held)")
-	println(f"both read the same: {plain_read.cells == stores_read.cells && plain_read.sum == stores_read.sum}")
+	println(f"both read the same by the row: {same_by_row}")
+	println(f"both read the same in order: {same_in_order}")
+	println(f"by the row and in order read the same: {same_both_ways}")
 }
