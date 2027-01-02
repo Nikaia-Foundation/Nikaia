@@ -1,0 +1,262 @@
+// packages/columns/src/rows.nika
+//
+// **The rows a question holds for, 64 at a time** (ADR-body-table-v1 D3, D5).
+// A question over any number of columns is one expression over their words of
+// 64 rows: `&` for both, `|` for either, `!` for not. `Rows` asks it a word at
+// a time and gives the rows one after the other:
+//
+//     let mut rows = Rows()
+//     while true {
+//         let row = rows.next(count, fn(word) {
+//             fails.yes().word(word) & !waits.yes().word(word)
+//         })
+//         if row == null { break }
+//         …
+//     }
+//
+// Each word is asked once, and one in which the question holds nowhere is
+// stepped over. What gives words:
+//
+// * a column of yes or no: `waits.yes().word(word)`;
+// * a column of states: `how.word(word, How::Move)`, the rows that hold that
+//   state;
+// * any other set of rows, a `Bits`: `set.word(word)`.
+//
+// A word beyond the end of a column holds nothing, so columns of different
+// length meet.
+
+/// The rows a question holds for, one after the other.
+pub struct Rows {
+	/// The next word to ask.
+	word: i64,
+	/// The first row of the word asked last.
+	first: i64,
+	/// The rows of that word that are still to come.
+	left: u64,
+}
+
+impl Rows {
+	/// Before the first row.
+	pub fn new() -> Rows sync {
+		return Rows { word: 0, first: 0, left: 0 }
+	}
+
+	/// The next row below `rows` the question holds for, `null` behind the last
+	/// one. `ask` takes the number of a word, whose rows begin at 64 times that
+	/// number, and gives the bits of its rows. A question that says "not" holds
+	/// for the rows beyond the end of its columns as well: `rows` is where it
+	/// ends.
+	@inline(always)
+	pub fn next(mut self, rows: i64, ask: fn(i64) -> u64 sync) -> i64? sync {
+		while self.left == 0 {
+			let first = self.word << 6
+			if first >= rows { return null }
+			let mut left = ask(self.word)
+			// The last word may have fewer than 64 rows.
+			if rows - first < 64 {
+				let one: u64 = 1
+				left = left & ((one << (rows - first)) - 1)
+			}
+			self.left = left
+			self.first = first
+			self.word = self.word + 1
+		}
+		let row = self.first | self.left.trailing_zeros()
+		// The lowest bit goes, and the others stay.
+		self.left = self.left & self.left.wrapping_sub(1)
+		return row
+	}
+}
+
+/// All rows below `rows` the question `ask` holds for, in the order `next`
+/// gives them.
+fn rows_found(rows: i64, ask: fn(i64) -> u64 sync) -> Vec[i64] sync {
+	let mut found: Vec[i64] = []
+	let mut walk = Rows()
+	while true {
+		let row = walk.next(rows, ask)
+		if row == null { break }
+		found.push(row)
+	}
+	return found
+}
+
+/// A set of rows with no order in it: each row of 0 to 299 for which
+/// `row * step` leaves less than `share` when it is divided by 101.
+fn rows_mixed(step: i64, share: i64, end: i64) -> Bits sync {
+	let mut bits = Bits()
+	for row in 0..<end {
+		if (row * step) % 101 < share { bits.set(row) }
+	}
+	return bits
+}
+
+test "a question about one column gives its rows, across the border of a word and up to the last row" {
+	let bits = bits_of([0, 63, 64, 65, 200])
+	let found1 = rows_found(1000, fn(word) { bits.word(word) })
+	assert(found1 == [0, 63, 64, 65, 200])
+	// `rows` is where the question ends, inside a word and on its border.
+	let found2 = rows_found(201, fn(word) { bits.word(word) })
+	assert(found2 == [0, 63, 64, 65, 200])
+	let found3 = rows_found(200, fn(word) { bits.word(word) })
+	assert(found3 == [0, 63, 64, 65])
+	let found4 = rows_found(65, fn(word) { bits.word(word) })
+	assert(found4 == [0, 63, 64])
+	let found5 = rows_found(64, fn(word) { bits.word(word) })
+	assert(found5 == [0, 63])
+	let found6 = rows_found(63, fn(word) { bits.word(word) })
+	assert(found6 == [0])
+}
+
+test "a question that holds for no row gives none, and so does a column of no rows" {
+	let bits = bits_of([3, 64])
+	let other = bits_of([4, 65, 500])
+	let found1 = rows_found(1000, fn(word) { bits.word(word) & other.word(word) })
+	assert(found1 == [])
+	let found2 = rows_found(1000, fn(word) { Bits().word(word) })
+	assert(found2 == [])
+	let found3 = rows_found(0, fn(word) { bits.word(word) })
+	assert(found3 == [])
+	let found4 = rows_found(0, fn(word) { !bits.word(word) })
+	assert(found4 == [])
+	let found5 = rows_found(-7, fn(word) { !bits.word(word) })
+	assert(found5 == [])
+}
+
+test "a question about two columns of different length, either way round" {
+	let short = bits_of([1, 63, 64, 70])
+	let long = bits_of([0, 1, 62, 64, 70, 200, 1000])
+	let found1 = rows_found(1001, fn(word) { short.word(word) & long.word(word) })
+	assert(found1 == [1, 64, 70])
+	let found2 = rows_found(1001, fn(word) { long.word(word) & short.word(word) })
+	assert(found2 == [1, 64, 70])
+	// Beyond its end a column holds nothing: yes in the other one is enough.
+	let found3 = rows_found(1001, fn(word) { long.word(word) & !short.word(word) })
+	assert(found3 == [0, 62, 200, 1000])
+	let found4 = rows_found(1001, fn(word) { short.word(word) & !long.word(word) })
+	assert(found4 == [63])
+	let found5 = rows_found(1001, fn(word) { short.word(word) | long.word(word) })
+	assert(found5 == [
+		0,
+		1,
+		62,
+		63,
+		64,
+		70,
+		200,
+		1000,
+	])
+}
+
+test "a question that says not ends at the last row, in a word that is not full" {
+	let mut all_but = Bits()
+	for row in 0..<130 {
+		if row != 5 && row != 127 && row != 129 { all_but.set(row) }
+	}
+	let found1 = rows_found(130, fn(word) { !all_but.word(word) })
+	assert(found1 == [5, 127, 129])
+	let found2 = rows_found(129, fn(word) { !all_but.word(word) })
+	assert(found2 == [5, 127])
+	let found3 = rows_found(128, fn(word) { !all_but.word(word) })
+	assert(found3 == [5, 127])
+	// Behind the end of the column each row is one it does not hold.
+	let found4 = rows_found(133, fn(word) { !all_but.word(word) })
+	assert(found4 == [5, 127, 129, 130, 131, 132])
+}
+
+test "a question about three columns of yes or no: yes in the first and not in the others" {
+	let mut fails = Flags(0)
+	let mut waits = Flags(0)
+	let mut moves = Flags(0)
+	for row in [2, 5, 64, 90, 300] {
+		fails.fill(row, row != 90, 0)
+	}
+	for row in [5, 64] {
+		waits.fill(row, row == 5, 0)
+	}
+	moves.fill(300, true, 0)
+	moves.fill(2, false, 0)
+	// Row 90 holds no, row 5 waits and row 300 moves; row 64 holds no for
+	// `waits`, and row 2 for `moves`.
+	let found = rows_found(301, fn(word) {
+		fails.yes().word(word) & !waits.yes().word(word) & !moves.yes().word(word)
+	})
+	assert(found == [2, 64])
+	let any = rows_found(301, fn(word) {
+		fails.yes().word(word) | waits.yes().word(word) | moves.yes().word(word)
+	})
+	assert(any == [2, 5, 64, 300])
+}
+
+/// A column of numbers up to 4 in a byte each, the number of a row
+/// `(row * 7) % 5`: `end` rows, every third of them open.
+fn rows_states(end: i64) -> Full[u64, u8] throws {
+	let mut column: Full[u64, u8] = Full(0)
+	for row in 0..<end {
+		if row % 3 != 1 { column.fill(row, ((row * 7) % 5) as u64, 0) }
+	}
+	return column
+}
+
+test "a question about a state and a yes or no, of different length either way round" {
+	let yes = rows_mixed(37, 50, 300)
+	for end in [0, 1, 64, 200, 299, 300, 301, 450] {
+		let states = rows_states(end)
+		for rows in [0, 64, 199, 300, 450, 500] {
+			let mut with_yes: Vec[i64] = []
+			let mut without: Vec[i64] = []
+			for row in 0..<rows {
+				let holds = row < end && row % 3 != 1 && (row * 7) % 5 == 2
+				if holds && yes.has(row) { with_yes.push(row) }
+				if !holds && yes.has(row) { without.push(row) }
+			}
+			let found = rows_found(rows, fn(word) { states.word(word, 2) & yes.word(word) })
+			let others = rows_found(rows, fn(word) { yes.word(word) & !states.word(word, 2) })
+			assert(found == with_yes && others == without)
+		}
+	}
+}
+
+test "a question gives what its columns give when they are asked row by row" {
+	let first = rows_mixed(37, 50, 300)
+	let second = rows_mixed(53, 30, 200)
+	let third = rows_mixed(71, 12, 260)
+	for rows in [0, 1, 63, 64, 65, 127, 128, 199, 200, 201, 256, 299, 300, 320, 321] {
+		let mut both: Vec[i64] = []
+		let mut only_first: Vec[i64] = []
+		let mut odd: Vec[i64] = []
+		for row in 0..<rows {
+			if first.has(row) && second.has(row) { both.push(row) }
+			if first.has(row) && !second.has(row) && !third.has(row) { only_first.push(row) }
+			if !first.has(row) && (second.has(row) || !third.has(row)) { odd.push(row) }
+		}
+		let found1 = rows_found(rows, fn(word) { first.word(word) & second.word(word) })
+		assert(found1 == both)
+		let found2 = rows_found(rows, fn(word) {
+			first.word(word) & !second.word(word) & !third.word(word)
+		})
+		assert(found2 == only_first)
+		let found3 = rows_found(rows, fn(word) {
+			!first.word(word) & (second.word(word) | !third.word(word))
+		})
+		assert(found3 == odd)
+	}
+}
+
+test "a word is asked once, and behind the last row nothing more is" {
+	let bits = bits_of([1, 2, 63, 190])
+	let mut walk = Rows()
+	// Three rows of word 0, one after the other, from one question.
+	for row in [1, 2, 63] {
+		let found = walk.next(200, fn(word) { bits.word(word) })
+		assert((found ?? -1) == row && walk.word == 1)
+	}
+	// Word 1 holds nothing and is stepped over.
+	let over = walk.next(200, fn(word) { bits.word(word) })
+	assert((over ?? -1) == 190 && walk.word == 3)
+	// Rows 192 to 199 hold nothing, and word 3 is the last one.
+	for asked in [1, 2, 3] {
+		let behind = walk.next(200, fn(word) { bits.word(word) })
+		assert(asked > 0 && behind == null && walk.word == 4)
+	}
+}

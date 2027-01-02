@@ -149,6 +149,9 @@ fn main() throws {
 	println(f"a row of 0 to 2 fails: {fails.any(0, 3)}, of 0 to 3: {fails.any(0, 4)}")
 	println(f"a row of 65 to 69 fails: {fails.any(65, 70)}, of 65 on: {fails.any(65, 1000)}")
 	println(f"the first that fails from row 4 on: {row_word(fails.first_yes(4))}")
-	println(f"the first that fails and waits: {row_word(fails.yes().first_both(waits.yes(), 0))}")
-	println(f"and behind it: {row_word(fails.yes().first_both(waits.yes(), 71))}")
+	let mut both = columns::Rows()
+	let first = both.next(201, fn(word) { fails.yes().word(word) & waits.yes().word(word) })
+	let behind = both.next(201, fn(word) { fails.yes().word(word) & waits.yes().word(word) })
+	println(f"the first that fails and waits: {row_word(first)}")
+	println(f"and behind it: {row_word(behind)}")
 }

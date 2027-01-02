@@ -31,7 +31,7 @@
 // * A question about many rows: for every stretch of 100 rows whether the
 //   first `bool` holds yes in it, and the rows that hold yes in the first and
 //   in the second `bool`. The plain form asks row by row, the stores 64 rows
-//   at a time (`any`, `first_both`).
+//   at a time (`any`, `Rows`).
 //
 // **The figures** (2 January 2027, x86-64, callgrind of valgrind 3.22 with
 // `--cache-sim=yes`; counts, never seconds). The stores are counted in two
@@ -45,11 +45,11 @@
 //
 // |                               | plain form | stores, a dependency | stores, own crate |
 // | :---------------------------- | ---------: | -------------------: | ----------------: |
-// | to fill it                    | 22,090,656 |           15,184,392 |        15,070,002 |
+// | to fill it                    | 22,090,660 |           15,184,396 |        15,070,000 |
 // | to read every cell by its row | 10,367,584 |           13,712,221 |        13,712,221 |
 // | to read the rows in order     |  9,380,971 |           11,295,729 |        11,295,729 |
-// | a yes in each stretch of 100  |     17,597 |               18,624 |            18,624 |
-// | the rows with yes in both     |    920,626 |               69,528 |            69,528 |
+// | a yes in each stretch of 100  |     17,597 |               18,624 |            18,630 |
+// | the rows with yes in both     |    920,626 |               69,803 |            69,803 |
 //
 // Data misses of the first and of the last level (the own crate; the
 // dependency's differ by less than 100), and all three together, an
@@ -58,11 +58,11 @@
 //
 // |                | plain: first |    last |   together | stores: first |   last |   together |
 // | :------------- | -----------: | ------: | ---------: | ------------: | -----: | ---------: |
-// | fill           |      586,067 | 325,654 | 60,516,730 |       120,782 | 49,780 | 21,255,822 |
-// | by the row     |      364,500 | 114,683 | 25,480,884 |        33,606 | 18,430 | 15,891,281 |
-// | in order       |      364,489 | 114,683 | 24,494,161 |        33,384 | 18,430 | 13,472,569 |
-// | each stretch   |        1,028 |     657 |     93,577 |           209 |      2 |     20,914 |
-// | yes in both    |       41,029 |  26,871 |  4,018,016 |           409 |      3 |     73,918 |
+// | fill           |      586,065 | 325,653 | 60,516,614 |       120,789 | 49,781 | 21,255,990 |
+// | by the row     |      364,501 | 114,684 | 25,480,994 |        33,608 | 18,431 | 15,891,401 |
+// | in order       |      364,490 | 114,684 | 24,494,271 |        33,386 | 18,431 | 13,472,689 |
+// | each stretch   |        1,028 |     658 |     93,677 |           207 |      1 |     20,800 |
+// | yes in both    |       41,029 |  26,871 |  4,018,016 |           410 |      3 |     74,203 |
 //
 // An estimate, not a time: a processor that fetches ahead hides a part of the
 // misses.
@@ -117,6 +117,7 @@
 // | 7          | 17,046,327 / 16,908,373 | 12,930,222 | 11,231,722 |    18,632 |     850,639 |       23.68 |
 // | 8 and 9    | 15,601,589 / 15,487,212 | 14,370,239 | 11,951,755 |    18,624 |      69,528 |       21.43 |
 // | 10         | 15,184,392 / 15,070,002 | 13,712,221 | 11,295,729 |    18,624 |      69,528 |       21.43 |
+// | 11         | 15,184,396 / 15,070,000 | 13,712,221 | 11,295,729 |    18,624 |      69,803 |       21.43 |
 //
 // * Item 5 took the rare paths out of a read and a fill: before it, with the
 //   columns in the stores of item 4, filling took 17,424,454 and 18,166,460,
@@ -160,17 +161,17 @@
 //
 // | mode          | a dependency |  own crate |
 // | :------------ | -----------: | ---------: |
-// | `inputs`      |   25,834,092 | 25,833,427 |
-// | `plain-fill`  |   47,924,748 | 47,924,087 |
-// | `plain-read`  |   58,292,332 | 58,291,671 |
-// | `plain-pass`  |   57,305,719 | 57,305,058 |
-// | `plain-any`   |   47,942,345 | 47,941,684 |
-// | `plain-both`  |   48,845,374 | 48,844,713 |
-// | `stores-fill` |   41,018,484 | 40,903,429 |
-// | `stores-read` |   54,730,705 | 54,615,650 |
-// | `stores-pass` |   52,314,213 | 52,199,158 |
-// | `stores-any`  |   41,037,108 | 40,922,053 |
-// | `stores-both` |   41,088,012 | 40,972,957 |
+// | `inputs`      |   25,834,144 | 25,833,443 |
+// | `plain-fill`  |   47,924,804 | 47,924,107 |
+// | `plain-read`  |   58,292,388 | 58,291,691 |
+// | `plain-pass`  |   57,305,775 | 57,305,078 |
+// | `plain-any`   |   47,942,401 | 47,941,704 |
+// | `plain-both`  |   48,845,430 | 48,844,733 |
+// | `stores-fill` |   41,018,540 | 40,903,443 |
+// | `stores-read` |   54,730,761 | 54,615,664 |
+// | `stores-pass` |   52,314,269 | 52,199,172 |
+// | `stores-any`  |   41,037,164 | 40,922,073 |
+// | `stores-both` |   41,088,343 | 40,973,246 |
 //
 // A count moves by a few hundred with the length of the program's path; the
 // differences move by a few.
@@ -779,17 +780,18 @@ fn stores_stretches(table: ref StoresTable) -> Read sync {
 	return read
 }
 
-/// The rows that hold yes in the first and in the second `bool`, a question a
-/// row of them.
+/// The rows that hold yes in the first and in the second `bool`, one question
+/// over both.
 fn stores_both(table: ref StoresTable) -> Read sync {
 	let mut read = Read { cells: 0, sum: 0 }
 	let first = table.flag54.yes()
 	let second = table.pair13_a.yes()
-	let mut row = first.first_both(second, 0)
-	while row != null {
+	let mut rows = columns::Rows()
+	while true {
+		let row = rows.next(ROWS, fn(word) { first.word(word) & second.word(word) })
+		if row == null { break }
 		read.cells = read.cells + 1
 		read.sum = read.sum + row
-		row = first.first_both(second, row + 1)
 	}
 	return read
 }

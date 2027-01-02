@@ -18,9 +18,11 @@
 // answered a word of 64 rows at a time, and a word with no yes in it is
 // stepped over:
 //
-//     fails.any(from, to)                            // is there a yes from `from` up to `to`
-//     fails.first_yes(from)                          // the first row with one
-//     fails.yes().first_both(waits.yes(), from)      // the first with one in two columns
+//     fails.any(from, to)         // is there a yes from `from` up to `to`
+//     fails.first_yes(from)       // the first row with one
+//     fails.yes()                 // the rows with one, a word of them at a time
+//
+// `Rows` (`rows.nika`) asks a question over the words of several columns.
 //
 // An open cell is not yes. A reader that must tell the two apart asks
 // `first_open` first.
@@ -256,13 +258,12 @@ test "the first row from a place on that holds yes" {
 test "the rows that hold yes in two columns of different length, and in a column and a set" {
 	let short = flags_of([0, 64, 65], [1, 63])
 	let long = flags_of([1, 63, 65, 1000], [0, 64, 70])
-	let both = short.yes().first_both(long.yes(), 0)
-	let swapped = long.yes().first_both(short.yes(), 0)
-	assert((both ?? -1) == 65 && (swapped ?? -1) == 65)
-	assert(short.yes().first_both(long.yes(), 66) == null)
-	assert(long.yes().first_both(short.yes(), 66) == null)
+	let both = rows_found(1001, fn(word) { short.yes().word(word) & long.yes().word(word) })
+	let swapped = rows_found(1001, fn(word) { long.yes().word(word) & short.yes().word(word) })
+	assert(both == [65] && swapped == [65])
 	// Row 1000 lies beyond the shorter column, and is in the set.
 	let set = bits_of([2, 63, 1000])
-	assert((long.yes().first_both(set, 64) ?? -1) == 1000)
+	let kept = rows_found(1001, fn(word) { long.yes().word(word) & set.word(word) })
+	assert(kept == [63, 1000])
 	assert(long.yes().count() == 4 && short.yes().has(64) && !short.yes().has(63))
 }

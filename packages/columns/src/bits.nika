@@ -3,8 +3,8 @@
 // **A row of bits** (ADR-body-table-v1 D3, D5): the bits that say which rows
 // of a column are filled, and a set of the places of a body. It grows where a
 // bit is set beyond its end, and a bit beyond its end reads as not set. A
-// question about many bits, or about two rows of them, is answered a word of
-// 64 at a time.
+// question about many bits is answered a word of 64 at a time, and a question
+// about several rows of bits takes their words (`word`, `rows.nika`).
 
 /// A row of bits, numbered from 0.
 pub struct Bits {
@@ -21,6 +21,14 @@ impl Bits {
 	pub fn has(self, at: i64) -> bool sync {
 		if at < 0 || (at >> 6) >= self.words.len() { return false }
 		return ((self.words[at >> 6] >> (at & 63)) & 1) == 1
+	}
+
+	/// The 64 bits of word `at`, which begin at bit 64 times `at`: none of them
+	/// is set in a word below 0 or beyond the end.
+	@inline(always)
+	pub fn word(self, at: i64) -> u64 sync {
+		if at < 0 || at >= self.words.len() { return 0 }
+		return self.words[at]
 	}
 
 	/// Sets bit `at`, which is 0 or above.
@@ -85,29 +93,6 @@ impl Bits {
 			if left != 0 { return (word << 6) + left.trailing_zeros() < to }
 		}
 		return false
-	}
-
-	/// The first bit at or after `from` that is set here and in `other`.
-	@inline
-	pub fn first_both(self, other: ref Bits, from: i64) -> i64? sync {
-		let word = from >> 6
-		if word < 0 { return self.first_both_word(other, 0) }
-		if word >= self.words.len() || word >= other.words.len() { return null }
-		let left = (self.words[word] & other.words[word]) >> (from & 63)
-		if left != 0 { return from + left.trailing_zeros() }
-		return self.first_both_word(other, word + 1)
-	}
-
-	/// The first bit that is set in both, in word `from` or in one behind it.
-	@inline
-	fn first_both_word(self, other: ref Bits, from: i64) -> i64? sync {
-		let mut word = from
-		while word < self.words.len() && word < other.words.len() {
-			let left = self.words[word] & other.words[word]
-			if left != 0 { return (word << 6) + left.trailing_zeros() }
-			word = word + 1
-		}
-		return null
 	}
 
 	/// Adds the bits of `other`; whether that changed anything.
@@ -309,29 +294,13 @@ test "any asks the bits of a range, and none before or behind it" {
 	assert(bits_any_wrong(bits, places) == [])
 }
 
-test "first_both gives the bits two rows of different length both have" {
-	let short = bits_of([1, 63, 64, 70])
-	let long = bits_of([0, 1, 62, 64, 70, 200, 1000])
-	// Either way round, and one after the other.
-	for from in [-5, 0, 1] {
-		assert((short.first_both(long, from) ?? -1) == 1 && (long.first_both(
-			short,
-			from,
-		) ?? -1) == 1)
-	}
-	for from in [2, 62, 63, 64] {
-		assert((short.first_both(long, from) ?? -1) == 64)
-		assert((long.first_both(short, from) ?? -1) == 64)
-	}
-	assert((short.first_both(long, 65) ?? -1) == 70 && (long.first_both(short, 70) ?? -1) == 70)
-	// Beyond the last common bit, beyond the shorter row, and beyond both.
-	for from in [71, 128, 200, 1000, 100000] {
-		assert(short.first_both(long, from) == null && long.first_both(short, from) == null)
-	}
-	assert(Bits().first_both(long, 0) == null && long.first_both(Bits(), 0) == null)
-	// Words that share nothing lie between.
-	let far = bits_of([2, 100, 900, 1000])
-	assert((far.first_both(long, 0) ?? -1) == 1000)
+test "a word gives its 64 bits, and nothing below the first or beyond the last" {
+	let bits = bits_of([0, 63, 65, 200])
+	let highest: u64 = 9223372036854775808
+	assert(bits.word(0) == highest + 1 && bits.word(1) == 2)
+	assert(bits.word(2) == 0 && bits.word(3) == 256)
+	assert(bits.word(4) == 0 && bits.word(1000) == 0 && bits.word(-1) == 0)
+	assert(Bits().word(0) == 0)
 }
 
 test "first_not_in goes on across a word's border" {

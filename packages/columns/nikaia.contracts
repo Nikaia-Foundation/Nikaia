@@ -86,21 +86,6 @@ panics = true
 touches = []
 signature = "(ref self, from: i64) -> i64?"
 
-[fn."Bits::first_both"]
-pub = true
-sync = true
-panics = false
-touches = []
-views = ["other: borrowed"]
-signature = "(ref self, other: ref Bits, from: i64) -> i64?"
-
-[fn."Bits::first_both_word"]
-sync = true
-panics = false
-touches = []
-views = ["other: borrowed"]
-signature = "(ref self, other: ref Bits, from: i64) -> i64?"
-
 [fn."Bits::first_not_in"]
 pub = true
 sync = true
@@ -145,6 +130,13 @@ sync = true
 panics = true
 touches = []
 signature = "(ref mut self, at: i64)"
+
+[fn."Bits::word"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "(ref self, at: i64) -> u64"
 
 [fn."Cells::append"]
 sync = true
@@ -389,9 +381,15 @@ signature = "[T, C](self: ref Full[T, C], must: ref Bits) -> i64?"
 [fn."Full::held"]
 sync = true
 locks = "?"
-panics = true
 reaches = ["readiness", "tasks", "timers"]
 signature = "[T, C](self: ref Full[T, C], row: i64) -> u64"
+
+[fn."Full::last_word"]
+sync = true
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "[T, C](self: ref Full[T, C], first: i64, held: u64) -> u64"
 
 [fn."Full::new"]
 pub = true
@@ -404,7 +402,6 @@ signature = "[T, C](rule: i64) -> Full[T, C]"
 pub = true
 sync = true
 locks = "?"
-panics = true
 reaches = ["readiness", "tasks", "timers"]
 signature = "[T, C](self: ref Full[T, C], row: i64) -> bool"
 
@@ -438,6 +435,14 @@ panics = true
 touches = []
 signature = "[T, C](mut self: ref Full[T, C])"
 
+[fn."Full::word"]
+pub = true
+sync = true
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "[T, C](self: ref Full[T, C], at: i64, value: T) -> u64"
+
 [fn."FullCell::held"]
 pub = true
 sync = true
@@ -447,6 +452,11 @@ signature = "(ref self) -> u64"
 pub = true
 sync = true
 signature = "(number: u64) -> Self"
+
+[fn."FullCell::same"]
+pub = true
+sync = true
+signature = "(cells: ref Vec[Self], first: i64, held: u64) -> u64"
 
 [fn."FullCell::size"]
 pub = true
@@ -578,6 +588,21 @@ panics = true
 touches = []
 signature = "(ref mut self, at: i64, code: u64)"
 
+[fn."Rows::new"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "() -> Rows"
+
+[fn."Rows::next"]
+pub = true
+sync = true
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "(ref mut self, rows: i64, ask: fn(i64) -> u64 sync) -> i64?"
+
 [fn."Runs::along"]
 pub = true
 sync = true
@@ -637,7 +662,6 @@ signature = "(rule: i64) -> Runs"
 pub = true
 sync = true
 locks = "?"
-panics = true
 reaches = ["readiness", "tasks", "timers"]
 signature = "(ref self, row: i64) -> bool"
 
@@ -735,7 +759,6 @@ signature = "(mut column: Flags, row: i64) -> String"
 [fn."full_all_open"]
 sync = "inferred"
 locks = "?"
-panics = true
 reaches = ["readiness", "tasks", "timers"]
 views = ["column: borrowed"]
 signature = "[T: Coded, C: FullCell](column: ref Full[T, C], rows: Vec[i64]) -> bool"
@@ -770,6 +793,22 @@ locks = "?"
 panics = true
 reaches = ["readiness", "tasks", "timers"]
 signature = "[T: Coded, C: FullCell](mut column: Full[T, C], row: i64, value: T) -> String"
+
+[fn."full_word_wrong"]
+sync = "inferred"
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+views = ["column: borrowed"]
+signature = "[C: FullCell](column: ref Full[u64, C], value: u64) -> i64"
+
+[fn."full_words_right"]
+sync = "inferred"
+throws = ["ColumnFault"]
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "[C: FullCell](mut column: Full[u64, C], top: i64) -> bool"
 
 [fn."i64::code"]
 sync = true
@@ -832,6 +871,12 @@ panics = false
 touches = []
 signature = "() -> Vec[i64]"
 
+[fn."others_of_eight"]
+sync = true
+panics = true
+touches = []
+signature = "(cells: Bytes, at: i64, all: u64) -> u64"
+
 [fn."packed_highest"]
 sync = true
 panics = false
@@ -844,6 +889,27 @@ panics = true
 touches = []
 views = ["places: borrowed", "codes: borrowed"]
 signature = "(width: i64, places: ref Vec[i64], codes: ref Vec[u64]) -> bool"
+
+[fn."rows_found"]
+sync = true
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "(rows: i64, ask: fn(i64) -> u64 sync) -> Vec[i64]"
+
+[fn."rows_mixed"]
+sync = true
+panics = true
+touches = []
+signature = "(step: i64, share: i64, end: i64) -> Bits"
+
+[fn."rows_states"]
+sync = "inferred"
+throws = ["ColumnFault"]
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "(end: i64) -> Full[u64, u8]"
 
 [fn."runs_list"]
 sync = true
@@ -868,7 +934,6 @@ signature = "(by_row: bool) -> Runs"
 [fn."runs_open"]
 sync = true
 locks = "?"
-panics = true
 reaches = ["readiness", "tasks", "timers"]
 views = ["column: borrowed", "rows: borrowed"]
 signature = "(column: ref Runs, rows: ref Array[i64]) -> Vec[i64]"
@@ -910,6 +975,13 @@ sync = true
 panics = false
 touches = []
 signature = "(code: u64) -> u32"
+
+[fn."u32::same"]
+sync = true
+panics = true
+touches = []
+views = ["cells: borrowed"]
+signature = "(cells: ref Vec[u32], first: i64, held: u64) -> u64"
 
 [fn."u32::size"]
 sync = true
@@ -958,6 +1030,13 @@ sync = true
 panics = false
 touches = []
 signature = "(code: u64) -> u8"
+
+[fn."u8::same"]
+sync = true
+panics = true
+touches = []
+views = ["cells: borrowed"]
+signature = "(cells: ref Vec[u8], first: i64, held: u64) -> u64"
 
 [fn."u8::size"]
 sync = true
@@ -1013,7 +1092,7 @@ fields = ["words: Vec[u64]"]
 compares = true
 equates = true
 hashes = true
-functions = ["has", "set", "clear", "count", "first", "any", "first_both", "join", "meet", "first_not_in", "bytes"]
+functions = ["has", "word", "set", "clear", "count", "first", "any", "join", "meet", "first_not_in", "bytes"]
 
 [type."Cells"]
 fields = ["filled: Bits", "before: Vec[u32]", "values: Packed", "mark: u64", "wide: Aside", "count: i64", "last: i64", "late: collections::BTreeMap[i64, u64]"]
@@ -1044,7 +1123,7 @@ fields = ["rule: i64", "cells: Vec[$C]", "rules: Cells"]
 compares = true
 equates = true
 hashes = true
-functions = ["fill", "read", "open", "rule", "first_open", "settle", "bytes"]
+functions = ["fill", "read", "open", "word", "rule", "first_open", "settle", "bytes"]
 
 [type."FullState"]
 variants = ["Read", "Copy", "Move", "Look", "Change"]
@@ -1067,6 +1146,15 @@ fields = ["width: i64", "mask: u64", "whole: bool", "words: Vec[u64]"]
 compares = true
 equates = true
 hashes = true
+
+[type."Rows"]
+pub = true
+fields = ["word: i64", "first: i64", "left: u64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+functions = ["next"]
 
 [type."Runs"]
 pub = true

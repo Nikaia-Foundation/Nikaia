@@ -9,13 +9,15 @@
 //   row, and the width for each filled row.
 // * `Full[T, C]` (`full.nika`): a cell nearly every row has, and every cell
 //   of a few states. A `C` a row, a byte (`u8`) or 32 bits (`u32`), one value
-//   of which says "open".
+//   of which says "open". The rows that hold one value are found 64 at a time.
 // * `Flags` (`flags.nika`): a cell that is yes or no. Two bits a row, and a
 //   question about many rows is answered 64 at a time.
 // * `Runs` (`runs.nika`): a cell that is a list of numbers. A full or a
 //   marked column of where each list begins in the one list of them all.
 // * `Bits` (`bits.nika`): a row of bits, which says which rows of a column are
 //   filled and is also a set of places (D5).
+// * `Rows` (`rows.nika`): the rows a question over several columns holds for,
+//   asked 64 rows at a time.
 //
 // Two parts the stores share are the package's own: the numbers side by side,
 // a few bits each (`packed.nika`), and the list of the values that do not fit
