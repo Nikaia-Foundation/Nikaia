@@ -13,8 +13,8 @@ bounds in tests/an_extend_of_a_fixed_count_is_followed_through_a_loop.nika: 12 i
     14  i += 5                                    proved
     21  4 * (n / 5)                               proved
     23  i + 5                                     proved
-    24  (…) * 256 + (…)                           proved
-    24  (…) * 256                                 proved
+    24  chars[i] as u32 * 256 + chars[i + 4] as u32  proved
+    24  chars[i] as u32 * 256                     proved
     24  chars[i]                                  proved
     24  chars[i + 4]                              proved
     24  i + 4                                     proved

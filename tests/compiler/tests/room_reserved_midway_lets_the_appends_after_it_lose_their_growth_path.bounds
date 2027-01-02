@@ -17,7 +17,7 @@ bounds in tests/room_reserved_midway_lets_the_appends_after_it_lose_their_growth
     20  chars[i + 3]                    proved
     20  i + 3                           proved
     21  i += 5                          proved
-    24  (…) + 1                         proved
+    24  chars[i] as i64 + 1             proved
     24  chars[i]                        proved
     26  out.push(7)                     checked: the room the list had does not hold here
     28  i += 1                          proved

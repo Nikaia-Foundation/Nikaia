@@ -49,6 +49,7 @@ pub fn written_expression(names: ref parsing::InternerContext, expr: ref Expr) -
 			let here = binds(op)
 			f"{side(names, lhs, here, false)} {binary_word(op)} {side(names, rhs, here, true)}"
 		}
+		Expr::Cast { expr, ty, .. } => f"{converted(names, expr)} as {grammar_types_spelled(names, ty)}",
 		Expr::Coalesce { value, fallback, .. } => f"{operand(names, value)} ?? {operand(names, fallback)}",
 		Expr::Tuple(items, _) => f"({all_written(names, items)})",
 		Expr::ListLit { items, .. } => f"[{all_written(names, items)}]",
@@ -118,6 +119,15 @@ fn operand(names: ref parsing::InternerContext, expr: ref Expr) -> String {
 	}
 }
 
+/// What a conversion converts: one conversion follows another without
+/// parentheses, `c as i32 as i64`.
+fn converted(names: ref parsing::InternerContext, expr: ref Expr) -> String {
+	return match expr {
+		Expr::Cast { .. } => written_expression(names, expr),
+		else => operand(names, expr),
+	}
+}
+
 /// A side of a binary operator: parenthesised where it binds looser than this
 /// one, or as loosely on the right.
 fn side(
@@ -135,6 +145,8 @@ fn side(
 				written_expression(names, expr)
 			}
 		}
+		// A conversion binds tighter than every binary operator.
+		Expr::Cast { .. } => written_expression(names, expr),
 		else => operand(names, expr),
 	}
 }
