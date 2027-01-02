@@ -6571,7 +6571,7 @@ fn check_core_stmt_lent_walk_parts(
 }
 
 /// The same of a nested head, whose `shape` is its pattern in prefix order
-/// (`nested_pattern_parts`): each name by its outermost part.
+/// (`nested_pattern_parts`).
 fn check_core_stmt_lent_nested_parts(
 	state: ref CheckState,
 	world: ref CheckWorld,
@@ -6580,21 +6580,69 @@ fn check_core_stmt_lent_nested_parts(
 ) -> Vec[bool] sync {
 	let mut out: Vec[bool] = []
 	let whole = check_core_stmt_a_lending_walk(state, world, iter)
-	let tops = check_core_stmt_lent_walk_parts(state, world, iter, shape.get(0) ?? 0, [])
-	let mut top = 0
-	// The names and tuples still open in the outermost part being read.
-	let mut open = 0
-	for width in shape.iter().skip(1) {
-		if open == 0 {
-			open = 1
-			top = top.saturating_add(1)
-		}
-		open = open.saturating_sub(1).saturating_add(width)
-		if width == 0 {
-			out.push(whole || (tops.get(top.saturating_sub(1)) ?? false))
+	check_core_stmt_lent_nested_part(state, world, iter, true, whole, shape, 0, out)
+	return out
+}
+
+/// The names of the part whose pattern starts at `at` of `shape`, and where
+/// the next part's does. `walked` says the part is what `walk` hands, whose
+/// own pair is looked into: `(i, (x, y))` over `xs.iter().zip(ys.iter())
+/// .enumerate()` takes `x` and `y` out of what each side lends.
+fn check_core_stmt_lent_nested_part(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	walk: ref Expr,
+	walked: bool,
+	lent: bool,
+	shape: ref Vec[i64],
+	at: i64,
+	mut out: Vec[bool],
+) -> i64 sync {
+	let width = shape.get(at) ?? 0
+	let mut next = at.saturating_add(1)
+	if width == 0 {
+		out.push(lent)
+		return next
+	}
+	let mut sides: Vec[ref Expr] = []
+	let mut counted = false
+	if walked && width == 2 {
+		match walk {
+			Expr::MethodCall { receiver, method, args, .. } => {
+				let called = f"{world.words.resolve(method)}"
+				if called == "enumerate" && args.len() == 0 {
+					counted = true
+					sides.push(receiver)
+				} else if called == "zip" && args.len() == 1 {
+					sides.push(receiver)
+					sides.push(args[0])
+				}
+			},
+			else => {},
 		}
 	}
-	return out
+	if counted {
+		next = check_core_stmt_lent_nested_part(state, world, walk, false, lent, shape, next, out)
+	}
+	for side in sides {
+		let lends = lent || check_core_stmt_a_lending_walk(state, world, side)
+		next = check_core_stmt_lent_nested_part(state, world, side, true, lends, shape, next, out)
+	}
+	if sides.len() == 0 {
+		for _ in 0..<width {
+			next = check_core_stmt_lent_nested_part(
+				state,
+				world,
+				walk,
+				false,
+				lent,
+				shape,
+				next,
+				out,
+			)
+		}
+	}
+	return next
 }
 
 /// Whether an expression is a walk that lends its items (`lent_walks`). One

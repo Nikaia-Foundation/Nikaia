@@ -3828,19 +3828,46 @@ pub(crate) fn check_core_stmt_lent_walk_parts(state: &CheckState, world: &CheckW
 pub(crate) fn check_core_stmt_lent_nested_parts(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, iter: &Expr, shape: &[i64]) -> Vec<bool> {
     let mut out: Vec<bool> = vec![];
     let whole = check_core_stmt_a_lending_walk(state, world, iter);
-    let tops = check_core_stmt_lent_walk_parts(state, world, iter, nikaia_std::index::or(shape.get(0).copied(), || 0), &vec![]);
-    let mut top: i64 = 0;
-    let mut open: i64 = 0;
-    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match shape.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = 1; if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } for __nikaia_item in __nikaia_cursor {
-        let __nikaia_item = *__nikaia_item; let width = __nikaia_item; 
-        if open == 0 {
-            open = 1;
-            top = top.saturating_add(1);
-        }
-        open = open.saturating_sub(1).saturating_add(width);
-        if width == 0 { out.push(whole || nikaia_std::index::or(tops.get::<usize>(nikaia_std::count::of(top.saturating_sub(1))).copied(), || false)); }
-    } } } }
+    check_core_stmt_lent_nested_part(state, world, iter, true, whole, shape, 0, &mut out);
     out
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_core_stmt_lent_nested_part(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &Expr, walked: bool, lent: bool, shape: &[i64], at: i64, out: &mut Vec<bool>) -> i64 {
+    let width = nikaia_std::index::or(shape.get::<usize>(nikaia_std::count::of(at)).copied(), || 0);
+    let mut next = at.saturating_add(1);
+    if width == 0 {
+        out.push(lent);
+        return next;
+    }
+    let mut sides: Vec<&Expr> = vec![];
+    let mut counted = false;
+    if walked && width == 2 {
+        match walk {
+            Expr::MethodCall { receiver, method, args, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                let called = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(&method)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+                if called == "enumerate" && args.is_empty() {
+                    counted = true;
+                    sides.push(receiver);
+                } else if called == "zip" && args.len() == 1 {
+                    sides.push(receiver);
+                    sides.push(unsafe { nikaia_std::proven::read(&args, (0) as usize) });
+                }
+            },
+            _ => { },
+        }
+    }
+    if counted { next = check_core_stmt_lent_nested_part(state, world, walk, false, lent, shape, next, out); }
+    for side in sides.iter() {
+        let side = *side;
+        let lends = lent || check_core_stmt_a_lending_walk(state, world, side);
+        next = check_core_stmt_lent_nested_part(state, world, side, true, lends, shape, next, out);
+    }
+    if sides.is_empty() { for _ in 0..width { next = check_core_stmt_lent_nested_part(state, world, walk, false, lent, shape, next, out); } }
+    next
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

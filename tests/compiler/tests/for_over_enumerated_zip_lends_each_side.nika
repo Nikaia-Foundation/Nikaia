@@ -1,0 +1,48 @@
+// A nested `for` head over `zip(..).enumerate()` takes each name out of what
+// its side of the `zip` lends: a `match` on an option among them binds
+// through the reference (#6396).
+
+enum Kind { Named(String), Plain }
+
+fn shown(xs: ref Vec[String], names: ref Vec[String?], spans: ref Vec[String?]) -> String {
+	let mut out = String()
+	for (n, ((x, name), span)) in xs.iter().zip(names.iter()).zip(spans.iter()).enumerate() {
+		let o = match name {
+			label => label.clone()
+			null => f"o{n}"
+		}
+		match span {
+			kept => out.push_str(f"{x}{o}{kept};")
+			null => out.push_str(f"{x}{o};")
+		}
+	}
+	return out
+}
+
+fn summed(ns: ref Vec[i64], kinds: ref Vec[Kind]) -> i64 {
+	let mut sum = 0
+	for (i, (n, kind)) in ns.iter().zip(kinds.iter()).enumerate() {
+		sum += match kind {
+			Kind::Named(text) => text.bytes.len() + n + i
+			Kind::Plain => n
+		}
+	}
+	return sum
+}
+
+fn pairs(ns: ref Vec[i64], names: ref Vec[String?]) -> i64 {
+	let mut sum = 0
+	for ((i, n), name) in ns.iter().enumerate().zip(names.iter()) {
+		match name {
+			text => { sum += text.bytes.len() + n * i }
+			null => { sum += n }
+		}
+	}
+	return sum
+}
+
+fn main() throws {
+	println(shown(["a", "b"], ["x", null], [null, "y"]))
+	println(summed([10, 20], [Kind::Plain, Kind::Named("abc")]))
+	println(pairs([10, 20], [null, "ab"]))
+}
