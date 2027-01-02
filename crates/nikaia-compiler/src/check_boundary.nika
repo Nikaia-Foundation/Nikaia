@@ -5,6 +5,8 @@
 // that need the program's declarations, moved from the compiler's checker
 // (ADR-294, #125, #558).
 
+use std::collections
+
 impl CheckState {
 	/// **What a declared type is called below**, where `rust_constant_type`
 	/// cannot say.
@@ -37,10 +39,12 @@ impl CheckState {
 		args: ref Vec[Ty],
 		view: bool,
 	) -> String? sync {
+		// One without a field too.
 		if !view
-			&& args.len() == 0
-			&& (self.fields_of(world, name) != null || self.enums.contains_key(name)) {
-			return name.clone()
+			&& (self.structs.contains_key(name)
+					|| self.fields_of(world, name) != null
+					|| self.enums.contains_key(name)) {
+			return self.a_declared_type(world, name, args)
 		}
 		if !view && name == "Array" && args.len() == 2 {
 			return match args[1] {
@@ -51,6 +55,88 @@ impl CheckState {
 		return null
 	}
 
+	/// **A declared type with its arguments** (ADR-288), `Pair<i64>`: a `const`
+	/// takes a type and no inference, so one argument nothing settled is a type
+	/// it cannot name.
+	fn a_declared_type(
+		ref self,
+		world: ref CheckWorld,
+		name: String,
+		args: ref Vec[Ty],
+	) -> String? sync {
+		if args.len() == 0 {
+			if self.parameters_of(world, name).len() > 0 {
+				return null
+			}
+			return name.clone()
+		}
+		let mut each: Vec[String] = []
+		for arg in args {
+			each.push(self.an_argument_below(world, arg) ?? return null)
+		}
+		return f"{name}<{each.join(", ")}>"
+	}
+
+	/// **A type argument below**: what a `const` holds, and what it does not
+	/// hold where no field names the parameter, so that no value of it is
+	/// there: the `String` of a `Cell[String]`.
+	fn an_argument_below(ref self, world: ref CheckWorld, arg: ref Ty) -> String? sync {
+		let held = self.const_below(world, arg)
+		if held != null {
+			return held
+		}
+		return match arg {
+			Ty::Named { name, args, view } if !view => if args.len() == 0
+				&& (name == TEXT || is_whole(name)) {
+				name.clone()
+			} else if (name == "Vec" || name == "List") && args.len() == 1 {
+				let item = self.an_argument_below(world, args[0]) ?? return null
+				f"Vec<{item}>"
+			} else {
+				null
+			},
+			Ty::Nullable(inner) => {
+				let held = self.an_argument_below(world, inner) ?? return null
+				f"::core::option::Option<{held}>"
+			},
+			Ty::Tuple(parts) => {
+				let mut each: Vec[String] = []
+				for part in parts {
+					each.push(self.an_argument_below(world, part) ?? return null)
+				}
+				tuple_spelled(each)
+			},
+			else => null,
+		}
+	}
+
+	/// **How a type a `const` may have is spelled below**, whatever it is made
+	/// of: Part I 2.2's, a type of the program or of a package, and a tuple, an
+	/// option and a run of any of them.
+	fn const_below(ref self, world: ref CheckWorld, ty: ref Ty) -> String? sync {
+		let plain = rust_constant_type(world.library, ty)
+		if plain != null {
+			return plain
+		}
+		return match ty {
+			Ty::Nullable(inner) => {
+				let held = self.const_below(world, inner) ?? return null
+				f"::core::option::Option<{held}>"
+			},
+			Ty::Tuple(parts) => {
+				if parts.len() == 0 {
+					return null
+				}
+				let mut each: Vec[String] = []
+				for part in parts {
+					each.push(self.const_below(world, part) ?? return null)
+				}
+				tuple_spelled(each)
+			},
+			else => self.declared_below(world, ty),
+		}
+	}
+
 	fn a_run_of(
 		ref self,
 		world: ref CheckWorld,
@@ -58,12 +144,51 @@ impl CheckState {
 		open: String,
 		close: String,
 	) -> String? sync {
-		let mut written = rust_constant_type(world.library, element)
-		if written == null {
-			written = self.declared_below(world, element)
-		}
-		let held = written ?? return null
+		let held = self.const_below(world, element) ?? return null
 		return f"{open}{held}{close}"
+	}
+
+	/// **The fields of a declared type with its arguments in place**: `a: T`
+	/// of a `Pair[i64]` is an `i64`, and a `?` where nothing says the argument.
+	fn fields_in_place(
+		ref self,
+		world: ref CheckWorld,
+		ty: ref Ty,
+	) -> Vec[FieldContract]? sync {
+		let name = match ty {
+			Ty::Named { name, .. } => name.clone(),
+			else => return null,
+		}
+		let mut fields = self.fields_of(world, name) ?? return null
+		let bound = self.arguments_of(world, ty)
+		for mut field in fields {
+			field.ty = substitute(field.ty, bound)
+		}
+		return fields
+	}
+
+	/// **What the variant `variant` of a declared type carries**, by position,
+	/// with the type's arguments in place.
+	fn carried_in_place(
+		ref self,
+		world: ref CheckWorld,
+		ty: ref Ty,
+		variant: String,
+	) -> Vec[Ty] sync {
+		let name = match ty {
+			Ty::Named { name, .. } => name.clone(),
+			else => return [],
+		}
+		let bound = self.arguments_of(world, ty)
+		let key = f"{name}::{variant}"
+		let mut carried: Vec[Ty] = []
+		for part in self.variant_parts[key]?.clone() ?? [] {
+			carried.push(substitute(part, bound))
+		}
+		for field in self.structs[key]?.clone() ?? [] {
+			carried.push(substitute(field.ty, bound))
+		}
+		return carried
 	}
 
 	/// **The first field of a declared `struct` that has no `const` form.**
@@ -78,15 +203,28 @@ impl CheckState {
 	/// One level, deliberately: a struct inside a struct reports the outer
 	/// field, which is the one the reader wrote on this line.
 	fn unwritable_field(ref self, world: ref CheckWorld, ty: ref Ty) -> Vec[String] sync {
-		let name = match ty {
-			Ty::Named { name, .. } => name.clone(),
-			else => return [],
+		let mut asked: collections::BTreeSet[String] = collections::BTreeSet()
+		return self.unwritable_field_in(world, ty, asked)
+	}
+
+	/// `asked` holds the types being asked: one that holds itself through a
+	/// view is asked once.
+	fn unwritable_field_in(
+		ref self,
+		world: ref CheckWorld,
+		ty: ref Ty,
+		mut asked: collections::BTreeSet[String],
+	) -> Vec[String] sync {
+		let fields = self.fields_in_place(world, ty) ?? return []
+		if !asked.insert(ty.text()) {
+			return []
 		}
-		let fields = self.fields_of(world, name) ?? return []
 		for field in fields {
-			if rust_constant_type(world.library, field.ty) != null
-				|| self.declared_below(world, field.ty) != null {
-				let inner = self.unwritable_field(world, element_of(field.ty))
+			if an_open_type(field.ty) {
+				continue
+			}
+			if self.const_below(world, field.ty) != null {
+				let inner = self.unwritable_within(world, field.ty, asked)
 				if inner.len() > 0 {
 					return inner
 				}
@@ -95,12 +233,38 @@ impl CheckState {
 			// A field that is itself a declared `struct` is fine where *its*
 			// fields are, which is the same question one level in.
 			if self.names_a_struct(world, field.ty)
-				&& self.unwritable_field(world, field.ty).len() == 0 {
+				&& self.unwritable_field_in(world, field.ty, asked).len() == 0 {
 				continue
 			}
 			return [field.name.clone(), field.ty.text()]
 		}
 		return []
+	}
+
+	/// The same of what a type is made of: a run's items, a tuple's parts and
+	/// what an option holds.
+	fn unwritable_within(
+		ref self,
+		world: ref CheckWorld,
+		ty: ref Ty,
+		mut asked: collections::BTreeSet[String],
+	) -> Vec[String] sync {
+		return match ty {
+			Ty::Nullable(inner) => self.unwritable_within(world, inner, asked),
+			Ty::Pointed { item, .. } => self.unwritable_within(world, item, asked),
+			Ty::Tuple(parts) => {
+				for part in parts {
+					let inner = self.unwritable_within(world, part, asked)
+					if inner.len() > 0 {
+						return inner
+					}
+				}
+				[]
+			},
+			Ty::Named { name, args, .. } if name == ARRAY
+				&& args.len() > 0 => self.unwritable_within(world, args[0], asked),
+			else => self.unwritable_field_in(world, ty, asked),
+		}
 	}
 
 	fn names_a_struct(ref self, world: ref CheckWorld, ty: ref Ty) -> bool sync {
@@ -660,22 +824,10 @@ impl CheckState {
 	}
 }
 
-/// What an `Array[T, N]` holds, and the type itself where it is not one.
-///
-/// One step, because that is what the question above needs: whether the
-/// fields of what a field *holds* can be written.
-fn element_of(ty: ref Ty) -> Ty sync {
-	return match ty {
-		Ty::Named { name, args, .. } => if name == "Array" && args.len() > 0 {
-			args[0].clone()
-		} else {
-			ty.clone()
-		},
-		Ty::Pointed { item, slice, mutable } => if slice && !mutable { item.clone() } else {
-			ty.clone()
-		},
-		else => ty.clone(),
-	}
+/// Whether nothing has settled a part of `ty` yet, which then is not said to
+/// own memory. A list owns its memory whatever it holds.
+fn an_open_type(ty: ref Ty) -> bool sync {
+	return ty.holds_unknown() && !is_growable(ty)
 }
 
 /// **The parameters a function of this file writes its result `from`**

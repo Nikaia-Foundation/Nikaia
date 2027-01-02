@@ -60,7 +60,7 @@ pub(crate) fn check_core_comptime_declared_below(state: &CheckState, world: &Che
         },
         _ => { },
     } ::core::mem::drop(arrives);
-    nikaia_std::index::or_maybe(rust_constant_type(world.library, want), || nikaia_std::index::or_maybe(state.declared_below(world, want), || check_core_comptime_struct_named(want, evaluated)))
+    nikaia_std::index::or_maybe(state.const_below(world, want), || check_core_comptime_struct_named(want, evaluated))
 }
 
 pub(crate) fn check_core_comptime_arrives(want: &Ty) -> Ty {
@@ -119,7 +119,7 @@ pub(crate) fn check_core_comptime_struct_named(want: &Ty, evaluated: Option<&Bui
     None
 }
 
-pub(crate) fn check_core_comptime_value_below(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, evaluated: Option<&BuildValue>) -> Option<String> {
+pub(crate) fn check_core_comptime_value_below(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, evaluated: Option<&BuildValue>) -> Option<String> {
     let value = match evaluated { Some(__nikaia_value) => __nikaia_value, None => return None };
     match value {
         BuildValue::Float(_) => { return Some(String::from("f64")); },
@@ -131,8 +131,9 @@ pub(crate) fn check_core_comptime_value_below(world: &CheckWorld<'_, '_, '_, '_,
         },
         BuildValue::List(items) => {
             if check_simd_kind(found) == "Fixed" { return rust_constant_type(world.library, found); }
-            let mut element: Option<String> = element_below(world.library, found);
-            if element.is_none() { element = rust_array_type(items); }
+            let item = check_core_comptime_viewed(&const_item_type(found));
+            let mut element: Option<String> = nikaia_std::index::or_maybe(element_below(world.library, found), || state.const_below(world, &item));
+            if element.is_none() && !check_core_comptime_takes_arguments(state, world, value) { element = rust_array_type(items); }
             let ty = match element { Some(__nikaia_value) => __nikaia_value, None => return None };
             return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = items.len() as i64] 24 + nikaia_std::block::room(__nikaia_f0), "[{}; {}]", __nikaia_f0, __nikaia_f1));
         },
@@ -147,15 +148,45 @@ pub(crate) fn check_core_comptime_value_below(world: &CheckWorld<'_, '_, '_, '_,
             each.reserve(parts.iter().size_hint().0); for part in parts.iter() {
                 let part_found: Ty = nikaia_std::index::or(nth_type(&declared, at), || Ty::Unknown).clone();
                 let one: Option<BuildValue> = Some(part.clone());
-                let held = match check_core_comptime_value_below(world, &part_found, (one).as_ref()) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let held = match check_core_comptime_value_below(state, world, &part_found, (one).as_ref()) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 each.push(held); ::core::mem::drop(part_found);
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             } ::core::mem::drop(declared);
             return Some(tuple_spelled(&each));
         },
-        BuildValue::Struct { name, .. } => { return Some(nikaia_std::block::Text::from(name.to_string())); },
-        BuildValue::Variant { ty, .. } => { return Some(nikaia_std::block::Text::from(ty.to_string())); },
+        BuildValue::Struct { name, .. } => { return check_core_comptime_named_below(state, world, found, name); },
+        BuildValue::Variant { ty, .. } => { return check_core_comptime_named_below(state, world, found, ty); },
         BuildValue::Constant { constructor, .. } => { return constructed(constructor); },
+    }
+}
+
+pub(crate) fn check_core_comptime_named_below(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, name: &str) -> Option<String> {
+    if state.parameters_of(world, name).is_empty() { return Some(nikaia_std::block::Text::from(name.to_string())); }
+    state.const_below(world, &const_type_named(found, name))
+}
+
+pub(crate) fn check_core_comptime_takes_arguments(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &BuildValue) -> bool {
+    match value {
+        BuildValue::List(items) => { for item in items.iter() { if check_core_comptime_takes_arguments(state, world, item) { return true; } } },
+        BuildValue::Tuple(parts) => { for part in parts.iter() { if check_core_comptime_takes_arguments(state, world, part) { return true; } } },
+        BuildValue::Struct { name, fields } => {
+            if !state.parameters_of(world, name).is_empty() { return true; }
+            for (_, held) in fields.iter() { if check_core_comptime_takes_arguments(state, world, held) { return true; } }
+        },
+        BuildValue::Variant { ty, payload, .. } => {
+            if !state.parameters_of(world, ty).is_empty() { return true; }
+            for held in payload.iter() { if check_core_comptime_takes_arguments(state, world, held) { return true; } }
+        },
+        _ => { },
+    }
+    false
+}
+
+pub(crate) fn check_core_comptime_unsliced(found: &Ty) -> Ty {
+    match found {
+        Ty::Pointed { item, slice, .. } if { let slice = *slice; slice } => { let item = nikaia_std::boxed::open(item); Ty::Named { name: String::from("Vec"), args: vec![item.clone()], view: false } },
+        Ty::Tuple(parts) => Ty::Tuple(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |part| { check_core_comptime_unsliced(part) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),
+        _ => found.clone(),
     }
 }
 
@@ -379,8 +410,8 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
             let context = *context; let entry = *entry; let package = *package; let target = *target;
             let written = nikaia_std::block::Text::from(world.words.resolve(target).to_string());
             if context.is_none() && !is_deferred(&written, content) {
-                let __keep_17904 = nikaia_std::tether::Keep::new();
-                let over = check_core_dsl_named(world, target, package, entry, &__keep_17904);
+                let __keep_20119 = nikaia_std::tether::Keep::new();
+                let over = check_core_dsl_named(world, target, package, entry, &__keep_20119);
                 if over.is_some() {
                     let named = match over { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
                     let runs: Option<String> = named.runs();
@@ -519,7 +550,7 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
             None => None,
         }, || Ty::Unknown);
         below = check_core_comptime_declared_below(&state, world, &wanted, (evaluated).as_ref());
-    } else if fold_type.is_some() { below = std::convert::identity(fold_type); } else if check_core_comptime_nullable(&found) { below = check_core_comptime_declared_below(&state, world, &found, (evaluated).as_ref()); } else { below = check_core_comptime_value_below(world, &found, (evaluated).as_ref()); }
+    } else if fold_type.is_some() { below = std::convert::identity(fold_type); } else if check_core_comptime_nullable(&found) { below = check_core_comptime_declared_below(&state, world, &found, (evaluated).as_ref()); } else { below = check_core_comptime_value_below(&state, world, &found, (evaluated).as_ref()); }
     let mut said_a_table = false;
     let mut crossed = false;
     let mut table_below: String = String::from("");
@@ -531,7 +562,7 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
         }, || Ty::Unknown);
         if is_fixed(&wanted) {
             let pairs = check_core_comptime_items((evaluated).as_ref());
-            let table = state.a_table_that_crosses(world, &bound, &wanted, &pairs, span, &mut |of, variant| { check_walked_payload_of(world, of, variant) }, &mut |number| { host.float_text(number) });
+            let table = state.a_table_that_crosses(world, &bound, &wanted, &pairs, span, &mut |number| { host.float_text(number) });
             if table.found {
                 crossed = true;
                 table_below = nikaia_std::block::Text::from(table.below.to_string());
@@ -545,20 +576,12 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
-        let mut shaped: Option<Ty> = match want.as_ref() {
+        let mut shaped: Ty = nikaia_std::index::or(match want.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        };
-        if want.is_none() && check_simd_fixed_within(&found) { shaped = Some(found.clone()); }
-        written = written_below(&state, world, &computed, (shaped).as_ref(), &mut |of, variant| { check_walked_payload_of(world, of, variant) }, &mut |number| { host.float_text(number) });
-        let optional = match computed {
-            BuildValue::Variant { ref ty, .. } => ty == "Option",
-            _ => false,
-        };
-        if written.is_some() && !optional && check_core_comptime_nullable(nikaia_std::index::or(want.as_ref(), || &Ty::Unknown)) {
-            let text = nikaia_std::index::or(written, || "".into());
-            written = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text] 30 + nikaia_std::block::room(__nikaia_f0), "::core::option::Option::Some({})", __nikaia_f0));
-        }
+        }, || Ty::Unknown);
+        if want.is_none() && (check_simd_fixed_within(&found) || check_core_comptime_takes_arguments(&state, world, &computed)) { shaped = check_core_comptime_unsliced(&found); }
+        written = written_below(&state, world, &computed, &shaped, &mut |number| { host.float_text(number) });
     }
     if crossed {
         below = Some(table_below);
@@ -570,7 +593,7 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
-        let part = unwritable_in(&state, world, &computed, &mut |of, variant| { check_walked_payload_of(world, of, variant) });
+        let part = unwritable_in(&state, world, &computed, nikaia_std::index::or(want.as_ref(), || &found));
         if part.len() == 2 {
             state.a_field_that_owns_memory(&bound, unsafe { nikaia_std::proven::read(&part, (0) as usize) }, unsafe { nikaia_std::proven::read(&part, (1) as usize) }, "a `comptime`", span);
             said_a_part = true;

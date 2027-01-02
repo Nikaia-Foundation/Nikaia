@@ -285,48 +285,86 @@ pub(crate) fn nth_type(declared: &[Ty], at: i64) -> Option<Ty> {
     None
 }
 
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-#[inline(always)]
-pub(crate) fn unwritable_payload(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &str, variant: &str, payloads: &mut impl ::core::ops::FnMut(&str, &str) -> Option<Vec<Ty>>) -> Vec<String> {
-    let carried = match payloads(ty, variant) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
-    for held in carried.iter() { if rust_constant_type(world.library, held).is_none() && state.declared_below(world, held).is_none() { return vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = variant] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), held.text()]; } }
-    vec![]
+pub(crate) fn const_type_named(ty: &Ty, name: &str) -> Ty {
+    match ty {
+        Ty::Named { name: written, args, .. } => { if written == name { return Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: args.copy_owned(), view: false }; } },
+        _ => { },
+    }
+    Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: vec![], view: false }
+}
+
+pub(crate) fn const_present(ty: &Ty) -> Ty {
+    match ty {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
+        _ => ty.clone(),
+    }
+}
+
+pub(crate) fn const_item_type(ty: &Ty) -> Ty {
+    match ty {
+        Ty::Pointed { item, slice, mutable } if { let mutable = *mutable; let slice = *slice; slice && !mutable } => { let item = nikaia_std::boxed::open(item); item.clone() },
+        Ty::Named { name, args, .. } if !args.is_empty() && (name == "Vec" || name == "List" || name == ARRAY || name == "simd::Fixed") => (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone(),
+        _ => Ty::Unknown,
+    }
+}
+
+pub(crate) fn const_part_types(ty: &Ty) -> Vec<Ty> {
+    match ty {
+        Ty::Tuple(parts) => parts.copy_owned(),
+        _ => vec![],
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn unwritable_in(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &BuildValue, payloads: &mut dyn ::core::ops::FnMut(&str, &str) -> Option<Vec<Ty>>) -> Vec<String> {
+pub(crate) fn unwritable_in(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &BuildValue, ty: &Ty) -> Vec<String> {
+    let of = const_present(ty);
     match value {
         BuildValue::Struct { name, fields } => {
-            let own = state.unwritable_field(world, &Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: vec![], view: false });
+            let held_as = const_type_named(&of, name);
+            let own = state.unwritable_field(world, &held_as);
             if !own.is_empty() { return own; } ::core::mem::drop(own);
-            for (_, held) in fields.iter() {
-                let inner = unwritable_in(state, world, held, &mut &mut *payloads);
+            let declared = state.fields_in_place(world, &held_as);
+            for (field, held) in fields.iter() {
+                let held_ty = nikaia_std::index::or(const_field_type((declared).as_ref().map(|__nikaia_run| &__nikaia_run[..]), field), || Ty::Unknown);
+                let inner = unwritable_in(state, world, held, &held_ty);
                 if !inner.is_empty() { return inner; }
             }
             return vec![];
         },
-        BuildValue::Variant { ty, variant, payload } => {
-            let own = unwritable_payload(state, world, ty, variant, &mut &mut *payloads);
-            if !own.is_empty() { return own; } ::core::mem::drop(own);
+        BuildValue::Variant { ty: owner, variant, payload } => {
+            if owner == "Option" {
+                for held in payload.iter() {
+                    let inner = unwritable_in(state, world, held, &of);
+                    if !inner.is_empty() { return inner; }
+                }
+                return vec![];
+            }
+            let carried = state.carried_in_place(world, &const_type_named(&of, owner), variant);
+            for held in carried.iter() { if state.const_below(world, held).is_none() && !an_open_type(held) { return vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = variant] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), held.text()]; } }
+            let mut at: i64 = 0;
             for held in payload.iter() {
-                let inner = unwritable_in(state, world, held, &mut &mut *payloads);
-                if !inner.is_empty() { return inner; }
+                let inner = unwritable_in(state, world, held, &nikaia_std::index::or(nth_type(&carried, at), || Ty::Unknown));
+                if !inner.is_empty() { return inner; } ::core::mem::drop(inner);
+                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
             return vec![];
         },
         BuildValue::List(items) => {
+            let item_ty = const_item_type(&of);
             for held in items.iter() {
-                let inner = unwritable_in(state, world, held, &mut &mut *payloads);
+                let inner = unwritable_in(state, world, held, &item_ty);
                 if !inner.is_empty() { return inner; }
             }
             return vec![];
         },
         BuildValue::Tuple(parts) => {
+            let declared = const_part_types(&of);
+            let mut at: i64 = 0;
             for held in parts.iter() {
-                let inner = unwritable_in(state, world, held, &mut &mut *payloads);
-                if !inner.is_empty() { return inner; }
+                let inner = unwritable_in(state, world, held, &nikaia_std::index::or(nth_type(&declared, at), || Ty::Unknown));
+                if !inner.is_empty() { return inner; } ::core::mem::drop(inner);
+                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
             return vec![];
         },
@@ -343,76 +381,59 @@ pub(crate) fn tuple_spelled(parts: &[String]) -> String {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn written_below(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &BuildValue, want: Option<&Ty>, payloads: &mut dyn ::core::ops::FnMut(&str, &str) -> Option<Vec<Ty>>, float_text: &mut dyn ::core::ops::FnMut(f64) -> String) -> Option<String> {
-    if want.is_none() { return rust_value(value, &mut &mut *float_text); }
-    let mut wanted: Ty = nikaia_std::index::or(want.as_ref(), || &Ty::Unknown).clone();
-    let mut within: Option<Ty> = None;
-    match wanted {
-        Ty::Nullable(ref inner) => {
-            let inner = nikaia_std::boxed::open(inner);
-            within = Some(inner.clone());
-        },
-        _ => { },
-    }
-    if within.is_some() {
-        wanted = nikaia_std::index::or(match within.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        }, || Ty::Unknown);
+pub(crate) fn written_below(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &BuildValue, want: &Ty, float_text: &mut dyn ::core::ops::FnMut(f64) -> String) -> Option<String> {
+    let absent_or_present = match value {
+        BuildValue::Variant { ty, .. } => ty == "Option",
+        _ => false,
+    };
+    let wanted = const_present(want);
+    if !absent_or_present && check_core_comptime_nullable(want) {
+        let text = match written_below(state, world, value, &wanted, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text] 30 + nikaia_std::block::room(__nikaia_f0), "::core::option::Option::Some({})", __nikaia_f0));
     }
     match value {
         BuildValue::List(items) => {
-            let mut held: Ty = element_of(&wanted);
+            let held = const_item_type(&wanted);
             let mut borrow: &'static str = "";
-            let slice = slice_element(&wanted);
-            if slice.is_some() {
-                held = nikaia_std::index::or(slice.as_ref(), || &Ty::Unknown).clone();
-                borrow = "&";
-            }
-            let vector = check_simd_kind(&wanted) == "Fixed";
-            if vector { held = list_element(&wanted); }
-            let some_held: Option<Ty> = Some(held);
+            if slice_element(&wanted).is_some() { borrow = "&"; }
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             written.reserve_in(items.iter().size_hint().0, nikaia_std::block::place::Block); for item in items.iter() {
-                let text = match written_below(state, world, item, (some_held).as_ref(), &mut &mut *payloads, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let text = match written_below(state, world, item, &held, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 written.push_in(text, nikaia_std::block::place::Block);
             }
-            if vector { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(written.join(", "))] 21 + nikaia_std::block::room(__nikaia_f0), "simd::Fixed::from([{}])", __nikaia_f0)); }
+            if check_simd_kind(&wanted) == "Fixed" { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(written.join(", "))] 21 + nikaia_std::block::room(__nikaia_f0), "simd::Fixed::from([{}])", __nikaia_f0)); }
             return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = borrow, __nikaia_f1 = nikaia_std::block::Text::from(written.join(", "))] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}[{}]", __nikaia_f0, __nikaia_f1));
         },
         BuildValue::Struct { name, fields } => {
-            let declared = state.fields_of(world, name);
+            let declared = state.fields_in_place(world, &const_type_named(&wanted, name));
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             written.reserve_in(fields.iter().size_hint().0, nikaia_std::block::place::Block); for (field, held) in fields.iter() {
-                let field_want = const_field_type((declared).as_ref().map(|__nikaia_run| &__nikaia_run[..]), field);
-                let text = match written_below(state, world, held, (field_want).as_ref(), &mut &mut *payloads, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                written.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field, __nikaia_f1 = text] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
+                let field_want = nikaia_std::index::or(const_field_type((declared).as_ref().map(|__nikaia_run| &__nikaia_run[..]), field), || Ty::Unknown);
+                let text = match written_below(state, world, held, &field_want, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                written.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = escaped_name(field), __nikaia_f1 = text] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
             } ::core::mem::drop(declared);
             return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = nikaia_std::block::Text::from(written.join(", "))] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {{ {} }}", __nikaia_f0, __nikaia_f1));
         },
         BuildValue::Variant { ty, variant, payload } => {
             if payload.is_empty() { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = variant_path(ty), __nikaia_f1 = variant] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)); }
-            let declared = nikaia_std::index::or(payloads(ty, variant), || vec![].into());
+            let declared = state.carried_in_place(world, &const_type_named(&wanted, ty), variant);
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             let mut at: i64 = 0;
             written.reserve_in(payload.iter().size_hint().0, nikaia_std::block::place::Block); for held in payload.iter() {
-                let part_want: Option<Ty> = if ty == "Option" { Some(wanted.clone()) } else { nth_type(&declared, at) };
-                let text = match written_below(state, world, held, (part_want).as_ref(), &mut &mut *payloads, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let part_want: Ty = if ty == "Option" { wanted.clone() } else { nikaia_std::index::or(nth_type(&declared, at), || Ty::Unknown) };
+                let text = match written_below(state, world, held, &part_want, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 written.push_in(text, nikaia_std::block::place::Block); ::core::mem::drop(part_want);
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             } ::core::mem::drop(declared);
             return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = variant_path(ty), __nikaia_f1 = variant, __nikaia_f2 = nikaia_std::block::Text::from(written.join(", "))] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}::{}({})", __nikaia_f0, __nikaia_f1, __nikaia_f2));
         },
         BuildValue::Tuple(parts) => {
-            let declared: Vec<Ty> = match wanted {
-                Ty::Tuple(ref each) => each.copy_owned(),
-                _ => vec![],
-            };
+            let declared = const_part_types(&wanted);
             let mut written: Vec<String> = vec![];
             let mut at: i64 = 0;
             written.reserve(parts.iter().size_hint().0); for held in parts.iter() {
-                let part_want = nth_type(&declared, at);
-                let text = match written_below(state, world, held, (part_want).as_ref(), &mut &mut *payloads, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let part_want = nikaia_std::index::or(nth_type(&declared, at), || Ty::Unknown);
+                let text = match written_below(state, world, held, &part_want, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 written.push(text); ::core::mem::drop(part_want);
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
@@ -425,8 +446,7 @@ pub(crate) fn written_below(state: &CheckState, world: &CheckWorld<'_, '_, '_, '
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn a_table_that_crosses(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, bound: &str, want: &Ty, pairs: &[BuildValue], span: &Span, payloads: &mut impl ::core::ops::FnMut(&str, &str) -> Option<Vec<Ty>>, float_text: &mut impl ::core::ops::FnMut(f64) -> String) -> CheckTable {
+    pub(crate) fn a_table_that_crosses(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, bound: &str, want: &Ty, pairs: &[BuildValue], span: &Span, float_text: &mut impl ::core::ops::FnMut(f64) -> String) -> CheckTable {
         let args = type_arguments(want);
         if args.len() != 2 { return no_table(false); }
         if !a_str_view_key(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) {
@@ -442,7 +462,6 @@ impl CheckState {
             value_below = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = declared] 9 + nikaia_std::block::room(__nikaia_f0), "&'static {}", __nikaia_f0);
             borrow = "&";
         }
-        let some_held: Option<Ty> = Some(held);
         #[allow(unused_mut)] let mut keys: Vec<String> = vec![];
         #[allow(unused_mut)] let mut values: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys;
         let mut seen: collections::BTreeMap<String, i64> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys; #[allow(unused_mut, clippy::redundant_locals)] let mut values = values;
@@ -461,7 +480,7 @@ impl CheckState {
             }
             seen.insert(nikaia_std::block::Text::from(key.to_string()), at);
             keys.push(nikaia_std::block::Text::from(key.to_string()));
-            let text = match written_below(self, world, unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, (some_held).as_ref(), &mut *payloads, &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return no_table(false) };
+            let text = match written_below(self, world, unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, &held, &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return no_table(false) };
             values.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = borrow, __nikaia_f1 = text] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }

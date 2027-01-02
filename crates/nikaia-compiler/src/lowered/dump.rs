@@ -31,12 +31,13 @@ impl nikaia_std::block::DeepSize for FieldShape {
 pub struct Shapes {
     pub enums: collections::BTreeMap<String, Vec<VariantShape>>,
     pub structs: collections::BTreeMap<String, Vec<FieldShape>>,
+    pub parameters: collections::BTreeMap<String, Vec<String>>,
     pub constants: collections::BTreeMap<String, String>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for Shapes {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.enums) + nikaia_std::__nikaia_deep_size!(self.structs) + nikaia_std::__nikaia_deep_size!(self.constants)
+        nikaia_std::__nikaia_deep_size!(self.enums) + nikaia_std::__nikaia_deep_size!(self.structs) + nikaia_std::__nikaia_deep_size!(self.parameters) + nikaia_std::__nikaia_deep_size!(self.constants)
     }
 }
 
@@ -147,9 +148,9 @@ pub(crate) fn dump_named(shapes: &Shapes, ty: &Ty, name: &str, args: &[Ty], expr
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}out.push(')');\n", pad)); };
         return None;
     }
-    if shapes.enums.contains_key(nikaia_std::index::as_text(&name)) { return dump_variants(shapes, ty, name, expr, depth, out); }
+    if shapes.enums.contains_key(nikaia_std::index::as_text(&name)) { return dump_variants(shapes, ty, name, args, expr, depth, out); }
     if name == "scalar" || name == "char" { return uncrossable(ty, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 71 + nikaia_std::block::room(__nikaia_f0), "a `{}` has no written form there yet; compute its code as a `u32` instead", __nikaia_f0)); }
-    dump_fields(shapes, ty, name, expr, depth, out)
+    dump_fields(shapes, ty, name, args, expr, depth, out)
 }
 
 pub(crate) fn dump_run(shapes: &Shapes, item: &Ty, expr: &str, depth: i64, out: &mut String) -> Option<Uncrossable> {
@@ -180,8 +181,9 @@ pub(crate) fn dump_lanes(shapes: &Shapes, lane: &Ty, lanes: i64, expr: &str, dep
     None
 }
 
-pub(crate) fn dump_variants(shapes: &Shapes, ty: &Ty, name: &str, expr: &str, depth: i64, out: &mut String) -> Option<Uncrossable> {
+pub(crate) fn dump_variants(shapes: &Shapes, ty: &Ty, name: &str, args: &[Ty], expr: &str, depth: i64, out: &mut String) -> Option<Uncrossable> {
     let variants = match *nikaia_std::index::get(&shapes.enums, name) { Some(__nikaia_value) => __nikaia_value, None => return uncrossable(ty, NO_FORM) };
+    let given = dump_arguments(shapes, name, args);
     let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)));
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}match {} {{\n", pad, expr)); };
     for variant in variants.iter() {
@@ -203,30 +205,47 @@ pub(crate) fn dump_variants(shapes: &Shapes, ty: &Ty, name: &str, expr: &str, de
         let mut i: i64 = 0;
         while ((i) as usize) < bound.len() {
             { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}        out.push(' ');\n", pad)); };
-            let refused = dump(shapes, unsafe { nikaia_std::proven::read(&variant.carried, (i) as usize) }, unsafe { nikaia_std::proven::read(&bound, (i) as usize) }, unsafe { nikaia_std::proven::add::<i64>(depth, 2) }, out);
+            let refused = dump(shapes, &substitute(unsafe { nikaia_std::proven::read(&variant.carried, (i) as usize) }, &given), unsafe { nikaia_std::proven::read(&bound, (i) as usize) }, unsafe { nikaia_std::proven::add::<i64>(depth, 2) }, out);
             if refused.is_some() { return std::convert::identity(refused); }
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         }
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}        out.push(')');\n", pad)); };
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}    }}\n", pad)); };
+    } ::core::mem::drop(given);
+    if shapes.parameters.contains_key(nikaia_std::index::as_text(&name)) {
+        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}    #[allow(unreachable_patterns)]\n", pad)); };
+        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}    _ => unreachable!(),\n", pad)); };
     }
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}}}\n", pad)); };
     None
 }
 
-pub(crate) fn dump_fields(shapes: &Shapes, ty: &Ty, name: &str, expr: &str, depth: i64, out: &mut String) -> Option<Uncrossable> {
+pub(crate) fn dump_fields(shapes: &Shapes, ty: &Ty, name: &str, args: &[Ty], expr: &str, depth: i64, out: &mut String) -> Option<Uncrossable> {
     let fields = match *nikaia_std::index::get(&shapes.structs, name) { Some(__nikaia_value) => __nikaia_value, None => return uncrossable(ty, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 101 + nikaia_std::block::room(__nikaia_f0), "`{}` isn't declared in this program with fields, and the value is built into the program field by field", __nikaia_f0)) };
     if fields.is_empty() { return uncrossable(ty, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 21 + nikaia_std::block::room(__nikaia_f0), "`{}` declares no fields", __nikaia_f0)); }
+    let given = dump_arguments(shapes, name, args);
     let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)));
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}out.push_str(\"(t {}\");\n", pad, name)); };
     for field in fields.iter() {
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}out.push_str(\" ({} \");\n", pad, field.name)); };
-        let refused = dump(shapes, &field.ty, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = expr, __nikaia_f1 = field.spelled] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1), unsafe { nikaia_std::proven::add::<i64>(depth, 1) }, out);
+        let held = substitute(&field.ty, &given);
+        let refused = dump(shapes, &held, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = expr, __nikaia_f1 = field.spelled] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1), unsafe { nikaia_std::proven::add::<i64>(depth, 1) }, out);
         if refused.is_some() { return std::convert::identity(refused); }
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}out.push(')');\n", pad)); };
     }
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}out.push(')');\n", pad)); };
     None
+}
+
+pub(crate) fn dump_arguments(shapes: &Shapes, name: &str, args: &[Ty]) -> collections::BTreeMap<String, Ty> {
+    let parameters = nikaia_std::index::or(match *nikaia_std::index::get(&shapes.parameters, name) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || vec![].into());
+    parameters.iter().zip(args.iter()).map(|__nikaia_tuple12847| {
+        let (parameter, arg) = __nikaia_tuple12847;
+        (nikaia_std::block::Text::from(parameter.to_string()), arg.clone())
+    }).collect()
 }
 
 pub(crate) fn is_whole(name: &str) -> bool { name == "i8" || name == "i16" || name == "i32" || name == "i64" || name == "isize" || name == "u8" || name == "u16" || name == "u32" || name == "u64" || name == "usize" }

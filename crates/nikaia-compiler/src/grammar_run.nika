@@ -269,6 +269,7 @@ pub fn grammar_run_shapes_empty() -> Shapes {
 	return Shapes {
 		enums: collections::BTreeMap(),
 		structs: collections::BTreeMap(),
+		parameters: collections::BTreeMap(),
 		constants: collections::BTreeMap(),
 	}
 }
@@ -285,15 +286,17 @@ pub fn grammar_run_shapes_add(
 ) {
 	for item in program.items {
 		match item.node {
-			Item::Enum { name, variants, .. } => {
+			Item::Enum { name, generics, variants, .. } => {
+				let order = grammar_run_parameters(names, name, generics, shapes)
 				let shaped: Vec[VariantShape] = variants.iter().map(fn(held) {
-					grammar_run_variant(names, aliases, held)
+					grammar_run_variant(names, aliases, held, order)
 				}).collect()
 				shapes.enums.entry(names.resolve(name).clone()).or_insert(shaped)
 			},
-			Item::Struct { name, fields, .. } => {
+			Item::Struct { name, generics, fields, .. } => {
+				let order = grammar_run_parameters(names, name, generics, shapes)
 				let shaped: Vec[FieldShape] = fields.iter().map(fn(field) {
-					grammar_run_field(names, aliases, field)
+					grammar_run_field(names, aliases, field, order)
 				}).collect()
 				shapes.structs.entry(names.resolve(name).clone()).or_insert(shaped)
 			},
@@ -337,6 +340,9 @@ pub fn grammar_run_shapes_qualified(shapes: ref Shapes, package: String, mut int
 		}).collect()
 		into.structs.entry(f"{package}::{name}").or_insert(shaped)
 	}
+	for (name, order) in shapes.parameters {
+		into.parameters.entry(f"{package}::{name}").or_insert(order.clone())
+	}
 }
 
 /// The `enum`s and `struct`s this program declares, each by its name, with
@@ -351,6 +357,7 @@ pub fn grammar_run_shapes(
 	let mut shapes = Shapes {
 		enums: collections::BTreeMap(),
 		structs: collections::BTreeMap(),
+		parameters: collections::BTreeMap(),
 		// **`std`'s types that cross through a constructor** (ADR-option-default-v1 D5):
 		// the column is `std`'s, so its ledger is the one read.
 		constants: ledger.types.iter().filter_map(fn((name, entry)) {
@@ -370,23 +377,45 @@ fn grammar_run_constant(name: String, constant: String) -> (String, String)? {
 	return (name.clone(), constructor.clone())
 }
 
+/// The type parameters a declaration writes, as the names its fields are read
+/// with (`$T`), and in `shapes` in their order, where it has any.
+fn grammar_run_parameters(
+	names: ref winnow_grammar::InternerContext,
+	name: winnow_grammar::Symbol,
+	generics: ref Vec[GenericParam],
+	mut shapes: Shapes,
+) -> collections::BTreeSet[String] {
+	let order: Vec[String] = generics.iter().map(fn(generic) {
+		names.resolve(generic.name).clone()
+	}).collect()
+	if !order.is_empty() {
+		shapes.parameters.entry(names.resolve(name).clone()).or_insert(order.clone())
+	}
+	return order.iter().cloned().collect()
+}
+
 /// One variant as the dump reads it: what it carries, and whether by name.
 fn grammar_run_variant(
 	names: ref winnow_grammar::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	held: ref EnumVariant,
+	parameters: ref collections::BTreeSet[String],
 ) -> VariantShape {
 	let name = names.resolve(held.name).clone()
 	return match held.fields {
 		VariantFields::Unit => VariantShape { name: name, carried: [], named: false },
 		VariantFields::Tuple(types) => VariantShape {
 			name: name,
-			carried: types.iter().map(fn(t) { written_ty(names, aliases, t) }).collect(),
+			carried: types.iter().map(fn(t) {
+				written_ty(names, aliases, t).parameterise(parameters)
+			}).collect(),
 			named: false,
 		},
 		VariantFields::Named(fields) => VariantShape {
 			name: name,
-			carried: fields.iter().map(fn(f) { written_ty(names, aliases, f.ty) }).collect(),
+			carried: fields.iter().map(fn(f) {
+				written_ty(names, aliases, f.ty).parameterise(parameters)
+			}).collect(),
 			named: true,
 		},
 	}
@@ -397,12 +426,13 @@ fn grammar_run_field(
 	names: ref winnow_grammar::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	field: ref FieldDef,
+	parameters: ref collections::BTreeSet[String],
 ) -> FieldShape {
 	let name = names.resolve(field.name)
 	let spelled = if is_reserved(name) { f"r#{name}" } else { name.clone() }
 	return FieldShape {
 		name: name.clone(),
 		spelled: spelled,
-		ty: written_ty(names, aliases, field.ty),
+		ty: written_ty(names, aliases, field.ty).parameterise(parameters),
 	}
 }

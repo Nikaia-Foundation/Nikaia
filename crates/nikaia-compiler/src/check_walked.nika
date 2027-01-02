@@ -425,22 +425,6 @@ fn check_walked_prefix_into(
 	return prefix
 }
 
-/// **What one variant declares it carries**, by position, in whichever file
-/// of the program declares the `enum`: this one first.
-fn check_walked_payload_of(world: ref CheckWorld, ty: String, variant: String) -> Vec[Ty]? {
-	let here = check_payload_in(world.here, ty, variant)
-	if here != null {
-		return here
-	}
-	for view in world.beside {
-		let found = check_payload_in(view, ty, variant)
-		if found != null {
-			return found
-		}
-	}
-	return null
-}
-
 /// **Where a run that stopped at `place` (`@<file>:<byte>`) stopped**, seen
 /// from file `here`: a place in this file is shown, and one in another is
 /// named by the function it is in. The files are the program's, this one

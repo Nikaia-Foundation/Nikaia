@@ -90,9 +90,7 @@ fn check_core_comptime_declared_below(
 		},
 		else => {},
 	}
-	return rust_constant_type(world.library, want)
-		?? state.declared_below(world, want)
-		?? check_core_comptime_struct_named(want, evaluated)
+	return state.const_below(world, want) ?? check_core_comptime_struct_named(want, evaluated)
 }
 
 /// **The type a `comptime` arrives as** (Part II 10.2, #1087): a `String?`
@@ -178,6 +176,7 @@ fn check_core_comptime_struct_named(want: ref Ty, evaluated: ref BuildValue?) ->
 /// expression's where the value is a number (ADR-287 D21), the value's shape
 /// otherwise.
 fn check_core_comptime_value_below(
+	state: ref CheckState,
 	world: ref CheckWorld,
 	found: ref Ty,
 	evaluated: ref BuildValue?,
@@ -198,8 +197,10 @@ fn check_core_comptime_value_below(
 			if check_simd_kind(found) == "Fixed" {
 				return rust_constant_type(world.library, found)
 			}
+			let item = check_core_comptime_viewed(const_item_type(found))
 			let mut element: String? = element_below(world.library, found)
-			if element == null {
+				?? state.const_below(world, item)
+			if element == null && !check_core_comptime_takes_arguments(state, world, value) {
 				element = rust_array_type(items)
 			}
 			let ty = element ?? return null
@@ -216,15 +217,97 @@ fn check_core_comptime_value_below(
 			for part in parts {
 				let part_found: Ty = (nth_type(declared, at) ?? Ty::Unknown).clone()
 				let one: BuildValue? = part.clone()
-				let held = check_core_comptime_value_below(world, part_found, one) ?? return null
+				let held = check_core_comptime_value_below(state, world, part_found, one)
+					?? return null
 				each.push(held)
 				at = at + 1
 			}
 			return tuple_spelled(each)
 		},
-		BuildValue::Struct { name, .. } => { return name.clone() },
-		BuildValue::Variant { ty, .. } => { return ty.clone() },
+		BuildValue::Struct { name, .. } => {
+			return check_core_comptime_named_below(state, world, found, name)
+		},
+		BuildValue::Variant { ty, .. } => {
+			return check_core_comptime_named_below(state, world, found, ty)
+		},
 		BuildValue::Constant { constructor, .. } => { return constructed(constructor) },
+	}
+}
+
+/// The type below of a struct's or an enum's value: with the arguments found
+/// for it, and by its name alone only where it takes none.
+fn check_core_comptime_named_below(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	found: ref Ty,
+	name: String,
+) -> String? {
+	if state.parameters_of(world, name).is_empty() {
+		return name.clone()
+	}
+	return state.const_below(world, const_type_named(found, name))
+}
+
+/// Whether a struct or an enum with type arguments is in `value`, at any
+/// depth: the value does not say them.
+fn check_core_comptime_takes_arguments(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref BuildValue,
+) -> bool {
+	match value {
+		BuildValue::List(items) => {
+			for item in items {
+				if check_core_comptime_takes_arguments(state, world, item) {
+					return true
+				}
+			}
+		},
+		BuildValue::Tuple(parts) => {
+			for part in parts {
+				if check_core_comptime_takes_arguments(state, world, part) {
+					return true
+				}
+			}
+		},
+		BuildValue::Struct { name, fields } => {
+			if !state.parameters_of(world, name).is_empty() {
+				return true
+			}
+			for (_, held) in fields {
+				if check_core_comptime_takes_arguments(state, world, held) {
+					return true
+				}
+			}
+		},
+		BuildValue::Variant { ty, payload, .. } => {
+			if !state.parameters_of(world, ty).is_empty() {
+				return true
+			}
+			for held in payload {
+				if check_core_comptime_takes_arguments(state, world, held) {
+					return true
+				}
+			}
+		},
+		else => {},
+	}
+	return false
+}
+
+/// The type of a value nothing declares, as it is written: a list at its top
+/// is the array of its items, not a view of them.
+fn check_core_comptime_unsliced(found: ref Ty) -> Ty {
+	return match found {
+		Ty::Pointed { item, slice, .. } if slice => Ty::Named {
+			name: "Vec",
+			args: [item.clone()],
+			view: false,
+		},
+		Ty::Tuple(parts) => Ty::Tuple(
+			parts.iter().map(fn(part) { check_core_comptime_unsliced(part) }).collect(),
+		),
+		else => found.clone(),
 	}
 }
 
@@ -836,7 +919,7 @@ fn check_core_comptime_binding[H: CheckHost](
 		} else if check_core_comptime_nullable(found) {
 			below = check_core_comptime_declared_below(state, world, found, evaluated)
 		} else {
-			below = check_core_comptime_value_below(world, found, evaluated)
+			below = check_core_comptime_value_below(state, world, found, evaluated)
 		}
 	}
 
@@ -856,7 +939,6 @@ fn check_core_comptime_binding[H: CheckHost](
 				wanted,
 				pairs,
 				span,
-				fn(of, variant) { check_walked_payload_of(world, of, variant) },
 				fn(number) { host.float_text(number) },
 			)
 			if table.found {
@@ -874,29 +956,21 @@ fn check_core_comptime_binding[H: CheckHost](
 	if evaluated != null {
 		let computed: BuildValue = evaluated?.clone() ?? return Ty::Unknown
 		// **A vector nothing declared is written as the vector it was**
-		// (ADR-311 D17): its lanes alone would be an array.
-		let mut shaped: Ty? = want?.clone()
-		if want == null && check_simd_fixed_within(found) {
-			shaped = found.clone()
+		// (ADR-311 D17): its lanes alone would be an array. So is a value of
+		// a type with arguments, which it does not say itself.
+		let mut shaped: Ty = want?.clone() ?? Ty::Unknown
+		if want == null
+			&& (check_simd_fixed_within(found)
+					|| check_core_comptime_takes_arguments(state, world, computed)) {
+			shaped = check_core_comptime_unsliced(found)
 		}
 		written = written_below(
 			state,
 			world,
 			computed,
 			shaped,
-			fn(of, variant) { check_walked_payload_of(world, of, variant) },
 			fn(number) { host.float_text(number) },
 		)
-		// **A `T?` given its `T`** - the literal the sub-program carries - is
-		// the value present.
-		let optional = match computed {
-			BuildValue::Variant { ty, .. } => ty == "Option",
-			else => false,
-		}
-		if written != null && !optional && check_core_comptime_nullable(want ?? Ty::Unknown) {
-			let text = written ?? ""
-			written = f"::core::option::Option::Some({text})"
-		}
 	}
 	if crossed {
 		below = table_below
@@ -907,12 +981,7 @@ fn check_core_comptime_binding[H: CheckHost](
 	let mut said_a_part = false
 	if evaluated != null {
 		let computed: BuildValue = evaluated?.clone() ?? return Ty::Unknown
-		let part = unwritable_in(
-			state,
-			world,
-			computed,
-			fn(of, variant) { check_walked_payload_of(world, of, variant) },
-		)
+		let part = unwritable_in(state, world, computed, want ?? found)
 		if part.len() == 2 {
 			state.a_field_that_owns_memory(bound, part[0], part[1], "a `comptime`", span)
 			said_a_part = true

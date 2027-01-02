@@ -337,31 +337,6 @@ pub(crate) fn item_plain_name(subject: &Ty) -> Option<String> {
     }
 }
 
-pub(crate) fn check_payload_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &str, variant: &str) -> Option<Vec<Ty>> {
-    for item in view.items.iter() {
-        match &item.node {
-            Item::Enum { name, variants, .. } => {
-                let name = *name;
-                if view.text(name) == ty {
-                    for held in variants.iter() {
-                        if view.text(held.name) == variant {
-                            let mut tys: Vec<Ty> = vec![];
-                            match &held.fields {
-                                VariantFields::Unit => { },
-                                VariantFields::Tuple(types) => { tys.reserve(types.iter().size_hint().0); for t in types.iter() { tys.push(written_ty(view.words, view.aliases, t)); } },
-                                VariantFields::Named(fields) => { tys.reserve(fields.iter().size_hint().0); for f in fields.iter() { tys.push(written_ty(view.words, view.aliases, &f.ty)); } },
-                            }
-                            return Some(tys);
-                        }
-                    }
-                }
-            },
-            _ => { },
-        }
-    }
-    None
-}
-
 pub(crate) fn item_placeholder_of_enum(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, variants: &[EnumVariant]) -> Option<String> {
     let mut best: Option<String> = None;
     let mut best_size: i64 = -1;

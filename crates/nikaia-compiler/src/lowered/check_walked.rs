@@ -270,16 +270,6 @@ pub(crate) fn check_walked_prefix_into<'r>(key: &'r str, last: &'r str, prefixes
     prefix
 }
 
-pub(crate) fn check_walked_payload_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &str, variant: &str) -> Option<Vec<Ty>> {
-    let here = check_payload_in(&world.here, ty, variant);
-    if here.is_some() { return std::convert::identity(here); } ::core::mem::drop(here);
-    for view in world.beside.iter() {
-        let found = check_payload_in(view, ty, variant);
-        if found.is_some() { return std::convert::identity(found); }
-    }
-    None
-}
-
 pub(crate) fn check_walked_place_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, place: &str, here: i64) -> CheckPlace {
     let none = CheckPlace { at: -1, function: None };
     let rest = nikaia_std::block::Text::from(match place.strip_prefix('@') { Some(__nikaia_value) => __nikaia_value, None => return none }.to_string());

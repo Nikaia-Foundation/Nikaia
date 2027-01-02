@@ -371,69 +371,105 @@ fn nth_type(declared: ref Vec[Ty], at: i64) -> Ty? {
 	return null
 }
 
-/// **What one variant declares it carries, where a `const` cannot hold
-/// it**, as the variant and the type: nothing when it can. `payloads` reads
-/// the item tree, which is the host's, because a variant's payload is not a
-/// column of a ledger.
-fn unwritable_payload(
-	state: ref CheckState,
-	world: ref CheckWorld,
-	ty: String,
-	variant: String,
-	payloads: fn(ref String, ref String) -> Vec[Ty]? sync,
-) -> Vec[String] sync {
-	let carried = payloads(ty, variant) ?? return []
-	for held in carried {
-		if rust_constant_type(world.library, held) == null
-			&& state.declared_below(world, held) == null {
-			return [f"{ty}::{variant}", held.text()]
-		}
+/// **The type of a struct's or an enum's value**: `ty` with its arguments
+/// where it names the type `name` the value is of, and the bare name where
+/// nothing said more.
+fn const_type_named(ty: ref Ty, name: String) -> Ty {
+	match ty {
+		Ty::Named { name: written, args, .. } => {
+			if written == name {
+				return Ty::Named { name: name.clone(), args: args.clone(), view: false }
+			}
+		},
+		else => {},
 	}
-	return []
+	return Ty::Named { name: name.clone(), args: [], view: false }
+}
+
+/// What a `T?` holds, and any other type as it is.
+fn const_present(ty: ref Ty) -> Ty {
+	return match ty {
+		Ty::Nullable(inner) => inner.clone(),
+		else => ty.clone(),
+	}
+}
+
+/// The type of a list's items, by any of the spellings a build-time list has.
+fn const_item_type(ty: ref Ty) -> Ty {
+	return match ty {
+		Ty::Pointed { item, slice, mutable } if slice && !mutable => item.clone(),
+		Ty::Named { name, args, .. } if args.len() > 0
+			&& (name == "Vec" || name == "List" || name == ARRAY || name == "simd::Fixed") => args[0].clone(),
+		else => Ty::Unknown,
+	}
+}
+
+/// The types of a tuple's parts.
+fn const_part_types(ty: ref Ty) -> Vec[Ty] {
+	return match ty {
+		Ty::Tuple(parts) => parts.clone(),
+		else => [],
+	}
 }
 
 /// **A field or a payload a `const` cannot hold**, anywhere in a computed
-/// value (`NK1127`): the struct or variant and the type; empty when there is
-/// none. A pair is what a table's rows are (ADR-311 D8, D13).
+/// value of the type `ty` (`NK1127`): the struct or variant and the type;
+/// empty when there is none. A pair is what a table's rows are (ADR-311 D8,
+/// D13).
 fn unwritable_in(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	value: ref BuildValue,
-	payloads: fn(ref String, ref String) -> Vec[Ty]? sync,
+	ty: ref Ty,
 ) -> Vec[String] sync {
+	let of = const_present(ty)
 	match value {
 		BuildValue::Struct { name, fields } => {
-			let own = state.unwritable_field(
-				world,
-				Ty::Named { name: name.clone(), args: [], view: false },
-			)
+			let held_as = const_type_named(of, name)
+			let own = state.unwritable_field(world, held_as)
 			if own.len() > 0 {
 				return own
 			}
-			for (_, held) in fields {
-				let inner = unwritable_in(state, world, held, payloads)
+			let declared = state.fields_in_place(world, held_as)
+			for (field, held) in fields {
+				let held_ty = const_field_type(declared, field) ?? Ty::Unknown
+				let inner = unwritable_in(state, world, held, held_ty)
 				if inner.len() > 0 {
 					return inner
 				}
 			}
 			return []
 		},
-		BuildValue::Variant { ty, variant, payload } => {
-			let own = unwritable_payload(state, world, ty, variant, payloads)
-			if own.len() > 0 {
-				return own
+		BuildValue::Variant { ty: owner, variant, payload } => {
+			if owner == "Option" {
+				for held in payload {
+					let inner = unwritable_in(state, world, held, of)
+					if inner.len() > 0 {
+						return inner
+					}
+				}
+				return []
 			}
+			let carried = state.carried_in_place(world, const_type_named(of, owner), variant)
+			for held in carried {
+				if state.const_below(world, held) == null && !an_open_type(held) {
+					return [f"{owner}::{variant}", held.text()]
+				}
+			}
+			let mut at = 0
 			for held in payload {
-				let inner = unwritable_in(state, world, held, payloads)
+				let inner = unwritable_in(state, world, held, nth_type(carried, at) ?? Ty::Unknown)
 				if inner.len() > 0 {
 					return inner
 				}
+				at = at + 1
 			}
 			return []
 		},
 		BuildValue::List(items) => {
+			let item_ty = const_item_type(of)
 			for held in items {
-				let inner = unwritable_in(state, world, held, payloads)
+				let inner = unwritable_in(state, world, held, item_ty)
 				if inner.len() > 0 {
 					return inner
 				}
@@ -441,11 +477,14 @@ fn unwritable_in(
 			return []
 		},
 		BuildValue::Tuple(parts) => {
+			let declared = const_part_types(of)
+			let mut at = 0
 			for held in parts {
-				let inner = unwritable_in(state, world, held, payloads)
+				let inner = unwritable_in(state, world, held, nth_type(declared, at) ?? Ty::Unknown)
 				if inner.len() > 0 {
 					return inner
 				}
+				at = at + 1
 			}
 			return []
 		},
@@ -453,9 +492,6 @@ fn unwritable_in(
 	}
 }
 
-/// **A computed value written against the type its declaration states**, so
-/// a `&[T]` inside a row gets its `&` (ADR-179 D2). Without a declaration it
-/// is `rust_value`.
 /// **A tuple as Rust spells one**, a value or a type: `(a, b)`, and `(a,)`
 /// for one part.
 fn tuple_spelled(parts: ref Vec[String]) -> String sync {
@@ -465,64 +501,58 @@ fn tuple_spelled(parts: ref Vec[String]) -> String sync {
 	return f"({parts.join(", ")})"
 }
 
+/// **A computed value written against its type**, the one its declaration
+/// states, so a `&[T]` inside a row gets its `&` (ADR-179 D2). `Ty::Unknown`
+/// where nothing says it: a struct's fields and a variant's parts still have
+/// the types they are declared with.
 fn written_below(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	value: ref BuildValue,
-	want: ref Ty?,
-	payloads: fn(ref String, ref String) -> Vec[Ty]? sync,
+	want: ref Ty,
 	float_text: fn(f64) -> String sync,
 ) -> String? sync {
-	if want == null {
-		return rust_value(value, float_text)
+	// **What a `T?` holds is written against its `T`** (#4201), and a value
+	// where a `T?` is declared is the value present: the build folded the
+	// literal, which says only the `T`.
+	let absent_or_present = match value {
+		BuildValue::Variant { ty, .. } => ty == "Option",
+		else => false,
 	}
-	let mut wanted: Ty = (want ?? Ty::Unknown).clone()
-	// **What a `T?` holds is written against its `T`** (#4201).
-	let mut within: Ty? = null
-	match wanted {
-		Ty::Nullable(inner) => { within = inner.clone() },
-		else => {},
-	}
-	if within != null {
-		wanted = within?.clone() ?? Ty::Unknown
+	let wanted = const_present(want)
+	if !absent_or_present && check_core_comptime_nullable(want) {
+		let text = written_below(state, world, value, wanted, float_text) ?? return null
+		return f"::core::option::Option::Some({text})"
 	}
 	match value {
 		// **The one shape the declaration decides.** `slice_element` is
 		// `Some` only for a `&[T]`, so an `Array[T, N]` and a `Vec[T]` come
 		// out as `[…]`.
 		BuildValue::List(items) => {
-			let mut held: Ty = element_of(wanted)
+			let held = const_item_type(wanted)
 			let mut borrow: String = ""
-			let slice = slice_element(wanted)
-			if slice != null {
-				held = (slice ?? Ty::Unknown).clone()
+			if slice_element(wanted) != null {
 				borrow = "&"
 			}
-			// **A vector's lanes arrive as the vector** (ADR-311 D17).
-			let vector = check_simd_kind(wanted) == "Fixed"
-			if vector {
-				held = list_element(wanted)
-			}
-			let some_held: Ty? = held
 			let mut written: Vec[String] = []
 			for item in items {
-				let text = written_below(state, world, item, some_held, payloads, float_text)
-					?? return null
+				let text = written_below(state, world, item, held, float_text) ?? return null
 				written.push(text)
 			}
-			if vector {
+			// **A vector's lanes arrive as the vector** (ADR-311 D17).
+			if check_simd_kind(wanted) == "Fixed" {
 				return f"simd::Fixed::from([{written.join(", ")}])"
 			}
 			return f"{borrow}[{written.join(", ")}]"
 		},
 		BuildValue::Struct { name, fields } => {
-			let declared = state.fields_of(world, name)
+			let declared = state.fields_in_place(world, const_type_named(wanted, name))
 			let mut written: Vec[String] = []
 			for (field, held) in fields {
-				let field_want = const_field_type(declared, field)
-				let text = written_below(state, world, held, field_want, payloads, float_text)
+				let field_want = const_field_type(declared, field) ?? Ty::Unknown
+				let text = written_below(state, world, held, field_want, float_text)
 					?? return null
-				written.push(f"{field}: {text}")
+				written.push(f"{escaped_name(field)}: {text}")
 			}
 			return f"{name} {{ {written.join(", ")} }}"
 		},
@@ -530,14 +560,14 @@ fn written_below(
 			if payload.len() == 0 {
 				return f"{variant_path(ty)}::{variant}"
 			}
-			let declared = payloads(ty, variant) ?? []
+			let declared = state.carried_in_place(world, const_type_named(wanted, ty), variant)
 			let mut written: Vec[String] = []
 			let mut at = 0
 			for held in payload {
-				let part_want: Ty? = if ty == "Option" { wanted.clone() } else {
-					nth_type(declared, at)
+				let part_want: Ty = if ty == "Option" { wanted.clone() } else {
+					nth_type(declared, at) ?? Ty::Unknown
 				}
-				let text = written_below(state, world, held, part_want, payloads, float_text)
+				let text = written_below(state, world, held, part_want, float_text)
 					?? return null
 				written.push(text)
 				at = at + 1
@@ -546,16 +576,12 @@ fn written_below(
 		},
 		// **A tuple, each part against the part the declaration names.**
 		BuildValue::Tuple(parts) => {
-			let declared: Vec[Ty] = match wanted {
-				Ty::Tuple(each) => each.clone(),
-				else => [],
-			}
+			let declared = const_part_types(wanted)
 			let mut written: Vec[String] = []
 			let mut at = 0
 			for held in parts {
-				let part_want = nth_type(declared, at)
-				let text = written_below(state, world, held, part_want, payloads, float_text)
-					?? return null
+				let part_want = nth_type(declared, at) ?? Ty::Unknown
+				let text = written_below(state, world, held, part_want, float_text) ?? return null
 				written.push(text)
 				at = at + 1
 			}
@@ -577,7 +603,6 @@ impl CheckState {
 		want: ref Ty,
 		pairs: ref Vec[BuildValue],
 		span: ref Span,
-		payloads: fn(ref String, ref String) -> Vec[Ty]? sync,
 		float_text: fn(f64) -> String sync,
 	) -> CheckTable sync {
 		let args = type_arguments(want)
@@ -602,7 +627,6 @@ impl CheckState {
 			value_below = f"&'static {declared}"
 			borrow = "&"
 		}
-		let some_held: Ty? = held
 		let mut keys: Vec[String] = []
 		let mut values: Vec[String] = []
 		let mut seen: collections::BTreeMap[String, i64] = collections::BTreeMap()
@@ -624,7 +648,7 @@ impl CheckState {
 			}
 			seen.insert(key.clone(), at)
 			keys.push(key.clone())
-			let text = written_below(self, world, parts[1], some_held, payloads, float_text)
+			let text = written_below(self, world, parts[1], held, float_text)
 				?? return no_table(false)
 			values.push(f"{borrow}{text}")
 			at = at + 1

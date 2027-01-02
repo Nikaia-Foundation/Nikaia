@@ -259,7 +259,7 @@ pub(crate) fn check_defaults_computed_value<H: CheckHost>(state: &mut CheckState
             state.a_constant_that_owns_memory(name, &declared, &computed, "a default", span);
             return;
         }
-        let owned = unwritable_in(&state, world, &computed, &mut |of, variant| { check_walked_payload_of(world, of, variant) });
+        let owned = unwritable_in(&state, world, &computed, &declared);
         if owned.len() == 2 {
             state.a_field_that_owns_memory(name, unsafe { nikaia_std::proven::read(&owned, (0) as usize) }, unsafe { nikaia_std::proven::read(&owned, (1) as usize) }, "a default", span);
             return;

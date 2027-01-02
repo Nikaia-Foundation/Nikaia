@@ -14,7 +14,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_declared_name(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, args: &[Ty], view: bool) -> Option<String> {
-        if !view && args.is_empty() && (self.fields_of(world, name).is_some() || self.enums.contains_key(nikaia_std::index::as_text(&name))) { return Some(nikaia_std::block::Text::from(name.to_string())); }
+        if !view && (self.structs.contains_key(nikaia_std::index::as_text(&name)) || self.fields_of(world, name).is_some() || self.enums.contains_key(nikaia_std::index::as_text(&name))) { return self.a_declared_type(world, name, args); }
         if !view && name == "Array" && args.len() == 2 {
             return match unsafe { nikaia_std::proven::read(&args, (1) as usize) } {
                 Ty::Count(n) => { let n = *n; self.a_run_of(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, "[", &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 23, "; {}]", __nikaia_f0)) },
@@ -25,30 +25,146 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_declared_type(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, args: &[Ty]) -> Option<String> {
+        if args.is_empty() {
+            if !self.parameters_of(world, name).is_empty() { return None; }
+            return Some(nikaia_std::block::Text::from(name.to_string()));
+        }
+        let mut each: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        each.reserve_in(args.iter().size_hint().0, nikaia_std::block::place::Block); for arg in args.iter() { each.push_in(match self.an_argument_below(world, arg) { Some(__nikaia_value) => __nikaia_value, None => return None }, nikaia_std::block::place::Block); }
+        Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = nikaia_std::block::Text::from(each.join(", "))] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}<{}>", __nikaia_f0, __nikaia_f1))
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn an_argument_below(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Ty) -> Option<String> {
+        let held = self.const_below(world, arg);
+        if held.is_some() { return std::convert::identity(held); }
+        match arg {
+            Ty::Named { name, args, view } if { let view = *view; !view } => if args.is_empty() && (name == TEXT || is_whole(name)) { Some(nikaia_std::block::Text::from(name.to_string())) } else if (name == "Vec" || name == "List") && args.len() == 1 {
+                let item = match self.an_argument_below(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = item] 5 + nikaia_std::block::room(__nikaia_f0), "Vec<{}>", __nikaia_f0))
+            } else { None },
+            Ty::Nullable(inner) => {
+                let inner = nikaia_std::boxed::open(inner);
+                let held = match self.an_argument_below(world, inner) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held] 24 + nikaia_std::block::room(__nikaia_f0), "::core::option::Option<{}>", __nikaia_f0))
+            },
+            Ty::Tuple(parts) => {
+                let mut each: Vec<String> = vec![];
+                each.reserve(parts.iter().size_hint().0); for part in parts.iter() { each.push(match self.an_argument_below(world, part) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
+                Some(tuple_spelled(&each))
+            },
+            _ => None,
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn const_below(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> Option<String> {
+        let plain = rust_constant_type(world.library, ty);
+        if plain.is_some() { return std::convert::identity(plain); }
+        match ty {
+            Ty::Nullable(inner) => {
+                let inner = nikaia_std::boxed::open(inner);
+                let held = match self.const_below(world, inner) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held] 24 + nikaia_std::block::room(__nikaia_f0), "::core::option::Option<{}>", __nikaia_f0))
+            },
+            Ty::Tuple(parts) => {
+                if parts.is_empty() { return None; }
+                let mut each: Vec<String> = vec![];
+                each.reserve(parts.iter().size_hint().0); for part in parts.iter() { each.push(match self.const_below(world, part) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
+                Some(tuple_spelled(&each))
+            },
+            _ => self.declared_below(world, ty),
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_run_of(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, element: &Ty, open: &str, close: &str) -> Option<String> {
-        let mut written = rust_constant_type(world.library, element);
-        if written.is_none() { written = self.declared_below(world, element); }
-        let held = match written { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let held = match self.const_below(world, element) { Some(__nikaia_value) => __nikaia_value, None => return None };
         Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = open, __nikaia_f1 = held, __nikaia_f2 = close] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn unwritable_field(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> Vec<String> {
+    #[inline(always)]
+    pub(crate) fn fields_in_place(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> Option<Vec<FieldContract>> {
+        let name = match ty {
+            Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
+            _ => return None,
+        };
+        let mut fields = match self.fields_of(world, &name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let bound = self.arguments_of(world, ty);
+        for field in fields.iter_mut() { (*field).ty = substitute(&(*field).ty, &bound); }
+        Some(fields)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn carried_in_place(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty, variant: &str) -> Vec<Ty> {
         let name = match ty {
             Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
             _ => return vec![],
         };
-        let fields = match self.fields_of(world, &name) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+        let bound = self.arguments_of(world, ty);
+        let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = variant] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+        let mut carried: Vec<Ty> = vec![];
+        for part in nikaia_std::index::or(match *nikaia_std::index::get(&self.variant_parts, &key) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into()) { carried.push(substitute(&part, &bound)); }
+        for field in nikaia_std::index::or(match *nikaia_std::index::get(&self.structs, &key) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into()) { carried.push(substitute(&field.ty, &bound)); }
+        carried
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn unwritable_field(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> Vec<String> {
+        let mut asked: collections::BTreeSet<String> = collections::BTreeSet::new();
+        self.unwritable_field_in(world, ty, &mut asked)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn unwritable_field_in(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty, asked: &mut collections::BTreeSet<String>) -> Vec<String> {
+        let fields = match self.fields_in_place(world, ty) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+        if !asked.insert(ty.text()) { return vec![]; }
         for field in fields.iter() {
-            if rust_constant_type(world.library, &field.ty).is_some() || self.declared_below(world, &field.ty).is_some() {
-                let inner = self.unwritable_field(world, &element_of(&field.ty));
+            if an_open_type(&field.ty) { continue; }
+            if self.const_below(world, &field.ty).is_some() {
+                let inner = self.unwritable_within(world, &field.ty, asked);
                 if !inner.is_empty() { return inner; }
                 continue;
             }
-            if self.names_a_struct(world, &field.ty) && self.unwritable_field(world, &field.ty).is_empty() { continue; }
+            if self.names_a_struct(world, &field.ty) && self.unwritable_field_in(world, &field.ty, asked).is_empty() { continue; }
             return vec![nikaia_std::block::Text::from(field.name.to_string()), field.ty.text()];
         }
         vec![]
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn unwritable_within(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty, asked: &mut collections::BTreeSet<String>) -> Vec<String> {
+        let mut ty = ty;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Ty = '__nikaia_again: { return {
+        match ty {
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+            Ty::Pointed { item, .. } => { let item = nikaia_std::boxed::open(item); break '__nikaia_again item },
+            Ty::Tuple(parts) => {
+                for part in parts.iter() {
+                    let inner = self.unwritable_within(world, part, asked);
+                    if !inner.is_empty() { return inner; }
+                }
+                vec![]
+            },
+            Ty::Named { name, args, .. } if name == ARRAY && !args.is_empty() => break '__nikaia_again unsafe { nikaia_std::proven::read(&args, (0) as usize) },
+            _ => self.unwritable_field_in(world, ty, asked),
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                ty = __nikaia_next;
+            }
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -398,13 +514,7 @@ impl CheckState {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn element_of(ty: &Ty) -> Ty {
-    match ty {
-        Ty::Named { name, args, .. } => if name == "Array" && !args.is_empty() { (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone() } else { ty.clone() },
-        Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; if slice && !mutable { item.clone() } else { ty.clone() } },
-        _ => ty.clone(),
-    }
-}
+pub(crate) fn an_open_type(ty: &Ty) -> bool { ty.holds_unknown() && !is_growable(ty) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

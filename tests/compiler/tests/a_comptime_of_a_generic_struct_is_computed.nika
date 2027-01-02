@@ -27,7 +27,7 @@ fn kept(n: i64) -> Kept[i64] sync {
 
 comptime WRITTEN: Pair[i64] = Pair { a: 1, b: 2 }
 comptime CALLED: Pair[i64] = pair(3)
-comptime LISTED: Vec[Pair[bool]] = pairs(5)
+comptime LISTED: Array[Pair[bool], 2] = pairs(5)
 comptime INSIDE: Both[i64, bool] = both(7)
 comptime ONE: Kept[i64] = Kept::One(9)
 comptime KEPT: Kept[i64] = kept(10)
