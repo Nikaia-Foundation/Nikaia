@@ -68,6 +68,11 @@ struct SvReplay {
 	odd_in: Vec[bool],
 	/// The query's applications for the congruence rule, built once.
 	euf: SvEufIndex,
+	/// Per entry, whether it is a bound that assumes no literal (#6359): an
+	/// extension's or an atom column's, a clause read as a bound whose guards
+	/// are such, and a combination or a rounding of such alone. A lemma over
+	/// these assumes the literals it names itself, so nothing is walked.
+	bare: Vec[bool],
 }
 
 /// An XOR sum's atoms, ascending, and parity, or why there is none.
@@ -113,6 +118,7 @@ fn sv_check_from(query: ref SvQuery, log: ref SvSteps, inputs: bool) -> SvVerdic
 			checker.replay.walk.made(none, 1)
 			c += 1
 		}
+		checker.replay.mark_bare(false)
 	}
 	checker.steps(query, log)
 	return checker.done()
@@ -146,6 +152,7 @@ fn sv_checker(query: ref SvQuery, whole: bool) -> SvChecker {
 		walk: sv_assumes(),
 		odd_in: [],
 		euf: sv_euf_index(query.apps, query.columns),
+		bare: [],
 	}
 	let mut failed: SvVerdict? = null
 	for atom in query.atoms {
@@ -183,19 +190,33 @@ impl SvChecker {
 	/// Replays one step of `log`; `""` where it holds, else why not.
 	fn step(ref mut self, query: ref SvQuery, log: ref SvSteps, step: ref SvStep) -> String {
 		if self.whole {
+			let bare = self.replay.step_bare(step)
 			let why = self.replay.step(query, log, step)
 			if why == "" {
 				let made = self.replay.entries.len() - self.replay.walk.made_by.len()
 				self.replay.walk.made(self.at.checked_u32() ?? 0, made.checked_u32() ?? 0)
+				self.replay.mark_bare(bare)
 			}
 			return why
 		}
-		return match step {
-			SvStep::Farkas(_, _, _, _) | SvStep::BigFarkas(_, _, _, _) => {
-				"a lemma over bounds needs the whole log"
+		let bare = self.replay.step_bare(step)
+		let why = match step {
+			SvStep::Farkas(_, sources, multipliers, _) => {
+				// What its bounds assume is not walked without the log:
+				// a lemma over bounds that assume nothing needs no walk.
+				if self.replay.bare_sources(sources, multipliers) {
+					self.replay.step(query, log, step)
+				} else {
+					"a lemma over bounds that assume literals needs the whole log"
+				}
 			},
+			SvStep::BigFarkas(_, _, _, _) => "a lemma over bounds needs the whole log",
 			else => self.replay.step(query, log, step),
 		}
+		if why == "" {
+			self.replay.mark_bare(bare)
+		}
+		return why
 	}
 
 	/// The verdict if the log ends here.
@@ -241,7 +262,11 @@ impl SvReplay {
 			},
 			SvStep::Farkas(lits, sources, multipliers, den) => {
 				let got = self.sources(sources)
-				let assumed = self.uncovered(log, sources, multipliers, lits)
+				let assumed = if self.bare_sources(sources, multipliers) {
+					sv_named_uncovered(sources, multipliers, lits)
+				} else {
+					self.uncovered(log, sources, multipliers, lits)
+				}
 				let atoms = self.atoms.len()
 				let ruled = sv_rule_farkas(got, assumed, atoms, lits, multipliers, den)
 				self.keep(ruled)
@@ -289,6 +314,14 @@ impl SvReplay {
 				let ruled = sv_rule_extend(self.columns, self.reals, l, m, q)
 				if ruled.why == "" {
 					self.columns += 1
+				}
+				self.keep(ruled)
+			},
+			SvStep::AtomColumn(a, q) => {
+				let ruled = sv_rule_atom_column(self.atoms, self.columns, a, q)
+				if ruled.why == "" {
+					self.columns += 1
+					self.atoms[a as i64] = sv_atom_of_column(q)
 				}
 				self.keep(ruled)
 			},
@@ -362,6 +395,71 @@ impl SvReplay {
 			SvStep::PolyExtend(v, q) => self.poly_extend(v, q),
 			SvStep::PolyLemma(lits, id) => self.poly_lemma(lits, id),
 		}
+	}
+
+	/// Whether the entries `step` makes are bounds that assume no literal
+	/// (`bare`), asked before the step is replayed.
+	fn step_bare(ref self, step: ref SvStep) -> bool {
+		return match step {
+			SvStep::Extend(_, _, _) => true,
+			SvStep::AtomColumn(_, _) => true,
+			SvStep::Combine(sources, multipliers) => self.bare_facts(sources, multipliers),
+			SvStep::ClauseBound(_, _, guards, multipliers) => self.bare_facts(guards, multipliers),
+			SvStep::Round(id, _) => (id as i64) < self.bare.len() && self.bare[id as i64],
+			else => false,
+		}
+	}
+
+	/// Notes for the entries made since the last call whether they are
+	/// `bare`.
+	fn mark_bare(ref mut self, bare: bool) {
+		while self.bare.len() < self.entries.len() {
+			self.bare.push(bare)
+		}
+	}
+
+	/// Whether a bound made of `sources` assumes no literal: `bare_sources`,
+	/// and none with a multiplier other than zero is a literal. A sum over a
+	/// literal assumes it, and a lemma over that sum is walked back to it
+	/// (#6365: taken as assuming nothing, the lemma's clause left it out).
+	fn bare_facts(ref self, sources: ref Vec[SvSrc], multipliers: ref Vec[i64]) -> bool {
+		if !self.bare_sources(sources, multipliers) {
+			return false
+		}
+		for i in 0..<sources.len() {
+			if multipliers[i] == 0 {
+				continue
+			}
+			match sources[i] {
+				SvSrc::Lit(_) => return false,
+				else => {},
+			}
+		}
+		return true
+	}
+
+	/// Whether every source with a multiplier other than zero is a literal
+	/// or a bound entry that assumes none; `false` where the two lists
+	/// differ in length or an entry does not exist. A lemma's own literals
+	/// are read off its sources (`sv_named_uncovered`).
+	fn bare_sources(ref self, sources: ref Vec[SvSrc], multipliers: ref Vec[i64]) -> bool {
+		if sources.len() != multipliers.len() {
+			return false
+		}
+		for i in 0..<sources.len() {
+			if multipliers[i] == 0 {
+				continue
+			}
+			match sources[i] {
+				SvSrc::Fact(id) => {
+					if id as i64 >= self.bare.len() || !self.bare[id as i64] {
+						return false
+					}
+				},
+				else => {},
+			}
+		}
+		return true
 	}
 
 	/// Polynomial entry `id` and its modulus, `null` where it is none.
@@ -653,6 +751,15 @@ impl SvReplay {
 					return SvSum { bound: null, why: f"literal {l} names no atom" }
 				}
 				let atom = self.atoms[at]
+				// An atom no row reads says nothing of any column: read as
+				// `0 <= 0` its negation were `1 <= 0`, false by itself, and
+				// a lemma over it a clause with no reason (#6365).
+				if sv_atom_plain(atom) {
+					return SvSum {
+						bound: null,
+						why: f"literal {l} is of an atom no row reads, which is no bound",
+					}
+				}
 				// Over the integers: not `row <= 0` is `-row + 1 <= 0`, not
 				// `row < 0` is `-row <= 0`; over a real row not `row <= 0`
 				// is `-row < 0` (ADR-270 D27).
@@ -861,6 +968,36 @@ fn sv_assumed_negated(assumed: ref Vec[u32]?, lits: ref Vec[u32]) -> String {
 	return ""
 }
 
+/// What a lemma whose bound entries assume nothing assumes and its clause
+/// `lits` does not negate, for `sv_rule_farkas`: the least such literal among
+/// those `sources` name with a multiplier other than zero, none where the
+/// clause negates them all.
+fn sv_named_uncovered(
+	sources: ref Vec[SvSrc],
+	multipliers: ref Vec[i64],
+	lits: ref Vec[u32],
+) -> Vec[u32]? {
+	let mut least: i64 = -1
+	for i in 0..<sources.len() {
+		if multipliers[i] == 0 {
+			continue
+		}
+		match sources[i] {
+			SvSrc::Lit(l) => {
+				if !lits.contains(l ^ 1) && (least < 0 || (l as i64) < least) {
+					least = l as i64
+				}
+			},
+			else => {},
+		}
+	}
+	if least < 0 {
+		return []
+	}
+	let l = least.checked_u32() ?? return null
+	return [l]
+}
+
 /// A theory lemma: the combination of the sources' bounds `got` ends in a
 /// contradiction, and the clause `lits` holds the negation of every literal
 /// it assumed (`assumed`, walked by the replay: every literal it assumed, or
@@ -1017,6 +1154,31 @@ pub fn sv_rule_round(got: ref SvSum, reals: ref Vec[u32], d: i64) -> SvRuled syn
 	let cols = if ks.len() == 0 { [] } else { b.row.cols.clone() }
 	let row = SvRow { cols: cols, ks: ks, constant: constant }
 	return sv_derived(SvEntry::Bound(SvBound { row: row, rel: rel }))
+}
+
+/// The atom `a` of `atoms`, which no row reads (`0 <= 0`), as the fresh
+/// column `q`, the next after the `columns` there are, of 0 or 1 (#6359): the
+/// bounds `-q <= 0` and `q - 1 <= 0`. The replay then reads the atom as
+/// `1 - q <= 0`. An atom a row reads is refused, and so one read as a column
+/// before: it has its row by then.
+pub fn sv_rule_atom_column(atoms: ref Vec[SvAtom], columns: u32, a: u32, q: u32) -> SvRuled sync {
+	let at = a as i64
+	if at >= atoms.len() {
+		return sv_refused(f"atom {a} does not exist")
+	}
+	if !sv_atom_plain(atoms[at]) {
+		return sv_refused(f"atom {a} has a row, and is no atom to read as a column")
+	}
+	if q != columns {
+		return sv_refused(f"x{q} is not the next column, x{columns}")
+	}
+	return SvRuled {
+		got: [
+			SvEntry::Bound(SvBound { row: sv_column_low(q), rel: SvRel::Le }),
+			SvEntry::Bound(SvBound { row: sv_column_high(q), rel: SvRel::Le }),
+		],
+		why: "",
+	}
 }
 
 /// A clause read as a bound (#4075): `lits` are the literals of clause

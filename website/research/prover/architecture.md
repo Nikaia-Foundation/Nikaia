@@ -155,11 +155,12 @@ arena of `u32` words with watch lists that hold a blocking literal (D16).
 | Loops as Horn clauses, invariants by closed forms and intervals, each checked | [ADR-prover-loops-v1](/docs/specification/adr/adr-prover-loops-v1.html) | built for whole numbers, more strategies to come (D5 there) |
 | The solver's inner loops measured in Nikaia against Rust | D8 step 1 | measured, the gaps found are in the lowering of indexes ([solver workload](/docs/solver-workload.html), section 8) |
 | Reference solver moved from Rust into Nikaia | D8 step 2 | done |
-| `u32` variables, sparse rows, theory interface | D8 step 3, D10, D12 | built; numbers are `i64` kept small, and a step that would leave them answers *unknown* (D11) |
-| Big numbers where a value outgrows `i64` | D11 | not built |
-| CDCL(T) skeleton, simplex, fast paths | D8 step 5, D12 | built, measured; not yet asked by the compiler ([#1285](https://github.com/Nikaia-Foundation/Nikaia/issues/1285)) |
+| `u32` variables, sparse rows, theory interface | D8 step 3, D10, D12 | built; numbers are `i64` kept small (D11) |
+| Big numbers where a value outgrows `i64` | D11 | built |
+| CDCL(T) skeleton, simplex, fast paths | D8 step 5, D12 | built, measured; the compiler asks them where the reference solver gives up |
 | Cuts, local search, strategy layer | D8 step 6, D14 | built, being tuned |
-| E-graph, combination, arrays, bit-vectors | D13 | decided, not built |
+| E-graph, combination with arithmetic, arrays | D13, [ADR-solver-euf-v1](/docs/specification/adr/adr-solver-euf-v1.html) | built in the solver package, not yet used for the compiler's own claims |
+| Bit-vectors | D13, [ADR-solver-bv-v1](/docs/specification/adr/adr-solver-bv-v1.html) | partly built in the solver package ([#3898](https://github.com/Nikaia-Foundation/Nikaia/issues/3898)) |
 | Parallel search within one question | D8 step 7, D18 | not built |
 
 The same parts, each with a bar for how far it is built, are under
@@ -174,11 +175,11 @@ and the compiler uses it only after checking it like one of its own
 
 <figure class="nkd">
 <svg viewBox="0 0 760 460" role="img" aria-labelledby="nkd-solver-title">
-<title id="nkd-solver-title">The solver as decided: a strategy layer above a CDCL(T) skeleton, which drives fast paths, linear arithmetic and an e-graph; arrays and bit-vectors sit behind the e-graph. Built are the reference solver, Fourier-Motzkin with case splits written in Nikaia, which the compiler asks today, and the strategy layer, the CDCL(T) skeleton, the fast paths and the simplex with cuts of the new engine; the e-graph, arrays and bit-vectors are decided and not yet built.</title>
+<title id="nkd-solver-title">The solver as decided: a strategy layer above a CDCL(T) skeleton, which drives fast paths, linear arithmetic and an e-graph; arrays and bit-vectors sit behind the e-graph. Built are the reference solver, Fourier-Motzkin with case splits written in Nikaia, which the compiler asks first, and the new engine it asks next: the strategy layer, the CDCL(T) skeleton, the fast paths and the simplex with cuts. The e-graph, arrays and most of bit-vectors are built in the solver package and not yet used for the compiler's own claims.</title>
 <g class="vi dash"><rect class="box" x="20" y="18" width="26" height="14" rx="3"/></g>
-<text class="l" x="54" y="30">decided, not yet built</text>
+<text class="l" x="54" y="30">built, not yet used by the compiler</text>
 <g class="gr"><rect class="box" x="20" y="42" width="26" height="14" rx="3"/></g>
-<text class="l" x="54" y="54">built</text>
+<text class="l" x="54" y="54">built and asked by the compiler</text>
 <g class="am"><rect class="box" x="230" y="16" width="300" height="58" rx="10"/>
 <text class="t" x="250" y="42">strategy layer · D14</text>
 <text class="m" x="250" y="62">picks engines, counts effort</text></g>
@@ -205,7 +206,7 @@ and the compiler uses it only after checking it like one of its own
 <text class="t" x="581" y="396">bit-vectors</text>
 <text class="m" x="581" y="416">blasted into clauses</text></g>
 <g class="gr glow"><rect class="box" x="20" y="360" width="340" height="80" rx="10"/>
-<text class="t" x="36" y="386">asked today: reference solver</text>
+<text class="t" x="36" y="386">asked first: reference solver</text>
 <text class="m" x="36" y="408">Fourier-Motzkin with case splits,</text>
 <text class="m" x="36" y="425">written in Nikaia</text></g>
 <g class="am"><path class="flow" d="M380 74 V102"/><polygon class="head" points="375,102 385,102 380,110"/>
@@ -237,18 +238,9 @@ decided and not yet built, and what it adds is asked under
 The solver is written in Nikaia, so building it is also a test of the
 language, with arenas of `u32`, flat loops over lists, and in-place changes
 to one field of the solver while another is read. A probe of the forms a
-CDCL(T) core and an e-graph need found most of them working and a few
-defects in how they are lowered, each filed with its probe. They are
-[#1206](https://github.com/Nikaia-Foundation/Nikaia/issues/1206) (an argument
-that reads the list whose element a call changes),
-[#1207](https://github.com/Nikaia-Foundation/Nikaia/issues/1207) (the value
-`or_insert` hands back),
-[#1208](https://github.com/Nikaia-Foundation/Nikaia/issues/1208) (a part of
-`mut self` handed to a `keep` parameter),
-[#1209](https://github.com/Nikaia-Foundation/Nikaia/issues/1209) (a part of a
-list handed to a function and changed there),
-[#907](https://github.com/Nikaia-Foundation/Nikaia/issues/907) (`contains`
-with a computed argument) and
-[#591](https://github.com/Nikaia-Foundation/Nikaia/issues/591) (a declared
-struct as the key of a map). The work on the solver waits for these rather
-than writing around them.
+CDCL(T) core and an e-graph need found a few defects in how they are lowered,
+among them an argument that reads the list whose element a call changes, and a
+part of a list handed to a function and changed there. They were fixed in the
+compiler rather than written around in the solver, and the solver was built on
+the mended forms. Building it keeps finding such cases, and each is
+filed with its probe and goes the same way.

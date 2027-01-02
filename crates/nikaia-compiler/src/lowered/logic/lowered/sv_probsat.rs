@@ -5,12 +5,16 @@
 pub struct SvProbsat {
     pub effort: i64,
     pub floor: i64,
-    pub(crate) propagated: i64,
+    pub seed: i64,
     pub walks: i64,
     pub improved: i64,
     pub flips: i64,
     pub steps: i64,
     pub least: i64,
+    pub first: i64,
+    pub first_flips: i64,
+    pub first_left: i64,
+    pub first_keep: bool,
     pub(crate) truth: Vec<bool>,
     pub(crate) lits: Vec<u32>,
     pub(crate) starts: Vec<u32>,
@@ -27,11 +31,13 @@ pub struct SvProbsat {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for SvProbsat {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.effort) + nikaia_std::__nikaia_deep_size!(self.floor) + nikaia_std::__nikaia_deep_size!(self.propagated) + nikaia_std::__nikaia_deep_size!(self.walks) + nikaia_std::__nikaia_deep_size!(self.improved) + nikaia_std::__nikaia_deep_size!(self.flips) + nikaia_std::__nikaia_deep_size!(self.steps) + nikaia_std::__nikaia_deep_size!(self.least) + nikaia_std::__nikaia_deep_size!(self.truth) + nikaia_std::__nikaia_deep_size!(self.lits) + nikaia_std::__nikaia_deep_size!(self.starts) + nikaia_std::__nikaia_deep_size!(self.occurs) + nikaia_std::__nikaia_deep_size!(self.occurs_at) + nikaia_std::__nikaia_deep_size!(self.holding) + nikaia_std::__nikaia_deep_size!(self.place) + nikaia_std::__nikaia_deep_size!(self.broken) + nikaia_std::__nikaia_deep_size!(self.best) + nikaia_std::__nikaia_deep_size!(self.trail) + nikaia_std::__nikaia_deep_size!(self.kept) + nikaia_std::__nikaia_deep_size!(self.weights)
+        nikaia_std::__nikaia_deep_size!(self.effort) + nikaia_std::__nikaia_deep_size!(self.floor) + nikaia_std::__nikaia_deep_size!(self.seed) + nikaia_std::__nikaia_deep_size!(self.walks) + nikaia_std::__nikaia_deep_size!(self.improved) + nikaia_std::__nikaia_deep_size!(self.flips) + nikaia_std::__nikaia_deep_size!(self.steps) + nikaia_std::__nikaia_deep_size!(self.least) + nikaia_std::__nikaia_deep_size!(self.first) + nikaia_std::__nikaia_deep_size!(self.first_flips) + nikaia_std::__nikaia_deep_size!(self.first_left) + nikaia_std::__nikaia_deep_size!(self.first_keep) + nikaia_std::__nikaia_deep_size!(self.truth) + nikaia_std::__nikaia_deep_size!(self.lits) + nikaia_std::__nikaia_deep_size!(self.starts) + nikaia_std::__nikaia_deep_size!(self.occurs) + nikaia_std::__nikaia_deep_size!(self.occurs_at) + nikaia_std::__nikaia_deep_size!(self.holding) + nikaia_std::__nikaia_deep_size!(self.place) + nikaia_std::__nikaia_deep_size!(self.broken) + nikaia_std::__nikaia_deep_size!(self.best) + nikaia_std::__nikaia_deep_size!(self.trail) + nikaia_std::__nikaia_deep_size!(self.kept) + nikaia_std::__nikaia_deep_size!(self.weights)
     }
 }
 
-pub(crate) fn sv_probsat() -> SvProbsat { SvProbsat { effort: 0, floor: 10000000, propagated: 0, walks: 0, improved: 0, flips: 0, steps: 0, least: 0, truth: vec![], lits: vec![], starts: vec![], occurs: vec![], occurs_at: vec![], holding: vec![], place: vec![], broken: vec![], best: vec![], trail: vec![], kept: 0, weights: vec![] } }
+pub(crate) const SV_PROBSAT_EFFORT: i64 = 50;
+
+pub(crate) fn sv_probsat() -> SvProbsat { SvProbsat { effort: 0, floor: 10000000, seed: 0, walks: 0, improved: 0, flips: 0, steps: 0, least: 0, first: 0, first_flips: 0, first_left: -1, first_keep: true, truth: vec![], lits: vec![], starts: vec![], occurs: vec![], occurs_at: vec![], holding: vec![], place: vec![], broken: vec![], best: vec![], trail: vec![], kept: 0, weights: vec![] } }
 
 pub(crate) fn sv_probsat_cb(size: i64) -> i64 {
     let points = nikaia_std::block::List::from_array_in([(0i64, 2000i64), (3000i64, 2500i64), (4000i64, 2850i64), (5000i64, 3700i64), (6000i64, 5100i64), (7000i64, 7400i64)], nikaia_std::block::place::Block);
@@ -168,7 +174,7 @@ impl SvProbsat {
         self.least = start;
         self.trail = vec![];
         self.kept = 0;
-        let mut random = sv_random(self.walks * 7919 + 1);
+        let mut random = sv_random(self.walks * 7919 + 1 + self.seed * 104729);
         let end = self.steps + limit;
         while self.least > 0 && self.steps < end {
             let l = self.choose(&mut random);
@@ -201,23 +207,45 @@ impl SvProbsat {
 
 impl SvSat {
     pub(crate) fn probsat_walk(&mut self) {
-        let since = self.stats.propagations - self.walk.propagated;
+        let since = self.stats.ticks - self.inproc.ticked;
         let limit = (if since > self.walk.floor { since } else { self.walk.floor }) * self.walk.effort / 1000;
-        self.walk.propagated = self.stats.propagations;
-        self.probsat_load();
+        self.probsat_load(false);
         if self.walk.run(limit) {
             self.walk.improved += 1;
             for v in 0..self.phase.len() as i64 { { let __nikaia_stored = *(&self.walk.best[(v) as usize]); unsafe { nikaia_std::proven::write(&mut self.phase, (v) as usize, __nikaia_stored) }; } }
         }
         self.walk.clear();
     }
-    #[inline(always)]
-    pub(crate) fn probsat_load(&mut self) {
+    pub(crate) fn probsat_first(&mut self) {
+        let walks = self.walk.walks;
+        let improved = self.walk.improved;
+        let flips = self.walk.flips;
+        let steps = self.walk.steps;
+        let least = self.walk.least;
+        self.probsat_load(true);
+        let better = self.walk.run(self.walk.first);
+        self.walk.first_flips = self.walk.flips - flips;
+        self.walk.first_left = self.walk.least;
+        if self.walk.first_keep || self.walk.least == 0 {
+            if better {
+                self.walk.improved += 1;
+                for v in 0..self.phase.len() as i64 { { let __nikaia_stored = *(&self.walk.best[(v) as usize]); unsafe { nikaia_std::proven::write(&mut self.phase, (v) as usize, __nikaia_stored) }; } }
+            }
+        } else {
+            self.walk.walks = walks;
+            self.walk.improved = improved;
+            self.walk.flips = flips;
+            self.walk.steps = steps;
+            self.walk.least = least;
+        }
+        self.walk.clear();
+    }
+    pub(crate) fn probsat_load(&mut self, saved: bool) {
         self.walk.clear();
         self.walk.walks += 1;
-        self.walk.best = self.target.copy_owned();
-        for t in self.target.iter() {
-            let t = *t;
+        self.walk.best = if saved { self.phase.copy_owned() } else { self.target.copy_owned() };
+        for v in 0..self.walk.best.len() as i64 {
+            let t = *unsafe { nikaia_std::proven::read(&self.walk.best, (v) as usize) };
             self.walk.truth.push(t);
             self.walk.truth.push(!t);
         }
@@ -321,7 +349,7 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
     let q = sv_sat_test_query(3u32, vec![vec![sv_sat_test_pos(0u32)], vec![sv_sat_test_neg(0u32), sv_sat_test_pos(1u32), sv_sat_test_pos(2u32)], vec![sv_sat_test_pos(0u32), sv_sat_test_neg(1u32)]]);
     let mut s = match sv_sat_of(&q) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
     match ((s.lit_value(sv_sat_test_pos(0u32))), ) { (__nikaia_left, ) => if !(__nikaia_left == 1) { nikaia_std::abort::assertion_failed("assert(s.lit_value(sv_sat_test_pos(0)) == 1)", None, &[("s.lit_value(sv_sat_test_pos(0))", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
-    s.probsat_load();
+    s.probsat_load(false);
     if !(s.walk.starts.len() == 2 && s.walk.lits.len() == 2 && s.walk.broken.len() == 1) { nikaia_std::abort::assertion_failed("assert(s.walk.starts.len() == 2 && s.walk.lits.len() == 2 && s.walk.broken.len() == 1)", None, &[]) };
     Ok(())
 }

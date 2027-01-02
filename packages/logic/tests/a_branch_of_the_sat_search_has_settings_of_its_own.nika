@@ -1,0 +1,112 @@
+// #6345: each branch of the SAT search (`sv_choice.nika`) has a record of
+// settings of its own. `NAME.SETTING=N` sets one for the branch `NAME` alone,
+// `branch=NAME` takes that branch whatever the clauses say, and a name that
+// does not exist is refused with those that do. `walk_first=N` is a local
+// walk of `N` steps before the first decision: a uniform file with a planted
+// model is answered by it, without a conflict. The branch `uniform` has one
+// where none is given (#5533), so the search alone is `uniform.walk_first=0`. `order` says which of two
+// variables of equal activity is decided first. The stats line names the
+// branch, its settings that differ from the general one's, and what came of
+// the walk.
+use logic
+use std::text
+
+// The next number of a fixed sequence below `below`.
+fn next(mut state: i64, below: i64) -> i64 {
+	state = (state * 1103515245 + 12345) % 2147483648
+	return (state / 65536) % below
+}
+
+// `clauses` clauses of three of `vars` variables, each of them true where
+// variable `v` is true exactly if `v % 3 == 0`.
+fn planted(vars: i64, clauses: i64) -> String {
+	let mut state: i64 = 20261231
+	let mut out: Vec[String] = []
+	while out.len() < clauses {
+		let a = next(state, vars) + 1
+		let b = next(state, vars) + 1
+		let c = next(state, vars) + 1
+		if a == b || a == c || b == c {
+			continue
+		}
+		let mut holds = false
+		let mut words: Vec[String] = []
+		for v in [a, b, c] {
+			let positive = next(state, 2) == 0
+			holds = holds || positive == (v % 3 == 0)
+			words.push(if positive { f"{v}" } else { f"{-v}" })
+		}
+		if holds {
+			out.push(words.join(" ") + " 0")
+		}
+	}
+	return f"p cnf {vars} {clauses}\n" + out.join("\n") + "\n"
+}
+
+// The clauses of `o = a & b`.
+fn both(o: i64, a: i64, b: i64) -> Vec[String] {
+	return [f"{-o} {a} 0", f"{-o} {b} 0", f"{o} {-a} {-b} 0"]
+}
+
+// A chain of `n` ANDs over `n + 1` inputs, its output true: a file of gates.
+fn chain(n: i64) -> String {
+	let mut out: Vec[String] = []
+	let mut last = 1
+	for i in 0..<n {
+		let o = n + 2 + i
+		out.extend(both(o, last, i + 2))
+		last = o
+	}
+	out.push(f"{last} 0")
+	return f"p cnf {last} {out.len()}\n" + out.join("\n") + "\n"
+}
+
+// The figure after `name` in the stats line of `line`.
+fn figure(line: String, name: String) -> i64 {
+	for part in line.split(", ") {
+		let found = part.strip_prefix(name) ?? continue
+		return text::parse_i64(found) ?? -1
+	}
+	return -1
+}
+
+// The answer, the search's decisions and conflicts, and the stats line from
+// the branch on.
+fn show(name: String, source: String, settings: String) -> i64 throws {
+	let line = logic::sv_line_stats(source, "xor:" + settings, true)
+	println(f"{name}, {settings}: {line.lines().next() ?? ""}")
+	let at = line.find("branch: ") ?? return -1
+	let conflicts = figure(line, "conflicts ")
+	println(f"  conflicts {conflicts}; {line.after(at.start)}")
+	return conflicts
+}
+
+fn main() throws {
+	let uniform = planted(300, 1200)
+	let plain = show("planted", uniform, "uniform.walk_first=0")
+	println(f"the search alone has conflicts: {plain > 0}")
+	let _ = show("planted", uniform, "uniform.walk_first=1000000")
+	// The setting of another branch is not this file's.
+	let other = show("planted", uniform, "uniform.walk_first=0,domains.walk_first=1000000")
+	println(f"the same search as without: {other == plain}")
+	// Too short a walk leaves clauses false, and the search goes on from its phases.
+	let _ = show("planted", uniform, "walk_first=300,walk_keep=1")
+
+	let gates = chain(8)
+	let _ = show("chain of ANDs", gates, "budget=1000")
+	let _ = show("chain of ANDs", gates, "branch=uniform,uniform.walk_first=1000")
+	let _ = show("chain of ANDs", gates, "branch=general,gates.walk_first=1000")
+	let _ = show("planted", uniform, "branch=gates,budget=100000")
+	// The multiplier's and the symmetries' branch need what their engine finds.
+	let _ = show("planted", uniform, "branch=multiplier,walk_first=1000000")
+	let _ = show("planted", uniform, "branch=symmetry,walk_first=1000000")
+
+	// The order of variables of equal activity: another search, the same answer.
+	for order in 0..<3 {
+		let _ = show("planted", uniform, f"uniform.walk_first=0,order={order}")
+	}
+
+	for settings in ["nowhere.walk_first=5", "branch=nowhere", "uniform.walks=5", "walks=5", "uniform.budget=5"] {
+		println(logic::sv_line_stats(uniform, "xor:" + settings, true))
+	}
+}

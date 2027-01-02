@@ -46,6 +46,16 @@
 //   (`L - k <= 0 ∨ k + 1 - L <= 0`) and the clause of both.
 // * `Extend(l, m, q)`: the fresh column `q = ⌊l / m⌋` for `m > 0`, the two
 //   bounds `m·q - l <= 0` and `l - m·q - (m - 1) <= 0`.
+// * `AtomColumn(a, q)`: the atom `a`, one no row reads (`0 <= 0`, the atom
+//   of a plain CNF), read as the fresh column `q` of 0 or 1 (#6359): from
+//   here on the atom is `1 - q <= 0`, so its literal `2a` assumes `q >= 1`
+//   and `2a + 1` assumes `q <= 0`, and the step makes the two bounds
+//   `-q <= 0` and `q - 1 <= 0`. With it a clause is the row "its literals
+//   add up to at least 1" (`ClauseBound`, the guard of a literal the one of
+//   the two bounds that says its value is at least 0), rows are added and
+//   divided (`Combine`, `Round`), and a row is a clause again by a `Farkas`
+//   lemma over the literals the clause negates. Whatever value the atom
+//   has, `q` takes it: the step adds nothing to what the clauses say.
 // * `XorInput(k)`: XOR constraint `k` of the query (ADR-solver-xor-v1): the
 //   atoms it names add up to its parity over GF(2).
 // * `XorSum(ids)`: the GF(2) sum of the XOR entries `ids`, kept as an XOR.
@@ -202,6 +212,31 @@ fn sv_lit_rel(atom: ref SvAtom, l: u32, real: bool) -> SvRel? {
 	}
 }
 
+/// Whether `atom` is one no row reads: `0 <= 0`, as every atom of a plain
+/// CNF is (`sv_dimacs.nika`).
+fn sv_atom_plain(atom: ref SvAtom) -> bool {
+	let le = match atom.rel {
+		SvRel::Le => true,
+		else => false,
+	}
+	return le && atom.row.cols.len() == 0 && atom.row.constant == 0
+}
+
+/// The atom that column `q` of 0 or 1 is true for: `1 - q <= 0`.
+fn sv_atom_of_column(q: u32) -> SvAtom {
+	return SvAtom { row: SvRow { cols: [q], ks: [-1], constant: 1 }, rel: SvRel::Le }
+}
+
+/// `-q <= 0`: column `q` is at least 0.
+fn sv_column_low(q: u32) -> SvRow {
+	return SvRow { cols: [q], ks: [-1], constant: 0 }
+}
+
+/// `q - 1 <= 0`: column `q` is at most 1.
+fn sv_column_high(q: u32) -> SvRow {
+	return SvRow { cols: [q], ks: [1], constant: -1 }
+}
+
 /// What a combination adds: the bound of a literal, assumed, or an earlier
 /// bound entry.
 pub enum SvSrc {
@@ -220,6 +255,9 @@ pub enum SvStep {
 	ClauseBound(u32, Vec[u32], Vec[SvSrc], Vec[i64]),
 	Split(SvRow, SvRow),
 	Extend(SvRow, i64, u32),
+	/// The atom, which no row reads, as the fresh column of 0 or 1 (#6359):
+	/// the atom, and the column, which is the next one.
+	AtomColumn(u32, u32),
 	XorInput(u32),
 	XorSum(Vec[u32]),
 	XorClause(Vec[u32], Vec[u32]),
@@ -800,6 +838,7 @@ impl SvAssumes {
 					}
 				},
 				SvStep::Extend(_, _, _) => {},
+				SvStep::AtomColumn(_, _) => {},
 				else => return null,
 			}
 		}
@@ -950,6 +989,15 @@ impl SvLog {
 		self.columns += 1
 		return self.add(SvStep::Extend(l, m, q), 2)
 	}
+
+	/// The atom `atom` as a column of 0 or 1 (`SvStep::AtomColumn`): the id
+	/// of its first bound, the second following; the column is `columns`
+	/// before the call.
+	fn atom_column(ref mut self, atom: u32) -> u32 {
+		let q = self.columns
+		self.columns += 1
+		return self.add(SvStep::AtomColumn(atom, q), 2)
+	}
 }
 
 /// The step's name, as the checker's reasons and an export write it.
@@ -965,6 +1013,7 @@ fn sv_step_kind(step: ref SvStep) -> String {
 		SvStep::ClauseBound(_, _, _, _) => "clause bound",
 		SvStep::Split(_, _) => "split",
 		SvStep::Extend(_, _, _) => "extend",
+		SvStep::AtomColumn(_, _) => "atom column",
 		SvStep::XorInput(_) => "xor input",
 		SvStep::XorSum(_) => "xor sum",
 		SvStep::XorClause(_, _) => "xor clause",
@@ -1327,6 +1376,67 @@ impl SvBook {
 		self.bounds.insert(first, SvBound { row: below, rel: SvRel::Le })
 		self.bounds.insert(first + 1, SvBound { row: above, rel: SvRel::Le })
 		return SvExtended { column: q, first: first }
+	}
+
+	/// Makes the book's atoms as many as the log's, the new ones plain
+	/// (`0 <= 0`): the book of a log that is replayed beside the search
+	/// starts without any (`sv_sat_xor_stream`), and an atom a definition
+	/// added has none here.
+	fn atoms_plain(ref mut self) {
+		while self.atoms.len() < self.log.atoms as i64 {
+			self.atoms.push(SvAtom { row: sv_row_constant(0), rel: SvRel::Le })
+		}
+	}
+
+	/// The atom `a`, which no row reads, as a fresh column of 0 or 1
+	/// (`SvStep::AtomColumn`): the column, and its bounds `-q <= 0` and
+	/// `q - 1 <= 0`, entries `first` and `first + 1`. `null`, and nothing
+	/// written, where there is no such atom or a row reads it already.
+	fn atom_column(ref mut self, a: u32) -> SvExtended? {
+		let at = a as i64
+		if at >= self.atoms.len() || !sv_atom_plain(self.atoms[at]) {
+			return null
+		}
+		let q = self.log.columns
+		let first = self.log.atom_column(a)
+		self.atoms[at] = sv_atom_of_column(q)
+		self.bounds.insert(first, SvBound { row: sv_column_low(q), rel: SvRel::Le })
+		self.bounds.insert(first + 1, SvBound { row: sv_column_high(q), rel: SvRel::Le })
+		return SvExtended { column: q, first: first }
+	}
+
+	/// A lemma from a combination that ends in a contradiction, whose bound
+	/// entries assume nothing (each is made of atom columns, clauses read as
+	/// bounds, and combinations and roundings of those): the clause of the
+	/// negations of the literals it adds. The walk of `farkas` needs the log
+	/// whole; this needs no walk, so it is written beside a replay that drops
+	/// the steps (`sv_stream.nika`) too. `null`, and nothing written, where
+	/// the combination is no contradiction.
+	fn farkas_bare(ref mut self, sources: Vec[SvSrc], multipliers: Vec[i64]) -> SvClause? {
+		let b = self.sum(sources, multipliers) ?? return null
+		let strict = match b.rel {
+			SvRel::Lt => true,
+			else => false,
+		}
+		let floor: i64 = if strict { 0 } else { 1 }
+		if b.row.cols.len() > 0 || b.row.constant < floor {
+			return null
+		}
+		let mut lits: Vec[u32] = []
+		for i in 0..<sources.len() {
+			match sources[i] {
+				SvSrc::Lit(l) => {
+					if multipliers[i] != 0 {
+						lits.push(l ^ 1)
+					}
+				},
+				else => {},
+			}
+		}
+		lits.sort()
+		lits.dedup()
+		let id = self.log.farkas(lits.clone(), sources, multipliers, 1)
+		return SvClause { id: id, lits: lits }
 	}
 
 	fn input(ref mut self, clause: u32) -> u32 {

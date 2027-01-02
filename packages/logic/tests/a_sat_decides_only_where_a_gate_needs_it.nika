@@ -1,0 +1,150 @@
+// #6293: `just=2` decides only on a variable that is needed: one in a clause
+// still to be satisfied that is no part of a gate's definition, or part of one
+// whose output is assigned. Any other open variable is skipped, and where none
+// is needed the query is satisfiable: the skipped ones without a definition take
+// their saved phase and each output the value of its inputs. An answer `sat` is
+// printed only where that model holds against every clause given, `unsat` only
+// where `sv_check` accepts the log (`sv_dimacs_file_line`).
+use logic
+use std::text
+
+// The clauses of `o = a & b`.
+fn both(o: i64, a: i64, b: i64) -> Vec[String] {
+	return [f"{-o} {a} 0", f"{-o} {b} 0", f"{o} {-a} {-b} 0"]
+}
+
+// The clauses of `o = a ^ b`.
+fn differs(o: i64, a: i64, b: i64) -> Vec[String] {
+	return [
+		f"{-o} {a} {b} 0",
+		f"{-o} {-a} {-b} 0",
+		f"{o} {-a} {b} 0",
+		f"{o} {a} {-b} 0",
+	]
+}
+
+// The clauses of `o = if c { t } else { e }`.
+fn choice(o: i64, c: i64, t: i64, e: i64) -> Vec[String] {
+	return [
+		f"{-c} {-o} {t} 0",
+		f"{-c} {o} {-t} 0",
+		f"{c} {-o} {e} 0",
+		f"{c} {o} {-e} 0",
+	]
+}
+
+// An adder of the numbers whose bits are the variables `2 * i + 1` and
+// `2 * i + 2`, with a carry in. Its own variables are those after `base`, four
+// for each bit: the bits' difference, the sum, the carry where both bits are set
+// and the carry out; `base + 4 * i` is the carry in. Bit `wrong` takes its
+// carry of both from the first bit and the negation of the second.
+fn adder(width: i64, base: i64, wrong: i64) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for i in 0..<width {
+		let a = 2 * i + 1
+		let b = 2 * i + 2
+		let carry = base + 4 * i
+		out.extend(differs(carry + 1, a, b))
+		out.extend(differs(carry + 2, carry, carry + 1))
+		out.extend(both(carry + 3, a, if i == wrong { -b } else { b }))
+		out.extend(choice(carry + 4, carry + 1, carry, carry + 3))
+	}
+	return out
+}
+
+// `m` clauses of three distinct variables of `n`, from `seed`.
+fn random3(n: i64, m: i64, seed: i64) -> Vec[String] {
+	let mut state = seed
+	let mut clauses: Vec[String] = []
+	for _ in 0..<m {
+		let mut vars: Vec[i64] = []
+		let mut line = ""
+		while vars.len() < 3 {
+			state = (state * 1103515245 + 12345) % 2147483648
+			let v = (state / 65536) % n + 1
+			if vars.contains(v) {
+				continue
+			}
+			vars.push(v)
+			state = (state * 1103515245 + 12345) % 2147483648
+			line = line + if (state / 65536) % 2 == 1 { f"-{v} " } else { f"{v} " }
+		}
+		clauses.push(line + "0")
+	}
+	return clauses
+}
+
+// The number after `name ` in `line`, `-1` where it is not there.
+fn counted(line: String, name: String) -> i64 {
+	let at = line.find(name + " ") ?? return -1
+	let rest = line.after(at.end)
+	let first = rest.split(",").next() ?? ""
+	let figure = first.split(";").next() ?? ""
+	return text::parse_i64(figure.trim()) ?? -1
+}
+
+// Two adders of `width` bits on the same numbers and carry in, the second
+// with bit `wrong` changed, and a clause that says a sum differs.
+fn miter(width: i64, wrong: i64) -> Vec[String] {
+	let one = 2 * width + 1
+	let two = one + 4 * width + 1
+	let first = two + 4 * width + 1
+	let mut out = adder(width, one, -1)
+	out.extend(adder(width, two, wrong))
+	out.push(f"{one} {-two} 0")
+	out.push(f"{-one} {two} 0")
+	let mut some = ""
+	for i in 0..<width {
+		out.extend(differs(first + i, one + 4 * i + 2, two + 4 * i + 2))
+		some = some + f"{first + i} "
+	}
+	out.push(some + "0")
+	return out
+}
+
+fn report(label: String, n: i64, clauses: Vec[String], fewer: bool) throws {
+	let source = f"p cnf {n} {clauses.len()}\n" + clauses.join("\n") + "\n"
+	let off = logic::sv_line_stats(source, "xor:choose=0,rows=0,congr=0,just=0", true)
+	let on = logic::sv_line_stats(source, "xor:choose=0,rows=0,congr=0,just=2", true)
+	let answer = on.lines().next() ?? ""
+	let before = off.lines().next() ?? ""
+	let skipped = counted(on, "variables skipped") > 0
+	let set = counted(on, "set by phase") + counted(on, "evaluated") > 0
+	println(f"{label}: just=0 {before}, just=2 {answer}, variables skipped {skipped}, set in the model {set}")
+	if fewer {
+		let less = counted(on, "stats: decisions") < counted(off, "stats: decisions")
+		println(f"  fewer decisions with just=2: {less}")
+	}
+	if counted(on, "inprocessing rounds") > 0 {
+		println(f"  read again after a round of inprocessing: {counted(on, "readings") > 1}")
+	}
+}
+
+fn main() throws {
+	// An adder of 64 bits: of its sums a clause asks for the first two alone,
+	// so the gates of the 62 others are never decided.
+	let width = 64
+	let base = 2 * width + 1
+	let mut idle = adder(width, base, -1)
+	idle.push(f"{base + 2} {base + 6} 0")
+	idle.push(f"{-(base + 2)} {-(base + 6)} 0")
+	report("an adder whose sums nothing asks for", base + 4 * width, idle, true)
+	// Two equal adders differ nowhere; with one bit changed they do.
+	let bits = 16
+	let n = 2 * bits + 2 * (4 * bits + 1) + bits
+	report("the miter of two equal adders", n, miter(bits, -1), false)
+	report("the miter of two adders that differ", n, miter(bits, 13), false)
+	// An adder beside random clauses on its inputs, a clause on the upper
+	// sums: rounds of inprocessing eliminate gates, and the definitions are
+	// read again from what is left.
+	let wide = 100
+	let from = 2 * wide + 1
+	let mut mixed = adder(wide, from, -1)
+	mixed.extend(random3(2 * wide, 850, 1))
+	let mut upper = ""
+	for i in (wide / 2)..<wide {
+		upper = upper + f"{from + 4 * i + 2} "
+	}
+	mixed.push(upper + "0")
+	report("an adder beside random clauses", from + 4 * wide, mixed, false)
+}

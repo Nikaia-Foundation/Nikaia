@@ -27,26 +27,36 @@ pub(crate) fn sv_cnf_unknown(why: String) -> SvCnfRun { SvCnfRun { answer: Strin
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sv_cnf_run(source: &str, budget: i64, xor: bool, sym: i64) -> SvCnfRun {
-    let query = match sv_dimacs_read(source) {
-        SvDimacsRead::Query(q) => q,
-        SvDimacsRead::Failed(ref why) => return sv_cnf_unknown(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = why] 12 + nikaia_std::block::room(__nikaia_f0), "malformed ({})", __nikaia_f0)),
+pub fn sv_cnf_run(source: &str, budget: i64, xor: bool, sym: i64, alg: i64) -> SvCnfRun {
+    let cnf = match sv_dimacs_parse(source) {
+        SvDimacsParsed::File(c) => c,
+        SvDimacsParsed::Failed(ref why) => return sv_cnf_unknown(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = why] 12 + nikaia_std::block::room(__nikaia_f0), "malformed ({})", __nikaia_f0)),
     };
-    if !query.xors.is_empty() { return sv_cnf_unknown(String::from("an XOR line is no clause of a CNF")); }
-    let rows: i64 = if xor { 300 } else { 0 };
-    let gather: i64 = if xor { 5 } else { 0 };
-    let concat: i64 = if xor { 12 } else { 0 };
-    let mut s = match sv_sat_xor_sym(&query, rows, gather, concat, sym) { Some(__nikaia_value) => __nikaia_value, None => return sv_cnf_unknown(String::from("overflow")) };
-    match s.solve(budget) {
+    if !cnf.inputs.xors.is_empty() { return sv_cnf_unknown(String::from("an XOR line is no clause of a CNF")); }
+    let mut table = sv_branches();
+    let _ = table.put(-1, "twin", 0);
+    let __keep_3201 = nikaia_std::tether::Keep::new();
+    let choice = sv_choose(&cnf, sym, alg, sym < 0 || alg < 0, "", &table, &__keep_3201);
+    if choice.miter.answer != "" { return SvCnfRun { answer: nikaia_std::block::Text::from(choice.miter.answer.to_string()), why: String::from(""), model: choice.miter.model, conflicts: 0, rounds: 0, eliminated: 0, query: sv_dimacs_query(&cnf), steps: choice.miter.steps }; }
+    let mut set = table.of(&choice.branch);
+    set.bva = 0;
+    set.keep = 0;
+    set.count = 0;
+    if !xor {
+        set.rows = 0;
+        set.gather = 0;
+        set.concat = 0;
+    }
+    let mut done = match sv_search(&cnf, &set, &choice, budget) { Some(__nikaia_value) => __nikaia_value, None => return sv_cnf_unknown(String::from("overflow")) };
+    match done.answer {
         SvSatAnswer::Sat => {
-            let inputs = SvInputs { clauses: sv_clauses_of(&query.clauses), xors: vec![] };
-            if !sv_dimacs_model_holds(&inputs, &s) { return sv_cnf_unknown(String::from("the model breaks a clause")); }
-            SvCnfRun { answer: String::from("sat"), why: String::from(""), model: s.model(), conflicts: s.stats.conflicts, rounds: s.inproc.rounds, eliminated: s.inproc.eliminated, query, steps: sv_steps() }
+            if !sv_dimacs_model_holds(&cnf.inputs, &done.s) { return sv_cnf_unknown(String::from("the model breaks a clause")); }
+            SvCnfRun { answer: String::from("sat"), why: String::from(""), model: done.s.model(), conflicts: done.s.stats.conflicts, rounds: done.s.inproc.rounds, eliminated: done.s.inproc.eliminated, query: sv_dimacs_query(&cnf), steps: sv_steps() }
         },
         SvSatAnswer::Unsat => {
-            let v = sv_check(&query, &s.book.log.steps);
+            let v = done.verdict(&cnf, 0);
             if !v.ok { return sv_cnf_unknown(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v.step, __nikaia_f1 = v.reason] 50 + nikaia_std::block::room(__nikaia_f1), "the log is rejected at step {}: {}", __nikaia_f0, __nikaia_f1)); }
-            SvCnfRun { answer: String::from("unsat"), why: String::from(""), model: vec![], conflicts: s.stats.conflicts, rounds: s.inproc.rounds, eliminated: s.inproc.eliminated, query, steps: s.book.log.steps }
+            SvCnfRun { answer: String::from("unsat"), why: String::from(""), model: vec![], conflicts: done.s.stats.conflicts, rounds: done.s.inproc.rounds, eliminated: done.s.inproc.eliminated, query: sv_dimacs_query(&cnf), steps: done.s.book.log.steps }
         },
         SvSatAnswer::Unknown => sv_cnf_unknown(String::from("the budget is spent")),
     }

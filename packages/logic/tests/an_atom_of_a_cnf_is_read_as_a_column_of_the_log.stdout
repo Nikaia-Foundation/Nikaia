@@ -1,0 +1,11 @@
+the count: accepted
+clauses from the rows: accepted
+without the division: rejected at step 19: farkas: x0 is left in the combination
+a clause that leaves a literal out: rejected at step 19: farkas: the clause leaves out the negation of literal 2
+a clause the row does not say: rejected at step 19: farkas: x2 is left in the combination
+an atom read twice: rejected at step 7: atom column: atom 0 has a row, and is no atom to read as a column
+a column that is not the next: rejected at step 6: atom column: x1 is not the next column, x0
+an atom that does not exist: rejected at step 6: atom column: atom 3 does not exist
+a clause as a row before its atoms are columns: rejected at step 7: clause bound: literal 3 is of an atom no row reads, which is no bound
+a guard that is the wrong bound: rejected at step 9: clause bound: guard 0 is not the bound that literal 1 is at most 1
+a count with slack: rejected at step 16: farkas: x0 is left in the combination

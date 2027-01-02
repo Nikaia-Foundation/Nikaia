@@ -60,7 +60,7 @@ fn counted(line: String, name: String) -> i64 {
 }
 
 fn report(label: String, source: String) throws {
-	let line = logic::sv_line_stats(source, "xor:rows=0", true)
+	let line = logic::sv_line_stats(source, "xor:choose=0,rows=0", true)
 	let answer = line.lines().nth(0) ?? ""
 	let lowered = counted(line, "glues lowered")
 	println(f"{label}: {answer}, glues lowered {lowered}, conflicts {counted(line, "conflicts")}")

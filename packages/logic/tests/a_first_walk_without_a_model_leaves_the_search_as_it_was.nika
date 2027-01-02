@@ -1,0 +1,82 @@
+// #5533: the branch `uniform` of the SAT search starts with a local walk
+// (`walk_first`, `sv_probsat.nika`) where no setting is given: a uniform file
+// with a planted model is answered by it, without a conflict. A walk that
+// finds no model leaves the search as if it had not run (`walk_keep=0`, the
+// branch's default): the decisions, propagations and conflicts, and the
+// figures of the later walks, are those of the run without it. With
+// `walk_keep=1` the search goes on from the walk's phases and is another.
+use logic
+use std::text
+
+// The next number of a fixed sequence below `below`.
+fn next(mut state: i64, below: i64) -> i64 {
+	state = (state * 1103515245 + 12345) % 2147483648
+	return (state / 65536) % below
+}
+
+// `clauses` clauses of three of `vars` variables; where `planted`, each of
+// them true where variable `v` is true exactly if `v % 3 == 0`.
+fn random3(vars: i64, clauses: i64, planted: bool) -> String {
+	let mut state: i64 = 20261231
+	let mut out: Vec[String] = []
+	while out.len() < clauses {
+		let a = next(state, vars) + 1
+		let b = next(state, vars) + 1
+		let c = next(state, vars) + 1
+		if a == b || a == c || b == c {
+			continue
+		}
+		let mut holds = false
+		let mut words: Vec[String] = []
+		for v in [a, b, c] {
+			let positive = next(state, 2) == 0
+			holds = holds || positive == (v % 3 == 0)
+			words.push(if positive { f"{v}" } else { f"{-v}" })
+		}
+		if holds || !planted {
+			out.push(words.join(" ") + " 0")
+		}
+	}
+	return f"p cnf {vars} {clauses}\n" + out.join("\n") + "\n"
+}
+
+// The answer, and the stats line's figures of the search and of its walks,
+// which stand before the profile; then the line from the branch on.
+fn show(name: String, source: String, settings: String) -> String throws {
+	let line = logic::sv_line_stats(source, "xor:" + settings, true)
+	println(f"{name}, {settings}: {line.lines().next() ?? ""}")
+	let to = line.find("; profile: ") ?? return ""
+	let at = line.find("branch: ") ?? return ""
+	let head = line.before(to.start)
+	let from = head.find("stats: ") ?? return ""
+	let work = head.after(from.start)
+	println(f"  {work}")
+	println(f"  {line.after(at.start)}")
+	return work.clone()
+}
+
+fn main() throws {
+	// No setting given: the walk of the branch answers.
+	let planted = random3(300, 1200, true)
+	let _ = show("planted", planted, "budget=100000")
+	let alone = show("planted", planted, "uniform.walk_first=0")
+	println(f"the search alone has conflicts: {!alone.contains("conflicts 0,")}")
+
+	// Too short a walk finds no model: the search is the one without it.
+	let short = show("planted", planted, "uniform.walk_first=300")
+	println(f"the same figures as without the walk: {short == alone}")
+	let kept = show("planted", planted, "uniform.walk_first=300,uniform.walk_keep=1")
+	println(f"the same figures as without the walk: {kept == alone}")
+
+	// No model to find. The search rephases by a walk of its own, which
+	// draws its numbers by the count of walks: that count is put back too.
+	let over = random3(180, 800, false)
+	let plain = show("past the threshold", over, "uniform.walk_first=0")
+	let walked = show("past the threshold", over, "uniform.walk_first=100000")
+	println(f"the same figures as without the walk: {walked == plain}")
+	let other = show("past the threshold", over, "uniform.walk_first=100000,uniform.walk_keep=1")
+	println(f"the same figures as without the walk: {other == plain}")
+
+	// In another branch the walk is a setting, and keeps what it found.
+	let _ = show("past the threshold", over, "branch=general,walk_first=100000")
+}

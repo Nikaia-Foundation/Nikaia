@@ -1,0 +1,6 @@
+an adder whose sums nothing asks for: sat, definitions 256, in them 958 of 962 clauses, decisions 128, not needed 128
+  just=0: the same search true, counts nothing true
+an adder with a clause on each sum: sat, definitions 256, in them 960 of 1024 clauses, decisions 65, not needed 1
+  just=0: the same search true, counts nothing true
+random clauses: sat, definitions 0, in them 0 of 240 clauses, decisions 30, not needed 6
+  just=0: the same search true, counts nothing true

@@ -40,7 +40,7 @@ fn main() throws {
 	for (n, m, seed) in [(250, 1050, 12), (220, 1000, 1)] {
 		let source = random3(n, m, seed)
 		for walk in ["walk=50", "walk=0"] {
-			let line = logic::sv_line_stats(source, f"xor:{walk}", true)
+			let line = logic::sv_line_stats(source, f"xor:choose=0,{walk}", true)
 			println(f"random 3-SAT {n}/{m} seed {seed}, {walk}: {shown(line)}")
 		}
 	}

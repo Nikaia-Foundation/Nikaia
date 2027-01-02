@@ -1,0 +1,209 @@
+// #6367: a file that counts literals with states of which one holds says
+// one row, "at least `k` of them hold" (`sv_count_card.nika`); the binary
+// clauses that exclude two of the literals say of each clique "at most one".
+// Where cliques that cover every literal `t` times are fewer than `k·t`, the
+// rows add up to the empty clause before the search, and the checker replays
+// them, beside the search or with the log kept whole (`keep=0`). Where the
+// cliques allow `k`, nothing is concluded and the search is the one without
+// the count.
+use logic
+use std::text
+
+// The state "`j` of the first `i` vertices are chosen", for a counter to `k`
+// over `n` vertices.
+fn state(n: i64, k: i64, i: i64, j: i64) -> i64 {
+	return n + (i - 1) * (k + 1) + j + 1
+}
+
+// An independent set of `k` of the `n` vertices of the graph `edges`: two
+// vertices of an edge exclude each other, and a counter says how many are
+// chosen, as the files of SAT Competition 2025's family `independent-set`
+// do. After each vertex one state holds; a state and the vertex give the
+// next one, forwards and backwards; the state `k` excludes a further vertex;
+// at the end the state `k` holds.
+fn asks(n: i64, k: i64, edges: ref Vec[(i64, i64)]) -> String {
+	let mut clauses: Vec[String] = []
+	for e in edges {
+		let (a, b) = e
+		clauses.push(f"-{a} -{b} 0")
+	}
+	clauses.push(f"1 {state(n, k, 1, 0)} 0")
+	clauses.push(f"-1 {state(n, k, 1, 1)} 0")
+	for i in 2..<n + 1 {
+		let top = if i - 1 < k { i - 1 } else { k }
+		for j in 0..<top + 1 {
+			let a = state(n, k, i - 1, j)
+			let same = state(n, k, i, j)
+			if j < k {
+				let up = state(n, k, i, j + 1)
+				clauses.push(f"-{a} -{i} {up} 0")
+				clauses.push(f"-{up} -{i} {a} 0")
+				clauses.push(f"-{up} -{a} {i} 0")
+				clauses.push(f"-{a} {i} {same} 0")
+			} else {
+				clauses.push(f"-{a} -{i} 0")
+				clauses.push(f"-{a} {same} 0")
+			}
+			clauses.push(f"-{same} {i} {a} 0")
+			clauses.push(f"-{same} -{a} -{i} 0")
+		}
+	}
+	for i in 1..<n + 1 {
+		let top = if i < k { i } else { k }
+		let mut some = ""
+		for j in 0..<top + 1 {
+			some += f"{state(n, k, i, j)} "
+			for h in j + 1..<top + 1 {
+				clauses.push(f"-{state(n, k, i, j)} -{state(n, k, i, h)} 0")
+			}
+		}
+		clauses.push(some + "0")
+	}
+	clauses.push(f"{state(n, k, n, k)} 0")
+	return f"p cnf {n + n * (k + 1)} {clauses.len()}\n" + clauses.join("\n") + "\n"
+}
+
+// The cycle of `n` vertices.
+fn cycle(n: i64) -> Vec[(i64, i64)] {
+	let mut edges: Vec[(i64, i64)] = []
+	for v in 0..<n {
+		edges.push((v + 1, (v + 1) % n + 1))
+	}
+	return edges
+}
+
+// The Petersen graph: a cycle of five, a star of five, and a spoke from each
+// vertex of the one to one of the other. No three of its vertices are a
+// clique, five of its edges cover it, and four of its vertices are the most
+// that exclude no other.
+fn petersen() -> Vec[(i64, i64)] {
+	let mut edges: Vec[(i64, i64)] = []
+	for v in 0..<5 {
+		edges.push((v + 1, (v + 1) % 5 + 1))
+		edges.push((v + 6, (v + 2) % 5 + 6))
+		edges.push((v + 1, v + 6))
+	}
+	return edges
+}
+
+// What the stats line says after `name`, up to the next `;`.
+fn part(line: String, name: String) -> String {
+	let at = line.find(name) ?? return "none"
+	let rest = line.after(at.end)
+	return match rest.find(";") {
+		null => rest.trim(),
+		cut => rest.before(cut.start).trim(),
+	}
+}
+
+// What the count says of the counter, or `none`.
+fn asked(line: String) -> String {
+	let all = part(line, "counted: ")
+	let at = all.find("a counter of ") ?? return "none"
+	return all.after(at.start)
+}
+
+// The number after `name ` in a stats line, or -1.
+fn counter(line: String, name: String) -> i64 {
+	let at = line.find(name + " ") ?? return -1
+	let rest = line.after(at.end)
+	let digits = match rest.find(",") {
+		null => rest,
+		cut => rest.before(cut.start),
+	}
+	return text::parse_i64(digits.trim()) ?? -1
+}
+
+fn show(name: String, source: String, settings: String) throws {
+	let line = logic::sv_line_stats(source, "xor:" + settings, true)
+	println(f"{name}: {line.lines().next() ?? ""}, {counter(line, "conflicts")} conflicts, {asked(line)}")
+}
+
+// Whether the search of `source` is the same with the count and without.
+fn same(source: String) -> bool {
+	let on = logic::sv_line_stats(source, "xor:budget=100000,count=1", true)
+	let off = logic::sv_line_stats(source, "xor:budget=100000,count=0", true)
+	return counter(on, "decisions") == counter(off, "decisions")
+		&& counter(on, "conflicts") == counter(off, "conflicts")
+		&& counter(on, "propagations") == counter(off, "propagations")
+		&& counter(on, "decisions") > 0
+}
+
+fn main() throws {
+	// Three of a cycle of five: three edges cover it, which allows three;
+	// its five edges cover each vertex twice, which allows two.
+	let three = asks(5, 3, cycle(5))
+	show("three of a cycle of five", three, "budget=100000,count=1")
+	show("three of a cycle of five, the log kept whole", three, "budget=100000,count=1,keep=0")
+	show("three of a cycle of five without the count", three, "budget=100000,count=0")
+	// Four of a cycle of seven: its edges allow three.
+	show("four of a cycle of seven", asks(7, 4, cycle(7)), "budget=100000,count=1")
+	// Two of a cycle of five there are. Without the attempt of the branch
+	// of the gates, which answers before the count is told.
+	let two = asks(5, 2, cycle(5))
+	show("two of a cycle of five", two, "budget=100000,count=1,attempt=0")
+	println(f"the search as without the count: {same(two)}")
+	// Five of the Petersen graph there are not, and its cliques, which are
+	// its edges, allow five: the search says so.
+	let five = asks(10, 5, petersen())
+	show("five of the Petersen graph", five, "budget=100000,count=1")
+	println(f"the search as without the count: {same(five)}")
+	show("four of the Petersen graph", asks(10, 4, petersen()), "budget=100000,count=1")
+
+	// The sum by hand, for the checker: the cycle of five (clauses 0 to 4)
+	// and of each three vertices one (5 to 14), which is "at least three".
+	let mut clauses: Vec[String] = []
+	let mut steps: Vec[String] = []
+	for v in 0..<5 {
+		clauses.push(f"-{v + 1} -{(v + 1) % 5 + 1} 0")
+	}
+	let mut threes: Vec[Vec[i64]] = []
+	for a in 0..<5 {
+		for b in a + 1..<5 {
+			for c in b + 1..<5 {
+				clauses.push(f"{a + 1} {b + 1} {c + 1} 0")
+				threes.push([a, b, c])
+			}
+		}
+	}
+	for c in 0..<15 {
+		steps.push(f"i{c}")
+	}
+	// Entries 15 to 24: the bounds of column `v`, `15 + 2v` and `16 + 2v`.
+	for v in 0..<5 {
+		steps.push(f"A{v}/{v}")
+	}
+	// 25 to 29: the edges, each "at most one".
+	for v in 0..<5 {
+		let w = (v + 1) % 5
+		steps.push(f"b{v}/{2 * v + 1}.{2 * w + 1}/e{16 + 2 * v}.e{16 + 2 * w}/1.1")
+	}
+	// 30 to 39: the clauses of three, each "at least one".
+	for c in 0..<10 {
+		let t = threes[c]
+		steps.push(f"b{c + 5}/{2 * t[0]}.{2 * t[1]}.{2 * t[2]}/e{15 + 2 * t[0]}.e{15 + 2 * t[1]}.e{15 + 2 * t[2]}/1.1.1")
+	}
+	// 40 to 49: of each four vertices the four clauses within them, three
+	// times their sum at least 4, divided: at least two.
+	for out in 0..<5 {
+		let mut within: Vec[String] = []
+		for c in 0..<10 {
+			let t = threes[c]
+			if t[0] != out && t[1] != out && t[2] != out {
+				within.push(f"e{30 + c}")
+			}
+		}
+		steps.push("c" + within.join(".") + "/1.1.1.1")
+		steps.push(f"r{40 + 2 * out}/3")
+	}
+	// 50 and 51: the five of these, twice the sum of all at least 5,
+	// divided: at least three.
+	steps.push("ce41.e43.e45.e47.e49/1.1.1.1.1")
+	steps.push("r50/2")
+	let source = f"p cnf 5 15\n" + clauses.join("\n") + "\n"
+	let rows = "sv:" + steps.join(",")
+	println(f"twice the counter's row and the five edges: {logic::sv_dimacs_check(source, rows + ",f/e51.e25.e26.e27.e28.e29/2.1.1.1.1.1/1")}")
+	println(f"the counter's row once: {logic::sv_dimacs_check(source, rows + ",f/e51.e25.e26.e27.e28.e29/1.1.1.1.1.1/1")}")
+	println(f"an edge twice in place of another: {logic::sv_dimacs_check(source, rows + ",f/e51.e25.e26.e27.e28.e28/2.1.1.1.1.1/1")}")
+	println(f"three edges, which cover the cycle once: {logic::sv_dimacs_check(source, rows + ",f/e51.e25.e27.e29/1.1.1.1/1")}")
+}

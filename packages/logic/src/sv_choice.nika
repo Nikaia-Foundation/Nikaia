@@ -1,0 +1,497 @@
+// packages/logic/src/sv_choice.nika
+//
+// **What is done about a CNF before the search, chosen from its profile**
+// (#4731): `sv_choose` reads the clauses as given (`sv_profile.nika`), before
+// variable addition rewrites them, and nothing else of the file. A setting
+// given by hand goes before the choice; the XOR layer is as it is set.
+//
+// * **The multiplier's polynomials** (`sv_miter.nika`, `sv_alg.nika`) where
+//   every clause but one says an AND or OR of two inputs or an XOR of two.
+//   What they do not answer is searched. Our own rule: Tactix has no such
+//   engine.
+// * **Symmetries** (`sv_sym.nika`) where at most `SV_CHOICE_EDGES` literals
+//   are in the clauses, each an edge of the graph, and some share a colour.
+//   A round of the search may spend
+//   `max(SV_CHOICE_WINDOW, SV_CHOICE_WINDOW_VAR * variables)`, all of them
+//   `SV_CHOICE_SYM`. The breaks are taken where the first round has a unit
+//   among them: clauses of two literals alone make the search another one, but
+//   no smaller.
+// * **A short attempt** (`sv_branch.nika`) where neither of these did anything
+//   and at least `SV_GATES_SHARE` per cent of the clauses are in gates. Our own
+//   rule, from section 7.20 of `docs/solver-research.md`.
+//
+// * **Twins** (`sv_twin.nika`, #6349) where at least `SV_TWINS_SHARE` per
+//   cent of the variables lie in pairs that are always together and whose
+//   clauses say one function of the two. Asked before the gates.
+//
+// **The rewriting and the profile again** (#6354): where pairs are read and
+// the file's branch has the setting `twin` (every one has, where none is
+// given), each read pair is replaced by one variable before the search, in a
+// file of any branch. The profile is then taken again, of the clauses the
+// rewriting leaves, and the branch is chosen from that: the symmetries are
+// looked for in those clauses, whose breaks are logged after the rewriting,
+// and the search runs with the settings of the branch found there. The
+// file's branch, the one its own profile names before any engine is asked,
+// decides only whether the rewriting runs. Two things are left as they were:
+// a file whose gates are a multiplier's miter is not rewritten, and the
+// polynomials are not asked about rewritten clauses, since their proof counts
+// the file's clauses by number.
+//
+// **Groups resolved** (#6355): where the file's branch has the setting
+// `resolve` (every one has), the groups of the classes that are not read are
+// resolved to the shorter clauses they say (`sv_twin.nika`), and the profile
+// is taken again as after a rewriting: `after resolving`, or `after twins
+// and resolving` where both changed clauses.
+//
+// Three more branches are names so far, read from the profile and searched as
+// the general one (owner, 2026-12-31: the analysis of a file comes first, and
+// the solver specialises from it):
+//
+// * **Domains** where at least `SV_DOMAINS_SHARE` per cent of the clauses are
+//   the binary clauses of at-most-one groups or the clauses that cover one:
+//   finite domains in the direct encoding. Also (#6347) where at least
+//   `SV_DOMAINS_VARS` per cent of the variables are under a group that a
+//   clause covers and at least `SV_DOMAINS_TWOS` per cent of the other
+//   clauses are binary: domains with exclusions between the values of
+//   different ones, which no group explains.
+// * **Uniform** where all clauses have one length, of at least
+//   `SV_UNIFORM_LEAST` literals, or (#6347) that and the next one, and none
+//   is in a gate or an XOR.
+// * **Implications** (#6347) where at least `SV_IMPLICATIONS_SHARE` per cent
+//   of the clauses are binary and under `SV_IMPLICATIONS_GROUPED` per cent of
+//   those are in a group: the binary clauses say what follows from what, not
+//   what excludes what.
+//
+// The first of the seven that holds names the file's branch, else it is the
+// general one; `branch=NAME` takes the named one instead (`sv_choose`). The
+// stats line says which and by what numbers of the profile.
+// What a branch is set to stands together: the multiplier's in `sv_alg.nika`,
+// the symmetries' below, the gates' and the general search's in `sv_branch.nika`.
+//
+// The window and the last rule are those of Tactix, commit
+// 5634f677b660829c7864f27ad19108321927e893, MIT licence, Copyright (c) 2026
+// Haoze Wu (`packages/logic/NOTICE`): `structured_root_progress_minimum_ticks`
+// and `structured_root_progress_ticks_per_variable`
+// (`src/policies/default_setting_fields.hpp`, used in `default_policy.cpp`)
+// and `RequireCompoundProgress` (`src/policies/structured_root_strategy.cpp`).
+//
+// Two of its limits are not ours, for one reason: a tick there is a vertex an
+// individualized one changed, here each refinement visits the whole graph.
+//
+// * It takes 1 000 000 edges (`SYMMETRY_GRAPH_EDGE_LIMIT_DEFAULT`,
+//   `src/policies/default_strategy_config.hpp`), where a window of ours would
+//   end after a dozen refinements, before a path to one symmetry is through.
+//   With 200 000 it holds about eighty.
+// * It takes 20 000 000 000 ticks in all; ours is the 100 000 000 that section
+//   7.3 of `docs/solver-research.md` is measured with.
+
+/// The most edges of a graph whose symmetries are looked for.
+comptime SV_CHOICE_EDGES: i64 = 200000
+
+/// The work of a round of the search for symmetries, at least, and per
+/// variable.
+comptime SV_CHOICE_WINDOW: i64 = 16777216
+comptime SV_CHOICE_WINDOW_VAR: i64 = 16
+
+/// The work of the search for symmetries in all.
+comptime SV_CHOICE_SYM: i64 = 100000000
+
+/// What is done before the search.
+struct SvChoice {
+	/// The clauses that break symmetries, and whether they were asked for or
+	/// found, so that the log is kept as one that may hold them.
+	breaks: Vec[SvBreak],
+	sought: bool,
+	/// The answer of the multiplier's polynomials.
+	miter: SvMiterRun,
+	/// The name of the branch (`sv_branch_names`), whose settings the search
+	/// takes (`SvBranches`).
+	branch: String,
+	/// The pairs of variables read as a function of two, with the clauses
+	/// they leave (`sv_twin.nika`); not tried where no profile was taken or
+	/// it lists no pair.
+	twins: SvTwinPlan,
+	/// The variables of the file in classes read as one function, whether or
+	/// not they are rewritten.
+	read: i64,
+	/// Whether the profile was taken, so that the rewriting was decided here,
+	/// and whether it runs: the breaks and the branch are then those of the
+	/// clauses `twins` leaves.
+	asked: bool,
+	rewritten: bool,
+	/// The profile, the choice and the branch, for the stats line; empty where nothing was
+	/// left to choose.
+	text: String,
+}
+
+impl SvProfile {
+	/// Whether every clause but one says a gate of two inputs.
+	fn is_miter(ref self) -> bool {
+		return self.xors > 0
+			&& self.in_gates == self.clauses - 1
+			&& 3 * self.ands + 4 * self.xors == self.in_gates
+	}
+
+	/// Why no symmetry is looked for, else empty.
+	fn why_no_symmetry(ref self) -> String {
+		if self.literals > SV_CHOICE_EDGES {
+			return f"over {SV_CHOICE_EDGES} edges"
+		}
+		if self.colours == self.occurring {
+			return "each literal has a colour of its own"
+		}
+		return ""
+	}
+
+	/// Whether the file is made of gates.
+	fn is_of_gates(ref self) -> bool {
+		return self.clauses > 0 && 100 * self.in_gates >= SV_GATES_SHARE * self.clauses
+	}
+
+	/// The clauses in at-most-one groups: the binary clauses the groups
+	/// explain and the clauses that cover one.
+	fn in_groups(ref self) -> i64 {
+		return self.group_twos + self.exactly_ones
+	}
+
+	/// Whether the file is one of finite domains by the clauses in groups.
+	fn is_of_domains(ref self) -> bool {
+		return self.clauses > 0 && 100 * self.in_groups() >= SV_DOMAINS_SHARE * self.clauses
+	}
+
+	/// Whether the file is one of finite domains by its variables: nearly all
+	/// under a group that a clause covers, and nearly all other clauses binary.
+	fn is_of_covered_domains(ref self) -> bool {
+		return self.exact_vars > 0
+			&& 100 * self.exact_vars >= SV_DOMAINS_VARS * self.vars
+			&& 100 * self.two >= SV_DOMAINS_TWOS * (self.clauses - self.exactly_ones)
+	}
+
+	/// Whether the clauses have one length or two adjacent ones, and none is
+	/// in a gate or an XOR.
+	fn is_uniform(ref self) -> bool {
+		return self.clauses > 0
+			&& self.longest - self.shortest <= 1
+			&& self.shortest >= SV_UNIFORM_LEAST
+			&& self.in_gates == 0
+	}
+
+	/// Whether the file is one of implications: at least half its clauses
+	/// binary, and few of those in a group.
+	fn is_of_implications(ref self) -> bool {
+		return self.two > 0
+			&& 100 * self.two >= SV_IMPLICATIONS_SHARE * self.clauses
+			&& 100 * self.group_twos < SV_IMPLICATIONS_GROUPED * self.two
+	}
+
+	/// The lengths of the clauses.
+	fn lengths(ref self) -> String {
+		if self.shortest == self.longest {
+			return f"all clauses of {self.longest} literals"
+		}
+		return f"clauses of {self.shortest} to {self.longest} literals"
+	}
+
+	fn text(ref self) -> String {
+		let colours = if self.literals > SV_CHOICE_EDGES { "" } else {
+			f", {self.colours} colours of {self.occurring} literals after {self.rounds} rounds"
+		}
+		let cut = if self.groups_cut { ", cut off at the work limit" } else { "" }
+		let groups = f"{self.groups} at-most-one groups of {self.group_vars} variables in {self.group_twos} clauses of two, {self.group_largest} in the largest, {self.exactly_ones} of exactly one over {self.exact_vars} variables{cut}"
+		let spread = f"{self.lengths()}, a literal in {self.fewest_of} to {self.most_of}"
+		return f"{self.vars} variables, {self.clauses} clauses of {self.literals} literals, {self.two} of two, {self.three} of three, {self.longest} in the longest, {self.xors} XORs, {self.ands} ANDs, {self.ites} if-then-elses, {self.in_gates} clauses in gates, {groups}, {spread}{colours}, {self.parts.text()}, {self.owned.text()}, {self.chains.text()}, {self.twins.text()}"
+	}
+}
+
+/// The search for symmetries the profile `p` asks for; what came of it goes
+/// to `text`.
+fn sv_choose_breaks(cnf: ref SvDimacsFile, p: ref SvProfile, mut text: String) -> Vec[SvBreak] {
+	let why = if cnf.inputs.xors.len() > 0 { "the file has XOR lines" } else {
+		p.why_no_symmetry()
+	}
+	if why != "" {
+		text += f"symmetry off ({why})"
+		return []
+	}
+	let by_vars = SV_CHOICE_WINDOW_VAR * p.vars
+	let limits = SvSymLimits {
+		window: if by_vars > SV_CHOICE_WINDOW { by_vars } else { SV_CHOICE_WINDOW },
+		total: SV_CHOICE_SYM,
+		most: 4 * cnf.vars + 16,
+		chosen: true,
+	}
+	let mut spent: i64 = 0
+	let breaks = sv_sym_search(sv_dimacs_query(cnf), limits, spent)
+	if breaks.len() == 0 {
+		text += f"symmetry off (none forces a literal, work {spent})"
+	} else {
+		text += f"symmetry on ({breaks.len()} clauses, work {spent})"
+	}
+	return breaks
+}
+
+/// The answer of the polynomials within `alg` monomials per gate, where the
+/// gates `p` counts form a multiplier's miter; what came of it goes to `text`.
+fn sv_choose_miter(
+	cnf: ref SvDimacsFile,
+	p: ref SvProfile,
+	alg: i64,
+	mut text: String,
+) -> SvMiterRun {
+	if alg == 0 {
+		text += "multiplier as set, "
+		return sv_miter_none("")
+	}
+	if cnf.inputs.xors.len() > 0 || !p.is_miter() {
+		text += "multiplier off (the gates are no miter), "
+		return sv_miter_none("")
+	}
+	let most = if alg < 0 { SV_ALG_MONOS } else { alg }
+	let run = sv_miter_run(sv_dimacs_query(cnf), cnf.inputs.clauses, most)
+	if run.answer == "" {
+		text += f"multiplier off ({run.why}), "
+	} else {
+		text += f"multiplier on ({run.width} bits), "
+	}
+	return run
+}
+
+/// The branch that `out` gives a file of the profile `p`, noted in it, and the
+/// numbers that decided it. Where `gates`, that may be the branch of the gates.
+/// Where `after`, `p` is the profile of rewritten clauses, which the pairs
+/// of `out` no longer describe.
+fn sv_choose_branch(p: ref SvProfile, gates: bool, after: bool, mut out: SvChoice) -> String {
+	out.branch = "general"
+	if out.miter.answer != "" {
+		out.branch = "multiplier"
+		return f"multiplier ({p.ands} ANDs and {p.xors} XORs of two inputs in all clauses but one)"
+	}
+	if out.breaks.len() > 0 {
+		out.branch = "symmetry"
+		return f"symmetry ({p.colours} colours of {p.occurring} literals, {out.breaks.len()} breaks)"
+	}
+	if !after && out.read > 0 && 100 * out.read >= SV_TWINS_SHARE * p.vars {
+		out.branch = "twins"
+		return f"twins ({out.read} of {p.vars} variables in pairs and groups read as one function, at least {SV_TWINS_SHARE} %)"
+	}
+	let share = f"{p.in_gates} of {p.clauses} clauses in gates"
+	if p.is_of_gates() {
+		if !gates {
+			return f"general ({share}, simplifications as set)"
+		}
+		out.branch = "gates"
+		return f"gates ({share}, at least {SV_GATES_SHARE} %)"
+	}
+	if p.is_of_domains() {
+		out.branch = "domains"
+		return f"domains ({p.in_groups()} of {p.clauses} clauses in at-most-one groups, at least {SV_DOMAINS_SHARE} %)"
+	}
+	if p.is_of_covered_domains() {
+		out.branch = "domains"
+		return f"domains ({p.exact_vars} of {p.vars} variables under a group of exactly one, at least {SV_DOMAINS_VARS} %, {p.two} of the {p.clauses - p.exactly_ones} other clauses of two, at least {SV_DOMAINS_TWOS} %)"
+	}
+	if p.is_uniform() {
+		out.branch = "uniform"
+		return f"uniform ({p.lengths()}, no gates)"
+	}
+	if p.is_of_implications() {
+		out.branch = "implications"
+		return f"implications ({p.two} of {p.clauses} clauses of two, at least {SV_IMPLICATIONS_SHARE} %, {p.group_twos} of them in at-most-one groups, under {SV_IMPLICATIONS_GROUPED} %, {p.chains.text()})"
+	}
+	return f"general ({share}, under {SV_GATES_SHARE} %, {p.in_groups()} in at-most-one groups, under {SV_DOMAINS_SHARE} %, {p.lengths()})"
+}
+
+/// The breaks the setting `sym` asks for, taken into `out`; what came of it
+/// goes to `text`.
+fn sv_choose_sym(
+	cnf: ref SvDimacsFile,
+	p: ref SvProfile,
+	sym: i64,
+	mut out: SvChoice,
+	mut text: String,
+) {
+	if sym >= 0 {
+		text += "symmetry as set"
+		if sym > 0 {
+			out.breaks = sv_sym_breaks(sv_dimacs_query(cnf), sym, 4 * cnf.vars + 16)
+		}
+		return
+	}
+	out.breaks = sv_choose_breaks(cnf, p, text)
+	out.sought = out.breaks.len() > 0
+}
+
+/// The polynomials' answer where `after` is empty, else why they are not
+/// asked: `cnf` is then what a rewriting left of the file.
+fn sv_choose_poly(
+	cnf: ref SvDimacsFile,
+	p: ref SvProfile,
+	alg: i64,
+	after: String,
+	mut text: String,
+) -> SvMiterRun {
+	if after != "" && alg != 0 {
+		text += "multiplier off (not asked of rewritten clauses), "
+		return sv_miter_none("")
+	}
+	return sv_choose_miter(cnf, p, alg, text)
+}
+
+/// The engines and the branch for `cnf` of the profile `p`, into `out`; what
+/// came of them goes to `text`. `after` is empty, or the name of the file's
+/// own branch where `cnf` is what `out.twins` left of it, by `how`: the
+/// rewriting, the resolving or both.
+fn sv_choose_engines(
+	cnf: ref SvDimacsFile,
+	p: ref SvProfile,
+	sym: i64,
+	alg: i64,
+	gates: bool,
+	forced: String,
+	after: String,
+	how: String,
+	mut out: SvChoice,
+	mut text: String,
+) {
+	let mut refused = ""
+	if forced == "symmetry" {
+		// The symmetries first: the polynomials are asked only where none is found.
+		let mut found = ""
+		sv_choose_sym(cnf, p, sym, out, found)
+		if out.breaks.len() > 0 {
+			text += "multiplier off (branch symmetry forced), " + found
+		} else {
+			refused = "no symmetry gives a break"
+			out.miter = sv_choose_poly(cnf, p, alg, after, text)
+			if out.miter.answer != "" {
+				text += "symmetry off (answered)"
+			} else {
+				text += found
+			}
+		}
+	} else {
+		let own = forced == "" || forced == "multiplier"
+		if own || alg >= 0 {
+			out.miter = sv_choose_poly(cnf, p, alg, after, text)
+		} else {
+			text += f"multiplier off (branch {forced} forced), "
+		}
+		if out.miter.answer != "" {
+			text += "symmetry off (answered)"
+		} else if own || sym >= 0 {
+			sv_choose_sym(cnf, p, sym, out, text)
+		} else {
+			text += f"symmetry off (branch {forced} forced)"
+		}
+		if forced == "multiplier" && out.miter.answer == "" {
+			refused = "the polynomials do not answer"
+		}
+	}
+	let mut branch = sv_choose_branch(p, gates, after != "", out)
+	if after != "" {
+		branch += f" after {how} (the file's was {after})"
+	}
+	if refused != "" {
+		branch += f"; branch {forced} refused: {refused}"
+	} else if forced != "" && forced != out.branch {
+		branch = f"{forced} (forced; the profile's is {branch})"
+		out.branch = forced.clone()
+	}
+	text += f"; branch: {branch}"
+}
+
+/// **What is done about `cnf` before the search.** `sym` is the work the
+/// search for symmetries may spend and `alg` the monomials the polynomials may
+/// write per gate, `0` for neither; below 0 the profile chooses, as it does
+/// about the branch of the gates where `gates`.
+///
+/// `forced` names the branch to take whatever the profile says, or is empty
+/// (#6345). The polynomials and the search for symmetries are then left out
+/// unless set by hand: they are the engines of their own branches. The
+/// multiplier's and the symmetries' branch are taken only where their engine
+/// finds its structure; else the refusal is noted and the profile's choice
+/// stands.
+///
+/// `table` says for which branches the read pairs are rewritten (`twin`)
+/// and the groups of the others resolved (`resolve`, #6355): the file's own,
+/// or the forced one, decides, and the engines and the branch are then asked
+/// of the clauses that leaves (#6354).
+fn sv_choose(
+	cnf: ref SvDimacsFile,
+	sym: i64,
+	alg: i64,
+	gates: bool,
+	forced: String,
+	table: ref SvBranches,
+) -> SvChoice {
+	let mut out = SvChoice {
+		breaks: [],
+		sought: sym > 0,
+		miter: sv_miter_none(""),
+		branch: "general",
+		twins: sv_twin_none(),
+		read: 0,
+		asked: false,
+		rewritten: false,
+		text: "",
+	}
+	let left = sym < 0 || alg < 0 || gates || forced != ""
+	if !left && alg == 0 {
+		if sym > 0 {
+			out.breaks = sv_sym_breaks(sv_dimacs_query(cnf), sym, 4 * cnf.vars + 16)
+		}
+		return out
+	}
+	let p = sv_profile(cnf.inputs.clauses, cnf.vars, SV_CHOICE_EDGES)
+	let mut text = f"; profile: {p.text()}"
+	out.asked = true
+	// The pairs are read before the choice: a file of them is its own branch,
+	// asked before the gates.
+	let listed = p.twins.list.len() > 0 && cnf.inputs.xors.len() == 0
+	let none: Vec[u32] = []
+	let mut run = if listed {
+		sv_twin_start(cnf.inputs.clauses, cnf.vars, p.twins.list, true)
+	} else {
+		sv_twin_start(cnf.inputs.clauses, cnf.vars, none, true)
+	}
+	out.read = run.plan.read_vars()
+	// The file's own branch, by its profile alone.
+	let _ = sv_choose_branch(p, gates, false, out)
+	let was = out.branch.clone()
+	let own = if forced != "" { forced.clone() } else { was.clone() }
+	out.branch = "general"
+	let miter = alg != 0 && p.is_miter()
+	// The reading above goes on to the resolving where the branch has both
+	// settings; without `twin` the groups are resolved of the file's clauses
+	// as they are, and with neither there is no plan.
+	let twin = table.of(own).twin > 0
+	let resolve = table.of(own).resolve > 0
+	if listed && twin {
+		if resolve {
+			run.resolve(cnf.inputs.clauses)
+		}
+		out.twins = sv_twin_finish(run)
+	} else if listed && resolve {
+		out.twins = sv_twin_plan(cnf.inputs.clauses, cnf.vars, p.twins.list, false, true)
+	}
+	if out.twins.changed() && !miter {
+		out.rewritten = true
+		let after = SvDimacsFile {
+			vars: cnf.vars + out.twins.defs.len(),
+			inputs: SvInputs { clauses: out.twins.left_clauses(), xors: [] },
+		}
+		let how = if out.twins.merged == 0 { "twins" } else if out.twins.defs.len() == 0 {
+			"resolving"
+		} else {
+			"twins and resolving"
+		}
+		let q = sv_profile(after.inputs.clauses, after.vars, SV_CHOICE_EDGES)
+		text += f"; after {how}: {q.text()}; choice: "
+		sv_choose_engines(after, q, sym, alg, gates, forced, was, how, out, text)
+	} else {
+		text += "; choice: "
+		sv_choose_engines(cnf, p, sym, alg, gates, forced, "", "", out, text)
+	}
+	out.text = if left { text } else { "" }
+	return out
+}

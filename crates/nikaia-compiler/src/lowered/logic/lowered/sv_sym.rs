@@ -67,32 +67,33 @@ impl SvSymGraph {
         let mut count = classes;
         let total = self.total();
         loop {
-            let mut key: Vec<i64> = vec![];
-            let mut v: i64 = 0;
-            while v < total {
-                let mut h: i64 = 0;
-                if v < self.lits {
-                    h = sv_sym_mix(*(&cur[nikaia_std::index::at(v ^ 1)]) + total);
-                    for c in (*(&self.occurs[(v) as usize])).iter() {
-                        let c = *c;
-                        h = (h + sv_sym_mix(*(&cur[nikaia_std::index::at(self.lits + c)]))) % SV_SYM_P;
-                    }
-                } else {
-                    for l in (*(&self.clauses[nikaia_std::index::at(v - self.lits)])).iter() {
-                        let l = *l;
-                        h = (unsafe { nikaia_std::proven::add::<i64>(h, sv_sym_mix(*(&cur[nikaia_std::index::at(l as i64)]))) }) % SV_SYM_P;
-                    }
-                }
-                key.push(*(&cur[(v) as usize]) * SV_SYM_P + h);
-                v = unsafe { nikaia_std::proven::add::<i64>(v, 1) };
-            }
+            let groups = sv_sym_groups(&cur);
+            let mut hash: Vec<i64> = vec![];
+            for v in 0..total { hash.push(if groups.alone(*(&cur[(v) as usize])) { 0 } else { self.around(&cur, v) }); }
             self.work += total + self.edges;
-            let next = sv_sym_renumber(&key);
+            let next = sv_sym_renumber(&groups, &hash);
             if next.classes == count || self.work > self.budget { return next; }
             count = next.classes;
             cur = next.colours;
         }
         SvSymColours { colours: cur, classes: count }
+    }
+    #[inline(always)]
+    pub(crate) fn around(&self, cur: &[i64], v: i64) -> i64 {
+        if v >= self.lits {
+            let mut h: i64 = 0;
+            for l in (*(&self.clauses[nikaia_std::index::at(v - self.lits)])).iter() {
+                let l = *l;
+                h = (unsafe { nikaia_std::proven::add::<i64>(h, sv_sym_mix(*(&cur[nikaia_std::index::at(l as i64)]))) }) % SV_SYM_P;
+            }
+            return h;
+        }
+        let mut h = sv_sym_mix(*(&cur[nikaia_std::index::at(v ^ 1)]) + self.total());
+        for c in (*(&self.occurs[(v) as usize])).iter() {
+            let c = *c;
+            h = (unsafe { nikaia_std::proven::add::<i64>(h, sv_sym_mix(*(&cur[nikaia_std::index::at(self.lits + c)]))) }) % SV_SYM_P;
+        }
+        h
     }
     pub(crate) fn individualize(&mut self, c: &SvSymColours, v: i64) -> SvSymColours {
         let mut start: Vec<i64> = vec![];
@@ -126,25 +127,70 @@ impl SvSymGraph {
     }
 }
 
-#[inline(always)]
-pub(crate) fn sv_sym_renumber(key: &[i64]) -> SvSymColours {
-    let mut order: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    let mut v: i64 = 0;
-    while ((v) as usize) < key.len() {
-        order.push_in(v, nikaia_std::block::place::Block);
-        v = unsafe { nikaia_std::proven::add::<i64>(v, 1) };
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct SvSymGroups {
+    pub(crate) order: Vec<i64>,
+    pub(crate) ends: Vec<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvSymGroups {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.order) + nikaia_std::__nikaia_deep_size!(self.ends)
     }
-    order.sort_by(|&a, &b| { std::cmp::Ord::cmp((&key[nikaia_std::index::at(a)]), (&key[nikaia_std::index::at(b)])) });
+}
+
+impl SvSymGroups {
+    pub(crate) fn alone(&self, k: i64) -> bool { *(&self.ends[nikaia_std::index::at(k + 1)]) - *(&self.ends[nikaia_std::index::at(k)]) == 1 }
+}
+
+pub(crate) fn sv_sym_groups(colours: &[i64]) -> SvSymGroups {
+    let mut ends: Vec<i64> = vec![0, 0];
+    for k in colours.iter() {
+        let k = *k;
+        while (ends.len() as i64) < k + 3 { ends.push(0); }
+        ends[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(k, 2) })] += 1;
+    }
+    for k in 2..ends.len() as i64 { { let __nikaia_stored = *unsafe { nikaia_std::proven::read(&ends, (nikaia_std::proven::sub::<i64>(k, 1)) as usize) }; let __nikaia_at = (k) as usize; let __nikaia_stored = *unsafe { nikaia_std::proven::read(&ends, __nikaia_at) } + __nikaia_stored; unsafe { nikaia_std::proven::write(&mut ends, __nikaia_at, __nikaia_stored) }; } }
+    let mut order: Vec<i64> = vec![];
+    order.reserve(colours.iter().size_hint().0); for _ in colours.iter() { order.push(0); }
+    for v in 0..colours.len() as i64 {
+        let k = *unsafe { nikaia_std::proven::read(&colours, (v) as usize) };
+        { let __nikaia_stored = v; (order)[nikaia_std::index::at(*(&ends[nikaia_std::index::at(k + 1)]))] = __nikaia_stored; }
+        { let __nikaia_stored = 1; let __nikaia_at = (unsafe { nikaia_std::proven::add::<i64>(k, 1) }) as usize; let __nikaia_stored = *unsafe { nikaia_std::proven::read(&ends, __nikaia_at) } + __nikaia_stored; unsafe { nikaia_std::proven::write(&mut ends, __nikaia_at, __nikaia_stored) }; }
+    }
+    SvSymGroups { order, ends }
+}
+
+pub(crate) fn sv_sym_renumber(groups: &SvSymGroups, hash: &[i64]) -> SvSymColours {
     let mut colours: Vec<i64> = vec![];
-    colours.reserve(order.iter().size_hint().0); for _ in order.iter() { colours.push(0); }
+    colours.reserve(hash.iter().size_hint().0); for _ in hash.iter() { colours.push(0); }
     let mut rank: i64 = -1;
-    let mut i: i64 = 0;
-    while ((i) as usize) < order.len() {
-        if i == 0 || *unsafe { nikaia_std::proven::read(&key, (*nikaia_std::proven::read(&order, (i) as usize)) as usize) } != *unsafe { nikaia_std::proven::read(&key, (*nikaia_std::proven::read(&order, (nikaia_std::proven::sub::<i64>(i, 1)) as usize)) as usize) } { rank = unsafe { nikaia_std::proven::add::<i64>(rank, 1) }; }
-        { let __nikaia_stored = rank; unsafe { nikaia_std::proven::write(&mut colours, (*nikaia_std::proven::read(&order, (i) as usize)) as usize, __nikaia_stored) }; }
-        i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+    for k in 0..unsafe { nikaia_std::proven::sub::<i64>(groups.ends.len() as i64, 1) } {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
+        let from = *unsafe { nikaia_std::proven::read(&groups.ends, (k) as usize) };
+        let to = *unsafe { nikaia_std::proven::read(&groups.ends, (nikaia_std::proven::add::<i64>(k, 1)) as usize) };
+        if to - from == 1 {
+            rank += 1;
+            { let __nikaia_stored = rank; (colours)[nikaia_std::index::at(*(&groups.order[nikaia_std::index::at(from)]))] = __nikaia_stored; }
+        } else if to > from {
+            let mut some: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+            some.reserve_in(nikaia_std::index::get(&groups.order, nikaia_std::index::part(from..to)).iter().size_hint().0, nikaia_std::block::place::Block); for v in nikaia_std::index::get(&groups.order, nikaia_std::index::part(from..to)).iter() {
+                let v = *v;
+                some.push_in((*(&hash[nikaia_std::index::at(v)]), v), nikaia_std::block::place::Block);
+            }
+            some.sort();
+            let mut last: i64 = -1;
+            for (h, v) in some.iter() {
+                let h = *h;let v = *v;
+                if h != last {
+                    rank += 1;
+                    last = h;
+                }
+                { let __nikaia_stored = rank; (colours)[nikaia_std::index::at(v)] = __nikaia_stored; }
+            }
+        }
     }
-    SvSymColours { colours, classes: unsafe { nikaia_std::proven::add::<i64>(rank, 1) } }
+    SvSymColours { colours, classes: rank + 1 }
 }
 
 pub(crate) fn sv_sym_root(parent: &[i64], x: i64) -> i64 {
@@ -179,12 +225,16 @@ pub(crate) fn sv_sym_generators(atoms: i64, clauses: &[Vec<u32>], budget: i64, s
         c = unsafe { nikaia_std::proven::add::<i64>(c, 1) };
     }
     let mut start: Vec<i64> = vec![];
+    let mut classes: i64 = if !clauses.is_empty() { 2 } else { 1 };
     let mut v: i64 = 0;
     while v < g.total() {
-        start.push(if v < g.lits { 0 } else { 1 });
+        if v >= g.lits { start.push(1); } else if (unsafe { nikaia_std::proven::add::<i64>((*nikaia_std::proven::read(&g.occurs, (v) as usize)).len() as i64, (*(&g.occurs[nikaia_std::index::at(v ^ 1)])).len() as i64) }) > 0 { start.push(0); } else {
+            start.push(classes);
+            classes = unsafe { nikaia_std::proven::add::<i64>(classes, 1) };
+        }
         v += 1;
     }
-    let mut cur = g.refine(start, if !clauses.is_empty() { 2 } else { 1 });
+    let mut cur = g.refine(start, classes);
     let mut levels: Vec<SvSymLevel> = vec![];
     while g.work <= budget {
         let (t, x) = g.target(&cur);
@@ -317,18 +367,33 @@ pub(crate) struct SvSymClauses {
     pub(crate) there: collections::BTreeSet<Vec<u32>>,
     pub(crate) entries: Vec<SvEntry>,
     pub(crate) clauses: Vec<Vec<u32>>,
+    pub(crate) price: i64,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for SvSymClauses {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.there) + nikaia_std::__nikaia_deep_size!(self.entries) + nikaia_std::__nikaia_deep_size!(self.clauses)
+        nikaia_std::__nikaia_deep_size!(self.there) + nikaia_std::__nikaia_deep_size!(self.entries) + nikaia_std::__nikaia_deep_size!(self.clauses) + nikaia_std::__nikaia_deep_size!(self.price)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct SvSymLimits {
+    pub(crate) window: i64,
+    pub(crate) total: i64,
+    pub(crate) most: i64,
+    pub(crate) chosen: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvSymLimits {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.window) + nikaia_std::__nikaia_deep_size!(self.total) + nikaia_std::__nikaia_deep_size!(self.most) + nikaia_std::__nikaia_deep_size!(self.chosen)
     }
 }
 
 impl SvSymClauses {
     pub(crate) fn try_add(&mut self, atoms: &[SvAtom], b: SvBreak, out: &mut Vec<SvBreak>, spent: &mut i64) -> bool {
         if self.there.contains(&b.lits) { return false; }
-        *spent += unsafe { nikaia_std::proven::add::<i64>(self.entries.len() as i64, 1) };
+        *spent += unsafe { nikaia_std::proven::add::<i64>(self.entries.len() as i64, 1) } + self.price;
         if sv_substitute_why(atoms, &self.entries, &b.lits, &b.witness) != "" { return false; }
         self.there.insert(b.lits.copy_owned());
         self.clauses.push(b.lits.copy_owned());
@@ -341,11 +406,21 @@ impl SvSymClauses {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn sv_sym_breaks(query: &SvQuery, budget: i64, most: i64) -> Vec<SvBreak> {
+    let mut spent: i64 = 0;
+    let limits = SvSymLimits { window: budget, total: budget, most, chosen: false };
+    sv_sym_search(query, &limits, &mut spent)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn sv_sym_search(query: &SvQuery, limits: &SvSymLimits, spent: &mut i64) -> Vec<SvBreak> {
+    let budget = limits.total;
+    let most = limits.most;
     let mut out: Vec<SvBreak> = vec![];
     if !query.xors.is_empty() { return out; }
     for atom in query.atoms.iter() { if !atom.row.cols.is_empty() { return out; } }
     let atoms = query.atoms.len() as i64;
-    let mut set = SvSymClauses { there: collections::BTreeSet::new(), entries: vec![], clauses: vec![] };
+    let mut set = SvSymClauses { there: collections::BTreeSet::new(), entries: vec![], clauses: vec![], price: 0 };
     for clause in query.clauses.iter() {
         let mut sorted = clause.copy_owned();
         sorted.sort();
@@ -353,13 +428,14 @@ pub fn sv_sym_breaks(query: &SvQuery, budget: i64, most: i64) -> Vec<SvBreak> {
         set.there.insert(sorted.copy_owned());
         set.clauses.push(sorted);
         set.entries.push(SvEntry::Clause(clause.copy_owned()));
+        if limits.chosen { set.price += clause.len() as i64; }
     }
-    let mut spent: i64 = 0;
-    while spent < budget && (out.len() as i64) < most {
-        let gens = sv_sym_generators(atoms, &set.clauses, budget - spent, &mut spent);
+    while *spent < budget && (out.len() as i64) < most {
+        let left = budget - *spent;
+        let gens = sv_sym_generators(atoms, &set.clauses, if left < limits.window { left } else { limits.window }, spent);
         let before = out.len() as i64;
         for map in gens.iter() {
-            if (out.len() as i64) >= most || spent >= budget { break; }
+            if (out.len() as i64) >= most || *spent >= budget { break; }
             let inverse = sv_sym_inverse(map);
             let mut done = false;
             for m in [map.copy_owned(), inverse] {
@@ -369,23 +445,24 @@ pub fn sv_sym_breaks(query: &SvQuery, budget: i64, most: i64) -> Vec<SvBreak> {
                 for x in sv_sym_exclusive(&m, &set.there) {
                     if tries >= 4 { break; }
                     tries += 1;
-                    if set.try_add(&query.atoms, SvBreak { lits: vec![x ^ 1u32], witness: witness.copy_owned() }, &mut out, &mut spent) {
+                    if set.try_add(&query.atoms, SvBreak { lits: vec![x ^ 1u32], witness: witness.copy_owned() }, &mut out, spent) {
                         done = true;
                         break;
                     }
                 }
             }
         }
+        if limits.chosen && out.is_empty() { break; }
         if (out.len() as i64) == before {
             for map in gens.iter() {
-                if (out.len() as i64) >= most || spent >= budget { break; }
+                if (out.len() as i64) >= most || *spent >= budget { break; }
                 let mut first: i64 = 0;
                 while first < map.len() as i64 && *unsafe { nikaia_std::proven::read(&map, (first) as usize) } == u32::try_from(first).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) { first = unsafe { nikaia_std::proven::add::<i64>(first, 1) }; }
                 if first == map.len() as i64 { continue; }
                 let mut lits = vec![u32::try_from(first).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) ^ 1u32, *unsafe { nikaia_std::proven::read(&map, (first) as usize) }];
                 lits.sort();
                 lits.dedup();
-                set.try_add(&query.atoms, SvBreak { lits, witness: sv_sym_witness(map) }, &mut out, &mut spent);
+                set.try_add(&query.atoms, SvBreak { lits, witness: sv_sym_witness(map) }, &mut out, spent);
             }
         }
         if (out.len() as i64) == before { break; }

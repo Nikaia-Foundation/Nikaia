@@ -52,11 +52,12 @@ pub(crate) struct SvReplay {
     pub(crate) walk: SvAssumes,
     pub(crate) odd_in: Vec<bool>,
     pub(crate) euf: SvEufIndex,
+    pub(crate) bare: Vec<bool>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for SvReplay {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.atoms) + nikaia_std::__nikaia_deep_size!(self.entries) + nikaia_std::__nikaia_deep_size!(self.columns) + nikaia_std::__nikaia_deep_size!(self.reals) + nikaia_std::__nikaia_deep_size!(self.refuted) + nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.walk) + nikaia_std::__nikaia_deep_size!(self.odd_in) + nikaia_std::__nikaia_deep_size!(self.euf)
+        nikaia_std::__nikaia_deep_size!(self.atoms) + nikaia_std::__nikaia_deep_size!(self.entries) + nikaia_std::__nikaia_deep_size!(self.columns) + nikaia_std::__nikaia_deep_size!(self.reals) + nikaia_std::__nikaia_deep_size!(self.refuted) + nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.walk) + nikaia_std::__nikaia_deep_size!(self.odd_in) + nikaia_std::__nikaia_deep_size!(self.euf) + nikaia_std::__nikaia_deep_size!(self.bare)
     }
 }
 
@@ -101,6 +102,7 @@ pub(crate) fn sv_check_from(query: &SvQuery, log: &SvSteps, inputs: bool) -> SvV
             checker.replay.walk.made(none, 1u32);
             c = unsafe { nikaia_std::proven::add::<i64>(c, 1) };
         }
+        checker.replay.mark_bare(false);
     }
     checker.steps(query, log);
     checker.done()
@@ -121,7 +123,7 @@ impl nikaia_std::block::DeepSize for SvChecker {
 }
 
 pub(crate) fn sv_checker(query: &SvQuery, whole: bool) -> SvChecker {
-    let replay = SvReplay { atoms: query.atoms.copy_owned(), entries: vec![], columns: query.columns, reals: query.reals.copy_owned(), refuted: false, value: vec![], walk: sv_assumes(), odd_in: vec![], euf: sv_euf_index(&query.apps, query.columns) };
+    let replay = SvReplay { atoms: query.atoms.copy_owned(), entries: vec![], columns: query.columns, reals: query.reals.copy_owned(), refuted: false, value: vec![], walk: sv_assumes(), odd_in: vec![], euf: sv_euf_index(&query.apps, query.columns), bare: vec![] };
     let mut failed: Option<SvVerdict> = None;
     for atom in query.atoms.iter() {
         let why = replay.row_known(&atom.row);
@@ -154,17 +156,23 @@ impl SvChecker {
     }
     pub(crate) fn step(&mut self, query: &SvQuery, log: &SvSteps, step: &SvStep) -> String {
         if self.whole {
+            let bare = self.replay.step_bare(step);
             let why = self.replay.step(query, log, step);
             if why == "" {
                 let made = unsafe { nikaia_std::proven::sub::<i64>(self.replay.entries.len() as i64, self.replay.walk.made_by.len() as i64) };
                 self.replay.walk.made(nikaia_std::index::or(u32::try_from(self.at).ok(), || 0u32), nikaia_std::index::or(u32::try_from(made).ok(), || 0u32));
+                self.replay.mark_bare(bare);
             }
             return why;
         }
-        match step {
-            SvStep::Farkas(_, _, _, _) | SvStep::BigFarkas(_, _, _, _) => { String::from("a lemma over bounds needs the whole log") },
+        let bare = self.replay.step_bare(step);
+        let why = match step {
+            SvStep::Farkas(_, sources, multipliers, _) => { if self.replay.bare_sources(sources, multipliers) { self.replay.step(query, log, step) } else { String::from("a lemma over bounds that assume literals needs the whole log") } },
+            SvStep::BigFarkas(_, _, _, _) => String::from("a lemma over bounds needs the whole log"),
             _ => self.replay.step(query, log, step),
-        }
+        };
+        if why == "" { self.replay.mark_bare(bare); }
+        why
     }
     pub(crate) fn done(&self) -> SvVerdict {
         if self.failed.is_some() { return self.failed.as_ref().unwrap().clone(); }
@@ -197,7 +205,7 @@ impl SvReplay {
             SvStep::Farkas(lits, sources, multipliers, den) => {
                 let den = *den;
                 let got = self.sources(sources);
-                let assumed = self.uncovered(log, sources, multipliers, lits);
+                let assumed = if self.bare_sources(sources, multipliers) { sv_named_uncovered(sources, multipliers, lits) } else { self.uncovered(log, sources, multipliers, lits) };
                 let atoms = self.atoms.len() as i64;
                 let ruled = sv_rule_farkas(&got, (assumed).as_ref().map(|__nikaia_run| &__nikaia_run[..]), atoms, lits, multipliers, den);
                 self.keep(ruled)
@@ -245,6 +253,15 @@ impl SvReplay {
                 let m = *m; let q = *q;
                 let ruled = sv_rule_extend(self.columns, &self.reals, l, m, q);
                 if ruled.why == "" { self.columns += 1; }
+                self.keep(ruled)
+            },
+            SvStep::AtomColumn(a, q) => {
+                let a = *a; let q = *q;
+                let ruled = sv_rule_atom_column(&self.atoms, self.columns, a, q);
+                if ruled.why == "" {
+                    self.columns += 1;
+                    { let __nikaia_stored = sv_atom_of_column(q); (self.atoms)[nikaia_std::index::at(a as i64)] = __nikaia_stored; }
+                }
                 self.keep(ruled)
             },
             SvStep::XorInput(k) => {
@@ -305,6 +322,39 @@ impl SvReplay {
             SvStep::PolyExtend(v, q) => { let v = *v; self.poly_extend(v, q) },
             SvStep::PolyLemma(lits, id) => { let id = *id; self.poly_lemma(lits, id) },
         }
+    }
+    pub(crate) fn step_bare(&self, step: &SvStep) -> bool {
+        match step {
+            SvStep::Extend(_, _, _) => true,
+            SvStep::AtomColumn(_, _) => true,
+            SvStep::Combine(sources, multipliers) => self.bare_facts(sources, multipliers),
+            SvStep::ClauseBound(_, _, guards, multipliers) => self.bare_facts(guards, multipliers),
+            SvStep::Round(id, _) => { let id = *id; (id as i64) < self.bare.len() as i64 && *unsafe { nikaia_std::proven::read(&self.bare, (id as i64) as usize) } },
+            _ => false,
+        }
+    }
+    pub(crate) fn mark_bare(&mut self, bare: bool) { while (self.bare.len() as i64) < self.entries.len() as i64 { self.bare.push(bare); } }
+    pub(crate) fn bare_facts(&self, sources: &[SvSrc], multipliers: &[i64]) -> bool {
+        if !self.bare_sources(sources, multipliers) { return false; }
+        for i in 0..sources.len() as i64 {
+            if *(&multipliers[(i) as usize]) == 0 { continue; }
+            match *unsafe { nikaia_std::proven::read(&sources, (i) as usize) } {
+                SvSrc::Lit(_) => { return false; },
+                _ => { },
+            }
+        }
+        true
+    }
+    pub(crate) fn bare_sources(&self, sources: &[SvSrc], multipliers: &[i64]) -> bool {
+        if (sources.len() as i64) != multipliers.len() as i64 { return false; }
+        for i in 0..sources.len() as i64 {
+            if *unsafe { nikaia_std::proven::read(&multipliers, (i) as usize) } == 0 { continue; }
+            match *unsafe { nikaia_std::proven::read(&sources, (i) as usize) } {
+                SvSrc::Fact(id) => { if (id as i64) >= self.bare.len() as i64 || !*unsafe { nikaia_std::proven::read(&self.bare, (id as i64) as usize) } { return false; } },
+                _ => { },
+            }
+        }
+        true
     }
     pub(crate) fn poly_of(&self, id: u32) -> Option<(SvPoly, bigint::BigInt)> {
         if (id as i64) >= self.entries.len() as i64 { return None; }
@@ -469,6 +519,7 @@ impl SvReplay {
                 let at = (l / 2u32) as i64;
                 if at >= self.atoms.len() as i64 { return SvSum { bound: None, why: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = l] 42, "literal {} names no atom", __nikaia_f0) }; }
                 let atom = unsafe { nikaia_std::proven::read(&self.atoms, (at) as usize) };
+                if sv_atom_plain(atom) { return SvSum { bound: None, why: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = l] 74, "literal {} is of an atom no row reads, which is no bound", __nikaia_f0) }; }
                 let negated = match atom.rel {
                     SvRel::Eq => l % 2u32 == 1u32,
                     _ => false,
@@ -614,6 +665,20 @@ pub(crate) fn sv_assumed_negated(assumed: Option<&[u32]>, lits: &[u32]) -> Strin
     String::from("")
 }
 
+pub(crate) fn sv_named_uncovered(sources: &[SvSrc], multipliers: &[i64], lits: &[u32]) -> Option<Vec<u32>> {
+    let mut least: i64 = -1;
+    for i in 0..sources.len() as i64 {
+        if *(&multipliers[(i) as usize]) == 0 { continue; }
+        match *unsafe { nikaia_std::proven::read(&sources, (i) as usize) } {
+            SvSrc::Lit(l) => { if !lits.contains(&(l ^ 1u32)) && (least < 0 || (l as i64) < least) { least = l as i64; } },
+            _ => { },
+        }
+    }
+    if least < 0 { return Some(vec![]); }
+    let l = match u32::try_from(least).ok() { Some(__nikaia_value) => __nikaia_value, None => return None };
+    Some(vec![l])
+}
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn sv_rule_farkas(got: &[SvSum], assumed: Option<&[u32]>, atoms: i64, lits: &[u32], multipliers: &[i64], den: i64) -> SvRuled {
@@ -715,6 +780,16 @@ pub fn sv_rule_round(got: &SvSum, reals: &[u32], d: i64) -> SvRuled {
     let cols = if ks.is_empty() { vec![] } else { b.row.cols.copy_owned() };
     let row = SvRow { cols, ks, constant };
     sv_derived(SvEntry::Bound(SvBound { row, rel }))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_rule_atom_column(atoms: &[SvAtom], columns: u32, a: u32, q: u32) -> SvRuled {
+    let at = a as i64;
+    if at >= atoms.len() as i64 { return sv_refused(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a] 40, "atom {} does not exist", __nikaia_f0)); }
+    if !sv_atom_plain(unsafe { nikaia_std::proven::read(&atoms, (at) as usize) }) { return sv_refused(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a] 71, "atom {} has a row, and is no atom to read as a column", __nikaia_f0)); }
+    if q != columns { return sv_refused(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = q, __nikaia_f1 = columns] 67, "x{} is not the next column, x{}", __nikaia_f0, __nikaia_f1)); }
+    SvRuled { got: vec![SvEntry::Bound(SvBound { row: sv_column_low(q), rel: SvRel::Le }), SvEntry::Bound(SvBound { row: sv_column_high(q), rel: SvRel::Le })], why: String::from("") }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

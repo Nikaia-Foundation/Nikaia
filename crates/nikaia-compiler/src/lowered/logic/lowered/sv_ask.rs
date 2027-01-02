@@ -178,6 +178,7 @@ pub(crate) fn sv_step_text(step: &SvStep) -> String {
         },
         SvStep::Split(a, b) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_row_word(a), __nikaia_f1 = sv_row_word(b)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "s{}/{}", __nikaia_f0, __nikaia_f1),
         SvStep::Extend(row, m, entry) => { let entry = *entry; let m = *m; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_row_word(row), __nikaia_f1 = m, __nikaia_f2 = entry] 43 + nikaia_std::block::room(__nikaia_f0), "x{}/{}/{}", __nikaia_f0, __nikaia_f1, __nikaia_f2) },
+        SvStep::AtomColumn(atom, column) => { let atom = *atom; let column = *column; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = atom, __nikaia_f1 = column] 42, "A{}/{}", __nikaia_f0, __nikaia_f1) },
         SvStep::XorInput(k) => { let k = *k; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = k] 21, "X{}", __nikaia_f0) },
         SvStep::XorSum(ids) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_u32s_text(ids)] 1 + nikaia_std::block::room(__nikaia_f0), "S{}", __nikaia_f0),
         SvStep::XorClause(lits, ids) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_u32s_text(lits), __nikaia_f1 = sv_u32s_text(ids)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "C{}/{}", __nikaia_f0, __nikaia_f1),
@@ -248,7 +249,7 @@ pub fn sv_log_of(text: &str) -> Option<Vec<SvStep>> {
 
 #[inline(always)]
 pub(crate) fn sv_step_of(word: &str) -> Option<SvStep> {
-    for letter in ["i", "l", "d", "f", "F", "c", "r", "b", "s", "x", "X", "S", "C", "G", "u", "E", "D", "p", "a", "m", "q", "e", "L"] {
+    for letter in ["i", "l", "d", "f", "F", "c", "r", "b", "s", "x", "X", "S", "C", "G", "u", "E", "D", "p", "a", "m", "q", "e", "L", "A"] {
         let rest = match word.strip_prefix(::core::convert::AsRef::<str>::as_ref(letter)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let fields: Vec<&str> = rest.split('/').collect::<Vec<_>>();
         return sv_step_from(letter, &fields);
@@ -283,6 +284,7 @@ pub(crate) fn sv_step_from(kind: &str, fields: &[&str]) -> Option<SvStep> {
         return Some(SvStep::XorGather(match sv_u32s_of(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }, parity == 1, match sv_u32s_of(*unsafe { nikaia_std::proven::read(&fields, (2) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }));
     }
     if kind == "E" && fields.len() == 1 { return Some(SvStep::EufClause(match sv_u32s_of(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None })); }
+    if kind == "A" && fields.len() == 2 { return Some(SvStep::AtomColumn(match sv_u32_of(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }, match sv_u32_of(*unsafe { nikaia_std::proven::read(&fields, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None })); }
     if kind == "x" && fields.len() == 3 { return Some(SvStep::Extend(match sv_row_from(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }, match text::parse_i64(*unsafe { nikaia_std::proven::read(&fields, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }, match sv_u32_of(*unsafe { nikaia_std::proven::read(&fields, (2) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None })); }
     None
 }

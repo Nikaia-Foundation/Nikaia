@@ -1,0 +1,29 @@
+// Known defect: A list of a field written at an index chosen by an `if` or a `match` on that value is an internal compiler error (NK1343) (#6327)
+
+struct S {
+	cnt: Vec[i64],
+	v: Vec[Vec[i64]],
+	on: bool,
+}
+
+impl S {
+	fn n(ref mut self) -> i64 {
+		return 7
+	}
+
+	fn up(ref mut self) {
+		self.cnt[if self.on { 1 } else { 0 }] += 1
+		self.cnt[if self.on { 0 } else { 1 }] = 5
+		self.cnt[match self.on {
+			true => 1,
+			false => 0,
+		}] += 1
+		self.v[if self.on { 1 } else { 0 }].push(self.n())
+	}
+}
+
+fn main() throws {
+	let mut s = S { cnt: [0, 0], v: [[], []], on: true }
+	s.up()
+	print(f"{s.cnt[0]} {s.cnt[1]} {s.v[1].len()}")
+}
