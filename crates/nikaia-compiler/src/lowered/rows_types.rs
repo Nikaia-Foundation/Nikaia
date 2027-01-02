@@ -515,7 +515,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             match body.cells.name.read(n)? {
                 RowMeans::Place(place) => {
                     let place = *place;
-                    self.one(types, &body.texts, self.place(place)?, truth)?;
+                    self.one(types, &body.texts, self.place(place, n)?, truth)?;
                 },
                 RowMeans::Declared(_) => { },
             }
@@ -621,7 +621,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
                     RowMeans::Place(place) => {
                         let place = *place;
                         self.steps.push(TypesStep::Use { row: n, place });
-                        return Ok(Some(self.place(place)?));
+                        return Ok(Some(self.place(place, n)?));
                     },
                     RowMeans::Declared(path) => {
                         let path = *path;
@@ -663,8 +663,8 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             _ => return Ok(None),
         }
     }
-    pub(crate) fn place(&self, n: i64) -> Result<i64, nikaia_std::error::Thrown<RowsFault>> {
-        Ok(match match self.places.get::<usize>(nikaia_std::count::of(n)).copied() {
+    pub(crate) fn place(&self, place: i64, n: i64) -> Result<i64, nikaia_std::error::Thrown<RowsFault>> {
+        Ok(match match self.places.get::<usize>(nikaia_std::count::of(place)).copied() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(RowsFault::NoSuchRow { row: n }, &"place")) })
@@ -704,7 +704,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
                 RowMeans::Place(place) => {
                     let place = *place;
                     self.holds(table, declared, &body, &row, place, value)?;
-                    let place = self.place(place)?;
+                    let place = self.place(place, n)?;
                     self.meet(types, &body.texts, n, place, wanted)?;
                 },
                 RowMeans::Declared(_) => { },
@@ -716,7 +716,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             RowMeans::Place(place) => {
                 let place = *place;
                 self.holds(table, declared, &body, &row, place, value)?;
-                let place = self.place(place)?;
+                let place = self.place(place, n)?;
                 self.meet(types, &body.texts, value, place, got)?;
                 if row.form != RowForm::Gives { self.lists_in(types, &body.texts, got)?; }
             },
@@ -1230,6 +1230,33 @@ pub(crate) fn types_filled<__S0: nikaia_std::hash::Seed>(given: &[String], gives
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut body = rows_written::<nikaia_std::hash::Keyed>("
+		Expr::LitInt t=1
+		Expr::LitInt t=1
+		Expr::LitInt t=1
+		Expr::ListLit t=Vec p=3
+		Stmt::Let x=a p=1
+		block p=1
+		--")?;
+    body.cells.turn(match rows_passes().get(1) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::raise(RowsFault::NoSuchEntry { construct: String::from("types") }, &"__nikaia_test_0")) });
+    let mut types = RowsTypes::<nikaia_std::hash::Keyed>::new();
+    let declared = TypedThings { types: collections::HashMap::<_, _>::default(), shapes: collections::HashMap::<_, _>::default(), values: collections::HashMap::<_, _>::default(), variants: collections::HashMap::<_, _>::default(), takes: vec![] };
+    let none = NamedBody { places: vec![], refused: vec![] };
+    let mut said = String::new();
+    let root = body.rows.settled() - 1;
+    match rows_type(&types_table(), &declared, &none, &vec![], None, &mut types, &mut body, root) {
+        Ok(_) => {},
+        Err(error) => {
+            let error: std::boxed::Box<dyn std::error::Error> = error.into();
+            said = nikaia_std::block::Text::from(error.to_string());
+            TypedBody { places: vec![], refused: vec![] };
+        },
+    };
+    if !(said == "there is no settled row 4") { nikaia_std::abort::assertion_failed("assert(said == \"there is no settled row 4\")", None, &[("said", (&&nikaia_std::abort::Operand(&(said))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let got = types_tried(&vec![], "
 		Expr::LitInt t=1
 		Stmt::Let x=a p=1
@@ -1249,7 +1276,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let got = types_tried(&vec![], "
 		Expr::LitInt t=5
 		Stmt::Let x=a p=1
@@ -1264,7 +1291,7 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let got = types_tried(&vec![], "
 		Expr::LitInt t=1
 		Stmt::Let/1 x=n p=1
@@ -1280,7 +1307,7 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let got = types_tried(&vec![], "
 		Expr::TypeArgument t=u8
 		Expr::LitInt t=300
@@ -1293,7 +1320,7 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let got = types_tried(&vec![], "
 		Expr::TypeArgument t=u64
 		Expr::LitInt t=9223372036854775808
@@ -1304,7 +1331,7 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let got = types_tried(&vec![], "
 		Expr::LitInt t=5
 		Stmt::Let x=a p=1
@@ -1320,7 +1347,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let got = types_tried(&vec![], "
 		Expr::LitInt t=1
 		Stmt::Let/1 x=a p=1
@@ -1333,7 +1360,7 @@ pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let got = types_tried(&vec![String::from("p: Pair[Point]")], "
 		Expr::Variable x=p
 		Expr::Field t=one p=1
@@ -1355,7 +1382,7 @@ pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_9() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let got = types_tried(&vec![String::from("p: Point"), String::from("q: Point?")], "
 		Expr::Variable x=p
 		Expr::Field t=y p=1
@@ -1374,7 +1401,7 @@ pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_9() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_10() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let got = types_tried(&vec![String::from("xs: Vec[String]")], "
 		Expr::LitInt t=0
 		Stmt::Let x=i p=1
@@ -1397,7 +1424,7 @@ pub(crate) fn __nikaia_test_9() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_10() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_11() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let got = types_tried(&vec![String::from("s: String"), String::from("xs: Vec[bool]"), String::from("ys: Vec[bool]?")], "
 		Expr::Variable x=s
 		Expr::LitInt t=0
@@ -1434,7 +1461,7 @@ pub(crate) fn types_indexed(given: &[String], text: &'static str) -> Result<Stri
     Ok(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(found.join(", ")), __nikaia_f1 = told] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}\n{}", __nikaia_f0, __nikaia_f1))
 }
 
-pub(crate) fn __nikaia_test_11() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_12() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let got = types_indexed(&vec![String::from("m: HashMap[String, u8]"), String::from("o: HashMap[String, u8?]")], "
 		Expr::Variable x=m
 		Expr::LitStr t=no
@@ -1460,7 +1487,7 @@ pub(crate) fn __nikaia_test_11() -> Result<(), std::boxed::Box<dyn std::error::E
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_12() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_13() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let got = types_indexed(&vec![String::from("m: HashMap[String, u8]")], "
 		Expr::Variable x=m
 		Expr::LitStr t=no
@@ -1477,7 +1504,7 @@ pub(crate) fn __nikaia_test_12() -> Result<(), std::boxed::Box<dyn std::error::E
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_13() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_14() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let got = types_indexed(&vec![String::from("xs: Vec[u8]"), String::from("d: Bytes"), String::from("s: String")], "
 		Expr::Variable x=xs
 		Expr::LitInt t=0
@@ -1516,7 +1543,7 @@ pub(crate) fn __nikaia_test_13() -> Result<(), std::boxed::Box<dyn std::error::E
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_14() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_15() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let got = types_tried(&vec![String::from("p: Shared[Point]"), String::from("xs: Shared[Vec[Bytes]]")], "
 		Expr::Variable x=p
 		Expr::Field t=x p=1
@@ -1535,7 +1562,7 @@ pub(crate) fn __nikaia_test_14() -> Result<(), std::boxed::Box<dyn std::error::E
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_15() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_16() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let got = types_tried(&vec![], "
 		Expr::Path x=@LIMIT
 		Stmt::Let x=a p=1
@@ -1549,7 +1576,7 @@ pub(crate) fn __nikaia_test_15() -> Result<(), std::boxed::Box<dyn std::error::E
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_16() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_17() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let got = types_tried(&vec![String::from("p: Point?")], "
 		Expr::LitNull
 		Stmt::Let/1 x=a p=1
@@ -1564,7 +1591,7 @@ pub(crate) fn __nikaia_test_16() -> Result<(), std::boxed::Box<dyn std::error::E
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_17() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_18() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let got = types_tried(&vec![String::from("xs: Vec[i64]")], "
 		Expr::TypeArgument t=int
 		Expr::TypeArgument t=Vec p=1
@@ -1579,7 +1606,7 @@ pub(crate) fn __nikaia_test_17() -> Result<(), std::boxed::Box<dyn std::error::E
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_18() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_19() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let got = types_tried_as(&vec![], Some("u8"), "
 		Expr::LitInt t=5
 		Stmt::Expr x=r p=1
@@ -1593,24 +1620,25 @@ pub(crate) fn __nikaia_test_18() -> Result<(), std::boxed::Box<dyn std::error::E
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn rows_types_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     vec![
-        ("rows_types::a_literal_has_the_type_it_is_written_as", __nikaia_test_0),
-        ("rows_types::a_number_has_the_type_a_use_asks_for_wherever_that_stands", __nikaia_test_1),
-        ("rows_types::where_no_use_asks_all_that_a_name_is_given_decides", __nikaia_test_2),
-        ("rows_types::a_number_its_type_does_not_hold_is_refused_where_it_is_written", __nikaia_test_3),
-        ("rows_types::a_number_above_every_i64_is_a_u64_where_a_use_asks", __nikaia_test_4),
-        ("rows_types::two_uses_that_ask_for_two_types_are_refused_at_the_second", __nikaia_test_5),
-        ("rows_types::a_whole_number_is_no_number_with_a_point", __nikaia_test_6),
-        ("rows_types::a_field_has_the_type_its_struct_says_with_what_the_struct_takes", __nikaia_test_7),
-        ("rows_types::a_field_that_is_not_there_is_refused_and_what_hangs_on_it_is_not", __nikaia_test_8),
-        ("rows_types::an_index_asks_for_an_i64_only_where_nothing_else_does", __nikaia_test_9),
-        ("rows_types::an_index_into_what_has_no_elements_and_one_that_is_no_number", __nikaia_test_10),
-        ("rows_types::an_index_into_a_map_asks_its_function_which_gives_what_may_be_missing", __nikaia_test_11),
-        ("rows_types::a_slot_of_a_map_is_not_changed_in_place_and_its_key_has_the_key_s_type", __nikaia_test_12),
-        ("rows_types::an_index_by_a_range_gives_a_part_and_a_text_has_none", __nikaia_test_13),
-        ("rows_types::what_a_type_has_not_itself_is_asked_of_what_it_is_read_as", __nikaia_test_14),
-        ("rows_types::a_declared_value_has_its_type_and_a_function_one_of_its_own_at_each_use", __nikaia_test_15),
-        ("rows_types::null_has_the_type_its_place_says_and_is_refused_where_none_does", __nikaia_test_16),
-        ("rows_types::a_type_that_is_written_has_its_arguments_and_one_that_is_not_there_is_refused", __nikaia_test_17),
-        ("rows_types::the_value_of_the_body_has_the_type_its_function_gives", __nikaia_test_18),
+        ("rows_types::a_place_that_is_not_there_is_refused_with_the_row_that_names_it", __nikaia_test_0),
+        ("rows_types::a_literal_has_the_type_it_is_written_as", __nikaia_test_1),
+        ("rows_types::a_number_has_the_type_a_use_asks_for_wherever_that_stands", __nikaia_test_2),
+        ("rows_types::where_no_use_asks_all_that_a_name_is_given_decides", __nikaia_test_3),
+        ("rows_types::a_number_its_type_does_not_hold_is_refused_where_it_is_written", __nikaia_test_4),
+        ("rows_types::a_number_above_every_i64_is_a_u64_where_a_use_asks", __nikaia_test_5),
+        ("rows_types::two_uses_that_ask_for_two_types_are_refused_at_the_second", __nikaia_test_6),
+        ("rows_types::a_whole_number_is_no_number_with_a_point", __nikaia_test_7),
+        ("rows_types::a_field_has_the_type_its_struct_says_with_what_the_struct_takes", __nikaia_test_8),
+        ("rows_types::a_field_that_is_not_there_is_refused_and_what_hangs_on_it_is_not", __nikaia_test_9),
+        ("rows_types::an_index_asks_for_an_i64_only_where_nothing_else_does", __nikaia_test_10),
+        ("rows_types::an_index_into_what_has_no_elements_and_one_that_is_no_number", __nikaia_test_11),
+        ("rows_types::an_index_into_a_map_asks_its_function_which_gives_what_may_be_missing", __nikaia_test_12),
+        ("rows_types::a_slot_of_a_map_is_not_changed_in_place_and_its_key_has_the_key_s_type", __nikaia_test_13),
+        ("rows_types::an_index_by_a_range_gives_a_part_and_a_text_has_none", __nikaia_test_14),
+        ("rows_types::what_a_type_has_not_itself_is_asked_of_what_it_is_read_as", __nikaia_test_15),
+        ("rows_types::a_declared_value_has_its_type_and_a_function_one_of_its_own_at_each_use", __nikaia_test_16),
+        ("rows_types::null_has_the_type_its_place_says_and_is_refused_where_none_does", __nikaia_test_17),
+        ("rows_types::a_type_that_is_written_has_its_arguments_and_one_that_is_not_there_is_refused", __nikaia_test_18),
+        ("rows_types::the_value_of_the_body_has_the_type_its_function_gives", __nikaia_test_19),
     ]
 }

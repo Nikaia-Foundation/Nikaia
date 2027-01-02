@@ -504,7 +504,7 @@ impl TypesWalk {
 		if skips {
 			// Both sides of `&&` give the place their value, which is a `bool`.
 			match body.cells.name.read(n) {
-				RowMeans::Place(place) => { self.one(types, body.texts, self.place(place), truth) }
+				RowMeans::Place(place) => { self.one(types, body.texts, self.place(place, n), truth) }
 				RowMeans::Declared(_) => {}
 			}
 		}
@@ -646,7 +646,7 @@ impl TypesWalk {
 				match body.cells.name.read(n) {
 					RowMeans::Place(place) => {
 						self.steps.push(TypesStep::Use { row: n, place: place })
-						return self.place(place)
+						return self.place(place, n)
 					}
 					RowMeans::Declared(path) => {
 						match declared.values.get(path) {
@@ -682,8 +682,8 @@ impl TypesWalk {
 		}
 	}
 
-	fn place(self, n: i64) -> i64 throws {
-		return self.places.get(n)?.clone() ?? throw RowsFault::NoSuchRow { row: n }
+	fn place(self, place: i64, n: i64) -> i64 throws {
+		return self.places.get(place)?.clone() ?? throw RowsFault::NoSuchRow { row: n }
 	}
 
 	/// A row that gives a place, or a part of one, its value.
@@ -731,7 +731,7 @@ impl TypesWalk {
 			match body.cells.name.read(n) {
 				RowMeans::Place(place) => {
 					self.holds(table, declared, body, row, place, value)
-					let place = self.place(place)
+					let place = self.place(place, n)
 					self.meet(types, body.texts, n, place, wanted)
 				}
 				RowMeans::Declared(_) => {}
@@ -742,7 +742,7 @@ impl TypesWalk {
 		match body.cells.name.read(n) {
 			RowMeans::Place(place) => {
 				self.holds(table, declared, body, row, place, value)
-				let place = self.place(place)
+				let place = self.place(place, n)
 				self.meet(types, body.texts, value, place, got)
 				if row.form != RowForm::Gives { self.lists_in(types, body.texts, got) }
 			}
@@ -1505,6 +1505,34 @@ fn types_filled(
 		lines.push(f"row {refused.row}: {refused.fault.message(body.texts, types)}")
 	}
 	return (body, lines.join("\n"))
+}
+
+test "a place that is not there is refused with the row that names it" {
+	let mut body = rows_written("
+		Expr::LitInt t=1
+		Expr::LitInt t=1
+		Expr::LitInt t=1
+		Expr::ListLit t=Vec p=3
+		Stmt::Let x=a p=1
+		block p=1
+		--")
+	body.cells.turn(rows_passes().get(1) ?? throw RowsFault::NoSuchEntry { construct: "types" })
+	let mut types = RowsTypes()
+	let declared = TypedThings {
+		types: collections::HashMap(),
+		shapes: collections::HashMap(),
+		values: collections::HashMap(),
+		variants: collections::HashMap(),
+		takes: [],
+	}
+	let none = NamedBody { places: [], refused: [] }
+	let mut said = String()
+	let root = body.rows.settled() - 1
+	rows_type(types_table(), declared, none, [], null, types, body, root) catch {
+		said = error.message()
+		TypedBody { places: [], refused: [] }
+	}
+	assert(said == "there is no settled row 4")
 }
 
 test "a literal has the type it is written as" {
