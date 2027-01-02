@@ -1,0 +1,2 @@
+Fact: Probes | `scripts/probe.nika -- --file F` takes only a path relative to the working directory and refuses one in `/tmp`; `target/fast/nikaia run /tmp/F.nika` runs it directly (2027-01-02, 73585c67cf)
+Fact: Grammar | a name bound inside a group `( p )` is in the action's scope (`bindings_of`) but not in that of a guard, a rule's value or a bound after the group (`grammar_values`), by Part II 10.8; write the guard inside the group or drop the parentheses (2027-01-02, 73585c67cf)

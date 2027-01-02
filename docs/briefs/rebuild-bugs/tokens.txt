@@ -1,0 +1,7 @@
+/home/user/Nikaia/docs/briefs/rebuild-bugs/issue-5867.md 335906 3 328156 6110 1634
+/home/user/Nikaia/docs/briefs/rebuild-bugs/qa/qa-task.md 440605 13 393322 42720 4537
+/home/user/Nikaia/docs/briefs/rebuild-bugs/qa/qa-task.md 676299 17 620568 49552 6151
+/home/user/Nikaia/docs/briefs/rebuild-bugs/issue-6401.md 4203610 54 4017809 151555 34174
+/home/user/Nikaia/docs/briefs/rebuild-bugs/issue-6398.md 323850 3 318591 3717 1536
+/home/user/Nikaia/docs/briefs/rebuild-bugs/issue-6399.md 494009 16 405672 82223 6098
+/home/user/Nikaia/docs/briefs/rebuild-bugs/issue-6396.md 534733 2 532833 622 1274
