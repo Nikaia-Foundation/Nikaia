@@ -144,22 +144,22 @@ pub fn byte_set_lit(set: &ByteSet) -> Vec<Tok> { q("&__wg::ByteSet { bits: [#a, 
 pub(crate) fn seq_of(parsers: &[Vec<Tok>]) -> Vec<Tok> {
     let mut names_: Vec<Option<String>> = vec![];
     names_.reserve(parsers.iter().size_hint().0); for _ in parsers.iter() { names_.push(None); }
-    seq_bound(parsers, &names_)
+    seq_bound(parsers, &names_, &vec![])
 }
 
 #[inline(always)]
-pub(crate) fn guard_reads_a_label(seq: &[ModelPattern]) -> bool {
+pub(crate) fn guard_reads_a_label(seq: &[ModelPattern], handed: &[Vec<String>]) -> bool {
     let mut labelled = false;
-    for p in seq.iter() {
+    for (p, names_) in seq.iter().zip(handed.iter()) {
         let is_guard = matches!(p, ModelPattern::Guard(_, _));
         if labelled && is_guard { return true; }
-        if get_inner_binding(p).is_some() { labelled = true; }
+        if get_inner_binding(p).is_some() || !names_.is_empty() { labelled = true; }
     }
     false
 }
 
 #[inline(always)]
-pub(crate) fn seq_bound(parsers: &[Vec<Tok>], names_: &[Option<String>]) -> Vec<Tok> {
+pub(crate) fn seq_bound(parsers: &[Vec<Tok>], names_: &[Option<String>], handed: &[(i64, Vec<Tok>)]) -> Vec<Tok> {
     let mut os: Vec<Vec<Tok>> = vec![];
     let mut n: i64 = 0;
     while ((n) as usize) < names_.len() {
@@ -172,7 +172,12 @@ pub(crate) fn seq_bound(parsers: &[Vec<Tok>], names_: &[Option<String>]) -> Vec<
     let mut runs: Vec<Tok> = vec![];
     let mut k: i64 = 0;
     while ((k) as usize) < os.len() && ((k) as usize) < parsers.len() {
-        append(&mut runs, &q("let #o = #parser?;", &vec![(String::from("o"), (*unsafe { nikaia_std::proven::read(&os, (k) as usize) }).copy_owned()), (String::from("parser"), (*unsafe { nikaia_std::proven::read(&parsers, (k) as usize) }).copy_owned())]));
+        let mut o = (*unsafe { nikaia_std::proven::read(&os, (k) as usize) }).copy_owned();
+        for (at, names) in handed.iter() {
+            let at = *at;
+            if at == k { o = names.copy_owned(); }
+        }
+        append(&mut runs, &q("let #o = #parser?;", &vec![(String::from("o"), o), (String::from("parser"), (*unsafe { nikaia_std::proven::read(&parsers, (k) as usize) }).copy_owned())]));
         k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
     }
     q("{ #runs #done }", &vec![(String::from("runs"), runs), (String::from("done"), ok(&q("( #os )", &vec![(String::from("os"), joined(&os, ","))])))])
@@ -850,6 +855,8 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             ModelPattern::Braced(inner) => { return self.generate_delimited_step(inner, "{", "}", in_cut, is_lexical); },
             _ => { },
         }
+        let handed = self.output_names(pattern);
+        if !handed.is_empty() { return self.output_step(pattern, &handed, in_cut, is_lexical); }
         let binding = get_inner_binding(pattern);
         let is_discarded = binding.is_none();
         let mut parser_expr = self.generate_parser_expr(pattern, is_lexical, is_discarded);
@@ -884,7 +891,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
 			let #name = #parser_expr?;
 		", &vec![(String::from("name"), ident(name)), (String::from("parser_expr"), parser_expr.copy_owned())])
     }
-    pub(crate) fn spanned_step(&self, name: Vec<Tok>, span_var: &str, p: &[Tok]) -> Vec<Tok> {
+    pub fn spanned_step(&self, name: Vec<Tok>, span_var: &str, p: &[Tok]) -> Vec<Tok> {
         let mut span = q("let (__wg_from, __wg_to) = (__wg_from, __wg::ParserInput::offset(input));", &vec![]);
         if self.moves_spans() {
             let at = ident(&if self.streams.drops { "span_past" } else { "span_at" });
@@ -1994,7 +2001,10 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
     pub fn generate_sequence_parser(&mut self, seq: &[ModelPattern], is_lexical: bool, discard: bool) -> Vec<Tok> {
         let mut parsers: Vec<Vec<Tok>> = vec![];
         let mut names_: Vec<Option<String>> = vec![];
-        let bound = guard_reads_a_label(seq);
+        let mut output_names: Vec<Vec<String>> = vec![];
+        output_names.reserve(seq.iter().size_hint().0); for p in seq.iter() { output_names.push(self.output_names(p)); }
+        let bound = guard_reads_a_label(seq, &output_names);
+        let mut handed: Vec<(i64, Vec<Tok>)> = vec![];
         let mut in_cut = false;
         let mut i: i64 = 0;
         while i < seq.len() as i64 {
@@ -2021,7 +2031,21 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             if i > 0 && !is_lexical && !self.ws_empty { parsers.push(self.skip_expr(in_cut)); }
             let label = get_inner_binding(p);
             let discard_p = discard && label.is_none();
-            let p_expr = self.generate_parser_expr(p, is_lexical, discard_p);
+            let mut inside = nikaia_std::index::or(match output_names.get::<usize>(nikaia_std::count::of(i)) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || vec![].into());
+            let mut p_expr: Vec<Tok> = vec![];
+            if bound && !inside.is_empty() {
+                let at = parsers.len() as i64;
+                let own = nikaia_std::index::or(match label.as_ref() {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 23, "__o{}", __nikaia_f0).into());
+                if label.is_none() { inside.insert(0, nikaia_std::block::Text::from(own.to_string())); }
+                p_expr = self.output_handing_on(p, Some(&own), &inside, is_lexical);
+                handed.push((at, names_tuple(&inside)));
+            } else { p_expr = self.generate_parser_expr(p, is_lexical, discard_p); }
             if in_cut { parsers.push(self.cut_of(&p_expr)); } else { parsers.push(p_expr); }
             while (names_.len() as i64) < unsafe { nikaia_std::proven::sub::<i64>(parsers.len() as i64, 1) } { names_.push(None); }
             names_.push(label);
@@ -2030,7 +2054,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         while (names_.len() as i64) < parsers.len() as i64 { names_.push(None); }
         while (names_.len() as i64) > parsers.len() as i64 { names_.pop(); }
         let mut parser: Vec<Tok> = vec![];
-        if parsers.len() == 1 { parser = (*unsafe { nikaia_std::proven::read(&parsers, (0) as usize) }).copy_owned(); } else if bound { parser = seq_bound(&parsers, &names_); } else { parser = seq_of(&parsers); }
+        if parsers.len() == 1 { parser = (*unsafe { nikaia_std::proven::read(&parsers, (0) as usize) }).copy_owned(); } else if bound { parser = seq_bound(&parsers, &names_, &handed); } else { parser = seq_of(&parsers); }
         if has_cut(seq) {
             let mut scope = q("__wg::recorded_cut_scope__sync::<_, _, __WgEr, _>", &vec![]);
             if self.generic_ctx { scope = q("__wg::cut_scope__sync::<_, _, _>", &vec![]); }

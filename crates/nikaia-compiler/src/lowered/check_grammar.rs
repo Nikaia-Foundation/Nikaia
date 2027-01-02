@@ -83,7 +83,7 @@ pub(crate) fn grammar_a_stream_entry_in(view: &ParsedView<'_, '_, '_, '_, '_, '_
 // this was written - see `contracts::sync`.
 pub(crate) fn grammar_a_text_call(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &Pattern, rules: &collections::BTreeSet<String>) -> bool {
     match pattern {
-        Pattern::Ref { name, generics, args, .. } => { let name = *name; generics.is_empty() && !args.is_empty() && (world.words.resolve(&name) == "text" || world.words.resolve(&name) == "bytes") && !rules.contains(nikaia_std::index::as_text(&(world.words.resolve(&name)))) },
+        Pattern::Ref { name, generics, args, .. } => { let name = *name; generics.is_empty() && !args.is_empty() && (world.words.resolve(&name) == "text" || world.words.resolve(&name) == "bytes" || world.words.resolve(&name) == "output") && !rules.contains(nikaia_std::index::as_text(&(world.words.resolve(&name)))) },
         _ => false,
     }
 }
@@ -747,6 +747,7 @@ impl CheckState {
                     Pattern::Ref { name: called, args, config, .. } if grammar_a_text_call(world, &pat.node, rules) => {
                         let called = *called;
                         self.grammar_until_bound(world, host, called, config, &scope, &pat.span);
+                        if world.words.resolve(&called) == "output" { self.grammar_output_element(world, gram, args.len() as i64, &pat.span); }
                         for arg in args.iter() { out = self.grammar_values(world, host, gram, arg, rules, out); }
                     },
                     _ => { self.grammar_values(world, host, gram, pat, rules, scope.copy_owned()); },
@@ -780,6 +781,7 @@ impl CheckState {
             Pattern::Ref { name, args, config, .. } if grammar_a_text_call(world, &pattern.node, rules) => {
                 let name = *name;
                 self.grammar_until_bound(world, host, name, config, &scope, &pattern.span);
+                if world.words.resolve(&name) == "output" { self.grammar_output_element(world, gram, args.len() as i64, &pattern.span); }
                 let mut out = scope;
                 for arg in args.iter() { out = self.grammar_values(world, host, gram, arg, rules, out); }
                 return out;

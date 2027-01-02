@@ -581,6 +581,8 @@ pub fn parse_expr(mut s: Stream) -> Vec[Tok] throws {
 // parameters and the bindings written before the current pattern.
 pub struct Scope {
 	pub values: Vec[String],
+	// Whether the grammar has an output (`collect_bindings`).
+	pub outputs: bool,
 }
 
 impl Scope {
@@ -607,7 +609,7 @@ impl Scope {
 	}
 
 	fn bind(mut self, p: ref ModelPattern) {
-		for n in bindings_of(p) {
+		for n in bindings_of(p, self.outputs) {
 			self.values.push(n)
 		}
 	}
@@ -660,7 +662,7 @@ pub fn is_rule_type(ty: ref Vec[Tok]) -> bool {
 
 pub fn parse_grammar(keep ts: Vec[Tok]) -> GrammarDefinition sync throws {
 	let mut s = stream(ts)
-	let mut cx = Scope { values: [] }
+	let mut cx = Scope { values: [], outputs: false }
 	let mut imports: Vec[ImportedGrammar] = []
 	while s.peek_word(0, "import") {
 		imports.push(parse_import(s))
@@ -722,6 +724,7 @@ pub fn parse_grammar(keep ts: Vec[Tok]) -> GrammarDefinition sync throws {
 				throw fail("a grammar declares at most one `output`")
 			}
 			output = ty
+			cx.outputs = true
 		} else if peek_collect_decl(content) {
 			content.pos += 1
 			let path = parse_mod_path(content)
@@ -929,7 +932,7 @@ fn parse_variants(mut s: Stream, capture: bool, mut cx: Scope) -> Vec[RuleVarian
 		} else {
 			let mut bindings: Vec[String] = []
 			for p in pattern {
-				collect_bindings(p, bindings)
+				collect_bindings(p, cx.outputs, bindings)
 			}
 			if bindings.len() == 0 {
 				action = [Tok::Group("(", [])]

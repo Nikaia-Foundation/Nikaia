@@ -420,11 +420,12 @@ pub fn parse_expr(s: &mut Stream) -> Result<Vec<Tok>, nikaia_std::error::Thrown<
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Scope {
     pub values: Vec<String>,
+    pub outputs: bool,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for Scope {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.values)
+        nikaia_std::__nikaia_deep_size!(self.values) + nikaia_std::__nikaia_deep_size!(self.outputs)
     }
 }
 
@@ -441,7 +442,7 @@ impl Scope {
     }
     pub(crate) fn mark(&self) -> i64 { self.values.len() as i64 }
     pub(crate) fn reset(&mut self, mark: i64) { while self.values.len() > ((mark) as usize) { self.values.pop(); } }
-    pub(crate) fn bind(&mut self, p: &ModelPattern) { for n in bindings_of(p) { self.values.push(n); } }
+    pub(crate) fn bind(&mut self, p: &ModelPattern) { for n in bindings_of(p, self.outputs) { self.values.push(n); } }
     #[inline(always)]
     pub(crate) fn contains(&self, name: &str) -> bool {
         for v in self.values.iter() { if v == name { return true; } }
@@ -470,7 +471,7 @@ pub fn is_rule_type(ty: &[Tok]) -> bool {
 // this was written - see `contracts::sync`.
 pub fn parse_grammar(ts: Vec<Tok>) -> Result<GrammarDefinition, std::boxed::Box<dyn std::error::Error>> {
     let mut s = stream(ts);
-    let mut cx = Scope { values: vec![] };
+    let mut cx = Scope { values: vec![], outputs: false };
     let mut imports: Vec<ImportedGrammar> = vec![];
     while s.peek_word(0, "import") { imports.push(parse_import(&mut s)?); }
     s.word("grammar")?;
@@ -517,6 +518,7 @@ pub fn parse_grammar(ts: Vec<Tok>) -> Result<GrammarDefinition, std::boxed::Box<
             content.punct(";")?;
             if output.is_some() { return Err(nikaia_std::error::raise(fail(String::from("a grammar declares at most one `output`")), &"parse_grammar")); }
             output = Some(ty);
+            cx.outputs = true;
         } else if peek_collect_decl(&mut content) {
             content.pos += 1;
             let path = parse_mod_path(&mut content)?;
@@ -668,7 +670,7 @@ pub(crate) fn parse_variants(s: &mut Stream, capture: bool, cx: &mut Scope) -> R
             action = s.group("{")?.rest();
         } else {
             let mut bindings: Vec<String> = vec![];
-            for p in pattern.iter() { collect_bindings(p, &mut bindings); }
+            for p in pattern.iter() { collect_bindings(p, cx.outputs, &mut bindings); }
             if bindings.is_empty() { action = vec![Tok::Group(String::from("("), vec![])]; } else if bindings.len() == 1 { action = vec![Tok::Ident(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }).to_string()))]; } else {
                 let mut inner: Vec<Tok> = vec![];
                 let mut first = true;

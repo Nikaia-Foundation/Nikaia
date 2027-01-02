@@ -104,6 +104,14 @@ pub fn repeated_item(p: &[Tok], min: &[Tok]) -> Vec<Tok> {
 	", &vec![(String::from("p"), p.copy_owned()), (String::from("min"), min.copy_owned())])
 }
 
+pub(crate) fn push_once(out: &mut Vec<String>, name: &str) { if !nikaia_std::list::contains(&out, &name) { out.push(nikaia_std::block::Text::from(name.to_string())); } }
+
+pub(crate) fn names_tuple(names: &[String]) -> Vec<Tok> {
+    let mut parts: Vec<Tok> = vec![];
+    for n in names.iter() { append(&mut parts, &q("#name,", &vec![(String::from("name"), ident(n))])); }
+    q("(#parts)", &vec![(String::from("parts"), parts)])
+}
+
 impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed, __S14: nikaia_std::hash::Seed, __S15: nikaia_std::hash::Seed> Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13, __S14, __S15> {
     pub fn appends(&self, p: &ModelPattern) -> bool { !self.append_rules.is_empty() && pattern_appends(p, &self.append_rules) }
     pub fn any_appends(&self, ps: &[ModelPattern]) -> bool { !self.append_rules.is_empty() && any_pattern_appends(ps, &self.append_rules) }
@@ -147,6 +155,124 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         q("#list<#item>", &vec![(String::from("list"), self.collection()), (String::from("item"), ty_toks(item))])
     }
     pub fn output_param(&self) -> Vec<Tok> { q("__wg_rows: &::core::cell::RefCell<#list>", &vec![(String::from("list"), self.output_list())]) }
+    pub(crate) fn is_output(&self, path: &[Tok]) -> bool { self.grammar_.output.is_some() && path_is_ident(path, "output") && !self.user_rules.contains("output") }
+    pub(crate) fn step_names(&self, p: &ModelPattern, out: &mut Vec<String>) {
+        match p {
+            ModelPattern::Group(_, alts) => { if alts.len() == 1 {
+                self.steps_names(&unsafe { nikaia_std::proven::read(&alts, (0) as usize) }.seq, out);
+                return;
+            } },
+            ModelPattern::Parenthesized(ps) => {
+                self.steps_names(ps, out);
+                return;
+            },
+            ModelPattern::Bracketed(ps) => {
+                self.steps_names(ps, out);
+                return;
+            },
+            ModelPattern::Braced(ps) => {
+                self.steps_names(ps, out);
+                return;
+            },
+            ModelPattern::SpanBinding(inner, span) => {
+                let inner = nikaia_std::boxed::open(inner);
+                self.step_names(inner, out);
+                push_once(out, span);
+                return;
+            },
+            _ => { },
+        }
+        match get_inner_binding(p) {
+            Some(ref n) => { push_once(out, n); },
+            None => { },
+        }
+        for n in self.output_names(p) {
+            let _nikaia_turn = nikaia_std::block::Turn::start();
+            push_once(out, &n);
+        }
+    }
+    pub(crate) fn steps_names(&self, ps: &[ModelPattern], out: &mut Vec<String>) { for p in ps.iter() { self.step_names(p, out); } }
+    pub fn output_names(&self, pattern: &ModelPattern) -> Vec<String> {
+        let mut pattern = pattern;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &ModelPattern = '__nikaia_again: { return {
+        match pattern {
+            ModelPattern::RuleCall(b, path, _, args) => {
+                if !self.is_output(path) { return vec![]; }
+                let parts = match pattern_args(args) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+                let mut inside: Vec<String> = vec![];
+                self.steps_names(&parts, &mut inside);
+                if inside.is_empty() { return vec![]; }
+                let mut names: Vec<String> = vec![];
+                match b {
+                    Some(own) => { names.push(nikaia_std::block::Text::from(own.to_string())); },
+                    None => { },
+                }
+                for n in inside.iter() {
+                    let _nikaia_turn = nikaia_std::block::Turn::start();
+                    push_once(&mut names, n);
+                }
+                names
+            },
+            ModelPattern::SpanBinding(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+            ModelPattern::Group(None, alts) => if alts.len() == 1 && unsafe { nikaia_std::proven::read(&alts, (0) as usize) }.seq.len() == 1 { break '__nikaia_again (&unsafe { nikaia_std::proven::read(&alts, (0) as usize) }.seq[0]) } else { vec![] },
+            _ => vec![],
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                pattern = __nikaia_next;
+            }
+        }
+    }
+    pub fn output_step(&mut self, pattern: &ModelPattern, names: &[String], in_cut: bool, is_lexical: bool) -> Vec<Tok> {
+        let bound = names_tuple(names);
+        let mut p = self.output_handing_on(pattern, (get_inner_binding(pattern)).as_deref(), names, is_lexical);
+        if in_cut { p = self.cut_of(&p); }
+        match pattern {
+            ModelPattern::SpanBinding(_, span_var) => self.spanned_step(bound, span_var, &p),
+            _ => q("let #bound = #p?;", &vec![(String::from("bound"), bound), (String::from("p"), p)]),
+        }
+    }
+    pub fn output_handing_on(&mut self, pattern: &ModelPattern, own: Option<&str>, names: &[String], is_lexical: bool) -> Vec<Tok> {
+        let mut pattern = pattern;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &ModelPattern = '__nikaia_again: { return {
+        let parts: Vec<ModelPattern> = match pattern {
+            ModelPattern::SpanBinding(inner, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
+            ModelPattern::Group(_, alts) => return break '__nikaia_again (&(&alts[0]).seq[0]),
+            ModelPattern::RuleCall(_, _, _, args) => match pattern_args(args) { Some(__nikaia_value) => __nikaia_value, None => return pattern_args_error() },
+            _ => return vec![],
+        };
+        let steps = self.with_covering(false, |c| { (*c).generate_sequence_steps(&parts, false, is_lexical) });
+        let mut inside: Vec<String> = vec![];
+        self.steps_names(&parts, &mut inside);
+        let listed = match own {
+            Some(name) => if nikaia_std::list::contains(&inside, &name) { vec![] } else { q("let #name = __wg_rows.into_inner();", &vec![(String::from("name"), ident(name))]) },
+            None => vec![],
+        };
+        let p = q("
+			{
+				let __wg_rows: ::core::cell::RefCell<#list> = ::core::default::Default::default();
+				let #inside = {
+					let __wg_rows = &__wg_rows;
+					#steps
+					#inside
+				};
+				#listed
+				#done
+			}
+		", &vec![(String::from("list"), self.output_list()), (String::from("inside"), names_tuple(&inside)), (String::from("steps"), steps), (String::from("listed"), listed), (String::from("done"), ok(&names_tuple(names)))]);
+        self.edge(&p, Some(pattern))
+    } };
+            #[allow(unused_assignments)]
+            {
+                pattern = __nikaia_next;
+            }
+        }
+    }
     pub fn output_element(&mut self, args: &[Argument], is_lexical: bool) -> Vec<Tok> {
         let pattern = match pattern_args(args) { Some(__nikaia_value) => __nikaia_value, None => return pattern_args_error() };
         let inner = self.generate_sequence_parser(&pattern, is_lexical, true);

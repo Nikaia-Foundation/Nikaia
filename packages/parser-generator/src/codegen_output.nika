@@ -144,6 +144,22 @@ pub fn repeated_item(p: ref Vec[Tok], min: ref Vec[Tok]) -> Vec[Tok] {
 	", [("p", p.clone()), ("min", min.clone())])
 }
 
+// `name`, once: a name bound twice is the later value, as two `let`s are.
+fn push_once(mut out: Vec[String], name: String) {
+	if !out.contains(name) {
+		out.push(name.clone())
+	}
+}
+
+// `(a, b,)`, a pattern and a value alike.
+fn names_tuple(names: ref Vec[String]) -> Vec[Tok] {
+	let mut parts: Vec[Tok] = []
+	for n in names {
+		append(parts, q("#name,", [("name", ident(n))]))
+	}
+	return q("(#parts)", [("parts", parts)])
+}
+
 impl Codegen {
 	pub fn appends(ref self, p: ref ModelPattern) -> bool {
 		return !self.append_rules.is_empty() && pattern_appends(p, self.append_rules)
@@ -238,6 +254,168 @@ impl Codegen {
 
 	pub fn output_param(ref self) -> Vec[Tok] {
 		return q("__wg_rows: &::core::cell::RefCell<#list>", [("list", self.output_list())])
+	}
+
+	// Whether a call is the built-in `output(p)`, not a rule of that name.
+	fn is_output(ref self, path: ref Vec[Tok]) -> bool {
+		return self.grammar_.output != null
+			&& path_is_ident(path, "output")
+			&& !self.user_rules.contains("output")
+	}
+
+	// The names the step of `p` leaves in scope (`generate_step`).
+	fn step_names(ref self, p: ref ModelPattern, mut out: Vec[String]) {
+		match p {
+			ModelPattern::Group(_, alts) => if alts.len() == 1 {
+				self.steps_names(alts[0].seq, out)
+				return
+			}
+			ModelPattern::Parenthesized(ps) => {
+				self.steps_names(ps, out)
+				return
+			}
+			ModelPattern::Bracketed(ps) => {
+				self.steps_names(ps, out)
+				return
+			}
+			ModelPattern::Braced(ps) => {
+				self.steps_names(ps, out)
+				return
+			}
+			ModelPattern::SpanBinding(inner, span) => {
+				self.step_names(inner, out)
+				push_once(out, span)
+				return
+			}
+			else => {}
+		}
+		match get_inner_binding(p) {
+			n => push_once(out, n)
+			null => {}
+		}
+		for n in self.output_names(p) {
+			push_once(out, n)
+		}
+	}
+
+	fn steps_names(ref self, ps: ref Vec[ModelPattern], mut out: Vec[String]) {
+		for p in ps {
+			self.step_names(p, out)
+		}
+	}
+
+	// The names `output(p)` binds where `p` binds some: its own, if it has
+	// one, and those of `p`, which are the alternative's as they are without
+	// the `output(…)`. Empty for every other pattern.
+	pub fn output_names(ref self, pattern: ref ModelPattern) -> Vec[String] {
+		return match pattern {
+			ModelPattern::RuleCall(b, path, _, args) => {
+				if !self.is_output(path) {
+					return []
+				}
+				let parts = pattern_args(args) ?? return []
+				let mut inside: Vec[String] = []
+				self.steps_names(parts, inside)
+				if inside.len() == 0 {
+					return []
+				}
+				let mut names: Vec[String] = []
+				match b {
+					own => names.push(own.clone())
+					null => {}
+				}
+				for n in inside {
+					push_once(names, n)
+				}
+				names
+			}
+			ModelPattern::SpanBinding(inner, _) => self.output_names(inner)
+			// `s:span(output(p))` is a group of one around it.
+			ModelPattern::Group(null, alts) => if alts.len() == 1 && alts[0].seq.len() == 1 {
+				self.output_names(alts[0].seq[0])
+			} else {
+				[]
+			}
+			else => []
+		}
+	}
+
+	// The step of such an `output(p)`: the names come out of it as a tuple.
+	pub fn output_step(
+		mut self,
+		pattern: ref ModelPattern,
+		names: ref Vec[String],
+		in_cut: bool,
+		is_lexical: bool,
+	) -> Vec[Tok] {
+		let bound = names_tuple(names)
+		let mut p = self.output_handing_on(pattern, get_inner_binding(pattern), names, is_lexical)
+		if in_cut {
+			p = self.cut_of(p)
+		}
+		return match pattern {
+			ModelPattern::SpanBinding(_, span_var) => self.spanned_step(bound, span_var, p)
+			else => q("let #bound = #p?;", [("bound", bound), ("p", p)])
+		}
+	}
+
+	// An `output(p)` whose value is the tuple of `names`, the list among them
+	// as `own`, unless `p` binds that name too: the later value is the name's.
+	pub fn output_handing_on(
+		mut self,
+		pattern: ref ModelPattern,
+		own: String?,
+		names: ref Vec[String],
+		is_lexical: bool,
+	) -> Vec[Tok] {
+		let parts: Vec[ModelPattern] = match pattern {
+			ModelPattern::SpanBinding(inner, _) => return self.output_handing_on(
+				inner,
+				own,
+				names,
+				is_lexical,
+			)
+			ModelPattern::Group(_, alts) => return self.output_handing_on(
+				alts[0].seq[0],
+				own,
+				names,
+				is_lexical,
+			)
+			ModelPattern::RuleCall(_, _, _, args) => pattern_args(args)
+				?? return pattern_args_error()
+			else => return []
+		}
+		let steps = self.with_covering(
+			false,
+			fn(mut c) { c.generate_sequence_steps(parts, false, is_lexical) },
+		)
+		let mut inside: Vec[String] = []
+		self.steps_names(parts, inside)
+		let listed = match own {
+			name => if inside.contains(name) { [] } else {
+				q("let #name = __wg_rows.into_inner();", [("name", ident(name))])
+			}
+			null => []
+		}
+		let p = q("
+			{
+				let __wg_rows: ::core::cell::RefCell<#list> = ::core::default::Default::default();
+				let #inside = {
+					let __wg_rows = &__wg_rows;
+					#steps
+					#inside
+				};
+				#listed
+				#done
+			}
+		", [
+			("list", self.output_list()),
+			("inside", names_tuple(inside)),
+			("steps", steps),
+			("listed", listed),
+			("done", ok(names_tuple(names))),
+		])
+		return self.edge(p, pattern)
 	}
 
 	// `output(p)`: a list of its own, `p` appending to it, and the list.

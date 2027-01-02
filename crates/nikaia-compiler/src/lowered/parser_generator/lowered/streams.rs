@@ -296,18 +296,19 @@ pub(crate) fn stream_crossings<__S0: nikaia_std::hash::Seed>(rule: &Rule, at: i6
         idents_of_pattern(unsafe { nikaia_std::proven::read(&v.pattern, (k) as usize) }, &mut after);
         k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
     }
+    let outputs = g.output.is_some() && !rules.contains_key("output");
     let mut before: Vec<Bound> = vec![];
     k = 0;
     while k < at {
         let _nikaia_turn = nikaia_std::block::Turn::start();
-        stream_bindings_of(unsafe { nikaia_std::proven::read(&v.pattern, (k) as usize) }, &mut before);
+        stream_bindings_of(unsafe { nikaia_std::proven::read(&v.pattern, (k) as usize) }, outputs, &mut before);
         k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
     }
     let mut later: Vec<Bound> = vec![];
     k = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     while k < v.pattern.len() as i64 {
         let _nikaia_turn = nikaia_std::block::Turn::start();
-        stream_bindings_of(unsafe { nikaia_std::proven::read(&v.pattern, (k) as usize) }, &mut later);
+        stream_bindings_of(unsafe { nikaia_std::proven::read(&v.pattern, (k) as usize) }, outputs, &mut later);
         k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
     }
     let carried = stream_typed(&before, &after, rules, g, stream)?;
@@ -340,7 +341,19 @@ pub(crate) fn stream_typed<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash:
     Ok(out)
 }
 
-pub(crate) fn stream_bindings_of(p: &ModelPattern, out: &mut Vec<Bound>) {
+pub(crate) fn stream_bindings_of(p: &ModelPattern, outputs: bool, out: &mut Vec<Bound>) {
+    match p {
+        ModelPattern::RuleCall(_, path, _, args) => { if outputs && path_is_ident(path, "output") {
+            for a in args.iter() {
+                let _nikaia_turn = nikaia_std::block::Turn::start();
+                match a.pattern() {
+                    Some(ref q) => { stream_bindings_of(q, outputs, out); },
+                    None => { },
+                }
+            }
+        } },
+        _ => { },
+    }
     let named: Option<String> = match p {
         ModelPattern::Lit(b, _) => match b {
             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
@@ -382,7 +395,7 @@ pub(crate) fn stream_bindings_of(p: &ModelPattern, out: &mut Vec<Bound>) {
     match p {
         ModelPattern::SpanBinding(inner, span) => {
             let inner = nikaia_std::boxed::open(inner);
-            stream_bindings_of(inner, out);
+            stream_bindings_of(inner, outputs, out);
             out.push_in(Bound { name: nikaia_std::block::Text::from(span.to_string()), source: p.clone() }, nikaia_std::block::place::Outside);
         },
         ModelPattern::Peek(inner, b) => { let inner = nikaia_std::boxed::open(inner); match b {
@@ -392,25 +405,25 @@ pub(crate) fn stream_bindings_of(p: &ModelPattern, out: &mut Vec<Bound>) {
         ModelPattern::Group(_, alts) => { if alts.len() == 1 {
             for q in unsafe { nikaia_std::proven::read(&alts, (0) as usize) }.seq.iter() {
                 let _nikaia_turn = nikaia_std::block::Turn::start();
-                stream_bindings_of(q, out);
+                stream_bindings_of(q, outputs, out);
             }
         } },
         ModelPattern::Bracketed(seq) => {
             for q in seq.iter() {
                 let _nikaia_turn = nikaia_std::block::Turn::start();
-                stream_bindings_of(q, out);
+                stream_bindings_of(q, outputs, out);
             }
         },
         ModelPattern::Braced(seq) => {
             for q in seq.iter() {
                 let _nikaia_turn = nikaia_std::block::Turn::start();
-                stream_bindings_of(q, out);
+                stream_bindings_of(q, outputs, out);
             }
         },
         ModelPattern::Parenthesized(seq) => {
             for q in seq.iter() {
                 let _nikaia_turn = nikaia_std::block::Turn::start();
-                stream_bindings_of(q, out);
+                stream_bindings_of(q, outputs, out);
             }
         },
         _ => { },

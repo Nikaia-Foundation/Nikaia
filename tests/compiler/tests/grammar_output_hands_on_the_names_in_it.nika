@@ -1,0 +1,46 @@
+// The names inside `output(p)` are the alternative's, as those inside `text(p)`
+// are (ADR-grammar-syntax-v1 D23, #6163): one parse yields a value and writes a
+// list. A guard after it reads them too, and a list nobody labels is dropped.
+grammar Both {
+	output i64
+	entry rule all -> i64 = rows:output(ns:N*) eof -> { ns.len() * 100 + rows.len() }
+	entry rule value -> i64 = output(ns:N*) eof -> { ns.len() }
+	entry rule two -> String = rows:output(a:N "," b:text(x:N y:N)) if(a < 5) ";" -> {
+		f"{a} [{b}] {x} {y}, {rows.len()} rows"
+	}
+	entry rule cut -> i64 = "=" => rows:output(n:N) ";" -> { n * 10 + rows.len() }
+	entry rule within -> i64 = o:output(a:N i:output(b:N c:N)) eof -> {
+		a * 10000 + b * 1000 + c * 100 + o.len() * 10 + i.len()
+	}
+	rule N -> i64 = d:dec[i64](digit+) -> {
+		append(d)
+		append(-d)
+		d
+	}
+}
+
+// Over a `Bytes`, in a grammar of its own: `span` has one type in a grammar.
+grammar Spanned {
+	output i64
+	entry rule covered -> String = s:span(rows:output(n:N)) eof -> {
+		f"{n} {rows.len()} {s.start}..{s.end}"
+	}
+	rule N -> i64 = d:dec[i64](digit+) -> {
+		append(d)
+		append(-d)
+		d
+	}
+}
+
+fn bytes_of(text: String) -> Bytes {
+	return Bytes(text.bytes().collect())
+}
+
+fn main() throws {
+	println(f"{Both::all("7 8 9")} {Both::value("7 8 9")}")
+	println(Both::two("1, 2 3;"))
+	println(Both::two("6, 2 3;") catch { "refused" })
+	println(f"{Both::cut("= 4;")}")
+	println(Spanned::covered(bytes_of("42")))
+	println(f"{Both::within("1 2 3")}")
+}

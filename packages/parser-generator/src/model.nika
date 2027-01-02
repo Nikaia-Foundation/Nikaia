@@ -189,10 +189,23 @@ impl Argument {
 // --- What `model.rs` and `parser.rs` work out on a pattern ----------------
 
 // `Pattern::collect_bindings`: the names a pattern binds, in order.
-pub fn collect_bindings(p: ref ModelPattern, mut acc: Vec[String]) {
+// `outputs`: whether the grammar has an output, so that `output(p)` is the
+// built-in, which hands on the names in `p`, and not a rule of that name.
+pub fn collect_bindings(p: ref ModelPattern, outputs: bool, mut acc: Vec[String]) {
 	match p {
 		ModelPattern::Lit(b, _) => push_some(acc, b)
-		ModelPattern::RuleCall(b, _, _, _) => push_some(acc, b)
+		ModelPattern::RuleCall(b, path, _, args) => {
+			push_some(acc, b)
+			if outputs && path_is_ident(path, "output") {
+				// `output(p)` hands on what `p` binds (`output_names`).
+				for a in args {
+					match a.pattern() {
+						q => collect_bindings(q, outputs, acc)
+						null => {}
+					}
+				}
+			}
+		}
 		ModelPattern::Group(b, alts) => {
 			if b != null {
 				push_some(acc, b)
@@ -200,60 +213,60 @@ pub fn collect_bindings(p: ref ModelPattern, mut acc: Vec[String]) {
 				for a in alts {
 					if a.action == null {
 						for q in a.seq {
-							collect_bindings(q, acc)
+							collect_bindings(q, outputs, acc)
 						}
 					}
 				}
 			}
 		}
-		ModelPattern::Bracketed(ps) => for_each_bound(ps, acc)
-		ModelPattern::Braced(ps) => for_each_bound(ps, acc)
-		ModelPattern::Parenthesized(ps) => for_each_bound(ps, acc)
+		ModelPattern::Bracketed(ps) => for_each_bound(ps, outputs, acc)
+		ModelPattern::Braced(ps) => for_each_bound(ps, outputs, acc)
+		ModelPattern::Parenthesized(ps) => for_each_bound(ps, outputs, acc)
 		ModelPattern::Recover(b, body, _, _) => {
 			if b != null {
 				push_some(acc, b)
 			} else {
-				collect_bindings(body, acc)
+				collect_bindings(body, outputs, acc)
 			}
 		}
 		ModelPattern::Peek(q, b) => {
 			if b != null {
 				push_some(acc, b)
 			} else {
-				collect_bindings(q, acc)
+				collect_bindings(q, outputs, acc)
 			}
 		}
 		ModelPattern::Until(b, q, _) => {
 			if b != null {
 				push_some(acc, b)
 			} else {
-				collect_bindings(q, acc)
+				collect_bindings(q, outputs, acc)
 			}
 		}
 		ModelPattern::Count(b, q) => {
 			if b != null {
 				push_some(acc, b)
 			} else {
-				collect_bindings(q, acc)
+				collect_bindings(q, outputs, acc)
 			}
 		}
 		ModelPattern::Fold(f) => {
 			if f.binding != null {
 				push_some(acc, f.binding)
 			} else {
-				collect_bindings(f.pattern, acc)
+				collect_bindings(f.pattern, outputs, acc)
 			}
 		}
-		ModelPattern::Optional(q) => collect_bindings(q, acc)
-		ModelPattern::Repeat(q) => collect_bindings(q, acc)
-		ModelPattern::Plus(q) => collect_bindings(q, acc)
-		ModelPattern::Bounded(q, _, _, _) => collect_bindings(q, acc)
-		ModelPattern::Not(q) => collect_bindings(q, acc)
-		ModelPattern::LexicalScope(q) => collect_bindings(q, acc)
-		ModelPattern::SpacedScope(q) => collect_bindings(q, acc)
+		ModelPattern::Optional(q) => collect_bindings(q, outputs, acc)
+		ModelPattern::Repeat(q) => collect_bindings(q, outputs, acc)
+		ModelPattern::Plus(q) => collect_bindings(q, outputs, acc)
+		ModelPattern::Bounded(q, _, _, _) => collect_bindings(q, outputs, acc)
+		ModelPattern::Not(q) => collect_bindings(q, outputs, acc)
+		ModelPattern::LexicalScope(q) => collect_bindings(q, outputs, acc)
+		ModelPattern::SpacedScope(q) => collect_bindings(q, outputs, acc)
 		ModelPattern::SpanBinding(q, id) => {
 			acc.push(id.clone())
-			collect_bindings(q, acc)
+			collect_bindings(q, outputs, acc)
 		}
 		ModelPattern::Fail(_) => {}
 		ModelPattern::Guard(_, _) => {}
@@ -261,9 +274,9 @@ pub fn collect_bindings(p: ref ModelPattern, mut acc: Vec[String]) {
 	}
 }
 
-fn for_each_bound(ps: ref Vec[ModelPattern], mut acc: Vec[String]) {
+fn for_each_bound(ps: ref Vec[ModelPattern], outputs: bool, mut acc: Vec[String]) {
 	for q in ps {
-		collect_bindings(q, acc)
+		collect_bindings(q, outputs, acc)
 	}
 }
 
@@ -274,9 +287,9 @@ fn push_some(mut acc: Vec[String], b: String?) {
 	}
 }
 
-pub fn bindings_of(p: ref ModelPattern) -> Vec[String] {
+pub fn bindings_of(p: ref ModelPattern, outputs: bool) -> Vec[String] {
 	let mut acc: Vec[String] = []
-	collect_bindings(p, acc)
+	collect_bindings(p, outputs, acc)
 	return acc
 }
 

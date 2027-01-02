@@ -209,14 +209,14 @@ fn seq_of(parsers: ref Vec[Vec[Tok]]) -> Vec[Tok] {
 	for _ in parsers {
 		names_.push(null)
 	}
-	return seq_bound(parsers, names_)
+	return seq_bound(parsers, names_, [])
 }
 
 // Whether a guard in a sequence reads a label bound before it in the same
 // sequence (ADR 26 D4): any guard after an element with a label.
-fn guard_reads_a_label(seq: ref Vec[ModelPattern]) -> bool {
+fn guard_reads_a_label(seq: ref Vec[ModelPattern], handed: ref Vec[Vec[String]]) -> bool {
 	let mut labelled = false
-	for p in seq {
+	for (p, names_) in seq.iter().zip(handed.iter()) {
 		let is_guard = match p {
 			ModelPattern::Guard(_, _) => true
 			else => false
@@ -224,7 +224,7 @@ fn guard_reads_a_label(seq: ref Vec[ModelPattern]) -> bool {
 		if labelled && is_guard {
 			return true
 		}
-		if get_inner_binding(p) != null {
+		if get_inner_binding(p) != null || names_.len() > 0 {
 			labelled = true
 		}
 	}
@@ -237,7 +237,14 @@ fn guard_reads_a_label(seq: ref Vec[ModelPattern]) -> bool {
 // The steps leave by `?`, so what is handed back is a closure's body or
 // stands directly before another `?`; both leave the same function with the
 // same error.
-fn seq_bound(parsers: ref Vec[Vec[Tok]], names_: ref Vec[String?]) -> Vec[Tok] {
+//
+// `handed`: by its number, a parser whose value is a tuple of more names than
+// its own (`output_names`).
+fn seq_bound(
+	parsers: ref Vec[Vec[Tok]],
+	names_: ref Vec[String?],
+	handed: ref Vec[(i64, Vec[Tok])],
+) -> Vec[Tok] {
 	let mut os: Vec[Vec[Tok]] = []
 	let mut n = 0
 	while n < names_.len() {
@@ -250,10 +257,13 @@ fn seq_bound(parsers: ref Vec[Vec[Tok]], names_: ref Vec[String?]) -> Vec[Tok] {
 	let mut runs: Vec[Tok] = []
 	let mut k = 0
 	while k < os.len() && k < parsers.len() {
-		append(
-			runs,
-			q("let #o = #parser?;", [("o", os[k].clone()), ("parser", parsers[k].clone())]),
-		)
+		let mut o = os[k].clone()
+		for (at, names) in handed {
+			if at == k {
+				o = names.clone()
+			}
+		}
+		append(runs, q("let #o = #parser?;", [("o", o), ("parser", parsers[k].clone())]))
 		k += 1
 	}
 	return q(
@@ -1158,6 +1168,11 @@ impl Codegen {
 			else => {}
 		}
 
+		let handed = self.output_names(pattern)
+		if handed.len() > 0 {
+			return self.output_step(pattern, handed, in_cut, is_lexical)
+		}
+
 		let binding = get_inner_binding(pattern)
 		let is_discarded = binding == null
 
@@ -1237,7 +1252,7 @@ impl Codegen {
 
 	// A step whose span is bound with `@`: in the whole input's positions
 	// where spans are moved (a stream's steps).
-	fn spanned_step(ref self, name: Vec[Tok], span_var: String, p: ref Vec[Tok]) -> Vec[Tok] {
+	pub fn spanned_step(ref self, name: Vec[Tok], span_var: String, p: ref Vec[Tok]) -> Vec[Tok] {
 		let mut span = q(
 			"let (__wg_from, __wg_to) = (__wg_from, __wg::ParserInput::offset(input));",
 			[],
@@ -3430,7 +3445,12 @@ impl Codegen {
 		// The label each parser binds, where a guard after it reads it
 		// (ADR 26 D4): such a sequence runs as statements, see `seq_bound`.
 		let mut names_: Vec[String?] = []
-		let bound = guard_reads_a_label(seq)
+		let mut output_names: Vec[Vec[String]] = []
+		for p in seq {
+			output_names.push(self.output_names(p))
+		}
+		let bound = guard_reads_a_label(seq, output_names)
+		let mut handed: Vec[(i64, Vec[Tok])] = []
 		let mut in_cut = false
 
 		let mut i = 0
@@ -3470,7 +3490,21 @@ impl Codegen {
 			// even where nobody reads the sequence's value.
 			let label = get_inner_binding(p)
 			let discard_p = discard && label == null
-			let p_expr = self.generate_parser_expr(p, is_lexical, discard_p)
+			let mut inside = output_names.get(i)?.clone() ?? []
+			let mut p_expr: Vec[Tok] = []
+			if bound && inside.len() > 0 {
+				// So are the names an `output(p)` hands on; the value is the
+				// list still.
+				let at = parsers.len()
+				let own = label?.clone() ?? f"__o{at}"
+				if label == null {
+					inside.insert(0, own.clone())
+				}
+				p_expr = self.output_handing_on(p, own, inside, is_lexical)
+				handed.push((at, names_tuple(inside)))
+			} else {
+				p_expr = self.generate_parser_expr(p, is_lexical, discard_p)
+			}
 			if in_cut {
 				parsers.push(self.cut_of(p_expr))
 			} else {
@@ -3493,7 +3527,7 @@ impl Codegen {
 		if parsers.len() == 1 {
 			parser = parsers[0].clone()
 		} else if bound {
-			parser = seq_bound(parsers, names_)
+			parser = seq_bound(parsers, names_, handed)
 		} else {
 			parser = seq_of(parsers)
 		}

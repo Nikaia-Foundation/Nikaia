@@ -43,7 +43,7 @@ impl EmitState {
 			Pattern::Seq(_) => nested,
 			Pattern::Group(_) => nested,
 			Pattern::Bind { .. } => nested,
-			else => true,
+			else => nested || !emit_is_an_output(world, walk, pattern.node),
 		}
 		// What a label binds is read, and so is all below it.
 		let read = walk.grammar_read
@@ -932,6 +932,17 @@ fn emit_is_a_binding_text(world: ref EmitWorld, walk: ref EmitWalk, pattern: ref
 			&& !walk.grammar_nested
 			&& !walk.grammar_rules.contains(emit_text(world, name))
 			&& args.iter().any(fn(arg) { emit_binds_a_name(arg.node) }),
+		else => false,
+	}
+}
+
+/// Whether a pattern is the built-in `output(p)` (ADR-grammar-syntax-v1 D23),
+/// not a rule of that name: what `p` binds is the alternative's.
+fn emit_is_an_output(world: ref EmitWorld, walk: ref EmitWalk, pattern: ref Pattern) -> bool {
+	return match pattern {
+		Pattern::Ref { name, args, .. } => args.len() > 0
+			&& emit_text(world, name) == "output"
+			&& !walk.grammar_rules.contains("output"),
 		else => false,
 	}
 }

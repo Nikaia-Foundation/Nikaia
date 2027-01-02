@@ -1,0 +1,54 @@
+// The names in `output(p)` where it stands inside something else (#6387): in a
+// repeated sequence, where a guard after it reads them, behind a cut, and
+// around another `output(..)` that repeats. An inner name equal to the label
+// is the later one and wins, and a stream's items read the names before them.
+grammar Rows {
+	output i64
+	entry rule small -> String = rows:output((output(n:N) if(n < 5) ";")+) rest:text(any*) -> {
+		f"{rows.len()} [{rest}]"
+	}
+	entry rule lists -> i64 = all:(one:output(n:N m:N) if(n < m) ";")+ eof -> { all.len() }
+	entry rule written -> i64 = rows:output((n:N if(n < 5) ";")+) eof -> { rows.len() }
+	entry rule cut -> i64 = "=" => rows:output(n:N) ";" -> { n + rows.len() }
+	entry rule deep -> i64 = o:output(output((a:N "," b:N ";")*) last:N) eof -> {
+		last * 10 + o.len()
+	}
+	entry rule same -> i64 = rows:output(rows:N) eof -> { rows + 1 }
+	rule N -> i64 = d:dec[i64](digit+) -> {
+		append(d)
+		d
+	}
+}
+
+grammar Lines {
+	output i64
+	rule WS = "" -> { }
+	@stream entry rule lines -> i64 = output(h:N) ":" line(h)*
+	rule line(h: i64) -> i64 = a:M "\n" -> { h * 100 + a }
+	rule M -> i64 = d:dec[i64](digit+) -> { d }
+	rule N -> i64 = d:M -> {
+		append(d)
+		d
+	}
+}
+
+// Without the line `output T` the name is free for a rule.
+grammar Named {
+	entry rule all -> i64 = a:output "," b:output eof -> { a * 10 + b }
+	rule output -> i64 = d:dec[i64](digit+) -> { d }
+}
+
+fn main() throws {
+	println(Rows::small("1; 2; 7; 3;"))
+	println(f"{Rows::lists("1 2; 3 4;")}")
+	println(Rows::lists("1 2; 4 3;") catch { 0 })
+	println(f"{Rows::written("1; 2; 3;")}")
+	println(f"{Rows::cut("= 4;")}")
+	println(Rows::cut("= x;") catch { -1 })
+	println(f"{Rows::deep("1,2; 3,4; 5")}")
+	println(f"{Rows::same("6")}")
+	for n in Lines::lines("7:1\n2\n") {
+		println(f"{n}")
+	}
+	println(f"{Named::all("1,2")}")
+}
