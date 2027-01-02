@@ -86,7 +86,8 @@ impl<'a> PackageFacts<'a> {
         let first = match units.first() { Some(__nikaia_value) => __nikaia_value, None => return None };
         let views = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |unit| { unit.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         let asked = compiler::Asked { names: &first.interner, own, library };
-        Some(PackageFacts { results: compiler::result_package(&asked), check: compiler::check_program_package(&views, own, library), keep: keep_beside(units, own, library), own_methods: compiler::method_index(own), library_methods: compiler::method_index(library), fields_by_base: compiler::fields_by_base(own, library), handed: panics_differ(units, own, library), files: views })
+        let own_methods = compiler::method_index(own);
+        Some(PackageFacts { results: compiler::result_package(&asked), check: compiler::check_program_package(&views, own, library, &own_methods), keep: keep_beside(units, own, library), own_methods, library_methods: compiler::method_index(library), fields_by_base: compiler::fields_by_base(own, library), handed: panics_differ(units, own, library), files: views })
     }
 }
 
@@ -247,8 +248,8 @@ pub(crate) fn walked_in(ask: &CheckAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, inde
     let at = here_among(parsed, ask.beside);
     let here_at = nikaia_std::index::or(at, || -1);
     let here = parsed.view();
-    let world = compiler::CheckWorld { words: &parsed.interner, own: ask.own, library: ask.library, own_methods: indexes.own, library_methods: indexes.library, callees: compiler::check_callees(&here, indexed), here, parts_beside: compiler::check_parts_beside(&views, here_at), beside: views, here_at, fields_by_base: indexes.fields, package_files: indexes.files, newly_throws: ask.newly.thrown.copy_owned(), keepers: ask.newly.keepers.copy_owned(), newly_keeps: ask.newly.keeps.iter().map(|__nikaia_tuple11055| {
-        let (callee, all) = __nikaia_tuple11055;
+    let world = compiler::CheckWorld { words: &parsed.interner, own: ask.own, library: ask.library, own_methods: indexes.own, library_methods: indexes.library, callees: compiler::check_callees(&here, indexed), here, parts_beside: compiler::check_parts_beside(&views, here_at), beside: views, here_at, fields_by_base: indexes.fields, package_files: indexes.files, newly_throws: ask.newly.thrown.copy_owned(), keepers: ask.newly.keepers.copy_owned(), newly_keeps: ask.newly.keeps.iter().map(|__nikaia_tuple11100| {
+        let (callee, all) = __nikaia_tuple11100;
         let moved = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match all.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |kept| { (nikaia_std::block::Text::from(kept.param.to_string()), kept.now, nikaia_std::block::Text::from(kept.ty.to_string())) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         (nikaia_std::block::Text::from(callee.to_string()), moved)
     }).collect(), package: ask.package.as_ref().map(|__nikaia_it| &__nikaia_it.check), raw_sinks_warn: build_state::raw_sinks_are_warn(), races: nikaia_std::block::List::from((build_state::program_races_table()).into_iter().map(|x0| nikaia_std::block::Text::from(x0)).collect::<::std::vec::Vec<_>>()) };
@@ -321,8 +322,8 @@ impl<'a> Host<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a> {
             _ => return not_run(String::from("It is not a call of a function by name.")),
         };
         let value = compiler::Expr::Call { func: nikaia_std::block::Boxed::new(named), args: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |value| { ast::int_literal(compiler::integer_of_count(value).magnitude, value < 0) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), config: vec![], id: compiler::fresh_id() };
-        let known: collections::BTreeMap<String, compiler::BuildValue> = comptimes.iter().map(|__nikaia_tuple18033| {
-            let (name, value) = __nikaia_tuple18033; let value = nikaia_std::num::value(value);
+        let known: collections::BTreeMap<String, compiler::BuildValue> = comptimes.iter().map(|__nikaia_tuple18078| {
+            let (name, value) = __nikaia_tuple18078; let value = nikaia_std::num::value(value);
             (nikaia_std::block::Text::from(name.to_string()), compiler::BuildValue::Int(compiler::integer_of_count(value)))
         }).collect();
         match self.compute_comptime(&value, result, CLAIM_BOUND, &known, &collections::BTreeMap::new(), None, None) {

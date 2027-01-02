@@ -69,7 +69,7 @@ pub fn common_integer(a: String, b: String) -> String? sync {
 fn an_integer_named(ty: ref Ty) -> String? sync {
 	return match ty {
 		Ty::Named { name, args, view } => if !view && args.len() == 0 && integer_rank(name) >= 0 {
-			name.clone()
+			name
 		} else {
 			null
 		},
@@ -89,7 +89,7 @@ fn a_plain_name(ty: ref Ty) -> String? sync {
 /// without loss** (D32): `u32` into `i64`, never `u64` into `i64`.
 fn widened_into(found: ref Ty, want: ref Ty) -> String? sync {
 	let from = an_integer_named(found) ?? ""
-	let into = an_integer_named(want) ?? ""
+	let into = an_integer_named(want)?.clone() ?? ""
 	if from.is_empty() || into.is_empty() || from == into {
 		return null
 	}

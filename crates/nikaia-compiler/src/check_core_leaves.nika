@@ -1758,7 +1758,7 @@ fn a_list_of_code_wanted(value: ref Expr, want: ref Ty) -> Ty? sync {
 
 /// **The declared type of a tuple of code** written as `value`, or made by the
 /// arms of the choice it is (#5738); nothing for any other value or type.
-fn a_tuple_of_code_wanted(value: ref Expr, want: ref Ty) -> Ty? sync {
+fn a_tuple_of_code_wanted(value: ref Expr, want: Ty) -> Ty? sync {
 	let written = match value {
 		Expr::Tuple(_, _) => true,
 		else => check_core_code_a_choice(value),
@@ -1768,7 +1768,7 @@ fn a_tuple_of_code_wanted(value: ref Expr, want: ref Ty) -> Ty? sync {
 	}
 	return match want {
 		Ty::Nullable(held) => a_tuple_of_code_wanted(value, held),
-		Ty::Tuple(_) => if holds_kept_code(want) { want.clone() } else { null },
+		Ty::Tuple(_) => if holds_kept_code(want) { want } else { null },
 		else => null,
 	}
 }
@@ -1794,7 +1794,7 @@ fn code_in_an_argument_handed[H: CheckHost](
 		state.code_is_kept_as(list, arg)
 		return
 	}
-	let made = substitute(a_tuple_of_code_wanted(arg, want) ?? return, bound)
+	let made = substitute(a_tuple_of_code_wanted(arg, want)?.clone() ?? return, bound)
 	let found = walked.last() ?? return
 	check_core_a_kept_lambda(state, world, host, made, arg, span)
 	check_core_code_fitted(state, world, found, made, arg)

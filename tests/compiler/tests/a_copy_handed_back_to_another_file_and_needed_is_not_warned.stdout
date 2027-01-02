@@ -1,0 +1,18 @@
+kept:
+n2 n2
+
+changed:
+n2 n3
+
+given:
+n2 1
+
+value:
+n2
+n2
+
+published:
+n2
+note: 1 pub function never pauses and does not promise it: `shape`
+  help: write `sync` after the result, and callers in other packages can rely on it
+

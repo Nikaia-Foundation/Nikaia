@@ -4442,7 +4442,7 @@ impl CheckState {
 			},
 			else => return,
 		}
-		let root = place_clone_root(world, receiver) ?? return
+		let root = place_clone_root(world.words, receiver) ?? return
 		// **Not a name that is a view, at a library's parameter** (ADR-text-representation-v2
 		// D27, #3159): `text::escape_control(line.clone())`, `line` a piece a
 		// `for` walks, a `trim` or a lent parameter, needs the copy: a
@@ -4655,7 +4655,7 @@ impl CheckState {
 		value: ref Expr,
 		bound: ref Ty,
 	) sync {
-		if clone_of_a_made_value(world, value) && !clone_holds_a_view(bound) {
+		if clone_of_a_made_value(world.words, value) && !clone_holds_a_view(bound) {
 			self.flow.clone_owners.insert(id)
 		}
 	}
@@ -4868,7 +4868,7 @@ impl CheckState {
 		if !check_core_stmt_a_place(self, receiver) {
 			return
 		}
-		let root: String = place_clone_root(world, receiver) ?? return
+		let root: String = place_clone_root(world.words, receiver) ?? return
 		if bound.is_a_view()
 			|| clone_holds_a_view(bound)
 			|| clone_of_the_unknown(bound)
@@ -5031,7 +5031,7 @@ impl CheckState {
 			else => read,
 		}
 		if !check_core_life_scalar(held) { return }
-		let site = handed_copy_read(world, base, self.flow.hand_backs.candidates, false) ?? return
+		let site = handed_copy_read(world.words, base, self.flow.hand_backs.candidates, false) ?? return
 		self.flow.hand_backs.read_only.insert(site)
 	}
 
@@ -5067,8 +5067,8 @@ impl CheckState {
 			Ty::Nullable(inner) => inner,
 			else => bound,
 		}
-		let place = handed_copy_argument(world, call, self.flow.hand_backs.candidates, false) ?? return
-		let root: String = place_clone_root(world, place) ?? return
+		let place = handed_copy_argument(world.words, call, self.flow.hand_backs.candidates, false) ?? return
+		let root: String = place_clone_root(world.words, place) ?? return
 		let path = dotted_path(world, place) ?? ""
 		if held_type.is_a_view()
 			|| clone_holds_a_view(held_type)
@@ -5119,20 +5119,20 @@ impl CheckState {
 	/// #4980), said where the file's last body ends. At least one call has to
 	/// read the result and no more; a call that keeps it copies it there
 	/// (ADR-views-v5 D12). Each mention of the function has to be a call: one
-	/// that is not, a function handed on as a value too, needs the copy.
+	/// that is not, a function handed on as a value too, needs the copy. A call
+	/// in another file of the package has to be one that only reads (#5566):
+	/// the edit writes into this file alone.
 	@inline(never)
 	fn copies_handed_back_said(ref mut self, world: ref CheckWorld) sync {
 		let backs = self.flow.hand_backs.clone()
 		if backs.candidates.is_empty() { return }
 		let mut names: collections::BTreeSet[String] = collections::BTreeSet()
-		let mut bare: collections::BTreeSet[String] = collections::BTreeSet()
 		for (own, _) in backs.candidates {
-			if backs.refused.contains(own) { continue }
-			names.insert(own.clone())
-			bare.insert(own.trim_start_matches(".").clone())
+			if !backs.refused.contains(own) { names.insert(own.clone()) }
 		}
 		if names.is_empty() { return }
-		let mut beside = check_core_returned_beside(world, bare)
+		let calls_beside = hand_back_calls_beside(world, backs.candidates)
+		let mut beside: collections::BTreeSet[String] = collections::BTreeSet()
 		let mut bodies: Vec[ref Block] = []
 		for item in world.here.items {
 			match item.node {
@@ -5178,6 +5178,7 @@ impl CheckState {
 		// The calls that keep the result, by their nodes, and where each ends.
 		// One whose place is not known is left out, and the count then misses it.
 		let mut kept: collections::BTreeMap[String, collections::BTreeMap[i64, u32]] = collections::BTreeMap()
+		let here = read_file_here(world)
 		for body in bodies {
 			for inner in visited_in_block(body) {
 				if a_call_among(inner, backs.local_calls) {
@@ -5187,7 +5188,7 @@ impl CheckState {
 					}
 					continue
 				}
-				for at in copies_read_at_once(world, inner, backs.candidates) { fine.insert(at) }
+				for at in copies_read_at_once(here, inner, backs.candidates) { fine.insert(at) }
 			}
 		}
 		for body in bodies {
@@ -5257,6 +5258,9 @@ impl CheckState {
 				Item::Fn { body, ret_type, .. } => {
 					let itself = own_calls_handed_back(own, body, world.words)
 					let calls = (read.get(own)?.len() ?? 0) as i64
+					let elsewhere = calls_beside.get(own)
+					if elsewhere?.unclear ?? false { continue }
+					let reading = calls.saturating_add(elsewhere?.reads ?? 0)
 					let mut keeping: Vec[u32] = []
 					match kept.get(own) {
 						null => {},
@@ -5267,7 +5271,7 @@ impl CheckState {
 						},
 					}
 					let counted = calls.saturating_add((keeping.len() + itself.len()) as i64)
-					if calls == 0 || counted != (mentions.get(own) ?? 0) { continue }
+					if reading == 0 || counted != (mentions.get(own) ?? 0) { continue }
 					let opened = body.stmts.get(0) ?? continue
 					let head: Span? = if typed {
 						Span { start: item.span.start, end: opened.span.start }
@@ -5275,7 +5279,7 @@ impl CheckState {
 						null
 					}
 					let written = if ret_type?.is_nullable ?? false { f"?.clone()" } else { f".clone()" }
-					self.a_handed_copy_said(world, said, parameter, body, head, calls, keeping, written)
+					self.a_handed_copy_said(world, said, parameter, body, head, reading, keeping, written)
 				},
 				else => {},
 			}
@@ -5807,7 +5811,7 @@ fn clone_deleted(world: ref CheckWorld, call: ref Expr, receiver: ref Expr) -> C
 // or, where the result is read `at_once`, also a value made for this call
 // (`base(text_of(file))`), which lives to the end of the statement.
 fn handed_copy_argument(
-	world: ref CheckWorld,
+	words: ref parsing::InternerContext,
 	call: ref Expr,
 	candidates: ref collections::BTreeMap[String, i64],
 	at_once: bool,
@@ -5816,18 +5820,18 @@ fn handed_copy_argument(
 		Expr::Call { func, args, config, .. } => match func {
 			Expr::Variable(symbol, _) => {
 				if config.len() > 0 { return null }
-				let at = candidates.get(world.words.resolve(symbol)) ?? return null
+				let at = candidates.get(words.resolve(symbol)) ?? return null
 				let given = args.get(at) ?? return null
-				if !lives_past_the_call(world, given, at_once) { return null }
+				if !lives_past_the_call(words, given, at_once) { return null }
 				return given
 			},
 			else => return null,
 		},
 		Expr::MethodCall { method, args, config, .. } => {
 			if config.len() > 0 || candidates.is_empty() { return null }
-			let at = candidates.get(f".{world.words.resolve(method)}") ?? return null
+			let at = candidates.get(f".{words.resolve(method)}") ?? return null
 			let given = args.get(at) ?? return null
-			if !lives_past_the_call(world, given, at_once) { return null }
+			if !lives_past_the_call(words, given, at_once) { return null }
 			return given
 		},
 		else => return null,
@@ -5835,8 +5839,8 @@ fn handed_copy_argument(
 }
 
 // Whether the argument `given` lives as long as the result is read.
-fn lives_past_the_call(world: ref CheckWorld, given: ref Expr, at_once: bool) -> bool sync {
-	return place_clone_root(world, given) != null || (at_once && clone_of_a_made_value(world, given))
+fn lives_past_the_call(words: ref parsing::InternerContext, given: ref Expr, at_once: bool) -> bool sync {
+	return place_clone_root(words, given) != null || (at_once && clone_of_a_made_value(words, given))
 }
 
 // Whether a `??` falls back to a literal, which stands beside a view as well
@@ -5852,20 +5856,20 @@ fn a_fallback_of_a_literal(fallback: ref Expr) -> bool sync {
 // result: `f(p)?.name ?? "none"`. `at_once`: the result is not bound, so an
 // argument made for the call is enough.
 fn handed_copy_read(
-	world: ref CheckWorld,
+	words: ref parsing::InternerContext,
 	read: ref Expr,
 	candidates: ref collections::BTreeMap[String, i64],
 	at_once: bool,
 ) -> i64? sync {
 	return match read {
-		Expr::Field { base, .. } => handed_copy_read(world, base, candidates, at_once),
-		Expr::SafeField { base, .. } => handed_copy_read(world, base, candidates, at_once),
+		Expr::Field { base, .. } => handed_copy_read(words, base, candidates, at_once),
+		Expr::SafeField { base, .. } => handed_copy_read(words, base, candidates, at_once),
 		Expr::Coalesce { value, fallback, .. } => {
 			if !a_fallback_of_a_literal(fallback) { return null }
-			handed_copy_read(world, value, candidates, at_once)
+			handed_copy_read(words, value, candidates, at_once)
 		},
 		Expr::Call { id, .. } | Expr::MethodCall { id, .. } => {
-			if handed_copy_argument(world, read, candidates, at_once) == null { return null }
+			if handed_copy_argument(words, read, candidates, at_once) == null { return null }
 			id.get() as i64
 		},
 		else => null,
@@ -5876,20 +5880,20 @@ fn handed_copy_read(
 // call beside it could change what the view still points into (ADR-views-v5 D9).
 // A call inside the argument has ended before there is a view.
 fn handed_copy_read_in(
-	world: ref CheckWorld,
+	words: ref parsing::InternerContext,
 	whole: ref Expr,
 	read: ref Expr,
 	candidates: ref collections::BTreeMap[String, i64],
 ) -> i64? sync {
-	let site = handed_copy_read(world, read, candidates, true) ?? return null
+	let site = handed_copy_read(words, read, candidates, true) ?? return null
 	let inside = visited_in_expr(whole)
 	let mut lent: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut before: collections::BTreeSet[i64] = collections::BTreeSet()
 	for inner in inside {
 		if id_of(inner) as i64 != site { continue }
-		let argument = handed_copy_argument(world, inner, candidates, true) ?? continue
-		match place_clone_root(world, argument) {
-			null => names_in(argument, world.words, lent),
+		let argument = handed_copy_argument(words, inner, candidates, true) ?? continue
+		match place_clone_root(words, argument) {
+			null => names_in(argument, words, lent),
 			root => { lent.insert(root) },
 		}
 		for part in visited_in_expr(argument) { before.insert(id_of(part) as i64) }
@@ -5899,14 +5903,14 @@ fn handed_copy_read_in(
 		if id_of(inner) == id_of(whole) || before.contains(id_of(inner) as i64) { continue }
 		match inner {
 			Expr::Call { args, .. } => {
-				if handed_copy_argument(world, inner, candidates, true) == null {
-					for arg in args { names_in(arg, world.words, given) }
+				if handed_copy_argument(words, inner, candidates, true) == null {
+					for arg in args { names_in(arg, words, given) }
 				}
 			},
 			Expr::MethodCall { receiver, args, .. } => {
-				if handed_copy_argument(world, inner, candidates, true) == null {
-					names_in(receiver, world.words, given)
-					for arg in args { names_in(arg, world.words, given) }
+				if handed_copy_argument(words, inner, candidates, true) == null {
+					names_in(receiver, words, given)
+					for arg in args { names_in(arg, words, given) }
 				}
 			},
 			else => {},
@@ -5925,15 +5929,15 @@ fn a_call_among(expr: ref Expr, calls: ref collections::BTreeSet[i64]) -> bool s
 }
 
 // The name `read` calls at `site`, a method's with its dot.
-fn called_at(world: ref CheckWorld, read: ref Expr, site: i64) -> String sync {
+fn called_at(words: ref parsing::InternerContext, read: ref Expr, site: i64) -> String sync {
 	for inner in visited_in_expr(read) {
 		if id_of(inner) as i64 != site { continue }
 		match inner {
 			Expr::Call { func, .. } => match func {
-				Expr::Variable(symbol, _) => return f"{world.words.resolve(symbol)}",
+				Expr::Variable(symbol, _) => return f"{words.resolve(symbol)}",
 				else => {},
 			},
-			Expr::MethodCall { method, .. } => return f".{world.words.resolve(method)}",
+			Expr::MethodCall { method, .. } => return f".{words.resolve(method)}",
 			else => {},
 		}
 	}
@@ -5945,7 +5949,7 @@ fn called_at(world: ref CheckWorld, read: ref Expr, site: i64) -> String sync {
 // `called`. `chosen`: `way` is the arm of a choice, whose block drops what was
 // made for the call.
 fn a_way_read_at_once(
-	world: ref CheckWorld,
+	words: ref parsing::InternerContext,
 	whole: ref Expr,
 	way: ref Expr,
 	candidates: ref collections::BTreeMap[String, i64],
@@ -5958,16 +5962,18 @@ fn a_way_read_at_once(
 			let other = else_branch ?? return false
 			let first = reread_tail(then_branch) ?? return false
 			let second = reread_tail(other) ?? return false
-			if !a_way_read_at_once(world, whole, first, candidates, true, sites, called) {
+			if !a_way_read_at_once(words, whole, first, candidates, true, sites, called) {
 				return false
 			}
-			return a_way_read_at_once(world, whole, second, candidates, true, sites, called)
+			return a_way_read_at_once(words, whole, second, candidates, true, sites, called)
 		},
 		Expr::Match { arms, .. } => {
 			for arm in arms {
 				// What a pattern binds may be what the call is given.
-				if pattern_names(world, arm.pattern).len() > 0 { return false }
-				if !a_way_read_at_once(world, whole, arm.body, candidates, true, sites, called) {
+				let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
+				prover_pattern_names(arm.pattern, words, bound)
+				if bound.len() > 0 { return false }
+				if !a_way_read_at_once(words, whole, arm.body, candidates, true, sites, called) {
 					return false
 				}
 			}
@@ -5975,17 +5981,17 @@ fn a_way_read_at_once(
 		},
 		Expr::Block(block, _) => {
 			let tail = reread_tail(block) ?? return false
-			return a_way_read_at_once(world, whole, tail, candidates, true, sites, called)
+			return a_way_read_at_once(words, whole, tail, candidates, true, sites, called)
 		},
 		else => {},
 	}
 	if chosen {
 		if a_fallback_of_a_literal(way) { return true }
-		if handed_copy_read(world, way, candidates, false) == null { return false }
+		if handed_copy_read(words, way, candidates, false) == null { return false }
 	}
-	let site = handed_copy_read_in(world, whole, way, candidates) ?? return false
+	let site = handed_copy_read_in(words, whole, way, candidates) ?? return false
 	sites.push(site)
-	called.insert(called_at(world, way, site))
+	called.insert(called_at(words, way, site))
 	return true
 }
 
@@ -5994,90 +6000,85 @@ fn a_way_read_at_once(
 // so one arm that needs its copy keeps them all, and so do two functions, of
 // which one may keep its copy for another reader.
 fn ways_read_at_once(
-	world: ref CheckWorld,
+	words: ref parsing::InternerContext,
 	whole: ref Expr,
 	read: ref Expr,
 	candidates: ref collections::BTreeMap[String, i64],
 ) -> Vec[i64] sync {
 	let mut sites: Vec[i64] = []
 	let mut called: collections::BTreeSet[String] = collections::BTreeSet()
-	if !a_way_read_at_once(world, whole, read, candidates, false, sites, called) { return [] }
+	if !a_way_read_at_once(words, whole, read, candidates, false, sites, called) { return [] }
 	if called.len() > 1 { return [] }
 	return sites
 }
 
-// **The calls `expr` reads on the spot and keeps nothing of** (#4980): a
-// comparison, a hole of a text, what is printed, a question about a text or a
-// list, what a function of this program only reads.
+// **The calls `expr` reads on the spot and keeps nothing of** (#4980): what
+// `read_at_once` names, where it is such a call.
 fn copies_read_at_once(
-	world: ref CheckWorld,
+	file: ref CheckReadFile,
 	expr: ref Expr,
 	candidates: ref collections::BTreeMap[String, i64],
 ) -> Vec[i64] sync {
 	let mut found: Vec[i64] = []
 	match expr {
+		Expr::Binary { op, lhs, rhs: Expr::LitNull(_), .. } if op == BinaryOp::Eq || op == BinaryOp::Ne => {
+			found.push(handed_copy_read(file.words, lhs, candidates, true) ?? return found)
+			return found
+		},
+		else => {},
+	}
+	for (whole, read) in read_at_once(file, expr) {
+		for site in ways_read_at_once(file.words, whole, read, candidates) { found.push(site) }
+	}
+	return found
+}
+
+// **The parts `expr` reads on the spot and keeps nothing of** (#4980, #5566):
+// a comparison's sides, the holes of a text, what is printed, a question about
+// a text or a list, what a function of this program only reads. Each with the
+// expression it is read in, which is all that runs while it is read.
+fn read_at_once(file: ref CheckReadFile, expr: ref Expr) -> Vec[(ref Expr, ref Expr)] sync {
+	let mut found: Vec[(ref Expr, ref Expr)] = []
+	match expr {
 		Expr::Binary { op, lhs, rhs, .. } => {
-			if op == BinaryOp::Eq || op == BinaryOp::Ne {
-				match rhs {
-					Expr::LitNull(_) => {
-						found.push(handed_copy_read(world, lhs, candidates, true) ?? return found)
-						return found
-					},
-					else => {},
-				}
-			}
 			if op == BinaryOp::Eq
 				|| op == BinaryOp::Ne
 				|| op == BinaryOp::Lt
 				|| op == BinaryOp::Le
 				|| op == BinaryOp::Gt
 				|| op == BinaryOp::Ge {
-				for side in [lhs, rhs] {
-					for site in ways_read_at_once(world, expr, side, candidates) { found.push(site) }
-				}
+				found.push((expr, lhs))
+				found.push((expr, rhs))
 			}
 		},
 		Expr::LitInterpolated { parts, .. } => {
 			for part in parts {
 				match part {
-					FPart::Hole { expr: hole, .. } => {
-						for site in ways_read_at_once(world, expr, hole, candidates) {
-							found.push(site)
-						}
-					},
+					FPart::Hole { expr: hole, .. } => found.push((expr, hole)),
 					else => {},
 				}
 			}
 		},
 		Expr::Call { func, args, .. } => match func {
-			Expr::Variable(symbol, _) => {
-				match world.words.resolve(symbol) {
-					"print" | "println" | "eprint" | "eprintln" => {
-						for arg in args {
-							for site in ways_read_at_once(world, arg, arg, candidates) { found.push(site) }
-						}
-					},
-					name => {
-						for at in 0..<args.len() {
-							if !handed_only_to_read(world, name, args, at) { continue }
-							for site in ways_read_at_once(world, expr, args[at], candidates) {
-								found.push(site)
-							}
-						}
-					},
-				}
+			Expr::Variable(symbol, _) => match file.words.resolve(symbol) {
+				"print" | "println" | "eprint" | "eprintln" => {
+					for arg in args { found.push((arg, arg)) }
+				},
+				name => {
+					for at in 0..<args.len() {
+						if handed_only_to_read(file, name, args, at) { found.push((expr, args[at])) }
+					}
+				},
 			},
 			else => {},
 		},
 		Expr::MethodCall { receiver, method, .. } => {
-			let called = world.words.resolve(method)
+			let called = file.words.resolve(method)
 			// A method of this program by one of these names may keep the value.
-			if ledger_candidates(world.own, world.own_methods, called).len() > 0 { return found }
+			if ledger_candidates(file.own, file.own_methods, called).len() > 0 { return found }
 			match called {
 				"len" | "is_empty" | "starts_with" | "ends_with" | "contains" => {
-					for site in ways_read_at_once(world, expr, receiver, candidates) {
-						found.push(site)
-					}
+					found.push((expr, receiver))
 				},
 				else => {},
 			}
@@ -6091,12 +6092,12 @@ fn copies_read_at_once(
 // (#5373): it does not keep it, hands back no view of it, changes nothing it is
 // given, and keeps no argument beside it that names the same value.
 fn handed_only_to_read(
-	world: ref CheckWorld,
+	file: ref CheckReadFile,
 	name: String,
 	args: ref Vec[Expr],
 	at: i64,
 ) -> bool sync {
-	let contract = world.own.functions.get(name) ?? return false
+	let contract = file.own.functions.get(name) ?? return false
 	let signature = contract.signature ?? return false
 	if signature.takes_a_receiver() || at >= signature.params.len() { return false }
 	if contract.mutates || signature.mutable.len() > 0 { return false }
@@ -6107,17 +6108,17 @@ fn handed_only_to_read(
 	}
 	let read = args.get(at) ?? return false
 	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
-	names_in(read, world.words, names)
+	names_in(read, file.words, names)
 	for other in 0..<args.len() {
 		if other == at { continue }
 		let mut beside: collections::BTreeSet[String] = collections::BTreeSet()
-		names_in(args[other], world.words, beside)
+		names_in(args[other], file.words, beside)
 		if beside.iter().any(fn(named) { names.contains(named) })
-			&& !lends_in(contract, other, [world.library]) {
+			&& !lends_in(contract, other, [file.library]) {
 			return false
 		}
 	}
-	return lends_in(contract, at, [world.library])
+	return lends_in(contract, at, [file.library])
 }
 
 // A fallback written as a text literal: a view of it lives as long as the
@@ -6182,11 +6183,11 @@ fn place_held(words: ref parsing::InternerContext, expr: ref Expr) -> (String, b
 }
 
 // The name a field or an index chain starts from: `self` in `self.lower[v]`.
-fn place_clone_root(world: ref CheckWorld, place: ref Expr) -> String? sync {
+fn place_clone_root(words: ref parsing::InternerContext, place: ref Expr) -> String? sync {
 	return match place {
-		Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
-		Expr::Field { base, .. } => place_clone_root(world, base),
-		Expr::Index { base, .. } => place_clone_root(world, base),
+		Expr::Variable(symbol, _) => words.resolve(symbol).clone(),
+		Expr::Field { base, .. } => place_clone_root(words, base),
+		Expr::Index { base, .. } => place_clone_root(words, base),
 		else => null,
 	}
 }
@@ -6218,11 +6219,11 @@ fn clone_of_a_let(local: ref CheckLocal) -> bool {
 // Whether a `let`'s value is made where it stands: a call's, a literal's, a
 // constructor's. Not a place, a `??`, a `match` or a `get`: those may bind
 // what another value holds.
-fn clone_of_a_made_value(world: ref CheckWorld, value: ref Expr) -> bool sync {
+fn clone_of_a_made_value(words: ref parsing::InternerContext, value: ref Expr) -> bool sync {
 	return match value {
 		Expr::Call { .. } => true,
 		Expr::MethodCall { method, .. } => {
-			let name = world.words.resolve(method)
+			let name = words.resolve(method)
 			name != "get"
 				&& name != "get_mut"
 				&& name != "first"
@@ -6234,7 +6235,7 @@ fn clone_of_a_made_value(world: ref CheckWorld, value: ref Expr) -> bool sync {
 		Expr::ListLit { .. } => true,
 		Expr::ListRepeat { .. } => true,
 		Expr::StructLit { .. } => true,
-		Expr::Try(inner, _) => clone_of_a_made_value(world, inner),
+		Expr::Try(inner, _) => clone_of_a_made_value(words, inner),
 		else => false,
 	}
 }

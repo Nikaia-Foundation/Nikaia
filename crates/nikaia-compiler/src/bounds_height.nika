@@ -517,7 +517,7 @@ fn tall_types(
 			Item::Fn { name, receiver, ret_type, .. } => {
 				let symbol = name ?? continue
 				let ret = ret_type ?? continue
-				let ty = tall_type_named(out, written_ty(words, out.aliases, ret)) ?? continue
+				let ty = tall_type_named(out, written_ty(words, out.aliases, ret))?.clone() ?? continue
 				if receiver == null {
 					out.gives.insert(words.resolve(symbol).clone(), ty)
 				}
@@ -537,7 +537,7 @@ fn tall_types(
 			if signature.params.iter().any(fn((param, _)) { param == "self" }) {
 				continue
 			}
-			let ty = tall_type_named(out, signature.result ?? continue) ?? continue
+			let ty = tall_type_named(out, signature.result ?? continue)?.clone() ?? continue
 			out.gives.insert(name.clone(), ty)
 			if !contract.height.is_empty() {
 				tall_state(out, name, tall_stated(contract.height, signature.params))
@@ -643,7 +643,7 @@ fn tall_path(
 }
 
 /// `ty`, where its values have a height.
-fn tall_type_named(types: ref TallTypes, ty: ref Ty) -> Ty? {
+fn tall_type_named(types: ref TallTypes, ty: Ty) -> Ty? {
 	if types.parts.is_empty() {
 		return null
 	}
@@ -651,7 +651,7 @@ fn tall_type_named(types: ref TallTypes, ty: ref Ty) -> Ty? {
 	if class == "" || class == TALL_UNKNOWN {
 		return null
 	}
-	return ty.clone()
+	return ty
 }
 
 /// The declared type `ty` is, with no list, option or tuple around it.
@@ -1142,7 +1142,7 @@ fn bounding_heights_given(
 	}
 	walk.tall_lost = tall_lost(args, body, context, words)
 	for arg in args {
-		let ty = tall_type_named(context.tall, tall_written(context.tall, arg.ty, words))
+		let ty = tall_type_named(context.tall, tall_written(context.tall, arg.ty, words))?.clone()
 			?? continue
 		bounding_height_held(walk, facts, words.resolve(arg.name).clone(), ty, context, words)
 	}
@@ -1236,7 +1236,7 @@ fn bounding_height_type(
 			}
 			let ty = bounding_height_type(walk, base, context, words) ?? return null
 			let element = tall_element(ty, false) ?? return null
-			tall_type_named(context.tall, element)
+			tall_type_named(context.tall, element)?.clone()
 		},
 		Expr::MethodCall { receiver, method, args, .. } => {
 			let ty = bounding_height_type(walk, receiver, context, words) ?? return null
@@ -1250,7 +1250,7 @@ fn bounding_height_type(
 			}
 		},
 		Expr::StructLit { name, .. } => {
-			tall_type_named(context.tall, a_named_ty(tall_path(context.tall, [name], words)))
+			tall_type_named(context.tall, a_named_ty(tall_path(context.tall, [name], words)))?.clone()
 		},
 		Expr::Path(parts, _) => {
 			let (of, _) = bounding_height_variant(parts, context, words) ?? return null
@@ -1303,7 +1303,7 @@ fn bounding_height_picked(
 	words: ref parsing::InternerContext,
 ) -> Ty? {
 	let element = tall_element(ty, false) ?? return null
-	return tall_type_named(context.tall, tall_optional(element, true))
+	return tall_type_named(context.tall, tall_optional(element, true))?.clone()
 }
 
 /// The type and the variant `Tree::Node` names.
@@ -1649,7 +1649,7 @@ fn bounding_height_kept(
 	let given = bounding_height_unwrapped(value)
 	let mut of: Ty? = null
 	if ty != null {
-		of = tall_type_named(context.tall, ty ?? return null)
+		of = tall_type_named(context.tall, ty ?? return null)?.clone()
 	} else {
 		// Past a `?? return` it is a value.
 		let read = bounding_height_type(walk, given, context, words) ?? return null
@@ -1764,7 +1764,7 @@ fn bounding_height_method(
 				tall_element(ty, false) != null
 			} else {
 				let key = tall_element(ty, true)
-				key != null && tall_type_named(context.tall, key ?? return out) != null
+				key != null && tall_type_named(context.tall, key ?? return out)?.clone() != null
 			}
 			if !holds {
 				continue
@@ -1773,7 +1773,7 @@ fn bounding_height_method(
 			let plain = method != "extend"
 				&& at == last
 				&& of != null
-				&& tall_type_named(context.tall, of ?? return out) == null
+				&& tall_type_named(context.tall, of ?? return out)?.clone() == null
 			if plain {
 				continue
 			}
@@ -1869,16 +1869,16 @@ fn bounding_height_walked(
 		if bindings.len() != 2 || key != null {
 			return null
 		}
-		out.push((1, tall_type_named(context.tall, value) ?? return null))
+		out.push((1, tall_type_named(context.tall, value)?.clone() ?? return null))
 	} else if key != null {
 		if bindings.len() != 2 {
 			return null
 		}
 		for (at, of) in [(0, key ?? return null), (1, value)] {
-			out.push((at, tall_type_named(context.tall, of) ?? continue))
+			out.push((at, tall_type_named(context.tall, of)?.clone() ?? continue))
 		}
 	} else if bindings.len() == 1 {
-		out.push((0, tall_type_named(context.tall, value) ?? return null))
+		out.push((0, tall_type_named(context.tall, value)?.clone() ?? return null))
 	} else {
 		return null
 	}

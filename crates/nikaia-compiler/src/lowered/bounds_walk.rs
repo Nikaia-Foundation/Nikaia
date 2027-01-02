@@ -13221,7 +13221,10 @@ pub(crate) fn bounds_returns(context: &mut BoundsContext, program: &Program, wor
                 if context.tall.gives.contains_key(nikaia_std::index::as_text(&(words.resolve(&symbol)))) {
                     let mut deep: collections::BTreeSet<i64> = collections::BTreeSet::new();
                     let mut tops: collections::BTreeSet<i64> = collections::BTreeSet::new();
-                    for k in 0..args.len() as i64 { if unsafe { nikaia_std::proven::read(&args, (k) as usize) }.ty.generics.is_empty() && is_whole_number(words.resolve(&unsafe { nikaia_std::proven::read(&args, (k) as usize) }.ty.name)) { deep.insert(k); } else if !unsafe { nikaia_std::proven::read(&args, (k) as usize) }.mutable && !unsafe { nikaia_std::proven::read(&args, (k) as usize) }.ty.is_nullable && tall_type_named(&context.tall, &tall_written(&context.tall, &unsafe { nikaia_std::proven::read(&args, (k) as usize) }.ty, words)).is_some() { tops.insert(k); } }
+                    for k in 0..args.len() as i64 {
+                        let __keep_732760 = nikaia_std::tether::Keep::new();
+                        if unsafe { nikaia_std::proven::read(&args, (k) as usize) }.ty.generics.is_empty() && is_whole_number(words.resolve(&unsafe { nikaia_std::proven::read(&args, (k) as usize) }.ty.name)) { deep.insert(k); } else if !unsafe { nikaia_std::proven::read(&args, (k) as usize) }.mutable && !unsafe { nikaia_std::proven::read(&args, (k) as usize) }.ty.is_nullable && tall_type_named(&context.tall, (&__keep_732760).put(tall_written(&context.tall, &unsafe { nikaia_std::proven::read(&args, (k) as usize) }.ty, words))).is_some() { tops.insert(k); }
+                    }
                     let key = bounding_projected_key(&nikaia_std::block::Text::from(words.resolve(&symbol).to_string()), "height()");
                     let tied = bounding_ties_asked(&deep, args, body, &context, &calling, words.resolve(&symbol), words);
                     assumed.insert(nikaia_std::block::Text::from(key.to_string()), bounding_height_asked(tops, tied));

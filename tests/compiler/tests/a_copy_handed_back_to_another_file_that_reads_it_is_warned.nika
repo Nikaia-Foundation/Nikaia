@@ -1,0 +1,41 @@
+// #5566: `NK1350` names a copy a function hands back where the calls in another
+// file of the package only read it, also with no call in its own file. A binding
+// and a field of the function's name are no mention of it. A caller is lent
+// its argument, or made it there.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+// The package of `tree` and `main`, and what `verb` says of it, TMP for its
+// directory.
+fn told(verb: String, tree: String, main: String) -> String throws {
+	let tmp = fs::scratch()
+	fs::create_dir("src", tmp)
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"probe\"\nversion = \"0.1.0\"\n")
+	fs::write("src/tree.nika", tmp, tree.clone())
+	fs::write("src/main.nika", tmp, main.clone())
+	let root = tmp.path().to_text()
+	let done = process::command(toolchain(), [verb.clone(), f"{root}/src/main.nika"]).run()
+	return f"{done.stdout}{done.stderr}".replace(root, "TMP")
+}
+
+fn main() throws {
+	let probe = told(
+		"run",
+		"struct Node {\n\tname: String,\n\tnext: String,\n}\n\nfn halfway(node: Node) -> String {\n\tif node.name == \"\" { return node.name.clone() }\n\tnode.next.clone()\n}\n",
+		"fn made(n: i64) -> String { f\"n{n}\" }\n\nfn main() throws {\n\tlet tree = Node { name: made(1), next: made(2) }\n\tif halfway(tree) == \"n2\" { println(\"found\") }\n\tlet there = halfway(tree)\n\tprintln(f\"{there} {tree.name}\")\n}\n",
+	)
+	println(f"probe:\n{probe}")
+	let bound = told(
+		"run",
+		"struct Node {\n\tname: String,\n\tnext: String,\n}\n\nfn shape(node: Node) -> String {\n\treturn node.next.clone()\n}\n",
+		"fn made(n: i64) -> String { f\"n{n}\" }\n\nstruct Look { shape: i64 }\n\nfn other() -> i64 {\n\tlet shape = 3\n\treturn shape + Look { shape: 1 }.shape\n}\n\nfn asked(tree: Node) -> i64 {\n\tlet there = shape(tree)\n\tif there.is_empty() { return 0 }\n\treturn there.bytes.len()\n}\n\nfn main() throws {\n\tlet tree = Node { name: made(1), next: made(2) }\n\tprintln(f\"{asked(tree)} {other()} {tree.name}\")\n}\n",
+	)
+	println(f"bound:\n{bound}")
+}

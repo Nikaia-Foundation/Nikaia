@@ -299,7 +299,8 @@ pub(crate) fn implemented(name: &str, n: i64) -> Result<(String, String), nikaia
     let c: Vec<scalar> = nikaia_std::list::scalars(rest.chars());
     let at = find_text(&c, 0, " for ");
     if at < 0 { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = name] 57 + nikaia_std::block::room(__nikaia_f1), "line {}: an `impl` entry is `A for T`: {}", __nikaia_f0, __nikaia_f1)), &"implemented")); }
-    Ok((without_arguments(&trimmed(&slice(&c, 0, at))), without_arguments(&trimmed(&slice(&c, unsafe { nikaia_std::proven::add::<i64>(at, 5) }, c.len() as i64)))))
+    let __keep_17285 = nikaia_std::tether::Keep::new();
+    Ok((without_arguments(trimmed((&__keep_17285).put(slice(&c, 0, at)))), without_arguments(trimmed((&__keep_17285).put(slice(&c, unsafe { nikaia_std::proven::add::<i64>(at, 5) }, c.len() as i64))))))
 }
 
 pub fn impl_key_brackets(written: &str) -> (Vec<String>, String) {
@@ -1036,7 +1037,7 @@ pub(crate) fn without_last(written: &str, last: scalar) -> String {
 
 pub(crate) fn a_param(name: &str, ty: Ty) -> (String, Ty) { (nikaia_std::block::Text::from(name.to_string()), ty) }
 
-pub(crate) fn trimmed(written: &str) -> String { nikaia_std::block::Text::from(written.trim().to_string()) }
+pub(crate) fn trimmed(written: &str) -> &str { written.trim() }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Spelled {
@@ -1059,7 +1060,7 @@ pub fn spell(text: &str, key: &str, borrows: &[String], keeps: &[String], mutate
         let close = matching(&c, 1, '[', ']');
         if close < 0 { return as_written(text); }
         for entry in split_args(&slice(&c, 1, close)) {
-            let entry = trimmed(&entry);
+            let entry = nikaia_std::block::Text::from(trimmed(&entry).to_string());
             if !entry.is_empty() { declared.push(entry); }
         }
         open = unsafe { nikaia_std::proven::add::<i64>(close, 1) };
@@ -1074,7 +1075,7 @@ pub fn spell(text: &str, key: &str, borrows: &[String], keeps: &[String], mutate
     let positional = if semicolon < 0 { slice(&inside, 0, inside.len() as i64) } else { slice(&inside, 0, semicolon) };
     #[allow(unused_mut)] let mut parameters: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for part in split_args(&positional) {
-        let part = trimmed(&part);
+        let part = nikaia_std::block::Text::from(trimmed(&part).to_string());
         if !part.is_empty() { parameters.push_in(part, nikaia_std::block::place::Block); }
     }
     let mut mutates_said = false;
@@ -1097,7 +1098,8 @@ pub fn spell(text: &str, key: &str, borrows: &[String], keeps: &[String], mutate
     seen.reserve_in(declared.iter().size_hint().0, nikaia_std::block::place::Block); for entry in declared.iter() { seen.push_in(before_colon(entry), nikaia_std::block::place::Block); }
     let mut body = joined_by(&written_parameters, ", "); #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared; #[allow(unused_mut, clippy::redundant_locals)] let mut seen = seen;
     if semicolon >= 0 {
-        let options = trimmed(&slice(&inside, unsafe { nikaia_std::proven::add::<i64>(semicolon, 1) }, inside.len() as i64));
+        let __keep_64479 = nikaia_std::tether::Keep::new();
+        let options = nikaia_std::block::Text::from(trimmed((&__keep_64479).put(slice(&inside, unsafe { nikaia_std::proven::add::<i64>(semicolon, 1) }, inside.len() as i64))).to_string());
         body = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = body, __nikaia_f1 = options] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}; {}", __nikaia_f0, __nikaia_f1);
     }
     for variable in variables(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = body, __nikaia_f1 = result] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1)) {
@@ -1117,14 +1119,16 @@ pub fn spell(text: &str, key: &str, borrows: &[String], keeps: &[String], mutate
 pub(crate) fn whole_view(result: &str) -> Option<String> {
     let c: Vec<scalar> = nikaia_std::list::scalars(result.chars());
     let starts = word_starts(result, "ref");
-    if starts.len() != 1 || trimmed(&slice(&c, 0, *unsafe { nikaia_std::proven::read(&starts, (0) as usize) })) != "->" { return None; }
-    let rest = trimmed(&slice(&c, *unsafe { nikaia_std::proven::read(&starts, (0) as usize) } + 4, c.len() as i64));
+    let __keep_65404 = nikaia_std::tether::Keep::new();
+    if starts.len() != 1 || trimmed((&__keep_65404).put(slice(&c, 0, *unsafe { nikaia_std::proven::read(&starts, (0) as usize) }))) != "->" { return None; }
+    let __keep_65488 = nikaia_std::tether::Keep::new();
+    let rest = nikaia_std::block::Text::from(trimmed((&__keep_65488).put(slice(&c, *unsafe { nikaia_std::proven::read(&starts, (0) as usize) } + 4, c.len() as i64))).to_string());
     if rest.starts_with("mut ") || rest.starts_with("fn(") || rest.starts_with("fn (") || top_level_from(&rest) >= 0 { return None; }
     Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = slice(&c, 0, *unsafe { nikaia_std::proven::read(&starts, (0) as usize) }), __nikaia_f1 = rest] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1))
 }
 
 pub(crate) fn from_as_pointed(result: &str) -> String {
-    let text = trimmed(result);
+    let text = nikaia_std::block::Text::from(trimmed(result).to_string());
     if text.starts_with("fn(") || text.starts_with("fn (") { return text; }
     let at = top_level_from(&text);
     if at < 0 { return text; }
@@ -1140,7 +1144,8 @@ pub(crate) fn from_as_pointed(result: &str) -> String {
         }
         names.push(nikaia_std::block::Text::from(name.to_string()));
     }
-    let ty = trimmed(&slice(&c, 0, at));
+    let __keep_66453 = nikaia_std::tether::Keep::new();
+    let ty = nikaia_std::block::Text::from(trimmed((&__keep_66453).put(slice(&c, 0, at))).to_string());
     let pointed = joined_by(&names, " | ");
     nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pointed, __nikaia_f1 = ty] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "ref({}) {}", __nikaia_f0, __nikaia_f1)
 }
@@ -1155,7 +1160,7 @@ pub(crate) fn top_level_from(text: &str) -> i64 {
 
 #[inline(always)]
 pub(crate) fn parameter_name(part: &str) -> String {
-    let mut rest = trimmed(part);
+    let mut rest = nikaia_std::block::Text::from(trimmed(part).to_string());
     while rest.starts_with("mut ") || rest.starts_with("ref ") { rest = from_char(&rest, 4); }
     let c: Vec<scalar> = nikaia_std::list::scalars(rest.chars());
     let mut end: i64 = 0;
@@ -1180,7 +1185,7 @@ pub(crate) fn receiver(written: &str, key: &str, mutates: bool) -> String {
 
 #[inline(always)]
 pub(crate) fn is_named(part: &str) -> bool {
-    let mut rest = trimmed(part);
+    let mut rest = nikaia_std::block::Text::from(trimmed(part).to_string());
     if rest.starts_with(": ") { return true; }
     while rest.starts_with("mut ") || rest.starts_with("ref ") { rest = from_char(&rest, 4); }
     let c: Vec<scalar> = nikaia_std::list::scalars(rest.chars());

@@ -38,9 +38,9 @@ pub fn common_integer(a: &str, b: &str) -> Option<String> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn an_integer_named(ty: &Ty) -> Option<String> {
+pub(crate) fn an_integer_named(ty: &Ty) -> Option<&str> {
     match ty {
-        Ty::Named { name, args, view } => { let view = *view; if !view && args.is_empty() && integer_rank(name) >= 0 { Some(nikaia_std::block::Text::from(name.to_string())) } else { None } },
+        Ty::Named { name, args, view } => { let view = *view; if !view && args.is_empty() && integer_rank(name) >= 0 { Some(name) } else { None } },
         _ => None,
     }
 }
@@ -57,10 +57,13 @@ pub(crate) fn a_plain_name(ty: &Ty) -> Option<&str> {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn widened_into(found: &Ty, want: &Ty) -> Option<String> {
-    let from = nikaia_std::index::or(an_integer_named(found), || "".into());
-    let into = nikaia_std::index::or(an_integer_named(want), || "".into());
+    let from = nikaia_std::index::or(an_integer_named(found), || "");
+    let into = nikaia_std::index::or(match an_integer_named(want) {
+        Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+        None => None,
+    }, || "".into());
     if from.is_empty() || into.is_empty() || from == into { return None; }
-    let common = nikaia_std::index::or(common_integer(&from, &into), || "".into());
+    let common = nikaia_std::index::or(common_integer(from, &into), || "".into());
     if common == into { return Some(nikaia_std::block::Text::from(into.to_string())); }
     None
 }
@@ -68,8 +71,8 @@ pub(crate) fn widened_into(found: &Ty, want: &Ty) -> Option<String> {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn an_integer_that_does_not_widen(found: &Ty, want: &Ty) -> bool {
-    let from = nikaia_std::index::or(an_integer_named(found), || "".into());
-    let into = nikaia_std::index::or(an_integer_named(want), || "".into());
+    let from = nikaia_std::index::or(an_integer_named(found), || "");
+    let into = nikaia_std::index::or(an_integer_named(want), || "");
     if from.is_empty() || into.is_empty() || from == into { return false; }
     widened_into(found, want).is_none()
 }
@@ -342,14 +345,14 @@ impl CheckState {
             if bound == ty { continue; }
             let mut narrow: i64 = here;
             let mut wide = nikaia_std::block::Text::from(bound.to_string());
-            let common = common_integer(&bound, &ty);
+            let common = common_integer(&bound, ty);
             if common.is_some() {
                 wide = nikaia_std::block::Text::from(nikaia_std::index::or(common.as_deref(), || "").to_string());
                 if wide != bound { narrow = there; }
             }
             let mut name: String = String::from("…");
             if narrow < given.len() as i64 { name = nikaia_std::index::or(names_of(world, (&given[nikaia_std::index::at(narrow)])), || "…".into()); }
-            self.findings.push(two_integer_types_for_one_variable(key, &variable, &bound, &ty, &name, &wide, span));
+            self.findings.push(two_integer_types_for_one_variable(key, &variable, &bound, ty, &name, &wide, span));
             return;
         }
     }

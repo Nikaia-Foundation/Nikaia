@@ -1,0 +1,523 @@
+// crates/nikaia-compiler/src/hand_back_calls.nika
+//
+// **How the other files of a package read what a function hands back**
+// (`NK1350`, #5566). A private function that hands back a copy of its
+// parameter is called from every file of the package, and the check of its
+// own file walks that file alone. So the calls in the files beside it are read
+// here off their trees, in the words of each file, by the same rules
+// (`copies_read_at_once`, `check_takes.nika`): a call that only reads the
+// result leaves the copy needless; one that keeps it, or that nothing here
+// can judge, leaves the function's copy unsaid, because an edit writes into
+// one file alone. **In doubt a call is not judged**: what it costs is a
+// finding, and a wrong one would be an edit the compiler refuses.
+
+use std::collections
+use std::parsing
+
+/// **What a question about a call reads of its file**: the file's words, and
+/// the package's ledgers, which are the same for each of its files.
+struct CheckReadFile {
+	words: ref parsing::InternerContext,
+	own: ref Ledger,
+	own_methods: ref MethodIndex,
+	library: ref Ledger,
+}
+
+/// The file a check walks.
+fn read_file_here(world: ref CheckWorld) -> CheckReadFile sync {
+	return CheckReadFile {
+		words: world.words,
+		own: world.own,
+		own_methods: world.own_methods,
+		library: world.library,
+	}
+}
+
+/// **The calls of one function in the files beside its own**: how many only
+/// read the result, and whether one does not, or may not.
+pub struct HandBackCalls {
+	pub reads: i64,
+	pub unclear: bool,
+}
+
+/// The calls of `candidates`, this file's functions, in the package's other
+/// files: read once for the whole package where the check has its facts.
+fn hand_back_calls_beside(
+	world: ref CheckWorld,
+	candidates: ref collections::BTreeMap[String, i64],
+) -> collections::BTreeMap[String, HandBackCalls] sync {
+	let mut calls: collections::BTreeMap[String, HandBackCalls] = collections::BTreeMap()
+	match world.package {
+		null => {
+			for (at, file) in world.beside.iter().enumerate() {
+				if at as i64 == world.here_at || file.package != world.here.package { continue }
+				let read = CheckReadFile {
+					words: file.words,
+					own: world.own,
+					own_methods: world.own_methods,
+					library: world.library,
+				}
+				hand_back_calls_in(file, read, candidates, calls)
+			}
+		},
+		given => {
+			for (own, _) in candidates {
+				let held = given.hand_back_calls.get(own) ?? continue
+				calls.insert(own.clone(), held)
+			}
+		},
+	}
+	return calls
+}
+
+/// **The same for every file of a package** (`CheckPackage`), by the
+/// function's name. A name two files declare is unclear: a call names a method
+/// and not its type.
+fn hand_back_calls(
+	files: ref Vec[ParsedView],
+	own: ref Ledger,
+	library: ref Ledger,
+	own_methods: ref MethodIndex,
+) -> collections::BTreeMap[String, HandBackCalls] sync {
+	let mut calls: collections::BTreeMap[String, HandBackCalls] = collections::BTreeMap()
+	let mut all: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	let mut declared: Vec[collections::BTreeSet[String]] = []
+	for file in files {
+		let mut mine: collections::BTreeSet[String] = collections::BTreeSet()
+		let plain = hb_plain_enums(file.items, file.words)
+		let private = hb_private_structs(file.items, file.words)
+		for item in hand_back_items(file.items, file.words) {
+			let (named, at, _, _) = copied_hand_back(item.node, plain, private, file.words)
+				?? continue
+			if all.contains_key(named) { hand_back_unclear(calls, named) }
+			all.insert(named.clone(), at)
+			mine.insert(named)
+		}
+		declared.push(mine)
+	}
+	if all.is_empty() { return calls }
+	for (file, mine) in files.iter().zip(declared.iter()) {
+		let mut asked: collections::BTreeMap[String, i64] = collections::BTreeMap()
+		for (named, at) in all {
+			if !mine.contains(named) { asked.insert(named.clone(), at) }
+		}
+		let read = CheckReadFile {
+			words: file.words,
+			own: own,
+			own_methods: own_methods,
+			library: library,
+		}
+		hand_back_calls_in(file, read, asked, calls)
+	}
+	return calls
+}
+
+/// A call of `named` nothing here can judge, or one that keeps the result.
+fn hand_back_unclear(
+	mut calls: collections::BTreeMap[String, HandBackCalls],
+	named: String,
+) sync {
+	let reads = calls.get(named)?.reads ?? 0
+	calls.insert(named.clone(), HandBackCalls { reads: reads, unclear: true })
+}
+
+/// Each of `names` a function of `candidates` is called by is unclear.
+fn hand_back_names_unclear(
+	names: ref collections::BTreeSet[String],
+	candidates: ref collections::BTreeMap[String, i64],
+	mut calls: collections::BTreeMap[String, HandBackCalls],
+) sync {
+	for name in names {
+		if candidates.contains_key(name) { hand_back_unclear(calls, name) }
+		if candidates.contains_key(f".{name}") { hand_back_unclear(calls, f".{name}") }
+	}
+}
+
+/// The calls of `candidates` in one file, added to `calls`. What stands
+/// outside a body (a constant, a default, a rule, a grammar) is not judged.
+fn hand_back_calls_in(
+	file: ref ParsedView,
+	read: ref CheckReadFile,
+	candidates: ref collections::BTreeMap[String, i64],
+	mut calls: collections::BTreeMap[String, HandBackCalls],
+) sync {
+	if candidates.is_empty() { return }
+	let mut outside: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in file.items {
+		match item.node {
+			Item::Fn { name, args, body, config, .. } => {
+				for option in config { names_in(option.default, file.words, outside) }
+				hand_back_calls_in_a_body(
+					read,
+					file.text(name ?? continue),
+					args,
+					body,
+					candidates,
+					calls,
+				)
+			},
+			Item::Impl { target, methods, .. } => {
+				for method in methods {
+					match method.node {
+						Item::Fn { name, args, body, config, .. } => {
+							for option in config { names_in(option.default, file.words, outside) }
+							let named = file.text(name ?? continue)
+							let key = f"{file.text(target.name)}::{named}"
+							hand_back_calls_in_a_body(read, key, args, body, candidates, calls)
+						},
+						else => {},
+					}
+				}
+			},
+			Item::Test { body, .. } => hand_back_calls_in_a_body(
+				read,
+				"",
+				[],
+				body,
+				candidates,
+				calls,
+			),
+			Item::Bench { body, .. } => hand_back_calls_in_a_body(
+				read,
+				"",
+				[],
+				body,
+				candidates,
+				calls,
+			),
+			Item::Comptime { value, .. } => names_in(value, file.words, outside),
+			Item::Struct { fields, rules, .. } => {
+				for field in fields {
+					match field.default {
+						null => {},
+						given => names_in(given.value, file.words, outside),
+					}
+				}
+				for rule in rules { names_in(rule.node, file.words, outside) }
+			},
+			Item::Grammar(def) => names_in_grammar(def, file.words, outside),
+			else => {},
+		}
+	}
+	hand_back_names_unclear(outside, candidates, calls)
+}
+
+/// The calls of `candidates` in the body of `function`, its key in the ledger.
+fn hand_back_calls_in_a_body(
+	file: ref CheckReadFile,
+	function: String,
+	args: ref Vec[FnArg],
+	body: ref Block,
+	candidates: ref collections::BTreeMap[String, i64],
+	mut calls: collections::BTreeMap[String, HandBackCalls],
+) sync {
+	let words = file.words
+	let visited = visited_in_block(body)
+	let mut called: collections::BTreeMap[i64, String] = collections::BTreeMap()
+	let mut callees: collections::BTreeSet[i64] = collections::BTreeSet()
+	let mut alone: collections::BTreeSet[String] = collections::BTreeSet()
+	for expr in visited {
+		match expr {
+			Expr::Call { func, id, .. } => match func {
+				Expr::Variable(symbol, at) => {
+					let named = words.resolve(symbol)
+					if candidates.contains_key(named) {
+						called.insert(id.get() as i64, named.clone())
+						callees.insert(at.get() as i64)
+					}
+				},
+				else => {},
+			},
+			Expr::MethodCall { method, id, .. } => {
+				let named = f".{words.resolve(method)}"
+				if candidates.contains_key(named) { called.insert(id.get() as i64, named) }
+			},
+			Expr::SafeMethod { method, .. } => { alone.insert(words.resolve(method).clone()) },
+			// Raw text names whatever it does, and a path ends in a name.
+			Expr::Dsl { .. } | Expr::Asm { .. } => names_in(expr, words, alone),
+			Expr::Path(segments, _) => {
+				alone.insert(words.resolve(segments.last() ?? continue).clone())
+			},
+			else => {},
+		}
+	}
+	for expr in visited {
+		match expr {
+			Expr::Variable(symbol, at) => {
+				let named = words.resolve(symbol)
+				if !candidates.contains_key(named) || callees.contains(at.get() as i64) { continue }
+				// **A binding of that name is no mention of the function.**
+				if !hand_back_bound(named, args, body, words) { alone.insert(named.clone()) }
+			},
+			else => {},
+		}
+	}
+	hand_back_names_unclear(alone, candidates, calls)
+	if called.is_empty() { return }
+	let mut fine: collections::BTreeSet[i64] = collections::BTreeSet()
+	for expr in visited {
+		for site in copies_read_at_once(file, expr, candidates) { fine.insert(site) }
+	}
+	for site in hand_back_lets(file, function, args, body, visited, candidates) {
+		fine.insert(site)
+	}
+	for (site, named) in called {
+		// Called by a name of the body: a lambda, which nothing here knows.
+		if !fine.contains(site) || hand_back_bound(named, args, body, words) {
+			hand_back_unclear(calls, named)
+			continue
+		}
+		let before = calls.get(named)?.clone() ?? HandBackCalls { reads: 0, unclear: false }
+		calls.insert(named.clone(), HandBackCalls {
+			reads: before.reads.saturating_add(1),
+			unclear: before.unclear,
+		})
+	}
+}
+
+/// Whether a parameter, a `let`, a loop, a lambda or a pattern of the body
+/// binds `name`.
+fn hand_back_bound(
+	name: String,
+	args: ref Vec[FnArg],
+	body: ref Block,
+	words: ref parsing::InternerContext,
+) -> bool sync {
+	return args.iter().any(fn(arg) { words.resolve(arg.name) == name })
+		|| seek_block(body, Seek::BoundAnew(name.clone()), words)
+		|| seek_block(body, Seek::Patterned(name.clone()), words)
+}
+
+/// **The calls bound to a `let` that is only read, whose argument stays as it
+/// is meanwhile** (ADR-views-v5 D9). Judged without the types: the name is
+/// bound once and each of its uses is one `read_at_once` names; the argument
+/// starts from a name that no statement can change or give away
+/// (`hand_back_stays`).
+fn hand_back_lets(
+	file: ref CheckReadFile,
+	function: String,
+	args: ref Vec[FnArg],
+	body: ref Block,
+	visited: ref Vec[ref Expr],
+	candidates: ref collections::BTreeMap[String, i64],
+) -> Vec[i64] sync {
+	let words = file.words
+	let mut found: Vec[i64] = []
+	let mut read: collections::BTreeSet[i64]? = null
+	for block in check_visit_blocks_within(body) {
+		for stmt in block.stmts {
+			let (name, value) = match stmt.node {
+				Stmt::Let { names, mutable, mut_names, ty, value, .. } => {
+					if names.len() != 1 || mutable || mut_names.contains(true) || ty != null {
+						continue
+					}
+					(words.resolve(names[0]), value)
+				},
+				else => continue,
+			}
+			let call = match value {
+				Expr::Coalesce { value: tried, fallback, .. } => match fallback {
+					Expr::Return(_, _) | Expr::Throw(_, _) | Expr::Break(_) | Expr::Continue(_) => tried,
+					else => {
+						if !a_fallback_of_a_literal(fallback) { continue }
+						tried
+					},
+				},
+				else => value,
+			}
+			let place = handed_copy_argument(words, call, candidates, false) ?? continue
+			let root = place_clone_root(words, place) ?? continue
+			if read == null { read = hand_back_reads(file, visited, candidates) }
+			let spots = read?.clone() ?? collections::BTreeSet()
+			if hand_back_bound_times(name, args, body, words) != 1
+				|| !hand_back_only_read(name, visited, spots, words)
+				|| !hand_back_stays(file, function, args, body, visited, spots, root) {
+				continue
+			}
+			found.push(id_of(call) as i64)
+		}
+	}
+	return found
+}
+
+/// **The names read on the spot**, by their nodes: what `read_at_once` reads
+/// that is a name or a field of one, and what a call of `candidates` is
+/// given. A name in a lambda or a task is none: it may be read later.
+fn hand_back_reads(
+	file: ref CheckReadFile,
+	visited: ref Vec[ref Expr],
+	candidates: ref collections::BTreeMap[String, i64],
+) -> collections::BTreeSet[i64] sync {
+	let mut spots: collections::BTreeSet[i64] = collections::BTreeSet()
+	for expr in visited {
+		for (_, read) in read_at_once(file, expr) {
+			spots.insert(hand_back_name_read(read) ?? continue)
+		}
+		let given = handed_copy_argument(file.words, expr, candidates, false) ?? continue
+		spots.insert(hand_back_name_read(given) ?? continue)
+	}
+	for expr in visited {
+		match expr {
+			Expr::Closure { body, .. } => {
+				for inner in visited_in_block(body) { spots.remove(id_of(inner) as i64) }
+			},
+			Expr::Spawn { .. } | Expr::Async(_, _, _, _, _) => {
+				for inner in visited_in_expr(expr) { spots.remove(id_of(inner) as i64) }
+			},
+			Expr::AsyncGroup(body, _, _, _, _) => {
+				for inner in visited_in_block(body) { spots.remove(id_of(inner) as i64) }
+			},
+			else => {},
+		}
+	}
+	return spots
+}
+
+/// The node of the name `read` starts from, through its fields.
+fn hand_back_name_read(read: ref Expr) -> i64? sync {
+	return match read {
+		Expr::Variable(_, id) => id.get() as i64,
+		Expr::Field { base, .. } => hand_back_name_read(base),
+		Expr::SafeField { base, .. } => hand_back_name_read(base),
+		Expr::Coalesce { value, fallback, .. } => {
+			if !a_fallback_of_a_literal(fallback) { return null }
+			hand_back_name_read(value)
+		},
+		else => null,
+	}
+}
+
+/// Whether each mention of `name` is among `spots`.
+fn hand_back_only_read(
+	name: String,
+	visited: ref Vec[ref Expr],
+	spots: ref collections::BTreeSet[i64],
+	words: ref parsing::InternerContext,
+) -> bool sync {
+	for expr in visited {
+		match expr {
+			Expr::Variable(symbol, id) => {
+				if words.resolve(symbol) == name && !spots.contains(id.get() as i64) {
+					return false
+				}
+			},
+			Expr::Dsl { .. } | Expr::Asm { .. } => {
+				let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+				names_in(expr, words, named)
+				if named.contains(name) { return false }
+			},
+			else => {},
+		}
+	}
+	return true
+}
+
+/// How often the body binds `name`; more than once where a pattern or a
+/// lambda does, which is not counted further.
+fn hand_back_bound_times(
+	name: String,
+	args: ref Vec[FnArg],
+	body: ref Block,
+	words: ref parsing::InternerContext,
+) -> i64 sync {
+	if seek_block(body, Seek::Patterned(name.clone()), words) { return 2 }
+	let mut times = 0
+	for arg in args {
+		if words.resolve(arg.name) == name { times = times.saturating_add(1) }
+	}
+	for expr in visited_in_block(body) {
+		match expr {
+			Expr::Closure { params, .. } => {
+				if any_symbol(params, name, words) { return 2 }
+			},
+			else => {},
+		}
+	}
+	for block in check_visit_blocks_within(body) {
+		for stmt in block.stmts {
+			if statement_says(stmt.node, Seek::BoundAnew(name.clone()), words) { times = times.saturating_add(1) }
+		}
+	}
+	return times
+}
+
+/// **Whether what `root` names stays as it is**, whatever the body does: a
+/// parameter the function is only lent, `self` that is not `mut`, or a `let`
+/// that is not `mut`, over a value made there, which is only read.
+fn hand_back_stays(
+	file: ref CheckReadFile,
+	function: String,
+	args: ref Vec[FnArg],
+	body: ref Block,
+	visited: ref Vec[ref Expr],
+	spots: ref collections::BTreeSet[i64],
+	root: String,
+) -> bool sync {
+	let words = file.words
+	if root != "self" && hand_back_bound_times(root, args, body, words) != 1 { return false }
+	if root == "self" || args.iter().any(fn(arg) { words.resolve(arg.name) == root }) {
+		let contract = file.own.functions.get(function) ?? return false
+		let signature = contract.signature ?? return false
+		if signature.mutable.contains(root) || contract.keeps.contains(root) { return false }
+		if root == "self" { return !contract.mutates }
+		for (at, param) in signature.params.iter().enumerate() {
+			if param.0 == root { return lends_in(contract, at as i64, [file.library]) }
+		}
+		return false
+	}
+	for block in check_visit_blocks_within(body) {
+		for stmt in block.stmts {
+			match stmt.node {
+				Stmt::Let { names, mutable, mut_names, value, .. } => {
+					if !any_symbol(names, root, words) { continue }
+					return names.len() == 1
+						&& !mutable
+						&& !mut_names.contains(true)
+						&& hand_back_made(file, value)
+						&& hand_back_only_read(root, visited, spots, words)
+				},
+				else => {},
+			}
+		}
+	}
+	return false
+}
+
+/// Whether the literal `value` holds no name but in its texts, which copy it,
+/// and the functions it calls: a name in it may be a view of something else.
+fn hand_back_names_nothing(value: ref Expr) -> bool sync {
+	let mut read: collections::BTreeSet[i64] = collections::BTreeSet()
+	let all = visited_in_expr(value)
+	for expr in all {
+		match expr {
+			Expr::Call { func, .. } => { read.insert(id_of(func) as i64) },
+			Expr::LitInterpolated { .. } => {
+				for inner in visited_in_expr(expr) { read.insert(id_of(inner) as i64) }
+			},
+			else => {},
+		}
+	}
+	return all.iter().all(fn(expr) {
+		match expr {
+			Expr::Variable(_, _) => read.contains(id_of(expr) as i64),
+			else => true,
+		}
+	})
+}
+
+/// Whether `value` is made where it stands and views nothing.
+fn hand_back_made(file: ref CheckReadFile, value: ref Expr) -> bool sync {
+	return match value {
+		Expr::LitInterpolated { .. } => true,
+		Expr::StructLit { .. } | Expr::ListLit { .. } => hand_back_names_nothing(value),
+		Expr::Call { func, .. } => match func {
+			Expr::Variable(symbol, _) => {
+				let contract = file.own.functions.get(file.words.resolve(symbol)) ?? return false
+				let result = contract.signature?.result?.clone() ?? return false
+				contract.borrows.is_empty() && !result.is_a_view() && !clone_holds_a_view(result)
+			},
+			else => false,
+		},
+		else => false,
+	}
+}

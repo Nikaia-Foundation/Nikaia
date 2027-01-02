@@ -147,7 +147,7 @@ pub(crate) fn check_core_args_code_bound(state: &CheckState, world: &CheckWorld<
 pub(crate) fn check_core_args_tuple_wanted(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr, want: &Ty, bound: &collections::BTreeMap<String, Ty>) {
     if check_core_code_a_choice(arg) { return; }
     let made = match a_tuple_of_code_wanted(arg, want) { Some(__nikaia_value) => __nikaia_value, None => return };
-    check_core_code_wanted(state, world, arg, &substitute(&made, bound));
+    check_core_code_wanted(state, world, arg, &substitute(made, bound));
 }
 
 pub(crate) fn check_core_args_named(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr) -> bool {

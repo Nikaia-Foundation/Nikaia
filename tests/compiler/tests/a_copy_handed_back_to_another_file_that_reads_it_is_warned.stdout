@@ -1,0 +1,23 @@
+probe:
+found
+n2 n1
+warning[NK1350]: `halfway` hands back a copy of `node`, and every caller only reads it.
+  --> TMP/src/tree.nika:7:39
+   |
+ 7 | 	if node.name == "" { return node.name.clone() }
+   |                                       ^^^^^^^^
+   |
+   = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
+   = help: Delete `.clone()`; the result is then a view of `node`.
+
+bound:
+2 4 n1
+warning[NK1350]: `shape` hands back a copy of `node`, and every caller only reads it.
+  --> TMP/src/tree.nika:7:18
+   |
+ 7 | 	return node.next.clone()
+   |                  ^^^^^^^^
+   |
+   = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
+   = help: Delete `.clone()`; the result is then a view of `node`.
+

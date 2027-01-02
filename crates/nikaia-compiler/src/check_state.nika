@@ -1236,6 +1236,9 @@ pub struct CheckPackage {
 	/// Where each callee the files declare stands (`check_package_callees`,
 	/// #4452): a check asks its own file's `callees` first.
 	pub callees: collections::BTreeMap[String, CheckCallee],
+	/// How the calls of each function that hands back a copy read it, in the
+	/// files beside its own (`hand_back_calls`, #5566).
+	pub hand_back_calls: collections::BTreeMap[String, HandBackCalls],
 }
 
 /// **The names the files of a package read** (#2685): how many files read

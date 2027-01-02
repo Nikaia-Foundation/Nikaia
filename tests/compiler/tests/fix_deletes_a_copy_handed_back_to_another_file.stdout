@@ -1,0 +1,13 @@
+TMP/src/tree.nika:7: NK1350: deleted `.clone()`
+TMP/src/tree.nika:8: NK1350: deleted `.clone()`
+struct Node {
+	name: String,
+	next: String,
+}
+
+fn halfway(node: Node) -> String {
+	if node.name == "" { return node.name }
+	node.next
+}
+found
+n2 n1

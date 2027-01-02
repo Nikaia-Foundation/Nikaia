@@ -1754,7 +1754,7 @@ fn a_param(name: String, ty: Ty) -> (String, Ty) {
 
 // `written` trimmed, as text of its own.
 fn trimmed(written: String) -> String {
-	return written.trim().clone()
+	return written.trim()
 }
 
 // ---------------------------------------------------------------------------
@@ -1807,7 +1807,7 @@ pub fn spell(
 			return as_written(text)
 		}
 		for entry in split_args(slice(c, 1, close)) {
-			let entry = trimmed(entry)
+			let entry = trimmed(entry).clone()
 			if !entry.is_empty() {
 				declared.push(entry)
 			}
@@ -1834,7 +1834,7 @@ pub fn spell(
 	}
 	let mut parameters: Vec[String] = []
 	for part in split_args(positional) {
-		let part = trimmed(part)
+		let part = trimmed(part).clone()
 		if !part.is_empty() {
 			parameters.push(part)
 		}
@@ -1889,7 +1889,7 @@ pub fn spell(
 	}
 	let mut body = joined_by(written_parameters, ", ")
 	if semicolon >= 0 {
-		let options = trimmed(slice(inside, semicolon + 1, inside.len()))
+		let options = trimmed(slice(inside, semicolon + 1, inside.len())).clone()
 		body = f"{body}; {options}"
 	}
 	for variable in variables(f"{body}{result}") {
@@ -1920,7 +1920,7 @@ fn whole_view(result: String) -> String? {
 	if starts.len() != 1 || trimmed(slice(c, 0, starts[0])) != "->" {
 		return null
 	}
-	let rest = trimmed(slice(c, starts[0] + 4, c.len()))
+	let rest = trimmed(slice(c, starts[0] + 4, c.len())).clone()
 	if rest.starts_with("mut ")
 		|| rest.starts_with("fn(")
 		|| rest.starts_with("fn (")
@@ -1933,7 +1933,7 @@ fn whole_view(result: String) -> String? {
 // The compiler's `ref(a | b) T` for the file's `T from a | b` (ADR-views-v5
 // D10, D14); any other result as it is written.
 fn from_as_pointed(result: String) -> String {
-	let text = trimmed(result)
+	let text = trimmed(result).clone()
 	if text.starts_with("fn(") || text.starts_with("fn (") {
 		return text
 	}
@@ -1956,7 +1956,7 @@ fn from_as_pointed(result: String) -> String {
 		}
 		names.push(name.clone())
 	}
-	let ty = trimmed(slice(c, 0, at))
+	let ty = trimmed(slice(c, 0, at)).clone()
 	let pointed = joined_by(names, " | ")
 	return f"ref({pointed}) {ty}"
 }
@@ -1983,7 +1983,7 @@ fn top_level_from(text: String) -> i64 {
 // The name of a parameter written `name: T`, `mut name: T` or `ref name: T`
 // (ADR-c-boundary-v2 D20).
 fn parameter_name(part: String) -> String {
-	let mut rest = trimmed(part)
+	let mut rest = trimmed(part).clone()
 	while rest.starts_with("mut ") || rest.starts_with("ref ") {
 		rest = from_char(rest, 4)
 	}
@@ -2023,7 +2023,7 @@ fn receiver(written: String, key: String, mutates: bool) -> String {
 // `name: T`, `mut name: T` or `ref name: T`, and not a bare type - which may
 // hold a `::`, or be a view, `ref str`, whose word after `ref` no `:` follows.
 fn is_named(part: String) -> bool {
-	let mut rest = trimmed(part)
+	let mut rest = trimmed(part).clone()
 	// `: T`, a parameter that is a type alone (ADR-type-kinds-v1 D1).
 	if rest.starts_with(": ") {
 		return true

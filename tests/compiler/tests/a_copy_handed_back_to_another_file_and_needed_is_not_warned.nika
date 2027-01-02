@@ -1,0 +1,58 @@
+// #5566: `NK1350` stays silent where a call in another file of the package keeps
+// the result, its argument is changed or given away while the result is still
+// read, the function is handed on as a value, or it is `pub`.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+// The package of `tree` and `main`, and what `verb` says of it, TMP for its
+// directory.
+fn told(verb: String, tree: String, main: String) -> String throws {
+	let tmp = fs::scratch()
+	fs::create_dir("src", tmp)
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"probe\"\nversion = \"0.1.0\"\n")
+	fs::write("src/tree.nika", tmp, tree.clone())
+	fs::write("src/main.nika", tmp, main.clone())
+	let root = tmp.path().to_text()
+	let done = process::command(toolchain(), [verb.clone(), f"{root}/src/main.nika"]).run()
+	return f"{done.stdout}{done.stderr}".replace(root, "TMP")
+}
+
+fn main() throws {
+	let kept = told(
+		"run",
+		"struct Node {\n\tname: String,\n\tnext: String,\n}\n\nfn shape(node: Node) -> String {\n\treturn node.next.clone()\n}\n",
+		"fn made(n: i64) -> String { f\"n{n}\" }\n\nfn main() throws {\n\tlet tree = Node { name: made(1), next: made(2) }\n\tlet mut all: Vec[String] = []\n\tall.push(shape(tree))\n\tprintln(f\"{all[0]} {shape(tree)}\")\n}\n",
+	)
+	println(f"kept:\n{kept}")
+	let changed = told(
+		"run",
+		"struct Node {\n\tname: String,\n\tnext: String,\n}\n\nfn shape(node: Node) -> String {\n\treturn node.next.clone()\n}\n",
+		"fn made(n: i64) -> String { f\"n{n}\" }\n\nfn main() throws {\n\tlet mut tree = Node { name: made(1), next: made(2) }\n\tlet there = shape(tree)\n\ttree.next = made(3)\n\tprintln(f\"{there} {tree.next}\")\n}\n",
+	)
+	println(f"changed:\n{changed}")
+	let given = told(
+		"run",
+		"struct Node {\n\tname: String,\n\tnext: String,\n}\n\nfn shape(node: Node) -> String {\n\treturn node.next.clone()\n}\n",
+		"fn made(n: i64) -> String { f\"n{n}\" }\n\nfn main() throws {\n\tlet tree = Node { name: made(1), next: made(2) }\n\tlet there = shape(tree)\n\tlet all = [tree]\n\tprintln(f\"{there} {all.len()}\")\n}\n",
+	)
+	println(f"given:\n{given}")
+	let value = told(
+		"run",
+		"struct Node {\n\tname: String,\n\tnext: String,\n}\n\nfn shape(node: Node) -> String {\n\treturn node.next.clone()\n}\n",
+		"fn made(n: i64) -> String { f\"n{n}\" }\n\nfn asked(f: fn(Node) -> String, node: Node) -> String { return f(node) }\n\nfn main() throws {\n\tlet tree = Node { name: made(1), next: made(2) }\n\tprintln(asked(shape, tree))\n\tprintln(shape(tree))\n}\n",
+	)
+	println(f"value:\n{value}")
+	let published = told(
+		"run",
+		"pub struct Node {\n\tpub name: String,\n\tpub next: String,\n}\n\npub fn shape(node: Node) -> String {\n\treturn node.next.clone()\n}\n",
+		"fn made(n: i64) -> String { f\"n{n}\" }\n\nfn main() throws {\n\tlet tree = Node { name: made(1), next: made(2) }\n\tprintln(shape(tree))\n}\n",
+	)
+	println(f"published:\n{published}")
+}

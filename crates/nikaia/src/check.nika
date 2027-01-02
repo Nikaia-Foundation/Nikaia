@@ -87,11 +87,12 @@ impl PackageFacts {
 		let first = units.first() ?? return null
 		let views = units.iter().map(fn(unit) { unit.view() }).collect()
 		let asked = compiler::Asked { names: first.interner, own: own, library: library }
+		let own_methods = compiler::method_index(own)
 		return PackageFacts {
 			results: compiler::result_package(asked),
-			check: compiler::check_program_package(views, own, library),
+			check: compiler::check_program_package(views, own, library, own_methods),
 			keep: keep_beside(units, own, library),
-			own_methods: compiler::method_index(own),
+			own_methods: own_methods,
 			library_methods: compiler::method_index(library),
 			fields_by_base: compiler::fields_by_base(own, library),
 			handed: panics_differ(units, own, library),

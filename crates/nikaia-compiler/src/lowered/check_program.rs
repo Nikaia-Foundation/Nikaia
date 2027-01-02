@@ -986,12 +986,12 @@ pub(crate) fn check_program_declares(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
     false
 }
 
-pub fn check_program_package(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], own: &Ledger, library: &Ledger) -> CheckPackage {
+pub fn check_program_package(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], own: &Ledger, library: &Ledger, own_methods: &MethodIndex) -> CheckPackage {
     let none: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     let walks_fields = check_program_walks(files, &none);
     let mut boxed_members: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
     let constant_boxes = item_boxed_of(files, own, library, &mut boxed_members);
-    CheckPackage { names_read: check_core_names_read(files, true), walks_fields, boxed_members, constant_boxes, callees: check_package_callees(files) }
+    CheckPackage { names_read: check_core_names_read(files, true), walks_fields, boxed_members, constant_boxes, callees: check_package_callees(files), hand_back_calls: hand_back_calls(files, own, library, own_methods) }
 }
 
 pub fn check_program_walks(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], beside: &collections::BTreeMap<String, String>) -> collections::BTreeMap<String, String> {

@@ -2510,6 +2510,17 @@ mod grammar_types_lowered {
 pub use grammar_types_lowered::*;
 
 #[allow(unsafe_code)]
+mod hand_back_calls_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/hand_back_calls.rs");
+}
+#[allow(unused_imports)]
+pub use hand_back_calls_lowered::*;
+
+#[allow(unsafe_code)]
 mod handed_kept_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -4678,6 +4689,10 @@ pub mod grammar_types {
     #[allow(unused_imports)]
     pub use super::{GrammarTypesCall, GrammarTypesRefusal, GrammarTypesExpanded, GrammarTypesStruct, GrammarTypesField, GrammarTypesShared, GrammarTypesPackage, grammar_types_package, grammar_types_needed, grammar_types_beside, grammar_types_forwards_beside, grammar_types_read, grammar_types_forwards, grammar_types_functions, grammar_types_call, grammar_types_walked, grammar_types_copied_elsewhere, grammar_types_may_be_copied, grammar_types_paths_called, grammar_types_copied_beside, grammar_types_take, grammar_types_handed_on, grammar_types_asked_of_package, grammar_types_copy, grammar_types_asked_words, members_rule_name, members_value_as, GrammarTypesAsked};
 }
+pub mod hand_back_calls {
+    #[allow(unused_imports)]
+    pub use super::{HandBackCalls};
+}
 pub mod handed_kept {
     #[allow(unused_imports)]
     pub use super::{handed_whole_text, handed_whole_of_text};
@@ -5329,4 +5344,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "5ddb57b560eb841bf31312678e0fbdce2c7d025dcaa699f72b74aaf703b1dc10";
+pub const LOWERED_DIGEST: &str = "f358df8245155b5eac0f2155d8d94ab788d600a24fb0a102bf69d086b85aeeaa";

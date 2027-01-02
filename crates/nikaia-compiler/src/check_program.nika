@@ -1420,6 +1420,7 @@ pub fn check_program_package(
 	files: ref Vec[ParsedView],
 	own: ref Ledger,
 	library: ref Ledger,
+	own_methods: ref MethodIndex,
 ) -> CheckPackage {
 	let none: collections::BTreeMap[String, String] = collections::BTreeMap()
 	let walks_fields = check_program_walks(files, none)
@@ -1431,6 +1432,7 @@ pub fn check_program_package(
 		boxed_members: boxed_members,
 		constant_boxes: constant_boxes,
 		callees: check_package_callees(files),
+		hand_back_calls: hand_back_calls(files, own, library, own_methods),
 	}
 }
 

@@ -101,7 +101,7 @@ impl CheckState {
         if l == r { return; }
         let mut into: String = String::from("i64");
         let mut mixed = false;
-        let common = common_integer(&l, &r);
+        let common = common_integer(l, r);
         if common.is_some() { into = nikaia_std::block::Text::from(nikaia_std::index::or(common.as_deref(), || "").to_string()); } else { mixed = true; }
         if l != into && l != "u64" { self.facts.wrapped.insert(number_key(lhs), FactWrap::Widen(nikaia_std::block::Text::from(into.to_string()))); }
         if r != into && r != "u64" { self.facts.wrapped.insert(number_key(rhs), FactWrap::Widen(into)); }
@@ -114,7 +114,7 @@ impl CheckState {
         let x = match an_integer_named(into) { Some(__nikaia_value) => __nikaia_value, None => return };
         let v = match an_integer_named(found) { Some(__nikaia_value) => __nikaia_value, None => return };
         if x == v || is_a_literal(value) { return; }
-        let common = common_integer(&x, &v);
+        let common = common_integer(x, v);
         if common.is_none() {
             self.two_number_types(&op, target, into, value, found, span);
             return;
