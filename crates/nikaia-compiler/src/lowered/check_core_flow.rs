@@ -427,7 +427,7 @@ pub(crate) fn check_core_flow_branches_meet(state: &mut CheckState, world: &Chec
 pub(crate) fn check_core_flow_if<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, cond: &Expr, then_branch: &Block, else_branch: Option<&Block>, span: &Span) -> Ty {
     let at = check_span_at(world, cond, span);
     let cond_ty = check_core_expr(state, world, host, cond, &at);
-    state.expect_bool(&cond_ty, &at, "An `if` decides on a `bool`.");
+    state.expect_bool(world, &cond_ty, cond, &at, "An `if` decides on a `bool`.");
     let outer_condition = state.stamped_condition;
     if cond_ty.is_seen() { state.stamped_condition = Some(span.start as i64); }
     if state.discarded.contains(&(id_of(expr) as i64)) {
@@ -574,7 +574,7 @@ pub(crate) fn check_core_flow_guard<H: CheckHost>(state: &mut CheckState, world:
         } ::core::mem::drop(boxed);
     } else { ::core::mem::drop(boxed); }
     let at = check_span_at(world, guard, span);
-    state.expect_bool(&found, &at, "A `match` guard is a condition.");
+    state.expect_bool(world, &found, guard, &at, "A `match` guard is a condition.");
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

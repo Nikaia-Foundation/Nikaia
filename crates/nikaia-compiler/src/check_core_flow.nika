@@ -681,7 +681,7 @@ fn check_core_flow_if[H: CheckHost](
 	// inside this statement's span, reads it again.
 	let at = check_span_at(world, cond, span)
 	let cond_ty = check_core_expr(state, world, host, cond, at)
-	state.expect_bool(cond_ty, at, "An `if` decides on a `bool`.")
+	state.expect_bool(world, cond_ty, cond, at, "An `if` decides on a `bool`.")
 	let outer_condition = state.stamped_condition
 	if cond_ty.is_seen() {
 		state.stamped_condition = span.start as i64
@@ -921,7 +921,7 @@ fn check_core_flow_guard[H: CheckHost](
 		}
 	}
 	let at = check_span_at(world, guard, span)
-	state.expect_bool(found, at, "A `match` guard is a condition.")
+	state.expect_bool(world, found, guard, at, "A `match` guard is a condition.")
 }
 
 /// The box rule's question about a guard, where there is one.

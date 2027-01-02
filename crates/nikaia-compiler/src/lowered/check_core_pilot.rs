@@ -1661,7 +1661,7 @@ pub(crate) fn check_reflect_match<H: CheckHost>(state: &mut CheckState, world: &
             Some(guard) => {
                 let found = check_core_expr(state, world, host, guard, span);
                 let at = check_span_at(world, guard, span);
-                state.expect_bool(&found, &at, "A `match` guard is a condition.");
+                state.expect_bool(world, &found, guard, &at, "A `match` guard is a condition.");
             },
         }
         let mut got = check_core_expr(state, world, host, &arm.body, span);

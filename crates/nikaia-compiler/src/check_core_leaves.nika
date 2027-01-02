@@ -3355,7 +3355,7 @@ fn check_core_an_assert[H: CheckHost](
 	let (left_word, right_word) = state.flow.claimed_words
 	let frame: CheckStoredCode = state.stored_frames.pop() ?? CheckStoredCode::empty()
 	let at = check_span_at(world, condition, span)
-	state.expect_bool(found, at, "An `assert` checks a `bool`.")
+	state.expect_bool(world, found, condition, at, "An `assert` checks a `bool`.")
 	if is_a_literal_other_than(condition, "bool") {
 		state.an_assert_of_another_shape(
 			"An `assert` checks a `bool`, but this is a literal of another type.",

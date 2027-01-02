@@ -704,10 +704,23 @@ impl CheckState {
 		return true
 	}
 
-	/// `NK1108`: a condition that is not a `bool`; `why` is the note.
-	fn expect_bool(ref mut self, found: ref Ty, span: ref Span, why: String) sync {
+	/// `NK1108`: a condition that is not a `bool`; `why` is the note. **A view
+	/// of a `bool` is read** (ADR-279 D8, #6412): `self` in an `impl` for
+	/// `bool` is copied out, as where a `let` says `bool`.
+	fn expect_bool(
+		ref mut self,
+		world: ref CheckWorld,
+		found: ref Ty,
+		condition: ref Expr,
+		span: ref Span,
+		why: String,
+	) sync {
 		let wanted = Ty::Named { name: "bool", args: [], view: false }
-		if check_steps_fits(self, found, wanted) {
+		let mut read = found.clone()
+		if self.a_viewed_bool_read(world, found, wanted, condition) {
+			read = wanted.clone()
+		}
+		if check_steps_fits(self, read, wanted) {
 			return
 		}
 		let help: String = "Compare it to get a `bool`: `x != 0`, `text != \"\"`, `xs.len() > 0`."
@@ -722,6 +735,27 @@ impl CheckState {
 			[why.clone()],
 			help,
 		))
+	}
+
+	/// Whether `condition` is a view of a `bool`, each value it can come to
+	/// copied out where it stands: the arms of a choice on their own.
+	fn a_viewed_bool_read(
+		ref mut self,
+		world: ref CheckWorld,
+		found: ref Ty,
+		wanted: ref Ty,
+		condition: ref Expr,
+	) -> bool sync {
+		if !copies_as_a_view(found) || unviewed_type(found) != wanted {
+			return false
+		}
+		let leaves = self.value_leaves(world, condition)
+		for leaf in leaves {
+			if !self.a_view_copied_out(world, found, wanted, leaf) {
+				return false
+			}
+		}
+		return leaves.len() > 0
 	}
 }
 

@@ -2056,7 +2056,7 @@ pub(crate) fn check_core_an_assert<H: CheckHost>(state: &mut CheckState, world: 
     let (left_word, right_word) = state.flow.claimed_words;
     let frame: CheckStoredCode = nikaia_std::index::or(state.stored_frames.pop(), || CheckStoredCode::empty());
     let at = check_span_at(world, condition, span);
-    state.expect_bool(&found, &at, "An `assert` checks a `bool`.");
+    state.expect_bool(world, &found, condition, &at, "An `assert` checks a `bool`.");
     if is_a_literal_other_than(condition, "bool") { state.an_assert_of_another_shape(String::from("An `assert` checks a `bool`, but this is a literal of another type."), span); }
     let owned = Ty::Named { name: String::from("String"), args: vec![], view: false };
     let viewed = Ty::Named { name: String::from("str"), args: vec![], view: true };

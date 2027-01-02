@@ -530,8 +530,8 @@ pub(crate) fn check_core_ops_outcome<H: CheckHost>(state: &mut CheckState, world
     if check_core_ops_logical(&op) {
         let on_left = check_span_at(world, lhs, span);
         let on_right = check_span_at(world, rhs, span);
-        state.expect_bool(left, &on_left, "`&&` and `||` join two `bool`s.");
-        state.expect_bool(right, &on_right, "`&&` and `||` join two `bool`s.");
+        state.expect_bool(world, left, lhs, &on_left, "`&&` and `||` join two `bool`s.");
+        state.expect_bool(world, right, rhs, &on_right, "`&&` and `||` join two `bool`s.");
         return check_core_ops_named("bool");
     }
     if check_core_ops_equality(&op) { return check_core_ops_equal(state, world, host, &op, lhs, left, rhs, right, at, span); }

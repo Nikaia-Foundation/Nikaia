@@ -3674,7 +3674,7 @@ pub(crate) fn check_core_stmt_while<H: CheckHost>(state: &mut CheckState, world:
     state.repeats.push(turns);
     let cond_ty = check_core_expr(state, world, host, cond, span);
     let at = check_span_at(world, cond, span);
-    state.expect_bool(&cond_ty, &at, "A `while` loop repeats while a `bool` is `true`.");
+    state.expect_bool(world, &cond_ty, cond, &at, "A `while` loop repeats while a `bool` is `true`.");
     if !a_true_literal(cond) {
         state.may_be_passed_by();
         state.a_turn_event(CheckTurn::Break(span.start as i64));

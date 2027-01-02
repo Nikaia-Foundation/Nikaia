@@ -376,11 +376,24 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn expect_bool(&mut self, found: &Ty, span: &Span, why: &str) {
+    pub(crate) fn expect_bool(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, condition: &Expr, span: &Span, why: &str) {
         let wanted = Ty::Named { name: String::from("bool"), args: vec![], view: false };
-        if check_steps_fits(&mut *self, found, &wanted) { return; }
+        let mut read = found.clone();
+        if self.a_viewed_bool_read(world, found, &wanted, condition) { read = wanted.clone(); }
+        if check_steps_fits(&mut *self, &read, &wanted) { return; }
         let help: String = String::from("Compare it to get a `bool`: `x != 0`, `text != \"\"`, `xs.len() > 0`.");
         self.findings.push(check_refusal("NK1108", span, spoken_in(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found.text()] 56 + nikaia_std::block::room(__nikaia_f0), "A condition has to be `true` or `false`, but this is `{}`.", __nikaia_f0), found, None), vec![nikaia_std::block::Text::from(why.to_string())], Some(help)));
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_viewed_bool_read(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, wanted: &Ty, condition: &Expr) -> bool {
+        if !copies_as_a_view(found) || unviewed_type(found) != *wanted { return false; }
+        let leaves = self.value_leaves(world, condition);
+        for leaf in leaves.iter() {
+            let leaf = *leaf;
+            if !self.a_view_copied_out(world, found, wanted, Some(leaf)) { return false; }
+        }
+        !leaves.is_empty()
     }
 }
 
