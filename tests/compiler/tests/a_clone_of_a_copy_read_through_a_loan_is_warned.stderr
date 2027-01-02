@@ -1,0 +1,24 @@
+warning[NK1350]: `self.kept` is a `Mode`, which copies by itself: `.clone()` makes nothing new.
+   --> tests/a_clone_of_a_copy_read_through_a_loan_is_warned.nika:23:10
+    |
+ 23 | 		return self.kept.clone()
+    |          ^^^^^^^^^^^^^^^^^
+    |
+    = note: A number, a `bool`, a `char` and a type whose every part copies are copied wherever they are read (ADR-294 D9.1).
+    = help: Delete `.clone()`.
+warning[NK1350]: `sig.kept` is a `Mode`, which copies by itself: `.clone()` makes nothing new.
+   --> tests/a_clone_of_a_copy_read_through_a_loan_is_warned.nika:28:9
+    |
+ 28 | 	return sig.kept.clone()
+    |         ^^^^^^^^^^^^^^^^
+    |
+    = note: A number, a `bool`, a `char` and a type whose every part copies are copied wherever they are read (ADR-294 D9.1).
+    = help: Delete `.clone()`.
+warning[NK1350]: `bound` is a `Range`, which copies by itself: `.clone()` makes nothing new.
+   --> tests/a_clone_of_a_copy_read_through_a_loan_is_warned.nika:35:9
+    |
+ 35 | 		out = bound.clone()
+    |         ^^^^^^^^^^^^^
+    |
+    = note: A number, a `bool`, a `char` and a type whose every part copies are copied wherever they are read (ADR-294 D9.1).
+    = help: Delete `.clone()`.

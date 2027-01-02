@@ -146,7 +146,7 @@ impl EmitState {
                     self.emit_expr_as_written(world, walk, &mut path, host, node, depth, flow, scope)?;
                     out.push(&before);
                     let copies = self.facts.copying_clones.contains(&at);
-                    self.emit_expr_narrowed(out, &path, if copies { how + 1024 } else { how }, true);
+                    self.emit_expr_narrowed(out, &path, if copies { how | 1024 } else { how }, true);
                     out.push(&after);
                     return Ok(());
                 },

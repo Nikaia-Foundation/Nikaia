@@ -4207,9 +4207,10 @@ impl EmitState {
 	) -> i64 {
 		let mut j = to
 		while j > i {
-			if made_in_the_call(args[j])
-				&& !emit_arg_is_closure(args[j])
-				&& self.emit_lends_mut(world, args[j], name) {
+			let arg = args.get(j) ?? return -1
+			if made_in_the_call(arg)
+				&& !emit_arg_is_closure(arg)
+				&& self.emit_lends_mut(world, arg, name) {
 				return j
 			}
 			j -= 1
