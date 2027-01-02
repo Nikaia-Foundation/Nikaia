@@ -1,0 +1,80 @@
+// A type with type arguments in a `comptime`, wherever a value may stand: in a
+// tuple, a list, an option, a table and another such type, with the type
+// written and without it (#6411).
+
+struct Pair[T] { a: T, b: i64 }
+
+struct Row[T, U] { type: T, rest: (U, i64), last: Pair[U]? }
+
+enum Kept[T] { One(T), Both(T, i64), None }
+
+struct Point { x: i64, y: i64 }
+
+struct Tree[T] { n: T, kids: ref Array[Tree[T]] }
+
+fn pair[T](a: T, b: i64) -> Pair[T] sync {
+	return Pair { a: a, b: b }
+}
+
+fn row(n: i64) -> Row[i64, bool] sync {
+	return Row { type: n, rest: (true, n + 1), last: pair(false, n + 2) }
+}
+
+fn text(n: i64) -> Pair[ref String] sync {
+	return Pair { a: "text", b: n }
+}
+
+fn rows() -> Vec[(ref String, Pair[i64])] sync {
+	return [("one", pair(1, 2)), ("two", pair(3, 4))]
+}
+
+fn points() -> (Point, bool) sync {
+	return (Point { x: 1, y: 2 }, true)
+}
+
+fn listed() -> Vec[Point?] sync {
+	return [Point { x: 5, y: 6 }, null]
+}
+
+fn nothing[T]() -> T? sync {
+	return null
+}
+
+fn told(one: Kept[i64]) -> String {
+	return match one {
+		Kept::One(n) => f"one {n}",
+		Kept::Both(left, right) => f"both {left} {right}",
+		Kept::None => "none",
+	}
+}
+
+comptime ROW: Row[i64, bool] = row(1)
+comptime FOUND = row(4)
+comptime TWO: (Pair[bool], Kept[i64]) = (pair(true, 1), Kept::None)
+comptime LIST: Array[Pair[i64]?, 2] = [pair(7, 8), null]
+comptime TABLE: Fixed[String, Pair[i64]] = rows()
+comptime FOUND_LIST = rows()
+comptime ABSENT: Pair[bool]? = nothing()
+comptime PRESENT: Pair[bool]? = pair(true, 9)
+comptime NAMED: Kept[i64] = Kept::Both(1, 2)
+comptime TEXT: Pair[ref String] = text(3)
+comptime POINTS: (Point, bool) = points()
+comptime MAYBE: Array[Point?, 2] = listed()
+comptime NEXT: Pair[i64] = pair(ROW.type + TWO.0.b, FOUND.rest.1)
+comptime TREE: Tree[i64] = Tree { n: 1, kids: [Tree { n: 2, kids: [] }] }
+
+fn main() throws {
+	println(f"{ROW.type} {ROW.rest.0} {ROW.rest.1} {ROW.last?.a ?? true} {ROW.last?.b ?? 0}")
+	println(f"{FOUND.type} {FOUND.rest.1} {FOUND.last?.b ?? 0}")
+	println(f"{TWO.0.a} {TWO.0.b} {told(TWO.1)}")
+	for one in LIST { println(one?.a ?? 0) }
+	println(TABLE.get("two")?.b ?? 0)
+	for (name, one) in FOUND_LIST { println(f"{name} {one.a} {one.b}") }
+	println(f"{ABSENT == null} {PRESENT?.b ?? 0}")
+	println(told(NAMED))
+	println(f"{TEXT.a} {TEXT.b}")
+	println(f"{POINTS.0.x} {POINTS.1}")
+	for one in MAYBE { println(one?.y ?? 0) }
+	println(f"{NEXT.a} {NEXT.b}")
+	println(f"{TREE.n} {TREE.kids[0].n} {TREE.kids[0].kids.len()}")
+}

@@ -12,7 +12,7 @@ fn none[T](n: i64) -> Pair[T] sync {
 	return Pair { a: null, b: n }
 }
 
-comptime EMPTY: Vec[i64] = empty()
+comptime EMPTY: Array[i64, 0] = empty()
 comptime NONE: Pair[bool] = none(4)
 
 fn main() throws {

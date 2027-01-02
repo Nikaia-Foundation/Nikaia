@@ -190,6 +190,69 @@ pub(crate) fn check_core_comptime_unsliced(found: &Ty) -> Ty {
     }
 }
 
+pub(crate) fn check_core_comptime_settled(found: &Ty, stated: &Ty) -> Ty {
+    if !found.holds_unknown() { return found.clone(); }
+    let grown = check_core_comptime_grown(stated);
+    match found {
+        Ty::Unknown | Ty::OpenInteger | Ty::Var { .. } => grown,
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(check_core_comptime_settled(inner, &const_present(&grown)))) },
+        _ => check_core_comptime_settled_parts(found, &const_present(&grown)),
+    }
+}
+
+pub(crate) fn check_core_comptime_settled_parts(found: &Ty, stated: &Ty) -> Ty {
+    match (found, stated) {
+        (Ty::Tuple(parts), Ty::Tuple(said)) if (parts.len() as i64) == said.len() as i64 => Ty::Tuple(check_core_comptime_settled_each(parts, said)),
+        (Ty::Named { name, args, view }, Ty::Named { name: written, args: said, .. }) => {
+            let view = *view;
+            let listed = a_growable_list(found) && (written == ARRAY || written == "Vec");
+            if name == written && (args.len() as i64) == said.len() as i64 || listed && args.len() == 1 && !said.is_empty() { Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: check_core_comptime_settled_each(args, said), view } } else { found.clone() }
+        },
+        _ => found.clone(),
+    }
+}
+
+pub(crate) fn check_core_comptime_settled_each(found: &[Ty], stated: &[Ty]) -> Vec<Ty> {
+    let mut settled: Vec<Ty> = vec![];
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match found.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, part) = __nikaia_item; 
+        settled.push(check_core_comptime_settled(part, (&stated[nikaia_std::index::at(at)])));
+    } } } }
+    settled
+}
+
+pub(crate) fn check_core_comptime_grown(stated: &Ty) -> Ty {
+    match stated {
+        Ty::Named { name, args, view } if { let view = *view; !view } => if name == ARRAY && args.len() == 1 { Ty::Named { name: String::from("Vec"), args: vec![check_core_comptime_grown(unsafe { nikaia_std::proven::read(&args, (0) as usize) })], view: false } } else if is_fixed(stated) { Ty::Named { name: String::from("Vec"), args: vec![Ty::Tuple(args.copy_owned())], view: false } } else { stated.clone() },
+        Ty::Pointed { item, slice, .. } if { let slice = *slice; slice } => { let item = nikaia_std::boxed::open(item); Ty::Named { name: String::from("Vec"), args: vec![check_core_comptime_grown(item)], view: false } },
+        Ty::Tuple(parts) => Ty::Tuple(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |part| { check_core_comptime_grown(part) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Nullable(nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = inner; Ty::Unknown })); { #[allow(irrefutable_let_patterns)] let Ty::Nullable(__nikaia_open) = &mut __nikaia_cell else { unreachable!() }; check_core_comptime_grown__fill(__nikaia_put, &mut **__nikaia_open); } __nikaia_cell } },
+        _ => stated.clone(),
+    }
+}
+#[inline(never)]
+#[allow(non_snake_case, unreachable_code, unused_variables)]
+pub(crate) fn check_core_comptime_grown__fill(stated: &Ty, __nikaia_hole: &mut Ty) {
+    let mut stated = stated;
+    let mut __nikaia_hole = __nikaia_hole;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { let __nikaia_last: Ty = {
+    { let __nikaia_last: Ty = match stated {
+        Ty::Named { name, args, view } if { let view = *view; !view } => if name == ARRAY && args.len() == 1 { Ty::Named { name: String::from("Vec"), args: vec![check_core_comptime_grown(unsafe { nikaia_std::proven::read(&args, (0) as usize) })], view: false } } else if is_fixed(stated) { Ty::Named { name: String::from("Vec"), args: vec![Ty::Tuple(args.copy_owned())], view: false } } else { stated.clone() },
+        Ty::Pointed { item, slice, .. } if { let slice = *slice; slice } => { let item = nikaia_std::boxed::open(item); Ty::Named { name: String::from("Vec"), args: vec![check_core_comptime_grown(item)], view: false } },
+        Ty::Tuple(parts) => Ty::Tuple(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |part| { check_core_comptime_grown(part) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Nullable(nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = inner; Ty::Unknown })))); __nikaia_hole = match __nikaia_hole { Ty::Nullable(__nikaia_open) => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } },
+        _ => stated.clone(),
+    }; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, __nikaia_last)); return }
+}; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, __nikaia_last)); return };
+        #[allow(unused_assignments)]
+        {
+            stated = __nikaia_next;
+        }
+    }
+}
+
 pub(crate) fn check_core_comptime_items(evaluated: Option<&BuildValue>) -> Vec<BuildValue> {
     let value = match evaluated { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     match value {
@@ -410,8 +473,8 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
             let context = *context; let entry = *entry; let package = *package; let target = *target;
             let written = nikaia_std::block::Text::from(world.words.resolve(target).to_string());
             if context.is_none() && !is_deferred(&written, content) {
-                let __keep_20119 = nikaia_std::tether::Keep::new();
-                let over = check_core_dsl_named(world, target, package, entry, &__keep_20119);
+                let __keep_22848 = nikaia_std::tether::Keep::new();
+                let over = check_core_dsl_named(world, target, package, entry, &__keep_22848);
                 if over.is_some() {
                     let named = match over { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
                     let runs: Option<String> = named.runs();
@@ -442,9 +505,12 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
     let fails = !check_defaults_errors_since(&state, walked_from) && check_core_comptime_can_fail(state, world, value, &met, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound] 113 + nikaia_std::block::room(__nikaia_f0), "Handle the failure in the value, `… catch {{ … }}`, or write `let {} = …` to compute it while the program runs.", __nikaia_f0), span);
     state.nameable(&bound, span, "a `comptime`");
     let mut want: Option<Ty> = None;
+    let mut handed = found.clone();
     if ty.is_some() {
         let written = match ty { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
-        want = Some(check_core_comptime_viewed(&check_walked_declared(state, world, written, span)));
+        let stated = check_walked_declared(state, world, written, span);
+        handed = check_core_comptime_settled(&found, &stated);
+        want = Some(check_core_comptime_viewed(&stated));
     }
     let walked = check_core_comptime_walked_locals(&state, world, value);
     let turn: Option<CheckUnrolling> = check_core_comptime_turn(&state, &walked);
@@ -504,7 +570,7 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
         let more = match raised { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
         let kept = state.flow.raised.clone();
         state.flow.raised = (more.steps, more.ram);
-        let compiled = state.compiled_build_time_value(world, host, &read, &found, &bound, span);
+        let compiled = state.compiled_build_time_value(world, host, &read, &handed, &bound, span);
         if compiled.answered {
             evaluated = compiled.value;
             said = compiled.said;

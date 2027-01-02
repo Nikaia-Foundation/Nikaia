@@ -311,6 +311,81 @@ fn check_core_comptime_unsliced(found: ref Ty) -> Ty {
 	}
 }
 
+/// **The type a run hands its value back as**: the one found, and for each
+/// part the value leaves open what the written type says there, as it says it
+/// for the same call in a `let`. `comptime NONE: Pair[bool] = none(4)` finds
+/// a `Pair` of something, and runs as a `Pair[bool]`.
+fn check_core_comptime_settled(found: ref Ty, stated: ref Ty) -> Ty {
+	if !found.holds_unknown() {
+		return found.clone()
+	}
+	let grown = check_core_comptime_grown(stated)
+	return match found {
+		Ty::Unknown | Ty::OpenInteger | Ty::Var { .. } => grown,
+		Ty::Nullable(inner) => Ty::Nullable(
+			check_core_comptime_settled(inner, const_present(grown)),
+		),
+		else => check_core_comptime_settled_parts(found, const_present(grown)),
+	}
+}
+
+// `check_core_comptime_settled` of a type with parts, each by its place.
+fn check_core_comptime_settled_parts(found: ref Ty, stated: ref Ty) -> Ty {
+	return match (found, stated) {
+		(Ty::Tuple(parts), Ty::Tuple(said)) if parts.len() == said.len() => Ty::Tuple(
+			check_core_comptime_settled_each(parts, said),
+		),
+		(Ty::Named { name, args, view }, Ty::Named { name: written, args: said, .. }) => {
+			// A list is worked out growable, whatever it is declared as
+			// (ADR-311 D1).
+			let listed = a_growable_list(found) && (written == ARRAY || written == "Vec")
+			if (name == written && args.len() == said.len())
+				|| (listed && args.len() == 1 && said.len() > 0) {
+				Ty::Named {
+					name: name.clone(),
+					args: check_core_comptime_settled_each(args, said),
+					view: view,
+				}
+			} else {
+				found.clone()
+			}
+		},
+		else => found.clone(),
+	}
+}
+
+fn check_core_comptime_settled_each(found: ref Vec[Ty], stated: ref Vec[Ty]) -> Vec[Ty] {
+	let mut settled: Vec[Ty] = []
+	for (at, part) in found.iter().enumerate() {
+		settled.push(check_core_comptime_settled(part, stated[at]))
+	}
+	return settled
+}
+
+/// A declared type as the value is before it crosses (ADR-311 D1): an
+/// `Array[T]` with no length is a list, and a table a list of pairs.
+fn check_core_comptime_grown(stated: ref Ty) -> Ty {
+	return match stated {
+		Ty::Named { name, args, view } if !view => if name == ARRAY && args.len() == 1 {
+			Ty::Named { name: "Vec", args: [check_core_comptime_grown(args[0])], view: false }
+		} else if is_fixed(stated) {
+			Ty::Named { name: "Vec", args: [Ty::Tuple(args.clone())], view: false }
+		} else {
+			stated.clone()
+		},
+		Ty::Pointed { item, slice, .. } if slice => Ty::Named {
+			name: "Vec",
+			args: [check_core_comptime_grown(item)],
+			view: false,
+		},
+		Ty::Tuple(parts) => Ty::Tuple(
+			parts.iter().map(fn(part) { check_core_comptime_grown(part) }).collect(),
+		),
+		Ty::Nullable(inner) => Ty::Nullable(check_core_comptime_grown(inner)),
+		else => stated.clone(),
+	}
+}
+
 /// The elements of a computed list, or none.
 fn check_core_comptime_items(evaluated: ref BuildValue?) -> Vec[BuildValue] {
 	let value = evaluated ?? return []
@@ -732,9 +807,12 @@ fn check_core_comptime_binding[H: CheckHost](
 		)
 	state.nameable(bound, span, "a `comptime`")
 	let mut want: Ty? = null
+	let mut handed = found.clone()
 	if ty != null {
 		let written = ty ?? return Ty::Unknown
-		want = check_core_comptime_viewed(check_walked_declared(state, world, written, span))
+		let stated = check_walked_declared(state, world, written, span)
+		handed = check_core_comptime_settled(found, stated)
+		want = check_core_comptime_viewed(stated)
 	}
 
 	// What the emitter writes, spelled in the language below: before the type
@@ -857,7 +935,7 @@ fn check_core_comptime_binding[H: CheckHost](
 			let more = raised ?? return Ty::Unknown
 			let kept = state.flow.raised.clone()
 			state.flow.raised = (more.steps, more.ram)
-			let compiled = state.compiled_build_time_value(world, host, read, found, bound, span)
+			let compiled = state.compiled_build_time_value(world, host, read, handed, bound, span)
 			if compiled.answered {
 				evaluated = compiled.value
 				said = compiled.said
