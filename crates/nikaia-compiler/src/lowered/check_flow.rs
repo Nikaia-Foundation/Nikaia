@@ -396,6 +396,8 @@ pub struct CheckFlow {
     pub got_elements: collections::BTreeSet<i64>,
     pub text_references: collections::BTreeSet<i64>,
     pub chosen_elements: collections::BTreeSet<i64>,
+    pub clones_needed: collections::BTreeMap<i64, bool>,
+    pub mut_copies: collections::BTreeMap<i64, Ty>,
     pub lent_text_lists: collections::BTreeSet<i64>,
     pub stream_lines: collections::BTreeSet<i64>,
     pub walk_lent: bool,

@@ -2134,7 +2134,7 @@ pub(crate) fn check_core_flow_may_pass(held: Option<&CheckGuarded>) -> bool {
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_flow_lambda_caught(state: &mut CheckState, caught: bool) -> Option<bool> {
     let mut handed: CheckHanded = match match state.handed_over.as_ref() {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        Some(__nikaia_it) => Some(*__nikaia_it),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return None };
     let was = handed.caught;

@@ -50,11 +50,11 @@ pub(crate) fn check_core_call_free_callee(world: &CheckWorld<'_, '_, '_, '_, '_,
 pub(crate) fn check_core_call_holds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Lock {
     if world.own.functions.contains_key(nikaia_std::index::as_text(&name)) {
         let contract = match *nikaia_std::index::get(&world.own.functions, name) { Some(__nikaia_value) => __nikaia_value, None => return Lock::No };
-        return contract.touches_a_lock.clone();
+        return contract.touches_a_lock;
     }
     if world.library.functions.contains_key(nikaia_std::index::as_text(&name)) {
         let contract = match *nikaia_std::index::get(&world.library.functions, name) { Some(__nikaia_value) => __nikaia_value, None => return Lock::No };
-        return contract.touches_a_lock.clone();
+        return contract.touches_a_lock;
     }
     Lock::No
 }
@@ -985,10 +985,10 @@ pub(crate) fn check_core_call_constant_in_a_loop(state: &mut CheckState, world: 
     let bound = nikaia_std::block::Text::from(last.to_uppercase());
     let mut at = Span { start: span.start, end: span.end };
     let callee: Option<Span> = nikaia_std::index::or_maybe(match *nikaia_std::index::get(&world.here.spans, &(id_of(func))) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        Some(__nikaia_it) => Some(*__nikaia_it),
         None => None,
     }, || match *nikaia_std::index::get(&state.facts.declared_at, &(node_key(func))) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        Some(__nikaia_it) => Some(*__nikaia_it),
         None => None,
     });
     if callee.is_some() {

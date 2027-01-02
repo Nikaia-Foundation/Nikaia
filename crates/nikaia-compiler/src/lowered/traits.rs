@@ -15,18 +15,18 @@ pub fn check_impls(names: &winnow_grammar::InternerContext, items: &[Spanned<Ite
                 let language_iterator = named == "Iterator" && !own.traits.contains_key(nikaia_std::index::as_text(&(&named)));
                 if !language_iterator && !words.is_empty() {
                     let target_text = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
-                    found.push(words_outside_iterator(&named, &target_text, words, item.span.clone()));
+                    found.push(words_outside_iterator(&named, &target_text, words, item.span));
                 }
                 if trait_name.is_none() { continue; }
                 for one in receivers(names, items, &named, methods) { found.push(one); }
                 if language_iterator {
                     let target_text = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
-                    for one in iterator_trait(names, own, &target_text, methods, words, item.span.clone()) { found.push(one); }
+                    for one in iterator_trait(names, own, &target_text, methods, words, item.span) { found.push(one); }
                     continue;
                 }
                 if (named == "Eq" || named == "Ord" || named == "Hash") && !own.traits.contains_key(nikaia_std::index::as_text(&(&named))) {
                     let target_text = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
-                    for one in language_trait(names, own, &named, &target_text, methods, item.span.clone()) { found.push(one); }
+                    for one in language_trait(names, own, &named, &target_text, methods, item.span) { found.push(one); }
                     continue;
                 }
                 if named == "Error" && !own.traits.contains_key(nikaia_std::index::as_text(&(&named))) {
@@ -37,7 +37,7 @@ pub fn check_impls(names: &winnow_grammar::InternerContext, items: &[Spanned<Ite
                 if !own.traits.contains_key(nikaia_std::index::as_text(&(&named))) {
                     if described_trait(library, &named) {
                         let target_name = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
-                        for one in described_impl(names, own, library, &named, &target_name, methods, item.span.clone()) { found.push(one); }
+                        for one in described_impl(names, own, library, &named, &target_name, methods, item.span) { found.push(one); }
                     }
                     continue;
                 }
@@ -58,14 +58,14 @@ pub fn check_impls(names: &winnow_grammar::InternerContext, items: &[Spanned<Ite
                                 found.push(not_in_the_trait(&named, &target_name, &written, (required_declaring(own, library, &named, &written)).as_deref(), method.span.clone()));
                                 continue;
                             }
-                            for one in pausing(own, &named, &target_name, &written, method.span.clone()) { found.push(one); }
+                            for one in pausing(own, &named, &target_name, &written, method.span) { found.push(one); }
                         },
                         _ => { },
                     }
                 }
                 let mut missing: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut given = given;
                 for wanted in declared.iter() { if !nikaia_std::list::contains(&given, &nikaia_std::block::Text::from(wanted.to_string())) { missing.push(nikaia_std::block::Text::from(wanted.to_string())); } }
-                if !missing.is_empty() { found.push(incomplete(&named, &target_name, &missing, item.span.clone())); }
+                if !missing.is_empty() { found.push(incomplete(&named, &target_name, &missing, item.span)); }
             },
             _ => { },
         }
@@ -120,14 +120,14 @@ pub(crate) fn described_impl(names: &winnow_grammar::InternerContext, own: &Ledg
                 } { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let wanted = described_receiver(&wanting);
                 if !same_receiver((match wanted.as_ref() {
-                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    Some(__nikaia_it) => Some(*__nikaia_it),
                     None => None,
                 }).as_ref(), (match receiver {
                     Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                     None => None,
                 }).as_ref()) {
                     let theirs = receiver_text((match wanted.as_ref() {
-                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        Some(__nikaia_it) => Some(*__nikaia_it),
                         None => None,
                     }).as_ref());
                     let ours = receiver_text((match receiver {
@@ -137,7 +137,7 @@ pub(crate) fn described_impl(names: &winnow_grammar::InternerContext, own: &Ledg
                     let notes: Vec<String> = vec![String::from("The Rust trait declares how its method takes `self`, and Rust code calls it that way.")];
                     found.push(refusal("NK1196", method.span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = written, __nikaia_f2 = theirs, __nikaia_f3 = ours] 36 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}`'s `{}` takes {}, but this one takes {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), notes, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = theirs, __nikaia_f1 = named] 30 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Take it as {}, like `{}` declares.", __nikaia_f0, __nikaia_f1)));
                 }
-                for one in pausing_against(own, &wanting, named, target_name, &written, method.span.clone()) { found.push(one); }
+                for one in pausing_against(own, &wanting, named, target_name, &written, method.span) { found.push(one); }
             },
             _ => { },
         }
@@ -379,14 +379,14 @@ pub(crate) fn receivers(names: &winnow_grammar::InternerContext, items: &[Spanne
                 let written = nikaia_std::block::Text::from(names.resolve(symbol).to_string());
                 let wanted = wanted_receiver(names, items, trait_name, &written);
                 if !wanted.known || same_receiver((match wanted.receiver.as_ref() {
-                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    Some(__nikaia_it) => Some(*__nikaia_it),
                     None => None,
                 }).as_ref(), (match receiver {
                     Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                     None => None,
                 }).as_ref()) { continue; }
                 let theirs = receiver_text((match wanted.receiver.as_ref() {
-                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    Some(__nikaia_it) => Some(*__nikaia_it),
                     None => None,
                 }).as_ref());
                 let ours = receiver_text((match receiver {
@@ -411,7 +411,7 @@ pub(crate) fn wanted_receiver(names: &winnow_grammar::InternerContext, items: &[
                     for declared in methods.iter() {
                         if names.resolve(declared.node.name) == method {
                             return Wanted { known: true, receiver: match declared.node.receiver.as_ref() {
-                                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                                Some(__nikaia_it) => Some(*__nikaia_it),
                                 None => None,
                             } };
                         }

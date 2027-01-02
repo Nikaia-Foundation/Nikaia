@@ -1325,7 +1325,7 @@ impl OutsideProof {
     }
     pub(crate) fn forget(&mut self, name: &str) {
         let at = match *nikaia_std::index::get(&self.params, name) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         };
         if at.is_some() {

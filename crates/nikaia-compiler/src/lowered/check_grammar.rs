@@ -1160,7 +1160,7 @@ pub(crate) fn grammar_reached_from(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
 pub(crate) fn grammar_emits_in(block: &Block, out: &mut Vec<Span>) {
     for stmt in block.stmts.iter() {
         match &stmt.node {
-            Stmt::Emit(_) => { out.push(stmt.span.clone()); },
+            Stmt::Emit(_) => { out.push(stmt.span); },
             _ => { },
         }
         for inner in check_visit_stmt_blocks(&stmt.node) { grammar_emits_in(inner, out); }

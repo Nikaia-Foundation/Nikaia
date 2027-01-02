@@ -202,7 +202,7 @@ impl WalkFiles {
         let place = (node, built, step.start, step.end, named, step.function);
         let next = self.places.len() as i64;
         let at = nikaia_std::index::or(match self.placed.get(&place) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         }, || next);
         if at == next {
@@ -422,7 +422,7 @@ pub(crate) fn check_walk_files_proofs(out: &mut Vec<u8>, pass: &CheckProving) {
 pub(crate) fn check_walk_files_once(known: &mut collections::BTreeMap<Vec<u8>, i64>, list: &mut Vec<Vec<u8>>, bytes: Vec<u8>) -> i64 {
     let next = list.len() as i64;
     let place = nikaia_std::index::or(match known.get(&bytes) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        Some(__nikaia_it) => Some(*__nikaia_it),
         None => None,
     }, || next);
     if place == next {

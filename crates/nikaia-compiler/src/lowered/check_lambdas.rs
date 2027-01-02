@@ -535,7 +535,7 @@ impl CheckState {
             self.a_lambda_result_of_its_own(world, &wanted, &own, body, value, tail, &check_span_at(world, value, span));
         }
         let returned: Vec<CheckLambdaReturn> = self.flow.last_lambda_returns.copy_owned();
-        for one in returned.iter() { for value in one.value.iter() { self.a_lambda_result_of_its_own(world, &wanted, &own, body, value, &one.ty, &one.at); } }
+        for one in returned { for value in one.value.iter() { self.a_lambda_result_of_its_own(world, &wanted, &own, body, value, &one.ty, &one.at); } }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -580,7 +580,7 @@ impl CheckState {
             self.a_lambda_value_is_its_types(world, &result, &wanted, value, tail, &check_span_at(world, value, span));
         }
         let returned: Vec<CheckLambdaReturn> = self.flow.last_lambda_returns.copy_owned();
-        for one in returned.iter() { for value in one.value.iter() { self.a_lambda_value_is_its_types(world, &result, &wanted, value, &one.ty, &one.at); } }
+        for one in returned { for value in one.value.iter() { self.a_lambda_value_is_its_types(world, &result, &wanted, value, &one.ty, &one.at); } }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

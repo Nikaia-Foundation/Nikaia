@@ -216,7 +216,7 @@ pub(crate) fn check_walks_child_window(world: &CheckWorld<'_, '_, '_, '_, '_, '_
         let after = check_walks_taken_after(world, block, late, &names);
         let mut until: i64 = 4611686018427387904i64;
         if after < count { until = unsafe { nikaia_std::proven::read(&block.stmts, (after) as usize) }.span.start as i64; }
-        return Some(CheckWalksWindow { span: unsafe { nikaia_std::proven::read(&block.stmts, (late) as usize) }.span.clone(), until });
+        return Some(CheckWalksWindow { span: unsafe { nikaia_std::proven::read(&block.stmts, (late) as usize) }.span, until });
     }
     None
 }
@@ -807,7 +807,7 @@ pub(crate) fn check_walks_without_locks(task: &CheckWalksTask) -> CheckWalksTask
             operations = Some(kept);
         },
     }
-    CheckWalksTask { span: task.span.clone(), until: task.until, operations, untouched: match task.untouched.as_ref() {
+    CheckWalksTask { span: task.span, until: task.until, operations, untouched: match task.untouched.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, names: task.names.copy_owned(), repeats: task.repeats, again: task.again }
@@ -945,7 +945,7 @@ pub(crate) fn check_walks_warn_once(out: &mut Vec<CheckFinding>, span: &Span, ca
 pub(crate) fn check_walks_changes_a_name(state: &CheckState, span: &Span, names: &[(String, i64)]) -> Option<(String, bool)> {
     if names.is_empty() { return None; }
     let (end, from, to) = nikaia_std::index::or(match state.flow.statement_changes.get(&(span.start as i64)) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        Some(__nikaia_it) => Some(*__nikaia_it),
         None => None,
     }, || (-1, 0, 0));
     if end == span.end as i64 {

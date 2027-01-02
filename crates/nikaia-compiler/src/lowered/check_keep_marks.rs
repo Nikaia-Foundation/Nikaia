@@ -94,7 +94,7 @@ pub(crate) fn keep_marks_of_closure(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_
                 let lambda = Spanned::new(Item::Fn { name, generics: generics.copy_owned(), receiver: match receiver {
                     Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                     None => None,
-                }, args: vec![FnArg { name: *symbol, ty: code, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: item.span.clone(), attributes: vec![] }], config: vec![], spread, ret_type: Some(handed), body: inner.clone(), is_sync, sync_by: sync_by.copy_owned(), is_public, can_throw, is_extern: false, ret_from: ret_from.copy_owned() }, item.span.clone());
+                }, args: vec![FnArg { name: *symbol, ty: code, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: item.span, attributes: vec![] }], config: vec![], spread, ret_type: Some(handed), body: inner.clone(), is_sync, sync_by: sync_by.copy_owned(), is_public, can_throw, is_extern: false, ret_from: ret_from.copy_owned() }, item.span);
                 if !keep_marks_body_keeps(view, &lambda, (match target {
                     Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                     None => None,
@@ -506,7 +506,7 @@ pub(crate) fn keep_marks_keeping_statement(view: &ParsedView<'_, '_, '_, '_, '_,
                 if keep_marks_prefix_keeps(view, item, (match target {
                     Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                     None => None,
-                }).as_deref(), parameter, &stmts, own, library, &indexes, resolved, &mut *holes_of) { return Some(stmt.span.clone()); }
+                }).as_deref(), parameter, &stmts, own, library, &indexes, resolved, &mut *holes_of) { return Some(stmt.span); }
             }
         },
         _ => { },
@@ -630,12 +630,12 @@ pub(crate) fn keep_marks_keeping_site(view: &ParsedView<'_, '_, '_, '_, '_, '_, 
                     for arm in arms.iter() {
                         taken.push(arm.clone());
                         let mut cut = before.copy_owned();
-                        cut.push(Spanned::new(Stmt::Expr(Expr::Match { value: nikaia_std::block::Boxed::new(subject.clone()), arms: taken.copy_owned(), id }), stmt.span.clone()));
+                        cut.push(Spanned::new(Stmt::Expr(Expr::Match { value: nikaia_std::block::Boxed::new(subject.clone()), arms: taken.copy_owned(), id }), stmt.span));
                         if keep_marks_prefix_keeps(view, item, (match target {
                             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                             None => None,
                         }).as_deref(), parameter, &cut, own, library, &indexes, resolved, &mut *holes_of) {
-                            let at = match view.spans.get(&id_of(&arm.body)) { Some(__nikaia_value) => __nikaia_value, None => return Some(stmt.span.clone()) };
+                            let at = match view.spans.get(&id_of(&arm.body)) { Some(__nikaia_value) => __nikaia_value, None => return Some(stmt.span) };
                             return Some(Span { start: at.start, end: at.end });
                         }
                     }
@@ -644,7 +644,7 @@ pub(crate) fn keep_marks_keeping_site(view: &ParsedView<'_, '_, '_, '_, '_, '_, 
             }; },
             _ => { },
         } ::core::mem::drop(before);
-        return Some(stmt.span.clone());
+        return Some(stmt.span);
     }
     None
 }

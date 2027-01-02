@@ -91,7 +91,7 @@ impl nikaia_std::block::DeepSize for SvSpelled {
 pub(crate) fn sv_spelled_sum(a: i64, x: &SvSpelled, b: i64, y: &SvSpelled) -> Option<SvSpelled> {
     let mut out = SvSpelled { sources: vec![], multipliers: vec![] };
     for (src, m) in x.sources.iter().zip(x.multipliers.iter().copied()) {
-        out.sources.push(src.clone());
+        out.sources.push(*src);
         out.multipliers.push(match a.checked_mul(m) { Some(__nikaia_value) => __nikaia_value, None => return None });
     }
     for (src, m) in y.sources.iter().zip(y.multipliers.iter().copied()) {
@@ -107,7 +107,7 @@ pub(crate) fn sv_spelled_sum(a: i64, x: &SvSpelled, b: i64, y: &SvSpelled) -> Op
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         }
         if !found {
-            out.sources.push(src.clone());
+            out.sources.push(*src);
             out.multipliers.push(add);
         }
     }
@@ -132,7 +132,7 @@ pub(crate) fn sv_written(refutation: &LgRefutation, held: &[SvHeld], book: &mut 
     spelled.reserve_in(refutation.steps.iter().size_hint().0, nikaia_std::block::place::Block); for step in refutation.steps.iter() {
         let step = *step;
         let made = match step {
-            LgStep::Hypothesis(i) => SvSpelled { sources: vec![(&held[nikaia_std::index::at(i)]).src.clone()], multipliers: vec![1] },
+            LgStep::Hypothesis(i) => SvSpelled { sources: vec![(&held[nikaia_std::index::at(i)]).src], multipliers: vec![1] },
             LgStep::Tighten(from) => {
                 let at = match book.combine((&spelled[nikaia_std::index::at(from)]).sources.copy_owned(), unsafe { nikaia_std::proven::read(&spelled, (from) as usize) }.multipliers.copy_owned()) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 let rounded = match book.round(at) { Some(__nikaia_value) => __nikaia_value, None => return None };

@@ -358,8 +358,8 @@ impl EmitState {
     }
     pub(crate) fn emit_how(&self, sig: &EmitSig, name: winnow_grammar::Symbol, text: &str, viewed: bool, read_only: bool) -> EmitLifetimes {
         if emit_store_place(&sig.stores, text) || emit_store_source(&sig.stores, text) && viewed { return EmitLifetimes::Named; }
-        if sig.has_kept && self.tethered_position(&sig.key, text) { return sig.kept.clone(); }
-        if sig.has_kept && sig.source_kept && emit_same_symbol(sig.source_name, name) { return sig.kept.clone(); }
+        if sig.has_kept && self.tethered_position(&sig.key, text) { return sig.kept; }
+        if sig.has_kept && sig.source_kept && emit_same_symbol(sig.source_name, name) { return sig.kept; }
         if sig.inner_views.contains(&name) { return EmitLifetimes::Named; }
         if sig.carries_input.contains(nikaia_std::index::as_text(&text)) {
             if viewed { return sig.lifetimes.of_the_input(); }
@@ -367,7 +367,7 @@ impl EmitState {
         }
         if emit_is_inner(&sig.lifetimes) && self.emit_fn_result_points_into(&sig.key, text) { return EmitLifetimes::Named; }
         if emit_is_inner(&sig.lifetimes) && read_only { return EmitLifetimes::Elided; }
-        sig.lifetimes.clone()
+        sig.lifetimes
     }
     #[inline(always)]
     pub(crate) fn emit_fn_result_points_into(&self, key: &str, name: &str) -> bool {

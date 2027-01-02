@@ -426,6 +426,7 @@ pub struct CheckFacts {
     pub map_gets: collections::BTreeSet<i64>,
     pub held_reads: collections::BTreeMap<i64, i64>,
     pub copied_reads: collections::BTreeSet<i64>,
+    pub copying_clones: collections::BTreeSet<i64>,
     pub let_types: collections::BTreeMap<i64, Ty>,
     pub text_in_lists: collections::BTreeSet<i64>,
     pub runs_in_lists: collections::BTreeSet<i64>,

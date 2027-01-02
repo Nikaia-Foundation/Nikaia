@@ -255,9 +255,9 @@ pub(crate) fn wait_order_assigned_expr(world: &CheckWorld<'_, '_, '_, '_, '_, '_
 // this was written - see `contracts::sync`.
 pub(crate) fn wait_order_block(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block) {
     let mark = walk.names.len() as i64;
-    let around = walk.at.clone();
+    let around = walk.at;
     for stmt in block.stmts.iter() {
-        walk.at = stmt.span.clone();
+        walk.at = stmt.span;
         wait_order_stmt(walk, world, &stmt.node);
     }
     walk.at = around;
@@ -370,7 +370,7 @@ pub(crate) fn wait_order_let(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 let cloned = wait_order_variable(&walk, world, receiver);
                 if cloned >= 0 && world.words.resolve(method) == "clone" {
-                    let kind = (&walk.ends[nikaia_std::index::at(cloned)]).kind.clone();
+                    let kind = (&walk.ends[nikaia_std::index::at(cloned)]).kind;
                     let site = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&walk.ends, (cloned) as usize) }.site.to_string());
                     let copy = wait_order_new_end(walk, kind, &site, &nikaia_std::block::Text::from(name.to_string()));
                     wait_order_bind(walk, name, copy);
@@ -460,12 +460,12 @@ pub(crate) fn wait_order_bind(walk: &mut WaitOrderWalk, name: String, id: i64) {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn wait_order_event(walk: &mut WaitOrderWalk, step: WaitOrderStep, end: i64, node: &str, label: &str) { walk.events.push(WaitOrderEvent { task: walk.task, step, end, node: nikaia_std::block::Text::from(node.to_string()), label: nikaia_std::block::Text::from(label.to_string()), span: walk.at.clone(), race: walk.race, arm: walk.arm, from: walk.from }); }
+pub(crate) fn wait_order_event(walk: &mut WaitOrderWalk, step: WaitOrderStep, end: i64, node: &str, label: &str) { walk.events.push(WaitOrderEvent { task: walk.task, step, end, node: nikaia_std::block::Text::from(node.to_string()), label: nikaia_std::block::Text::from(label.to_string()), span: walk.at, race: walk.race, arm: walk.arm, from: walk.from }); }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn wait_order_wait(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, end: i64, node: &str, label: &str) {
-    let at = walk.at.clone();
+    let at = walk.at;
     walk.at = wait_order_span(world, expr, &at);
     wait_order_event(walk, WaitOrderStep::Wait, end, node, label);
     walk.at = at;
@@ -532,7 +532,7 @@ pub(crate) fn wait_order_expr(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '
                 let outer = nikaia_std::block::List::from_array_in([walk.race, walk.arm, walk.from], nikaia_std::block::place::Block);
                 walk.race = walk.races.len() as i64;
                 walk.from = walk.events.len() as i64;
-                let at = walk.at.clone();
+                let at = walk.at;
                 walk.races.push(WaitOrderRace { span: wait_order_span(world, expr, &at), arms: arms.len() as i64 });
                 let mut k: i64 = 0;
                 for arm in arms.iter() {

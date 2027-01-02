@@ -233,8 +233,8 @@ impl CheckState {
             help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = root] 61 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write the index loop: `for i in 0..<{}.len()` and change `{}[i]`.", __nikaia_f0, __nikaia_f1);
             label = String::from("marks a read-only view");
         }
-        let there = CheckLabel { span: span.clone(), word: String::from("mut"), text: label, main: true };
-        self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1306"), message, notes: vec![note], help: Some(help), labels: vec![there], edit: None });
+        let there = CheckLabel { span: *span, word: String::from("mut"), text: label, main: true };
+        self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: *span, code: String::from("NK1306"), message, notes: vec![note], help: Some(help), labels: vec![there], edit: None });
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -357,7 +357,7 @@ impl CheckState {
         if at >= 0 {
             let place = Span { start: u32::try_from(at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) };
             labels.push(CheckLabel { span: place, word: String::from(""), text: String::from("it stopped here"), main: true });
-            labels.push(CheckLabel { span: span.clone(), word: nikaia_std::block::Text::from(bound.to_string()), text: String::from("computed while the program is built"), main: false });
+            labels.push(CheckLabel { span: *span, word: nikaia_std::block::Text::from(bound.to_string()), text: String::from("computed while the program is built"), main: false });
         }
         #[allow(unused_mut)] let mut notes: Vec<String> = vec![];
         if function.is_some() { notes.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(function, || "")] 49 + nikaia_std::block::room(__nikaia_f0), "It stopped in `{}`, in another file of the program.", __nikaia_f0)); }

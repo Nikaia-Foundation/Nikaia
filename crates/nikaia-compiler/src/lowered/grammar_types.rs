@@ -395,7 +395,7 @@ pub fn grammar_types_functions(items: &[Spanned<Item>], owner: &str, shared: &wi
         if !asked.function || asked.owner != owner { continue; }
         let named = grammar_types_function_name(owner, &asked.rule);
         let place = match match declared.get(nikaia_std::index::as_text(&named)) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => continue };
         let mut types: Vec<Type> = vec![];
@@ -772,7 +772,7 @@ pub(crate) fn grammar_types_def(def: &GrammarDef, calls: &[GrammarTypesCall], wo
     }
     let mut expanded = def.clone();
     expanded.closed = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match def.rules.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&r| { !r.is_entry && !r.generics.is_empty() }) { continue; } 
-let __nikaia_item = __nikaia_apply(__nikaia_item, |r| { r.name.copy_owned() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+let __nikaia_item = __nikaia_apply(__nikaia_item, |r| { r.name }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     expanded.rules = grammar_types_pruned(&def.rules, &rules, words);
     expanded
 }
@@ -965,7 +965,7 @@ pub(crate) fn grammar_types_rule(rule: &GrammarRule, bound: &collections::BTreeM
     copy.alts = again.alts;
     work.again.extend(again.pairs);
     let mut unread: Vec<winnow_grammar::Symbol> = vec![];
-    for name in rule.args.iter().map(|a| { a.name.copy_owned() }).chain(rule.config.iter().map(|c| { c.name.copy_owned() })) { if grammar_types_alts_read(&rule.alts, name) && !grammar_types_alts_read(&copy.alts, name) { unread.push(name); } }
+    for name in rule.args.iter().map(|a| { a.name }).chain(rule.config.iter().map(|c| { c.name })) { if grammar_types_alts_read(&rule.alts, name) && !grammar_types_alts_read(&copy.alts, name) { unread.push(name); } }
     copy.unread = unread;
     copy
 }
@@ -1287,7 +1287,7 @@ pub(crate) fn grammar_types_pattern(pattern: &Spanned<Pattern>, bound: &collecti
         },
         Pattern::Repeat { pat, rep } => {
             let pat = nikaia_std::boxed::open(pat);
-            copy.node = Pattern::Repeat { pat: nikaia_std::block::Boxed::new(grammar_types_pattern(pat, bound, generic, owner, words, &mut &mut *intern, work)), rep: rep.clone() };
+            copy.node = Pattern::Repeat { pat: nikaia_std::block::Boxed::new(grammar_types_pattern(pat, bound, generic, owner, words, &mut &mut *intern, work)), rep: *rep };
         },
         Pattern::Group(inner) => {
             let inner = nikaia_std::boxed::open(inner);
@@ -1325,7 +1325,7 @@ pub(crate) fn grammar_types_pattern(pattern: &Spanned<Pattern>, bound: &collecti
             }
             copy.node = Pattern::Fold(FoldSpec { parallel: spec.parallel, rule, generics: types, args: grammar_types_put_exprs(&spec.args, bound, words, &mut &mut *intern), options: grammar_types_put_options(&spec.options, bound, words, &mut &mut *intern), init: grammar_types_put_expr(&spec.init, bound, words, &mut &mut *intern), step: grammar_types_put_expr(&spec.step, bound, words, &mut &mut *intern), merge, config: grammar_types_put_options(&spec.config, bound, words, &mut &mut *intern) });
         },
-        Pattern::Choose { .. } => { grammar_types_refuse(work, "NK1310", Some(pattern.span.clone()), String::from("A `match` on a kind stands as a rule's whole body or a whole alternative, not inside a pattern."), String::from("A rule body chooses its pattern by the kind of a type the rule takes (ADR-grammar-typed-read-v2 D2)."), String::from("Give the `match` a rule of its own, and call that rule here.")); },
+        Pattern::Choose { .. } => { grammar_types_refuse(work, "NK1310", Some(pattern.span), String::from("A `match` on a kind stands as a rule's whole body or a whole alternative, not inside a pattern."), String::from("A rule body chooses its pattern by the kind of a type the rule takes (ADR-grammar-typed-read-v2 D2)."), String::from("Give the `match` a rule of its own, and call that rule here.")); },
         Pattern::Members { ty, key, value, sep, on_null, on_unknown, on_name, fields } => {
             let key = nikaia_std::boxed::open(key); let value = nikaia_std::boxed::open(value); let sep = nikaia_std::boxed::open(sep); let on_null = nikaia_std::boxed::open(on_null); let on_unknown = nikaia_std::boxed::open(on_unknown); let on_name = *on_name;
             let built = grammar_types_put(ty, bound, words);

@@ -204,7 +204,7 @@ impl CheckState {
                     if !self.flow.chars_refused.contains(&key) {
                         self.flow.chars_refused.insert(key);
                         let wide = nikaia_std::index::or(match *nikaia_std::index::get(&self.flow.wide_chars, &key) {
-                            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                            Some(__nikaia_it) => Some(*__nikaia_it),
                             None => None,
                         }, || (2, Span { start: 0u32, end: 0u32 }.into()));
                         let length = wide.0;
@@ -596,8 +596,8 @@ impl CheckState {
                 if open.bytes.contains(&read) { if first_byte.is_none() || nikaia_std::index::or(first_byte.as_ref().map(|__nikaia_it| __nikaia_it.start), || 0u32) > at.start { first_byte = Some(at); } } else if first_scalar.is_none() || nikaia_std::index::or(first_scalar.as_ref().map(|__nikaia_it| __nikaia_it.start), || 0u32) > at.start { first_scalar = Some(at); }
             }
             if first_byte.is_some() && first_scalar.is_some() {
-                let byte_at = nikaia_std::index::or(first_byte, || open.at.clone());
-                let scalar_at = nikaia_std::index::or(first_scalar, || open.at.clone());
+                let byte_at = nikaia_std::index::or(first_byte, || open.at);
+                let scalar_at = nikaia_std::index::or(first_scalar, || open.at);
                 let mut first: String = String::from("scalar");
                 let mut second: String = String::from("u8");
                 let mut later = byte_at;

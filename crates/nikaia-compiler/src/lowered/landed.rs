@@ -718,7 +718,7 @@ pub(crate) fn landed_effect(state: &CheckState, world: &CheckWorld<'_, '_, '_, '
         if taken.binding == one.onto { handed = true; } else if taken.binding == one.binding { out.gone = true; }
     }
     let (_, from, to) = nikaia_std::index::or(match state.flow.statement_changes.get(&start) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        Some(__nikaia_it) => Some(*__nikaia_it),
         None => None,
     }, || (0, 0, 0));
     let mut changed = false;

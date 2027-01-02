@@ -476,7 +476,7 @@ pub(crate) fn opaque_call(name: Option<&str>, span: &Span, code: &collections::B
     first_site(span, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = called] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), node);
 }
 
-pub(crate) fn first_site(span: &Span, what: &str, node: &mut SyncNode) { if node.site.is_none() { node.site = Some(Site { span: span.clone(), what: nikaia_std::block::Text::from(what.to_string()) }); } }
+pub(crate) fn first_site(span: &Span, what: &str, node: &mut SyncNode) { if node.site.is_none() { node.site = Some(Site { span: *span, what: nikaia_std::block::Text::from(what.to_string()) }); } }
 
 #[inline(always)]
 pub(crate) fn sync_methods(resolved: Option<&MethodsCalled>, own: &Ledger, library: &Ledger, node: &mut SyncNode) {
@@ -695,7 +695,7 @@ pub(crate) fn pausing_call(callee: Option<&Callee>, span: &Span, promise: &Promi
 
 pub(crate) fn unpromised(claim: &Sync) -> bool { claim.is_unpromised() }
 
-pub(crate) fn violation(promise: &Promise, span: &Span, callee: &str, from_library: bool, unpromised: bool, construct: bool) -> Violation { Violation { span: span.clone(), caller: nikaia_std::block::Text::from(promise.caller.to_string()), promise: nikaia_std::block::Text::from(promise.promise.to_string()), callee: nikaia_std::block::Text::from(callee.to_string()), from_library, unpromised, construct, pauses_here: String::from(""), level: String::from("") } }
+pub(crate) fn violation(promise: &Promise, span: &Span, callee: &str, from_library: bool, unpromised: bool, construct: bool) -> Violation { Violation { span: *span, caller: nikaia_std::block::Text::from(promise.caller.to_string()), promise: nikaia_std::block::Text::from(promise.promise.to_string()), callee: nikaia_std::block::Text::from(callee.to_string()), from_library, unpromised, construct, pauses_here: String::from(""), level: String::from("") } }
 
 pub(crate) fn sync_test_node(graph: &mut collections::BTreeMap<String, SyncReach>, name: String, blocked: bool, calls: &[&'static str]) {
     let mut reach = SyncReach { blocked, calls: collections::BTreeSet::new(), through_code: collections::BTreeSet::new(), pauses_here: blocked };

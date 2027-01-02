@@ -413,7 +413,6 @@ pub(crate) fn check_walked_outside_ranges<P: CheckWalkedPasses>(state: &mut Chec
 // this was written - see `contracts::sync`.
 pub(crate) fn check_walked_entries_kept(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) {
     for (key, span) in state.facts.functions_as_values.iter() {
-        let span = *span;
         let mut has = state.facts.entries.contains_key(nikaia_std::index::as_text(&key));
         if !has {
             match world.own.functions.get(nikaia_std::index::as_text(&key)) {

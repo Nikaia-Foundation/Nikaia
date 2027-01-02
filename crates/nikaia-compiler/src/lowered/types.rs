@@ -386,7 +386,7 @@ pub(crate) fn types_word_by_ref_maybe(names: &winnow_grammar::InternerContext, t
 
 pub(crate) fn declared_label(at: &Span, word: &str, text: &str) -> Vec<CheckLabel> {
     if word.is_empty() { return vec![]; }
-    vec![CheckLabel { span: at.clone(), word: nikaia_std::block::Text::from(word.to_string()), text: nikaia_std::block::Text::from(text.to_string()), main: true }]
+    vec![CheckLabel { span: *at, word: nikaia_std::block::Text::from(word.to_string()), text: nikaia_std::block::Text::from(text.to_string()), main: true }]
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -571,7 +571,7 @@ pub(crate) fn types_plain_enums(names: &winnow_grammar::InternerContext, items: 
 pub(crate) fn widths_written(names: &winnow_grammar::InternerContext, ty: &Type, at_c: bool, span: &Span, out: &mut Vec<Finding>) {
     let name = nikaia_std::block::Text::from(names.resolve(ty.name).to_string());
     if at_c && name == "int" {
-        out.push(refusal("NK1262", span.clone(), String::from("`int` can't be written where C sees the value."), vec![String::from("An `int` holds the values of an `i64`, but how it is stored is the compiler's choice (ADR-285 D37); C reads the bytes, so the width has to be written.")], String::from("Write `i64` here, or the fixed width the C side declares.")));
+        out.push(refusal("NK1262", *span, String::from("`int` can't be written where C sees the value."), vec![String::from("An `int` holds the values of an `i64`, but how it is stored is the compiler's choice (ADR-285 D37); C reads the bytes, so the width has to be written.")], String::from("Write `i64` here, or the fixed width the C side declares.")));
         return;
     }
     if !at_c && nikaia_std::list::contains(&UNOFFERED_WIDTHS, &name) {
@@ -579,7 +579,7 @@ pub(crate) fn widths_written(names: &winnow_grammar::InternerContext, ty: &Type,
         return;
     }
     if !at_c && name == TEXT_VIEW {
-        out.push(refusal("NK1135", span.clone(), String::from("There's no type called `str`."), vec![String::from("Text is a `String`, and the compiler works out where a view of it is enough; `str` is written only in an `extern` declaration (Part I 2.2).")], String::from("Write `String`.")));
+        out.push(refusal("NK1135", *span, String::from("There's no type called `str`."), vec![String::from("Text is a `String`, and the compiler works out where a view of it is enough; `str` is written only in an `extern` declaration (Part I 2.2).")], String::from("Write `String`.")));
         return;
     }
     let lanes = name == "simd::Fixed" || name == "simd::Lanes" || name == "simd::Mask";
@@ -672,16 +672,16 @@ pub(crate) fn written_at(names: &winnow_grammar::InternerContext, ty: &Type, kno
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn written_at_the_boundary(names: &winnow_grammar::InternerContext, ty: &Type, known: &collections::BTreeSet<String>, a_parameter: bool, at_c: bool, a_comptime: bool, span: &Span, out: &mut Vec<Finding>) {
     if ty.is_mut && (ty.is_view || ty.is_slice) && !at_c {
-        out.push(refusal("NK1158", span.clone(), String::from("`ref mut` can only be used when talking to C."), vec![String::from("`ref mut` is only for `extern \"C\"` declarations. Everywhere else, Nikaia has its own way to say it.")], String::from("Put `mut` in front of the name instead: `fn fill(mut out: Vec[i64])`.")));
+        out.push(refusal("NK1158", *span, String::from("`ref mut` can only be used when talking to C."), vec![String::from("`ref mut` is only for `extern \"C\"` declarations. Everywhere else, Nikaia has its own way to say it.")], String::from("Put `mut` in front of the name instead: `fn fill(mut out: Vec[i64])`.")));
         return;
     }
     let name = nikaia_std::block::Text::from(names.resolve(ty.name).to_string());
     if name == "char" {
-        out.push(refusal("NK1135", span.clone(), String::from("There's no type called `char`."), vec![String::from("One Unicode character is a `scalar`, and one byte of text is a `u8`: which of the two a character is depends on how the text is read (Part I 2.6).")], String::from("Write `scalar` for a character, or `u8` for a byte.")));
+        out.push(refusal("NK1135", *span, String::from("There's no type called `char`."), vec![String::from("One Unicode character is a `scalar`, and one byte of text is a `u8`: which of the two a character is depends on how the text is read (Part I 2.6).")], String::from("Write `scalar` for a character, or `u8` for a byte.")));
         return;
     }
     if name == "never" && !ty.is_tuple && (*ty.code).is_none() && ty.count.is_none() {
-        out.push(refusal("NK1390", span.clone(), String::from("`never` can only be written as what a function hands back."), vec![String::from("A function that never comes back says `-> never`; no value of `never` exists, so a parameter, a field, a `let` or a type argument of it could never hold one (ADR-never-v1).")], String::from("Write `never` as the result: `fn fail(message: String) -> never`.")));
+        out.push(refusal("NK1390", *span, String::from("`never` can only be written as what a function hands back."), vec![String::from("A function that never comes back says `-> never`; no value of `never` exists, so a parameter, a field, a `let` or a type argument of it could never hold one (ADR-never-v1).")], String::from("Write `never` as the result: `fn fail(message: String) -> never`.")));
         return;
     }
     simd_written(names, &name, ty, span, out);

@@ -559,7 +559,7 @@ pub(crate) fn check_core_method_changes(state: &mut CheckState, world: &CheckWor
     if check_core_method_a_field_of(&state, world, on, name) { return; }
     let through: Option<String> = check_core_places_through_a_pointer(&state, world, receiver);
     let rooted: Option<String> = state.rooted_at(world, receiver);
-    if rooted.is_none() && through.is_none() && !state.a_held_clone(receiver) { return; }
+    if rooted.is_none() && through.is_none() && clone_receiver(world, receiver).is_none() { return; }
     let mut count = 0;
     let mut all = true;
     let typed: Option<CheckResolved<'_>> = match on {
@@ -1640,7 +1640,7 @@ pub(crate) fn check_core_stream_stores_in_block(world: &CheckWorld<'_, '_, '_, '
                     Expr::Variable(found, _) => {
                         let found = *found;
                         let name: String = nikaia_std::block::Text::from(world.words.resolve(found).to_string());
-                        if check_core_stream_reads_a_line(world, value, &lines) { if own.contains(nikaia_std::index::as_text(&name)) { lines.insert(name); } else { sites.push((name, stmt.span.clone())); } }
+                        if check_core_stream_reads_a_line(world, value, &lines) { if own.contains(nikaia_std::index::as_text(&name)) { lines.insert(name); } else { sites.push((name, stmt.span)); } }
                     },
                     _ => { },
                 }

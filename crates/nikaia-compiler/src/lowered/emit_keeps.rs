@@ -495,7 +495,7 @@ impl EmitState {
                 continue;
             }
             let mut named_here: Option<(i64, bool)> = match by_field.get(nikaia_std::index::as_text(&(world.words.resolve(field.name)))) {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                Some(__nikaia_it) => Some(*__nikaia_it),
                 None => None,
             };
             if named_here.is_none() && place.is_some() {

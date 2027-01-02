@@ -1713,7 +1713,7 @@ pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world
     state.scope.push(frame);
     let saved = state.enter_boundary("lambda");
     let outer_handed: Option<CheckHanded> = match state.handed_over.as_ref() {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        Some(__nikaia_it) => Some(*__nikaia_it),
         None => None,
     };
     let promised: Option<CheckPromises> = check_core_ops_promised((declared).as_ref());
@@ -1721,7 +1721,7 @@ pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world
     if promised.is_none() && by_words { state.handed_over = Some(CheckHanded { pauses: false, fails: false, caught: false, promised: CheckPromises { may_pause: true, may_fail: true, met_at_call: false } }); }
     if promised.is_some() {
         let held: CheckPromises = nikaia_std::index::or(match promised.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         }, || CheckPromises { may_pause: true, may_fail: true, met_at_call: false });
         state.handed_over = Some(CheckHanded { pauses: false, fails: false, caught: false, promised: held });
@@ -1738,6 +1738,7 @@ pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world
     }
     let outer = check_core_lambda_enter(state);
     if check_core_ops_hands_back_nothing((declared).as_ref()) { check_core_stmt_tail_catches_unused(state, body); }
+    state.clones_a_lambda_hands_on(world, params, body);
     let walked = check_core_block(state, world, host, body);
     state.a_map_read_handed_back(world, &walked, body);
     let tail = check_core_lambda_leave(state, (outer).as_ref(), &walked, body);

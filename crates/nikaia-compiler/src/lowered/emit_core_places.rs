@@ -135,6 +135,11 @@ impl EmitState {
         }
         Ok(())
     }
+    pub(crate) fn a_reach_binds_a_view(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, lent: &str) -> bool {
+        if lent != "" { return true; }
+        let read = node_key(receiver);
+        (emit_place_an_index(receiver) || emit_place_already_lent(world, receiver)) && !self.facts.copied_reads.contains(&read) && !self.facts.copied_walks.contains(&read)
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
@@ -803,7 +808,7 @@ impl EmitState {
             if self.facts.kept_byte_fields.contains(&(node_key(node), nikaia_std::block::Text::from(plain.to_string()))) { put = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first_name] 32 + nikaia_std::block::room(__nikaia_f0), "nikaia_std::bytes::Bytes::from({})", __nikaia_f0); }
             if self.facts.kept_fn_fields.contains(&(node_key(node), nikaia_std::block::Text::from(plain.to_string()))) || self.facts.stored_handle_fields.contains(&(node_key(node), plain)) { put = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first_name] 8 + nikaia_std::block::room(__nikaia_f0), "{}.clone()", __nikaia_f0); }
             let fit: Option<FactCodeFit> = match self.facts.fitted_code_fields.get(&(node_key(node), emit_text(world, field.name))) {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                Some(__nikaia_it) => Some(*__nikaia_it),
                 None => None,
             };
             if fit.is_some() { put = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = put, __nikaia_f1 = emit_fitted_kept(fit.as_ref().unwrap(), fit.as_ref().unwrap().optional, host.overlaps_user_code(), None)] 26 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{{ let __nikaia_kept = {}; {} }}", __nikaia_f0, __nikaia_f1); }

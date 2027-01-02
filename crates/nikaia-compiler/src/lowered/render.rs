@@ -54,7 +54,7 @@ pub fn rendered(shown: &Shown, path: &str, source: &str) -> String {
 
 pub fn rendered_in(shown: &Shown, path: &str, lines: &[&str]) -> String {
     let mut labels: Vec<Marked> = shown.labels.copy_owned();
-    if labels.is_empty() { labels.push(Marked { span: shown.span.clone(), word: String::from(""), text: String::from(""), main: true }); }
+    if labels.is_empty() { labels.push(Marked { span: shown.span, word: String::from(""), text: String::from(""), main: true }); }
     let mut placed: Vec<Placed> = vec![];
     placed.reserve(labels.iter().size_hint().0); for label in labels.iter() {
         let at = line_column(lines, label.span.start);
@@ -302,7 +302,7 @@ pub(crate) fn rustc_refused(message: &Relayed, at: &str, path: &str, source: &st
     notes.reserve(message.notes.iter().size_hint().0); for note in message.notes.iter() { notes.push(nikaia_std::block::Text::from(note.to_string())); }
     let help: String = String::from("This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues."); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
     if message.located {
-        let shown = Shown { warning: false, code: String::from("NK1343"), message: String::from("internal compiler error"), notes, help: Some(help), span: message.span.clone(), labels: vec![Marked { span: message.span.clone(), word: nikaia_std::block::Text::from(message.word.to_string()), text: String::from(""), main: true }], edit: None };
+        let shown = Shown { warning: false, code: String::from("NK1343"), message: String::from("internal compiler error"), notes, help: Some(help), span: message.span, labels: vec![Marked { span: message.span, word: nikaia_std::block::Text::from(message.word.to_string()), text: String::from(""), main: true }], edit: None };
         return rendered(&shown, path, source);
     }
     let mut out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 80 + nikaia_std::block::room(__nikaia_f0), "error[NK1343]: internal compiler error\n  --> {} (no Nikaia source maps to this)\n", __nikaia_f0);
@@ -348,7 +348,7 @@ pub fn relayed(message: &Relayed, path: &str, source: &str, generated_path: &str
         #[allow(unused_mut)] let mut notes: Vec<String> = vec![];
         let mut help: Option<String> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
         for note in message.notes.iter() { if note.starts_with("help: ") { help = Some(after_help(note)); } else { notes.push(nikaia_std::block::Text::from(note.to_string())); } }
-        let shown = Shown { warning: message.level == "warning", code: String::from(""), message: nikaia_std::block::Text::from(message.message.to_string()), notes, help, span: message.span.clone(), labels: vec![Marked { span: message.span.clone(), word: nikaia_std::block::Text::from(message.word.to_string()), text: String::from(""), main: true }], edit: None };
+        let shown = Shown { warning: message.level == "warning", code: String::from(""), message: nikaia_std::block::Text::from(message.message.to_string()), notes, help, span: message.span, labels: vec![Marked { span: message.span, word: nikaia_std::block::Text::from(message.word.to_string()), text: String::from(""), main: true }], edit: None };
         return rendered(&shown, path, source);
     }
     let mut out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = message.level, __nikaia_f1 = at, __nikaia_f2 = message.message] 38 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}: {}: {} (no Nikaia source maps to this)\n", __nikaia_f0, __nikaia_f1, __nikaia_f2);

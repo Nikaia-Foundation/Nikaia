@@ -92,7 +92,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_pointer_operation_outside_unsafe(&mut self, what: &str, span: &Span) {
-        self.facts.pointer_operations.insert(span.start as i64, PointerOperation { what: nikaia_std::block::Text::from(what.to_string()), span: span.clone() });
+        self.facts.pointer_operations.insert(span.start as i64, PointerOperation { what: nikaia_std::block::Text::from(what.to_string()), span: *span });
         if self.inside_unsafe { return; }
         self.findings.push(check_refusal("NK1143", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what] 82 + nikaia_std::block::room(__nikaia_f0), "`{}` is an operation on a raw pointer, so it has to happen inside an `unsafe` block.", __nikaia_f0), vec![String::from("Nothing checks where a raw pointer points, so every operation on one is marked where it happens."), String::from("Holding, storing and handing on a pointer is not an operation; taking, reading, writing, moving and casting one, and making and freeing raw memory, are.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what] 37 + nikaia_std::block::room(__nikaia_f0), "Write `unsafe {{ … }}` around the `{}`.", __nikaia_f0))));
     }

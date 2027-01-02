@@ -50,7 +50,7 @@ impl CheckState {
     pub(crate) fn the_lambda_fails(&mut self) {
         if self.handed_over.is_none() { return; }
         let mut handed = match match self.handed_over.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return };
         if !handed.caught {
@@ -120,7 +120,7 @@ impl CheckState {
             if makes_a_walk { return; }
             if self.handed_over.is_some() {
                 let held = match match self.handed_over.as_ref() {
-                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    Some(__nikaia_it) => Some(*__nikaia_it),
                     None => None,
                 } { Some(__nikaia_value) => __nikaia_value, None => return };
                 if !held.caught {

@@ -5,7 +5,7 @@ pub fn declared_at(names: &winnow_grammar::InternerContext, items: &[Spanned<Ite
     let mut out: Vec<(String, Span)> = vec![];
     for item in items.iter() {
         let name = name_declared(names, &item.node);
-        if !name.is_empty() { out.push((name, item.span.clone())); }
+        if !name.is_empty() { out.push((name, item.span)); }
     }
     out
 }

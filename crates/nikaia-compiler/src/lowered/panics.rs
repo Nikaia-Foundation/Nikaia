@@ -86,14 +86,14 @@ pub(crate) fn panics_of_graph(graph: &PanicsGraph, own: &Ledger) -> collections:
         changed = false;
         for (name, reach) in graph.reaches.iter() {
             let before: Panics = nikaia_std::index::or(match *nikaia_std::index::get(&answers, name) {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                Some(__nikaia_it) => Some(*__nikaia_it),
                 None => None,
             }, || Panics::Unknown);
             if before == Panics::Yes { continue; }
             let mut after: Panics = before;
             for callee in reach.calls.iter() {
                 let theirs: Panics = nikaia_std::index::or(match *nikaia_std::index::get(&answers, callee) {
-                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    Some(__nikaia_it) => Some(*__nikaia_it),
                     None => None,
                 }, || nikaia_std::index::or(match (*nikaia_std::index::get(&own.functions, callee)).as_ref().map(|__nikaia_it| &__nikaia_it.panics) {
                     Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
@@ -143,17 +143,17 @@ pub(crate) fn panics_of_unit(unit: &[String], graph: &PanicsGraph, stored: &coll
         for name in unit.iter() {
             let reach = match *nikaia_std::index::get(&graph.reaches, name) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let before: Panics = nikaia_std::index::or(match *nikaia_std::index::get(&answers, name) {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                Some(__nikaia_it) => Some(*__nikaia_it),
                 None => None,
             }, || Panics::Unknown);
             if before == Panics::Yes { continue; }
             let mut after: Panics = before;
             for callee in reach.calls.iter() {
                 let theirs: Panics = nikaia_std::index::or(match *nikaia_std::index::get(&answers, callee) {
-                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    Some(__nikaia_it) => Some(*__nikaia_it),
                     None => None,
                 }, || nikaia_std::index::or(match *nikaia_std::index::get(&stored, callee) {
-                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    Some(__nikaia_it) => Some(*__nikaia_it),
                     None => None,
                 }, || nikaia_std::index::or(match (*nikaia_std::index::get(&own.functions, callee)).as_ref().map(|__nikaia_it| &__nikaia_it.panics) {
                     Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
@@ -359,7 +359,7 @@ pub(crate) fn panics_worth_proving(graph: &PanicsGraph, answers: &collections::B
     for key in walked.iter() {
         let reach = match *nikaia_std::index::get(&graph.reaches, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let answer: Panics = nikaia_std::index::or(match *nikaia_std::index::get(&answers, key) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         }, || Panics::Unknown);
         if reach.checks && answer == Panics::No { return true; }

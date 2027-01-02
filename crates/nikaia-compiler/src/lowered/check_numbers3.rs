@@ -4,7 +4,7 @@
 pub(crate) fn check_finding_of(found: &Finding) -> CheckFinding {
     let mut severity = CheckSeverity::Error;
     if found.warning { severity = CheckSeverity::Warning; }
-    CheckFinding { severity, span: found.span.clone(), code: nikaia_std::block::Text::from(found.code.to_string()), message: nikaia_std::block::Text::from(found.message.to_string()), notes: found.notes.copy_owned(), help: match found.help.as_ref() {
+    CheckFinding { severity, span: found.span, code: nikaia_std::block::Text::from(found.code.to_string()), message: nikaia_std::block::Text::from(found.message.to_string()), notes: found.notes.copy_owned(), help: match found.help.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, labels: vec![], edit: None }
@@ -25,7 +25,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_number_not_fitting(&mut self, value: &CheckConstant, bare: bool, ty: &str, span: &Span, why: Option<String>) {
-        let found = a_number_that_does_not_fit(&value.value, value.beyond, bare, ty, span.clone(), why);
+        let found = a_number_that_does_not_fit(&value.value, value.beyond, bare, ty, *span, why);
         if found.is_some() {
             let said = match found { Some(__nikaia_value) => __nikaia_value, None => return };
             self.facts.unfit_numbers.insert(span.start as i64);
@@ -47,7 +47,7 @@ impl CheckState {
         for (at, number) in self.flow.open_numbers.iter() {
             let at = *at;
             let root = self.open_root(at);
-            for ask in number.asks.iter() { if ask.2 && !asked.contains_key(&root) { asked.insert(root, (nikaia_std::block::Text::from(ask.0.to_string()), ask.1.clone())); } }
+            for ask in number.asks.iter() { if ask.2 && !asked.contains_key(&root) { asked.insert(root, (nikaia_std::block::Text::from(ask.0.to_string()), ask.1)); } }
         }
         while !pairs.is_empty() {
             let mut left: Vec<(i64, i64)> = vec![];
@@ -203,15 +203,15 @@ impl CheckState {
                     if ask.2 {
                         let mut place = beside.len() as i64;
                         while place > 0 && unsafe { nikaia_std::proven::read(&beside, (nikaia_std::proven::sub::<i64>(place, 1)) as usize) }.1.start > ask.1.start { place = unsafe { nikaia_std::proven::sub::<i64>(place, 1) }; }
-                        beside.insert_in(nikaia_std::count::of(place), (nikaia_std::block::Text::from(ask.0.to_string()), ask.1.clone()), nikaia_std::block::place::Block);
+                        beside.insert_in(nikaia_std::count::of(place), (nikaia_std::block::Text::from(ask.0.to_string()), ask.1), nikaia_std::block::place::Block);
                     } else { indexed = true; }
                 }
             }
             #[allow(unused_mut)] let mut types: Vec<(String, Span)> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-            for ask in beside.iter() {
+            for ask in beside {
                 let mut seen = false;
                 for one in types.iter() { if one.0 == ask.0 { seen = true; } }
-                if !seen { types.push_in((nikaia_std::block::Text::from(ask.0.to_string()), ask.1.clone()), nikaia_std::block::place::Block); }
+                if !seen { types.push_in((nikaia_std::block::Text::from(ask.0.to_string()), ask.1), nikaia_std::block::place::Block); }
             }
             if types.len() >= 2 {
                 for member in members.iter() { if self.flow.set_numbers.contains_key(&member.0) { self.flow.empty_lists.remove(&member.0); } }

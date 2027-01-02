@@ -3,7 +3,7 @@
 
 pub(crate) fn note_seq_shape(ty: &Ty) -> Option<Shape> {
     match ty {
-        Ty::Seq { shape, .. } => Some(shape.clone()),
+        Ty::Seq { shape, .. } => Some(*shape),
         _ => None,
     }
 }
@@ -132,7 +132,7 @@ impl CheckState {
                 let number = *number;
                 let found = match *nikaia_std::index::get(&self.flow.open_numbers, &number) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let mut entry = found.clone();
-                entry.met.push((folded.clone(), span.clone(), a_lit_int(side)));
+                entry.met.push((folded.clone(), *span, a_lit_int(side)));
                 self.flow.open_numbers.insert(number, entry);
             }
             return;
@@ -155,7 +155,7 @@ impl CheckState {
                 let number = *number;
                 let found = match *nikaia_std::index::get(&self.flow.open_numbers, &number) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let mut entry = found.clone();
-                entry.shifts.push((count.clone(), span.clone()));
+                entry.shifts.push((count.clone(), *span));
                 self.flow.open_numbers.insert(number, entry);
             }
             return;
@@ -219,7 +219,7 @@ impl CheckState {
         let mut local = CheckLocal::free(nikaia_std::block::Text::from(world.words.resolve(name).to_string()), nikaia_std::index::or(changed, || ty.into()), self.a_new_binding());
         local.at_a_door = written && self.flow.at_a_write_door;
         if changes || written && self.flow.at_a_write_door { local.changing = true; }
-        if asked { local.without_mut = Some(CheckImmutable { at: span.clone(), kind: CheckKind::Parameter, over: String::from("") }); }
+        if asked { local.without_mut = Some(CheckImmutable { at: *span, kind: CheckKind::Parameter, over: String::from("") }); }
         let opened = self.flow.open_params.remove(nikaia_std::index::as_text(&local.name));
         let listed = self.flow.open_list_params.remove(nikaia_std::index::as_text(&local.name));
         if listed.is_some() && open_slice_of_numbers(&local.ty.unseen()) { self.flow.open_elements.insert(local.id, nikaia_std::index::or(listed, || 0)); }

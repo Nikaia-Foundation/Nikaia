@@ -283,7 +283,7 @@ impl CheckState {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, handed: match self.handed_over.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         }, promised: match self.inside_a_sync_function.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -308,7 +308,7 @@ impl CheckState {
             None => None,
         };
         self.handed_over = match saved.handed.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         };
         self.flow.loops = saved.loops;

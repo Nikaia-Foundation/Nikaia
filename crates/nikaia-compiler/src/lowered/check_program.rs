@@ -358,7 +358,7 @@ impl nikaia_std::block::DeepSize for CheckWalkHome {
 pub(crate) fn check_program_walk_copy<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, home: &CheckWalkHome, item: &Item, span: &Span) {
     match &home.target {
         None => { check_function_function(state, world, host, item, span, None, false); },
-        Some(target) => { check_program_impl(state, world, host, &home.generics, target, &vec![Spanned::attributed(item.clone(), span.clone(), None, vec![])], &home.bounds, target.generics.is_empty()); },
+        Some(target) => { check_program_impl(state, world, host, &home.generics, target, &vec![Spanned::attributed(item.clone(), *span, None, vec![])], &home.bounds, target.generics.is_empty()); },
     }
 }
 

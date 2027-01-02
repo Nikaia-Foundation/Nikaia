@@ -685,6 +685,7 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
     if how.is_some() {
         let wrap: FactWrap = match how { Some(__nikaia_value) => __nikaia_value, None => return true };
         state.facts.nullable_fields.insert((id_of(expr) as i64, nikaia_std::block::Text::from(field.to_string())), wrap);
+        if !want.is_a_view() && state.a_view_copied_out(world, &found, &want, value) { return true; }
         if check_core_places_a_view_into_an_option(&state, world, &found, &want) {
             state.flow.field_either = either_field(&world.here, name, field) || a_mixed_field_of_the_ledger(world, name, field);
             state.expect_kept_asked(world, &found, &want, value, &keeper, span, "field", &mut |was, wanted| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = field, __nikaia_f2 = wanted, __nikaia_f3 = was] 38 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}.{}` holds `{}`, but you're giving it `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3) });
@@ -824,7 +825,7 @@ pub(crate) fn check_core_places_a_field_given<H: CheckHost>(state: &mut CheckSta
     if code_field { state.stored_frames.push(CheckStoredCode::empty()); }
     if init.value.is_some() {
         let v: &Expr = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
-        check_core_a_mut_parameter_given_away(state, world, host, v, span, "put into a field");
+        check_core_a_mut_parameter_given_away(state, world, host, v, span, "put into a field", field_ty.is_a_view());
     }
     let mut made_here = false;
     if init.value.is_some() {
@@ -1058,7 +1059,7 @@ pub(crate) fn check_core_places_a_with_field<H: CheckHost>(state: &mut CheckStat
         state.no_such_field(name, &field, declared, span);
         return;
     }
-    let mut said: Span = span.clone();
+    let mut said: Span = *span;
     if init.value.is_some() {
         let v: &Expr = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
         said = check_span_at(world, v, span);

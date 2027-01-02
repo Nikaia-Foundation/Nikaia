@@ -658,7 +658,7 @@ pub(crate) fn check_core_call_on_map_part(state: &mut CheckState, world: &CheckW
     if !state.number_shaped(world, given) { return held.clone(); }
     let mut at = span.start as i64;
     if keys { at = span.end as i64; }
-    state.flow.open_numbers.insert(at, CheckOpenNumber { name: nikaia_std::block::Text::from(map_name.to_string()), element: true, levels: 1, at: span.clone(), joined: at, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], met: vec![], typed: false, sites: vec![], lets: vec![], arms: vec![] });
+    state.flow.open_numbers.insert(at, CheckOpenNumber { name: nikaia_std::block::Text::from(map_name.to_string()), element: true, levels: 1, at: *span, joined: at, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], met: vec![], typed: false, sites: vec![], lets: vec![], arms: vec![] });
     state.flow.open_map_parts.insert(at, (keys, other));
     if give || keys { state.open_number_given(world, at, given, span); }
     if keys { state.flow.open_keys.insert(id, at); } else { state.flow.open_elements.insert(id, at); }
@@ -991,7 +991,7 @@ pub(crate) fn check_core_call_on_empty_list(state: &CheckState, bound_name: &str
 pub(crate) fn check_core_call_on_ask(state: &mut CheckState, number: i64, ty: String, span: &Span) {
     let found = match *nikaia_std::index::get(&state.flow.open_numbers, &number) { Some(__nikaia_value) => __nikaia_value, None => return };
     let mut entry = found.clone();
-    entry.asks.push((ty, span.clone(), true));
+    entry.asks.push((ty, *span, true));
     state.flow.open_numbers.insert(number, entry);
 }
 
@@ -1067,7 +1067,7 @@ pub(crate) fn check_core_call_on_sent(state: &mut CheckState, world: &CheckWorld
     let name: String = match check_core_method_receiver_name(world, receiver) { Some(__nikaia_value) => __nikaia_value, None => return };
     let local: CheckLocal = match state.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return };
     let pair: i64 = match match state.flow.channel_ends.get(&local.id) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        Some(__nikaia_it) => Some(*__nikaia_it),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
     if state.flow.channel_items.contains_key(&pair) { return; }
@@ -1315,7 +1315,7 @@ pub(crate) fn check_core_call_on_set_around(state: &CheckState, ty: &Ty, at: i64
     let mut width: i64 = 0;
     if state.flow.taken_apart.contains(&at) {
         let apart: (i64, i64) = match match *nikaia_std::index::get(&state.flow.apart_places, &at) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return None };
         place = apart.0;
@@ -2687,7 +2687,7 @@ pub(crate) fn check_core_safe_call_mut_entry(state: &mut CheckState, world: &Che
                 ::core::mem::drop(found); let mut lend: String = String::from("&mut ");
                 if parts.len() == 1 && state.a_mut_parameter_place(world, base).is_some() { lend = String::from(""); }
                 state.facts.mut_reaches.insert(id_of(receiver) as i64, lend);
-            } else { ::core::mem::drop(found); state.a_changed_binding_says_mut(root, &state.changed_place(world, root, base), "the entry is changed here", span.clone()); }
+            } else { ::core::mem::drop(found); state.a_changed_binding_says_mut(root, &state.changed_place(world, root, base), "the entry is changed here", *span); }
         },
         _ => { },
     }
