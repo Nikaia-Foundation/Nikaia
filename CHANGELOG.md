@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1870] — 2027-01-02
+
+**Builders' changes**
+- A guard after a labelled `span(..)` in a grammar reads the names bound inside it, as in `s:span(d:N) if(d < 5)`.
+- Small `pub fn`s and methods of a dependency are now inlined into the calling program without a written `@inline`, so hiding a field behind them no longer slows a tight loop.
+
 ## [0.0.1869] — 2027-01-02
 
 **A cast in a quoted condition is written as `x as i64`, not `…` (Fixes #5867)**
