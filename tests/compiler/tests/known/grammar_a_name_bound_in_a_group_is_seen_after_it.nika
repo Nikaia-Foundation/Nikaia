@@ -1,0 +1,88 @@
+// Known defect: A name bound in a plain group of a grammar is seen after the group (#6399)
+// What a plain group `( p )` binds is in scope for what follows it, a guard, a
+// rule's value and a bound, as the action reads it (Part II 10.8).
+
+grammar G {
+	rule WS = "" -> { }
+	rule N -> i64 = d:dec[i64](digit) -> { d }
+	rule W -> String = w:text("a"+) -> { w.clone() }
+	rule Times(n: i64) = "x"{n} -> { }
+
+	entry rule text_in -> String = s:(text(d:N)) if(d < 5) eof -> { f"{d} {s}" }
+	entry rule guard -> String = (d:N) if(d < 5) eof -> { f"{d}" }
+	entry rule more -> String = (d:N "x") if(d < 5) eof -> { f"{d}" }
+	entry rule nested -> String = (d:N (e:N "x")) if(d < 5 && e < 5) eof -> { f"{d}{e}" }
+	entry rule bound -> String = (d:N) "x"{d} eof -> { f"{d}" }
+	entry rule value -> String = (d:N) Times(d) eof -> { f"{d}" }
+	entry rule labelled -> String = (s:text(d:N) "-") if(d < 5 && s != "3") eof -> { f"{d} {s}" }
+	entry rule later -> String = d:W "," (d:N) if(d < 5) eof -> { f"{d}" }
+	entry rule cut -> String = (d:N => "x") if(d < 5) eof -> { f"{d}" }
+
+	// below a repeat, a choice and a `text(..)` too
+	entry rule repeated -> String = ((d:N "-") if(d < 5) "x"{d} ";")+ eof -> { "ok" }
+	entry rule single -> String = ((d:N) Times(d) ";")+ eof -> { "ok" }
+	entry rule deep -> String = ((d:N (e:N "-")) if(d < 5) Times(e) ";")* eof -> { "ok" }
+	entry rule chosen -> String = ((d:N "-") Times(d) | "q") eof -> { "ok" }
+	entry rule texts -> String = ((s:text(d:N) "-") if(d < 5 && s != "3") ";")+ eof -> { "ok" }
+	entry rule inside -> String = s:text((d:N "-")) if(d < 5) eof -> { f"{d} {s}" }
+	entry rule inside_repeat -> String = (s:text("<" (d:N ">")) if(d < 5 && s != "<3>") ";")+ eof -> {
+		"ok"
+	}
+}
+
+// over bytes the same
+grammar B {
+	rule WS = "" -> { }
+	rule N -> i64 = d:dec[i64](digit) -> { d }
+	entry rule run -> String = (a:N "-") if(a < 5) ((d:N "-") if(d < 5) "x"{d} ";")+ eof -> { f"{a}" }
+}
+
+fn bytes_of(s: String) -> Bytes {
+	return Bytes(s.bytes.collect())
+}
+
+fn main() throws {
+	for t in ["4", "7"] {
+		println(G::text_in(t) catch { "refused" })
+		println(G::guard(t) catch { "refused" })
+	}
+	for t in ["4x", "7x"] {
+		println(G::more(t) catch { "refused" })
+		println(G::cut(t) catch { "refused" })
+	}
+	for t in ["12x", "72x", "17x"] {
+		println(G::nested(t) catch { "refused" })
+	}
+	for t in ["2xx", "2x"] {
+		println(G::bound(t) catch { "refused" })
+		println(G::value(t) catch { "refused" })
+	}
+	for t in ["2-", "3-", "7-"] {
+		println(G::labelled(t) catch { "refused" })
+		println(G::inside(t) catch { "refused" })
+	}
+	for t in ["a,4", "a,7"] {
+		println(G::later(t) catch { "refused" })
+	}
+	for t in ["1-x;2-xx;", "1-x;2-x;", "5-xxxxx;"] {
+		println(G::repeated(t) catch { "refused" })
+	}
+	for t in ["1x;2xx;", "1x;2x;"] {
+		println(G::single(t) catch { "refused" })
+	}
+	for t in ["12-xx;91-x;", "12-xx;21-x;", "12-x;"] {
+		println(G::deep(t) catch { "refused" })
+	}
+	for t in ["2-xx", "2-x", "q"] {
+		println(G::chosen(t) catch { "refused" })
+	}
+	for t in ["1-;2-;", "1-;3-;", "1-;7-;"] {
+		println(G::texts(t) catch { "refused" })
+	}
+	for t in ["<1>;<2>;", "<1>;<3>;", "<1>;<7>;"] {
+		println(G::inside_repeat(t) catch { "refused" })
+	}
+	for t in ["2-1-x;2-xx;", "7-1-x;", "2-1-x;2-x;"] {
+		println(B::run(bytes_of(t)) catch { "refused" })
+	}
+}
