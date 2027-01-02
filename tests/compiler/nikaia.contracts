@@ -9,12 +9,51 @@
 # something this compiler cannot name.
 version = 4
 
+[fn."BesideMode::message"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "[E](self: ref BesideMode[E]) -> String"
+
 [fn."BesideOutcome::waits"]
 pub = true
 sync = "inferred"
 panics = false
 touches = []
 signature = "[E](self: ref BesideOutcome[E]) -> bool"
+
+[fn."BesideSlow::message"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "[E](self: ref BesideSlow[E]) -> String"
+
+[fn."BytesBeside::bytes_beside_copied"]
+pub = true
+sync = true
+panics = true
+touches = []
+views = ["self: borrowed"]
+signature = "[C](mut self: ref BytesBeside[C], n: i64) -> Bytes"
+
+[fn."BytesBeside::bytes_beside_cut"]
+pub = true
+sync = true
+views_through = true
+panics = true
+touches = []
+views = ["self: borrowed", "<result>: borrowed"]
+signature = "[C](mut self: ref BytesBeside[C], n: i64) -> Bytes from self"
+
+[fn."BytesBeside::new"]
+pub = true
+sync = true
+returns = "source: from source"
+keeps = ["state"]
+panics = false
+touches = []
+views = ["<result>: borrowed"]
+signature = "[C](source: Bytes, keep state: C) -> BytesBeside[C]"
 
 [fn."CopyShelf::opt"]
 lends = ["x"]
@@ -35,6 +74,18 @@ signature = "(ref self, x: T?) -> i64"
 [fn."CopyStore::put"]
 pub = true
 signature = "(ref self, x: T) -> i64"
+
+[fn."Fieldless::made"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(_n: i64) -> Fieldless"
+
+[fn."Fieldless::told"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> i64"
 
 [fn."FieldsInterner::resolve"]
 pub = true
@@ -65,6 +116,16 @@ sync = "inferred"
 panics = true
 touches = []
 signature = "(ref self, mut t: Vec[String])"
+
+[fn."Made::made"]
+pub = true
+sync = true
+signature = "(n: i64) -> Self"
+
+[fn."Made::told"]
+pub = true
+sync = true
+signature = "(ref self) -> i64"
 
 [fn."MethodBeside::plus"]
 pub = true
@@ -126,6 +187,18 @@ reaches = ["stack"]
 touches = ["file('/dev/null') read"]
 provenance = "untrusted"
 signature = "(ref mut self, k: i64) -> String"
+
+[fn."Numbered::made"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(n: i64) -> Numbered"
+
+[fn."Numbered::told"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> i64"
 
 [fn."OptionBeside::counted"]
 pub = true
@@ -268,6 +341,33 @@ touches = []
 views = ["word: borrowed"]
 signature = "(ref self, word: String) -> bool"
 
+[fn."WrappedSink::from_room"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "[E](mut room: WrappedRoom) -> WrappedSink[E]"
+
+[fn."WrappedStep::new"]
+pub = true
+sync = true
+returns = "source: from source"
+keeps = ["state"]
+panics = false
+touches = []
+views = ["<result>: borrowed"]
+signature = "[C](source: Bytes, keep state: C) -> WrappedStep[C]"
+
+[fn."beside_alternative"]
+pub = true
+sync = true
+throws = ["from(rule)"]
+once = ["rule"]
+locks = "?"
+reaches = ["readiness", "tasks", "timers"]
+boxes = ["E"]
+signature = "[O, E](rule: fn() -> O sync throws, _like: E) -> O?"
+
 [fn."beside_cut"]
 pub = true
 sync = "inferred"
@@ -288,6 +388,61 @@ sync = "inferred"
 panics = true
 touches = []
 signature = "(o: BesideOutcome[i64]) -> i64"
+
+[fn."beside_through"]
+pub = true
+sync = true
+throws = ["from(rule)"]
+once = ["rule"]
+locks = "?"
+reaches = ["readiness", "tasks", "timers"]
+boxes = ["K"]
+signature = "[K](rule: fn() -> i64 sync throws, like: K) -> i64"
+
+[fn."bytes_beside_at_once"]
+pub = true
+sync = "inferred"
+throws = ["io::IoError"]
+views_through = true
+panics = true
+touches = []
+views = ["<result>: borrowed"]
+signature = "[C](mut input: BytesBeside[C], n: i64) -> String from input"
+
+[fn."bytes_beside_by_name"]
+pub = true
+sync = "inferred"
+throws = ["io::IoError"]
+views_through = true
+panics = true
+touches = []
+views = ["<result>: borrowed"]
+signature = "[C](mut input: BytesBeside[C], n: i64) -> String from input"
+
+[fn."bytes_beside_counted"]
+pub = true
+sync = "inferred"
+throws = ["io::IoError"]
+panics = true
+touches = []
+signature = "[C](mut input: BytesBeside[C], n: i64) -> i64"
+
+[fn."bytes_beside_head"]
+pub = true
+sync = true
+panics = true
+touches = []
+views = ["b: borrowed", "<result>: borrowed"]
+signature = "(b: ref Bytes, n: i64) -> Bytes from b"
+
+[fn."bytes_beside_of_head"]
+pub = true
+sync = "inferred"
+throws = ["io::IoError"]
+panics = true
+touches = []
+views = ["<result>: borrowed"]
+signature = "(b: Bytes, n: i64) -> String from b"
 
 [fn."code_beside_each"]
 pub = true
@@ -468,6 +623,14 @@ panics = false
 touches = []
 signature = "() -> StoreShelf[String]"
 
+[fn."fieldless_beside"]
+pub = true
+sync = "inferred"
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "(n: i64) -> i64"
+
 [fn."fields_beside_first"]
 pub = true
 sync = "inferred"
@@ -567,6 +730,7 @@ signature = "(ty: KeepsBesideType) -> KeepsBesidePointer?"
 [fn."lent_beside_all"]
 pub = true
 sync = "inferred"
+once = ["f"]
 locks = "?"
 reaches = ["readiness", "tasks", "timers"]
 views = ["xs: borrowed", "f: borrowed"]
@@ -575,6 +739,7 @@ signature = "(xs: ref Vec[LentItem], f: fn(ref Vec[LentItem]) -> i64 sync) -> i6
 [fn."lent_beside_one"]
 pub = true
 sync = "inferred"
+once = ["f"]
 locks = "?"
 reaches = ["readiness", "tasks", "timers"]
 views = ["x: borrowed", "f: borrowed"]
@@ -712,6 +877,7 @@ reaches = ["readiness", "tasks", "timers"]
 signature = "() -> String"
 
 [fn."method_beside_run"]
+once = ["f"]
 locks = "?"
 reaches = ["readiness", "tasks", "timers"]
 signature = "(f: fn(ref MethodBeside, ref String) -> String) -> String"
@@ -781,6 +947,14 @@ sync = "inferred"
 panics = false
 touches = []
 signature = "[T](_n: i64) -> Vec[T]"
+
+[fn."numbered_cut"]
+pub = true
+sync = true
+returns = "from b"
+panics = false
+touches = []
+signature = "(b: Bytes, at: (i64, i64)) -> NumberedCut"
 
 [fn."over_at"]
 pub = true
@@ -1077,6 +1251,12 @@ touches = []
 views = ["found: borrowed"]
 signature = "(found: String) -> String?"
 
+[fn."told_of"]
+sync = "inferred"
+locks = "?"
+reaches = ["readiness", "tasks", "timers"]
+signature = "[E: Made](n: i64) -> i64"
+
 [fn."toolchain"]
 sync = "inferred"
 throws = ["?"]
@@ -1156,8 +1336,19 @@ touches = []
 views = ["text: borrowed"]
 signature = "(text: String) -> Vec[String]"
 
+[fn."wrapped_beside"]
+pub = true
+sync = true
+returns = "cx: from step"
+keeps = ["shelf", "step"]
+panics = false
+touches = []
+signature = "[C, E, H](keep step: WrappedStep[C], mut room: WrappedRoom, keep shelf: H) -> WrappedStep[WrappedState[C, E, H]]"
+
 [trait."CopyStore"]
 params = ["T"]
+
+[trait."Made"]
 
 [trait."PackageCounted"]
 
@@ -1186,6 +1377,14 @@ types = ["Item"]
 
 [impl."CopyStore[i64] for CopyShelf"]
 
+[impl."Error for BesideMode"]
+
+[impl."Error for BesideSlow"]
+
+[impl."Made for Fieldless"]
+
+[impl."Made for Numbered"]
+
 [impl."PackageShow for PackageCrate"]
 holds_for = ["PackageCrate[i64]"]
 
@@ -1208,10 +1407,25 @@ types = ["Item = i64"]
 pub = true
 fields = ["pub held: $T", "pub change: fn(mut String) sync"]
 
+[type."BesideMode"]
+pub = true
+params = ["E"]
+variants = ["Back($E)", "Cut($E)"]
+compares = true
+equates = true
+hashes = true
+
 [type."BesideOutcome"]
 pub = true
 params = ["E"]
 variants = ["Back($E)", "Cut { why: $E, at: i64 }", "Wait"]
+compares = true
+equates = true
+hashes = true
+
+[type."BesideSlow"]
+pub = true
+fields = ["pub n: $E"]
 compares = true
 equates = true
 hashes = true
@@ -1227,6 +1441,15 @@ compares = true
 equates = true
 hashes = true
 
+[type."BytesBeside"]
+pub = true
+fields = ["source: ref Bytes", "at: i64", "pub state: $C"]
+compares = true
+equates = true
+hashes = true
+functions = ["bytes_beside_cut", "bytes_beside_copied"]
+tethered = ["source"]
+
 [type."CopyShelf"]
 pub = true
 fields = ["pub s: i64"]
@@ -1240,6 +1463,13 @@ pub = true
 fields = ["pub tmp: fs::Root", "pub base: String", "pub work: String", "pub path: String", "pub cargo: String"]
 compares = true
 equates = true
+
+[type."Fieldless"]
+pub = true
+compares = true
+equates = true
+hashes = true
+copies = true
 
 [type."FieldsInterner"]
 pub = true
@@ -1375,6 +1605,23 @@ equates = true
 hashes = true
 copies = true
 functions = ["open", "close"]
+
+[type."Numbered"]
+pub = true
+fields = ["pub n: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."NumberedCut"]
+pub = true
+fields = ["pub bytes: ref Bytes", "pub dropped: i64", "pub lines: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+tethered = ["bytes"]
 
 [type."OptionBeside"]
 pub = true
@@ -1566,3 +1813,32 @@ fields = ["pub name: String", "pub label: String"]
 compares = true
 equates = true
 hashes = true
+
+[type."WrappedRoom"]
+pub = true
+fields = ["pub free: Vec[i64]"]
+compares = true
+equates = true
+hashes = true
+
+[type."WrappedSink"]
+pub = true
+fields = ["pub first: $E?", "pub more: Vec[$E]"]
+compares = true
+equates = true
+hashes = true
+
+[type."WrappedState"]
+pub = true
+fields = ["pub cx: $C", "pub sink: WrappedSink[$E]", "pub shelf: $H"]
+compares = true
+equates = true
+hashes = true
+
+[type."WrappedStep"]
+pub = true
+fields = ["pub source: ref Bytes", "pub at: i64", "pub state: $C"]
+compares = true
+equates = true
+hashes = true
+tethered = ["source"]

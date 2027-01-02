@@ -692,18 +692,6 @@ pub enum Command {
         #[arg(long)]
         project: Option<PathBuf>,
     },
-    /// A development aid (#4032): reads each file with both of the compiler's
-    /// grammars and says where their trees differ; with `--piece`, reads it
-    /// with one rule of the Nikaia grammar and prints what that gives. Goes
-    /// when the compiler parses with the Nikaia grammar (#557).
-    #[command(hide = true)]
-    Grammars {
-        /// The rule each file's text is read with.
-        #[arg(long)]
-        piece: Option<String>,
-        #[arg(value_name = "FILE", required = true)]
-        files: Vec<PathBuf>,
-    },
     /// Manage the user cache (`~/.cache/nikaia`, or `NIKAIA_CACHE_DIR`).
     Cache {
         #[command(subcommand)]
@@ -722,31 +710,11 @@ pub enum CacheAction {
     Prune,
 }
 
-/// `nikaia grammars`: the files' texts to `parser_compare.nika`.
-fn grammars(piece: Option<&str>, files: &[PathBuf]) -> Result<i32> {
-    use nikaia_compiler::parser_compare::{parser_compare_files, parser_compare_piece};
-    let mut texts = Vec::new();
-    for file in files {
-        texts.push((
-            file.display().to_text(),
-            std::fs::read_to_string(file)?.into(),
-        ));
-    }
-    let lines = match piece {
-        Some(piece) => parser_compare_piece(&texts, piece),
-        None => parser_compare_files(&texts, &mut parser::tree_before_the_passes),
-    };
-    for line in lines {
-        println!("{line}");
-    }
-    Ok(0)
-}
-
 /// `rustc --error-format=json … | nikaia explain x.nika`
 ///
 /// Every message rustc reports about the emitted file is placed back in the
 /// `.nika` it came from. The text is left alone: because the lowering is name
-/// for name (ADR-grammar-lowering-v1 D2), only the position was ever wrong.
+/// for name (ADR-grammar-lowering-v2 D2), only the position was ever wrong.
 fn explain(input: &std::path::Path, settings: &Settings, source: &str) -> Result<()> {
     use std::io::Read;
 
@@ -1154,7 +1122,6 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
             nikaia::bounds::walk_afresh();
             return lower_std(sysroot.clone());
         }
-        Command::Grammars { piece, files } => return grammars(piece.as_deref(), files),
         Command::Describe {
             crate_name,
             project,

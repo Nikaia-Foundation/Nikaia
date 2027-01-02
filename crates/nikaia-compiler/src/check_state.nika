@@ -13,6 +13,7 @@
 // (`"loop"`, `"return"`) are `String`, not a `&'static str`.
 
 use std::collections
+use std::parsing
 
 /// Which of the ways a binding comes to be one that did not say `mut`.
 ///
@@ -154,6 +155,9 @@ pub struct CheckPromises {
 	/// **What the code fails with is met where it is called** (ADR-351 D2):
 	/// the function its lambda is written in does not fail with it.
 	pub met_at_call: bool,
+	/// **The callee runs the code at most once** (ADR-lambdas-v2 D1): its
+	/// lambda may give away what it captures.
+	pub once: bool,
 }
 
 /// What a lambda's body was seen to do (ADR-277 D7), kept beside what the type
@@ -181,6 +185,16 @@ pub struct CheckGuarded {
 	/// **A supervisor whose children's errors cannot all be named** (ADR-351
 	/// D5, D7): of those only a fatal one arrives, and it passes every handler.
 	pub unnamed_fatal: bool,
+	/// What the guarded expression's own failure is filed under
+	/// (`check_fails_as_a_whole`), `0` where no `catch` stands around.
+	pub at: i64,
+	/// Whether it holds a failing call, and whether a second one, and what
+	/// the guarded expression itself reaches with a parameter of the function
+	/// in it (`bound_edge`): beside another failure it leaves in the box too
+	/// (#6290).
+	pub fails_once: bool,
+	pub fails_twice: bool,
+	pub whole: String,
 }
 
 impl CheckGuarded {
@@ -190,7 +204,22 @@ impl CheckGuarded {
 			unanswered: false,
 			thrown: collections::BTreeSet(),
 			unnamed_fatal: false,
+			at: 0,
+			fails_once: false,
+			fails_twice: false,
+			whole: "",
 		}
+	}
+
+	/// An empty one for a part of what `around` guards.
+	pub fn within(around: ref CheckGuarded?) -> CheckGuarded {
+		return CheckGuarded::nothing() with { at: around?.at ?? 0 }
+	}
+
+	/// What fails in a part of it fails in it, beside what already did.
+	fn fails_beside(ref mut self, once: bool, twice: bool) sync {
+		self.fails_twice = self.fails_twice || twice || (self.fails_once && once)
+		self.fails_once = self.fails_once || once
 	}
 }
 
@@ -312,6 +341,7 @@ pub struct CheckTakenSoFar {
 	pub walked: i64,
 	pub handed: i64,
 	pub concatenations: i64,
+	pub errors: i64,
 	pub handles: i64,
 }
 
@@ -554,6 +584,15 @@ pub struct CheckPendingConcat {
 	pub taken: CheckTaken,
 }
 
+/// **A `match` over the error a handler caught** (ADR-280 D17, #6194): it takes
+/// the error, but looks at it in place where the error is read again.
+pub struct CheckPendingError {
+	/// The subject, by its id: what the emitter looks it up by.
+	pub node: i64,
+	/// The `match`, as a taking of the error where its last arm ends.
+	pub taken: CheckTaken,
+}
+
 /// **A name that keeps a lambda for later** (Part I 6.6, #5724): one a `let`
 /// bound to a lambda, or to a sequence whose steps run lambdas. Each use of the
 /// name is a read of what the lambdas borrow.
@@ -648,6 +687,10 @@ pub struct CheckRepeats {
 	/// the direction that refuses less: what such a body takes is held until
 	/// the loop ends, and asked then (`held`).
 	pub leaves: bool,
+	/// Whether the body runs at most once each time it is reached
+	/// (ADR-lambdas-v2 D1) - a lambda only. What it takes is gone behind it,
+	/// and only a loop around it takes it again.
+	pub once: bool,
 	/// Where the loop opens, which names it in a way out; -1 for the others.
 	pub opened: i64,
 	/// Where the body begins in `flow.turns`.
@@ -693,6 +736,9 @@ pub enum CheckAgain {
 	UsedUp,
 	/// A text beside a `+`, by its node, is lent, not taken (#1324).
 	Beside(i64),
+	/// A caught error, by the subject of its `match`, is looked at in place
+	/// (#6194).
+	Matched(i64),
 	/// A handle or a text handed on, by its node and its field, is
 	/// duplicated, not moved (#1502, #3983).
 	Handle(i64, String),
@@ -740,7 +786,7 @@ impl CheckTurnEvent {
 
 impl CheckRepeats {
 	fn a_loop(
-		words: ref winnow_grammar::InternerContext,
+		words: ref parsing::InternerContext,
 		frame: i64,
 		opened: i64,
 		begins: i64,
@@ -753,6 +799,7 @@ impl CheckRepeats {
 			revived: collections::BTreeSet(),
 			revived_parts: collections::BTreeSet(),
 			leaves: false,
+			once: false,
 			opened: opened,
 			begins: begins,
 			held: [],
@@ -764,7 +811,7 @@ impl CheckRepeats {
 		return found
 	}
 
-	fn a_lambda(frame: i64, node: i64) -> CheckRepeats {
+	fn a_lambda(frame: i64, node: i64, once: bool) -> CheckRepeats {
 		return CheckRepeats {
 			node: node,
 			frame: frame,
@@ -772,6 +819,7 @@ impl CheckRepeats {
 			revived: collections::BTreeSet(),
 			revived_parts: collections::BTreeSet(),
 			leaves: false,
+			once: once,
 			opened: -1,
 			begins: -1,
 			held: [],
@@ -783,7 +831,7 @@ impl CheckRepeats {
 
 	/// Whether the body surely takes `path` again on its next turn.
 	fn takes_again(ref self, path: String) -> bool {
-		return !(self.leaves || self.revives(path))
+		return !(self.once || self.leaves || self.revives(path))
 	}
 
 	/// Whether the body gives `path`, or what it is part of, a new value
@@ -798,7 +846,7 @@ impl CheckRepeats {
 /// `shadowed` are the names a `let` around the block, in the loop's body,
 /// bound: an assignment to one gives the variable outside nothing (#4806).
 fn what_a_loop_does(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	block: ref Block,
 	mut found: CheckRepeats,
 	shadowed: ref Vec[String],
@@ -854,7 +902,7 @@ fn what_a_loop_does(
 /// The field or the element an assignment writes, as `o.r` or `o.r[i]`;
 /// `null` where it is not a name and a chain of fields, with one index by a
 /// literal or a name at its end.
-fn a_part_assigned(words: ref winnow_grammar::InternerContext, target: ref Expr) -> String? {
+fn a_part_assigned(words: ref parsing::InternerContext, target: ref Expr) -> String? {
 	return match target {
 		Expr::Variable(name, _) => words.resolve(name).clone(),
 		Expr::Field { base, name, .. } => {
@@ -1107,7 +1155,7 @@ fn check_refusal(
 /// (`NK2302`), and nothing in the state does.
 pub struct CheckWorld {
 	/// The names of the file, to read an identifier back.
-	pub words: ref winnow_grammar::InternerContext,
+	pub words: ref parsing::InternerContext,
 	/// This unit's own contracts, inferred from the source being checked.
 	pub own: ref Ledger,
 	/// `std`'s, as `std` ships them.
@@ -1233,6 +1281,14 @@ pub struct CheckMethodCalls {
 	/// caught** (#725), with the fatal types its handler names: what they
 	/// throw reaches the function only where it is fatal and not named.
 	pub swallowed: collections::BTreeMap[String, collections::BTreeSet[String]],
+	/// **Those of `fields_called` called only inside such a `catch`**, with the
+	/// fatal types its handler names, as `swallowed` holds of a method.
+	pub fields_swallowed: collections::BTreeMap[String, collections::BTreeSet[String]],
+	/// **The edges of those whose type parameters a call binds**
+	/// (ADR-generic-enums-v1 D8, `bound_edge`): what they throw names the
+	/// arguments the call puts in. By the call's node, so that a call walked
+	/// again says it once.
+	pub bound: collections::BTreeMap[String, collections::BTreeMap[i64, String]],
 	/// **What the handles it joins outside a `catch` throw** (ADR-async-v7
 	/// D40): the sets their types carry, which the `join`'s contract does not;
 	/// and what the sequences it walks fail with (#3996).
@@ -1246,6 +1302,10 @@ pub struct CheckMethodCalls {
 	/// `Bytes` for `extend`, which only its type tells from a list, so the
 	/// walk of `keeps.nika` is told here.
 	pub lent_bytes: collections::BTreeSet[i64],
+	/// **Whether a pattern over `error` names one of its own type parameters**
+	/// (ADR-generic-enums-v1 D9), `Mode[E]::Back(_)`: which error that is, each
+	/// call says, so the code handed in has no set for all of them.
+	pub catches_its_own: bool,
 }
 
 /// **One call of a name that holds code**: whether the code's type lets it
@@ -1269,9 +1329,12 @@ impl CheckMethodCalls {
 			code_called: collections::BTreeMap(),
 			in_a_task: CheckCallsInATask { resolved: collections::BTreeSet(), unresolved: false },
 			swallowed: collections::BTreeMap(),
+			fields_swallowed: collections::BTreeMap(),
+			bound: collections::BTreeMap(),
 			joined: collections::BTreeSet(),
 			unchecked_pointer: false,
 			lent_bytes: collections::BTreeSet(),
+			catches_its_own: false,
 		}
 	}
 }
@@ -1298,6 +1361,12 @@ pub struct CheckCodeArg {
 	/// Whether the callee's ledger entry says it runs `param` from tasks at
 	/// once (`FnContract.at_once`): a callee in another file or package.
 	pub at_once: bool,
+	/// Whether the callee runs `param` at most once (ADR-lambdas-v2 D2).
+	pub once: bool,
+	/// Whether the argument is a parameter `caller` runs at most once.
+	pub once_here: bool,
+	/// How many values the callee hands `param`; -1 for a method of `std`.
+	pub arity: i64,
 	pub span: Span,
 }
 
@@ -1315,10 +1384,12 @@ pub struct CheckCodeAlias {
 }
 
 /// One name a read of a second name can be written as, and the binding of it
-/// where it is a second name itself (`-1` for the code's own).
+/// where it is a second name itself (`-1` for the code's own). `origin` is the
+/// parameter whose code the read names; empty where a `let` holds the code.
 pub struct CheckCodeName {
 	pub name: String,
 	pub id: i64,
+	pub origin: String,
 }
 
 /// A second name bound again in front of the `let` that hides its code: the
@@ -1338,6 +1409,8 @@ pub struct CheckStoredCode {
 	/// **What a stored lambda throws itself** (Part I 7.1, #1627): the types
 	/// its `throw`s name, `?` for one nobody can name.
 	pub thrown: collections::BTreeSet[String],
+	/// What its calls bind, by the entry reached (`bound_edge`).
+	pub bound: collections::BTreeMap[String, collections::BTreeSet[String]],
 }
 
 impl CheckStoredCode {
@@ -1347,6 +1420,7 @@ impl CheckStoredCode {
 			unresolved: false,
 			free: collections::BTreeSet(),
 			thrown: collections::BTreeSet(),
+			bound: collections::BTreeMap(),
 		}
 	}
 
@@ -1356,6 +1430,11 @@ impl CheckStoredCode {
 		self.unresolved = self.unresolved || given.unresolved
 		self.free.extend(given.free.clone())
 		self.thrown.extend(given.thrown.clone())
+		for (callee, edges) in given.bound {
+			self.bound.entry(callee.clone()).or_insert_with(fn() {
+				collections::BTreeSet()
+			}).extend(edges.clone())
+		}
 	}
 }
 
@@ -1623,6 +1702,15 @@ pub struct CheckState {
 	/// a rule that entry reaches is walked; `null` anywhere else, where an
 	/// `emit` is `NK1371`.
 	pub emitting: Ty?,
+	/// What the grammar being walked writes, the type of its line `output Row`
+	/// (ADR-grammar-syntax-v1 D23); `null` for one without the line.
+	pub grammar_output: Ty?,
+	/// The same while an action of that grammar is walked, the only place
+	/// where `append(item)` writes; `null` anywhere else.
+	pub appending: Ty?,
+	/// The `append`s met in the actions of the grammar being walked: the rule
+	/// and the place, for `grammar_appends_astray`.
+	pub appends: Vec[(String, Span)],
 	/// Whether the methods walked are an `impl Drop`'s: a `drop` cannot fail
 	/// (Part I 6.4), so `NK2605` there does not tell it to add `throws`.
 	pub inside_a_drop: bool,

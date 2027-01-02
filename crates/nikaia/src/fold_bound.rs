@@ -80,7 +80,7 @@ pub const LENGTH_BOUND: u128 = 1 << 60;
 /// **WARNING, for whoever adds a kind of input.** Every input a grammar reads
 /// today is held whole before the parse starts - text (a `String` or a
 /// mapping) or a `Bytes` - and is [`Extent::Known`]. A grammar over input
-/// that **arrives while it parses** (winnow's `Partial`, a stream, a socket)
+/// that **arrives while it parses** (a stream, a socket)
 /// must give [`Extent::Unbounded`]: its length is not known when the fold
 /// starts and has no bound, so no step count exists and no counter may be
 /// proved from one. **A new kind of input starts as `Unbounded`** until a
@@ -100,7 +100,7 @@ pub enum Extent {
 /// (ADR-grammar-input-v1 D1), both held whole.
 ///
 /// **ADR-367 D2: this is the one place that decides the extent.** An entry
-/// that reads input arriving while it parses (a winnow `Partial`, a stream)
+/// that reads input arriving while it parses (a stream)
 /// must answer [`Extent::Unbounded`] here, and so must any kind of input this
 /// function does not know yet: there is no step count over a stream.
 pub fn input_extent(_grammar: &GrammarDef) -> Extent {

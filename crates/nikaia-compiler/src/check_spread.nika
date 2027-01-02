@@ -6,7 +6,7 @@
 // stands beside another, and the spread named in a refusal of the call it was
 // written out into.
 
-use std::winnow_grammar
+use std::parsing
 
 /// The value of the spread `expr` is, or `null`.
 fn check_spread_value(world: ref CheckWorld, expr: ref Expr) -> ref Expr? sync {

@@ -12,6 +12,7 @@
 // to answer afterwards, and empty until they have.
 
 use std::collections
+use std::parsing
 
 /// A function's entry, by the key a caller reaches it under.
 pub struct DeclaredFn {
@@ -21,7 +22,7 @@ pub struct DeclaredFn {
 
 /// The type a `.nika` declaration names.
 pub fn written_ty(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	ty: ref Type,
 ) -> Ty {
@@ -151,7 +152,7 @@ pub fn written_ty(
 /// **A type as its declaration would write it**, `written_ty` read backwards
 /// (#4910): what the lowering writes where the program writes none. `null`
 /// where a part is not known, or is one no declaration names.
-pub fn type_of_ty(names: ref winnow_grammar::InternerContext, ty: ref Ty) -> Type? {
+pub fn type_of_ty(names: ref parsing::InternerContext, ty: ref Ty) -> Type? {
 	return match ty {
 		Ty::Never => type_named(names, "never", []),
 		Ty::Named { name, args, view } => {
@@ -217,7 +218,7 @@ pub fn type_of_ty(names: ref winnow_grammar::InternerContext, ty: ref Ty) -> Typ
 	}
 }
 
-fn types_of(names: ref winnow_grammar::InternerContext, parts: ref Vec[Ty]) -> Vec[Type]? {
+fn types_of(names: ref parsing::InternerContext, parts: ref Vec[Ty]) -> Vec[Type]? {
 	let mut out: Vec[Type] = []
 	for part in parts {
 		out.push(type_of_ty(names, part) ?? return null)
@@ -226,7 +227,7 @@ fn types_of(names: ref winnow_grammar::InternerContext, parts: ref Vec[Ty]) -> V
 }
 
 fn type_named(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	name: String,
 	generics: Vec[Type],
 ) -> Type {
@@ -247,7 +248,7 @@ fn type_named(
 
 // What a C-boundary type lends: its element, or - `&mut T` - the name itself.
 fn lent_item(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	ty: ref Type,
 ) -> Ty {
@@ -266,7 +267,7 @@ fn lent_item(
 /// `fn(s: String) -> i64` is the type `fn(ref String) -> i64` was, so a
 /// closure that fits it reads a view and the caller's text stays its own.
 /// Any other type is as written.
-fn code_as_read(names: ref winnow_grammar::InternerContext, ty: ref Type) -> Type {
+fn code_as_read(names: ref parsing::InternerContext, ty: ref Type) -> Type {
 	let code = ty.code ?? return ty.clone()
 	if !code_lends_unmarked(names, ty) {
 		return ty.clone()
@@ -296,7 +297,7 @@ fn code_as_read(names: ref winnow_grammar::InternerContext, ty: ref Type) -> Typ
 /// ones its `from` names, for messages (#2007, ADR-views-v5 D14): none where
 /// a parameter goes unnamed. Which parameters it writes `keep` it always
 /// says, one per parameter (ADR-views-v5 D2, #2428).
-fn code_spelled(names: ref winnow_grammar::InternerContext, ty: ref Type) -> CodeNames {
+fn code_spelled(names: ref parsing::InternerContext, ty: ref Type) -> CodeNames {
 	let code = ty.code ?? return CodeNames::none()
 	let keeps: Vec[bool] = (0..<ty.generics.len()).map(fn(at) {
 		code.param_keeps.get(at) ?? false
@@ -325,7 +326,7 @@ fn code_spelled(names: ref winnow_grammar::InternerContext, ty: ref Type) -> Cod
 /// as written: a read copies them. A payloadless enum or a ledger copy, which
 /// this function cannot tell from a struct by its name, is lent as well, and
 /// the emitter copies it out where the code reads it.
-fn code_lends_at(names: ref winnow_grammar::InternerContext, ty: ref Type, at: i64) -> bool {
+fn code_lends_at(names: ref parsing::InternerContext, ty: ref Type, at: i64) -> bool {
 	let code = ty.code ?? return false
 	if at >= ty.generics.len() {
 		return false
@@ -352,7 +353,7 @@ fn code_lends_at(names: ref winnow_grammar::InternerContext, ty: ref Type, at: i
 
 /// Whether `code_as_read` changes a function type: it writes `from`, or
 /// one of its parameters is a plain one it lends (#1504).
-fn code_lends_unmarked(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
+fn code_lends_unmarked(names: ref parsing::InternerContext, ty: ref Type) -> bool {
 	let code = ty.code ?? return false
 	if !code.result_from.is_empty() {
 		return true
@@ -398,7 +399,7 @@ fn self_named(ty: ref Ty, owner: ref Ty) -> Ty {
 }
 
 fn written_all(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	types: ref Vec[Type],
 ) -> Vec[Ty] {
@@ -414,7 +415,7 @@ fn written_all(
 /// `outer` is the `impl`'s own generic parameters, and `itself` the type the
 /// `impl` is for, as written there: what `Self` stands for.
 fn declared_function(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	item: ref Item,
 	target: String?,
@@ -616,7 +617,7 @@ fn declared_function(
 /// **The fields of a `struct` both kinds of text flow into** (Part III 13.5
 /// `mixed`, ADR-text-representation-v2 D22), as the tier pass marked them.
 fn mixed_fields(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	fields: ref Vec[FieldDef],
 ) -> Vec[String] {
 	let mut out: Vec[String] = []
@@ -635,12 +636,12 @@ fn returns_a_view(ret_type: ref Type?) -> bool {
 
 /// A default, written back the way the source wrote it: only a literal
 /// reaches here, and Nikaia spells every one of them the way the language
-/// below does (ADR-grammar-lowering-v1 D2). A default of `null` is `None`.
+/// below does (ADR-grammar-lowering-v2 D2). A default of `null` is `None`.
 /// **An option's default as the ledger holds it**: the place of the call
 /// stays as written, `meta::here()`, since each call has its own
 /// (ADR-option-default-v1 D8), and a literal is its text.
 fn option_default_text(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	expr: ref Expr,
 ) -> String {
@@ -670,7 +671,7 @@ fn default_text(expr: ref Expr) -> String {
 /// it: no parameter and no result names it, and a call from another package
 /// fills it from its brackets, which this list alone tells.
 fn declared_bounds(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	generics: ref Vec[GenericParam],
 	params: ref Vec[(String, Ty)],
 	result: ref Ty?,
@@ -708,7 +709,7 @@ fn declared_bounds(
 /// function's are: `fn with[R](mut self, body: fn(mut cx: Cx) -> R) -> R`
 /// called through a bound hands back what the lambda does.
 fn declared_trait_method(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	trait_name: String,
 	method: ref TraitMethod,
@@ -788,7 +789,7 @@ fn declared_trait_method(
 }
 
 fn optional_ty(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	ty: ref Type?,
 ) -> Ty? {
@@ -805,7 +806,7 @@ fn optional_ty(
 /// this `enum` is lowered with the lifetime the `enum` has, and reads it here
 /// by name. `borrowing` is the types known to hold one.
 fn declared_enum(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	generics: ref Vec[GenericParam],
 	variants: ref Vec[EnumVariant],
@@ -884,7 +885,7 @@ fn declared_enum(
 /// default of a field is the compiler's to fill (ADR-331 D5, ADR-option-default-v1 D1-D3), and
 /// so are the attributes.
 fn declared_fields(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	generics: ref Vec[GenericParam],
 	fields: ref Vec[FieldDef],
@@ -909,7 +910,7 @@ fn declared_fields(
 
 /// The fields of a `struct` that hold a view, or a type that does (#544).
 fn tethered_fields(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	fields: ref Vec[FieldDef],
 	borrowing: ref collections::BTreeSet[String],
 ) -> Vec[String] {

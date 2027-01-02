@@ -7,10 +7,11 @@
 // borrows.
 
 use std::collections
+use std::parsing
 
 pub struct ParsedView {
 	/// The names of the file, to read an identifier back.
-	pub words: ref winnow_grammar::InternerContext,
+	pub words: ref parsing::InternerContext,
 	/// What the file calls a package (`use http as h`), to what it is called.
 	pub aliases: ref collections::BTreeMap[String, String],
 	/// The file's top-level items.
@@ -49,7 +50,7 @@ pub struct ParsedView {
 
 impl ParsedView {
 	/// An identifier read back.
-	pub fn text(ref self, sym: winnow_grammar::Symbol) -> String {
+	pub fn text(ref self, sym: parsing::Symbol) -> String {
 		return self.words.resolve(sym).clone()
 	}
 

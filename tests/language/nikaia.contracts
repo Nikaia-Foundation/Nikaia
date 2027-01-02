@@ -318,6 +318,7 @@ signature = "(ref mut self, n: i64, ask: fn(i64) -> bool sync)"
 
 [fn."compiler::DefectsTally::one"]
 sync = "inferred"
+once = ["ask"]
 locks = "?"
 panics = true
 reaches = ["readiness", "tasks", "timers"]
@@ -352,6 +353,7 @@ signature = "(input: ?) -> Vec[compiler::SelfHostingLet]"
 [fn."compiler::defects_apply"]
 pub = true
 sync = true
+once = ["f"]
 locks = "?"
 reaches = ["readiness", "tasks", "timers"]
 signature = "(f: fn(i64) -> i64 sync, x: i64) -> i64"
@@ -519,6 +521,7 @@ signature = "(names: ref Vec[String], mut short: Vec[String]) -> i64"
 
 [fn."compiler::defects_kind"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 views = ["e: borrowed"]
@@ -526,6 +529,7 @@ signature = "(e: ref compiler::DefectsTerm) -> ref String?"
 
 [fn."compiler::defects_kind_named"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "(k: compiler::DefectsKind, other: bool) -> ref String?"
@@ -666,6 +670,7 @@ signature = "(xs: ref Vec[i64]) -> i64"
 
 [fn."compiler::defects_through"]
 sync = "inferred"
+once = ["read"]
 locks = "?"
 reaches = ["readiness", "tasks", "timers"]
 views = ["xs: borrowed", "read: borrowed"]
@@ -947,6 +952,7 @@ signature = "(ref self) -> String"
 
 [fn."flow::else_if_grade"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "(score: i64) -> ref String"
@@ -1057,6 +1063,7 @@ signature = "(f: fn(i64) -> i64) -> i64"
 
 [fn."functions::function_types_ask"]
 sync = "inferred"
+once = ["f"]
 locks = "?"
 reaches = ["readiness", "tasks", "timers"]
 signature = "(f: fn(ref String) -> i64 sync) -> i64"
@@ -1075,6 +1082,7 @@ signature = "(mut xs: Vec[i64])"
 
 [fn."functions::function_types_has"]
 sync = "inferred"
+once = ["f"]
 locks = "?"
 reaches = ["readiness", "tasks", "timers"]
 views = ["s: borrowed"]
@@ -1119,6 +1127,7 @@ signature = "(n: i64) -> fn(i64) -> i64 sync"
 
 [fn."functions::kept_functions_apply"]
 sync = "inferred"
+once = ["f"]
 locks = "?"
 reaches = ["readiness", "tasks", "timers"]
 signature = "(f: fn(i64) -> i64 sync, x: i64) -> i64"
@@ -1204,6 +1213,7 @@ signature = "(w: String) -> i64"
 
 [fn."functions::shadowed_callee_apply"]
 sync = "inferred"
+once = ["shadowed_callee_twice"]
 panics = true
 touches = []
 signature = "(shadowed_callee_twice: fn(i64) -> i64 sync) -> i64"
@@ -1219,6 +1229,7 @@ signature = "(a: i64, b: i64, c: i64) -> i64"
 
 [fn."functions::sync_of_a_lambda_apply"]
 sync = "sync(f)"
+once = ["f"]
 locks = "?"
 reaches = ["readiness", "tasks", "timers"]
 signature = "(f: fn(i64) -> i64, x: i64) -> i64"
@@ -1276,6 +1287,7 @@ signature = "(items: Vec[String]) -> i64"
 
 [fn."lists::map_reads_label"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "(k: lists::MapReadsKind?) -> ref String"
@@ -1496,6 +1508,7 @@ signature = "(b: bool) -> i64?"
 
 [fn."nullable::nullable_find_found"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "(n: i64) -> ref String?"
@@ -1590,6 +1603,7 @@ signature = "(n: i64) -> String"
 
 [fn."nullable::nullable_kind_named"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "(k: nullable::NullableKind) -> ref String"
@@ -1629,6 +1643,7 @@ signature = "(n: i64) -> nullable::NullableR"
 
 [fn."nullable::nullable_name_of"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 views = ["k: borrowed"]
@@ -1649,6 +1664,7 @@ signature = "(user: ref nullable::NullablePerson?, who: String) -> i64"
 
 [fn."nullable::nullable_pick_words"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "(n: i64) -> Vec[ref String]?"
@@ -1703,6 +1719,7 @@ signature = "(n: i64) -> nullable::NullableSquare?"
 
 [fn."nullable::nullable_square_named"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "(s: nullable::NullableSquare) -> ref String"
@@ -1978,6 +1995,7 @@ signature = "() -> i64"
 
 [fn."patterns::tuple_let_pair"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "() -> (i64, ref String)"
@@ -2105,6 +2123,7 @@ touches = ["lock write"]
 signature = "(ref mut self, keep history: supervisor::Failures) -> supervisor::Next"
 
 [fn."tasks::async_groups_asleep"]
+returns = []
 panics = false
 reaches = ["timers"]
 touches = []
@@ -2310,6 +2329,7 @@ signature = "(keep s: String) -> String"
 
 [fn."text_::text_literals_label"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "() -> ref String"
@@ -2331,6 +2351,7 @@ signature = "(c: bool, keep name: String) -> String"
 
 [fn."text_::text_literals_names"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "(n: ref String) -> Vec[ref String]"
@@ -2560,12 +2581,14 @@ signature = "[T: Struct](value: T) -> String"
 
 [fn."types::shape_bounds_describe"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "[T: Struct](_value: T) -> ref String"
 
 [fn."types::shape_bounds_name_it"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "[T: Enum](_value: T) -> ref String"
@@ -2595,6 +2618,7 @@ signature = "(ref self) -> i64"
 
 [fn."views::BorrowedSubjectOwnedRow::into_name"]
 sync = "inferred"
+returns = []
 keeps = ["self"]
 panics = false
 touches = []
@@ -2741,12 +2765,14 @@ signature = "(ref self, wanted: views::ViewsKeptShape) -> bool"
 
 [fn."views::ViewsKeptShape::missing"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "(ref self, wanted: views::ViewsKeptShape) -> Vec[ref String]"
 
 [fn."views::borrowed_subject_of"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 views = ["row: borrowed"]
@@ -2788,6 +2814,7 @@ signature = "(xs: ref Array[i64]) -> Vec[i64]"
 
 [fn."views::handed_over_grade"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "(score: i64) -> ref String"
@@ -2807,6 +2834,7 @@ signature = "() -> Vec[i64]"
 
 [fn."views::handed_over_pair"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "() -> (i64, ref String)"
@@ -2986,6 +3014,7 @@ signature = "(keep text: String) -> views::ViewsAcrossLine"
 
 [fn."views::views_handed_back_c"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 views = ["row: borrowed"]
@@ -2993,6 +3022,7 @@ signature = "(row: ref views::ViewsHandedBackRow) -> ref String"
 
 [fn."views::views_handed_back_d"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "() -> ref String"
@@ -3020,6 +3050,7 @@ signature = "() -> String"
 
 [fn."views::views_handed_back_label"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 views = ["a: borrowed", "b: borrowed"]

@@ -7,6 +7,8 @@
 // and positions are keys of ordered sets and maps, which a type this language
 // declares has no order for (ADR-204 §4).
 
+use std::parsing
+
 // Methods whose result is text of its own, whatever they are called on.
 comptime OWNS: Array[ref String, 10] = [
 	"clone",
@@ -182,7 +184,7 @@ fn is_a_container_name(callee: String) -> bool {
 /// **Whether the name written is text's**: `String`, or the `str` no program
 /// may write (`NK1135`, `widths_written`), which is followed as the `String`
 /// it is read as (`written_ty`), so nothing follows from it.
-fn written_as_text(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
+fn written_as_text(names: ref parsing::InternerContext, ty: ref Type) -> bool {
 	let name = names.resolve(ty.name)
 	return name == TEXT || name == TEXT_VIEW
 }
@@ -190,7 +192,7 @@ fn written_as_text(names: ref winnow_grammar::InternerContext, ty: ref Type) -> 
 /// A declared `String`, or `String?`: a value that may be absent is a
 /// position as well, and `null` puts no text of either kind into it
 /// (ADR-text-representation-v2 D12).
-fn plain_string(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
+fn plain_string(names: ref parsing::InternerContext, ty: ref Type) -> bool {
 	return written_as_text(names, ty)
 		&& ty.generics.len() == 0
 		&& !ty.is_view
@@ -203,7 +205,7 @@ fn plain_string(names: ref winnow_grammar::InternerContext, ty: ref Type) -> boo
 /// a tuple and code are none. `Vec[String]?` holds the same `Vec[String]`, and
 /// `null` puts no text into it, so it is followed as the plain one is
 /// (ADR-text-representation-v2 D12, #2623).
-fn container_of(names: ref winnow_grammar::InternerContext, ty: ref Type) -> String? {
+fn container_of(names: ref parsing::InternerContext, ty: ref Type) -> String? {
 	if ty.is_view || ty.is_tuple || ty.code != null {
 		return null
 	}

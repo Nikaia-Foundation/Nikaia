@@ -1,7 +1,7 @@
 // A grammar another file of the package enters with a `Bytes`
 // (`bytes_grammar_beside_caller.nika`, #4977).
 
-use std::winnow_grammar
+use std::parsing
 
 grammar MarksBeside {
 	rule WS = "" -> { }

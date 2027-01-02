@@ -1,0 +1,23 @@
+// Known defect: `match error` over an error in a box, read again after the `match`, ends in an internal compiler error (NK1343) (#6334)
+enum A { One { row: i64 }, Two }
+impl Error for A { fn message(self) -> String { return "a" } }
+enum B { Three }
+impl Error for B { fn message(self) -> String { return "b" } }
+
+fn told(f: fn() -> i64 throws) -> i64 throws {
+	return f() catch {
+		let at = match error {
+			A::One { row, .. } => row,
+			A::Two => 2,
+			B::Three => 3,
+			else => 0,
+		}
+		println(f"{at} {error.message()}")
+		1
+	}
+}
+
+fn main() throws {
+	println(f"{told(fn() { throw A::One { row: 7 } })}")
+	println(f"{told(fn() { throw B::Three })}")
+}

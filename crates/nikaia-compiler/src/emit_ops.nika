@@ -312,7 +312,7 @@ fn is_a_place(expr: ref Expr) -> bool {
 /// `else`.
 fn binds_a_part(part: ref MatchPattern) -> bool {
 	return match part {
-		MatchPattern::Path(one) => one.len() == 1,
+		MatchPattern::Path(one, ..) => one.len() == 1,
 		MatchPattern::Otherwise => true,
 		MatchPattern::Rest => true,
 		else => false,

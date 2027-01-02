@@ -1,0 +1,20 @@
+//! The index has the value it had before the right side ran, so what the
+//! right side sets it to proves nothing (ADR-body-steps-v1 D14, #6273).
+
+struct Ring { slots: Vec[i64], end: i64 }
+
+impl Ring {
+	fn put(mut self) {
+		self.slots = [1, 2, 3]
+		self.slots[self.end] = {
+			self.end = 0
+			7
+		}
+	}
+}
+
+fn main() throws {
+	let mut r = Ring { slots: [], end: "ninety thousand".bytes.len() * 6000 }
+	r.put()
+	println("not reached")
+}

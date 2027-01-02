@@ -1,0 +1,56 @@
+// A type parameter that a call writes in brackets, `opt[O, E](rule)`, is handed
+// on as one that its arguments bind (#6290): where the callee takes its error
+// out of the box, the caller asks the same of its own parameter.
+trait Diag {
+	fn told(self) -> String sync
+}
+
+pub enum Mode[E] { Back(E), Stop(E) }
+
+impl[E: Diag] Error for Mode[E] {
+	fn message(self) -> String {
+		return match self {
+			Mode::Back(e) => e.told(),
+			Mode::Stop(e) => e.told(),
+		}
+	}
+}
+
+struct Plain { text: String }
+
+impl Diag for Plain {
+	fn told(self) -> String {
+		return self.text.clone()
+	}
+}
+
+fn opt[O, E: Diag](rule: fn() -> O throws) -> O? sync(rule) throws {
+	return rule() catch {
+		match error {
+			Mode[E]::Back(_) => null,
+			else => throw error,
+		}
+	}
+}
+
+fn once[O](rule: fn() -> O throws) -> O sync(rule) throws {
+	return rule()
+}
+
+fn both[O, E: Diag](rule: fn() -> O throws) -> bool sync(rule) throws {
+	return once(fn() { opt[O, E](rule) }) != null
+}
+
+fn bad() -> i64 throws {
+	throw Mode::Back(Plain { text: "a" })
+}
+
+fn directly[O, E: Diag](rule: fn() -> O throws) -> bool sync(rule) throws {
+	return opt[O, E](rule) != null
+}
+
+fn main() throws {
+	println(f"{directly[i64, Plain](fn() { bad() })}")
+	println(f"{directly[i64, Plain](fn() { 3 })}")
+	println(f"{both[i64, Plain](fn() { bad() })}")
+}

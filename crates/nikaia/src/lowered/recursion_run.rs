@@ -18,7 +18,7 @@ pub fn recursion_over(units: &[&Parsed], sources: &[&str], paths: &[String], che
     let mut facts: Vec<&compiler::CheckFacts> = vec![];
     facts.reserve(checked.iter().size_hint().0); for found in checked.iter() { facts.push(&found.facts); }
     let mut programs: Vec<&compiler::Program> = vec![];
-    let mut words: Vec<&winnow_grammar::InternerContext> = vec![];
+    let mut words: Vec<&parsing::InternerContext> = vec![];
     for unit in units.iter() {
         let unit = *unit;
         programs.push(&unit.program);
@@ -35,7 +35,7 @@ pub fn recursion_graph_of(units: &[&Parsed], sources: &[&str], paths: &[String],
     let mut facts: Vec<&compiler::CheckFacts> = vec![];
     facts.reserve(checked.iter().size_hint().0); for found in checked.iter() { facts.push(&found.facts); }
     let mut programs: Vec<&compiler::Program> = vec![];
-    let mut words: Vec<&winnow_grammar::InternerContext> = vec![];
+    let mut words: Vec<&parsing::InternerContext> = vec![];
     for unit in units.iter() {
         let unit = *unit;
         programs.push(&unit.program);

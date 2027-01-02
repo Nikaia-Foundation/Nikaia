@@ -381,6 +381,18 @@ impl EmitState {
 					flow,
 					scope,
 				)
+				let texts = self.emit_match_texts_asked(
+					world,
+					walk,
+					host,
+					pattern,
+					depth,
+					flow,
+					scope,
+				)
+				if !texts.is_empty() {
+					out.push(f" if {texts}")
+				}
 				out.push(")")
 			},
 			null => self.emit_expr(world, walk, out, host, lead.asked, depth, flow, scope),

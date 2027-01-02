@@ -9,6 +9,7 @@
 // keeps. Moved from the compiler's `parser` (ADR-294, #125).
 
 use std::collections
+use std::parsing
 
 /// The aliases a file declares, read off its `use` items: `use http as h`
 /// makes `h` the file's name for `http`. A package is a one-segment path, and
@@ -16,7 +17,7 @@ use std::collections
 /// std::process as p` makes `p` the file's name for `process` (#2612).
 pub fn aliases_of(
 	items: ref Vec[Spanned[Item]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeMap[String, String] {
 	let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
 	for item in items {
@@ -40,7 +41,7 @@ pub fn aliases_of(
 }
 
 // A type with every `&[T]` in it written as `Vec[T]`.
-fn grown(ty: ref Type, vec: winnow_grammar::Symbol) -> Type {
+fn grown(ty: ref Type, vec: parsing::Symbol) -> Type {
 	let mut generics: Vec[Type] = []
 	for g in ty.generics {
 		generics.push(grown(g, vec))
@@ -58,7 +59,7 @@ fn grown(ty: ref Type, vec: winnow_grammar::Symbol) -> Type {
 	return copy with { generics: generics }
 }
 
-fn grown_fields(fields: ref Vec[FieldDef], vec: winnow_grammar::Symbol) -> Vec[FieldDef] {
+fn grown_fields(fields: ref Vec[FieldDef], vec: parsing::Symbol) -> Vec[FieldDef] {
 	let mut out: Vec[FieldDef] = []
 	for field in fields {
 		let copy = field.clone()
@@ -79,7 +80,7 @@ fn grown_fields(fields: ref Vec[FieldDef], vec: winnow_grammar::Symbol) -> Vec[F
 /// sub-program calls the program's functions.
 pub fn grown_items(
 	items: ref Vec[Spanned[Item]],
-	vec: winnow_grammar::Symbol,
+	vec: parsing::Symbol,
 ) -> Vec[Spanned[Item]] {
 	let mut out: Vec[Spanned[Item]] = []
 	for item in items {
@@ -120,7 +121,7 @@ pub fn grown_items(
 	return out
 }
 
-fn grown_variant(fields: ref VariantFields, vec: winnow_grammar::Symbol) -> VariantFields {
+fn grown_variant(fields: ref VariantFields, vec: parsing::Symbol) -> VariantFields {
 	match fields {
 		VariantFields::Unit => return VariantFields::Unit,
 		VariantFields::Tuple(types) => {
@@ -146,7 +147,7 @@ pub fn parsed_span_of(spans: ref collections::BTreeMap[u32, Span], id: u32) -> S
 /// joined with `::`. A kept function is a name or a path, nothing else.
 pub fn parsed_kept_function_text(
 	func: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> String {
 	return match func {
 		Expr::Path(segments, _) => segments.iter().map(fn(s) {

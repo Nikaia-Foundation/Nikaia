@@ -154,7 +154,7 @@ pub(crate) fn wait_order_check(state: &mut CheckState, world: &CheckWorld<'_, '_
             Item::Fn { name, body, .. } => {
                 let name = *name;
                 let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                wait_order_function(state, world, &nikaia_std::block::Text::from(world.words.resolve(named).to_string()), body, &item.span);
+                wait_order_function(state, world, &nikaia_std::block::Text::from(world.words.resolve(&named).to_string()), body, &item.span);
             },
             Item::Impl { methods, .. } => {
                 for method in methods.iter() {
@@ -162,7 +162,7 @@ pub(crate) fn wait_order_check(state: &mut CheckState, world: &CheckWorld<'_, '_
                         Item::Fn { name, body, .. } => {
                             let name = *name;
                             let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            wait_order_function(state, world, &nikaia_std::block::Text::from(world.words.resolve(named).to_string()), body, &method.span);
+                            wait_order_function(state, world, &nikaia_std::block::Text::from(world.words.resolve(&named).to_string()), body, &method.span);
                         },
                         _ => { },
                     }
@@ -221,7 +221,7 @@ pub(crate) fn wait_order_assigned_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
         match &stmt.node {
             Stmt::Assign { target, .. } => {
                 match target {
-                    Expr::Variable(sym, _) => { let sym = *sym; names.push(nikaia_std::block::Text::from(world.words.resolve(sym).to_string())); },
+                    Expr::Variable(sym, _) => { let sym = *sym; names.push(nikaia_std::block::Text::from(world.words.resolve(&sym).to_string())); },
                     _ => { },
                 }
             },
@@ -292,7 +292,7 @@ pub(crate) fn wait_order_stmt(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '
             let mark = walk.names.len() as i64;
             for binding in bindings.iter() {
                 let binding = *binding;
-                wait_order_bind(walk, nikaia_std::block::Text::from(world.words.resolve(binding).to_string()), -1);
+                wait_order_bind(walk, nikaia_std::block::Text::from(world.words.resolve(&binding).to_string()), -1);
             }
             wait_order_block(walk, world, body);
             walk.names.truncate(nikaia_std::count::of(mark));
@@ -314,11 +314,11 @@ pub(crate) fn wait_order_stmt(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn wait_order_let(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol], value: &Expr) {
+pub(crate) fn wait_order_let(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[parsing::Symbol], value: &Expr) {
     #[allow(unused_mut)] let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     words.reserve_in(names.iter().size_hint().0, nikaia_std::block::place::Block); for name in names.iter() {
         let name = *name;
-        words.push_in(nikaia_std::block::Text::from(world.words.resolve(name).to_string()), nikaia_std::block::place::Block);
+        words.push_in(nikaia_std::block::Text::from(world.words.resolve(&name).to_string()), nikaia_std::block::place::Block);
     }
     let site = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = walk.at.start] 21, "c{}", __nikaia_f0); #[allow(unused_mut, clippy::redundant_locals)] let mut words = words;
     if words.len() == 2 && wait_order_made_by(world, value, "bounded") {
@@ -369,7 +369,7 @@ pub(crate) fn wait_order_let(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_
             Expr::MethodCall { receiver, method, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 let cloned = wait_order_variable(&walk, world, receiver);
-                if cloned >= 0 && world.words.resolve(method) == "clone" {
+                if cloned >= 0 && world.words.resolve(&method) == "clone" {
                     let kind = (&walk.ends[nikaia_std::index::at(cloned)]).kind.clone();
                     let site = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&walk.ends, (cloned) as usize) }.site.to_string());
                     let copy = wait_order_new_end(walk, kind, &site, &nikaia_std::block::Text::from(name.to_string()));
@@ -412,7 +412,7 @@ pub(crate) fn wait_order_callee_is(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     match func {
-        Expr::Path(segments, _) => segments.len() == 2 && world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }) == "channel" && world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == made,
+        Expr::Path(segments, _) => segments.len() == 2 && world.words.resolve(unsafe { nikaia_std::proven::read(&segments, (0) as usize) }) == "channel" && world.words.resolve(unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == made,
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         _ => false,
     }
@@ -428,7 +428,7 @@ pub(crate) fn wait_order_callee_is(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
 // this was written - see `contracts::sync`.
 pub(crate) fn wait_order_variable(walk: &WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> i64 {
     match expr {
-        Expr::Variable(sym, _) => { let sym = *sym; wait_order_lookup(walk, world.words.resolve(sym)) },
+        Expr::Variable(sym, _) => { let sym = *sym; wait_order_lookup(walk, world.words.resolve(&sym)) },
         _ => -1,
     }
 }
@@ -488,7 +488,7 @@ pub(crate) fn wait_order_expr(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '
     match expr {
         Expr::Variable(sym, _) => {
             let sym = *sym;
-            let id = wait_order_lookup(&walk, world.words.resolve(sym));
+            let id = wait_order_lookup(&walk, world.words.resolve(&sym));
             if id < 0 { return; }
             wait_order_event(walk, WaitOrderStep::Mention, id, "", "");
             match (&walk.ends[nikaia_std::index::at(id)]).kind {
@@ -505,7 +505,7 @@ pub(crate) fn wait_order_expr(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '
             wait_order_expr(walk, world, receiver);
             wait_order_all(walk, world, args);
             let id = wait_order_variable(&walk, world, receiver);
-            if id >= 0 { wait_order_method(walk, world, expr, id, world.words.resolve(method)); }
+            if id >= 0 { wait_order_method(walk, world, expr, id, world.words.resolve(&method)); }
         },
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -646,7 +646,7 @@ pub(crate) fn wait_order_all(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_
 pub(crate) fn wait_order_fields(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, fields: &[FieldInit]) {
     for field in fields.iter() {
         if field.value.is_some() { wait_order_maybe(walk, world, Option::as_ref(&field.value)); } else {
-            let id = wait_order_lookup(&walk, world.words.resolve(field.name));
+            let id = wait_order_lookup(&walk, world.words.resolve(&field.name));
             if id >= 0 { wait_order_event(walk, WaitOrderStep::Mention, id, "", ""); }
         }
     }
@@ -661,9 +661,9 @@ pub(crate) fn wait_order_maybe(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn wait_order_bind_maybe(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: Option<&winnow_grammar::Symbol>) {
+pub(crate) fn wait_order_bind_maybe(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: Option<&parsing::Symbol>) {
     let given = match name { Some(__nikaia_value) => __nikaia_value, None => return };
-    wait_order_bind(walk, nikaia_std::block::Text::from(world.words.resolve(*given).to_string()), -1);
+    wait_order_bind(walk, nikaia_std::block::Text::from(world.words.resolve(given).to_string()), -1);
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -685,7 +685,7 @@ pub(crate) fn wait_order_method(walk: &mut WaitOrderWalk, world: &CheckWorld<'_,
 #[inline(always)]
 pub(crate) fn wait_order_call(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr, args: &[Expr]) {
     let callee = match func {
-        Expr::Variable(sym, _) => { let sym = *sym; nikaia_std::block::Text::from(world.words.resolve(sym).to_string()) },
+        Expr::Variable(sym, _) => { let sym = *sym; nikaia_std::block::Text::from(world.words.resolve(&sym).to_string()) },
         _ => String::from(""),
     };
     if callee == "" { return; }
@@ -698,7 +698,7 @@ pub(crate) fn wait_order_call(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '
             Item::Fn { name, args: params, body, .. } => {
                 let name = *name;
                 let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if world.words.resolve(named) != callee { continue; }
+                if world.words.resolve(&named) != callee { continue; }
                 let mut ids: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                 ids.reserve_in(args.iter().size_hint().0, nikaia_std::block::place::Block); for arg in args.iter() { ids.push_in(wait_order_variable(&walk, world, arg), nikaia_std::block::place::Block); }
                 let mark = walk.names.len() as i64;
@@ -710,7 +710,7 @@ pub(crate) fn wait_order_call(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '
                 let mut k: i64 = 0;
                 for param in params.iter() {
                     let id = if ((k) as usize) < ids.len() { *unsafe { nikaia_std::proven::read(&ids, (k) as usize) } } else { -1 };
-                    wait_order_bind(walk, nikaia_std::block::Text::from(world.words.resolve(param.name).to_string()), id);
+                    wait_order_bind(walk, nikaia_std::block::Text::from(world.words.resolve(&param.name).to_string()), id);
                     k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
                 }
                 wait_order_block(walk, world, body);

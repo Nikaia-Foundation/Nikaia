@@ -1,0 +1,25 @@
+# The lowerings that drop a check and whose rule is not proved, with the reason
+# (ADR-proven-lowerings-v1 D4): `CALL TYPE REASON`, `*` for every type. The
+# operations are the entries of `proven_lowerings.nika`; the ones that are proved
+# are in `packages/semantics/src/lowerings.nika`. The list may only shrink.
+# `nikaia run scripts/lowerings.nika -- --check` holds it against both.
+add i64 a number outside the type fits no type the model could be written in
+add u64 a number outside the type fits no type the model could be written in
+sub * no meaning function yet
+mul i64 a number outside the type fits no type the model could be written in
+mul u64 a number outside the type fits no type the model could be written in
+neg * no meaning function yet
+shl * no meaning function yet
+shr * no meaning function yet
+read * no meaning function yet
+write * no meaning function yet
+slot * no meaning function yet
+cut * no meaning function yet
+copy * no meaning function yet
+push * no meaning function yet
+extend * no meaning function yet
+text_cut * no meaning function yet
+text_from * no meaning function yet
+array * no meaning function yet
+lanes * no meaning function yet
+array_mut * no meaning function yet

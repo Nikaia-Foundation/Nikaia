@@ -9,7 +9,7 @@ pub fn keeps_lands(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, 
                 match &item.node {
                     Item::Fn { .. } => { lands_of(view, &item.node, "", &ledger, &mut found); },
                     Item::Impl { target, methods, .. } => {
-                        let owner = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = view.words.resolve(target.name)] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0);
+                        let owner = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = view.words.resolve(&target.name)] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0);
                         for method in methods.iter() { lands_of(view, &method.node, &owner, &ledger, &mut found); }
                     },
                     _ => { },
@@ -119,7 +119,7 @@ pub(crate) fn lands_list_element(ty: &Ty) -> Option<Ty> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn lands_once(words: &winnow_grammar::InternerContext, body: &Block, ledger: &Ledger, list: &str, p: &str) -> bool {
+pub(crate) fn lands_once(words: &parsing::InternerContext, body: &Block, ledger: &Ledger, list: &str, p: &str) -> bool {
     let mut at: i64 = -1;
     for i in 0..body.stmts.len() as i64 {
         if lands_statement(words, &unsafe { nikaia_std::proven::read(&body.stmts, (i) as usize) }.node, ledger, list, p) {
@@ -162,7 +162,7 @@ pub(crate) fn lands_once(words: &winnow_grammar::InternerContext, body: &Block, 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn lands_statement(words: &winnow_grammar::InternerContext, stmt: &Stmt, ledger: &Ledger, list: &str, p: &str) -> bool {
+pub(crate) fn lands_statement(words: &parsing::InternerContext, stmt: &Stmt, ledger: &Ledger, list: &str, p: &str) -> bool {
     let call = match stmt {
         Stmt::Expr(value) => value.clone(),
         Stmt::Let { value, .. } => value.clone(),
@@ -172,7 +172,7 @@ pub(crate) fn lands_statement(words: &winnow_grammar::InternerContext, stmt: &St
     match call {
         Expr::MethodCall { ref receiver, method, ref args, ref config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
-            return words.resolve(method) == "push" && args.len() == 1 && config.is_empty() && copy_run_variable(words, receiver) == list && copy_run_variable(words, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) == p;
+            return words.resolve(&method) == "push" && args.len() == 1 && config.is_empty() && copy_run_variable(words, receiver) == list && copy_run_variable(words, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) == p;
         },
         Expr::Call { ref func, ref args, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -228,11 +228,11 @@ pub(crate) fn lands_may_return(stmt: &Stmt) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn lands_changes(words: &winnow_grammar::InternerContext, expr: &Expr, ledger: &Ledger, list: &str) -> bool {
+pub(crate) fn lands_changes(words: &parsing::InternerContext, expr: &Expr, ledger: &Ledger, list: &str) -> bool {
     match expr {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            return copy_run_variable(words, receiver) == "" && lands_root(words, receiver) == list && !lands_only_reads(words.resolve(method)) || lands_hands_a_part(words, args, list);
+            return copy_run_variable(words, receiver) == "" && lands_root(words, receiver) == list && !lands_only_reads(words.resolve(&method)) || lands_hands_a_part(words, args, list);
         },
         Expr::SafeMethod { receiver, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
@@ -253,11 +253,11 @@ pub(crate) fn lands_changes(words: &winnow_grammar::InternerContext, expr: &Expr
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn lands_hands_a_part(words: &winnow_grammar::InternerContext, args: &[Expr], list: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { copy_run_variable(words, arg) == "" && lands_root(words, arg) == list }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+pub(crate) fn lands_hands_a_part(words: &parsing::InternerContext, args: &[Expr], list: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { copy_run_variable(words, arg) == "" && lands_root(words, arg) == list }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn lands_root(words: &winnow_grammar::InternerContext, place: &Expr) -> String { nikaia_std::index::or(root_of(words, place), || "".into()) }
+pub(crate) fn lands_root(words: &parsing::InternerContext, place: &Expr) -> String { nikaia_std::index::or(root_of(words, place), || "".into()) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -266,11 +266,11 @@ pub(crate) fn lands_only_reads(method: &str) -> bool { method == "len" || method
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn lands_reads(words: &winnow_grammar::InternerContext, expr: &Expr, ledger: &Ledger, list: &str) -> i64 {
+pub(crate) fn lands_reads(words: &parsing::InternerContext, expr: &Expr, ledger: &Ledger, list: &str) -> i64 {
     match expr {
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if copy_run_variable(words, receiver) == list && lands_only_reads(words.resolve(method)) { return 1; }
+            if copy_run_variable(words, receiver) == list && lands_only_reads(words.resolve(&method)) { return 1; }
             return 0;
         },
         Expr::Index { base, .. } => {
@@ -414,7 +414,7 @@ pub(crate) fn landed_pair(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_,
     match call {
         Expr::MethodCall { ref receiver, method, ref args, ref config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
-            if world.words.resolve(method) == "push" && args.len() == 1 && config.is_empty() && copy_run_variable(world.words, receiver) != "" { return if bound { None } else { Some((receiver.clone(), (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone())) }; }
+            if world.words.resolve(&method) == "push" && args.len() == 1 && config.is_empty() && copy_run_variable(world.words, receiver) != "" { return if bound { None } else { Some((receiver.clone(), (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone())) }; }
             let key = match state.facts.method_callees.get(&(id_of(receiver) as i64)) { Some(__nikaia_value) => __nikaia_value, None => return None };
             return landed_arguments(&match landed_contract(world, key) { Some(__nikaia_value) => __nikaia_value, None => return None }, args, bound);
         },
@@ -498,13 +498,13 @@ pub(crate) fn landed_walk(state: &mut CheckState, world: &CheckWorld<'_, '_, '_,
             Stmt::Let { names, .. } => {
                 for word in names.iter() {
                     let word = *word;
-                    if world.words.resolve(word) == one.list {
+                    if world.words.resolve(&word) == one.list {
                         now.hidden = true;
                         now.ended = Some(nikaia_std::index::or(now.ended, || LandedEnd { from: stmt.span.start as i64, end: stmt.span.end as i64, what: String::from("declared anew") }));
                     }
                 }
             },
-            Stmt::Comptime { name, .. } => { let name = *name; if world.words.resolve(name) == one.list { now.hidden = true; }; },
+            Stmt::Comptime { name, .. } => { let name = *name; if world.words.resolve(&name) == one.list { now.hidden = true; }; },
             _ => { },
         }
     }
@@ -629,7 +629,7 @@ pub(crate) fn landed_moved(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_
                 let fields = state.structs.get(nikaia_std::index::as_text(&owner));
                 ty = match fields {
                     None => None,
-                    Some(known) => check_core_flow_field_type(known, world.words.resolve(name)),
+                    Some(known) => check_core_flow_field_type(known, world.words.resolve(&name)),
                 };
             },
             _ => { ty = lands_list_element(nikaia_std::index::or(ty.as_ref(), || &Ty::Unknown)); },
@@ -837,7 +837,7 @@ pub(crate) fn landed_changes(state: &CheckState, world: &CheckWorld<'_, '_, '_, 
     match expr {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if copy_run_variable(world.words, receiver) == "" && lands_root(world.words, receiver) == one.list && !lands_only_reads(world.words.resolve(method)) && !landed_receiver_lent(state, world, receiver) { return true; }
+            if copy_run_variable(world.words, receiver) == "" && lands_root(world.words, receiver) == one.list && !lands_only_reads(world.words.resolve(&method)) && !landed_receiver_lent(state, world, receiver) { return true; }
             let key = nikaia_std::index::or(match state.facts.method_callees.get(&(id_of(receiver) as i64)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
@@ -896,7 +896,7 @@ pub(crate) fn landed_reads_of(state: &CheckState, world: &CheckWorld<'_, '_, '_,
     match expr {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            let named = world.words.resolve(method);
+            let named = world.words.resolve(&method);
             let key = nikaia_std::index::or(match state.facts.method_callees.get(&(id_of(receiver) as i64)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
@@ -1016,7 +1016,7 @@ pub(crate) fn landed_binds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_
         Stmt::For { bindings, .. } => {
             for word in bindings.iter() {
                 let word = *word;
-                if world.words.resolve(word) == list { return true; }
+                if world.words.resolve(&word) == list { return true; }
             }
         },
         _ => { },

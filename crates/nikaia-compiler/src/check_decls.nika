@@ -7,6 +7,7 @@
 // the declarations, so a question about them needs nothing else of the walk.
 
 use std::collections
+use std::parsing
 
 impl CheckState {
 	/// **`NK1126`: a member reached on a type parameter, which has no bound.**
@@ -61,6 +62,24 @@ impl CheckState {
 			}
 		}
 		return null
+	}
+
+	/// The bound that declares the method `member` of `on`, where `on` is a
+	/// type parameter in scope; `null` for any other type.
+	fn a_parameter_as_its_bound(
+		ref self,
+		world: ref CheckWorld,
+		on: ref Ty,
+		member: String,
+	) -> Ty? sync {
+		return match on {
+			Ty::Named { name, args, .. } => if args.is_empty() {
+				self.bound_that_answers(world, name, member)
+			} else {
+				null
+			},
+			else => null,
+		}
 	}
 
 	/// **What a bound's arguments put in place of its trait's parameters**
@@ -376,7 +395,7 @@ impl CheckState {
 		ref self,
 		world: ref CheckWorld,
 		receiver: ref Expr,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 	) -> String? sync {
 		return match receiver {
 			Expr::Variable(name, _) => self.grammar_rule(
@@ -556,7 +575,7 @@ impl CheckState {
 	/// then **another file of this program** by the qualified name a caller
 	/// writes (`pool::Conn`) - by the exact key and never by suffix - and then
 	/// `std`'s, matched the other way, since a value's type does not carry the
-	/// module a library writes in front of it (ADR-grammar-lowering-v1 D2).
+	/// module a library writes in front of it (ADR-grammar-lowering-v2 D2).
 	fn fields_of(ref self, world: ref CheckWorld, name: String) -> Vec[FieldContract]? sync {
 		if self.structs.contains_key(name) {
 			let fields = self.structs[name] ?? return null

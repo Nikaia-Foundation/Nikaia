@@ -654,7 +654,7 @@ pub fn migrate_views3_code(code: &str, keep_at: &[i64], by_value: &[bool], lent:
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn migrate_views3_nika(source: &str, keeps_of: &mut impl ::core::ops::FnMut(&str) -> Vec<i64>) -> String {
+pub fn migrate_views3_nika(source: &str, keeps_of: impl ::core::ops::FnOnce(&str) -> Vec<i64>) -> String {
     let by_value = migrate_views3_selves(source);
     let lent = migrate_views3_lent(source);
     let dropped = migrate_views3_code(source, &vec![], &vec![], &vec![]);

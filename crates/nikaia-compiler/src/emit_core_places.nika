@@ -8,6 +8,7 @@
 // Rust match is a one-line stub, and the match stays the dispatcher until U10.
 
 use std::collections
+use std::parsing
 
 fn emit_place_text_reach(place: String, flattens: bool) -> String {
 	if flattens {
@@ -238,7 +239,7 @@ impl EmitState {
 		host: ref H,
 		node: ref Expr,
 		receiver: ref Expr,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		args: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
 		depth: i64,
@@ -348,10 +349,18 @@ impl EmitState {
 		let inner = "    ".repeat(depth + 1)
 		let outer = "    ".repeat(depth)
 		out.push(f" {{\n{inner}")
-		// **A walk searched for a position is stepped** (#4183): Rust's
-		// `position` takes the iterator `&mut`, so the bound walk is `mut`.
-		let stepped = self.facts.counted.contains(node_key(receiver))
-			&& world.words.resolve(method) == "position"
+		// **A walk searched or read one at a time is stepped** (#4183,
+		// #6181): Rust takes the iterator `&mut` there, so the bound walk is
+		// `mut`.
+		let stepped = [
+			"Seq::position",
+			"Seq::any",
+			"Seq::all",
+			"Seq::find",
+			"Seq::find_map",
+			"Seq::nth",
+			"Seq::next",
+		].contains(self.facts.method_callees.get(node_key(receiver)) ?? "")
 		if stepped {
 			out.push("Some(mut __nikaia_it) => ")
 		} else {
@@ -679,7 +688,7 @@ impl EmitState {
 		host: ref H,
 		node: ref Expr,
 		base: ref Expr,
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
@@ -851,7 +860,7 @@ impl EmitState {
 		host: ref H,
 		node: ref Expr,
 		base: ref Expr,
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
@@ -1183,9 +1192,9 @@ impl EmitState {
 			out.push("(*")
 			out.open_unsafe(walk.in_program_unsafe)
 			if lent_on {
-				out.push("nikaia_std::proven::slot(&mut *")
+				out.push(f"{proven_call(ProvenOp::Slot)}(&mut *")
 			} else {
-				out.push("nikaia_std::proven::slot(&mut ")
+				out.push(f"{proven_call(ProvenOp::Slot)}(&mut ")
 			}
 			self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)
 			out.push(", (")
@@ -1394,7 +1403,7 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		node: ref Expr,
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		fields: ref Vec[FieldInit],
 		depth: i64,
 		flow: EmitFlow,

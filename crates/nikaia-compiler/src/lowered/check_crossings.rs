@@ -36,7 +36,7 @@ pub(crate) fn check_crossings_returned(world: &CheckWorld<'_, '_, '_, '_, '_, '_
 
 pub(crate) fn check_crossings_is_name(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, expr: &Expr) -> bool {
     match expr {
-        Expr::Variable(word, _) => { let word = *word; ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(word))), ::core::convert::AsRef::<str>::as_ref(&(name)), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }) },
+        Expr::Variable(word, _) => { let word = *word; ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(&word))), ::core::convert::AsRef::<str>::as_ref(&(name)), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }) },
         _ => false,
     }
 }
@@ -80,16 +80,16 @@ pub(crate) fn check_crossings_keeping_join(world: &CheckWorld<'_, '_, '_, '_, '_
     match expr {
         Expr::MethodCall { receiver, method, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(method))), ::core::convert::AsRef::<str>::as_ref(&("join")), ) { (__nikaia_f0, __nikaia_t, ) => !(__nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some()) }) { return false; }
+            if ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(&method))), ::core::convert::AsRef::<str>::as_ref(&("join")), ) { (__nikaia_f0, __nikaia_t, ) => !(__nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some()) }) { return false; }
             let on: bool = match receiver {
-                Expr::Variable(word, _) => { let word = *word; ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(word))), ::core::convert::AsRef::<str>::as_ref(&(name)), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }) },
+                Expr::Variable(word, _) => { let word = *word; ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(&word))), ::core::convert::AsRef::<str>::as_ref(&(name)), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }) },
                 _ => false,
             };
             if !on { return false; }
             let mut within = false;
             let mut cancels = false;
             for option in config.iter() {
-                let option_name: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(option.name)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+                let option_name: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(&option.name)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
                 if option_name == "within" { within = true; }
                 if option_name == "on_timeout" { cancels = check_crossings_names_cancel(world, &option.value); }
             }
@@ -104,7 +104,7 @@ pub(crate) fn check_crossings_names_cancel(world: &CheckWorld<'_, '_, '_, '_, '_
         Expr::Path(parts, _) => {
             let count = parts.len() as i64;
             if count < 2 { return false; }
-            return ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }))), ::core::convert::AsRef::<str>::as_ref(&("Cancel")), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }) && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(count, 2)) as usize) }))), ::core::convert::AsRef::<str>::as_ref(&("OnTimeout")), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() });
+            return ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }))), ::core::convert::AsRef::<str>::as_ref(&("Cancel")), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }) && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(count, 2)) as usize) }))), ::core::convert::AsRef::<str>::as_ref(&("OnTimeout")), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() });
         },
         _ => return false,
     }
@@ -164,7 +164,7 @@ pub(crate) fn check_crossings_error_arms(world: &CheckWorld<'_, '_, '_, '_, '_, 
         Expr::Match { value, arms, .. } => {
             let value = nikaia_std::boxed::open(value);
             let on_error: bool = match value {
-                Expr::Variable(word, _) => { let word = *word; ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(word))), ::core::convert::AsRef::<str>::as_ref(&("error")), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }) },
+                Expr::Variable(word, _) => { let word = *word; ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(&word))), ::core::convert::AsRef::<str>::as_ref(&("error")), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }) },
                 _ => false,
             };
             if !on_error { return None; }
@@ -185,10 +185,10 @@ pub(crate) fn check_crossings_error_arms(world: &CheckWorld<'_, '_, '_, '_, '_, 
 pub(crate) fn check_crossings_reaches_timed_out(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern) -> bool {
     match pattern {
         MatchPattern::Otherwise => return true,
-        MatchPattern::Path(parts) => {
+        MatchPattern::Path(parts, ..) => {
             let count = parts.len() as i64;
             if count == 1 { return true; }
-            return ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(*(&parts[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(count, 1) })])))), ::core::convert::AsRef::<str>::as_ref(&("TimedOut")), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() });
+            return ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve((&parts[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(count, 1) })])))), ::core::convert::AsRef::<str>::as_ref(&("TimedOut")), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() });
         },
         MatchPattern::Or(choices) => {
             for choice in choices.iter() { if check_crossings_reaches_timed_out(world, choice) { return true; } }
@@ -256,7 +256,7 @@ pub(crate) fn check_crossings_expr_path(world: &CheckWorld<'_, '_, '_, '_, '_, '
             if check_crossings_named_in(world, name, value) { return CheckCrossingsPath::Taken; }
             branches.reserve(arms.iter().size_hint().0); for arm in arms.iter() { branches.push(check_crossings_arm(world, name, arm, in_loop)); }
         },
-        Expr::MethodCall { receiver, method, args, .. } if { let method = *method; { let receiver = nikaia_std::boxed::peek(&receiver); args.is_empty() && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(method))), ::core::convert::AsRef::<str>::as_ref(&("start")), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }) && check_crossings_is_name(world, name, receiver) } } => { let receiver = nikaia_std::boxed::open(receiver); return CheckCrossingsPath::Falls; },
+        Expr::MethodCall { receiver, method, args, .. } if { let method = *method; { let receiver = nikaia_std::boxed::peek(&receiver); args.is_empty() && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(&method))), ::core::convert::AsRef::<str>::as_ref(&("start")), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }) && check_crossings_is_name(world, name, receiver) } } => { let receiver = nikaia_std::boxed::open(receiver); return CheckCrossingsPath::Falls; },
         _ => { return check_crossings_mentioned(world, name, expr); },
     }
     check_crossings_joined(&branches, false)
@@ -297,7 +297,7 @@ pub(crate) fn check_crossings_spawned(world: &CheckWorld<'_, '_, '_, '_, '_, '_,
                 Expr::Spawn { .. } => { },
                 _ => { if !handles.contains(&at) { return None; } },
             }
-            let name: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+            let name: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) })] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
             if name == "_" { return None; }
             return Some(name);
         },
@@ -647,7 +647,7 @@ pub(crate) fn check_deferred_expr(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let on: bool = match receiver {
-                Expr::Variable(word, _) => { let word = *word; ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(word))), ::core::convert::AsRef::<str>::as_ref(&(name)), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }) },
+                Expr::Variable(word, _) => { let word = *word; ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(&word))), ::core::convert::AsRef::<str>::as_ref(&(name)), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }) },
                 _ => false,
             };
             if !on {
@@ -657,7 +657,7 @@ pub(crate) fn check_deferred_expr(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
             }
             let mut now = paths;
             for arg in args.iter() { now = check_deferred_expr(world, name, arg, now, found, jumps, at); }
-            let called: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(method)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+            let called: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(&method)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
             if called == "start" {
                 if (now.started || now.twice) && found.twice.is_none() { found.twice = Some(at.clone()); }
                 return CheckDeferredPaths { fresh: false, started: now.fresh, twice: now.started || now.twice };
@@ -831,7 +831,7 @@ pub(crate) fn check_crossings_a_deferred_handle_starts(state: &mut CheckState, w
             Stmt::Expr(value) => { if check_deferred_task(value) { state.findings.push(check_refusal("NK2121", &span, String::from("This deferred task is never started: nothing holds its handle."), vec![String::from("A deferred task runs only from its handle's `start()`, so one whose handle is dropped never runs.")], Some(String::from("Bind it, `let mut h = async(deferred) fn { … }`, and write `h.start()` where it should run; or write `async fn { … }` to start it at once.")))); } },
             Stmt::Let { names, value, .. } => {
                 if check_deferred_task(value) && names.len() == 1 {
-                    let name: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+                    let name: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) })] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
                     let mut found = CheckDeferredFound { unstarted: false, twice: None };
                     if name == "_" { found.unstarted = true; } else {
                         let mut jumps = check_deferred_none();
@@ -847,7 +847,7 @@ pub(crate) fn check_crossings_a_deferred_handle_starts(state: &mut CheckState, w
                     if twice.is_some() { state.findings.push(check_refusal("NK2121", nikaia_std::index::or(twice.as_ref(), || &span), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 72 + nikaia_std::block::room(__nikaia_f0), "The deferred task handle `{}` is started a second time here, on some path.", __nikaia_f0), vec![String::from("`start()` starts the task, and a task runs once.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 64 + nikaia_std::block::room(__nikaia_f0), "Start `{}` once on every path: in each branch, or once after them.", __nikaia_f0)))); }
                 }
                 if check_started_task(value) && names.len() == 1 {
-                    let name: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+                    let name: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) })] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
                     if name != "_" {
                         let mut found = CheckDeferredFound { unstarted: false, twice: None };
                         let mut jumps = check_deferred_none();

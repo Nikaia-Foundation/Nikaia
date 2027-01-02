@@ -25,6 +25,7 @@
 // tiers, which is what the wraps are read off.
 
 use std::collections
+use std::parsing
 
 /// What kinds of text a value may be: text of its own, a view, a literal (a
 /// view of text that lives as long as the program), a view of static text
@@ -207,7 +208,7 @@ pub fn hand_number(hand: Hand) -> i64 {
 /// `std`'s ledger. An expression is named by its id ([`id_of`],
 /// [ADR-340](../../docs/specification/adr/adr-340.md)).
 pub struct TierAsk {
-	pub names: ref winnow_grammar::InternerContext,
+	pub names: ref parsing::InternerContext,
 	pub aliases: ref collections::BTreeMap[String, String],
 	pub library: ref Ledger,
 	/// `library`'s functions by their last `::` segment (`method_index`).
@@ -231,6 +232,16 @@ pub struct TierAsk {
 	/// `.name` (`tier_beside_views`, #585): a call of one in another file on
 	/// a lent receiver hands back a view of it, as one of this file's does.
 	pub beside_views: ref collections::BTreeSet[String],
+	/// **The functions and methods of the package's files that hand back a
+	/// view of text** and whose text another file hands on
+	/// (`tier_beside_texts`, #5899): a call of one in that file hands on a
+	/// view, as a call of one of its own does.
+	pub beside_texts: ref collections::BTreeSet[String],
+	/// **The functions and methods of the package's files that lend bytes**,
+	/// `rest` and `Reader::take`, and `.take` where every method of that name
+	/// does (`tier_beside_bytes`, #5898): the text of what a call of one in
+	/// another file hands back is a view, as of one of its own is.
+	pub beside_bytes: ref collections::BTreeSet[String],
 	/// **The methods of the packages this one depends on** (#4656), as this
 	/// package writes them, `http1::Head::path`, and whether each hands back
 	/// a view of text (`tier_beneath_views`, `tier_ledger_views`): a call of
@@ -401,6 +412,368 @@ pub fn tier_beside_views(files: ref Vec[ParsedView]) -> collections::BTreeSet[St
 	return out
 }
 
+/// **The functions and methods of a package's files that lend bytes**
+/// (#5898): a result written `ref Bytes`, or `Bytes` with `from`
+/// (`TierAsk.beside_bytes`). Read before any file is decided.
+pub fn tier_beside_bytes(files: ref Vec[ParsedView]) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut others: collections::BTreeSet[String] = collections::BTreeSet()
+	for file in files {
+		for item in file.items {
+			match item.node {
+				Item::Fn { name, .. } => {
+					if lends_bytes(item.node, file.words) {
+						out.insert(own_name(name, file.words))
+					}
+				},
+				Item::Impl { target, methods, .. } => {
+					let owner = file.words.resolve(target.name)
+					for method in methods {
+						match method.node {
+							Item::Fn { name, .. } => {
+								let own = own_name(name, file.words)
+								if lends_bytes(method.node, file.words) {
+									out.insert(tier_key(owner, own))
+									out.insert(f".{own}")
+								} else {
+									others.insert(f".{own}")
+								}
+							},
+							else => {},
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	return out.difference(others).cloned().collect()
+}
+
+/// Whether a function hands back bytes that lie in what it was given.
+fn lends_bytes(item: ref Item, words: ref parsing::InternerContext) -> bool {
+	return match item {
+		Item::Fn { ret_type, ret_from, .. } => {
+			let returned = ret_type ?? return false
+			let bytes = words.resolve(returned.name) == "Bytes"
+				&& !returned.is_nullable
+				&& !returned.is_tuple
+				&& !returned.is_slice
+				&& returned.code == null
+			bytes && (returned.is_view || !ret_from.is_empty())
+		},
+		else => false,
+	}
+}
+
+/// **The calls a text result hands back**, by the bare names of the functions
+/// and methods called (#5899): what `tier_beside_texts` asks another file of
+/// the package about. A call bound to a name first counts as the call.
+fn texts_handed_on(
+	item: ref Item,
+	words: ref parsing::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	match item {
+		Item::Fn { ret_type, body, .. } => {
+			let returned = ret_type ?? return
+			if !written_as_text(words, returned) {
+				return
+			}
+			for way in text_ways_out(body, words) {
+				match way {
+					Expr::Call { func, .. } => match func {
+						Expr::Variable(symbol, _) => {
+							out.insert(words.resolve(symbol).clone())
+						},
+						Expr::Path(segments, _) => {
+							for symbol in segments {
+								out.insert(words.resolve(symbol).clone())
+							}
+						},
+						else => {},
+					},
+					Expr::MethodCall { method, .. } => {
+						out.insert(words.resolve(method).clone())
+					},
+					Expr::SafeMethod { method, .. } => {
+						out.insert(words.resolve(method).clone())
+					},
+					else => {},
+				}
+			}
+		},
+		Item::Impl { methods, .. } => {
+			for method in methods {
+				texts_handed_on(method.node, words, out)
+			}
+		},
+		else => {},
+	}
+}
+
+/// What `body` hands back, a name read as every value a `let` binds to it.
+fn text_ways_out(body: ref Block, words: ref parsing::InternerContext) -> Vec[ref Expr] {
+	let mut out: Vec[ref Expr] = []
+	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+	for way in hb_ways_out(body) {
+		text_way(way, words, named, out)
+	}
+	if named.is_empty() {
+		return out
+	}
+	let lets = text_lets(body)
+	// A name bound to another name is followed one step a round.
+	let mut followed = 0
+	for _ in 0..<8 {
+		if followed == named.len() {
+			return out
+		}
+		followed = named.len()
+		for (symbol, value) in lets {
+			if named.contains(words.resolve(symbol)) {
+				text_way(value, words, named, out)
+			}
+		}
+	}
+	return out
+}
+
+/// One value handed back, through what hands on the value inside it.
+fn text_way(
+	way: ref Expr,
+	words: ref parsing::InternerContext,
+	mut named: collections::BTreeSet[String],
+	mut out: Vec[ref Expr],
+) {
+	match way {
+		Expr::Variable(symbol, _) => {
+			named.insert(words.resolve(symbol).clone())
+			out.push(way)
+		},
+		Expr::Coalesce { value, fallback, .. } => {
+			text_way(value, words, named, out)
+			text_way(fallback, words, named, out)
+		},
+		Expr::Try(inner, _) => text_way(inner, words, named, out),
+		Expr::TryCatch { expr, .. } => text_way(expr, words, named, out),
+		else => out.push(way),
+	}
+}
+
+/// Every `let` of one name in `body`, its blocks' too, with its value.
+fn text_lets(body: ref Block) -> Vec[(parsing::Symbol, ref Expr)] {
+	let mut out: Vec[(parsing::Symbol, ref Expr)] = []
+	text_lets_into(body, out)
+	for expr in visited_in_block(body) {
+		match expr {
+			Expr::Block(block, _) => text_lets_into(block, out),
+			Expr::Unsafe(block, _) => text_lets_into(block, out),
+			Expr::If { then_branch, else_branch, .. } => {
+				text_lets_into(then_branch, out)
+				text_lets_into(else_branch ?? continue, out)
+			},
+			Expr::TryCatch { handler, .. } => text_lets_into(handler, out),
+			else => {},
+		}
+	}
+	return out
+}
+
+fn text_lets_into(block: ref Block, mut out: Vec[(parsing::Symbol, ref Expr)]) {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Let { names, value, .. } => {
+				if names.len() == 1 {
+					out.push((names[0], value))
+				}
+			},
+			Stmt::For { body, .. } => text_lets_into(body, out),
+			Stmt::While { body, .. } => text_lets_into(body, out),
+			else => {},
+		}
+	}
+}
+
+/// Whether what `body` hands back may be a view: false where every value is
+/// seen to be text of its own, whose file is then not decided to be asked.
+///
+/// A name no `let` binds alone (a parameter, a part of a tuple, what a `for`
+/// or a pattern binds) may be a view of anything.
+fn text_may_be_lent(body: ref Block, words: ref parsing::InternerContext) -> bool {
+	let lets = text_lets(body)
+	for way in text_ways_out(body, words) {
+		let lent = match way {
+			Expr::Variable(name, _) => !lets.iter().any(
+				fn((bound, _)) { words.resolve(bound) == words.resolve(name) },
+			),
+			Expr::Field { .. } => true,
+			Expr::SafeField { .. } => true,
+			Expr::Index { .. } => true,
+			Expr::Call { .. } => true,
+			Expr::MethodCall { method, .. } => !owns_its_text(words.resolve(method)),
+			Expr::SafeMethod { method, .. } => !owns_its_text(words.resolve(method)),
+			else => false,
+		}
+		if lent {
+			return true
+		}
+	}
+	return false
+}
+
+/// **The functions and methods of a package's files that hand back a view of
+/// text and whose text another file hands on** (ADR-views-v5 D8,
+/// ADR-text-representation-v2 D22, #5899), as their file decides it:
+/// `cut_name`, `Reader::take`, and `.take` where no other method of the
+/// package has that name.
+pub struct TextsBeside {
+	/// The names each file hands on, in the order of the files.
+	pub asked: Vec[collections::BTreeSet[String]],
+	/// What each file declares that another one hands on and that may be a
+	/// view, by `tier_key`; a file with none is not decided to be asked.
+	pub open: Vec[Vec[String]],
+	/// The results found to be views.
+	pub views: collections::BTreeSet[String],
+}
+
+/// What is asked of `files`, and what is known before one is decided: a
+/// result already written a view is one.
+pub fn tier_texts_asked(files: ref Vec[ParsedView]) -> TextsBeside {
+	let mut asked: Vec[collections::BTreeSet[String]] = []
+	for file in files {
+		let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+		for item in file.items {
+			texts_handed_on(item.node, file.words, names)
+		}
+		asked.push(names)
+	}
+	let mut open: Vec[Vec[String]] = []
+	let mut views: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut at = 0
+	for file in files {
+		let mut beside: collections::BTreeSet[String] = collections::BTreeSet()
+		for (other, names) in asked.iter().enumerate() {
+			if other != at {
+				beside.extend(names.iter().cloned())
+			}
+		}
+		let mut keys: Vec[String] = []
+		for item in file.items {
+			match item.node {
+				Item::Fn { .. } => text_open(item.node, null, file.words, beside, keys, views),
+				Item::Impl { target, methods, .. } => {
+					let owner = file.words.resolve(target.name)
+					for method in methods {
+						text_open(method.node, owner, file.words, beside, keys, views)
+					}
+				},
+				else => {},
+			}
+		}
+		open.push(keys)
+		at += 1
+	}
+	return TextsBeside { asked: asked, open: open, views: views }
+}
+
+/// One function another file hands on: a view as written, or one to decide.
+fn text_open(
+	item: ref Item,
+	owner: String?,
+	words: ref parsing::InternerContext,
+	beside: ref collections::BTreeSet[String],
+	mut keys: Vec[String],
+	mut views: collections::BTreeSet[String],
+) {
+	match item {
+		Item::Fn { name, ret_type, body, .. } => {
+			let returned = ret_type ?? return
+			let own = own_name(name, words)
+			if !beside.contains(own) {
+				return
+			}
+			if a_text_view(words, returned) && !returned.either {
+				views.insert(tier_key(owner, own))
+			} else if plain_string(words, returned) && text_may_be_lent(body, words) {
+				keys.push(tier_key(owner, own))
+			}
+		},
+		else => {},
+	}
+}
+
+/// Those of `open` whose result `decided` made a view.
+pub fn tier_texts_lent(decided: ref TextTiers, open: ref Vec[String]) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for (position, tier) in decided.tiers {
+		let key = match position.owner {
+			TextOwner::Returned(key) => key,
+			else => continue,
+		}
+		let lent = match tier {
+			Tier::View => true,
+			else => false,
+		}
+		if lent && position.path.is_empty() && open.contains(key) {
+			out.push(key.clone())
+		}
+	}
+	return out
+}
+
+/// `views` with `.name` beside each method that is the only one of its name
+/// in the package, for a receiver whose type the caller's file does not say.
+pub fn tier_texts_by_name(
+	files: ref Vec[ParsedView],
+	views: ref collections::BTreeSet[String],
+) -> collections::BTreeSet[String] {
+	if views.is_empty() {
+		return collections::BTreeSet()
+	}
+	let mut declared: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for file in files {
+		for item in file.items {
+			match item.node {
+				Item::Impl { methods, .. } => {
+					for method in methods {
+						match method.node {
+							Item::Fn { name, .. } => {
+								declared
+									.entry(own_name(name, file.words))
+									.and_modify(fn(n) { n = n.wrapping_add(1) })
+									.or_insert(1)
+							},
+							else => {},
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	let mut out = views.clone()
+	for key in views {
+		let (_, method) = key.split_once("::") ?? continue
+		if (declared[method] ?? 0) == 1 {
+			out.insert(f".{method}")
+		}
+	}
+	return out
+}
+
+/// Whether a method another file of the package declares hands back a view of
+/// text on this receiver (`TierAsk.beside_texts`): by the receiver's type,
+/// and by the name alone only where the type is not known and `std` has no
+/// method of that name.
+fn beside_text_view(method: String, of: String?, ask: ref TierAsk) -> bool {
+	if ask.beside_texts.is_empty() {
+		return false
+	}
+	let owner = of ?? return ask.beside_texts.contains(f".{method}") && !std_has_method(method, ask)
+	return ask.beside_texts.contains(f"{owner}::{method}")
+}
+
 /// **The methods of other packages, read off their files** (#4656), each file
 /// already decided: `http1::Head::path`, and whether its result is a view of
 /// text, a nullable one too. `TierAsk.beneath` for the program's own files,
@@ -437,7 +810,7 @@ pub fn tier_beneath_views(files: ref Vec[ParsedView]) -> collections::BTreeMap[S
 }
 
 /// A view of text as the pass writes it: `ref String`, a nullable one too.
-fn a_text_view(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
+fn a_text_view(names: ref parsing::InternerContext, ty: ref Type) -> bool {
 	return ty.is_view
 		&& written_as_text(names, ty)
 		&& ty.generics.len() == 0
@@ -481,7 +854,7 @@ fn beneath_views(method: String, of: String?, ask: ref TierAsk) -> bool? {
 }
 
 /// A list type of text of its own, as written: `Vec[String]`.
-fn owned_text_list(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
+fn owned_text_list(names: ref parsing::InternerContext, ty: ref Type) -> bool {
 	if ty.is_view
 		|| ty.is_nullable
 		|| ty.is_tuple
@@ -536,7 +909,7 @@ pub fn tier_beside_calls(files: ref Vec[ParsedView]) -> collections::BTreeSet[St
 /// into `names`.
 fn bc_item(
 	item: ref Item,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut own: collections::BTreeSet[String],
 	mut names: collections::BTreeSet[String],
 ) {
@@ -923,6 +1296,9 @@ struct FnDecl {
 	/// #2744): the result views them, so they are lent also where text of
 	/// its own goes into the result beside them.
 	sources: Vec[i64],
+	/// Its result is written `from` something, `self` too (#5898): what it
+	/// hands back is a view, though its type does not say `ref`.
+	lends: bool,
 	/// A method that takes `ref mut self` or `mut self`: it may change its
 	/// subject.
 	changes_self: bool,
@@ -992,7 +1368,7 @@ struct TextDeclared {
 /// program declaring them: a plain `String` with a `from` (ADR-views-v5 D14).
 fn texts_lent_by_traits(
 	items: ref Vec[Spanned[Item]],
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let mut lent: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut other: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1174,7 +1550,7 @@ fn declared_of(program: ref Program, ask: ref TierAsk) -> TextDeclared {
 }
 
 /// A `comptime` declared `String` (a view by ADR-views-v5 D15).
-fn comptime_text(ty: ref Type?, names: ref winnow_grammar::InternerContext) -> bool {
+fn comptime_text(ty: ref Type?, names: ref parsing::InternerContext) -> bool {
 	let declared = ty ?? return false
 	return declared.is_view && a_text_parameter(names, declared)
 }
@@ -1184,7 +1560,7 @@ fn comptime_text(ty: ref Type?, names: ref winnow_grammar::InternerContext) -> b
 /// is and the rule is its entry.
 fn declare_rules(
 	def: ref GrammarDef,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	mut declared: TextDeclared,
 ) {
 	let gname = names.resolve(def.name).clone()
@@ -1207,6 +1583,7 @@ fn declare_rules(
 				changes_self: false,
 				makes_its_text: false,
 				sources: [],
+				lends: false,
 				target: null,
 				bounds: [],
 			},
@@ -1315,6 +1692,7 @@ fn declare_function(
 			changes_self: changes_self,
 			makes_its_text: late_makes_its_text(item, ask),
 			sources: sources,
+			lends: !ret_from.is_empty(),
 			target: written_target?.clone(),
 			bounds: bounds,
 		},
@@ -1325,7 +1703,7 @@ fn declare_function(
 fn declare_open_types(
 	key: String,
 	generics: ref Vec[GenericParam],
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	mut declared: TextDeclared,
 ) {
 	for generic in generics {
@@ -1378,14 +1756,14 @@ fn open_types_of(key: String, walk: ref TierWalk) -> collections::BTreeSet[Strin
 }
 
 /// Whether `ty` is written with `name` anywhere in it.
-fn names_the_type(names: ref winnow_grammar::InternerContext, ty: ref Type, name: String) -> bool {
+fn names_the_type(names: ref parsing::InternerContext, ty: ref Type, name: String) -> bool {
 	return names.resolve(ty.name) == name
 		|| ty.generics.iter().any(fn(part) { names_the_type(names, part, name) })
 }
 
 fn own_name(
-	name: ref winnow_grammar::Symbol?,
-	names: ref winnow_grammar::InternerContext,
+	name: ref parsing::Symbol?,
+	names: ref parsing::InternerContext,
 ) -> String {
 	let symbol = name ?? return "new"
 	return names.resolve(symbol).clone()
@@ -1447,7 +1825,7 @@ fn fn_published(key: String, declared: ref TextDeclared) -> bool {
 
 /// A written `String`, to declare a binding with: not a `String?`, which a
 /// binding of a literal would then become (#943).
-fn string_type(declared: ref TextDeclared, names: ref winnow_grammar::InternerContext) -> Type? {
+fn string_type(declared: ref TextDeclared, names: ref parsing::InternerContext) -> Type? {
 	for (_, field) in declared.fields {
 		if plain_string(names, field.ty) && !field.ty.is_nullable {
 			return field.ty.clone()
@@ -2021,24 +2399,24 @@ fn seen(owner: ref TextOwner, path: ref Vec[i64], mut walk: TierWalk) -> String 
 	return word
 }
 
-fn a_map(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
+fn a_map(names: ref parsing::InternerContext, ty: ref Type) -> bool {
 	let name = container_of(names, ty) ?? return false
 	return is_a_map_name(name)
 }
 
-fn a_container(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
+fn a_container(names: ref parsing::InternerContext, ty: ref Type) -> bool {
 	return container_of(names, ty) != null
 }
 
 /// A container, or a tuple holding text: a type whose `String`s inside it
 /// are positions.
-fn a_followed(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
+fn a_followed(names: ref parsing::InternerContext, ty: ref Type) -> bool {
 	return a_container(names, ty) || a_followed_tuple(names, ty)
 }
 
 /// **A tuple holding text is followed into its parts** (#929): each part is a
 /// position, by its place, as a container's element is (ADR-text-representation-v2 D1, D2).
-fn a_followed_tuple(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
+fn a_followed_tuple(names: ref parsing::InternerContext, ty: ref Type) -> bool {
 	if !ty.is_tuple || ty.is_view || ty.is_nullable || ty.is_slice || ty.code != null {
 		return false
 	}
@@ -2622,7 +3000,7 @@ fn unviewed_written(ty: ref Type) -> Type {
 
 /// A number or a `bool`: the checker types a walked `[]` of them by itself
 /// (`check_core_stmt_an_empty_element_typed`, #3458).
-fn a_scalar_written(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
+fn a_scalar_written(names: ref parsing::InternerContext, ty: ref Type) -> bool {
 	let name = names.resolve(ty.name)
 	return ty.generics.len() == 0
 		&& !ty.is_tuple
@@ -2834,7 +3212,7 @@ fn an_empty_container(value: ref Expr, ask: ref TierAsk) -> bool {
 }
 
 /// Whether a container or a tuple declares `String` anywhere inside it.
-fn holds_text(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
+fn holds_text(names: ref parsing::InternerContext, ty: ref Type) -> bool {
 	if plain_string(names, ty) {
 		return true
 	}
@@ -2976,7 +3354,7 @@ fn subject_handed(arms: ref Vec[MatchArm], returned: bool, ask: ref TierAsk) -> 
 /// a literal or a shape.
 fn arm_binding(arm: ref MatchArm, ask: ref TierAsk) -> String? {
 	match arm.pattern {
-		MatchPattern::Path(named) => {
+		MatchPattern::Path(named, ..) => {
 			if named.len() != 1 || names_a_type(ask.names.resolve(named[0])) {
 				return null
 			}
@@ -3426,13 +3804,13 @@ fn bind_tuple_parts(
 		return
 	}
 	match pattern {
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, parts, .. } => {
 			if !path.is_empty() {
 				return
 			}
 			for part in parts {
 				match part {
-					MatchPattern::Path(named) => {
+					MatchPattern::Path(named, ..) => {
 						if named.len() == 1 && !names_a_type(ask.names.resolve(named[0])) {
 							bind_tier_local(
 								ask.names.resolve(named[0]).clone(),
@@ -3466,7 +3844,7 @@ fn bind_whole_name(
 	}
 	let from = text_source_word(subject, ask, walk) ?? return
 	match pattern {
-		MatchPattern::Path(named) => {
+		MatchPattern::Path(named, ..) => {
 			if named.len() == 1 && !names_a_type(ask.names.resolve(named[0])) {
 				let mut local = plain_local(scrutinee.clone())
 				local.from = from
@@ -3489,18 +3867,18 @@ fn bind_bare_payload(
 	mut walk: TierWalk,
 ) {
 	let name = match pattern {
-		MatchPattern::Path(named) => {
+		MatchPattern::Path(named, ..) => {
 			if !null_arm || named.len() != 1 {
 				return
 			}
 			named[0]
 		}
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, parts, .. } => {
 			if path.len() != 1 || parts.len() != 1 || joined_segments(path, ask.names) != "Some" {
 				return
 			}
 			match parts[0] {
-				MatchPattern::Path(named) => {
+				MatchPattern::Path(named, ..) => {
 					if named.len() != 1 {
 						return
 					}
@@ -3594,7 +3972,7 @@ fn views_a_temporary(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> b
 			if args.len() == 0 && is_a_container_name(callee) {
 				return false
 			}
-			only_own_text(std_result(callee, ask))
+			only_own_text(called_beyond(callee, ask))
 		}
 		Expr::MethodCall { receiver, method, .. } => {
 			let name = ask.names.resolve(method)
@@ -3687,9 +4065,13 @@ fn views_dropped_text(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> 
 }
 
 /// **Whether a method is called on text the statement drops**: on a
-/// temporary, or on a choice with one among its sides,
+/// temporary, on a text built where it stands, `f"{a} ".trim()` or
+/// `(a + " ").trim()`, or on a choice with one among its sides,
 /// `(name(n) ?? "").trim()` (#5409).
 fn receiver_is_a_temporary(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
+	if builds_a_text(value) {
+		return true
+	}
 	let sides = choice_sides(value)
 	if sides.len() == 0 {
 		return views_a_temporary(value, ask, walk) || safe_part_of_a_temporary(value, ask, walk)
@@ -3700,6 +4082,19 @@ fn receiver_is_a_temporary(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk
 		}
 	}
 	return false
+}
+
+/// Whether an expression builds a new text where it stands: an `f"…"` or a
+/// `+`, which a method that views text is only called on where it joins text.
+fn builds_a_text(value: ref Expr) -> bool {
+	return match value {
+		Expr::LitInterpolated { .. } => true,
+		Expr::Binary { op, .. } => match op {
+			BinaryOp::Add => true,
+			else => false,
+		},
+		else => false,
+	}
 }
 
 /// The values a choice hands on: both sides of a `??`, the call and the
@@ -3811,7 +4206,7 @@ fn a_kept_arm(arm: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
 /// last use, by `a_taking_text_walk`, as the checker decides it after.
 fn a_taking_text_walk_here(
 	at: i64,
-	bindings: ref Vec[winnow_grammar::Symbol],
+	bindings: ref Vec[parsing::Symbol],
 	iter: ref Expr,
 	body: ref Block,
 	kinds: ref Kinds,
@@ -3895,7 +4290,7 @@ fn unkept_root(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
 fn bind_static_payloads(pattern: ref MatchPattern, ask: ref TierAsk, mut walk: TierWalk) -> bool {
 	let mut bound = false
 	match pattern {
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, parts, .. } => {
 			if path.is_empty() {
 				return false
 			}
@@ -3965,7 +4360,7 @@ fn bind_a_payload(
 	mut walk: TierWalk,
 ) -> bool {
 	let name = match part {
-		MatchPattern::Path(named) => {
+		MatchPattern::Path(named, ..) => {
 			if named.len() != 1 || names_a_type(ask.names.resolve(named[0])) {
 				return false
 			}
@@ -4041,7 +4436,7 @@ fn bind_some_payload(
 		return null
 	}
 	match pattern {
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, parts, .. } => {
 			if path.len() != 1 || parts.len() != 1 || joined_segments(path, ask.names) != "Some" {
 				return null
 			}
@@ -4049,7 +4444,7 @@ fn bind_some_payload(
 		}
 		// **A bare name beside a `null` arm** binds the `T` (ADR-patterns-v1 D37), as
 		// `Some(a)` did.
-		MatchPattern::Path(_) => {
+		MatchPattern::Path(_, ..) => {
 			if !null_arm {
 				return null
 			}
@@ -4079,7 +4474,7 @@ fn bind_payload_name(
 		return null
 	}
 	match part {
-		MatchPattern::Path(named) => {
+		MatchPattern::Path(named, ..) => {
 			if named.len() != 1 || names_a_type(ask.names.resolve(named[0])) {
 				return null
 			}
@@ -4111,7 +4506,7 @@ fn bind_lent_payloads(
 	mut walk: TierWalk,
 ) {
 	match pattern {
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, parts, .. } => {
 			if path.is_empty() || joined_segments(path, ask.names) == "Some" {
 				return
 			}
@@ -4229,7 +4624,7 @@ fn lend_a_payload(part: ref MatchPattern, text: bool, ask: ref TierAsk, mut walk
 		return
 	}
 	let name = match part {
-		MatchPattern::Path(named) => {
+		MatchPattern::Path(named, ..) => {
 			if named.len() != 1 || names_a_type(ask.names.resolve(named[0])) {
 				return
 			}
@@ -5441,7 +5836,7 @@ fn kinds_of(
 
 /// Whether a tuple's part holds text: `String`, a view of it, or a container
 /// or tuple declaring one inside it.
-fn tuple_part_holds_text(names: ref winnow_grammar::InternerContext, part: ref Type) -> bool {
+fn tuple_part_holds_text(names: ref parsing::InternerContext, part: ref Type) -> bool {
 	return holds_text(names, part) || (part.is_view && written_as_text(names, part))
 }
 
@@ -5479,7 +5874,7 @@ fn element_kinds(
 /// map's values, or its keys with `keys`. Reading one out is a view, as out of
 /// the same list not lent.
 fn a_lent_list_of_views(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	ty: ref Type,
 	keys: bool,
 ) -> bool {
@@ -5859,7 +6254,7 @@ fn tier_loop_seen(walk: ref TierWalk) -> String {
 }
 
 fn tier_let(
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	value: ref Expr,
 	ty: ref Type?,
 	at: i64,
@@ -6957,7 +7352,7 @@ fn tie_stored(target: ref Expr, value: ref Expr, ask: ref TierAsk, mut walk: Tie
 
 /// A `let` binds its names to what its value views.
 fn tie_bound(
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	value: ref Expr,
 	ask: ref TierAsk,
 	mut walk: TierWalk,
@@ -7278,7 +7673,7 @@ fn made_element(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
 /// The element is a place of the list, as `xs[0]` is; null for any other call.
 pub fn list_read_for_one(
 	value: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> ref Expr? {
 	return match value {
 		Expr::MethodCall { receiver, method, args, .. } => {
@@ -7617,18 +8012,118 @@ fn tier_struct_of(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Strin
 		Expr::Index { base, index, .. } => cut_bytes(base, index, ask, walk),
 		// **A struct a function of the program returns** (#803): its fields
 		// read through the name it is bound to are that struct's.
-		Expr::Call { func, .. } => called_struct(func, ask, walk),
+		Expr::Call { func, .. } => called_struct(func, ask, walk)
+			?? bytes_lent_by_code(expr, func, ask, walk)
+			?? bytes_lent_by_function(func, ask, walk),
 		// **A copy of one is of its struct** (#1242): `s.clone() with { … }`
 		// over a `ref S` meets `S`'s fields, as `s with { … }` does.
 		Expr::MethodCall { receiver, method, args, .. } => {
 			let called = ask.names.resolve(method)
 			if args.len() != 0 || (called != "clone" && called != "to_owned") {
-				return null
+				return bytes_lent_by_method(receiver, called, ask, walk)
 			}
 			tier_struct_of(receiver, ask, walk)
 		}
 		else => null,
 	}
+}
+
+/// **The bytes a method of the program lends are a `Bytes`** (#5898):
+/// `input.take(n).text()` over a `take` declared `-> Bytes from self` is
+/// `Bytes::text`, a view of what `input` views, as `rest(b).text()` over a
+/// function is. A `Bytes` a method makes is none: its text would point into
+/// a value that ends here.
+fn bytes_lent_by_method(
+	receiver: ref Expr,
+	method: String,
+	ask: ref TierAsk,
+	mut walk: TierWalk,
+) -> String? {
+	let found = method_result(receiver, method, ask, walk)
+		?? return bytes_lent_beside(receiver, method, ask, walk)
+	if !found.ty.is_view && !returned_from_something(found.owner, walk) {
+		return null
+	}
+	return lent_bytes_named(found.ty, ask)
+}
+
+/// The same of a method another file of the package declares
+/// (`TierAsk.beside_bytes`): by the receiver's type, and by the name alone
+/// where the type is not known and neither this file nor `std` has it.
+fn bytes_lent_beside(
+	receiver: ref Expr,
+	method: String,
+	ask: ref TierAsk,
+	mut walk: TierWalk,
+) -> String? {
+	if ask.beside_bytes.is_empty() {
+		return null
+	}
+	let of = tier_struct_of(receiver, ask, walk)
+	let lent = if of_no_known_type(of, walk) {
+		ask.beside_bytes.contains(f".{method}")
+			&& !walk.declared.methods.contains_key(method)
+			&& !std_has_method(method, ask)
+	} else {
+		let owner = of ?? return null
+		ask.beside_bytes.contains(f"{owner}::{method}")
+	}
+	return if lent { "Bytes" } else { null }
+}
+
+/// And of a function another file declares: `rest(b).text()`.
+fn bytes_lent_by_function(func: ref Expr, ask: ref TierAsk, walk: ref TierWalk) -> String? {
+	let callee = tier_callee(func, ask) ?? return null
+	if walk.declared.fns.contains_key(callee)
+		|| ask.library.functions.contains_key(callee)
+		|| tier_local(callee, walk) != null {
+		return null
+	}
+	return if ask.beside_bytes.contains(callee) { "Bytes" } else { null }
+}
+
+/// Whether the function whose result this is writes `from` on it.
+fn returned_from_something(owner: ref TextOwner, walk: ref TierWalk) -> bool {
+	return match owner {
+		TextOwner::Returned(key) => {
+			let function = walk.declared.fns[key] ?? return false
+			function.lends
+		},
+		else => false,
+	}
+}
+
+/// **And the bytes a function-typed parameter lends** (ADR-views-v5 D14):
+/// `p(b).text()` for a `p: fn(b: Bytes) -> Bytes from b`.
+fn bytes_lent_by_code(
+	call: ref Expr,
+	func: ref Expr,
+	ask: ref TierAsk,
+	walk: ref TierWalk,
+) -> String? {
+	if lent_through_code(call, ask, walk) == null {
+		return null
+	}
+	let name = match func {
+		Expr::Variable(name, _) => ask.names.resolve(name).clone(),
+		else => return null,
+	}
+	let local = tier_local(name, walk) ?? return null
+	let declared = local.declared ?? return null
+	return lent_bytes_of_code(declared.ty, ask)
+}
+
+/// `Bytes` where code of the type `ty` hands back `Bytes` or `ref Bytes`.
+fn lent_bytes_of_code(ty: ref Type, ask: ref TierAsk) -> String? {
+	let code = ty.code ?? return null
+	let result = code.result ?? return null
+	return lent_bytes_named(result, ask)
+}
+
+/// `Bytes` where a type is `Bytes` or `ref Bytes`, and nothing else.
+fn lent_bytes_named(ty: ref Type, ask: ref TierAsk) -> String? {
+	let named = plain_type_name(ty, ask) ?? return null
+	return if named == "Bytes" { named } else { null }
 }
 
 /// **The struct a declared list's or map's element is** (#967): `v[0]` of a
@@ -7727,7 +8222,7 @@ fn raw_alloc_struct(made: ref Expr, ask: ref TierAsk) -> String? {
 	}
 	return match func {
 		Expr::Index { base, index, .. } => {
-			let parts: Vec[winnow_grammar::Symbol] = match base {
+			let parts: Vec[parsing::Symbol] = match base {
 				Expr::Path(parts, _) => parts.clone(),
 				else => return null,
 			}
@@ -7747,7 +8242,7 @@ fn raw_alloc_struct(made: ref Expr, ask: ref TierAsk) -> String? {
 }
 
 /// Whether `ty` is `raw::Pointer[T]` or `raw::PointerMut[T]`, also as a `?`.
-fn a_raw_pointer(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
+fn a_raw_pointer(names: ref parsing::InternerContext, ty: ref Type) -> bool {
 	if ty.generics.len() != 1 || ty.is_tuple || ty.is_slice || ty.code != null {
 		return false
 	}
@@ -8033,7 +8528,7 @@ fn struct_of_local(name: String, walk: ref TierWalk) -> String? {
 }
 
 /// A `String` or `ref String` parameter, not `String?`.
-fn a_text_parameter(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
+fn a_text_parameter(names: ref parsing::InternerContext, ty: ref Type) -> bool {
 	return written_as_text(names, ty)
 		&& ty.generics.len() == 0
 		&& !ty.is_nullable
@@ -8045,7 +8540,7 @@ fn a_text_parameter(names: ref winnow_grammar::InternerContext, ty: ref Type) ->
 /// A `String`, `ref String` or `String?` parameter or result: what a call's
 /// result may view of its caller's text through it. A `String?` takes both
 /// kinds as a `String` does (ADR-text-representation-v2 D14, `IntoEitherMaybe`).
-fn a_text_or_maybe(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
+fn a_text_or_maybe(names: ref parsing::InternerContext, ty: ref Type) -> bool {
 	return written_as_text(names, ty)
 		&& ty.generics.len() == 0
 		&& !ty.is_tuple
@@ -9092,7 +9587,7 @@ fn late_all(values: ref Vec[Expr], ask: ref TierAsk, mut late: TierLate) {
 
 fn late_pattern(pattern: ref MatchPattern, ask: ref TierAsk, mut late: TierLate) {
 	match pattern {
-		MatchPattern::Path(segments) => {
+		MatchPattern::Path(segments, ..) => {
 			if segments.len() == 1 && !names_a_type(ask.names.resolve(segments[0])) {
 				late_bind(ask.names.resolve(segments[0]).clone(), late)
 			}
@@ -10295,6 +10790,12 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 			if hands_itself_back(expr, tier_callee(func, ask), walk) {
 				return no_kinds()
 			}
+			// **A call that never returns gives no text** (Part I 7.1, #6266),
+			// as a `throw` does: `b.text() catch { else => panic("no text") }`
+			// is the view it guards.
+			if a_never_call(expr, ask, walk) {
+				return no_kinds()
+			}
 			kinds
 		},
 		Expr::Field { base, .. } => field_kinds(expr, base, ask, walk),
@@ -10962,6 +11463,16 @@ fn call_kinds(
 	} else {
 		std_container_args(callee, args, ask, walk)
 	}
+	return called_beyond(callee, ask)
+}
+
+/// What a call of a function this file does not declare hands back: one of
+/// another file of the package what its own file decided
+/// (ADR-text-representation-v2 D22, #5899), any other what `std` says.
+fn called_beyond(callee: String, ask: ref TierAsk) -> Kinds {
+	if ask.beside_texts.contains(callee) && !ask.library.functions.contains_key(callee) {
+		return view_kinds()
+	}
 	return std_result(callee, ask)
 }
 
@@ -11125,7 +11636,7 @@ fn a_lambda(value: ref Expr) -> bool {
 
 /// **Whether a function type's result owns its text** (ADR-views-v5 D14):
 /// `-> String` that writes no `from`.
-fn code_owns_text(names: ref winnow_grammar::InternerContext, ty: ref Type?) -> bool {
+fn code_owns_text(names: ref parsing::InternerContext, ty: ref Type?) -> bool {
 	let written = ty ?? return false
 	let code = written.code ?? return false
 	let result = code.result ?? return false
@@ -11440,7 +11951,7 @@ fn std_whole_list(value: ref Expr, want: ref Ty, ask: ref TierAsk, mut walk: Tie
 /// `ty` of the ledger as the program would write it (#1592), its names
 /// interned into the file's table; nothing for a type with no plain written
 /// form here (a path, a function, a sequence).
-fn tier_written_type(ty: ref Ty, names: ref winnow_grammar::InternerContext) -> Type? {
+fn tier_written_type(ty: ref Ty, names: ref parsing::InternerContext) -> Type? {
 	return match ty {
 		Ty::Named { name, args, view } => {
 			if name.contains("::") {
@@ -11660,6 +12171,12 @@ fn method_kinds(
 	if puts_its_argument(method) && any_still(given) && into == null {
 		kept_args(args, given, ask, walk)
 	}
+	// **A method of another file of the package answers for itself** too,
+	// before `std`'s names below (#5899): `Reader::take` hands back what its
+	// own file decided.
+	if beside_text_view(method, of, ask) {
+		return view_kinds()
+	}
 	// **Into a value a method of `std` keeps** (#3401): `tx.send(s)` on a
 	// `channel::Sender[String]` gives `s` away (`keeps = ["value"]`), so a
 	// local of static text handed there is text of its own, as `v.push(s)`
@@ -11770,11 +12287,13 @@ fn method_kinds(
 			else => {},
 		}
 	}
-	if method == "filter"
+	// **Not a method of that name on another type of `std`**: `take` of a
+	// `text::Cursor` hands back a view of its text, and is asked below.
+	if (method == "filter"
 		|| method == "rev"
 		|| method == "skip"
 		|| method == "take"
-		|| method == "step_by" {
+		|| method == "step_by") && !std_method_views(method, of, ask) {
 		return received
 	}
 	// **`cloned()` of a walk of a list is text of its own**
@@ -12390,7 +12909,7 @@ fn lent_step_local(
 
 /// What a lambda hands back, each of its parameters bound as `local`.
 fn mapped(
-	params: ref Vec[winnow_grammar::Symbol],
+	params: ref Vec[parsing::Symbol],
 	body: ref Block,
 	local: ref TierLocal,
 	ask: ref TierAsk,
@@ -12931,7 +13450,7 @@ fn bind_rule_values(rule: ref GrammarRule, ask: ref TierAsk, mut walk: TierWalk)
 }
 
 fn bind_rule_value(
-	name: winnow_grammar::Symbol,
+	name: parsing::Symbol,
 	ty: ref Type,
 	ask: ref TierAsk,
 	mut walk: TierWalk,
@@ -14734,7 +15253,7 @@ fn tw_lets_expr(mut expr: Expr, job: ref TwLets) {
 }
 
 /// A function's name as the walk keys it: a function without one is `new`.
-fn tw_fn_name(item: ref Item, words: ref winnow_grammar::InternerContext) -> String {
+fn tw_fn_name(item: ref Item, words: ref parsing::InternerContext) -> String {
 	return match item {
 		Item::Fn { name, .. } => match name {
 			null => "new",
@@ -14747,7 +15266,7 @@ fn tw_fn_name(item: ref Item, words: ref winnow_grammar::InternerContext) -> Str
 /// A struct's field `field`, the first so named.
 fn tw_mark_field(
 	mut item: Item,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	of: String,
 	field: String,
 	path: ref Vec[i64],
@@ -14779,7 +15298,7 @@ fn tw_mark_field(
 /// A named variant's field `field`.
 fn tw_mark_named(
 	mut fields: VariantFields,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	field: String,
 	path: ref Vec[i64],
 	tier: Tier,
@@ -14813,7 +15332,7 @@ fn tw_mark_fn(mut item: Item, returned: bool, at: i64, path: ref Vec[i64], tier:
 /// (the first so named), its result or its parameter `at`.
 fn tw_mark_callable(
 	mut item: Item,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	target: String?,
 	own: String,
 	returned: bool,
@@ -14855,7 +15374,7 @@ fn tw_mark_rule(mut item: Item, j: i64, path: ref Vec[i64], tier: Tier) {
 /// What the variant `variant` of the enum `of` carries at `at`.
 fn tw_mark_variant(
 	mut item: Item,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	of: String,
 	variant: String,
 	at: i64,
@@ -14892,7 +15411,7 @@ fn tw_mark_payload(mut fields: VariantFields, at: i64, path: ref Vec[i64], tier:
 /// declared (D16, D17), and each position's tier on its declared type.
 pub fn tier_write(
 	mut program: Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	decided: ref TextTiers,
 	text: Type?,
 ) -> TierWritten {
@@ -15028,7 +15547,7 @@ fn tw_said(tiers: ref collections::BTreeMap[(i64, String, String, i64, Vec[i64])
 /// written `String`, so `NK1261` does not read them as a written `ref`.
 pub fn tier_hand_back(
 	mut program: Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	package: ref SliceFills,
 	decided: ref Vec[(TextPosition, Tier)],
 ) -> collections::BTreeSet[String] {
@@ -15068,7 +15587,7 @@ pub fn tier_hand_back(
 /// cut or such a call is a view the same way (ADR-views-v5 D15, #1271).
 fn lv_let_views(
 	mut program: Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	views: ref collections::BTreeMap[String, Vec[i64]],
 ) {
 	for mut item in program.items {
@@ -15078,7 +15597,7 @@ fn lv_let_views(
 
 fn lv_item(
 	mut item: Item,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	views: ref collections::BTreeMap[String, Vec[i64]],
 ) {
 	match item {
@@ -15096,7 +15615,7 @@ fn lv_item(
 /// The `let`s of `block` and of its loops.
 fn lv_block(
 	mut block: Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	views: ref collections::BTreeMap[String, Vec[i64]],
 ) {
 	for mut stmt in block.stmts {
@@ -15106,7 +15625,7 @@ fn lv_block(
 
 fn lv_stmt(
 	mut stmt: Stmt,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	views: ref collections::BTreeMap[String, Vec[i64]],
 ) {
 	match stmt {
@@ -15127,7 +15646,7 @@ fn lv_stmt(
 /// `let`, whose `Array[T]` has no length to own with.
 fn lv_a_piece(
 	value: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	views: ref collections::BTreeMap[String, Vec[i64]],
 ) -> bool {
 	return match value {
@@ -15149,13 +15668,13 @@ fn lv_a_cut_or_call(value: ref Expr) -> bool {
 	}
 }
 
-fn lv_mark(mut ty: Type?, words: ref winnow_grammar::InternerContext, cut_or_call: bool) {
+fn lv_mark(mut ty: Type?, words: ref parsing::InternerContext, cut_or_call: bool) {
 	if ty != null {
 		lv_mark_run(ty, words, cut_or_call)
 	}
 }
 
-fn lv_mark_run(mut ty: Type, words: ref winnow_grammar::InternerContext, cut_or_call: bool) {
+fn lv_mark_run(mut ty: Type, words: ref parsing::InternerContext, cut_or_call: bool) {
 	if sf_a_run(ty, words) || (cut_or_call && sf_a_buffer(ty, words)) {
 		ty.is_view = true
 	}
@@ -15183,7 +15702,7 @@ fn lv_mark_run(mut ty: Type, words: ref winnow_grammar::InternerContext, cut_or_
 /// owning whatever the others put there.
 fn sf_slice_fields(
 	mut program: Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	package: ref SliceFills,
 ) {
 	let mut filled: collections::BTreeMap[String, bool] = collections::BTreeMap()
@@ -15243,7 +15762,7 @@ fn sf_slice_fields(
 fn sf_variant_views(
 	of: String,
 	mut variant: EnumVariant,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref SliceFills,
 	package: ref SliceFills,
 ) {
@@ -15281,7 +15800,7 @@ fn sf_variant_views(
 /// the item type of a stream entry of a `pub grammar` that takes no values.
 fn sf_owned_items(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
 	for item in program.items {
@@ -15313,7 +15832,7 @@ fn sf_owned_items(
 /// together.
 fn sf_view_rules(
 	def: ref GrammarDef,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let mut rules: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut viewed: collections::BTreeSet[String] = collections::BTreeSet()
@@ -15349,7 +15868,7 @@ fn sf_view_rules(
 
 fn sf_rule_views(
 	rule: ref GrammarRule,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	rules: ref collections::BTreeSet[String],
 	viewed: ref collections::BTreeSet[String],
 ) -> bool {
@@ -15380,7 +15899,7 @@ fn sf_rule_views(
 /// rule this pass makes hand back `ref Bytes`, bare, labelled or grouped.
 fn sf_a_bytes_view(
 	pattern: ref Pattern,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	rules: ref collections::BTreeSet[String],
 	viewed: ref collections::BTreeSet[String],
 ) -> bool {
@@ -15404,7 +15923,7 @@ fn sf_a_bytes_view(
 /// choice, which bind a list or maybe nothing.
 fn sf_rule_labels(
 	pattern: ref Pattern,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	rules: ref collections::BTreeSet[String],
 	viewed: ref collections::BTreeSet[String],
 ) -> Vec[String] {
@@ -15415,7 +15934,7 @@ fn sf_rule_labels(
 
 fn sf_rule_labels_into(
 	pattern: ref Pattern,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	rules: ref collections::BTreeSet[String],
 	viewed: ref collections::BTreeSet[String],
 	mut out: Vec[String],
@@ -15480,7 +15999,7 @@ fn sf_every(
 /// value was a cut of a place or a lent `Bytes` parameter.
 fn sf_item(
 	item: ref Item,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut filled: collections::BTreeMap[String, bool],
 	mut pieces: collections::BTreeMap[String, bool],
 ) {
@@ -15532,7 +16051,7 @@ fn sf_item(
 /// `Bytes` parameter handed in whole.
 fn sf_a_piece(
 	value: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	lent: ref Vec[String],
 ) -> bool {
 	return match value {
@@ -15551,7 +16070,7 @@ fn sf_a_cut(index: ref Expr) -> bool {
 
 fn sf_body(
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	lent: ref Vec[String],
 	mut filled: collections::BTreeMap[String, bool],
 	mut pieces: collections::BTreeMap[String, bool],
@@ -15608,7 +16127,7 @@ fn sf_body(
 }
 
 /// The last name a callee is written with: `Ref` of `Col::Ref` and of `Ref`.
-fn sf_last_name(func: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
+fn sf_last_name(func: ref Expr, words: ref parsing::InternerContext) -> String? {
 	return match func {
 		Expr::Path(segments, _) => {
 			let last = segments.last() ?? return null
@@ -15620,7 +16139,7 @@ fn sf_last_name(func: ref Expr, words: ref winnow_grammar::InternerContext) -> S
 }
 
 /// `Bytes`, written as a value.
-fn sf_a_buffer(ty: ref Type, words: ref winnow_grammar::InternerContext) -> bool {
+fn sf_a_buffer(ty: ref Type, words: ref parsing::InternerContext) -> bool {
 	return !ty.is_view
 		&& !ty.is_slice
 		&& !ty.is_mut
@@ -15631,7 +16150,7 @@ fn sf_a_buffer(ty: ref Type, words: ref winnow_grammar::InternerContext) -> bool
 }
 
 /// `Array[T]` with no length, written as a value.
-fn sf_a_run(ty: ref Type, words: ref winnow_grammar::InternerContext) -> bool {
+fn sf_a_run(ty: ref Type, words: ref parsing::InternerContext) -> bool {
 	return !ty.is_view
 		&& !ty.is_slice
 		&& !ty.is_mut
@@ -15658,7 +16177,7 @@ fn sf_a_run(ty: ref Type, words: ref winnow_grammar::InternerContext) -> bool {
 /// by value is kept there.
 fn sv_view_fields(
 	mut program: Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	plain: ref collections::BTreeSet[String],
 	opted: bool,
 ) {
@@ -15711,7 +16230,7 @@ fn sv_view_fields(
 /// lends it and goes on using it.
 fn sv_lend(
 	mut item: Item,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	viewed: ref collections::BTreeSet[String],
 ) {
 	match item {
@@ -15743,7 +16262,7 @@ fn sv_lend(
 /// The variables the view fields of the literals in `body` are read from.
 fn sv_lent_roots(
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	viewed: ref collections::BTreeSet[String],
 ) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
@@ -15770,7 +16289,7 @@ fn sv_lent_roots(
 /// A field type written as a value of a type of the file, with no generics.
 fn sv_a_named_value(
 	ty: ref Type,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	types: ref collections::BTreeSet[String],
 ) -> bool {
 	if ty.is_view
@@ -15790,7 +16309,7 @@ fn sv_a_named_value(
 
 fn sv_item(
 	item: ref Item,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	opted: bool,
 	mut filled: collections::BTreeMap[String, bool],
 ) {
@@ -15825,7 +16344,7 @@ fn sv_item(
 /// then what each struct literal puts into each field.
 fn sv_block(
 	block: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut roots: collections::BTreeSet[String],
 	mut views: collections::BTreeSet[String],
 	mut filled: collections::BTreeMap[String, bool],
@@ -15867,7 +16386,7 @@ fn sv_block(
 /// every value was a view.
 fn sv_literals(
 	expr: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	roots: ref collections::BTreeSet[String],
 	views: ref collections::BTreeSet[String],
 	mut filled: collections::BTreeMap[String, bool],
@@ -15897,7 +16416,7 @@ fn sv_literals(
 /// a value, not a view.
 fn sv_a_view(
 	expr: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	roots: ref collections::BTreeSet[String],
 	views: ref collections::BTreeSet[String],
 ) -> bool {
@@ -15924,7 +16443,7 @@ fn sv_through_an_index(expr: ref Expr) -> bool {
 /// made a view, the positions of the parameters it points into.
 fn hb_item(
 	mut item: Item,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	plain: ref collections::BTreeSet[String],
 	private: ref collections::BTreeSet[String],
 	fields: ref collections::BTreeMap[String, bool],
@@ -15954,6 +16473,20 @@ fn hb_item(
 				}
 			}
 		},
+		// **A trait's method that hands out a run is declared with the view**
+		// (ADR-views-v5 D8, D11): `-> Array[u8] from self` has no length to own
+		// with and needs none, as a function's and the impl's.
+		Item::Trait { methods, .. } => {
+			for mut method in methods {
+				if method.node.ret_from.is_empty() || method.node.ret_type == null {
+					continue
+				}
+				let mut ty = method.node.ret_type ?? continue
+				if sf_a_run(ty, words) {
+					hb_set(ty)
+				}
+			}
+		},
 		else => {},
 	}
 }
@@ -15975,7 +16508,7 @@ fn hb_item(
 /// it as. Without that `from`, `out` receives nothing that views `n`.
 fn hb_trait_from(
 	mut item: Item,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	plain: ref collections::BTreeSet[String],
 	owner: String,
 	mut made: collections::BTreeSet[String],
@@ -16030,7 +16563,7 @@ fn hb_trait_from(
 
 /// The parameters a `mut` parameter's `from` names (ADR-views-v5 D32):
 /// `n` in `mut out: Vec[E] from n`.
-fn hb_fed_names(args: ref Vec[FnArg], words: ref winnow_grammar::InternerContext) -> Vec[String] {
+fn hb_fed_names(args: ref Vec[FnArg], words: ref parsing::InternerContext) -> Vec[String] {
 	let mut out: Vec[String] = []
 	for arg in args {
 		if arg.mutable {
@@ -16046,7 +16579,7 @@ fn hb_fed_names(args: ref Vec[FnArg], words: ref winnow_grammar::InternerContext
 /// `from`s name, which an impl's parameters take by position.
 fn hb_traits_fed(
 	items: ref Vec[Spanned[Item]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeMap[String, Vec[i64]] {
 	let mut out: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
 	for item in items {
@@ -16073,7 +16606,7 @@ fn hb_traits_fed(
 }
 
 /// A `String` written plain: no view yet, no option, no code, no slice.
-fn hb_plain_text(t: ref Type, words: ref winnow_grammar::InternerContext) -> bool {
+fn hb_plain_text(t: ref Type, words: ref parsing::InternerContext) -> bool {
 	return written_as_text(words, t)
 		&& t.generics.is_empty()
 		&& !t.is_view
@@ -16084,7 +16617,7 @@ fn hb_plain_text(t: ref Type, words: ref winnow_grammar::InternerContext) -> boo
 }
 
 /// A `String?` written plain: `hb_plain_text`, but for the option.
-fn hb_plain_nullable_text(t: ref Type, words: ref winnow_grammar::InternerContext) -> bool {
+fn hb_plain_nullable_text(t: ref Type, words: ref parsing::InternerContext) -> bool {
 	if !t.is_nullable {
 		return false
 	}
@@ -16097,7 +16630,7 @@ fn hb_plain_nullable_text(t: ref Type, words: ref winnow_grammar::InternerContex
 /// in `views`, where a call names it.
 fn hb_fn(
 	mut item: Item,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	plain: ref collections::BTreeSet[String],
 	private: ref collections::BTreeSet[String],
 	fields: ref collections::BTreeMap[String, bool],
@@ -16252,7 +16785,7 @@ fn hb_fn(
 /// signature.
 fn hb_text_field_roots(
 	item: ref Item,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	private: ref collections::BTreeSet[String],
 	fields: ref collections::BTreeMap[String, bool],
 	outlived: ref collections::BTreeSet[String],
@@ -16413,7 +16946,7 @@ fn hb_root_only_read(
 	measured: ref collections::BTreeSet[i64],
 	walks: ref collections::BTreeMap[String, String],
 	iters: ref collections::BTreeSet[i64],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	if !bound {
 		let nothing: collections::BTreeSet[i64] = collections::BTreeSet()
@@ -16460,7 +16993,7 @@ fn hb_stored_fields(
 	args: ref Vec[FnArg],
 	result: String,
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	fields: ref collections::BTreeMap[String, bool],
 	walks: ref collections::BTreeMap[String, String],
 ) -> (Vec[ref Expr], Vec[ref Expr]) {
@@ -16548,7 +17081,7 @@ fn hb_stored_read(
 	value: ref Expr,
 	kind: bool,
 	walks: ref collections::BTreeMap[String, String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut texts: Vec[ref Expr],
 	mut copies: Vec[ref Expr],
 ) {
@@ -16576,7 +17109,7 @@ fn hb_stored_read(
 fn hb_named_and_set(
 	args: ref Vec[FnArg],
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	builds: bool,
 	mut literals: Vec[ref Expr],
 ) {
@@ -16616,7 +17149,7 @@ fn hb_named_and_set(
 /// What a literal builds, as `hb_private_fields` keys it: a struct `W`, or a
 /// variant `Tok::Named { .. }` or `Tok::Word(..)` (#3784); null for any other
 /// value. A call by a path that names no variant finds no key there.
-fn hb_built(value: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
+fn hb_built(value: ref Expr, words: ref parsing::InternerContext) -> String? {
 	return match value {
 		Expr::StructLit { name, .. } => words.resolve(name).clone(),
 		Expr::Call { func, .. } => match func {
@@ -16636,7 +17169,7 @@ fn hb_built(value: ref Expr, words: ref winnow_grammar::InternerContext) -> Stri
 fn hb_walked_lists(
 	block: ref Block,
 	args: ref Vec[FnArg],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut walks: collections::BTreeMap[String, String],
 	mut iters: collections::BTreeSet[i64],
 ) {
@@ -16670,7 +17203,7 @@ fn hb_walked_lists(
 fn hb_walked_parameter(
 	iter: ref Expr,
 	args: ref Vec[FnArg],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	walks: ref collections::BTreeMap[String, String],
 ) -> String? {
 	return match iter {
@@ -16701,7 +17234,7 @@ fn hb_walked_parameter(
 fn hb_walked_binding(
 	value: ref Expr,
 	walks: ref collections::BTreeMap[String, String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> String? {
 	let name = match value {
 		Expr::Variable(name, _) => words.resolve(name).clone(),
@@ -16724,7 +17257,7 @@ fn hb_named_reads(
 	args: ref Vec[FnArg],
 	body: ref Block,
 	walks: ref collections::BTreeMap[String, String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	depth: i64,
 ) -> Vec[ref Expr] {
 	let name = match value {
@@ -16808,7 +17341,7 @@ fn hb_binding_only_read(
 	visited: ref Vec[ref Expr],
 	reads: ref Vec[ref Expr],
 	iters: ref collections::BTreeSet[i64],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	let mut read: collections::BTreeSet[i64] = iters.clone()
 	for value in reads {
@@ -16841,7 +17374,7 @@ fn hb_binding_only_read(
 /// of the frame that lends to it, its text is its own (#2659).
 fn hb_private_fields(
 	items: ref Vec[Spanned[Item]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeMap[String, bool] {
 	let mut out: collections::BTreeMap[String, bool] = collections::BTreeMap()
 	let mut thrown: collections::BTreeSet[String] = collections::BTreeSet()
@@ -16912,7 +17445,7 @@ fn hb_private_fields(
 fn hb_private_field(
 	key: String,
 	ty: ref Type,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeMap[String, bool],
 ) {
 	if hb_plain_text(ty, words) {
@@ -16923,7 +17456,7 @@ fn hb_private_field(
 }
 
 /// A number, `bool` or `char`, or an option of one: copied at a read.
-fn hb_copied_scalar(t: ref Type, words: ref winnow_grammar::InternerContext) -> bool {
+fn hb_copied_scalar(t: ref Type, words: ref parsing::InternerContext) -> bool {
 	let scalars = [
 		"int",
 		"i8",
@@ -16958,7 +17491,7 @@ fn hb_copied_scalar(t: ref Type, words: ref winnow_grammar::InternerContext) -> 
 /// `v.contains(x)`), each read in place too.
 fn hb_reads_in_place(
 	visited: ref Vec[ref Expr],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> (Vec[ref Expr], collections::BTreeSet[i64]) {
 	let mut reads: Vec[ref Expr] = []
 	let mut measured: collections::BTreeSet[i64] = collections::BTreeSet()
@@ -17025,7 +17558,7 @@ fn hb_only_field_reads(
 	visited: ref Vec[ref Expr],
 	reads: ref Vec[ref Expr],
 	also: ref collections::BTreeSet[i64],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	let mut read: collections::BTreeSet[i64] = also.clone()
 	for value in reads {
@@ -17061,7 +17594,7 @@ fn hb_chain_variable_id(value: ref Expr) -> i64 {
 /// **An element read by a call of a `String?` result** (#1711): `xs.get(i)`,
 /// `xs.first()` or `xs.last()` straight off a name, the nullable form of
 /// `xs[i]`, which an element cannot move out of either (ADR-text-representation-v2 D13).
-fn hb_an_element_call(value: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+fn hb_an_element_call(value: ref Expr, words: ref parsing::InternerContext) -> bool {
 	return match value {
 		Expr::MethodCall { receiver, method, args, .. } => {
 			let word = words.resolve(method)
@@ -17094,7 +17627,7 @@ fn hb_text_arms(value: ref Expr) -> Vec[ref Expr] {
 /// `x[0]` or `x.items[i]` (#1343: an element cannot move out of its list, so
 /// a lent list handed back by element is a view of it, ADR-views-v5 D8); null
 /// for anything else.
-fn hb_field_chain_root(value: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
+fn hb_field_chain_root(value: ref Expr, words: ref parsing::InternerContext) -> String? {
 	let base = match value {
 		Expr::Field { base, .. } => base,
 		Expr::Index { base, .. } => base,
@@ -17141,13 +17674,13 @@ fn hb_a_field_of_an_element(value: ref Expr) -> bool {
 }
 
 /// A list type: `Vec[T]` or `Array[T]`, whose element read is a place in it.
-fn hb_a_list_type(t: ref Type, words: ref winnow_grammar::InternerContext) -> bool {
+fn hb_a_list_type(t: ref Type, words: ref parsing::InternerContext) -> bool {
 	let name = words.resolve(t.name)
 	return (name == "Vec" || name == "Array") && t.generics.len() == 1
 }
 
 /// The name of a free function, the key the walk knows it by.
-fn hb_fn_name(item: ref Item, words: ref winnow_grammar::InternerContext) -> String? {
+fn hb_fn_name(item: ref Item, words: ref parsing::InternerContext) -> String? {
 	return match item {
 		Item::Fn { name, .. } => match name {
 			each => words.resolve(each).clone(),
@@ -17207,9 +17740,9 @@ fn walk_lists_of_views(
 /// Enters a free function whose result is now a view of the parameters at
 /// `sources`.
 fn hb_enter(
-	name: ref winnow_grammar::Symbol?,
+	name: ref parsing::Symbol?,
 	sources: Vec[i64],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut views: collections::BTreeMap[String, Vec[i64]],
 	free: bool,
 ) {
@@ -17236,7 +17769,7 @@ fn hb_plain_self(receiver: ref Receiver?) -> bool {
 /// file after the pass ran.
 fn hands_back_a_piece_of_self(
 	item: ref Item,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	plain: ref collections::BTreeSet[String],
 ) -> bool {
 	match item {
@@ -17271,7 +17804,7 @@ fn hb_set_maybe(mut ty: Type?) {
 /// copied at a read, not already a view, nothing a place cannot be.
 fn hb_result_may_be_a_view(
 	ty: ref Type?,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	plain: ref collections::BTreeSet[String],
 ) -> bool {
 	let t = ty ?? return false
@@ -17282,7 +17815,7 @@ fn hb_result_may_be_a_view(
 /// `U?`, not `String?` nor `i64?` (#1486).
 fn hb_nullable_may_be_a_view(
 	ty: ref Type?,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	plain: ref collections::BTreeSet[String],
 ) -> bool {
 	let t = ty ?? return false
@@ -17311,7 +17844,7 @@ fn hb_tuple_views(
 	body: ref Block,
 	args: ref Vec[FnArg],
 	plain_self: bool,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	plain: ref collections::BTreeSet[String],
 ) -> (collections::BTreeSet[i64], collections::BTreeSet[String]) {
 	let mut parts: collections::BTreeSet[i64] = collections::BTreeSet()
@@ -17359,7 +17892,7 @@ fn hb_tuple_views(
 fn hb_whole_name(
 	item: ref Expr,
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	depth: i64,
 ) -> bool {
 	return match item {
@@ -17406,7 +17939,7 @@ fn hb_set_parts_of(mut ty: Type, parts: ref collections::BTreeSet[i64]) {
 /// piece of an `Array[T]` is (ADR-views-v5 D15, D11).
 fn hb_type_may_be_a_view(
 	t: ref Type,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	plain: ref collections::BTreeSet[String],
 ) -> bool {
 	if t.is_nullable
@@ -17459,7 +17992,7 @@ fn hb_type_may_be_a_view(
 /// the `count` of its second argument (ADR-152 D1).
 fn hb_a_copied_fixed_array(
 	t: ref Type,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	plain: ref collections::BTreeSet[String],
 ) -> bool {
 	if t.is_view
@@ -17520,7 +18053,7 @@ fn hb_roots(
 	body: ref Block,
 	args: ref Vec[FnArg],
 	plain_self: bool,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	views: ref collections::BTreeMap[String, Vec[i64]],
 	peel: bool,
 ) -> collections::BTreeSet[String]? {
@@ -17569,7 +18102,7 @@ fn hb_roots_of_fn(
 	body: ref Block,
 	args: ref Vec[FnArg],
 	plain_self: bool,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut views: collections::BTreeMap[String, Vec[i64]],
 	peel: bool,
 ) -> collections::BTreeSet[String]? {
@@ -17597,10 +18130,10 @@ fn hb_roots_of_fn(
 /// The name a free function calls itself by; `null` where a parameter or the
 /// body binds that name.
 fn hb_own_name(
-	name: ref winnow_grammar::Symbol?,
+	name: ref parsing::Symbol?,
 	body: ref Block,
 	args: ref Vec[FnArg],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> String? {
 	let own = match name {
 		null => return null,
@@ -17614,8 +18147,8 @@ fn hb_own_name(
 
 /// The name a method calls itself by on `self`, `.name`.
 fn hb_own_method(
-	name: ref winnow_grammar::Symbol?,
-	words: ref winnow_grammar::InternerContext,
+	name: ref parsing::Symbol?,
+	words: ref parsing::InternerContext,
 ) -> String? {
 	return match name {
 		null => null,
@@ -17637,7 +18170,7 @@ fn hb_root(
 	body: ref Block,
 	args: ref Vec[FnArg],
 	plain_self: bool,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> String? {
 	return hb_root_within(way, body, args, plain_self, words, 0)
 }
@@ -17651,7 +18184,7 @@ fn hb_root_within(
 	body: ref Block,
 	args: ref Vec[FnArg],
 	plain_self: bool,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	depth: i64,
 ) -> String? {
 	let root = hb_place_root(way, words) ?? return null
@@ -17722,7 +18255,7 @@ fn hb_bound_root(
 	body: ref Block,
 	args: ref Vec[FnArg],
 	plain_self: bool,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	depth: i64,
 	pieces: bool,
 ) -> String? {
@@ -17819,7 +18352,7 @@ fn hb_piece_root(
 	way: ref Expr,
 	body: ref Block,
 	args: ref Vec[FnArg],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	depth: i64,
 ) -> String? {
 	if depth > 8 {
@@ -17880,7 +18413,7 @@ fn hb_piece_root(
 fn hb_a_parameter(
 	expr: ref Expr,
 	args: ref Vec[FnArg],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return args.iter().any(fn(arg) { is_variable(expr, words.resolve(arg.name), words) })
 }
@@ -17890,7 +18423,7 @@ fn hb_a_parameter(
 fn rebinds_in_statement_itself(
 	stmt: ref Stmt,
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return match stmt {
 		Stmt::Let { names, .. } => any_symbol(names, name, words),
@@ -17905,7 +18438,7 @@ fn rebinds_in_statement_itself(
 fn hb_walks_elements(
 	iter: ref Expr,
 	args: ref Vec[FnArg],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return match iter {
 		Expr::Variable(name, _) => {
@@ -17927,11 +18460,11 @@ fn hb_matched_root(
 	body: ref Block,
 	args: ref Vec[FnArg],
 	plain_self: bool,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	depth: i64,
 ) -> String? {
 	let whole = match pattern {
-		MatchPattern::Path(_) => true,
+		MatchPattern::Path(_, ..) => true,
 		else => false,
 	}
 	if !whole && is_variable(value, "self", words) {
@@ -17990,7 +18523,7 @@ fn hb_loop_blocks_into(block: ref Block, mut out: Vec[ref Block]) {
 fn hb_let_value(
 	body: ref Block,
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> ref Expr? {
 	return hb_let_bound(body, name, words, false)
 }
@@ -18000,7 +18533,7 @@ fn hb_let_value(
 fn hb_let_bound(
 	body: ref Block,
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	viewed: bool,
 ) -> ref Expr? {
 	let mut found: ref Expr? = null
@@ -18040,7 +18573,7 @@ fn hb_let_type_seen(ty: ref Type?, viewed: bool) -> bool {
 /// place nor such a call.
 fn hb_call_sources(
 	expr: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	views: ref collections::BTreeMap[String, Vec[i64]],
 ) -> Vec[ref Expr]? {
 	let (callee, given) = match expr {
@@ -18094,7 +18627,7 @@ fn hb_a_name(expr: ref Expr) -> bool {
 /// the call stands for it. By the callee's last name, a method's as well.
 fn hb_outlived(
 	items: ref Vec[Spanned[Item]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	private: ref collections::BTreeSet[String],
 	fields: ref collections::BTreeMap[String, bool],
 ) -> collections::BTreeSet[String] {
@@ -18118,7 +18651,7 @@ fn hb_outlived(
 
 fn hb_outlived_in(
 	item: ref Item,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	private: ref collections::BTreeSet[String],
 	mut out: collections::BTreeSet[String],
 ) {
@@ -18210,7 +18743,7 @@ fn hb_handed_calls(
 	value: ref Expr,
 	owned: ref collections::BTreeSet[String],
 	bound: ref collections::BTreeMap[String, Vec[String]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[String] {
 	let mut out: Vec[String] = []
 	for arm in hb_text_arms(value) {
@@ -18247,7 +18780,7 @@ fn hb_handed_in(
 	given: ref Vec[Expr],
 	owned: ref collections::BTreeSet[String],
 	bound: ref collections::BTreeMap[String, Vec[String]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: Vec[String],
 ) {
 	for value in given {
@@ -18262,7 +18795,7 @@ fn hb_handed_in(
 
 /// The name a place starts at: `x` of `x`, `x.item`, `x[0].name`, and a
 /// piece `x.items[0..<2]` (D11).
-fn hb_place_root(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
+fn hb_place_root(expr: ref Expr, words: ref parsing::InternerContext) -> String? {
 	return match expr {
 		Expr::Variable(name, _) => words.resolve(name).clone(),
 		Expr::Field { base, .. } => hb_place_root(base, words),
@@ -18397,7 +18930,7 @@ fn hb_maybe(expr: ref Expr?) -> Vec[ref Expr] {
 /// handed back is moved out of it, not lent (#1341).
 pub fn hb_private_structs(
 	items: ref Vec[Spanned[Item]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
 	for item in items {
@@ -18416,7 +18949,7 @@ pub fn hb_private_structs(
 /// The enums whose variants hold nothing: copied at a read, never a view.
 pub fn hb_plain_enums(
 	items: ref Vec[Spanned[Item]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let mut plain: collections::BTreeSet[String] = collections::BTreeSet()
 	for item in items {
@@ -18433,7 +18966,7 @@ pub fn hb_plain_enums(
 }
 
 /// What `written` copies, where it is a `.clone()`; `written` itself elsewhere.
-fn hb_uncloned(written: ref Expr, words: ref winnow_grammar::InternerContext) -> ref Expr {
+fn hb_uncloned(written: ref Expr, words: ref parsing::InternerContext) -> ref Expr {
 	return match written {
 		Expr::MethodCall { receiver, method, args, .. } =>
 			if args.is_empty() && words.resolve(method) == "clone" { receiver } else { written },
@@ -18451,7 +18984,7 @@ fn hb_holds_code(ty: ref Type) -> bool {
 /// method and not its type, so two methods of one name are both left out.
 pub fn hand_back_items(
 	items: ref Vec[Spanned[Item]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[ref Spanned[Item]] {
 	let mut met: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut twice: collections::BTreeSet[String] = collections::BTreeSet()
@@ -18491,7 +19024,7 @@ pub fn hand_back_items(
 }
 
 /// A result written `String` or `String?`.
-fn hb_text_result(ty: ref Type?, words: ref winnow_grammar::InternerContext) -> bool {
+fn hb_text_result(ty: ref Type?, words: ref parsing::InternerContext) -> bool {
 	let t = ty ?? return false
 	let mut held = t.clone()
 	held.is_nullable = false
@@ -18508,7 +19041,7 @@ pub fn copied_hand_back(
 	item: ref Item,
 	plain: ref collections::BTreeSet[String],
 	private: ref collections::BTreeSet[String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> (String, i64, String, bool)? {
 	let named = hb_fn_name(item, words) ?? return null
 	return match item {
@@ -18606,7 +19139,7 @@ fn hb_lent_without_the_copy(
 	args: ref Vec[FnArg],
 	body: ref Block,
 	private: ref collections::BTreeSet[String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	let named = words.resolve(arg.ty.name)
 	if named == "String" { return true }
@@ -18641,7 +19174,7 @@ fn hb_lent_without_the_copy(
 /// The `.clone()`s among the ways out of `body`.
 pub fn copies_handed_back(
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[ref Expr] {
 	let mut found: Vec[ref Expr] = []
 	for way in hb_ways_out(body) {
@@ -18660,7 +19193,7 @@ pub fn copies_handed_back(
 pub fn own_calls_handed_back(
 	own: String,
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[i64] {
 	let mut found: collections::BTreeSet[i64] = collections::BTreeSet()
 	for way in hb_ways_out(body) {

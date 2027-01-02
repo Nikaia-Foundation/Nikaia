@@ -81,7 +81,8 @@ grammar LedgerText {
 
 	// The spaces in front once, and then what the first character says the
 	// line is: one choice per line rather than one per kind of line.
-	rule BODY -> LedgerLine = SP l:AFTER -> { l }
+	// Most lines have none, so the blanks are an alternative and not a skip.
+	rule BODY -> LedgerLine = SPACE SP l:AFTER -> { l } | l:AFTER -> { l }
 
 	rule AFTER -> LedgerLine =
 		"#" REST -> { LedgerLine::Nothing }
@@ -123,8 +124,8 @@ grammar LedgerValue {
 
 	rule TRAILING = "," -> { } | empty -> { }
 	rule QUOTED -> ref String = "\"" s:text(INSIDE) "\"" -> { s }
-	rule INSIDE = PIECE* -> { }
-	rule PIECE = ESCAPED -> { } | not("\"") not("\\") any -> { }
+	// In one choice, so what stands between two escapes is found in one scan.
+	rule INSIDE = (ESCAPED | not("\"") not("\\") any)* -> { }
 	rule ESCAPED = "\\" any -> { }
 }
 
@@ -474,10 +475,11 @@ pub fn impl_key_brackets(written: String) -> (Vec[String], String) {
 	return (names, rest.clone())
 }
 
-// `Store` of `Store[T]`: a name with its arguments left out.
-fn without_arguments(written: String) -> String {
-	let (name, _) = written.split_once("[") ?? return written
-	return name.clone()
+/// `Store` of `Store[T]`: a name with its arguments left out, and so an
+/// error's declared name, what `impl Fatal` and a handler's pattern name.
+pub fn without_arguments(written: String) -> String sync {
+	let parts: Vec[ref String] = written.splitn(2, "[").collect()
+	return (parts.first() ?? "").clone()
 }
 
 // `params = ["T", "K: Ord + Hash"]`: each parameter of a generic trait with
@@ -540,6 +542,8 @@ fn function_key(
 		} else {
 			entry.fails_with = throws_of(value, n)
 		}
+	} else if key == "returns" && value.trim() == "[]" {
+		entry.returns_nothing = true
 	} else if key == "returns" {
 		let written = unquoted(value, n)
 		entry.borrows = borrows_of(written, n)
@@ -582,6 +586,8 @@ fn function_key(
 		entry.lends = entries(value, n)
 	} else if key == "copies_whole" {
 		entry.copies_whole = entries(value, n)
+	} else if key == "once" {
+		entry.once = entries(value, n)
 	} else if key == "views_through" {
 		entry.views_through = value == "true"
 	} else if key == "copies_run" {
@@ -685,6 +691,10 @@ fn function_key(
 		entry.step_throws = entries(value, n)
 	} else if key == "throws_sum" {
 		entry.throws_sum = entries(value, n)
+	} else if key == "boxes" {
+		entry.boxes = entries(value, n)
+	} else if key == "crosses" {
+		entry.crosses = entries(value, n)
 	} else if key == "resumes" {
 		entry.resumes = entries(value, n)
 	} else if key == "consumers" {

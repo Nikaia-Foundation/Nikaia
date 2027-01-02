@@ -110,6 +110,7 @@ pub(crate) fn within(e: Error, step: &str) -> Error { Error { message: e.message
 
 pub(crate) fn at_end(r: &Reader<'_>) -> bool { r.pos >= r.c.text().as_bytes().len() as i64 }
 
+#[inline(always)]
 pub(crate) fn peek(r: &Reader<'_>) -> u8 {
     if r.pos < r.c.text().as_bytes().len() as i64 { return *(&r.c.text().as_bytes()[nikaia_std::index::at(r.pos)]); }
     b'\x00'

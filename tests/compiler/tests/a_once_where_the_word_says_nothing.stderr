@@ -1,0 +1,33 @@
+error[NK2739]: `once` before `n`, which takes no function.
+  --> tests/a_once_where_the_word_says_nothing.nika:6:23
+   |
+ 6 | 	fn a_value(mut self, once n: i64) -> i64
+   |                       ^^^^^^^^^^^
+   |
+   = note: `once` stands before a function parameter of a trait's method, where no body shows how often it runs, and says that every `impl` runs it at most once (ADR-lambdas-v2 D6).
+   = help: Remove `once` before `n`: only a function is run.
+error[NK2739]: `body` is marked `once` and `keep`.
+  --> tests/a_once_where_the_word_says_nothing.nika:7:22
+   |
+ 7 | 	fn a_kept(mut self, once keep body: fn(n: i64) -> i64)
+   |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `once` stands before a function parameter of a trait's method, where no body shows how often it runs, and says that every `impl` runs it at most once (ADR-lambdas-v2 D6).
+   = help: Write one of them: a kept function may run again after the call.
+error[NK2739]: `once` before `body` is a word for a trait's method only.
+   --> tests/a_once_where_the_word_says_nothing.nika:15:23
+    |
+ 15 | 	fn with_it(mut self, once body: fn(n: i64) -> i64) -> i64 {
+    |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `once` stands before a function parameter of a trait's method, where no body shows how often it runs, and says that every `impl` runs it at most once (ADR-lambdas-v2 D6).
+    = help: Remove `once` before `body`; it is inferred from the body.
+error[NK2739]: `once` before `body` is a word for a trait's method only.
+   --> tests/a_once_where_the_word_says_nothing.nika:20:8
+    |
+ 20 | fn run(once body: fn() -> i64) -> i64 {
+    |        ^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `once` stands before a function parameter of a trait's method, where no body shows how often it runs, and says that every `impl` runs it at most once (ADR-lambdas-v2 D6).
+    = help: Remove `once` before `body`; it is inferred from the body.
+4 other errors

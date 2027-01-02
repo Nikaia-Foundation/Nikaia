@@ -23,6 +23,7 @@
 // (https://github.com/SiliconScaffolding/nikaia-vcf, Apache 2.0), unchanged.
 
 use std::io
+use std::parsing
 
 // ALT types, as bits (a record is the OR of its ALTs' types; REF is 0)
 comptime T_SNP: i64 = 1
@@ -181,7 +182,7 @@ fn main() throws {
     let mut others = 0
     let mut multi = 0
     let mut multi_snp = 0
-    for line in Vcf::lines(io::Stream::stdin(); positions: winnow_grammar::Positions::Offsets, item_cap: CAP + 1048576) {
+    for line in Vcf::lines(io::Stream::stdin(); positions: parsing::Positions::Offsets, item_cap: CAP + 1048576) {
         match line {
             Line::Samples(n) => samples = n
             Line::Record { kinds, n_alt } => {

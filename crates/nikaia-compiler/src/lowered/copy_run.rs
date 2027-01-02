@@ -45,7 +45,7 @@ pub(crate) fn copy_run_a_list(ty: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn copy_run_in(words: &winnow_grammar::InternerContext, body: &Block, params: &collections::BTreeSet<String>, lists: &collections::BTreeSet<String>) -> Option<String> {
+pub(crate) fn copy_run_in(words: &parsing::InternerContext, body: &Block, params: &collections::BTreeSet<String>, lists: &collections::BTreeSet<String>) -> Option<String> {
     let count = body.stmts.len() as i64;
     if count == 1 {
         let back = match copy_run_handed_back(&unsafe { nikaia_std::proven::read(&body.stmts, (0) as usize) }.node) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -60,7 +60,7 @@ pub(crate) fn copy_run_in(words: &winnow_grammar::InternerContext, body: &Block,
         match &unsafe { nikaia_std::proven::read(&body.stmts, (1) as usize) }.node {
             Stmt::For { bindings, iter, body: inner, handler, .. } => {
                 if bindings.len() != 1 || handler.is_some() || inner.stmts.len() != 1 { return None; }
-                let i = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }).to_string());
+                let i = nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }).to_string());
                 match iter {
                     Expr::Range { start, end, inclusive, .. } => {
                         let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end); let inclusive = *inclusive;
@@ -129,11 +129,11 @@ pub(crate) fn copy_run_handed_back(stmt: &Stmt) -> Option<Expr> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn copy_run_a_clone(words: &winnow_grammar::InternerContext, value: &Expr, params: &collections::BTreeSet<String>, lists: &collections::BTreeSet<String>) -> Option<String> {
+pub(crate) fn copy_run_a_clone(words: &parsing::InternerContext, value: &Expr, params: &collections::BTreeSet<String>, lists: &collections::BTreeSet<String>) -> Option<String> {
     match value {
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if words.resolve(method) != "clone" || !args.is_empty() || !config.is_empty() { return None; }
+            if words.resolve(&method) != "clone" || !args.is_empty() || !config.is_empty() { return None; }
             match receiver {
                 Expr::Index { base, index, .. } => {
                     let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
@@ -158,14 +158,14 @@ pub(crate) fn copy_run_a_clone(words: &winnow_grammar::InternerContext, value: &
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn copy_run_empty_list(words: &winnow_grammar::InternerContext, stmt: &Stmt) -> String {
+pub(crate) fn copy_run_empty_list(words: &parsing::InternerContext, stmt: &Stmt) -> String {
     match stmt {
         Stmt::Let { names, mutable, value, .. } => {
             let mutable = *mutable;
             if names.len() != 1 || !mutable { return String::from(""); }
             match value {
                 Expr::ListLit { items, .. } => {
-                    if items.is_empty() { return nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()); }
+                    if items.is_empty() { return nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()); }
                     return String::from("");
                 },
                 _ => return String::from(""),
@@ -177,16 +177,16 @@ pub(crate) fn copy_run_empty_list(words: &winnow_grammar::InternerContext, stmt:
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn copy_run_counter(words: &winnow_grammar::InternerContext, stmt: &Stmt) -> String {
+pub(crate) fn copy_run_counter(words: &parsing::InternerContext, stmt: &Stmt) -> String {
     match stmt {
-        Stmt::Let { names, mutable, .. } => { let mutable = *mutable; if names.len() == 1 && mutable { nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()) } else { String::from("") } },
+        Stmt::Let { names, mutable, .. } => { let mutable = *mutable; if names.len() == 1 && mutable { nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()) } else { String::from("") } },
         _ => String::from(""),
     }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn copy_run_steps(words: &winnow_grammar::InternerContext, stmt: &Stmt, i: &str) -> bool {
+pub(crate) fn copy_run_steps(words: &parsing::InternerContext, stmt: &Stmt, i: &str) -> bool {
     match stmt {
         Stmt::Assign { target, op, value } => {
             if copy_run_variable(words, target) != i { return false; }
@@ -206,13 +206,13 @@ pub(crate) fn copy_run_steps(words: &winnow_grammar::InternerContext, stmt: &Stm
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn copy_run_push(words: &winnow_grammar::InternerContext, stmt: &Stmt, out: &str, i: &str) -> String {
+pub(crate) fn copy_run_push(words: &parsing::InternerContext, stmt: &Stmt, out: &str, i: &str) -> String {
     match stmt {
         Stmt::Expr(value) => {
             match value {
                 Expr::MethodCall { receiver, method, args, config, .. } => {
                     let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                    if words.resolve(method) != "push" || args.len() != 1 || !config.is_empty() || copy_run_variable(words, receiver) != out { return String::from(""); }
+                    if words.resolve(&method) != "push" || args.len() != 1 || !config.is_empty() || copy_run_variable(words, receiver) != out { return String::from(""); }
                     match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
                         Expr::Index { base, index, .. } => {
                             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
@@ -231,11 +231,11 @@ pub(crate) fn copy_run_push(words: &winnow_grammar::InternerContext, stmt: &Stmt
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn copy_run_bound(words: &winnow_grammar::InternerContext, end: &Expr, params: &collections::BTreeSet<String>, t: &str) -> Option<String> {
+pub(crate) fn copy_run_bound(words: &parsing::InternerContext, end: &Expr, params: &collections::BTreeSet<String>, t: &str) -> Option<String> {
     match end {
         Expr::Variable(name, _) => {
             let name = *name;
-            let p = nikaia_std::block::Text::from(words.resolve(name).to_string());
+            let p = nikaia_std::block::Text::from(words.resolve(&name).to_string());
             if params.contains(nikaia_std::index::as_text(&p)) && p != t { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = p] 1 + nikaia_std::block::room(__nikaia_f0), "@{}", __nikaia_f0)); }
             return None;
         },
@@ -246,7 +246,7 @@ pub(crate) fn copy_run_bound(words: &winnow_grammar::InternerContext, end: &Expr
         },
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if words.resolve(method) == "len" && args.is_empty() && config.is_empty() && copy_run_variable(words, receiver) == t { return Some(String::from("len")); }
+            if words.resolve(&method) == "len" && args.is_empty() && config.is_empty() && copy_run_variable(words, receiver) == t { return Some(String::from("len")); }
             return None;
         },
         _ => return None,
@@ -255,23 +255,23 @@ pub(crate) fn copy_run_bound(words: &winnow_grammar::InternerContext, end: &Expr
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn copy_run_variable(words: &winnow_grammar::InternerContext, expr: &Expr) -> String {
+pub(crate) fn copy_run_variable(words: &parsing::InternerContext, expr: &Expr) -> String {
     match expr {
-        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(&name).to_string()) },
         _ => String::from(""),
     }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn copy_run_function_key(words: &winnow_grammar::InternerContext, func: &Expr) -> String {
+pub(crate) fn copy_run_function_key(words: &parsing::InternerContext, func: &Expr) -> String {
     match func {
-        Expr::Variable(name, _) => { let name = *name; return nikaia_std::block::Text::from(words.resolve(name).to_string()) },
+        Expr::Variable(name, _) => { let name = *name; return nikaia_std::block::Text::from(words.resolve(&name).to_string()) },
         Expr::Path(segments, _) => {
             let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             parts.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for s in segments.iter() {
                 let s = *s;
-                parts.push_in(nikaia_std::block::Text::from(words.resolve(s).to_string()), nikaia_std::block::place::Block);
+                parts.push_in(nikaia_std::block::Text::from(words.resolve(&s).to_string()), nikaia_std::block::place::Block);
             }
             return nikaia_std::block::Text::from(parts.join("::"));
         },
@@ -313,7 +313,7 @@ pub(crate) fn copy_run_site(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '
         },
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if world.words.resolve(method) != "clone" || !args.is_empty() || !config.is_empty() { return String::from(""); }
+            if world.words.resolve(&method) != "clone" || !args.is_empty() || !config.is_empty() { return String::from(""); }
             match receiver {
                 Expr::Index { base, index, .. } => {
                     let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
@@ -389,7 +389,7 @@ pub(crate) fn copy_run_mentions(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
-        Expr::Variable(name, _) => { let name = *name; return if world.words.resolve(name) == x { 1 } else { 0 } },
+        Expr::Variable(name, _) => { let name = *name; return if world.words.resolve(&name) == x { 1 } else { 0 } },
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
             let mut n = copy_run_mentions(world, func, x);
@@ -445,7 +445,7 @@ pub(crate) fn copy_run_only_read(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
-        Expr::Variable(name, _) => { let name = *name; return world.words.resolve(name) != c },
+        Expr::Variable(name, _) => { let name = *name; return world.words.resolve(&name) != c },
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
             if !config.is_empty() || !copy_run_only_read(world, func, c, elements) { return copy_run_unwalked(world, expr, c) == 0; }
@@ -464,7 +464,7 @@ pub(crate) fn copy_run_only_read(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if !config.is_empty() { return copy_run_unwalked(world, expr, c) == 0; }
             if copy_run_variable(world.words, receiver) == c {
-                let m = world.words.resolve(method);
+                let m = world.words.resolve(&method);
                 if !args.is_empty() || m != "len" && m != "is_empty" { return false; }
                 return true;
             }
@@ -508,7 +508,7 @@ pub(crate) fn copy_run_stmt_only_reads(world: &CheckWorld<'_, '_, '_, '_, '_, '_
         Stmt::Let { names, value, .. } => {
             for name in names.iter() {
                 let name = *name;
-                if world.words.resolve(name) == c { return false; }
+                if world.words.resolve(&name) == c { return false; }
             }
             return copy_run_only_read(world, value, c, elements);
         },
@@ -519,7 +519,7 @@ pub(crate) fn copy_run_stmt_only_reads(world: &CheckWorld<'_, '_, '_, '_, '_, '_
             if handler.is_some() || copy_run_variable(world.words, iter) == c { return false; }
             for name in bindings.iter() {
                 let name = *name;
-                if world.words.resolve(name) == c { return false; }
+                if world.words.resolve(&name) == c { return false; }
             }
             return copy_run_only_read(world, iter, c, elements) && copy_run_block_only_reads(world, body, c, elements);
         },
@@ -535,7 +535,7 @@ pub(crate) fn copy_run_block_only_reads(world: &CheckWorld<'_, '_, '_, '_, '_, '
             Stmt::Let { names, .. } => {
                 for name in names.iter() {
                     let name = *name;
-                    if world.words.resolve(name) == c { return false; }
+                    if world.words.resolve(&name) == c { return false; }
                 }
             },
             _ => { },
@@ -581,7 +581,7 @@ impl CheckState {
             Stmt::Let { names, mutable, mut_names, ty, value, .. } => {
                 let mutable = *mutable;
                 if names.len() != 1 || mutable || !mut_names.is_empty() || ty.is_some() { return; }
-                (nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), value.clone())
+                (nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), value.clone())
             },
             _ => return,
         };
@@ -686,7 +686,7 @@ impl CheckState {
             Stmt::Let { names, value, .. } => {
                 for name in names.iter() {
                     let name = *name;
-                    if world.words.resolve(name) == x { return false; }
+                    if world.words.resolve(&name) == x { return false; }
                 }
                 copy_run_mentions(world, value, x)
             },

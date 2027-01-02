@@ -44,7 +44,7 @@ fn a_key_with_an_order_passes() {
         "(i64, String)",
         "Vec[String]",
         "String?",
-        "winnow_grammar::Symbol",
+        "parsing::Symbol",
     ] {
         let source = with_key(key, "BTreeMap");
         assert!(

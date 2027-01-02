@@ -7,7 +7,7 @@
 
 use std::collections
 use std::text
-use std::winnow_grammar
+use std::parsing
 use logic
 
 /// **A file's proof as the ledger asks it**: what it publishes, the keys it
@@ -117,14 +117,14 @@ pub fn prove_told(own: ref Ledger, library: ref Ledger, kept: bool) -> ProveTold
 /// proof of the file.
 pub fn prove_part(
 	told: ref ProveTold,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	count: u32,
 	source: String,
 	said: String,
 ) -> ProvePart sync {
 	let mut words: collections::BTreeSet[String] = collections::BTreeSet()
 	for word in 0..<count {
-		words_of(names.resolve(winnow_grammar::Symbol::from_index(word)), words)
+		words_of(names.resolve(parsing::Symbol::from_index(word)), words)
 	}
 	words_of(source, words)
 	words_of(said, words)

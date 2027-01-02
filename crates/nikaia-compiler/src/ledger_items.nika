@@ -9,6 +9,7 @@
 // and the build-time directory that computes a default stay Rust.
 
 use std::collections
+use std::parsing
 use logic
 
 /// The types Part I 2.2 offers, by name. Two questions read it: whether `as`
@@ -33,7 +34,7 @@ fn is_offered(name: String) -> bool {
 /// Every type name this file declares.
 pub fn types_this_file_declares(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	return types_declared_in(program.items, words)
 }
@@ -41,7 +42,7 @@ pub fn types_this_file_declares(
 /// The same, over a file's items.
 fn types_declared_in(
 	items: ref Vec[Spanned[Item]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let mut declared: collections::BTreeSet[String] = collections::BTreeSet()
 	for item in items {
@@ -69,7 +70,7 @@ fn types_declared_in(
 /// type: a bare name that is neither one of Part I 2.2's types nor one this
 /// package declares stands for a type rather than being one (ADR-295 D4).
 pub fn impl_parameters(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	target: ref Type,
 	declared: ref collections::BTreeSet[String],
 ) -> Vec[String] {
@@ -90,7 +91,7 @@ pub fn impl_parameters(
 /// brackets' first, `[I]` of `impl[I] Parser[I] for Fixed`, then the target's
 /// slots (`impl_parameters`), each name once.
 pub fn impl_declared_parameters(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	generics: ref Vec[GenericParam],
 	target: ref Type,
 	declared: ref collections::BTreeSet[String],
@@ -235,7 +236,7 @@ fn is_a_number(expr: ref Expr) -> bool {
 /// What C does not say is fail-closed (D4): `touches` stays absent, which is
 /// everything, and `locks` is `may`, since a C body can take any lock.
 fn declared_extern(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	declarations: ref Vec[Spanned[TraitMethod]],
 ) -> Vec[DeclaredFn] {
@@ -267,7 +268,7 @@ fn declared_extern(
 /// The handle `of` names, as the one parameter an `extern` declaration's
 /// result points into (ADR-c-boundary-v2 D19).
 fn extern_view_of(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	method: ref TraitMethod,
 ) -> Vec[String] {
 	return match method.ret_of {
@@ -309,7 +310,7 @@ fn extern_run_parameter(ty: ref Ty) -> Ty {
 /// because a mapping, an owned string and a view all reach the parser the
 /// same way.
 fn declared_grammar(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	definition: ref GrammarDef,
 ) -> Vec[DeclaredFn] {
@@ -389,7 +390,7 @@ fn declared_grammar(
 /// **Whether the entry `entry` of `definition` interns** (ADR-grammar-input-v1 D10): the
 /// rules it reaches, walked once each, call `ident` or `intern(p)`.
 fn grammar_entry_interns(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	definition: ref GrammarDef,
 	entry: String,
 ) -> bool {
@@ -421,7 +422,7 @@ fn grammar_entry_interns(
 /// **Whether an action interns text it built**, `intern(s)` (ADR-grammar-syntax-v1
 /// D22): into the same table as `intern(p)`, so the entry that reaches it
 /// takes `words:` as one reaching `intern(p)` does.
-fn grammar_action_interns(words: ref winnow_grammar::InternerContext, action: ref Block?) -> bool {
+fn grammar_action_interns(words: ref parsing::InternerContext, action: ref Block?) -> bool {
 	for expr in visited_in_maybe_block(action) {
 		match expr {
 			Expr::Call { func, args, .. } => {
@@ -442,7 +443,7 @@ fn grammar_action_interns(words: ref winnow_grammar::InternerContext, action: re
 /// Whether `pattern` calls `ident` or `intern(p)` itself; the rules of the
 /// grammar it names go on `todo`.
 fn grammar_pattern_interns(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	pattern: ref Pattern,
 	rules: ref collections::BTreeSet[String],
 	mut todo: Vec[String],
@@ -610,7 +611,7 @@ pub struct PublishedEnsures {
 /// back, not the source's, which may abbreviate.
 fn expression_ensures(
 	item: ref Item,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ledger: ref Ledger,
 	reads_back: fn(ref String, ref collections::BTreeSet[String]) -> bool sync,
 ) -> PublishedEnsures? {
@@ -1363,6 +1364,11 @@ pub fn ledger_items_stored(mut codes: Vec[collections::BTreeMap[String, CheckSto
 			entry.unresolved |= code.unresolved
 			entry.free.extend(code.free)
 			entry.thrown.extend(code.thrown)
+			for (callee, edges) in code.bound {
+				entry.bound.entry(callee.clone()).or_insert_with(fn() {
+					collections::BTreeSet()
+				}).extend(edges.clone())
+			}
 		}
 	}
 	return all
@@ -1537,7 +1543,7 @@ fn ledger_units_catching(units: ref Vec[ParsedView]) -> Vec[i64] {
 	return catching
 }
 
-fn item_catches(item: ref Item, words: ref winnow_grammar::InternerContext) -> bool {
+fn item_catches(item: ref Item, words: ref parsing::InternerContext) -> bool {
 	match item {
 		Item::Fn { body, .. } => return seek_block(body, Seek::Caught, words),
 		Item::Impl { methods, .. } => {
@@ -1645,6 +1651,16 @@ pub fn ledger_infer_package[H: LedgerInferHost](
 	if !walking.is_empty() {
 		host.check_units_again(ledger, walking)
 	}
+	// **The fourth derived column** (ADR-288 D2), before anything is proved:
+	// whether the order of an assignment can matter to a walk rests on what its
+	// calls touch (`bounds_moved`, #6273), and a proof is taken again only where
+	// the contracts it read are the same, `touches` among them. So the
+	// preconditions, the proof and the lowering all ask with it filled. It reads
+	// the bodies and what the check resolved in them.
+	let touching: collections::BTreeSet[String] = ledger.functions.iter().filter(fn((_, contract)) {
+		contract.touches_known
+	}).map(fn((key, _)) { key.clone() }).collect()
+	host.infer_touch(ledger)
 	// **An expression function's `ensures`** (ADR-prover-stated-facts-v1 D3): after `sync`,
 	// which it is only given for.
 	ledger_expression_ensures(ledger, units, host)
@@ -1677,6 +1693,14 @@ pub fn ledger_infer_package[H: LedgerInferHost](
 	let catching = ledger_units_catching(units)
 	if !catching.is_empty() && ledger_error_sets_named(typed, ledger) {
 		host.check_units_again(typed, catching)
+		// What these units call on a caught error is resolved only now.
+		for (key, mut contract) in ledger.functions {
+			if !touching.contains(key) {
+				contract.touches = []
+				contract.touches_known = false
+			}
+		}
+		host.infer_touch(ledger)
 	}
 	host.infer_panics(ledger, typed)
 	// `keeps` works `lands` out again, on the settled columns.
@@ -1688,9 +1712,6 @@ pub fn ledger_infer_package[H: LedgerInferHost](
 	// this one needs nothing from the other, and both read the same method
 	// answers (ADR-288).
 	host.infer_throws(ledger)
-	// **The fourth derived column** (ADR-288 D2). After `throws` for
-	// tidiness: it reads the same bodies and needs nothing either produced.
-	host.infer_touch(ledger)
 	// **The fifth derived column** (ADR-views-v5 D2): its fixpoint reads a
 	// callee's `signature`, which the item loop wrote, and a callee's own
 	// `keeps`. **What each result points into is written first** (#697).

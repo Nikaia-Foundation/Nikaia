@@ -1,0 +1,2 @@
+note: `semantics`'s own `[build]` is ignored: a package is built with the settings of the program that uses it.
+tests/a_product_that_does_not_fit_stops.nika:23: the program stopped: attempt to multiply with overflow

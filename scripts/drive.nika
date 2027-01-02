@@ -7601,7 +7601,7 @@ fn drive_package_land(name: String, commands: Vec[String]) -> i64 throws {
 
 // What HEAD changes since develop that a check cannot judge: the workflows, a
 // baseline (raised by the owner only; the warnings census only where a line of
-// it rose), more claims in an unproved ledger, a moved winnow-grammar pin.
+// it rose), more claims in an unproved ledger.
 fn drive_package_look() -> Vec[String] throws {
 	let mut look: Vec[String] = []
 	let stat = process::command(
@@ -7626,23 +7626,6 @@ fn drive_package_look() -> Vec[String] throws {
 		let more = (text::parse_i64(part[0]) ?? 0) - (text::parse_i64(part[1]) ?? 0)
 		if path.ends_with("nikaia.unproved") && more > 0 {
 			look.push(f"{path} has {more} lines more")
-		}
-	}
-	let pins = process::command(
-		"git",
-		[
-			"diff",
-			"-U0",
-			"refs/remotes/origin/develop",
-			"HEAD",
-			"--",
-			"Cargo.toml",
-			"crates/unsafe/task-block/Cargo.toml",
-		],
-	).run().stdout
-	for line in pins.split("\n") {
-		if line.starts_with("+") && line.contains("winnow-grammar") {
-			look.push(f"the pin moved: {line}")
 		}
 	}
 	return look

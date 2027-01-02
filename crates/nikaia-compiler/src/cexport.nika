@@ -19,6 +19,7 @@
 //   boundary owns and the hash of the ledger the header was derived from (D12).
 
 use std::collections
+use std::parsing
 
 /// Where the header names the ledger's digest, filled in once the lowering has
 /// written the ledger.
@@ -75,7 +76,7 @@ pub struct CxBuild {
 fn cx_sum_name(members: ref Vec[String]) -> String {
 	let mut parts: Vec[String] = []
 	for member in members {
-		parts.push(member.replace("::", "_"))
+		parts.push(sum_variant(member))
 	}
 	return f"__NikaiaThrows_{parts.join("__")}"
 }
@@ -156,7 +157,7 @@ fn cx_fails_with(contracts: ref Ledger, key: String) -> Vec[String] {
 /// starts has a pool for user code. Nothing for a package that declares no entry
 /// point: a package the library depends on exports nothing of its own.
 pub fn cx_export(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	found: Vec[CxEntry],
 	contracts: ref Ledger,
@@ -182,7 +183,10 @@ pub fn cx_export(
 	if contracts.functions.values().any(fn(said) {
 		said.reaches.contains(RECURSION_STACK) || said.reaches.contains(RECURSION_AGAIN)
 	}) {
-		rust = rust.replace("    Ok(())\n}", "    nikaia_std::rt::stack::install_threads();\n    Ok(())\n}")
+		rust = rust.replace(
+			"    Ok(())\n}",
+			"    nikaia_std::rt::stack::install_threads();\n    Ok(())\n}",
+		)
 	}
 	rust.push_str(cx_library_functions(prefix, user_code, module))
 	let codes = cx_variant_codes(words, items, found, contracts, target)
@@ -770,7 +774,7 @@ struct CxParams {
 
 /// **One wrapper**, its line in the header, and the entry in each binding.
 fn cx_wrapper(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ctx: ref CxCtx,
 	contracts: ref Ledger,
 	entry: ref CxEntry,
@@ -1286,7 +1290,7 @@ fn cx_matched(thrown: ref Vec[CxRaising]) -> String {
 	let sum = cx_sum_name(members)
 	let mut each: Vec[String] = []
 	for raising in thrown {
-		each.push(f"crate::{sum}::{raising.error.replace("::", "_")}(thrown) => match thrown.split().0 {{ {cx_arms(raising)} }},")
+		each.push(f"crate::{sum}::{sum_variant(raising.error)}(thrown) => match thrown.split().0 {{ {cx_arms(raising)} }},")
 	}
 	return f"match thrown {{ {each.join(" ")} }}"
 }

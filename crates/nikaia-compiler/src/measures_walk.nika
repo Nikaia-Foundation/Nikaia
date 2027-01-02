@@ -12,6 +12,7 @@
 // `--stack`, in a walk of its own whose proofs nothing else reads.
 
 use std::collections
+use std::parsing
 use logic
 
 /// **What a measure walk is asked** (`recursion.nika` writes it): of each
@@ -121,7 +122,7 @@ fn measures_handed(
 	facts: ref BoundsFacts,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64? {
 	let at = k.saturating_sub(shift)
 	if at < 0 || at >= args.len() {
@@ -140,7 +141,7 @@ fn measures_handed_length(
 	facts: ref BoundsFacts,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64? {
 	let at = k.saturating_sub(shift)
 	if at < 0 || at >= args.len() {
@@ -178,7 +179,7 @@ fn measures_at_call(
 	facts: ref BoundsFacts,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64? {
 	if form.kind == "value" {
 		return measures_handed(walk, form.a, shift, args, facts, context, program, words)
@@ -217,7 +218,7 @@ fn measures_call(
 	facts: ref BoundsFacts,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
 	if !context.measures.on || walk.collecting || walk.checking {
@@ -280,7 +281,7 @@ fn measures_of_comparison(
 	facts: ref BoundsFacts,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: Vec[(i64, String)],
 ) {
 	match cond {
@@ -363,7 +364,7 @@ fn measures_of_body(
 	facts: ref BoundsFacts,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: Vec[(i64, String)],
 ) {
 	for stmt in body.stmts {
@@ -435,7 +436,7 @@ fn measures_of_reads(
 	body: ref Block,
 	changed: ref BoundsChanged,
 	facts: ref BoundsFacts,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: Vec[(i64, String)],
 ) {
 	for expr in visited_in_block(body) {
@@ -468,7 +469,7 @@ fn measures_of_loop(
 	facts: ref BoundsFacts,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[(i64, String)] {
 	let mut found: Vec[(i64, String)] = []
 	measures_of_comparison(
@@ -514,7 +515,7 @@ fn measures_loop(
 	entry: ref BoundsFacts,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
 	if !context.measures.loops || walk.collecting || walk.checking {

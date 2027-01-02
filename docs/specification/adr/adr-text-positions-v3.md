@@ -109,7 +109,9 @@ A scanner that keeps its place holds a `text::Cursor`, a text and a position in
 it. `text::Cursor(t)` stands at `t.start()`; `c.at()` is that position and
 `c.go(p)` sets it to a position of the same text; `c.until(needle)` is the text
 from `at` to the next `needle`, moving past it, or `null` without moving where
-none follows; `c.rest()` is the text from `at`; `c.text()` the whole text.
+none follows; `c.take(n)` is the next `n` bytes, moving past them, or `null`
+without moving past the end or inside a scalar, one test of the boundary for
+both ends; `c.rest()` is the text from `at`; `c.text()` the whole text.
 
 ### D7 — A grammar over text hands out positions of its input.
 

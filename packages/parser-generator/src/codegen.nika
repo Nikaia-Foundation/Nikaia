@@ -92,7 +92,7 @@ fn has_rule(grammar_: ref GrammarDefinition, name: String) -> bool {
 // as doing something. The action is its tokens without the braces it was
 // written in, as `syn::parse2::<syn::Expr>` reads it in the macro; outer
 // attributes are part of the expression there.
-fn does_nothing(action: ref Vec[Tok]) -> bool {
+pub fn does_nothing(action: ref Vec[Tok]) -> bool {
 	if action.len() == 0 {
 		return true
 	}
@@ -156,10 +156,9 @@ pub struct Codegen {
 	pub grammar_: GrammarDefinition,
 	pub user_rules: collections::HashSet[String],
 	pub input_ident: String,
-	// What `input_ty`, `rt_error` and `state_bound` hand back.
+	// What `input_ty` and `rt_error` hand back.
 	input_type: Vec[Tok],
 	error_bound: Vec[Tok],
-	bound_of_state: Vec[Tok],
 	// What `frame::check` established: frame rules and their boundaries,
 	// which rules are a `par_fold` over which frame, and what `frame_end`
 	// stands for in each rule a frame reaches.
@@ -179,8 +178,11 @@ pub struct Codegen {
 	// The rules whose cuts say that they are a `=>`'s (`Codegen::cut`).
 	pub noted_rules: collections::HashSet[String],
 	// The bytes each alternative can begin with, where that is known - the
-	// fast pass's guard on a rule's alternatives (`rt::first_byte`).
+	// fast pass's guard on a rule's alternatives (`choice_of`).
 	pub first_bytes: FirstBytes,
+	// The rules a fold takes its items from, once for each: each is one call in
+	// the loop, which the compiler behind us may cut off from it.
+	pub item_rules: collections::HashSet[String],
 	// Numbers the cut scopes of one grammar, for their depth bindings.
 	pub cut_counter: i64,
 	// `#[stream]` rules and their paths (ADR 27 §3).
@@ -216,10 +218,6 @@ pub struct Codegen {
 	// prefix and suffix steps parse with a sink for what their actions
 	// emit and hand it to `each` (ADR 28).
 	pub each_body: bool,
-	// Set, with `each_body`, while the body of a
-	// `parse_<rule>_reader_each_held` is generated: its steps hand `each` a
-	// `Hold` beside every item (ADR 29).
-	pub held_body: bool,
 	// Set, with `each_body`, while the body of an `_each` entry of a
 	// stream that shelves is generated (ADR 30): its steps hand their
 	// shelf to the context their actions shelve through.
@@ -277,24 +275,49 @@ pub struct Codegen {
 }
 
 impl Codegen {
-	// The extra bound `state T;` puts on a rule's state parameter, empty for
-	// a grammar that declares none. A bound rather than a substitution, so
-	// rules stay generic and one state can serve two grammars - ADR 20.
-	pub fn state_bound(ref self) -> Vec[Tok] {
-		return self.bound_of_state.clone()
+	// The parameter of a function for the user's state, with its comma:
+	// `__WgS: Debug + Clone,`. Nothing in a grammar that declares its state
+	// (`state T;`, `interner I;`), where `__WgS` is a name of the module for
+	// the declared type (`declared_state`).
+	pub fn state_param(ref self) -> Vec[Tok] {
+		if self.declares_state() {
+			return []
+		}
+		return q("__WgS: ::core::fmt::Debug + ::core::clone::Clone,", [])
 	}
 
-	fn state_bound_written(ref self) -> Vec[Tok] {
-		let state = match self.grammar_.state {
-			ty => q("+ ::winnow_grammar::StateOf<#ty>", [("ty", ty_toks(ty))])
-			null => q("", [])
+	// Whether the grammar says what its state is.
+	pub fn declares_state(ref self) -> bool {
+		return self.grammar_.state != null || self.grammar_.interner != null
+	}
+
+	// The user's state of a grammar that declares it: the state, the
+	// interner, or the pair of both.
+	fn declared_state(ref self) -> Vec[Tok] {
+		match self.grammar_.state {
+			ty => {
+				match self.grammar_.interner {
+					names => return q(
+						"(#ty, #names)",
+						[("ty", ty_toks(ty)), ("names", ty_toks(names))],
+					)
+					null => return ty_toks(ty)
+				}
+			}
+			null => {}
 		}
-		// `interner I;` rides on the same `__WgS`, for the same reason - ADR 22.
-		let interner = match self.grammar_.interner {
-			ty => q("+ ::winnow_grammar::InternerOf<#ty>", [("ty", ty_toks(ty))])
-			null => q("", [])
+		return match self.grammar_.interner {
+			names => ty_toks(names)
+			null => []
 		}
-		return q("#state #interner", [("state", state), ("interner", interner)])
+	}
+
+	// The declared interner in a `&mut __WgS` named `held`.
+	pub fn declared_interner(ref self, held: ref Vec[Tok]) -> Vec[Tok] {
+		if self.grammar_.state != null {
+			return q("&mut #held.1", [("held", held.clone())])
+		}
+		return held.clone()
 	}
 
 	// The collection a bound repetition collects into, written without its
@@ -370,18 +393,19 @@ impl Codegen {
 	fn input_ty_written(ref self) -> Vec[Tok] {
 		let ctx = self.ctx_ty()
 		if self.is_bytes() {
-			return q("::winnow_grammar::ParseBytesOf<'a, #ctx>", [("ctx", ctx)])
+			return q("__wg::ParseBytesOf<'a, #ctx>", [("ctx", ctx)])
 		}
-		return q("::winnow_grammar::ParseInputOf<'a, #ctx>", [("ctx", ctx)])
+		return q("__wg::ParseInputOf<'a, #ctx>", [("ctx", ctx)])
 	}
 
 	// The input of a rule that holds its context, whatever the grammar:
 	// what a `par_fold` piece reads, with the context `new_context` made.
+	// Any piece: a result of it does not borrow the input.
 	pub fn held_input_ty(ref self) -> Vec[Tok] {
 		if self.is_bytes() {
-			return q("::winnow_grammar::ParseBytes<'a, __WgS>", [])
+			return q("__wg::ParseBytesOf<'_, __wg::ParseContext<__WgS>>", [])
 		}
-		return q("::winnow_grammar::ParseInput<'a, __WgS>", [])
+		return q("__wg::ParseInputOf<'_, __wg::ParseContext<__WgS>>", [])
 	}
 
 	// The context type of a rule's input. A grammar with a `#[stream]` rule
@@ -393,22 +417,30 @@ impl Codegen {
 		if self.generic_ctx {
 			return q("__WgC", [])
 		}
-		return q("::winnow_grammar::ParseContext<__WgS>", [])
+		return q("__wg::ParseContext<__WgS>", [])
 	}
 
-	// A rule's generic parameter for its state and context, with `bound`
-	// (the grammar's `state_bound`, or nothing) on the user state.
-	pub fn ctx_param(ref self, bound: ref Vec[Tok]) -> Vec[Tok] {
+	// A rule's generic parameter for its context or, where it holds the
+	// context, for the user's state, with its comma.
+	pub fn ctx_param(ref self) -> Vec[Tok] {
 		if self.generic_ctx {
 			let emits = self.emits_bound()
 			let rule = self.current_rule
 			let shelves = self.shelves_bound(rule)
-			return q(
-				"__WgC: ::winnow_grammar::Ctx<State: ::std::fmt::Debug + Clone #bound> #emits #shelves",
-				[("bound", bound.clone()), ("emits", emits), ("shelves", shelves)],
-			)
+			return self.ctx_bound(concat(emits, shelves))
 		}
-		return q("__WgS: ::std::fmt::Debug + Clone #bound", [("bound", bound.clone())])
+		return self.state_param()
+	}
+
+	// `__WgC`, a context of the grammar's state, with the bounds `more`.
+	pub fn ctx_bound(ref self, more: ref Vec[Tok]) -> Vec[Tok] {
+		if self.declares_state() {
+			return q("__WgC: __WgCtx<State = __WgS> #more,", [("more", more.clone())])
+		}
+		return q(
+			"__WgC: __WgCtx<State: ::core::fmt::Debug + ::core::clone::Clone> #more,",
+			[("more", more.clone())],
+		)
 	}
 
 	// What the context of each rule takes from `_state.emit(…)` (ADR 28):
@@ -505,7 +537,7 @@ impl Codegen {
 		let rule = self.current_rule
 		let mut out: Vec[Tok] = []
 		for item in self.rule_emit_items(rule) {
-			append(out, q("+ ::winnow_grammar::Emits<#item>", [("item", ty_toks(item))]))
+			append(out, q("+ __wg::Emits<#item>", [("item", ty_toks(item))]))
 		}
 		return out
 	}
@@ -517,7 +549,7 @@ impl Codegen {
 		let root = path.levels[0].rule
 		let mut out: Vec[Tok] = []
 		for item in self.rule_emit_items(root) {
-			append(out, q("+ ::winnow_grammar::Emits<#item>", [("item", ty_toks(item))]))
+			append(out, q("+ __wg::Emits<#item>", [("item", ty_toks(item))]))
 		}
 		append(out, self.shelves_bound(root))
 		return out
@@ -566,9 +598,37 @@ impl Codegen {
 	// otherwise.
 	pub fn shelves_bound(ref self, rule: String) -> Vec[Tok] {
 		if self.shelves(rule) {
-			return q("+ ::winnow_grammar::Shelves<'a>", [])
+			return q("+ __WgShelves<'a>", [])
 		}
 		return []
+	}
+
+	// Whether an action of `rule`, or of any rule where none is named, emits
+	// or shelves.
+	fn hands_out(ref self, rule: String?) -> bool {
+		for r in self.grammar_.rules {
+			let asked = match rule {
+				name => name == r.name,
+				null => true,
+			}
+			if !asked {
+				continue
+			}
+			for v in r.variants {
+				if names(v.action, "emit") || names(v.action, "shelve") {
+					return true
+				}
+			}
+		}
+		return false
+	}
+
+	// The parse's context, `&mut ParseContext<_>`, of `input`.
+	pub fn context_of(ref self, input: ref Vec[Tok]) -> Vec[Tok] {
+		if self.generic_ctx {
+			return q("__WgCtx::cx_mut(&mut #input.state)", [("input", input.clone())])
+		}
+		return q("&mut #input.state", [("input", input.clone())])
 	}
 
 	// The statement that binds an action's `_state`: where the rule's
@@ -578,14 +638,17 @@ impl Codegen {
 	// `&mut ParseContext` itself.
 	pub fn state_binding(ref self, input: ref Vec[Tok]) -> Vec[Tok] {
 		let rule = self.current_rule
-		if self.rule_emit_items(rule).len() == 0 && !self.shelves(rule) {
-			return q(
-				"let _state = ::winnow_grammar::Ctx::cx_mut(&mut #input.state);",
-				[("input", input.clone())],
-			)
+		let taken = self.rule_emit_items(rule).len() > 0 || self.shelves(rule)
+		if !self.generic_ctx || !taken {
+			let cx = self.context_of(input)
+			// Nothing takes what it emits or shelves, and it is told so.
+			if self.hands_out(rule) {
+				return q("let _state = &mut __WgAct(#cx);", [("cx", cx)])
+			}
+			return q("let _state = #cx;", [("cx", cx)])
 		}
 		return q(
-			"let _state = &mut ::winnow_grammar::Act(&mut #input.state);",
+			"let _state = &mut __WgAct(&mut #input.state);",
 			[("input", input.clone())],
 		)
 	}
@@ -597,22 +660,121 @@ impl Codegen {
 	}
 
 	fn rt_error_written(ref self) -> Vec[Tok] {
-		let ctx = self.ctx_ty()
-		if self.is_bytes() {
-			return q("::winnow_grammar::rt::RtError<'a, #ctx, &'a [u8]>", [("ctx", ctx)])
-		}
-		return q("::winnow_grammar::rt::RtError<'a, #ctx>", [("ctx", ctx)])
+		return q("__wg::RtError + ::core::fmt::Debug + 'static", [])
 	}
 
-	// Where the runtime helpers that yield what they matched live:
-	// `rt` for text, `rt::bytes` for a byte grammar. The helpers that only
-	// step and record are shared and stay `rt::…`.
-	pub fn rts(ref self) -> Vec[Tok] {
+	// A function of the runtime that has a twin for a grammar over bytes:
+	// `__wg::name`, or `__wg::bytes_name`.
+	pub fn rtf(ref self, name: String) -> Vec[Tok] {
 		if self.is_bytes() {
-			return q("::winnow_grammar::rt::bytes", [])
+			return ident_path(f"bytes_{name}")
 		}
-		return q("::winnow_grammar::rt", [])
+		return ident_path(name)
 	}
+}
+
+// `body`, an expression over `input`, as the closure a function of the
+// runtime runs. Where nothing is matched, such as after the last literal of
+// a sequence, `body` does not read `input`, and Rust would say so.
+pub fn called(body: ref Vec[Tok]) -> Vec[Tok] {
+	if !may_name_input(body) {
+		return q(
+			"|_: &mut _| -> ::core::result::Result<_, __WgThrown<__wg::ErrMode<__WgEr>>> { #body }",
+			[("body", body.clone())],
+		)
+	}
+	return q(
+		"|input: &mut _| -> ::core::result::Result<_, __WgThrown<__wg::ErrMode<__WgEr>>> { #body }",
+		[("body", body.clone())],
+	)
+}
+
+// Can `body` name `input`? Generated code is one text here, and searching it
+// for the word is enough: a `true` too many costs nothing.
+fn may_name_input(body: ref Vec[Tok]) -> bool {
+	for t in body {
+		let may = match t {
+			Tok::Ident(id) => id == "input"
+			Tok::Group(_, inner) => may_name_input(inner)
+			Tok::Text(text) => text.contains("input")
+			else => false
+		}
+		if may {
+			return true
+		}
+	}
+	return false
+}
+
+// The step where nothing stands, such as the separator a fold does not have.
+pub fn no_step() -> Vec[Tok] {
+	return called(ok_unit())
+}
+
+// `Ok(value)` of a pattern, which says its error type: a block that ends in it
+// stands directly before a `?`, where nothing else would.
+pub fn ok(value: ref Vec[Tok]) -> Vec[Tok] {
+	return q(
+		"::core::result::Result::<_, __WgThrown<__wg::ErrMode<__WgEr>>>::Ok(#value)",
+		[("value", value.clone())],
+	)
+}
+
+// The type of a rule's answer: `ret`, or a failure of the pass.
+pub fn ok_type(ret: ref Vec[Tok]) -> Vec[Tok] {
+	return q(
+		"::core::result::Result<#ret, __WgThrown<__wg::ErrMode<__WgEr>>>",
+		[("ret", ty_toks(ret))],
+	)
+}
+
+// `result` of an entry of the runtime, whose error is always a `ParseError`,
+// with that error itself.
+pub fn reported(result: ref Vec[Tok]) -> Vec[Tok] {
+	return q(
+		"#result.map_err(|__wgl_e| ::nikaia_std::error::taken::<__wg::ParseError, _>(__wgl_e).split().0)",
+		[("result", result.clone())],
+	)
+}
+
+// `Ok(())`: a pattern whose value nobody reads.
+pub fn ok_unit() -> Vec[Tok] {
+	return ok(q("()", []))
+}
+
+// `p` run and its value dropped.
+pub fn dropped(p: ref Vec[Tok]) -> Vec[Tok] {
+	return q("{ let _ = #p?; #done }", [("p", p.clone()), ("done", ok_unit())])
+}
+
+// A failure of the pattern: `Err(e)`, `e` being an `ErrMode`.
+pub fn thrown(e: ref Vec[Tok]) -> Vec[Tok] {
+	return q(
+		"::core::result::Result::Err(__WgThrown::<__wg::ErrMode<__WgEr>>::from(#e))",
+		[("e", e.clone())],
+	)
+}
+
+// `__wg::name`: a function of the runtime.
+pub fn ident_path(name: String) -> Vec[Tok] {
+	return q("__wg::#name", [("name", ident(name))])
+}
+
+// A call of a runtime function that takes a rule, with its error in the form
+// the pattern around it reports: a rule does not pause, so the call is of the
+// function's synchronous form (`__sync`, which the compiler writes beside it).
+pub fn entered(call: ref Vec[Tok]) -> Vec[Tok] {
+	return q("#call.map_err(__WgEntering::held)", [("call", call.clone())])
+}
+
+// An `i64`, as the runtime counts.
+pub fn count_lit(n: i64) -> Vec[Tok] {
+	return [Tok::Lit(f"{n}i64")]
+}
+
+// The bytes of `text`: `b"…"`.
+pub fn byte_str(text: String) -> Vec[Tok] {
+	return q("#text.as_bytes()", [("text", str_lit(text))])
 }
 
 pub fn codegen_new(grammar_: GrammarDefinition, frames: Frames, streams: Streams) -> Codegen {
@@ -639,6 +801,7 @@ pub fn codegen_new(grammar_: GrammarDefinition, frames: Frames, streams: Streams
 	let literal = literal_rules(grammar_)
 	let consuming = consuming_rules(grammar_)
 	let fb = first_bytes_new(grammar_)
+	let items = fold_items(grammar_)
 	let ws_empty = empty_ws(grammar_)
 	let noted = noted_rules(grammar_)
 	let covered = if dual {
@@ -658,6 +821,7 @@ pub fn codegen_new(grammar_: GrammarDefinition, frames: Frames, streams: Streams
 		consuming_rules: consuming,
 		noted_rules: noted,
 		first_bytes: fb,
+		item_rules: items,
 		cut_counter: 0,
 		streams: streams,
 		streaming: all_edges,
@@ -666,13 +830,11 @@ pub fn codegen_new(grammar_: GrammarDefinition, frames: Frames, streams: Streams
 		plain_calls: false,
 		plain_items: false,
 		each_body: false,
-		held_body: false,
 		shelf_body: false,
 		async_body: false,
 		current_rule: "",
 		input_type: [],
 		error_bound: [],
-		bound_of_state: [],
 		emit_bounds: collections::HashMap(),
 		shelve_rules: collections::HashSet(),
 		dual: dual,
@@ -688,7 +850,6 @@ pub fn codegen_new(grammar_: GrammarDefinition, frames: Frames, streams: Streams
 	// once.
 	cg.input_type = cg.input_ty_written()
 	cg.error_bound = cg.rt_error_written()
-	cg.bound_of_state = cg.state_bound_written()
 	cg.emit_bounds = cg.compute_emit_bounds()
 	cg.shelve_rules = cg.compute_shelve_rules()
 	return cg
@@ -730,14 +891,13 @@ impl Codegen {
 		let has_user_ws = self.user_rules.contains("WS")
 		let input_ty = self.input_ty()
 		let rt_error = self.rt_error()
-		let rts = self.rts()
 		let wgc = self.ctx_ty()
 		self.current_rule = "WS"
-		let ws_param = self.ctx_param([])
+		let ws_param = self.ctx_param()
 
 		let class = q(
-			"#rts::class::<#wgc, __WgEr>(::winnow_grammar::ascii::AsciiClass::MULTISPACE, 0)",
-			[("rts", rts), ("wgc", wgc)],
+			"#class::<#wgc, __WgEr>(input, &__wg::ascii::MULTISPACE, 0)",
+			[("class", self.rtf("class")), ("wgc", wgc)],
 		)
 		let default_ws = self.edge(class, null)
 
@@ -751,13 +911,10 @@ impl Codegen {
 		} else {
 			ws_parser = q("
 				#[allow(dead_code)]
-				fn WS<'a, #ws_param, __WgEr: #rt_error>(
+				fn WS<'a, #ws_param __WgEr: #rt_error>(
 					input: &mut #input_ty,
-				) -> ::winnow::Result<(), ::winnow::error::ErrMode<__WgEr>> {
-					use ::winnow::Parser;
-					#default_ws
-					.parse_next(input)
-					.map(|_| ())
+				) -> ::core::result::Result<(), __WgThrown<__wg::ErrMode<__WgEr>>> {
+					#default_ws.map(|_| ())
 				}
 			", [("ws_param", ws_param.clone()), ("rt_error", rt_error.clone()), ("input_ty", input_ty.clone()), ("default_ws", default_ws)])
 		}
@@ -775,19 +932,101 @@ impl Codegen {
 				self.streaming = false
 				edge_ws = q("
 					#[allow(dead_code, non_snake_case)]
-					fn __edge_WS<'a, #ws_param, __WgEr: #rt_error>(
+					fn __edge_WS<'a, #ws_param __WgEr: #rt_error>(
 						input: &mut #input_ty,
-					) -> ::winnow::Result<(), ::winnow::error::ErrMode<__WgEr>> {
-						use ::winnow::Parser;
-						#tracked_ws
-						.parse_next(input)
-						.map(|_| ())
+					) -> ::core::result::Result<(), __WgThrown<__wg::ErrMode<__WgEr>>> {
+						#tracked_ws.map(|_| ())
 					}
 				", [("ws_param", ws_param), ("rt_error", rt_error), ("input_ty", input_ty), ("tracked_ws", tracked_ws)])
 			}
-			return q("#ws_parser #edge_ws", [("ws_parser", ws_parser), ("edge_ws", edge_ws)])
+			append(ws_parser, edge_ws)
+			append(ws_parser, self.skip_fns())
+			self.streaming = true
+			append(ws_parser, self.skip_fns())
+			self.streaming = false
+			return ws_parser
 		}
+		append(ws_parser, self.skip_fns())
 		return ws_parser
+	}
+
+	// What a grammar with a `#[stream]` rule, whose rules are generic over
+	// their context, needs of it: the context itself to write, the one a
+	// stream lends to its steps, and an action's `_state` where it emits or
+	// shelves.
+	fn context_traits(ref self) -> Vec[Tok] {
+		if !self.generic_ctx && !self.hands_out(null) {
+			return []
+		}
+		return q("
+			pub trait __WgCtx: __wg::Ctx {
+				fn cx_mut(&mut self) -> &mut __wg::ParseContext<Self::State>;
+			}
+			impl<S> __WgCtx for __wg::ParseContext<S> {
+				#[inline]
+				fn cx_mut(&mut self) -> &mut __wg::ParseContext<S> { self }
+			}
+			pub struct __WgLent<'c, S>(pub &'c mut __wg::ParseContext<S>);
+			impl<S> __wg::Ctx for __WgLent<'_, S> {
+				type State = S;
+				#[inline]
+				fn cx(&self) -> &__wg::ParseContext<S> { self.0 }
+				#[inline]
+				fn with_context<R>(&mut self, body: impl ::core::ops::FnOnce(&mut __wg::ParseContext<S>) -> R) -> R {
+					let out = body(self.0);
+					out
+				}
+			}
+			impl<S> __WgCtx for __WgLent<'_, S> {
+				#[inline]
+				fn cx_mut(&mut self) -> &mut __wg::ParseContext<S> { self.0 }
+			}
+			impl<S, T> __wg::Emits<T> for __WgLent<'_, S> {
+				#[inline]
+				fn emit(&mut self, value: T) -> bool { __wg::Emits::emit(&mut *self.0, value) }
+			}
+			impl<C: __WgCtx, E, H> __WgCtx for __wg::Emitting<C, E, H> {
+				#[inline]
+				fn cx_mut(&mut self) -> &mut __wg::ParseContext<C::State> { self.cx.cx_mut() }
+			}
+			struct __WgAct<'c, C>(&'c mut C);
+			impl<C: __WgCtx> ::core::ops::Deref for __WgAct<'_, C> {
+				type Target = __wg::ParseContext<C::State>;
+				#[inline]
+				fn deref(&self) -> &Self::Target { __wg::Ctx::cx(self.0) }
+			}
+			impl<C: __WgCtx> ::core::ops::DerefMut for __WgAct<'_, C> {
+				#[inline]
+				fn deref_mut(&mut self) -> &mut Self::Target { self.0.cx_mut() }
+			}
+			impl<C> __WgAct<'_, C> {
+				#[inline]
+				fn emit<T>(&mut self, value: T) -> bool where C: __wg::Emits<T> { __wg::Emits::emit(self.0, value) }
+				#[inline]
+				fn shelve<'a>(&mut self, text: ::std::string::String) -> ::core::result::Result<&'a str, ::std::string::String>
+				where
+					C: __WgShelves<'a>,
+				{
+					let kept = self.0.shelve(text);
+					kept
+				}
+			}
+			pub trait __WgShelves<'a> {
+				#[inline]
+				fn shelve(&mut self, text: ::std::string::String) -> ::core::result::Result<&'a str, ::std::string::String> {
+					::core::result::Result::Err(text)
+				}
+			}
+			impl<S> __WgShelves<'_> for __wg::ParseContext<S> {}
+			impl<S> __WgShelves<'_> for __WgLent<'_, S> {}
+			impl<C, E> __WgShelves<'_> for __wg::Emitting<C, E, __wg::NoShelf> {}
+			impl<'a, C, E> __WgShelves<'a> for __wg::Emitting<C, E, &'a __wg::Texts> {
+				#[inline]
+				fn shelve(&mut self, text: ::std::string::String) -> ::core::result::Result<&'a str, ::std::string::String> {
+					::core::result::Result::Ok(self.shelf.put(text.into()))
+				}
+			}
+		", [])
 	}
 
 	pub fn generate(mut self) -> Vec[Tok] sync {
@@ -799,38 +1038,30 @@ impl Codegen {
 
 		let (rules, tracked) = self.generate_rules()
 
-		// `state T;`: a grammar-local extension trait, so that an action
-		// writes `_state.user()` and gets a `&mut T` with no turbofish and no
-		// second live borrow of the context - ADR 20.
-		let interner_accessor = match self.grammar_.interner {
-			ty => q("
-				trait __DeclaredInterner { fn declared_interner(&mut self) -> &mut #ty; }
-				impl<__WgS: ::winnow_grammar::InternerOf<#ty>> __DeclaredInterner
-					for ::winnow_grammar::ParseContext<__WgS>
-				{
-					#[inline]
-					fn declared_interner(&mut self) -> &mut #ty {
-						::winnow_grammar::InternerOf::<#ty>::interner(&mut self.user_state)
-					}
-				}
-			", [("ty", ty_toks(ty))])
-			null => []
+		// `state T;` and `interner I;`: the state's type is the declared one, and
+		// an action writes `_state.user()` for a `&mut T`.
+		let mut state: Vec[Tok] = []
+		if self.declares_state() {
+			state = q("type __WgS = #declared;", [("declared", self.declared_state())])
 		}
-
-		let state_accessor = match self.grammar_.state {
-			ty => q("
-				trait __UserState { fn user(&mut self) -> &mut #ty; }
-				impl<__WgS: ::winnow_grammar::StateOf<#ty>> __UserState
-					for ::winnow_grammar::ParseContext<__WgS>
-				{
-					#[inline]
-					fn user(&mut self) -> &mut #ty {
-						::winnow_grammar::StateOf::state(&mut self.user_state)
-					}
+		match self.grammar_.state {
+			ty => {
+				let part = if self.grammar_.interner != null {
+					q("&mut self.user_state.0", [])
+				} else {
+					q("&mut self.user_state", [])
 				}
-			", [("ty", ty_toks(ty))])
-			null => []
+				append(state, q("
+					trait __UserState { fn user(&mut self) -> &mut #ty; }
+					impl __UserState for __wg::ParseContext<__WgS> {
+						#[inline]
+						fn user(&mut self) -> &mut #ty { #part }
+					}
+				", [("ty", ty_toks(ty)), ("part", part)]))
+			}
+			null => {}
 		}
+		let contexts = self.context_traits()
 
 		let ws_parser = self.generate_ws()
 
@@ -844,19 +1075,20 @@ impl Codegen {
 
 				#use_statements
 
-				#state_accessor
-				#interner_accessor
+				use ::nikaia_std::parser_runtime as __wg;
+				use ::nikaia_std::error::{Entering as __WgEntering, Thrown as __WgThrown};
+				#[allow(unused_imports)]
+				use ::nikaia_std::rt::exec::settled as __wg_settled;
 
-				use ::winnow::prelude::*;
-				use ::winnow::token::literal;
-				use ::winnow::combinator::{alt, repeat, opt, delimited, preceded};
+				#state
+				#contexts
 
 				#ws_parser
 
 				#rules
 				#tracked
 			}
-		", [("grammar_name", grammar_name), ("use_statements", use_statements), ("state_accessor", state_accessor), ("interner_accessor", interner_accessor), ("ws_parser", ws_parser), ("rules", rules), ("tracked", tracked)])
+		", [("grammar_name", grammar_name), ("use_statements", use_statements), ("state", state), ("contexts", contexts), ("ws_parser", ws_parser), ("rules", rules), ("tracked", tracked)])
 	}
 }
 
@@ -997,6 +1229,11 @@ pub fn expr_toks(ts: ref Vec[Tok]) -> Vec[Tok] {
 // `quote!(#n)` for a `usize`: `3usize`.
 pub fn usize_lit(n: i64) -> Vec[Tok] {
 	return [Tok::Lit(f"{n}usize")]
+}
+
+/// A literal `7i64`.
+pub fn i64_lit(n: i64) -> Vec[Tok] {
+	return [Tok::Lit(f"{n}i64")]
 }
 
 pub fn u8_lit(n: i64) -> Vec[Tok] {
@@ -1417,6 +1654,36 @@ pub fn path_get_ident(path: ref Vec[Tok]) -> String? {
 // `path.is_ident(name)`
 pub fn path_is_ident(path: ref Vec[Tok], name: String) -> bool {
 	return path.len() == 1 && is_ident(path[0], name)
+}
+
+// The rules that are the item of a `fold` or a `par_fold`, by name.
+fn fold_items(g: ref GrammarDefinition) -> collections::HashSet[String] {
+	let mut items: collections::HashSet[String] = collections::HashSet()
+	let mut inside: Vec[ModelPattern] = []
+	for r in g.rules {
+		for v in r.variants {
+			for p in v.pattern {
+				inside.push(p.clone())
+			}
+		}
+	}
+	while inside.len() > 0 {
+		let p = inside.pop() ?? ModelPattern::Cut
+		match p {
+			ModelPattern::Fold(f) => match f.pattern {
+				ModelPattern::RuleCall(_, path, _, _) => match path_ident(path) {
+					name => items.insert(name)
+					null => {}
+				}
+				else => {}
+			}
+			else => {}
+		}
+		for q in children(p) {
+			inside.push(q)
+		}
+	}
+	return items
 }
 
 // `path.segments.len()`

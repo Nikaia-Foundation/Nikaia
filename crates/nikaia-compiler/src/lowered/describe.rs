@@ -222,7 +222,7 @@ pub(crate) fn method_entry(method: &RustMethod, key: &str, crate_word: &str, par
         names.push(nikaia_std::block::Text::from(arg.name.to_string()));
         written_types.push(nikaia_std::block::Text::from(arg.ty.to_string()));
     }
-    let written = WrittenFn { names, types: written_types, result: nikaia_std::block::Text::from(method.function.result.to_string()), pauses: method.function.pauses, parameters: parameters.copy_owned() };
+    let written = WrittenFn { names, types: written_types, result: nikaia_std::block::Text::from(method.function.result.to_string()), pauses: method.function.pauses, parameters: parameters.copy_owned(), receiver: nikaia_std::block::Text::from(method.receiver.to_string()), bounds: nikaia_std::block::Text::from(method.function.bounds.to_string()) };
     let mut entry = contract(&written, crate_word, types, mentioned);
     #[allow(unused_mut)] let mut opaque: Vec<String> = vec![];
     let mut signature = nikaia_std::index::or(entry.signature, || Signature::empty());
@@ -301,7 +301,7 @@ pub(crate) fn contract_of(function: &Function, crate_word: &str, types: &collect
         names.push(nikaia_std::block::Text::from(arg.name.to_string()));
         written_types.push(nikaia_std::block::Text::from(arg.ty.to_string()));
     }
-    let written = WrittenFn { names, types: written_types, result: nikaia_std::block::Text::from(function.result.to_string()), pauses: function.pauses, parameters: function.parameters.copy_owned() };
+    let written = WrittenFn { names, types: written_types, result: nikaia_std::block::Text::from(function.result.to_string()), pauses: function.pauses, parameters: function.parameters.copy_owned(), receiver: String::from(""), bounds: nikaia_std::block::Text::from(function.bounds.to_string()) };
     contract(&written, crate_word, types, mentioned)
 }
 

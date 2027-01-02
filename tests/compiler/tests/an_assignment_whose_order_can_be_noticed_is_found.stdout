@@ -1,0 +1,9 @@
+exit 0
+plain_a_name: false
+plain_a_call_that_only_computes: false
+plain_one_side_prints: false
+plain_a_sum: false
+noticed_the_right_side_changes_the_index: true
+noticed_the_index_changes_the_right_side: true
+noticed_both_print: true
+noticed_in_a_block: true

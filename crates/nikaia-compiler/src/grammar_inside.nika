@@ -7,6 +7,7 @@
 // reach it cannot run, and is refused by the name of the run it would hold.
 
 use std::collections
+use std::parsing
 
 /// One body of the program, as the choice reads it.
 struct InsideBody {
@@ -112,7 +113,7 @@ pub fn grammar_inside_refusal(
 /// a test or a benchmark, so none stays.
 pub fn grammar_inside_without(
 	mut items: Vec[Spanned[Item]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	package: String?,
 	gone: ref collections::BTreeMap[String, String],
 ) {
@@ -430,9 +431,9 @@ fn inside_path(unit: ref ParsedView, owner: String, written: String) -> String {
 // What a `dsl` block names, as written.
 fn inside_block_named(
 	unit: ref ParsedView,
-	target: winnow_grammar::Symbol,
-	package: winnow_grammar::Symbol?,
-	entry: winnow_grammar::Symbol?,
+	target: parsing::Symbol,
+	package: parsing::Symbol?,
+	entry: parsing::Symbol?,
 ) -> String {
 	let mut named = unit.text(target)
 	if package != null {

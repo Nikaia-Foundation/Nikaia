@@ -1,0 +1,18 @@
+# Test harness only: the names of `winnow-grammar` the transplanted tests
+# write (`../../transplant.sh`), over the runtime in Nikaia.
+[package]
+name = "winnow-grammar"
+version = "0.2.0"
+edition = "2024"
+publish = false
+
+[features]
+rayon = []
+
+[lib]
+name = "winnow_grammar"
+
+[dependencies]
+nikaia-std = { path = "../nikaia-std" }
+winnow = { path = "../winnow" }
+paste = "1.0"

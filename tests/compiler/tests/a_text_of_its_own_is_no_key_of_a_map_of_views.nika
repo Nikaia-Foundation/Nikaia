@@ -1,0 +1,12 @@
+// Text of its own written as the key of a map keyed by views is refused, as
+// `insert` refuses it (ADR-views-v5 D4): the map would keep a view of a value
+// that nothing keeps.
+use std::collections
+
+fn main() throws {
+	let k = f"x{1}"
+	let mut n: collections::HashMap[ref String, i64] = collections::HashMap()
+	n[k] = 3
+	n[f"y{2}"] = 4
+	println(n.len())
+}

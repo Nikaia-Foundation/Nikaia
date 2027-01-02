@@ -17,6 +17,7 @@
 // where the grammar was written.
 
 use std::collections
+use std::parsing
 
 /// **The name a copied grammar has in the package that calls it**:
 /// `toml__Toml` for `toml::Toml`, which no item of the package is called.
@@ -47,7 +48,7 @@ struct GrammarPackagesWalk {
 	package: String,
 	names: collections::BTreeSet[String],
 	made: collections::BTreeSet[String],
-	bound: Vec[winnow_grammar::Symbol],
+	bound: Vec[parsing::Symbol],
 	read: collections::BTreeSet[String],
 	/// The library's own copies of a third package's functions, each with the
 	/// path this package calls the function by (`grammar_types_handed_on`).
@@ -61,8 +62,8 @@ impl GrammarPackagesWalk {
 	/// Whether `name` means the library's item here.
 	fn theirs(
 		ref self,
-		name: winnow_grammar::Symbol,
-		words: ref winnow_grammar::InternerContext,
+		name: parsing::Symbol,
+		words: ref parsing::InternerContext,
 	) -> bool {
 		return self.names.contains(words.resolve(name)) && !self.bound.contains(name)
 	}
@@ -82,7 +83,7 @@ impl GrammarPackagesWalk {
 /// parameter, or one of a reflected field.
 pub fn grammar_packages_made(
 	args: ref Vec[FnArg],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 ) -> bool {
 	for arg in args {
@@ -114,8 +115,8 @@ pub fn grammar_packages_taken(
 	made: ref collections::BTreeSet[String],
 	on: ref collections::BTreeMap[String, String],
 	thirds: ref collections::BTreeMap[String, String],
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut read: collections::BTreeSet[String],
 ) -> Vec[Spanned[Item]] {
 	let mut out: Vec[Spanned[Item]] = []
@@ -152,6 +153,11 @@ pub fn grammar_packages_taken(
 				let mut copy = grammar_types_offered_only(def, words)
 				copy.name = intern(grammar_packages_copied(package, called))
 				copy.public = false
+				if copy.output != null {
+					let mut output = copy.output?.clone() ?? continue
+					grammar_packages_type(output.node, words, intern, walk)
+					copy.output = output
+				}
 				for mut rule in copy.rules {
 					grammar_packages_rule(rule, words, intern, walk)
 				}
@@ -207,9 +213,9 @@ pub fn grammar_packages_taken(
 /// the name `named`, for the package alone.
 fn grammar_packages_function(
 	mut item: Item,
-	named: winnow_grammar::Symbol,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	named: parsing::Symbol,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarPackagesWalk,
 ) {
 	match item {
@@ -240,7 +246,7 @@ fn grammar_packages_function(
 }
 
 /// The function `item` under the name `named`, no longer `pub`.
-fn grammar_packages_named(mut item: Item, named: winnow_grammar::Symbol) {
+fn grammar_packages_named(mut item: Item, named: parsing::Symbol) {
 	match item {
 		Item::Fn { name, generics, receiver, args, config, spread, ret_type, body, is_sync, sync_by, is_public, can_throw, is_extern, ret_from } => {
 			item = Item::Fn {
@@ -267,12 +273,12 @@ fn grammar_packages_named(mut item: Item, named: winnow_grammar::Symbol) {
 /// The traits the type parameters are bound by, by their path.
 fn grammar_packages_bounds(
 	mut generics: Vec[GenericParam],
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarPackagesWalk,
 ) {
 	for mut parameter in generics {
-		let mut bounds: Vec[winnow_grammar::Symbol] = []
+		let mut bounds: Vec[parsing::Symbol] = []
 		for bound in parameter.bounds {
 			bounds.push(grammar_packages_symbol(bound, words, intern, walk))
 		}
@@ -282,8 +288,8 @@ fn grammar_packages_bounds(
 
 fn grammar_packages_rule(
 	mut rule: GrammarRule,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarPackagesWalk,
 ) {
 	walk.bound = []
@@ -310,8 +316,8 @@ fn grammar_packages_rule(
 
 fn grammar_packages_alts(
 	mut alts: Vec[GrammarAlt],
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarPackagesWalk,
 ) {
 	for mut alt in alts {
@@ -326,11 +332,11 @@ fn grammar_packages_alts(
 
 /// A name written as the library's where it is one: `toml::Entry`.
 fn grammar_packages_symbol(
-	name: winnow_grammar::Symbol,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	name: parsing::Symbol,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarPackagesWalk,
-) -> winnow_grammar::Symbol {
+) -> parsing::Symbol {
 	if walk.theirs(name, words) {
 		let called = f"{words.resolve(name)}"
 		if walk.copied(called) {
@@ -352,18 +358,18 @@ fn grammar_packages_symbol(
 /// What the calling package calls the package a `use` names, null where it is
 /// none of `thirds`: a Rust crate, or a module of `std`.
 fn grammar_packages_third(
-	path: ref Vec[winnow_grammar::Symbol],
+	path: ref Vec[parsing::Symbol],
 	thirds: ref collections::BTreeMap[String, String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> String? {
 	return null if path.len() != 1
 	return thirds.get(words.resolve(path[0]))?.clone()
 }
 
 fn grammar_packages_path(
-	mut path: Vec[winnow_grammar::Symbol],
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	mut path: Vec[parsing::Symbol],
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarPackagesWalk,
 ) {
 	return if path.len() == 0
@@ -385,8 +391,8 @@ fn grammar_packages_path(
 
 fn grammar_packages_type(
 	mut ty: Type,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarPackagesWalk,
 ) {
 	if !ty.is_tuple && ty.count == null {
@@ -404,8 +410,8 @@ fn grammar_packages_type(
 
 fn grammar_packages_maybe_type(
 	mut ty: Type?,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarPackagesWalk,
 ) {
 	if ty != null {
@@ -415,8 +421,8 @@ fn grammar_packages_maybe_type(
 
 fn grammar_packages_patterns(
 	mut parts: Vec[Spanned[Pattern]],
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarPackagesWalk,
 ) {
 	for mut part in parts {
@@ -428,8 +434,8 @@ fn grammar_packages_patterns(
 /// grammar's own, whatever the library declares under that name.
 fn grammar_packages_pattern(
 	mut pattern: Pattern,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarPackagesWalk,
 ) {
 	match pattern {
@@ -498,7 +504,7 @@ fn grammar_packages_pattern(
 				grammar_packages_pattern(one.node, words, intern, walk)
 				on_unknown2 = one
 			}
-			let mut named: winnow_grammar::Symbol? = null
+			let mut named: parsing::Symbol? = null
 			if on_name != null {
 				named = grammar_packages_symbol(on_name, words, intern, walk)
 			}
@@ -520,7 +526,7 @@ fn grammar_packages_pattern(
 /// The names a pattern of a `match` binds, put in scope.
 fn grammar_packages_bind(pattern: ref MatchPattern, mut walk: GrammarPackagesWalk) {
 	match pattern {
-		MatchPattern::Path(path) => if path.len() == 1 {
+		MatchPattern::Path(path, ..) => if path.len() == 1 {
 			walk.bound.push(path[0])
 		},
 		MatchPattern::RestNamed(name) => walk.bound.push(name),
@@ -548,26 +554,48 @@ fn grammar_packages_bind(pattern: ref MatchPattern, mut walk: GrammarPackagesWal
 	}
 }
 
+/// A pattern's path, with the types it writes in brackets
+/// (ADR-generic-enums-v1 D9), which stand one segment further on where the
+/// package's name is put in front.
+fn grammar_packages_pattern_path(
+	mut path: Vec[parsing::Symbol],
+	mut args: PatternArguments?,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
+	mut walk: GrammarPackagesWalk,
+) {
+	let before = path.len()
+	grammar_packages_path(path, words, intern, walk)
+	let mut written: PatternArguments = args?.clone() ?? return
+	if path.len() > before && written.after < path.len() {
+		written.after += 1
+	}
+	for mut ty in written.types {
+		grammar_packages_type(ty, words, intern, walk)
+	}
+	args = written
+}
+
 /// The types and variants a pattern of a `match` names, by their path.
 fn grammar_packages_matched(
 	mut pattern: MatchPattern,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarPackagesWalk,
 ) {
 	match pattern {
 		// One word binds, `Op::Times` names.
-		MatchPattern::Path(path) => if path.len() > 1 {
-			grammar_packages_path(path, words, intern, walk)
+		MatchPattern::Path(path, args) => if path.len() > 1 || args != null {
+			grammar_packages_pattern_path(path, args, words, intern, walk)
 		},
-		MatchPattern::Tuple { path, parts } => {
-			grammar_packages_path(path, words, intern, walk)
+		MatchPattern::Tuple { path, args, parts } => {
+			grammar_packages_pattern_path(path, args, words, intern, walk)
 			for mut part in parts {
 				grammar_packages_matched(part, words, intern, walk)
 			}
 		},
-		MatchPattern::Named { path, fields, .. } => {
-			grammar_packages_path(path, words, intern, walk)
+		MatchPattern::Named { path, args, fields, .. } => {
+			grammar_packages_pattern_path(path, args, words, intern, walk)
 			for mut field in fields {
 				grammar_packages_matched(field.pat, words, intern, walk)
 			}
@@ -588,8 +616,8 @@ fn grammar_packages_matched(
 
 fn grammar_packages_block(
 	mut block: Block,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarPackagesWalk,
 ) {
 	let depth = walk.bound.len()
@@ -601,8 +629,8 @@ fn grammar_packages_block(
 
 fn grammar_packages_maybe_block(
 	mut block: Block?,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarPackagesWalk,
 ) {
 	if block != null {
@@ -612,8 +640,8 @@ fn grammar_packages_maybe_block(
 
 fn grammar_packages_stmt(
 	mut stmt: Stmt,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarPackagesWalk,
 ) {
 	match stmt {
@@ -655,8 +683,8 @@ fn grammar_packages_stmt(
 
 fn grammar_packages_maybe(
 	mut expr: Expr?,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarPackagesWalk,
 ) {
 	if expr != null {
@@ -666,8 +694,8 @@ fn grammar_packages_maybe(
 
 fn grammar_packages_all(
 	mut all: Vec[Expr],
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarPackagesWalk,
 ) {
 	for mut each in all {
@@ -677,8 +705,8 @@ fn grammar_packages_all(
 
 fn grammar_packages_config(
 	mut config: Vec[ConfigArg],
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarPackagesWalk,
 ) {
 	for mut option in config {
@@ -688,8 +716,8 @@ fn grammar_packages_config(
 
 fn grammar_packages_fields(
 	mut fields: Vec[FieldInit],
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarPackagesWalk,
 ) {
 	for mut field in fields {
@@ -699,8 +727,8 @@ fn grammar_packages_fields(
 
 fn grammar_packages_expr(
 	mut expr: Expr,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarPackagesWalk,
 ) {
 	match expr {
@@ -713,7 +741,7 @@ fn grammar_packages_expr(
 						id,
 					)
 				} else {
-					let path: Vec[winnow_grammar::Symbol] = [intern(walk.package), name]
+					let path: Vec[parsing::Symbol] = [intern(walk.package), name]
 					expr = Expr::Path(path, id)
 				}
 				return

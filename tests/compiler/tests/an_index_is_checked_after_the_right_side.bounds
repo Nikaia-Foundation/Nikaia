@@ -1,0 +1,12 @@
+bounds in tests/an_index_is_checked_after_the_right_side.nika: 9 indexes, 2 proved; 2 operations, 0 proved
+    16  self.slots[self.end]  checked: an index held in a field, which no rule of its type bounds against the list's length: a found rule between two fields (ADR-contracts-v1 D21) would
+    27  v[1]                  checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-contracts-v1 D4) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+    36  v[i]                  checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    40  v[0] + i              checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    40  v[0]                  proved
+    46  v[i]                  checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    50  v[2] + i              checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    50  v[2]                  proved
+    55  v[1]                  checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-contracts-v1 D4) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+    56  v[1]                  checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-contracts-v1 D4) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+    59  r.slots[2]            checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-contracts-v1 D4) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would

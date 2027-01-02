@@ -40,7 +40,7 @@ pub(crate) const PARTS: i64 = 27;
 #[derive(Debug)]
 pub(crate) struct Interned {
     pub(crate) numbers: nikaia_std::lock::Crossing<collections::BTreeMap<String, u32>>,
-    pub(crate) texts: Vec<lock::Once<Vec<lock::Once<String>>>>,
+    pub(crate) texts: lock::Once<Vec<lock::Once<Vec<lock::Once<String>>>>>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for Interned {
@@ -49,7 +49,7 @@ impl nikaia_std::block::DeepSize for Interned {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct InternerContext {
     pub(crate) shared: std::sync::Arc<Interned>,
 }
@@ -62,6 +62,7 @@ impl nikaia_std::block::DeepSize for InternerContext {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline]
 pub(crate) fn place_of(number: u32) -> (i64, i64) {
     let beyond = i64::from(number) + FIRST;
     let part: i64 = unsafe { nikaia_std::proven::sub::<i64>(57i64, i64::from(beyond.leading_zeros())) };
@@ -71,7 +72,7 @@ pub(crate) fn place_of(number: u32) -> (i64, i64) {
 impl InternerContext {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn new() -> InternerContext { InternerContext { shared: std::sync::Arc::new(Interned { numbers: nikaia_std::lock::Crossing::weighed(collections::BTreeMap::new(), |value| nikaia_std::__nikaia_deep_size!(*value)), texts: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match 0..PARTS { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |_| { lock::Once::new() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) }) } }
+    pub fn new() -> InternerContext { InternerContext { shared: std::sync::Arc::new(Interned { numbers: nikaia_std::lock::Crossing::weighed(collections::BTreeMap::new(), |value| nikaia_std::__nikaia_deep_size!(*value)), texts: lock::Once::new() }) } }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn clone(&self) -> InternerContext { InternerContext { shared: self.shared.clone() } }
@@ -84,7 +85,8 @@ impl InternerContext {
             None => None,
         }, || self.enter(text).into());
         let (part, at) = place_of(number);
-        let texts = (*(&self.shared.texts[nikaia_std::index::at(part)])).get(|| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match 0..FIRST << part { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |_| { lock::Once::new() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) });
+        let parts = self.shared.texts.get(|| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match 0..PARTS { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |_| { lock::Once::new() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) });
+        let texts = (*(&parts[nikaia_std::index::at(part)])).get(|| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match 0..FIRST << part { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |_| { lock::Once::new() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) });
         (*(&texts[nikaia_std::index::at(at)])).get(|| { nikaia_std::block::Text::from(text.to_string()) });
         Symbol { number }
     }
@@ -101,9 +103,11 @@ impl InternerContext {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline]
     pub fn resolve(&self, symbol: &Symbol) -> &str {
         let (part, at) = place_of(symbol.number);
-        let texts = match (*(&self.shared.texts[nikaia_std::index::at(part)])).peek() { Some(__nikaia_value) => __nikaia_value, None => panic("a symbol of another interner") };
+        let parts = match self.shared.texts.peek() { Some(__nikaia_value) => __nikaia_value, None => panic("a symbol of another interner") };
+        let texts = match (*(&parts[nikaia_std::index::at(part)])).peek() { Some(__nikaia_value) => __nikaia_value, None => panic("a symbol of another interner") };
         match (*(&texts[nikaia_std::index::at(at)])).peek() { Some(__nikaia_value) => __nikaia_value, None => panic("a symbol of another interner") }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

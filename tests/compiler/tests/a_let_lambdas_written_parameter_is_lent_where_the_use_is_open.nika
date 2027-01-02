@@ -1,0 +1,36 @@
+// #5899: the use of a `let`'s lambda lends a parameter, `mut` or as a view,
+// whose type is still open there (`state: 0` is a number not yet told). The
+// type written on the lambda closes it, and the parameter is lent as before.
+struct In[S] {
+	state: S,
+	at: i64,
+}
+
+fn step(mut i: In[i64]) -> i64 {
+	i.at += 1
+	i.state += 10
+	return i.at
+}
+
+fn once[I](mut i: I, rule: fn(mut I) -> i64) -> i64 sync(rule) {
+	return rule(i)
+}
+
+fn seen[I](i: ref I, rule: fn(ref I) -> i64) -> i64 sync(rule) {
+	return rule(i)
+}
+
+fn main() throws {
+	let mut input = In { state: 0, at: 0 }
+	let body = fn(mut i: In[i64]) { step(i) }
+	println(f"{once(input, body)} {input.at} {input.state}")
+	let mut other = In { state: 5, at: 7 }
+	let reads = fn(i: In[i64]) { i.at + i.state }
+	println(f"{once(other, reads)} {other.at}")
+	let kept = In { state: 1, at: 2 }
+	let looks = fn(i: In[i64]) { i.at + i.state }
+	println(f"{seen(kept, looks)} {kept.at}")
+	let number = 4
+	let doubles = fn(n: i64) { n * 2 }
+	println(f"{seen(number, doubles)} {number}")
+}

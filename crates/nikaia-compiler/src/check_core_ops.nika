@@ -8,6 +8,8 @@
 // and a proof a write took back are `check_narrow.nika`'s, and whether two types
 // compare is `host.a_type_that_does_not_compare`, which reads the parts beside.
 
+use std::parsing
+
 /// A type by its bare name.
 fn check_core_ops_named(name: String) -> Ty {
 	return Ty::Named { name: name.clone(), args: [], view: false }
@@ -2732,7 +2734,7 @@ fn check_core_ops_a_pair_split(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	declared: ref Ty?,
-	params: ref Vec[winnow_grammar::Symbol],
+	params: ref Vec[parsing::Symbol],
 	span: ref Span,
 ) sync {
 	if params.len() < 2 {
@@ -2777,7 +2779,7 @@ fn check_core_ops_a_pair_split(
 fn check_core_ops_none_named(
 	mut state: CheckState,
 	declared: ref Ty?,
-	params: ref Vec[winnow_grammar::Symbol],
+	params: ref Vec[parsing::Symbol],
 	span: ref Span,
 ) sync {
 	if params.len() > 0 {
@@ -2896,6 +2898,7 @@ fn check_core_ops_promised(declared: ref Ty?) -> CheckPromises? sync {
 			may_pause: !is_sync,
 			may_fail: can_throw,
 			met_at_call: can_throw,
+			once: false,
 		},
 		else => null,
 	}
@@ -2978,7 +2981,7 @@ fn check_core_ops_written_fits(
 fn check_core_ops_written_against(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	params: ref Vec[winnow_grammar::Symbol],
+	params: ref Vec[parsing::Symbol],
 	types: ref Vec[Type?],
 	given: ref Vec[Ty],
 	span: ref Span,
@@ -3007,7 +3010,7 @@ fn check_core_ops_lent_code(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	declared: ref Ty?,
-	params: ref Vec[winnow_grammar::Symbol],
+	params: ref Vec[parsing::Symbol],
 	id: i64,
 ) sync {
 	let expected = declared ?? return
@@ -3054,9 +3057,9 @@ fn check_core_ops_closure[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
-	params: ref Vec[winnow_grammar::Symbol],
+	params: ref Vec[parsing::Symbol],
 	types: ref Vec[Type?],
-	mutable: ref Vec[winnow_grammar::Symbol],
+	mutable: ref Vec[parsing::Symbol],
 	body: ref Block,
 	id: i64,
 	span: ref Span,
@@ -3085,12 +3088,21 @@ fn check_core_ops_closure[H: CheckHost](
 			// `fn(ref T)` leaves a `let`'s lambda the type written on it.
 			if own != null && (!wholly_known(ty) || check_arguments_names_a_var(ty)) {
 				ty = own?.clone() ?? Ty::Unknown
+				// **It is lent as the use lends it, though** (#5899): a view
+				// where the use says `ref`, `mut` where it says `mut`.
+				if a_whole_view(given[at]) {
+					ty = ty.as_a_view()
+				}
 				if state.facts.lambda_params_by_use.contains_key(id) {
 					let mut by_use: Vec[Ty] = state.facts.lambda_params_by_use
 						.get(id)
 						?.clone() ?? []
 					if at < by_use.len() as i64 {
-						by_use[at] = ty.clone()
+						by_use[at] = if lent_mut(by_use[at]) == null {
+							ty.clone()
+						} else {
+							Ty::Pointed { item: ty.clone(), slice: false, mutable: true }
+						}
 						state.facts.lambda_params_by_use.insert(id, by_use)
 					}
 				}
@@ -3112,7 +3124,7 @@ fn check_core_ops_closure[H: CheckHost](
 	}
 	check_core_lambda_wholes(state, id, frame)
 	let depth = state.scope.len() as i64
-	state.repeats.push(CheckRepeats::a_lambda(depth, id))
+	state.repeats.push(CheckRepeats::a_lambda(depth, id, false))
 	state.scope.push(frame)
 	// Part I 3.3: a lambda is a closure below, and a jump does not leave one.
 	let saved = state.enter_boundary("lambda")
@@ -3130,12 +3142,17 @@ fn check_core_ops_closure[H: CheckHost](
 			pauses: false,
 			fails: false,
 			caught: false,
-			promised: CheckPromises { may_pause: true, may_fail: true, met_at_call: false },
+			promised: CheckPromises {
+				may_pause: true,
+				may_fail: true,
+				met_at_call: false,
+				once: false,
+			},
 		}
 	}
 	if promised != null {
 		let held: CheckPromises = promised?.clone()
-			?? CheckPromises { may_pause: true, may_fail: true, met_at_call: false }
+			?? CheckPromises { may_pause: true, may_fail: true, met_at_call: false, once: false }
 		state.handed_over = CheckHanded {
 			pauses: false,
 			fails: false,
@@ -3297,7 +3314,7 @@ fn check_core_ops_task[H: CheckHost](
 	world: ref CheckWorld,
 	host: ref H,
 	task: i64,
-	params: ref Vec[winnow_grammar::Symbol],
+	params: ref Vec[parsing::Symbol],
 	body: ref Block,
 	detached: bool,
 	child: bool,

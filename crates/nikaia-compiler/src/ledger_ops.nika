@@ -465,6 +465,26 @@ pub fn nothing_described(descriptions: ref Ledger) -> bool {
 		&& descriptions.implementations.is_empty()
 }
 
+/// **What `library` says beyond `std`** (ADR-rust-boundary-1 D20): the
+/// functions and types `described_into` put there, for the emitter of a
+/// build-time program, which reads them beside `std`'s own as the lowering of
+/// the whole program does. Without them a type that holds a described one was
+/// derived as if every fact of it held (#6163).
+pub fn described_beyond(library: ref Ledger, base: ref Ledger) -> Ledger {
+	let mut beyond = Ledger::blank()
+	for (name, contract) in library.functions {
+		if !base.functions.contains_key(name) {
+			beyond.functions.insert(name.clone(), contract.clone())
+		}
+	}
+	for (name, contract) in library.types {
+		if !base.types.contains_key(name) {
+			beyond.types.insert(name.clone(), contract.clone())
+		}
+	}
+	return beyond
+}
+
 /// **The crate descriptions put into the library a program is checked
 /// against** (ADR-rust-boundary-1 D20): each function and type entry, and
 /// each described Rust trait with its parameters, supertraits and

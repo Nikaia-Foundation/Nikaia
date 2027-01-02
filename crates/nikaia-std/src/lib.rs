@@ -58,6 +58,9 @@ pub mod fixed;
 pub mod foreign;
 pub mod fs;
 pub mod func;
+// What fails here is the engine's own error, handed on by value as its runtime
+// does (see `parser_runtime` below); it is made once per parse, not per rule.
+#[allow(clippy::result_large_err)]
 pub mod grammar;
 pub mod graphemes;
 pub mod hash;
@@ -150,8 +153,11 @@ pub use stand_in;
 #[path = "time_platform.rs"]
 pub mod time;
 
-/// The parser backend a generated program's grammars run on.
-pub use winnow_grammar;
+/// `std::parsing`: the table of names a grammar fills, a name in it, and the
+/// places a parse error is given in.
+pub mod parsing {
+    pub use crate::parser_runtime::{InternerContext, Positions, Symbol};
+}
 
 /// `std::bigint`: an exact signed integer of any size (Part I 2.2, #2706),
 /// `src/bigint.nika` lowered to `src/bigint.rs`, wired in as `text` is below.
@@ -425,7 +431,53 @@ pub mod runtime {
     // call, and a `*` it writes on a place that is reached through a `ref`.
     clippy::needless_lifetimes,
     clippy::redundant_closure,
-    clippy::explicit_auto_deref
+    clippy::explicit_auto_deref,
+    // A function that fails with a parse error says its type, no box (#5899):
+    // the error holds what a report needs, and a parser fails with it by value.
+    clippy::large_enum_variant,
+    clippy::result_large_err,
+    // A `return` of a call that may fail is lowered `Ok(call()?)`, the
+    // propagation as it is everywhere else (`basic.nika`'s `none_of`).
+    clippy::needless_question_mark,
+    // A call that may wait and fail is lowered in parentheses, and a function
+    // names a type's bounds both beside it and in its `where` (`bytes.nika`'s
+    // rules over a pattern).
+    unused_parens,
+    clippy::multiple_bound_locations,
+    // A caught error whose method comes from a bound is bound `mut`, as the
+    // lowering cannot say that the method leaves it alone (`basic.nika`'s
+    // `alt`); the compiler crate's list allows it too.
+    unused_mut,
+    // A number bound in a `match` arm is read out of the view and is the arm's
+    // whole value (`stream.nika`'s `Pending.start`).
+    // A search for one byte lists it (`Few([b'\n'])`), as the call does.
+    clippy::byte_char_slices,
+    clippy::let_and_return,
+    // A `catch {}` lowers to `if let Ok(_) = … {} else { }`, and a lambda
+    // without a value to a `let` of its last statement (`rt.nika`'s tests);
+    // all three are on the compiler crate's list.
+    clippy::redundant_pattern_matching,
+    clippy::needless_else,
+    clippy::let_unit_value,
+    // A code parameter handed on is lent again, `&mut &*merge` (`rt.nika`'s
+    // parallel repetition); the runtime above allows it too.
+    clippy::needless_borrows_for_generic_args,
+    // A type is lowered with the methods its source has (`texts.nika`'s `len`),
+    // and an arm's value nobody takes stays a statement (`reader.nika`'s tests).
+    clippy::len_without_is_empty,
+    path_statements,
+    // A `match error` over handed code ends in an `else` that throws it on,
+    // also where rustc sees every variant named (`bytes.nika`).
+    unreachable_patterns,
+    // A type's conversion is named as its source names it, and takes the
+    // receiver the source gives it (`Diagnostics::from_parse_error`).
+    clippy::wrong_self_convention,
+    // A `let mut` a loop sets first is written with a value, as every `let` is
+    // (`walks.nika`'s `run`); the compiler crate's list allows it too.
+    unused_assignments,
+    // A value whose type has a rule is held under the type's name while the
+    // rule is asked (`input.nika`'s `parseBytesOf`).
+    non_snake_case
 )]
 pub mod parser_runtime {
     include!("../../../packages/parser-generator/runtime/lowered.rs");
@@ -472,6 +524,8 @@ pub mod prelude {
     pub use crate::simd;
     // `hint::here` (ADR-hint-here-v1).
     pub use crate::hint;
+    // `parsing::Symbol`, `parsing::InternerContext`: a grammar's names.
+    pub use crate::parsing;
     // `raw::Pointer`, `raw::PointerMut` and `raw::alloc` (ADR-pointers-v1).
     pub use crate::raw;
     // `p.to_address()` of a raw pointer (ADR-pointers-v1 D2).

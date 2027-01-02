@@ -24,17 +24,17 @@ impl nikaia_std::block::DeepSize for BoundsRule {
 
 pub(crate) fn rules_last_name(name: &str) -> String { nikaia_std::block::Text::from(nikaia_std::index::or(name.split("::").last(), || "").to_string()) }
 
-pub(crate) fn rules_type_key(ty: &Type, words: &winnow_grammar::InternerContext) -> String {
+pub(crate) fn rules_type_key(ty: &Type, words: &parsing::InternerContext) -> String {
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     parts.reserve_in(ty.generics.iter().size_hint().0, nikaia_std::block::place::Block); for inner in ty.generics.iter() { parts.push_in(rules_type_key(inner, words), nikaia_std::block::place::Block); }
     let joined = nikaia_std::block::Text::from(parts.join(", "));
     if ty.is_tuple { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = joined] 2 + nikaia_std::block::room(__nikaia_f0), "({})", __nikaia_f0); }
-    let name = rules_last_name(words.resolve(ty.name));
+    let name = rules_last_name(words.resolve(&ty.name));
     if parts.is_empty() { return name; }
     nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = joined] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}[{}]", __nikaia_f0, __nikaia_f1)
 }
 
-pub(crate) fn rules_type_places(ty: &Type, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
+pub(crate) fn rules_type_places(ty: &Type, words: &parsing::InternerContext, out: &mut collections::BTreeSet<String>) {
     out.insert(rules_type_key(ty, words));
     for inner in ty.generics.iter() { rules_type_places(inner, words, out); }
 }
@@ -94,7 +94,7 @@ pub(crate) fn rules_changed_name(name: &str, returns: &collections::BTreeMap<Str
     nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = field] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1)
 }
 
-pub(crate) fn rules_a_program(program: &Program, beside: &[&BoundsBeside], words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn rules_a_program(program: &Program, beside: &[&BoundsBeside], words: &parsing::InternerContext) -> bool {
     for other in beside.iter() {
         let other = *other;
         if other.has_main { return true; }
@@ -104,7 +104,7 @@ pub(crate) fn rules_a_program(program: &Program, beside: &[&BoundsBeside], words
             Item::Fn { name, .. } => {
                 let name = *name;
                 let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if words.resolve(named) == "main" { return true; }
+                if words.resolve(&named) == "main" { return true; }
             },
             _ => { },
         }
@@ -112,7 +112,7 @@ pub(crate) fn rules_a_program(program: &Program, beside: &[&BoundsBeside], words
     false
 }
 
-pub(crate) fn rules_may_open(program: &Program, beside: &[&BoundsBeside], words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn rules_may_open(program: &Program, beside: &[&BoundsBeside], words: &parsing::InternerContext) -> bool {
     if rules_a_program(program, beside, words) { return false; }
     for item in program.items.iter() {
         match &item.node {
@@ -127,7 +127,7 @@ pub(crate) fn rules_may_open(program: &Program, beside: &[&BoundsBeside], words:
     false
 }
 
-pub(crate) fn rules_returns(program: &Program, beside: &[&BoundsBeside], words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, String> {
+pub(crate) fn rules_returns(program: &Program, beside: &[&BoundsBeside], words: &parsing::InternerContext) -> collections::BTreeMap<String, String> {
     let mut out = fields_returns(program, words);
     for other in beside.iter() {
         let other = *other;
@@ -136,7 +136,7 @@ pub(crate) fn rules_returns(program: &Program, beside: &[&BoundsBeside], words: 
     out
 }
 
-pub(crate) fn rules_package_types(program: &Program, beside: &[&BoundsBeside], words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, String> {
+pub(crate) fn rules_package_types(program: &Program, beside: &[&BoundsBeside], words: &parsing::InternerContext) -> collections::BTreeMap<String, String> {
     let mut out = fields_types(program, words);
     for other in beside.iter() {
         let other = *other;
@@ -161,7 +161,7 @@ pub(crate) fn rules_frame_kept(frame: &BoundsChanged) -> BoundsChanged {
     kept
 }
 
-pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], context: &BoundsContext, opened: bool, words: &winnow_grammar::InternerContext) -> (Vec<BoundsRule>, collections::BTreeSet<String>, collections::BTreeMap<String, String>, collections::BTreeSet<String>) {
+pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], context: &BoundsContext, opened: bool, words: &parsing::InternerContext) -> (Vec<BoundsRule>, collections::BTreeSet<String>, collections::BTreeMap<String, String>, collections::BTreeSet<String>) {
     let shared = context.around.shared.clone();
     let at = context.around.shared_at;
     let a_program = if at >= 0 { shared.has_main } else { rules_a_program(program, beside, words) };
@@ -191,30 +191,30 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
         match &item.node {
             Item::Struct { name, generics, fields, is_extern, is_public, .. } => {
                 let is_extern = *is_extern; let is_public = *is_public; let name = *name;
-                if !generics.is_empty() && !is_extern { generic.insert(nikaia_std::block::Text::from(words.resolve(name).to_string())); }
+                if !generics.is_empty() && !is_extern { generic.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string())); }
                 if !generics.is_empty() || is_extern { continue; }
-                let owner = nikaia_std::block::Text::from(words.resolve(name).to_string());
+                let owner = nikaia_std::block::Text::from(words.resolve(&name).to_string());
                 #[allow(unused_mut)] let mut found: Vec<String> = vec![];
                 let mut numbers: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut found = found;
                 let mut places: Vec<(String, collections::BTreeSet<String>)> = vec![];
-                parts.insert(nikaia_std::block::Text::from(owner.to_string()), ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, move |&f| { f.ty.generics.is_empty() && is_whole_number(words.resolve(f.ty.name)) }) { continue; } 
-let __nikaia_item = __nikaia_apply(__nikaia_item, move |f| { nikaia_std::block::Text::from(words.resolve(f.name).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }));
+                parts.insert(nikaia_std::block::Text::from(owner.to_string()), ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, move |&f| { f.ty.generics.is_empty() && is_whole_number(words.resolve(&f.ty.name)) }) { continue; } 
+let __nikaia_item = __nikaia_apply(__nikaia_item, move |f| { nikaia_std::block::Text::from(words.resolve(&f.name).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }));
                 places.reserve(fields.iter().size_hint().0); for field in fields.iter() {
                     let mut types: collections::BTreeSet<String> = collections::BTreeSet::new();
                     rules_type_places(&field.ty, words, &mut types);
-                    places.push((nikaia_std::block::Text::from(words.resolve(field.name).to_string()), types));
+                    places.push((nikaia_std::block::Text::from(words.resolve(&field.name).to_string()), types));
                 }
                 held.insert(nikaia_std::block::Text::from(owner.to_string()), places);
                 found.reserve(fields.iter().size_hint().0); for field in fields.iter() {
-                    let ty = words.resolve(field.ty.name);
-                    let alone = nikaia_std::block::Text::from(words.resolve(field.name).to_string());
+                    let ty = words.resolve(&field.ty.name);
+                    let alone = nikaia_std::block::Text::from(words.resolve(&field.name).to_string());
                     let full = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = alone] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
                     let unlost = !lost.contains(nikaia_std::index::as_text(&alone)) && !lost.contains(nikaia_std::index::as_text(&full)) && !shared_beside(&shared.rules_lost, &alone, at) && !shared_beside(&shared.rules_lost, &full, at);
                     let outside = field.is_public && is_public && !a_program;
-                    if opened && unlost && outside { open.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = words.resolve(field.name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1)); }
+                    if opened && unlost && outside { open.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = words.resolve(&field.name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1)); }
                     let seen = unlost && (!outside || opened);
                     if seen && field.ty.generics.is_empty() && is_whole_number(ty) {
-                        let f = nikaia_std::block::Text::from(words.resolve(field.name).to_string());
+                        let f = nikaia_std::block::Text::from(words.resolve(&field.name).to_string());
                         if field.default.is_some() { defaults.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = f] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1), rules_scalar_shape(field.default.as_ref().map(|__nikaia_it| &__nikaia_it.value))); }
                         numbers.push(f);
                         continue;
@@ -222,8 +222,8 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, move |f| { nikaia_std::block::
                     let map_name = rules_last_name(ty);
                     if seen && field.ty.generics.len() == 2 && (map_name == "BTreeMap" || map_name == "HashMap") {
                         let value = unsafe { nikaia_std::proven::read(&field.ty.generics, (1) as usize) };
-                        if value.generics.is_empty() && is_whole_number(words.resolve(value.name)) {
-                            let f = nikaia_std::block::Text::from(words.resolve(field.name).to_string());
+                        if value.generics.is_empty() && is_whole_number(words.resolve(&value.name)) {
+                            let f = nikaia_std::block::Text::from(words.resolve(&field.name).to_string());
                             whole.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = f] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1));
                             maps.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = f] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1));
                             if field.default.is_some() { defaults.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = f] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1), rules_shape(field.default.as_ref().map(|__nikaia_it| &__nikaia_it.value), words)); }
@@ -232,11 +232,11 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, move |f| { nikaia_std::block::
                         continue;
                     }
                     if !seen || field.ty.generics.len() != 1 || ty != "Vec" && ty != "List" { continue; }
-                    let f = nikaia_std::block::Text::from(words.resolve(field.name).to_string());
+                    let f = nikaia_std::block::Text::from(words.resolve(&field.name).to_string());
                     let element = unsafe { nikaia_std::proven::read(&field.ty.generics, (0) as usize) };
-                    if element.generics.is_empty() && is_whole_number(words.resolve(element.name)) { whole.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = f] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1)); }
-                    let inner_ty = words.resolve(element.name);
-                    if element.generics.len() == 1 && (inner_ty == "Vec" || inner_ty == "List") && unsafe { nikaia_std::proven::read(&element.generics, (0) as usize) }.generics.is_empty() && is_whole_number(words.resolve(unsafe { nikaia_std::proven::read(&element.generics, (0) as usize) }.name)) { nested.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = f] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1)); }
+                    if element.generics.is_empty() && is_whole_number(words.resolve(&element.name)) { whole.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = f] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1)); }
+                    let inner_ty = words.resolve(&element.name);
+                    if element.generics.len() == 1 && (inner_ty == "Vec" || inner_ty == "List") && unsafe { nikaia_std::proven::read(&element.generics, (0) as usize) }.generics.is_empty() && is_whole_number(words.resolve(&unsafe { nikaia_std::proven::read(&element.generics, (0) as usize) }.name)) { nested.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = f] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1)); }
                     if field.default.is_some() {
                         defaults.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = f] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1), rules_shape(field.default.as_ref().map(|__nikaia_it| &__nikaia_it.value), words));
                         defaults.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = f] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}[]", __nikaia_f0, __nikaia_f1), rules_inner_shape(field.default.as_ref().map(|__nikaia_it| &__nikaia_it.value)));
@@ -306,14 +306,14 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |f| { nikaia_std::block::Text:
     for item in program.items.iter() {
         match &item.node {
             Item::Impl { target, methods, .. } => {
-                let owner = words.resolve(target.name);
+                let owner = words.resolve(&target.name);
                 if !lists.contains_key(nikaia_std::index::as_text(&owner)) { continue; }
                 for method in methods.iter() {
                     match &method.node {
                         Item::Fn { name, generics, receiver, args, ret_type, .. } => {
                             let name = *name;
                             let written = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            let m = nikaia_std::block::Text::from(words.resolve(written).to_string());
+                            let m = nikaia_std::block::Text::from(words.resolve(&written).to_string());
                             quiet.around.frames.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = m] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), nothing_changed());
                             let places = nikaia_std::index::or(match held.get(nikaia_std::index::as_text(&owner)) {
                                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -321,7 +321,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |f| { nikaia_std::block::Text:
                             }, || vec![].into());
                             for a in args.iter() {
                                 if !a.mutable { continue; }
-                                let last = rules_last_name(words.resolve(a.ty.name));
+                                let last = rules_last_name(words.resolve(&a.ty.name));
                                 if !generics.is_empty() || last == owner {
                                     dropped.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner] 1 + nikaia_std::block::room(__nikaia_f0), "{}.", __nikaia_f0));
                                     continue;
@@ -330,7 +330,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |f| { nikaia_std::block::Text:
                                 for (f, types) in places.iter() { if types.contains(nikaia_std::index::as_text(&key)) { dropped.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = f] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1)); } }
                             }
                             let ty = match ret_type { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            if receiver.is_some() && ty.generics.is_empty() && is_whole_number(words.resolve(ty.name)) { results.push_in((nikaia_std::block::Text::from(owner.to_string()), m), nikaia_std::block::place::Block); }
+                            if receiver.is_some() && ty.generics.is_empty() && is_whole_number(words.resolve(&ty.name)) { results.push_in((nikaia_std::block::Text::from(owner.to_string()), m), nikaia_std::block::place::Block); }
                         },
                         _ => { },
                     }
@@ -357,7 +357,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |f| { nikaia_std::block::Text:
                 rules_outside(&changed, &typed, types, &rules_handed_names(args, words), &every_field, &mut writers, &mut dropped);
             },
             Item::Impl { target, methods, .. } => {
-                let owner = nikaia_std::block::Text::from(words.resolve(target.name).to_string());
+                let owner = nikaia_std::block::Text::from(words.resolve(&target.name).to_string());
                 for method in methods.iter() {
                     match &method.node {
                         Item::Fn { receiver, args, body, .. } => {
@@ -397,7 +397,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |f| { nikaia_std::block::Text:
                         Stmt::Let { value, .. } => { match value {
                             Expr::StructLit { name, fields, .. } => {
                                 let name = *name;
-                                rules_literal(words.resolve(name), fields, &every_field, &defaults, &mut built, true, false, words);
+                                rules_literal(words.resolve(&name), fields, &every_field, &defaults, &mut built, true, false, words);
                                 rules_built_fields(fields, "", &every_field, &defaults, &mut built, &mut dropped, words);
                             },
                             _ => { },
@@ -407,7 +407,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |f| { nikaia_std::block::Text:
                 } } } }
             },
             Item::Impl { target, methods, .. } => {
-                let owner = words.resolve(target.name);
+                let owner = words.resolve(&target.name);
                 for method in methods.iter() {
                     match &method.node {
                         Item::Fn { body, .. } => { rules_built_block(body, owner, &every_field, &defaults, &mut built, &mut dropped, words); },
@@ -587,7 +587,7 @@ pub(crate) fn rules_part_written(written: &collections::BTreeSet<String>, of: &s
     }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
-pub(crate) fn rules_demanded(program: &Program, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+pub(crate) fn rules_demanded(program: &Program, words: &parsing::InternerContext) -> collections::BTreeSet<String> {
     let mut reads: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut flows: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
     let mut lent: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
@@ -596,7 +596,7 @@ pub(crate) fn rules_demanded(program: &Program, words: &winnow_grammar::Interner
             Item::Fn { name, args, body, .. } => {
                 let name = *name;
                 let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                rules_demanded_fn(words.resolve(named), args, body, words, &mut reads, &mut flows, &mut lent);
+                rules_demanded_fn(words.resolve(&named), args, body, words, &mut reads, &mut flows, &mut lent);
             },
             Item::Impl { methods, .. } => {
                 for method in methods.iter() {
@@ -604,7 +604,7 @@ pub(crate) fn rules_demanded(program: &Program, words: &winnow_grammar::Interner
                         Item::Fn { name, args, body, .. } => {
                             let name = *name;
                             let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            rules_demanded_fn(words.resolve(named), args, body, words, &mut reads, &mut flows, &mut lent);
+                            rules_demanded_fn(words.resolve(&named), args, body, words, &mut reads, &mut flows, &mut lent);
                         },
                         _ => { },
                     }
@@ -661,15 +661,15 @@ pub(crate) fn rules_demanded_lent(param: &str, lent: &collections::BTreeMap<Stri
     out
 }
 
-pub(crate) fn rules_demanded_fn(name: &str, args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext, reads: &mut collections::BTreeSet<String>, flows: &mut collections::BTreeMap<String, collections::BTreeSet<String>>, lent: &mut collections::BTreeMap<String, collections::BTreeSet<String>>) {
+pub(crate) fn rules_demanded_fn(name: &str, args: &[FnArg], body: &Block, words: &parsing::InternerContext, reads: &mut collections::BTreeSet<String>, flows: &mut collections::BTreeMap<String, collections::BTreeSet<String>>, lent: &mut collections::BTreeMap<String, collections::BTreeSet<String>>) {
     let mut params: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     let mut locals: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, arg) = __nikaia_item; 
         let mut from: collections::BTreeSet<String> = collections::BTreeSet::new();
         from.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = k] 21 + nikaia_std::block::room(__nikaia_f0), "{}#{}", __nikaia_f0, __nikaia_f1));
-        params.insert(nikaia_std::block::Text::from(words.resolve(arg.name).to_string()), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = k] 21 + nikaia_std::block::room(__nikaia_f0), "{}#{}", __nikaia_f0, __nikaia_f1));
-        locals.insert(nikaia_std::block::Text::from(words.resolve(arg.name).to_string()), from);
+        params.insert(nikaia_std::block::Text::from(words.resolve(&arg.name).to_string()), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = k] 21 + nikaia_std::block::room(__nikaia_f0), "{}#{}", __nikaia_f0, __nikaia_f1));
+        locals.insert(nikaia_std::block::Text::from(words.resolve(&arg.name).to_string()), from);
     } } } }
     rules_demanded_locals(body, words, &mut locals);
     rules_demanded_locals(body, words, &mut locals);
@@ -682,7 +682,7 @@ pub(crate) fn rules_demanded_fn(name: &str, args: &[FnArg], body: &Block, words:
             },
             Expr::MethodCall { receiver, method, args: given, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                let called = nikaia_std::block::Text::from(words.resolve(method).to_string());
+                let called = nikaia_std::block::Text::from(words.resolve(&method).to_string());
                 let into = rules_demanded_list(receiver, words, &params);
                 if into.is_some() {
                     let field = nikaia_std::index::or(into, || "".into());
@@ -699,7 +699,7 @@ pub(crate) fn rules_demanded_fn(name: &str, args: &[FnArg], body: &Block, words:
                 rules_demanded_handed(&called, given, words, &locals, &params, flows, lent);
             },
             Expr::Call { func, args: given, .. } => { let func = nikaia_std::boxed::open(func); match func {
-                Expr::Variable(called, _) => { let called = *called; rules_demanded_handed(words.resolve(called), given, words, &locals, &params, flows, lent); },
+                Expr::Variable(called, _) => { let called = *called; rules_demanded_handed(words.resolve(&called), given, words, &locals, &params, flows, lent); },
                 _ => { },
             }; },
             _ => { },
@@ -709,7 +709,7 @@ pub(crate) fn rules_demanded_fn(name: &str, args: &[FnArg], body: &Block, words:
 }
 
 #[inline(always)]
-pub(crate) fn rules_demanded_handed(called: &str, given: &[Expr], words: &winnow_grammar::InternerContext, locals: &collections::BTreeMap<String, collections::BTreeSet<String>>, params: &collections::BTreeMap<String, String>, flows: &mut collections::BTreeMap<String, collections::BTreeSet<String>>, lent: &mut collections::BTreeMap<String, collections::BTreeSet<String>>) {
+pub(crate) fn rules_demanded_handed(called: &str, given: &[Expr], words: &parsing::InternerContext, locals: &collections::BTreeMap<String, collections::BTreeSet<String>>, params: &collections::BTreeMap<String, String>, flows: &mut collections::BTreeMap<String, collections::BTreeSet<String>>, lent: &mut collections::BTreeMap<String, collections::BTreeSet<String>>) {
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match given.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, arg) = __nikaia_item; 
         let param = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = called, __nikaia_f1 = k] 21 + nikaia_std::block::room(__nikaia_f0), "{}#{}", __nikaia_f0, __nikaia_f1);
@@ -720,21 +720,21 @@ pub(crate) fn rules_demanded_handed(called: &str, given: &[Expr], words: &winnow
     } } } }
 }
 
-pub(crate) fn rules_demanded_locals(block: &Block, words: &winnow_grammar::InternerContext, locals: &mut collections::BTreeMap<String, collections::BTreeSet<String>>) {
+pub(crate) fn rules_demanded_locals(block: &Block, words: &parsing::InternerContext, locals: &mut collections::BTreeMap<String, collections::BTreeSet<String>>) {
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::Let { names, value, .. } => {
                 let from = rules_demanded_names(value, words, &locals);
                 for n in names.iter() {
                     let n = *n;
-                    rules_demanded_flow(locals, words.resolve(n), &from);
+                    rules_demanded_flow(locals, words.resolve(&n), &from);
                 }
             },
             Stmt::For { bindings, iter, .. } => {
                 let from = rules_demanded_names(iter, words, &locals);
                 for n in bindings.iter() {
                     let n = *n;
-                    rules_demanded_flow(locals, words.resolve(n), &from);
+                    rules_demanded_flow(locals, words.resolve(&n), &from);
                 }
             },
             Stmt::Assign { target, value, .. } => {
@@ -742,7 +742,7 @@ pub(crate) fn rules_demanded_locals(block: &Block, words: &winnow_grammar::Inter
                     Expr::Variable(n, _) => {
                         let n = *n;
                         let from = rules_demanded_names(value, words, &locals);
-                        rules_demanded_flow(locals, words.resolve(n), &from);
+                        rules_demanded_flow(locals, words.resolve(&n), &from);
                     },
                     _ => { },
                 }
@@ -753,7 +753,7 @@ pub(crate) fn rules_demanded_locals(block: &Block, words: &winnow_grammar::Inter
     }
 }
 
-pub(crate) fn rules_demanded_writes(name: &str, block: &Block, words: &winnow_grammar::InternerContext, locals: &collections::BTreeMap<String, collections::BTreeSet<String>>, flows: &mut collections::BTreeMap<String, collections::BTreeSet<String>>) {
+pub(crate) fn rules_demanded_writes(name: &str, block: &Block, words: &parsing::InternerContext, locals: &collections::BTreeMap<String, collections::BTreeSet<String>>, flows: &mut collections::BTreeMap<String, collections::BTreeSet<String>>) {
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::Assign { target, value, .. } => {
@@ -788,20 +788,20 @@ pub(crate) fn rules_demanded_writes(name: &str, block: &Block, words: &winnow_gr
     }
 }
 
-pub(crate) fn rules_demanded_field(expr: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
+pub(crate) fn rules_demanded_field(expr: &Expr, words: &parsing::InternerContext) -> Option<String> {
     match expr {
-        Expr::Field { name, .. } => { let name = *name; return Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
+        Expr::Field { name, .. } => { let name = *name; return Some(nikaia_std::block::Text::from(words.resolve(&name).to_string())) },
         _ => return None,
     }
 }
 
-pub(crate) fn rules_demanded_list(expr: &Expr, words: &winnow_grammar::InternerContext, params: &collections::BTreeMap<String, String>) -> Option<String> {
+pub(crate) fn rules_demanded_list(expr: &Expr, words: &parsing::InternerContext, params: &collections::BTreeMap<String, String>) -> Option<String> {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
-        Expr::Variable(name, _) => { let name = *name; return match params.get(nikaia_std::index::as_text(&(words.resolve(name)))) {
+        Expr::Variable(name, _) => { let name = *name; return match params.get(nikaia_std::index::as_text(&(words.resolve(&name)))) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } },
@@ -819,21 +819,21 @@ pub(crate) fn rules_demanded_list(expr: &Expr, words: &winnow_grammar::InternerC
     }
 }
 
-pub(crate) fn rules_demanded_names(expr: &Expr, words: &winnow_grammar::InternerContext, locals: &collections::BTreeMap<String, collections::BTreeSet<String>>) -> collections::BTreeSet<String> {
+pub(crate) fn rules_demanded_names(expr: &Expr, words: &parsing::InternerContext, locals: &collections::BTreeMap<String, collections::BTreeSet<String>>) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for e in visited_in_expr(expr) {
         match e {
             Expr::Field { name, .. } => {
                 let name = *name;
-                out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                out.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
             },
             Expr::MethodCall { method, .. } => {
                 let method = *method;
-                out.insert(nikaia_std::block::Text::from(words.resolve(method).to_string()));
+                out.insert(nikaia_std::block::Text::from(words.resolve(&method).to_string()));
             },
             Expr::Variable(n, _) => {
                 let n = *n;
-                for from in nikaia_std::index::or(match locals.get(nikaia_std::index::as_text(&(words.resolve(n)))) {
+                for from in nikaia_std::index::or(match locals.get(nikaia_std::index::as_text(&(words.resolve(&n)))) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }, || collections::BTreeSet::new().into()) { out.insert(from); }
@@ -855,10 +855,10 @@ pub(crate) fn rules_demanded_flow(flows: &mut collections::BTreeMap<String, coll
 }
 
 #[inline(always)]
-pub(crate) fn rules_test_built(body: &Block, lists: &collections::BTreeMap<String, Vec<String>>, defaults: &collections::BTreeMap<String, String>, built: &mut collections::BTreeMap<String, Vec<String>>, words: &winnow_grammar::InternerContext) {
+pub(crate) fn rules_test_built(body: &Block, lists: &collections::BTreeMap<String, Vec<String>>, defaults: &collections::BTreeMap<String, String>, built: &mut collections::BTreeMap<String, Vec<String>>, words: &parsing::InternerContext) {
     for e in visited_in_block(body) {
         match e {
-            Expr::StructLit { name, fields, .. } => { let name = *name; rules_literal(&rules_last_name(words.resolve(name)), fields, lists, defaults, built, false, false, words); },
+            Expr::StructLit { name, fields, .. } => { let name = *name; rules_literal(&rules_last_name(words.resolve(&name)), fields, lists, defaults, built, false, false, words); },
             _ => { },
         }
     }
@@ -873,7 +873,7 @@ pub(crate) fn rules_assigned(owner: &str, field: &str) -> String { nikaia_std::_
 
 pub(crate) fn rules_over_elements(kind: &str) -> bool { kind != "length" && kind != "span" && !rules_of_a_field(kind) }
 
-pub(crate) fn rules_grown(block: &Block, from: i64, values: &collections::BTreeMap<String, String>, held: &collections::BTreeMap<String, String>, groups: &mut collections::BTreeMap<String, Vec<collections::BTreeSet<String>>>, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+pub(crate) fn rules_grown(block: &Block, from: i64, values: &collections::BTreeMap<String, String>, held: &collections::BTreeMap<String, String>, groups: &mut collections::BTreeMap<String, Vec<collections::BTreeSet<String>>>, words: &parsing::InternerContext) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, stmt) = __nikaia_item; 
@@ -901,16 +901,16 @@ pub(crate) fn rules_grown(block: &Block, from: i64, values: &collections::BTreeM
     out
 }
 
-pub(crate) fn rules_grown_expr(expr: &Expr, values: &collections::BTreeMap<String, String>, held: &collections::BTreeMap<String, String>, groups: &mut collections::BTreeMap<String, Vec<collections::BTreeSet<String>>>, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+pub(crate) fn rules_grown_expr(expr: &Expr, values: &collections::BTreeMap<String, String>, held: &collections::BTreeMap<String, String>, groups: &mut collections::BTreeMap<String, Vec<collections::BTreeSet<String>>>, words: &parsing::InternerContext) -> collections::BTreeSet<String> {
     let mut branches: Vec<collections::BTreeSet<String>> = vec![];
     match expr {
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let mut one: collections::BTreeSet<String> = collections::BTreeSet::new();
             let path = match path_of(receiver, words) { Some(__nikaia_value) => __nikaia_value, None => return one };
-            if keeps_length(words.resolve(method)) { return one; }
+            if keeps_length(words.resolve(&method)) { return one; }
             let (_, of, field) = match rules_place_of(&path, values, held) { Some(__nikaia_value) => __nikaia_value, None => return one };
-            one.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of, __nikaia_f1 = words.resolve(method), __nikaia_f2 = field] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}#{}|{}", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+            one.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of, __nikaia_f1 = words.resolve(&method), __nikaia_f2 = field] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}#{}|{}", __nikaia_f0, __nikaia_f1, __nikaia_f2));
             return one;
         },
         Expr::Block(block, _) => { return rules_grown(block, 0, values, held, groups, words); },
@@ -1088,12 +1088,12 @@ pub(crate) fn rules_built_at_most(values: &[String], limits: &[String]) -> bool 
     true
 }
 
-pub(crate) fn rules_paired(program: &Program, owner: &str, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+pub(crate) fn rules_paired(program: &Program, owner: &str, words: &parsing::InternerContext) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for item in program.items.iter() {
         match &item.node {
             Item::Impl { target, methods, .. } => {
-                if words.resolve(target.name) != owner { continue; }
+                if words.resolve(&target.name) != owner { continue; }
                 for method in methods.iter() {
                     match &method.node {
                         Item::Fn { body, .. } => { rules_paired_block(body, words, &mut out); },
@@ -1107,14 +1107,14 @@ pub(crate) fn rules_paired(program: &Program, owner: &str, words: &winnow_gramma
     out
 }
 
-pub(crate) fn rules_paired_block(block: &Block, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
+pub(crate) fn rules_paired_block(block: &Block, words: &parsing::InternerContext, out: &mut collections::BTreeSet<String>) {
     for stmt in block.stmts.iter() {
         let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
         for e in check_visit_stmt(&stmt.node) {
             match e {
                 Expr::Field { base, name, .. } => {
                     let base = nikaia_std::boxed::open(base); let name = *name;
-                    if rules_is_self(base, words) { named.insert(nikaia_std::block::Text::from(words.resolve(name).to_string())); }
+                    if rules_is_self(base, words) { named.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string())); }
                 },
                 _ => { },
             }
@@ -1132,12 +1132,12 @@ pub(crate) fn rules_paired_block(block: &Block, words: &winnow_grammar::Interner
     }
 }
 
-pub(crate) fn rules_ends(program: &Program, owner: &str, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, Vec<(i64, i64)>> {
+pub(crate) fn rules_ends(program: &Program, owner: &str, words: &parsing::InternerContext) -> collections::BTreeMap<String, Vec<(i64, i64)>> {
     let mut out: collections::BTreeMap<String, Vec<(i64, i64)>> = collections::BTreeMap::new();
     for item in program.items.iter() {
         match &item.node {
             Item::Impl { target, methods, .. } => {
-                if words.resolve(target.name) != owner { continue; }
+                if words.resolve(&target.name) != owner { continue; }
                 for method in methods.iter() {
                     match &method.node {
                         Item::Fn { body, .. } => {
@@ -1169,13 +1169,13 @@ pub(crate) fn rules_ends(program: &Program, owner: &str, words: &winnow_grammar:
     out
 }
 
-pub(crate) fn rules_ends_block(block: &Block, words: &winnow_grammar::InternerContext, named: &mut collections::BTreeSet<String>, terms: &mut Vec<(String, i64, i64)>) {
+pub(crate) fn rules_ends_block(block: &Block, words: &parsing::InternerContext, named: &mut collections::BTreeSet<String>, terms: &mut Vec<(String, i64, i64)>) {
     for stmt in block.stmts.iter() {
         for e in check_visit_stmt(&stmt.node) {
             match e {
                 Expr::Field { base, name, .. } => {
                     let base = nikaia_std::boxed::open(base); let name = *name;
-                    if rules_is_self(base, words) { named.insert(nikaia_std::block::Text::from(words.resolve(name).to_string())); }
+                    if rules_is_self(base, words) { named.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string())); }
                 },
                 _ => { },
             }
@@ -1189,7 +1189,7 @@ pub(crate) fn rules_ends_block(block: &Block, words: &winnow_grammar::InternerCo
     }
 }
 
-pub(crate) fn rules_end_term(expr: &Expr, words: &winnow_grammar::InternerContext) -> Option<(String, i64, i64)> {
+pub(crate) fn rules_end_term(expr: &Expr, words: &parsing::InternerContext) -> Option<(String, i64, i64)> {
     match expr {
         Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
@@ -1224,13 +1224,13 @@ pub(crate) fn rules_literal_int(expr: &Expr) -> Option<i64> {
     }
 }
 
-pub(crate) fn rules_self_length(expr: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
+pub(crate) fn rules_self_length(expr: &Expr, words: &parsing::InternerContext) -> Option<String> {
     match expr {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if !args.is_empty() || words.resolve(method) != "len" { return None; }
+            if !args.is_empty() || words.resolve(&method) != "len" { return None; }
             return match receiver {
-                Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; if rules_is_self(base, words) { Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) } else { None } },
+                Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; if rules_is_self(base, words) { Some(nikaia_std::block::Text::from(words.resolve(&name).to_string())) } else { None } },
                 _ => None,
             };
         },
@@ -1238,14 +1238,14 @@ pub(crate) fn rules_self_length(expr: &Expr, words: &winnow_grammar::InternerCon
     }
 }
 
-pub(crate) fn rules_is_self(expr: &Expr, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn rules_is_self(expr: &Expr, words: &parsing::InternerContext) -> bool {
     match expr {
-        Expr::Variable(name, _) => { let name = *name; words.resolve(name) == "self" },
+        Expr::Variable(name, _) => { let name = *name; words.resolve(&name) == "self" },
         _ => false,
     }
 }
 
-pub(crate) fn rules_shape(value: Option<&Expr>, words: &winnow_grammar::InternerContext) -> String {
+pub(crate) fn rules_shape(value: Option<&Expr>, words: &parsing::InternerContext) -> String {
     let given = match value { Some(__nikaia_value) => __nikaia_value, None => return String::from("other") };
     match given {
         Expr::ListLit { items, .. } => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = items.len() as i64] 22, "n:{}", __nikaia_f0),
@@ -1255,7 +1255,7 @@ pub(crate) fn rules_shape(value: Option<&Expr>, words: &winnow_grammar::Interner
             let made = match func {
                 Expr::Path(path, _) => {
                     let last = match path.last().copied() { Some(__nikaia_value) => __nikaia_value, None => return String::from("other") };
-                    nikaia_std::block::Text::from(words.resolve(last).to_string())
+                    nikaia_std::block::Text::from(words.resolve(&last).to_string())
                 },
                 _ => return String::from("other"),
             };
@@ -1308,10 +1308,10 @@ pub(crate) fn rules_frame_whole(frame: &BoundsChanged) -> BoundsChanged {
 
 pub(crate) fn rules_open_place(root: &str, handed: &collections::BTreeSet<String>) -> bool { root.contains('.') && handed.contains(nikaia_std::index::as_text(&(path_root(root)))) }
 
-pub(crate) fn rules_handed_names(args: &[FnArg], words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+pub(crate) fn rules_handed_names(args: &[FnArg], words: &parsing::InternerContext) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     out.insert(String::from("self"));
-    for arg in args.iter() { out.insert(nikaia_std::block::Text::from(words.resolve(arg.name).to_string())); }
+    for arg in args.iter() { out.insert(nikaia_std::block::Text::from(words.resolve(&arg.name).to_string())); }
     out
 }
 
@@ -1419,7 +1419,7 @@ pub(crate) fn rules_outside(changed: &BoundsChanged, types: &collections::BTreeM
     }
 }
 
-pub(crate) fn rules_builder(body: &Block, owners: &collections::BTreeSet<String>, program: &Program, words: &winnow_grammar::InternerContext) -> (String, String, i64) {
+pub(crate) fn rules_builder(body: &Block, owners: &collections::BTreeSet<String>, program: &Program, words: &parsing::InternerContext) -> (String, String, i64) {
     let mut found: (String, String, i64) = (String::from(""), String::from(""), -1);
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match body.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, stmt) = __nikaia_item; 
@@ -1427,10 +1427,10 @@ pub(crate) fn rules_builder(body: &Block, owners: &collections::BTreeSet<String>
             Stmt::Let { names, value, .. } => { match value {
                 Expr::StructLit { name: of, .. } => {
                     let of = *of;
-                    let written = words.resolve(of);
+                    let written = words.resolve(&of);
                     if names.len() == 1 && owners.contains(nikaia_std::index::as_text(&written)) {
                         if !found.0.is_empty() { return (String::from(""), String::from(""), -1); }
-                        found = (nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), nikaia_std::block::Text::from(written.to_string()), at);
+                        found = (nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), nikaia_std::block::Text::from(written.to_string()), at);
                     }
                 },
                 _ => { },
@@ -1443,18 +1443,18 @@ pub(crate) fn rules_builder(body: &Block, owners: &collections::BTreeSet<String>
 }
 
 #[inline(always)]
-pub(crate) fn rules_methods(program: &Program, owner: &str, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+pub(crate) fn rules_methods(program: &Program, owner: &str, words: &parsing::InternerContext) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for item in program.items.iter() {
         match &item.node {
             Item::Impl { target, methods, .. } => {
-                if words.resolve(target.name) != owner { continue; }
+                if words.resolve(&target.name) != owner { continue; }
                 for method in methods.iter() {
                     match &method.node {
                         Item::Fn { name, .. } => {
                             let name = *name;
                             let written = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            out.insert(nikaia_std::block::Text::from(words.resolve(written).to_string()));
+                            out.insert(nikaia_std::block::Text::from(words.resolve(&written).to_string()));
                         },
                         _ => { },
                     }
@@ -1466,7 +1466,7 @@ pub(crate) fn rules_methods(program: &Program, owner: &str, words: &winnow_gramm
     out
 }
 
-pub(crate) fn rules_escapes(block: &Block, name: &str, methods: &collections::BTreeSet<String>, top: bool, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn rules_escapes(block: &Block, name: &str, methods: &collections::BTreeSet<String>, top: bool, words: &parsing::InternerContext) -> bool {
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, stmt) = __nikaia_item; 
         let mut allowed: i64 = 0;
@@ -1500,7 +1500,7 @@ pub(crate) fn rules_escapes(block: &Block, name: &str, methods: &collections::BT
             match e {
                 Expr::Variable(n, _) => {
                     let n = *n;
-                    if words.resolve(n) == name { bare += 1; }
+                    if words.resolve(&n) == name { bare += 1; }
                 },
                 Expr::Field { base, .. } => {
                     let base = nikaia_std::boxed::open(base);
@@ -1508,13 +1508,13 @@ pub(crate) fn rules_escapes(block: &Block, name: &str, methods: &collections::BT
                 },
                 Expr::MethodCall { receiver, method, .. } => {
                     let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                    if rules_is_name(Some(receiver), name, words) && methods.contains(nikaia_std::index::as_text(&(words.resolve(method)))) { allowed += 1; }
+                    if rules_is_name(Some(receiver), name, words) && methods.contains(nikaia_std::index::as_text(&(words.resolve(&method)))) { allowed += 1; }
                 },
                 Expr::Return(value, _) => {
                     let value = nikaia_std::boxed::open(value);
                     allowed += rules_handed_back((value).as_ref(), name, words);
                 },
-                Expr::StructLit { fields, .. } => { for field in fields.iter() { if field.value.is_none() && words.resolve(field.name) == name { bare += 1; } } },
+                Expr::StructLit { fields, .. } => { for field in fields.iter() { if field.value.is_none() && words.resolve(&field.name) == name { bare += 1; } } },
                 Expr::Closure { .. } => { return true; },
                 Expr::Spawn { .. } => { return true; },
                 _ => { },
@@ -1526,34 +1526,34 @@ pub(crate) fn rules_escapes(block: &Block, name: &str, methods: &collections::BT
     false
 }
 
-pub(crate) fn rules_handed_back(expr: Option<&Expr>, name: &str, words: &winnow_grammar::InternerContext) -> i64 {
+pub(crate) fn rules_handed_back(expr: Option<&Expr>, name: &str, words: &parsing::InternerContext) -> i64 {
     let e = match expr { Some(__nikaia_value) => __nikaia_value, None => return 0 };
     match e {
-        Expr::Variable(n, _) => { let n = *n; if words.resolve(n) == name { 1 } else { 0 } },
+        Expr::Variable(n, _) => { let n = *n; if words.resolve(&n) == name { 1 } else { 0 } },
         Expr::StructLit { fields, .. } => {
             let mut count: i64 = 0;
-            for field in fields.iter() { if field.value.is_none() { if words.resolve(field.name) == name { count += 1; } } else { count += rules_handed_back(Option::as_ref(&field.value), name, words); } }
+            for field in fields.iter() { if field.value.is_none() { if words.resolve(&field.name) == name { count += 1; } } else { count += rules_handed_back(Option::as_ref(&field.value), name, words); } }
             count
         },
         _ => 0,
     }
 }
 
-pub(crate) fn rules_is_name(expr: Option<&Expr>, name: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn rules_is_name(expr: Option<&Expr>, name: &str, words: &parsing::InternerContext) -> bool {
     let e = match expr { Some(__nikaia_value) => __nikaia_value, None => return false };
     match e {
-        Expr::Variable(n, _) => { let n = *n; words.resolve(n) == name },
+        Expr::Variable(n, _) => { let n = *n; words.resolve(&n) == name },
         _ => false,
     }
 }
 
-pub(crate) fn rules_typed(args: &[FnArg], body: &Block, owner: &str, generic: &collections::BTreeSet<String>, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, String> {
+pub(crate) fn rules_typed(args: &[FnArg], body: &Block, owner: &str, generic: &collections::BTreeSet<String>, context: &BoundsContext, words: &parsing::InternerContext) -> collections::BTreeMap<String, String> {
     let counts = shape_bound_counts(args, body, &context.around, words);
     let mut out: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     if !owner.is_empty() { out.insert(String::from("self"), nikaia_std::block::Text::from(owner.to_string())); }
     for arg in args.iter() {
-        let name = words.resolve(arg.name);
-        let of = words.resolve(arg.ty.name);
+        let name = words.resolve(&arg.name);
+        let of = words.resolve(&arg.ty.name);
         if (arg.ty.generics.is_empty() || generic.contains(nikaia_std::index::as_text(&of))) && nikaia_std::index::or(counts.get(nikaia_std::index::as_text(&name)), || 0) < 2 { out.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(of.to_string())); }
     }
     rules_typed_lets(body, &counts, generic, &mut out, words);
@@ -1565,13 +1565,13 @@ pub(crate) fn rules_typed(args: &[FnArg], body: &Block, owner: &str, generic: &c
     out
 }
 
-pub(crate) fn rules_typed_loops(block: &Block, field_types: &collections::BTreeMap<String, String>, counts: &collections::BTreeMap<String, i64>, out: &mut collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext) {
+pub(crate) fn rules_typed_loops(block: &Block, field_types: &collections::BTreeMap<String, String>, counts: &collections::BTreeMap<String, i64>, out: &mut collections::BTreeMap<String, String>, words: &parsing::InternerContext) {
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::For { bindings, iter, mutable, mut_names, .. } => {
                 let mutable = *mutable;
                 if bindings.len() == 1 && !mutable && !mut_names.contains(&true) {
-                    let name = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }).to_string());
+                    let name = nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }).to_string());
                     let path = nikaia_std::index::or(path_of(iter, words), || "".into());
                     let of = rules_item_type(&path, &out, field_types);
                     if nikaia_std::index::or(counts.get(nikaia_std::index::as_text(&name)), || 0) < 2 && !out.contains_key(nikaia_std::index::as_text(&name)) && !of.is_empty() { out.insert(name, of); }
@@ -1584,7 +1584,7 @@ pub(crate) fn rules_typed_loops(block: &Block, field_types: &collections::BTreeM
                         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); rules_item_type(&nikaia_std::index::or(path_of(base, words), || "".into()), &out, field_types) },
                         _ => String::from(""),
                     };
-                    let name = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
+                    let name = nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
                     if nikaia_std::index::or(counts.get(nikaia_std::index::as_text(&name)), || 0) < 2 && !out.contains_key(nikaia_std::index::as_text(&name)) && !of.is_empty() { out.insert(name, of); }
                 }
             },
@@ -1615,18 +1615,18 @@ pub(crate) fn rules_item_type(path: &str, typed: &collections::BTreeMap<String, 
     }, || "".into())
 }
 
-pub(crate) fn rules_typed_lets(block: &Block, counts: &collections::BTreeMap<String, i64>, generic: &collections::BTreeSet<String>, out: &mut collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext) {
+pub(crate) fn rules_typed_lets(block: &Block, counts: &collections::BTreeMap<String, i64>, generic: &collections::BTreeSet<String>, out: &mut collections::BTreeMap<String, String>, words: &parsing::InternerContext) {
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::Let { names, ty, value, .. } => {
                 if names.len() != 1 { continue; }
-                let name = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
+                let name = nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
                 let literal = rules_checked_literal(value, words);
                 let inner: i64 = if literal.1 == name { 1 } else { 0 };
                 if nikaia_std::index::or(counts.get(nikaia_std::index::as_text(&name)), || 0) > unsafe { nikaia_std::proven::add::<i64>(1, inner) } { continue; }
                 if ty.is_some() {
                     let written = match ty { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    let of = words.resolve(written.name);
+                    let of = words.resolve(&written.name);
                     if written.generics.is_empty() || generic.contains(nikaia_std::index::as_text(&of)) { out.insert(name, nikaia_std::block::Text::from(of.to_string())); }
                     continue;
                 }
@@ -1642,21 +1642,21 @@ pub(crate) fn rules_typed_lets(block: &Block, counts: &collections::BTreeMap<Str
     }
 }
 
-pub(crate) fn rules_checked_literal(value: &Expr, words: &winnow_grammar::InternerContext) -> (String, String) {
+pub(crate) fn rules_checked_literal(value: &Expr, words: &parsing::InternerContext) -> (String, String) {
     match value {
-        Expr::StructLit { name, .. } => { let name = *name; return (nikaia_std::block::Text::from(words.resolve(name).to_string()), String::from("")); },
+        Expr::StructLit { name, .. } => { let name = *name; return (nikaia_std::block::Text::from(words.resolve(&name).to_string()), String::from("")); },
         Expr::Block(block, _) => {
             if block.stmts.is_empty() { return (String::from(""), String::from("")); }
             let first = unsafe { nikaia_std::proven::read(&block.stmts, (0) as usize) };
             let last = unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1)) as usize) };
             match &last.node {
                 Stmt::Expr(tail) => { match tail {
-                    Expr::StructLit { name, .. } => { let name = *name; return (nikaia_std::block::Text::from(words.resolve(name).to_string()), String::from("")); },
+                    Expr::StructLit { name, .. } => { let name = *name; return (nikaia_std::block::Text::from(words.resolve(&name).to_string()), String::from("")); },
                     Expr::Variable(bound, _) => { let bound = *bound; match &first.node {
                         Stmt::Let { names, value: made, .. } => {
                             if names.len() != 1 || *unsafe { nikaia_std::proven::read(&names, (0) as usize) } != bound { return (String::from(""), String::from("")); }
                             match made {
-                                Expr::StructLit { name, .. } => { let name = *name; return (nikaia_std::block::Text::from(words.resolve(name).to_string()), nikaia_std::block::Text::from(words.resolve(bound).to_string())); },
+                                Expr::StructLit { name, .. } => { let name = *name; return (nikaia_std::block::Text::from(words.resolve(&name).to_string()), nikaia_std::block::Text::from(words.resolve(&bound).to_string())); },
                                 _ => { },
                             }
                         },
@@ -1714,21 +1714,21 @@ pub(crate) fn rules_from_self(owner: &str, path: &str, kind: i64, lists: &collec
 }
 
 #[inline(always)]
-pub(crate) fn rules_fills(receiver: &Expr, method: &str, lists: &collections::BTreeMap<String, Vec<String>>, dropped: &mut collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) {
+pub(crate) fn rules_fills(receiver: &Expr, method: &str, lists: &collections::BTreeMap<String, Vec<String>>, dropped: &mut collections::BTreeSet<String>, words: &parsing::InternerContext) {
     if method != "fill" { return; }
     match receiver {
         Expr::Field { name, .. } => {
             let name = *name;
-            let field = words.resolve(name);
+            let field = words.resolve(&name);
             for (owner, fields) in lists.iter() { if nikaia_std::list::contains(&fields, &field) { dropped.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = field] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}[]", __nikaia_f0, __nikaia_f1)); } }
         },
         _ => { },
     }
 }
 
-pub(crate) fn rules_built_block(block: &Block, owner: &str, lists: &collections::BTreeMap<String, Vec<String>>, defaults: &collections::BTreeMap<String, String>, built: &mut collections::BTreeMap<String, Vec<String>>, dropped: &mut collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) { for stmt in block.stmts.iter() { rules_built_stmt(stmt, owner, lists, defaults, built, dropped, words); } }
+pub(crate) fn rules_built_block(block: &Block, owner: &str, lists: &collections::BTreeMap<String, Vec<String>>, defaults: &collections::BTreeMap<String, String>, built: &mut collections::BTreeMap<String, Vec<String>>, dropped: &mut collections::BTreeSet<String>, words: &parsing::InternerContext) { for stmt in block.stmts.iter() { rules_built_stmt(stmt, owner, lists, defaults, built, dropped, words); } }
 
-pub(crate) fn rules_built_stmt(stmt: &Spanned<Stmt>, owner: &str, lists: &collections::BTreeMap<String, Vec<String>>, defaults: &collections::BTreeMap<String, String>, built: &mut collections::BTreeMap<String, Vec<String>>, dropped: &mut collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) {
+pub(crate) fn rules_built_stmt(stmt: &Spanned<Stmt>, owner: &str, lists: &collections::BTreeMap<String, Vec<String>>, defaults: &collections::BTreeMap<String, String>, built: &mut collections::BTreeMap<String, Vec<String>>, dropped: &mut collections::BTreeSet<String>, words: &parsing::InternerContext) {
     match &stmt.node {
         Stmt::Let { value, .. } => { rules_built(value, owner, lists, defaults, built, dropped, words); },
         Stmt::Comptime { value, .. } => { rules_built(value, owner, lists, defaults, built, dropped, words); },
@@ -1751,24 +1751,24 @@ pub(crate) fn rules_built_stmt(stmt: &Spanned<Stmt>, owner: &str, lists: &collec
     }
 }
 
-pub(crate) fn rules_built_maybe(expr: Option<&Expr>, owner: &str, lists: &collections::BTreeMap<String, Vec<String>>, defaults: &collections::BTreeMap<String, String>, built: &mut collections::BTreeMap<String, Vec<String>>, dropped: &mut collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) {
+pub(crate) fn rules_built_maybe(expr: Option<&Expr>, owner: &str, lists: &collections::BTreeMap<String, Vec<String>>, defaults: &collections::BTreeMap<String, String>, built: &mut collections::BTreeMap<String, Vec<String>>, dropped: &mut collections::BTreeSet<String>, words: &parsing::InternerContext) {
     let e = match expr { Some(__nikaia_value) => __nikaia_value, None => return };
     rules_built(e, owner, lists, defaults, built, dropped, words);
 }
 
-pub(crate) fn rules_built_all(exprs: &[Expr], owner: &str, lists: &collections::BTreeMap<String, Vec<String>>, defaults: &collections::BTreeMap<String, String>, built: &mut collections::BTreeMap<String, Vec<String>>, dropped: &mut collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) { for e in exprs.iter() { rules_built(e, owner, lists, defaults, built, dropped, words); } }
+pub(crate) fn rules_built_all(exprs: &[Expr], owner: &str, lists: &collections::BTreeMap<String, Vec<String>>, defaults: &collections::BTreeMap<String, String>, built: &mut collections::BTreeMap<String, Vec<String>>, dropped: &mut collections::BTreeSet<String>, words: &parsing::InternerContext) { for e in exprs.iter() { rules_built(e, owner, lists, defaults, built, dropped, words); } }
 
-pub(crate) fn rules_built_fields(fields: &[FieldInit], owner: &str, lists: &collections::BTreeMap<String, Vec<String>>, defaults: &collections::BTreeMap<String, String>, built: &mut collections::BTreeMap<String, Vec<String>>, dropped: &mut collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) { for field in fields.iter() { rules_built_maybe((field.value).as_ref(), owner, lists, defaults, built, dropped, words); } }
+pub(crate) fn rules_built_fields(fields: &[FieldInit], owner: &str, lists: &collections::BTreeMap<String, Vec<String>>, defaults: &collections::BTreeMap<String, String>, built: &mut collections::BTreeMap<String, Vec<String>>, dropped: &mut collections::BTreeSet<String>, words: &parsing::InternerContext) { for field in fields.iter() { rules_built_maybe((field.value).as_ref(), owner, lists, defaults, built, dropped, words); } }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_literal(name: &str, fields: &[FieldInit], lists: &collections::BTreeMap<String, Vec<String>>, defaults: &collections::BTreeMap<String, String>, built: &mut collections::BTreeMap<String, Vec<String>>, loose: bool, named: bool, words: &winnow_grammar::InternerContext) {
+pub(crate) fn rules_literal(name: &str, fields: &[FieldInit], lists: &collections::BTreeMap<String, Vec<String>>, defaults: &collections::BTreeMap<String, String>, built: &mut collections::BTreeMap<String, Vec<String>>, loose: bool, named: bool, words: &parsing::InternerContext) {
     let own = match lists.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return };
     let mut given = String::from("");
     if loose { given = String::from("any"); } else {
         for field in fields.iter() {
             let mut shape = rules_scalar_shape((field.value).as_ref());
             if shape == "other" && named { shape = String::from("ask"); }
-            given = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = given, __nikaia_f1 = words.resolve(field.name), __nikaia_f2 = shape] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}{}={};", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+            given = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = given, __nikaia_f1 = words.resolve(&field.name), __nikaia_f2 = shape] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}{}={};", __nikaia_f0, __nikaia_f1, __nikaia_f2);
         }
     }
     let lit_key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 4 + nikaia_std::block::room(__nikaia_f0), "{}#lit", __nikaia_f0);
@@ -1791,7 +1791,7 @@ pub(crate) fn rules_literal(name: &str, fields: &[FieldInit], lists: &collection
         }, || "other".into());
         let mut by_name = false;
         for field in fields.iter() {
-            if words.resolve(field.name) == f {
+            if words.resolve(&field.name) == f {
                 shape = rules_shape((field.value).as_ref(), words);
                 inside = rules_inner_shape((field.value).as_ref());
                 by_name = named && rules_named_list((field.value).as_ref(), f, words).is_some();
@@ -1819,12 +1819,12 @@ pub(crate) fn rules_literal(name: &str, fields: &[FieldInit], lists: &collection
     }
 }
 
-pub(crate) fn rules_named_list(value: Option<&Expr>, field: &str, words: &winnow_grammar::InternerContext) -> Option<String> {
+pub(crate) fn rules_named_list(value: Option<&Expr>, field: &str, words: &parsing::InternerContext) -> Option<String> {
     let given = match value { Some(__nikaia_value) => __nikaia_value, None => return Some(nikaia_std::block::Text::from(field.to_string())) };
     rules_list_path(given, words)
 }
 
-pub(crate) fn rules_list_path(given: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
+pub(crate) fn rules_list_path(given: &Expr, words: &parsing::InternerContext) -> Option<String> {
     let mut given = given;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -1832,7 +1832,7 @@ pub(crate) fn rules_list_path(given: &Expr, words: &winnow_grammar::InternerCont
     match given {
         Expr::Variable(name, _) => {
             let name = *name;
-            let written = words.resolve(name);
+            let written = words.resolve(&name);
             if written != "self" { return Some(nikaia_std::block::Text::from(written.to_string())); }
         },
         Expr::Field { base, .. } => {
@@ -1841,7 +1841,7 @@ pub(crate) fn rules_list_path(given: &Expr, words: &winnow_grammar::InternerCont
         },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if words.resolve(method) == "clone" && args.is_empty() { return break '__nikaia_again receiver; }
+            if words.resolve(&method) == "clone" && args.is_empty() { return break '__nikaia_again receiver; }
         },
         _ => { },
     }
@@ -1854,7 +1854,7 @@ pub(crate) fn rules_list_path(given: &Expr, words: &winnow_grammar::InternerCont
     }
 }
 
-pub(crate) fn rules_names_lists(body: &Block, owner: &str, of_impl: &str, held: &[BoundsRule], words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn rules_names_lists(body: &Block, owner: &str, of_impl: &str, held: &[BoundsRule], words: &parsing::InternerContext) -> bool {
     #[allow(unused_mut)] let mut fields: Vec<String> = vec![];
     #[allow(unused_mut)] let mut asked: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut fields = fields;
     for rule in held.iter() {
@@ -1888,7 +1888,7 @@ pub(crate) fn rules_names_lists(body: &Block, owner: &str, of_impl: &str, held: 
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_literal_holds<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, name: &str, fields: &[FieldInit], facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) {
+pub(crate) fn rules_literal_holds<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, name: &str, fields: &[FieldInit], facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) {
     if !walk.checking || name == "Self" { return; }
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walk.rules.copy_owned().iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, rule) = __nikaia_item; 
@@ -1922,9 +1922,9 @@ pub(crate) fn rules_literal_holds<__S0: nikaia_std::hash::Seed, __S1: nikaia_std
 }
 
 #[inline(always)]
-pub(crate) fn rules_literal_value<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, fields: &[FieldInit], f: &str, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
+pub(crate) fn rules_literal_value<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, fields: &[FieldInit], f: &str, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &parsing::InternerContext) -> Option<i64> {
     for field in fields.iter() {
-        if words.resolve(field.name) != f { continue; }
+        if words.resolve(&field.name) != f { continue; }
         if field.value.is_none() && facts.ints.contains(nikaia_std::index::as_text(&f)) { return Some(walk.arena.var(f)); }
         let given = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
         return bounding_lin(walk, given, facts, context, program, words);
@@ -1933,9 +1933,9 @@ pub(crate) fn rules_literal_value<__S0: nikaia_std::hash::Seed, __S1: nikaia_std
 }
 
 #[inline(always)]
-pub(crate) fn rules_literal_side<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, fields: &[FieldInit], f: &str, words: &winnow_grammar::InternerContext) -> (bool, i64) {
+pub(crate) fn rules_literal_side<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, fields: &[FieldInit], f: &str, words: &parsing::InternerContext) -> (bool, i64) {
     for field in fields.iter() {
-        if words.resolve(field.name) != f { continue; }
+        if words.resolve(&field.name) != f { continue; }
         let named = rules_named_list((field.value).as_ref(), f, words);
         if named.is_some() { return (true, walk.arena.var(&length_of(nikaia_std::index::or(named.as_deref(), || "")))); }
         let given = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return (false, -1) };
@@ -1947,7 +1947,7 @@ pub(crate) fn rules_literal_side<__S0: nikaia_std::hash::Seed, __S1: nikaia_std:
     (false, -1)
 }
 
-pub(crate) fn rules_built(expr: &Expr, owner: &str, lists: &collections::BTreeMap<String, Vec<String>>, defaults: &collections::BTreeMap<String, String>, built: &mut collections::BTreeMap<String, Vec<String>>, dropped: &mut collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) {
+pub(crate) fn rules_built(expr: &Expr, owner: &str, lists: &collections::BTreeMap<String, Vec<String>>, defaults: &collections::BTreeMap<String, String>, built: &mut collections::BTreeMap<String, Vec<String>>, dropped: &mut collections::BTreeSet<String>, words: &parsing::InternerContext) {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -1955,15 +1955,15 @@ pub(crate) fn rules_built(expr: &Expr, owner: &str, lists: &collections::BTreeMa
     match expr {
         Expr::StructLit { name, fields, .. } => {
             let name = *name;
-            let mut written = nikaia_std::block::Text::from(words.resolve(name).to_string());
+            let mut written = nikaia_std::block::Text::from(words.resolve(&name).to_string());
             if written == "Self" { written = nikaia_std::block::Text::from(owner.to_string()); }
-            rules_literal(&written, fields, lists, defaults, built, false, words.resolve(name) != "Self", words);
+            rules_literal(&written, fields, lists, defaults, built, false, words.resolve(&name) != "Self", words);
             rules_built_fields(fields, owner, lists, defaults, built, dropped, words);
         },
         Expr::With { base, fields, .. } => {
             let base = nikaia_std::boxed::open(base);
             for field in fields.iter() {
-                let set = words.resolve(field.name);
+                let set = words.resolve(&field.name);
                 for (of, own) in lists.iter() { if nikaia_std::list::contains(&own, &set) { dropped.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of, __nikaia_f1 = set] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1)); } }
             }
             rules_built(base, owner, lists, defaults, built, dropped, words);
@@ -2012,7 +2012,7 @@ pub(crate) fn rules_built(expr: &Expr, owner: &str, lists: &collections::BTreeMa
         },
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            rules_fills(receiver, words.resolve(method), lists, dropped, words);
+            rules_fills(receiver, words.resolve(&method), lists, dropped, words);
             rules_built(receiver, owner, lists, defaults, built, dropped, words);
             rules_built_all(args, owner, lists, defaults, built, dropped, words);
             for c in config.iter() { rules_built(&c.value, owner, lists, defaults, built, dropped, words); }
@@ -2073,7 +2073,7 @@ pub(crate) fn rules_built(expr: &Expr, owner: &str, lists: &collections::BTreeMa
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_settle<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, args: &[FnArg], body: &Block, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), checked: &mut collections::BTreeMap<String, RulesChecked>, reads: &mut collections::BTreeMap<String, collections::BTreeSet<i64>>) -> collections::BTreeMap<String, Vec<BoundsRule>> {
+pub(crate) fn rules_settle<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, args: &[FnArg], body: &Block, context: &BoundsContext, program: &Program, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), checked: &mut collections::BTreeMap<String, RulesChecked>, reads: &mut collections::BTreeMap<String, collections::BTreeSet<i64>>) -> collections::BTreeMap<String, Vec<BoundsRule>> {
     let mut found: collections::BTreeMap<String, Vec<BoundsRule>> = collections::BTreeMap::new();
     if context.around.rules.is_empty() { return found; }
     let owner = rules_owner_of(program, body, words);
@@ -2081,8 +2081,8 @@ pub(crate) fn rules_settle<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash:
     let mut values: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     if !owner.is_empty() && !walk.shape.bound.contains("self") { values.insert(String::from("self"), nikaia_std::block::Text::from(owner.to_string())); }
     for arg in args.iter() {
-        let name = words.resolve(arg.name);
-        if arg.ty.generics.is_empty() && !walk.shape.twice.contains(nikaia_std::index::as_text(&name)) { values.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(words.resolve(arg.ty.name).to_string())); }
+        let name = words.resolve(&arg.name);
+        if arg.ty.generics.is_empty() && !walk.shape.twice.contains(nikaia_std::index::as_text(&name)) { values.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(words.resolve(&arg.ty.name).to_string())); }
     }
     let mut ruled: collections::BTreeSet<String> = collections::BTreeSet::new();
     for rule in context.around.rules.iter() { ruled.insert(nikaia_std::block::Text::from(rule.owner.to_string())); }
@@ -2128,7 +2128,7 @@ pub(crate) fn rules_settle<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash:
     found
 }
 
-pub(crate) fn rules_element_locals(owner: &str, args: &[FnArg], body: &Block, roots: &collections::BTreeMap<String, String>, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, String> {
+pub(crate) fn rules_element_locals(owner: &str, args: &[FnArg], body: &Block, roots: &collections::BTreeMap<String, String>, context: &BoundsContext, words: &parsing::InternerContext) -> collections::BTreeMap<String, String> {
     let mut out: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     let mut owners: collections::BTreeSet<String> = collections::BTreeSet::new();
     for rule in context.around.rules.iter() { owners.insert(nikaia_std::block::Text::from(rule.owner.to_string())); }
@@ -2140,11 +2140,11 @@ pub(crate) fn rules_element_locals(owner: &str, args: &[FnArg], body: &Block, ro
     out
 }
 
-pub(crate) fn rules_local_given<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, names: &[winnow_grammar::Symbol], words: &winnow_grammar::InternerContext) {
+pub(crate) fn rules_local_given<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, names: &[parsing::Symbol], words: &parsing::InternerContext) {
     if walk.rule_locals.is_empty() { return; }
     for symbol in names.iter() {
         let symbol = *symbol;
-        let name = words.resolve(symbol);
+        let name = words.resolve(&symbol);
         let owner = match match walk.rule_locals.get(nikaia_std::index::as_text(&name)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -2174,7 +2174,7 @@ pub(crate) fn rules_used(rules: &[BoundsRule], roots: &collections::BTreeMap<Str
     out
 }
 
-pub(crate) fn rules_owner_of(program: &Program, body: &Block, words: &winnow_grammar::InternerContext) -> String {
+pub(crate) fn rules_owner_of(program: &Program, body: &Block, words: &parsing::InternerContext) -> String {
     let first = match body.stmts.first() { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
     for item in program.items.iter() {
         match &item.node {
@@ -2183,7 +2183,7 @@ pub(crate) fn rules_owner_of(program: &Program, body: &Block, words: &winnow_gra
                     match &method.node {
                         Item::Fn { receiver, body: own, .. } => {
                             let start = match own.stmts.first() { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            if start.span.start == first.span.start && start.span.end == first.span.end && receiver.is_some() { return nikaia_std::block::Text::from(words.resolve(target.name).to_string()); }
+                            if start.span.start == first.span.start && start.span.end == first.span.end && receiver.is_some() { return nikaia_std::block::Text::from(words.resolve(&target.name).to_string()); }
                         },
                         _ => { },
                     }
@@ -2195,14 +2195,14 @@ pub(crate) fn rules_owner_of(program: &Program, body: &Block, words: &winnow_gra
     String::from("")
 }
 
-pub(crate) fn rules_roots(owner: &str, args: &[FnArg], shape: &BodyShape, rules: &[BoundsRule], words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, String> {
+pub(crate) fn rules_roots(owner: &str, args: &[FnArg], shape: &BodyShape, rules: &[BoundsRule], words: &parsing::InternerContext) -> collections::BTreeMap<String, String> {
     let mut roots: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     let mut owners: collections::BTreeSet<String> = collections::BTreeSet::new();
     for rule in rules.iter() { owners.insert(nikaia_std::block::Text::from(rule.owner.to_string())); }
     if owners.contains(nikaia_std::index::as_text(&owner)) && !shape.bound.contains("self") { roots.insert(String::from("self"), nikaia_std::block::Text::from(owner.to_string())); }
     for arg in args.iter() {
-        let name = words.resolve(arg.name);
-        let ty = words.resolve(arg.ty.name);
+        let name = words.resolve(&arg.name);
+        let ty = words.resolve(&arg.ty.name);
         if arg.ty.generics.is_empty() && owners.contains(nikaia_std::index::as_text(&ty)) && !shape.twice.contains(nikaia_std::index::as_text(&name)) { roots.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(ty.to_string())); }
     }
     roots
@@ -2210,7 +2210,7 @@ pub(crate) fn rules_roots(owner: &str, args: &[FnArg], shape: &BodyShape, rules:
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn rules_holding(owner: &str, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), checked: &mut collections::BTreeMap<String, RulesChecked>, reads: &mut collections::BTreeSet<i64>, lost: &mut Vec<(BoundsRule, String)>, seeded: bool) -> Vec<BoundsRule> {
+pub(crate) fn rules_holding(owner: &str, context: &BoundsContext, program: &Program, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), checked: &mut collections::BTreeMap<String, RulesChecked>, reads: &mut collections::BTreeSet<i64>, lost: &mut Vec<(BoundsRule, String)>, seeded: bool) -> Vec<BoundsRule> {
     let mut why = rules_why_none();
     let held = rules_holding_why(owner, context, program, words, &mut *ask, &mut *passes, checked, &mut why, seeded);
     for at in why.reads.iter() {
@@ -2263,7 +2263,7 @@ pub(crate) fn rules_why_note(why: &mut RulesWhy, body: &str, held: &[BoundsRule]
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_round(owner: &str, held: &[BoundsRule], ids: &[i64], context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), checked: &mut collections::BTreeMap<String, RulesChecked>, why: &mut RulesWhy) -> collections::BTreeSet<i64> {
+pub(crate) fn rules_round(owner: &str, held: &[BoundsRule], ids: &[i64], context: &BoundsContext, program: &Program, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), checked: &mut collections::BTreeMap<String, RulesChecked>, why: &mut RulesWhy) -> collections::BTreeSet<i64> {
     let given = rules_given_key(owner, ids);
     let mut failed: collections::BTreeSet<i64> = collections::BTreeSet::new();
     for item in program.items.iter() {
@@ -2280,21 +2280,21 @@ pub(crate) fn rules_round(owner: &str, held: &[BoundsRule], ids: &[i64], context
                     let before = failed.copy_owned();
                     rules_check_once((key).as_deref(), held, owner, "", &made.0, args, body, &locals, context, program, words, &mut *ask, &mut *passes, &mut failed, checked, &mut why.lost);
                     let called = match name {
-                        Some(written) => nikaia_std::block::Text::from(words.resolve(written).to_string()),
+                        Some(written) => nikaia_std::block::Text::from(words.resolve(&written).to_string()),
                         None => String::from("the constructor"),
                     };
                     rules_why_note(why, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = called] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), held, &before, &failed);
                 }
             },
             Item::Impl { target, methods, .. } => {
-                let impl_of = words.resolve(target.name);
+                let impl_of = words.resolve(&target.name);
                 let own = impl_of == owner;
                 for method in methods.iter() {
                     match &method.node {
                         Item::Fn { name, receiver, args, body, .. } => {
                             let name = *name;
                             let written = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            let m = words.resolve(written);
+                            let m = words.resolve(&written);
                             let changing = nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false);
                             if own && receiver.is_some() && (changing || rules_has_result(held, m)) {
                                 let locals = rules_locals(owner, args, body, impl_of, context, words);
@@ -2333,7 +2333,7 @@ pub(crate) fn rules_beside() -> String { String::from("beside") }
 pub(crate) fn rules_batch() -> i64 { most_held() / 2 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_holding_why(owner: &str, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), checked: &mut collections::BTreeMap<String, RulesChecked>, why: &mut RulesWhy, seeded: bool) -> Vec<BoundsRule> {
+pub(crate) fn rules_holding_why(owner: &str, context: &BoundsContext, program: &Program, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), checked: &mut collections::BTreeMap<String, RulesChecked>, why: &mut RulesWhy, seeded: bool) -> Vec<BoundsRule> {
     let mut held: Vec<BoundsRule> = vec![];
     let mut ids: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let seed = if seeded { context.around.rule_seeds.get(nikaia_std::index::as_text(&(rules_seed_place(owner, context, &context.around.rule_phase)))) } else { None };
@@ -2474,7 +2474,7 @@ pub(crate) fn rules_holding_why(owner: &str, context: &BoundsContext, program: &
     held
 }
 
-pub fn rules_report(context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, passes: &mut impl ::core::ops::FnMut(&mut CheckProving)) -> Vec<String> {
+pub fn rules_report(context: &BoundsContext, program: &Program, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, passes: &mut impl ::core::ops::FnMut(&mut CheckProving)) -> Vec<String> {
     let mut owners: collections::BTreeSet<String> = collections::BTreeSet::new();
     for rule in context.around.rules.iter() { owners.insert(nikaia_std::block::Text::from(rule.owner.to_string())); }
     let mut out: Vec<String> = vec![];
@@ -2545,7 +2545,7 @@ pub(crate) fn rules_found_by(rule: &BoundsRule) -> String {
     }
 }
 
-pub(crate) fn rules_locals(owner: &str, args: &[FnArg], body: &Block, self_of: &str, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, String> {
+pub(crate) fn rules_locals(owner: &str, args: &[FnArg], body: &Block, self_of: &str, context: &BoundsContext, words: &parsing::InternerContext) -> collections::BTreeMap<String, String> {
     let mut out: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     let typed = rules_typed(args, body, self_of, &collections::BTreeSet::new(), context, words);
     for (name, of) in typed.iter() { if of == owner && name != "self" { out.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(of.to_string())); } }
@@ -2701,7 +2701,7 @@ pub(crate) fn rules_held_drop(context: &mut BoundsContext, changed: i64) {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_check_once(key: Option<&str>, held: &[BoundsRule], owner: &str, method: &str, built: &str, args: &[FnArg], body: &Block, locals: &collections::BTreeMap<String, String>, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), failed: &mut collections::BTreeSet<i64>, checked: &mut collections::BTreeMap<String, RulesChecked>, lost: &mut Vec<(BoundsRule, String)>) {
+pub(crate) fn rules_check_once(key: Option<&str>, held: &[BoundsRule], owner: &str, method: &str, built: &str, args: &[FnArg], body: &Block, locals: &collections::BTreeMap<String, String>, context: &BoundsContext, program: &Program, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), failed: &mut collections::BTreeSet<i64>, checked: &mut collections::BTreeMap<String, RulesChecked>, lost: &mut Vec<(BoundsRule, String)>) {
     let known = nikaia_std::index::or(key, || "");
     if known.is_empty() || !context.trace.is_empty() {
         rules_check(held, owner, method, built, args, body, locals, context, program, words, &mut *ask, &mut *passes, failed, lost);
@@ -2748,7 +2748,7 @@ pub(crate) fn rules_reads_kept(reads: &collections::BTreeMap<String, BoundsRetur
 }
 
 #[inline(always)]
-pub(crate) fn rules_returns_read(body: &Block, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, BoundsReturns> {
+pub(crate) fn rules_returns_read(body: &Block, context: &BoundsContext, words: &parsing::InternerContext) -> collections::BTreeMap<String, BoundsReturns> {
     let mut out: collections::BTreeMap<String, BoundsReturns> = collections::BTreeMap::new();
     if context.returns.is_empty() { return out; }
     let mut callees: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -2761,7 +2761,7 @@ pub(crate) fn rules_returns_read(body: &Block, context: &BoundsContext, words: &
             Expr::MethodCall { method, .. } => {
                 let method = *method;
                 let owner = match context.std_receivers.get(&node_key(expr)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                callees.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = words.resolve(method)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1));
+                callees.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = words.resolve(&method)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1));
             },
             _ => { },
         }
@@ -2774,7 +2774,7 @@ pub(crate) fn rules_returns_read(body: &Block, context: &BoundsContext, words: &
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_check(held: &[BoundsRule], owner: &str, method: &str, built: &str, args: &[FnArg], body: &Block, locals: &collections::BTreeMap<String, String>, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), failed: &mut collections::BTreeSet<i64>, lost: &mut Vec<(BoundsRule, String)>) -> (collections::BTreeSet<String>, collections::BTreeMap<String, String>, collections::BTreeSet<String>, collections::BTreeSet<String>, collections::BTreeMap<String, bool>) {
+pub(crate) fn rules_check(held: &[BoundsRule], owner: &str, method: &str, built: &str, args: &[FnArg], body: &Block, locals: &collections::BTreeMap<String, String>, context: &BoundsContext, program: &Program, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), failed: &mut collections::BTreeSet<i64>, lost: &mut Vec<(BoundsRule, String)>) -> (collections::BTreeSet<String>, collections::BTreeMap<String, String>, collections::BTreeSet<String>, collections::BTreeSet<String>, collections::BTreeMap<String, bool>) {
     let mut walk = bounding_new::<nikaia_std::hash::Keyed, nikaia_std::hash::Keyed, nikaia_std::hash::Keyed>(args, body, collections::BTreeSet::new(), context, program, words);
     let self_owner = if method.is_empty() { "" } else { owner };
     walk.rule_roots = rules_roots(self_owner, args, &walk.shape, held, words);
@@ -2819,7 +2819,7 @@ pub(crate) fn rules_check(held: &[BoundsRule], owner: &str, method: &str, built:
     (walk.assumed_read.copy_owned(), walk.self_read.copy_owned(), walk.found_asked.copy_owned(), walk.found_read.copy_owned(), walk.shape.returning.copy_owned())
 }
 
-pub(crate) fn rules_hands_self_on(body: &Block, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn rules_hands_self_on(body: &Block, words: &parsing::InternerContext) -> bool {
     for expr in visited_in_block(body) {
         let given = match expr {
             Expr::Call { args, .. } => args,
@@ -2831,7 +2831,7 @@ pub(crate) fn rules_hands_self_on(body: &Block, words: &winnow_grammar::Interner
                 match inner {
                     Expr::Variable(name, _) => {
                         let name = *name;
-                        if words.resolve(name) == "self" { return true; }
+                        if words.resolve(&name) == "self" { return true; }
                     },
                     _ => { },
                 }
@@ -2855,13 +2855,13 @@ pub(crate) fn rules_lost<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::S
     walk.rule_lost_rows.insert(at, row);
 }
 
-pub(crate) fn rules_built_literal(body: &Block, built: &str, owner: &str, words: &winnow_grammar::InternerContext) -> i64 {
+pub(crate) fn rules_built_literal(body: &Block, built: &str, owner: &str, words: &parsing::InternerContext) -> i64 {
     for stmt in body.stmts.iter() {
         match &stmt.node {
             Stmt::Let { names, value, .. } => { match value {
                 Expr::StructLit { name, .. } => {
                     let name = *name;
-                    if names.len() == 1 && words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }) == built && words.resolve(name) == owner { return node_key(value); }
+                    if names.len() == 1 && words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }) == built && words.resolve(&name) == owner { return node_key(value); }
                 },
                 _ => { },
             }; },
@@ -2871,13 +2871,13 @@ pub(crate) fn rules_built_literal(body: &Block, built: &str, owner: &str, words:
     -1
 }
 
-pub(crate) fn rules_given<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, args: &[FnArg], words: &winnow_grammar::InternerContext) {
+pub(crate) fn rules_given<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, args: &[FnArg], words: &parsing::InternerContext) {
     if walk.checking && (walk.pinned.contains("self") || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walk.rule_roots.keys() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |r| { walk.pinned.contains(nikaia_std::index::as_text(&(path_root(r)))) && r.contains('.') }) { __nikaia_found = true; break; } } __nikaia_found } } })) {
         for at in 0..walk.rules.len() as i64 { rules_lost(walk, at); }
         return;
     }
     for (root, owner) in walk.rule_roots.copy_owned() {
-        if walk.shape.bound.contains(nikaia_std::index::as_text(&(path_root(&root)))) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { words.resolve(arg.name) == path_root(&root) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+        if walk.shape.bound.contains(nikaia_std::index::as_text(&(path_root(&root)))) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { words.resolve(&arg.name) == path_root(&root) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
             rules_give(walk, &mut BoundsFacts { ints: collections::BTreeSet::new(), facts: vec![], evicted: 0, ran: vec![] }, &root, &owner, true, true, &nothing_changed(), &vec![]);
             continue;
         }
@@ -3129,14 +3129,14 @@ pub(crate) fn rules_values_of(list: &str, kind: &str) -> String {
     nikaia_std::block::Text::from(list.to_string())
 }
 
-pub(crate) fn rules_list_named(base: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
+pub(crate) fn rules_list_named(base: &Expr, words: &parsing::InternerContext) -> Option<String> {
     let named = path_of(base, words);
     if named.is_some() { return std::convert::identity(named); }
     let outer = match rules_inner_of(base, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
     Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = outer] 2 + nikaia_std::block::room(__nikaia_f0), "{}[]", __nikaia_f0))
 }
 
-pub(crate) fn rules_inner_of(expr: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
+pub(crate) fn rules_inner_of(expr: &Expr, words: &parsing::InternerContext) -> Option<String> {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -3148,7 +3148,7 @@ pub(crate) fn rules_inner_of(expr: &Expr, words: &winnow_grammar::InternerContex
         } },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if args.is_empty() && words.resolve(method) == "clone" { return break '__nikaia_again receiver; }
+            if args.is_empty() && words.resolve(&method) == "clone" { return break '__nikaia_again receiver; }
             return None;
         },
         _ => None,
@@ -3161,7 +3161,7 @@ pub(crate) fn rules_inner_of(expr: &Expr, words: &winnow_grammar::InternerContex
     }
 }
 
-pub(crate) fn rules_result_facts<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, name: &str, value: &Expr, context: &BoundsContext, words: &winnow_grammar::InternerContext) {
+pub(crate) fn rules_result_facts<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, name: &str, value: &Expr, context: &BoundsContext, words: &parsing::InternerContext) {
     let (root, owner, method) = match rules_called(&walk, value, context, words) { Some(__nikaia_value) => __nikaia_value, None => return };
     for rule in walk.rules.iter() {
         if rule.owner == owner && rule.kind == "result" && rule.a == method {
@@ -3177,7 +3177,7 @@ pub(crate) fn rules_result_facts<__S0: nikaia_std::hash::Seed, __S1: nikaia_std:
     }
 }
 
-pub(crate) fn rules_called<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0, __S1, __S2>, call: &Expr, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> Option<(String, String, String)> {
+pub(crate) fn rules_called<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0, __S1, __S2>, call: &Expr, context: &BoundsContext, words: &parsing::InternerContext) -> Option<(String, String, String)> {
     match call {
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -3185,13 +3185,13 @@ pub(crate) fn rules_called<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash:
             let owner = match walk.rule_roots.get(nikaia_std::index::as_text(&root)) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let typed = match context.std_receivers.get(&node_key(call)) { Some(__nikaia_value) => __nikaia_value, None => return None };
             if ::core::convert::AsRef::<str>::as_ref(&(typed)) != ::core::convert::AsRef::<str>::as_ref(&(owner)) { return None; }
-            return Some((nikaia_std::block::Text::from(root.to_string()), nikaia_std::block::Text::from(owner.to_string()), nikaia_std::block::Text::from(words.resolve(method).to_string())));
+            return Some((nikaia_std::block::Text::from(root.to_string()), nikaia_std::block::Text::from(owner.to_string()), nikaia_std::block::Text::from(words.resolve(&method).to_string())));
         },
         _ => return None,
     }
 }
 
-pub(crate) fn rules_element_facts<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, name: &str, value: &Expr, words: &winnow_grammar::InternerContext) {
+pub(crate) fn rules_element_facts<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, name: &str, value: &Expr, words: &parsing::InternerContext) {
     let got = rules_got_base(value, words);
     let (list, element) = if got.is_none() { match rules_value_read(value, words) { Some(__nikaia_value) => __nikaia_value, None => return } } else {
         let of = match rules_list_named(match got { Some(__nikaia_value) => __nikaia_value, None => return }, words) { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -3219,7 +3219,7 @@ pub(crate) fn rules_element_facts<__S0: nikaia_std::hash::Seed, __S1: nikaia_std
     }
 }
 
-pub(crate) fn rules_element_inside<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, len: i64, index: &Expr, facts: &BoundsFacts, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) -> bool {
+pub(crate) fn rules_element_inside<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, len: i64, index: &Expr, facts: &BoundsFacts, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) -> bool {
     let (_, element) = match rules_value_read(index, words) { Some(__nikaia_value) => __nikaia_value, None => return false };
     if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match facts.facts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |f| { walk.arena.mentions(f, &element) }) { __nikaia_found = true; break; } } __nikaia_found } } }) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walk.rule_facts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |r| { r.0 == element }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
     let each = walk.arena.var(&element);
@@ -3234,7 +3234,7 @@ pub(crate) fn rules_element_inside<__S0: nikaia_std::hash::Seed, __S1: nikaia_st
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_exit<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, returned: Option<&Expr>, throwing: bool, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) {
+pub(crate) fn rules_exit<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, returned: Option<&Expr>, throwing: bool, context: &BoundsContext, program: &Program, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) {
     if walk.lambdas > 0 { return; }
     bounding_returned(walk, facts, returned, throwing, context, program, words, &mut *ask);
     for built in walk.rule_built.copy_owned() { if walk.checking && (built.contains('.') || rules_handed_back(returned, &built, words) > 0) { rules_lengths_hold(walk, facts, &built, &mut *ask); } }
@@ -3340,7 +3340,7 @@ pub(crate) fn rules_term_is<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_position<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, value: &Expr, of: &str, b: &str, times: i64, plus: i64, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) -> bool {
+pub(crate) fn rules_position<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, value: &Expr, of: &str, b: &str, times: i64, plus: i64, context: &BoundsContext, program: &Program, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) -> bool {
     let called = rules_called(&walk, value, context, words);
     if called.is_some() {
         let (root, owner, method) = match called { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -3362,12 +3362,12 @@ pub(crate) fn rules_position<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::has
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn rules_part_position<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, value: &Expr, rule: &BoundsRule, of: &str, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) -> bool {
+pub(crate) fn rules_part_position<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, value: &Expr, rule: &BoundsRule, of: &str, context: &BoundsContext, program: &Program, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) -> bool {
     let mut named: Option<String> = None;
     match value {
         Expr::StructLit { fields, .. } => {
             for field in fields.iter() {
-                if words.resolve(field.name) != rule.by { continue; }
+                if words.resolve(&field.name) != rule.by { continue; }
                 if field.value.is_some() { return rules_position(walk, facts, match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false }, of, &rule.b, 1, 0, context, program, words, &mut *ask); }
                 named = Some(nikaia_std::block::Text::from(rule.by.to_string()));
             }
@@ -3399,13 +3399,13 @@ pub(crate) fn rules_part_position<__S0: nikaia_std::hash::Seed, __S1: nikaia_std
     proved
 }
 
-pub(crate) fn rules_element_read<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, value: &Expr, facts: &BoundsFacts, words: &winnow_grammar::InternerContext) -> Option<i64> {
+pub(crate) fn rules_element_read<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, value: &Expr, facts: &BoundsFacts, words: &parsing::InternerContext) -> Option<i64> {
     let (_, element) = match rules_value_read(value, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match facts.facts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |f| { walk.arena.mentions(f, &element) }) { __nikaia_found = true; break; } } __nikaia_found } } }) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walk.rule_facts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |r| { r.0 == element }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return None; }
     Some(walk.arena.var(&element))
 }
 
-pub(crate) fn rules_value_read(value: &Expr, words: &winnow_grammar::InternerContext) -> Option<(String, String)> {
+pub(crate) fn rules_value_read(value: &Expr, words: &parsing::InternerContext) -> Option<(String, String)> {
     let mut value = value;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -3413,13 +3413,13 @@ pub(crate) fn rules_value_read(value: &Expr, words: &winnow_grammar::InternerCon
     match value {
         Expr::Cast { expr, ty, .. } => {
             let expr = nikaia_std::boxed::open(expr);
-            if !ty.generics.is_empty() || !is_whole_number(words.resolve(ty.name)) { return None; }
+            if !ty.generics.is_empty() || !is_whole_number(words.resolve(&ty.name)) { return None; }
             break '__nikaia_again expr
         },
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             let list = match rules_list_named(match rules_read_base(base, words) { Some(__nikaia_value) => __nikaia_value, None => return None }, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            Some((nikaia_std::block::Text::from(list.to_string()), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bounding_element_of(&list), __nikaia_f1 = words.resolve(name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1)))
+            Some((nikaia_std::block::Text::from(list.to_string()), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bounding_element_of(&list), __nikaia_f1 = words.resolve(&name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1)))
         },
         _ => {
             let list = match rules_list_named(match rules_read_base(value, words) { Some(__nikaia_value) => __nikaia_value, None => return None }, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -3434,7 +3434,7 @@ pub(crate) fn rules_value_read(value: &Expr, words: &winnow_grammar::InternerCon
     }
 }
 
-pub(crate) fn rules_read_base<'r>(value: &'r Expr, words: &winnow_grammar::InternerContext) -> Option<&'r Expr> {
+pub(crate) fn rules_read_base<'r>(value: &'r Expr, words: &parsing::InternerContext) -> Option<&'r Expr> {
     let mut value = value;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -3450,7 +3450,7 @@ pub(crate) fn rules_read_base<'r>(value: &'r Expr, words: &winnow_grammar::Inter
             return match inner {
                 Expr::MethodCall { receiver, method, args, .. } => {
                     let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                    if args.len() == 1 && words.resolve(method) == "get" { return Some(receiver); }
+                    if args.len() == 1 && words.resolve(&method) == "get" { return Some(receiver); }
                     None
                 },
                 _ => break '__nikaia_again inner,
@@ -3466,11 +3466,11 @@ pub(crate) fn rules_read_base<'r>(value: &'r Expr, words: &winnow_grammar::Inter
     }
 }
 
-pub(crate) fn rules_got_base<'r>(value: &'r Expr, words: &winnow_grammar::InternerContext) -> Option<&'r Expr> {
+pub(crate) fn rules_got_base<'r>(value: &'r Expr, words: &parsing::InternerContext) -> Option<&'r Expr> {
     match value {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if args.len() == 1 && words.resolve(method) == "get" { return Some(receiver); }
+            if args.len() == 1 && words.resolve(&method) == "get" { return Some(receiver); }
             None
         },
         _ => None,
@@ -3478,7 +3478,7 @@ pub(crate) fn rules_got_base<'r>(value: &'r Expr, words: &winnow_grammar::Intern
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_up_to<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, value: &Expr, of: &str, b: &str, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) -> bool {
+pub(crate) fn rules_up_to<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, value: &Expr, of: &str, b: &str, context: &BoundsContext, program: &Program, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) -> bool {
     let v = match bounding_lin(walk, value, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let zero = walk.arena.int(0);
     let len = walk.arena.var(&length_of(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of, __nikaia_f1 = b] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1)));
@@ -3491,7 +3491,7 @@ pub(crate) fn rules_up_to<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_at_least_each<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, value: &Expr, list: &str, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) -> bool {
+pub(crate) fn rules_at_least_each<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, value: &Expr, list: &str, context: &BoundsContext, program: &Program, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) -> bool {
     let v = match bounding_lin(walk, value, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let each = walk.arena.var(&bounding_element_of(list));
     let above = walk.arena.ge(v, each);
@@ -3502,7 +3502,7 @@ pub(crate) fn rules_at_least_each<__S0: nikaia_std::hash::Seed, __S1: nikaia_std
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_ascending_facts<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, name: &str, value: &Expr, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) {
+pub(crate) fn rules_ascending_facts<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, name: &str, value: &Expr, context: &BoundsContext, program: &Program, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) {
     if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walk.rules.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |r| { r.kind == "ascending" }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return; }
     let mut list: Option<String> = None;
     let mut last_at: Option<Expr> = None;
@@ -3517,7 +3517,7 @@ pub(crate) fn rules_ascending_facts<__S0: nikaia_std::hash::Seed, __S1: nikaia_s
         Expr::Coalesce { value: left, .. } => { let left = nikaia_std::boxed::open(left); match left {
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                let m = words.resolve(method);
+                let m = words.resolve(&method);
                 if args.is_empty() && (m == "pop" || m == "last") { list = path_of(receiver, words); }
             },
             _ => { return; },
@@ -3568,7 +3568,7 @@ pub(crate) fn rules_order_read<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::h
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_truncated<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, name: &str, method: &str, args: &[Expr], context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) -> Vec<i64> {
+pub(crate) fn rules_truncated<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, name: &str, method: &str, args: &[Expr], context: &BoundsContext, program: &Program, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) -> Vec<i64> {
     let mut out: Vec<i64> = vec![];
     if method != "truncate" || args.len() != 1 || walk.ordered.is_empty() || !rules_ordered(&walk, name) { return out; }
     let to = match bounding_lin(walk, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return out };
@@ -3586,7 +3586,7 @@ pub(crate) fn rules_truncated<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::ha
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_element_write<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, target: &Expr, op: Option<&BinaryOp>, value: &Expr, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) {
+pub(crate) fn rules_element_write<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, target: &Expr, op: Option<&BinaryOp>, value: &Expr, context: &BoundsContext, program: &Program, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) {
     if !walk.checking { return; }
     let base = match target {
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); base },
@@ -3619,7 +3619,7 @@ pub(crate) fn rules_element_write<__S0: nikaia_std::hash::Seed, __S1: nikaia_std
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn rules_positions<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, value: &Expr, of: &str, b: &str, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) -> bool {
+pub(crate) fn rules_positions<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, value: &Expr, of: &str, b: &str, context: &BoundsContext, program: &Program, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) -> bool {
     let items = match value {
         Expr::ListLit { items, .. } => items,
         _ => return false,
@@ -3628,14 +3628,14 @@ pub(crate) fn rules_positions<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::ha
     true
 }
 
-pub(crate) fn rules_read_inside<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, base: &Expr, index: &Expr, facts: &mut BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) {
+pub(crate) fn rules_read_inside<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, base: &Expr, index: &Expr, facts: &mut BoundsFacts, context: &BoundsContext, program: &Program, words: &parsing::InternerContext) {
     let list = match path_of(base, words) { Some(__nikaia_value) => __nikaia_value, None => return };
     let mut known = walk.shape.roots.contains(nikaia_std::index::as_text(&list)) || walk.lists.contains(nikaia_std::index::as_text(&list));
     if context.list_indices.contains(&node_key(base)) && !walk.shape.twice.contains(nikaia_std::index::as_text(&(path_root(&list)))) { known = true; }
     match base {
         Expr::Field { name, .. } => {
             let name = *name;
-            if walk.shape.fields.contains(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(name)] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0)))) { known = true; }
+            if walk.shape.fields.contains(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(&name)] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0)))) { known = true; }
         },
         _ => { },
     }
@@ -3650,7 +3650,7 @@ pub(crate) fn rules_read_inside<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::
     bounding_push(&walk, facts, high);
 }
 
-pub(crate) fn rules_loop_entry<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, changed: &BoundsChanged, body: &Block, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) -> Vec<(String, i64)> {
+pub(crate) fn rules_loop_entry<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, changed: &BoundsChanged, body: &Block, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) -> Vec<(String, i64)> {
     let mut kept = rules_span_entry(walk, facts, changed, &mut *ask);
     if !walk.checking {
         for (root, at) in walk.loose.copy_owned() {
@@ -3733,7 +3733,7 @@ pub(crate) fn rules_holds_here<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::h
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_at_call<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, call: &Expr, receiver: Option<&str>, method: &str, args: &[Expr], changed: &BoundsChanged, known: bool, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) {
+pub(crate) fn rules_at_call<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, call: &Expr, receiver: Option<&str>, method: &str, args: &[Expr], changed: &BoundsChanged, known: bool, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) {
     if !walk.checking { return; }
     let on = nikaia_std::index::or(receiver, || "");
     let mut whole: Vec<String> = vec![];
@@ -3934,11 +3934,11 @@ pub(crate) fn rules_after_call<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::h
     rules_give(walk, facts, on, &owner, false, every, written, &vec![]);
 }
 
-pub(crate) fn rules_pair_shape(program: &Program, owner: &str, a: &str, b: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn rules_pair_shape(program: &Program, owner: &str, a: &str, b: &str, words: &parsing::InternerContext) -> bool {
     for item in program.items.iter() {
         match &item.node {
             Item::Impl { target, methods, .. } => {
-                if words.resolve(target.name) != owner { continue; }
+                if words.resolve(&target.name) != owner { continue; }
                 for method in methods.iter() {
                     match &method.node {
                         Item::Fn { body, .. } => { if rules_pair_block(body, a, b, words) { return true; } },
@@ -3952,7 +3952,7 @@ pub(crate) fn rules_pair_shape(program: &Program, owner: &str, a: &str, b: &str,
     false
 }
 
-pub(crate) fn rules_pair_block(block: &Block, a: &str, b: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn rules_pair_block(block: &Block, a: &str, b: &str, words: &parsing::InternerContext) -> bool {
     let mut last: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for stmt in block.stmts.iter() {
         let now = rules_pair_written(&stmt.node, words);
@@ -3972,7 +3972,7 @@ pub(crate) fn rules_pair_block(block: &Block, a: &str, b: &str, words: &winnow_g
     false
 }
 
-pub(crate) fn rules_pair_written(stmt: &Stmt, words: &winnow_grammar::InternerContext) -> Vec<String> {
+pub(crate) fn rules_pair_written(stmt: &Stmt, words: &parsing::InternerContext) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     match stmt {
         Stmt::Assign { target, op, value } => {
@@ -3982,7 +3982,7 @@ pub(crate) fn rules_pair_written(stmt: &Stmt, words: &winnow_grammar::InternerCo
                     Expr::Field { base: inner, name, .. } => {
                         let inner = nikaia_std::boxed::open(inner); let name = *name;
                         if rules_is_self(inner, words) {
-                            out.push(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                            out.push(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
                             out.push(written_expression(words, rules_uncast(index)));
                             out.push(written_expression(words, rules_uncast(value)));
                         }
@@ -4014,17 +4014,17 @@ pub(crate) fn rules_uncast(e: &Expr) -> &Expr {
     }
 }
 
-pub(crate) fn rules_pair_free(program: &Program, owner: &str, method: &str, a: &str, b: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn rules_pair_free(program: &Program, owner: &str, method: &str, a: &str, b: &str, words: &parsing::InternerContext) -> bool {
     for item in program.items.iter() {
         match &item.node {
             Item::Impl { target, methods, .. } => {
-                if words.resolve(target.name) != owner { continue; }
+                if words.resolve(&target.name) != owner { continue; }
                 for m in methods.iter() {
                     match &m.node {
                         Item::Fn { name, body, .. } => {
                             let name = *name;
                             let written = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            if words.resolve(written) == method { return rules_pair_untouched(body, a, b, words); }
+                            if words.resolve(&written) == method { return rules_pair_untouched(body, a, b, words); }
                         },
                         _ => { },
                     }
@@ -4036,13 +4036,13 @@ pub(crate) fn rules_pair_free(program: &Program, owner: &str, method: &str, a: &
     false
 }
 
-pub(crate) fn rules_pair_untouched(block: &Block, a: &str, b: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn rules_pair_untouched(block: &Block, a: &str, b: &str, words: &parsing::InternerContext) -> bool {
     for stmt in block.stmts.iter() {
         for e in check_visit_stmt(&stmt.node) {
             match e {
                 Expr::Field { base, name, .. } => {
                     let base = nikaia_std::boxed::open(base); let name = *name;
-                    let field = words.resolve(name);
+                    let field = words.resolve(&name);
                     if rules_is_self(base, words) && (field == a || field == b) { return false; }
                 },
                 Expr::MethodCall { receiver, .. } => {
@@ -4186,10 +4186,10 @@ pub(crate) fn rules_pair_term<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::ha
     walk.arena.var(text)
 }
 
-pub(crate) fn rules_pair_given<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, args: &[FnArg], words: &winnow_grammar::InternerContext) {
+pub(crate) fn rules_pair_given<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, args: &[FnArg], words: &parsing::InternerContext) {
     for (root, owner) in walk.rule_roots.copy_owned() {
         if walk.pinned.contains(nikaia_std::index::as_text(&(path_root(&root)))) { continue; }
-        if walk.shape.bound.contains(nikaia_std::index::as_text(&(path_root(&root)))) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { words.resolve(arg.name) == path_root(&root) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+        if walk.shape.bound.contains(nikaia_std::index::as_text(&(path_root(&root)))) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { words.resolve(&arg.name) == path_root(&root) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walk.rules.copy_owned().iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, rule) = __nikaia_item; 
             if rule.kind == "pair" && rule.owner == owner && !walk.rule_failed.contains(&at) { rules_pair_whole(walk, facts, &root, rule); }
@@ -4197,13 +4197,13 @@ pub(crate) fn rules_pair_given<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::h
     }
 }
 
-pub(crate) fn rules_pair_built<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, names: &[winnow_grammar::Symbol], value: &Expr, words: &winnow_grammar::InternerContext) {
+pub(crate) fn rules_pair_built<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, names: &[parsing::Symbol], value: &Expr, words: &parsing::InternerContext) {
     if names.len() != 1 { return; }
     let ty = match value {
-        Expr::StructLit { name, .. } => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
+        Expr::StructLit { name, .. } => { let name = *name; nikaia_std::block::Text::from(words.resolve(&name).to_string()) },
         _ => return,
     };
-    let root = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
+    let root = nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
     let owner = match match walk.rule_roots.get(nikaia_std::index::as_text(&root)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -4216,7 +4216,7 @@ pub(crate) fn rules_pair_built<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::h
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_pair_read<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, read: &Expr, base: &Expr, index: &Expr, facts: &mut BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) {
+pub(crate) fn rules_pair_read<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, read: &Expr, base: &Expr, index: &Expr, facts: &mut BoundsFacts, context: &BoundsContext, program: &Program, words: &parsing::InternerContext) {
     if walk.collecting { return; }
     let instances = rules_pair_instances(walk, read, base, index, &facts, context, program, words);
     for fact in instances.iter() {
@@ -4226,7 +4226,7 @@ pub(crate) fn rules_pair_read<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::ha
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_pair_instances<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, read: &Expr, base: &Expr, index: &Expr, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Vec<i64> {
+pub(crate) fn rules_pair_instances<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, read: &Expr, base: &Expr, index: &Expr, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &parsing::InternerContext) -> Vec<i64> {
     let mut found: Vec<i64> = vec![];
     if walk.rules.is_empty() { return found; }
     let list = match path_of(base, words) { Some(__nikaia_value) => __nikaia_value, None => return found };
@@ -4275,7 +4275,7 @@ pub(crate) fn rules_pair_instances<__S0: nikaia_std::hash::Seed, __S1: nikaia_st
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_pair_write<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, target: &Expr, op: Option<&BinaryOp>, value: &Expr, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) {
+pub(crate) fn rules_pair_write<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, target: &Expr, op: Option<&BinaryOp>, value: &Expr, context: &BoundsContext, program: &Program, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) {
     walk.pair_pending.clear();
     walk.pair_extra.clear();
     if walk.rules.is_empty() { return; }
@@ -4314,7 +4314,7 @@ pub(crate) fn rules_pair_write<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::h
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_pair_put<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, root: &str, rule: &BoundsRule, h: i64, w: i64, target: &Expr, index: &Expr, value: &Expr, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) -> Option<(i64, i64)> {
+pub(crate) fn rules_pair_put<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, root: &str, rule: &BoundsRule, h: i64, w: i64, target: &Expr, index: &Expr, value: &Expr, context: &BoundsContext, program: &Program, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) -> Option<(i64, i64)> {
     let xs = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = rule.a] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
     let ys = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = rule.b] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
     let i = match bounding_lin(walk, index, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -4357,7 +4357,7 @@ pub(crate) fn rules_pair_put<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::has
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_pair_point<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, root: &str, rule: &BoundsRule, h: i64, w: i64, index: &Expr, value: &Expr, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) -> Option<(i64, i64)> {
+pub(crate) fn rules_pair_point<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, root: &str, rule: &BoundsRule, h: i64, w: i64, index: &Expr, value: &Expr, context: &BoundsContext, program: &Program, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) -> Option<(i64, i64)> {
     let xs = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = rule.a] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
     let ys = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = rule.b] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
     let u = match bounding_lin(walk, index, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -4424,7 +4424,7 @@ pub(crate) fn rules_pair_flush<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::h
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_pair_call<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, receiver: Option<&str>, method: &str, args: &[Expr], context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) {
+pub(crate) fn rules_pair_call<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, receiver: Option<&str>, method: &str, args: &[Expr], context: &BoundsContext, program: &Program, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) {
     walk.pair_pending.clear();
     walk.pair_extra.clear();
     if walk.rules.is_empty() { return; }
@@ -4466,7 +4466,7 @@ pub(crate) fn rules_pair_call<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::ha
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_pair_grow<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, root: &str, rule: &BoundsRule, h: i64, w: i64, on: &str, method: &str, args: &[Expr], context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) -> Option<(i64, i64)> {
+pub(crate) fn rules_pair_grow<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, root: &str, rule: &BoundsRule, h: i64, w: i64, on: &str, method: &str, args: &[Expr], context: &BoundsContext, program: &Program, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) -> Option<(i64, i64)> {
     let xs = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = rule.a] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
     let ys = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = rule.b] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
     if args.len() != 1 { return None; }
@@ -4499,7 +4499,7 @@ pub(crate) fn rules_pair_grow<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::ha
     None
 }
 
-pub(crate) fn rules_pair_entry<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, changed: &BoundsChanged, body: &Block, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) -> Vec<(String, i64)> {
+pub(crate) fn rules_pair_entry<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, changed: &BoundsChanged, body: &Block, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) -> Vec<(String, i64)> {
     let mut kept: Vec<(String, i64)> = vec![];
     let rules = walk.rules.copy_owned();
     for (root, owner) in walk.rule_roots.copy_owned() {
@@ -4524,7 +4524,7 @@ pub(crate) fn rules_pair_entry<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::h
     kept
 }
 
-pub(crate) fn rules_pair_loop_writes(block: &Block, a: &str, b: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn rules_pair_loop_writes(block: &Block, a: &str, b: &str, words: &parsing::InternerContext) -> bool {
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::Assign { target, .. } => {
@@ -4845,7 +4845,7 @@ pub(crate) fn rules_span_put<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::has
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_span_write<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, target: &Expr, op: Option<&BinaryOp>, value: &Expr, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) {
+pub(crate) fn rules_span_write<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, target: &Expr, op: Option<&BinaryOp>, value: &Expr, context: &BoundsContext, program: &Program, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) {
     walk.span_pending.clear();
     let places = rules_span_places(&walk);
     if places.is_empty() { return; }
@@ -4892,7 +4892,7 @@ pub(crate) fn rules_span_next<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::ha
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_span_call<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, receiver: Option<&str>, method: &str, args: &[Expr], context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) {
+pub(crate) fn rules_span_call<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, receiver: Option<&str>, method: &str, args: &[Expr], context: &BoundsContext, program: &Program, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) {
     walk.span_pending.clear();
     let on = match receiver { Some(__nikaia_value) => __nikaia_value, None => return };
     for place in rules_span_places(&walk) {
@@ -4967,7 +4967,7 @@ pub(crate) fn rules_span_join<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::ha
     }
 }
 
-pub(crate) fn rules_span_moves<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, block: &Block, words: &winnow_grammar::InternerContext) {
+pub(crate) fn rules_span_moves<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, block: &Block, words: &parsing::InternerContext) {
     if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walk.rules.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |r| { r.kind == "span" }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return; }
     let mut set: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for stmt in block.stmts.iter() {
@@ -4982,7 +4982,7 @@ pub(crate) fn rules_span_moves<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::h
                                 if op.is_none() {
                                     moved = true;
                                     let path = nikaia_std::index::or(path_of(target, words), || "".into());
-                                    set.insert(nikaia_std::block::Text::from(path.to_string()), nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                                    set.insert(nikaia_std::block::Text::from(path.to_string()), nikaia_std::block::Text::from(words.resolve(&name).to_string()));
                                     rules_span_moved(walk, &set, &path, node_key(target));
                                 }
                             },
@@ -5041,7 +5041,7 @@ pub(crate) fn rules_span_arrive<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::
     }
 }
 
-pub(crate) fn rules_spans(program: &Program, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<(String, String, String)> {
+pub(crate) fn rules_spans(program: &Program, words: &parsing::InternerContext) -> collections::BTreeSet<(String, String, String)> {
     let mut out: collections::BTreeSet<(String, String, String)> = collections::BTreeSet::new();
     for item in program.items.iter() {
         match &item.node {
@@ -5060,7 +5060,7 @@ pub(crate) fn rules_spans(program: &Program, words: &winnow_grammar::InternerCon
     out
 }
 
-pub(crate) fn rules_spans_fn(body: &Block, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<(String, String, String)>) {
+pub(crate) fn rules_spans_fn(body: &Block, words: &parsing::InternerContext, out: &mut collections::BTreeSet<(String, String, String)>) {
     let mut locals: collections::BTreeMap<String, collections::BTreeSet<(String, String)>> = collections::BTreeMap::new();
     let mut ends: collections::BTreeSet<(String, String)> = collections::BTreeSet::new();
     rules_spans_block(body, words, &mut locals, &mut ends);
@@ -5077,13 +5077,13 @@ pub(crate) fn rules_spans_fn(body: &Block, words: &winnow_grammar::InternerConte
     }
 }
 
-pub(crate) fn rules_spans_block(block: &Block, words: &winnow_grammar::InternerContext, locals: &mut collections::BTreeMap<String, collections::BTreeSet<(String, String)>>, ends: &mut collections::BTreeSet<(String, String)>) {
+pub(crate) fn rules_spans_block(block: &Block, words: &parsing::InternerContext, locals: &mut collections::BTreeMap<String, collections::BTreeSet<(String, String)>>, ends: &mut collections::BTreeSet<(String, String)>) {
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::Let { names, value, .. } => {
                 if names.len() == 1 {
                     let from = rules_spans_added(value, words, &locals);
-                    if !from.is_empty() { locals.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), from); }
+                    if !from.is_empty() { locals.insert(nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), from); }
                 }
             },
             Stmt::For { bindings, iter, .. } => {
@@ -5092,7 +5092,7 @@ pub(crate) fn rules_spans_block(block: &Block, words: &winnow_grammar::InternerC
                         let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
                         ends.extend(rules_spans_added(end, words, &locals));
                         let from = rules_spans_added(start, words, &locals);
-                        if bindings.len() == 1 && !from.is_empty() { locals.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }).to_string()), from); }
+                        if bindings.len() == 1 && !from.is_empty() { locals.insert(nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }).to_string()), from); }
                     },
                     _ => { },
                 }
@@ -5117,14 +5117,14 @@ pub(crate) fn rules_spans_block(block: &Block, words: &winnow_grammar::InternerC
     }
 }
 
-pub(crate) fn rules_spans_added(expr: &Expr, words: &winnow_grammar::InternerContext, locals: &collections::BTreeMap<String, collections::BTreeSet<(String, String)>>) -> collections::BTreeSet<(String, String)> {
+pub(crate) fn rules_spans_added(expr: &Expr, words: &parsing::InternerContext, locals: &collections::BTreeMap<String, collections::BTreeSet<(String, String)>>) -> collections::BTreeSet<(String, String)> {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     let mut out: collections::BTreeSet<(String, String)> = collections::BTreeSet::new();
     match expr {
-        Expr::Variable(name, _) => { let name = *name; return nikaia_std::index::or(match locals.get(nikaia_std::index::as_text(&(words.resolve(name)))) {
+        Expr::Variable(name, _) => { let name = *name; return nikaia_std::index::or(match locals.get(nikaia_std::index::as_text(&(words.resolve(&name)))) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || out.into()); },
@@ -5170,7 +5170,7 @@ pub(crate) fn rules_loose_rule<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::h
     false
 }
 
-pub(crate) fn rules_loose_find<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, body: &Block, words: &winnow_grammar::InternerContext) {
+pub(crate) fn rules_loose_find<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, body: &Block, words: &parsing::InternerContext) {
     walk.loose.clear();
     walk.loose_pending.clear();
     if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walk.rules.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |r| { r.kind != "result" && rules_loose_kind(r) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return; }
@@ -5181,7 +5181,7 @@ pub(crate) fn rules_loose_find<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::h
         match expr {
             Expr::MethodCall { receiver, method, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                if rules_adds(words.resolve(method)) { grown.push_in(match path_of(receiver, words) { Some(__nikaia_value) => __nikaia_value, None => continue }, nikaia_std::block::place::Block); }
+                if rules_adds(words.resolve(&method)) { grown.push_in(match path_of(receiver, words) { Some(__nikaia_value) => __nikaia_value, None => continue }, nikaia_std::block::place::Block); }
             },
             _ => { },
         }
@@ -5210,7 +5210,7 @@ pub(crate) fn rules_loose_find<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::h
     }
 }
 
-pub(crate) fn rules_loose_assigned(block: &Block, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
+pub(crate) fn rules_loose_assigned(block: &Block, words: &parsing::InternerContext, out: &mut collections::BTreeSet<String>) {
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::Assign { target, .. } => {
@@ -5265,7 +5265,7 @@ pub(crate) fn rules_loose_holds<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_loose_put<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, root: &str, at: i64, value: &Expr, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) -> Vec<i64> {
+pub(crate) fn rules_loose_put<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, root: &str, at: i64, value: &Expr, context: &BoundsContext, program: &Program, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) -> Vec<i64> {
     let rule = match match walk.rules.get::<usize>(nikaia_std::count::of(at)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -5297,7 +5297,7 @@ pub(crate) fn rules_loose_named<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_loose_write<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, target: &Expr, op: Option<&BinaryOp>, value: &Expr, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) {
+pub(crate) fn rules_loose_write<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, target: &Expr, op: Option<&BinaryOp>, value: &Expr, context: &BoundsContext, program: &Program, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) {
     walk.loose_pending.clear();
     if walk.loose.is_empty() { return; }
     let whole = nikaia_std::index::or(path_of(target, words), || "".into());
@@ -5341,7 +5341,7 @@ pub(crate) fn rules_loose_before<__S0: nikaia_std::hash::Seed, __S1: nikaia_std:
 }
 
 #[inline(always)]
-pub(crate) fn rules_loose_arrive<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, a: &str, value: &Expr, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Vec<i64> {
+pub(crate) fn rules_loose_arrive<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, a: &str, value: &Expr, context: &BoundsContext, program: &Program, words: &parsing::InternerContext) -> Vec<i64> {
     let mut out: Vec<i64> = vec![];
     let each = walk.arena.var(&bounding_element_of(a));
     let from = match value {
@@ -5358,7 +5358,7 @@ pub(crate) fn rules_loose_arrive<__S0: nikaia_std::hash::Seed, __S1: nikaia_std:
         },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if !args.is_empty() || words.resolve(method) != "clone" { return out; }
+            if !args.is_empty() || words.resolve(&method) != "clone" { return out; }
             receiver
         },
         _ => value,
@@ -5415,7 +5415,7 @@ pub(crate) fn rules_loose_arrive<__S0: nikaia_std::hash::Seed, __S1: nikaia_std:
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_loose_call<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, receiver: Option<&str>, method: &str, args: &[Expr], context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) {
+pub(crate) fn rules_loose_call<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, receiver: Option<&str>, method: &str, args: &[Expr], context: &BoundsContext, program: &Program, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) {
     walk.loose_pending.clear();
     let on = match receiver { Some(__nikaia_value) => __nikaia_value, None => return };
     if walk.loose.is_empty() || keeps_length(method) && keeps_items(method) { return; }
@@ -5474,7 +5474,7 @@ pub(crate) fn rules_loose_join<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::h
     }
 }
 
-pub(crate) fn rules_loose_from_local<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0, __S1, __S2>, block: &Block, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn rules_loose_from_local<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0, __S1, __S2>, block: &Block, words: &parsing::InternerContext) -> bool {
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::Assign { target, value, .. } => {
@@ -5489,7 +5489,7 @@ pub(crate) fn rules_loose_from_local<__S0: nikaia_std::hash::Seed, __S1: nikaia_
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_check_passes<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, args: &[FnArg], body: &Block, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, passes: &mut impl ::core::ops::FnMut(&mut CheckProving)) {
+pub(crate) fn rules_check_passes<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, args: &[FnArg], body: &Block, context: &BoundsContext, program: &Program, words: &parsing::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, passes: &mut impl ::core::ops::FnMut(&mut CheckProving)) {
     rules_loose_find(walk, body, words);
     if !rules_loose_from_local(&walk, body, words) {
         bounding_pass(walk, args, body, context, program, words, &mut *ask, &mut *passes);

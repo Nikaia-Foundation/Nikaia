@@ -1,0 +1,59 @@
+// The table of the lowerings that remove a check (ADR-proven-lowerings-v1 D1,
+// D2): it holds the operations of `nikaia_std::proven` and no others, and no
+// file of the compiler writes the name of one itself (#4362).
+use std::env
+use std::fs
+use std::path
+
+// The checkout: the working directory, or (under `nikaia test`, which runs a
+// test in a directory of its own) the one `nikaia` was started in.
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+// What stands between `from` and `to` in each line that has both.
+fn between(text: String, from: String, to: String) -> Vec[String] {
+	let mut found: Vec[String] = []
+	for line in text.lines() {
+		match line.split_once(from) {
+			null => {}
+			(before, rest) => if before.trim().is_empty() {
+				found.push((rest.split_once(to)?.0 ?? "").trim().clone())
+			},
+		}
+	}
+	found.sort()
+	return found
+}
+
+fn main() throws {
+	let repo = root()
+	let source = f"{repo}/crates/nikaia-compiler/src"
+	let offered = fs::read_to_string(
+		"src/lib.rs",
+		fs::Root::Dir(f"{repo}/crates/unsafe/proven-index"),
+	)
+	let table = fs::read_to_string("proven_lowerings.nika", fs::Root::Dir(source.clone()))
+	let mut operations: Vec[String] = []
+	for name in between(offered, "pub unsafe fn ", "(") {
+		let (bare, _) = name.split_once("<") ?? (name, "")
+		operations.push(bare.clone())
+	}
+	operations.sort()
+	let entries = between(table, "call: \"", "\"")
+	println(entries.join(" "))
+	println(f"the table holds what `proven` offers: {entries == operations}")
+	for entry in fs::read_dir(".", fs::Root::Dir(source.clone())) {
+		let shown = entry.display()
+		let (_, name) = shown.rsplit_once("/") ?? ("", shown)
+		if !name.ends_with(".nika") || !path::is_below(name) || name == "proven_lowerings.nika" {
+			continue
+		}
+		let text = fs::read_to_string(name, fs::Root::Dir(source.clone()))
+		for (at, line) in text.lines().enumerate() {
+			if line.contains("nikaia_std::proven::") && !line.trim().starts_with("//") {
+				println(f"{name}:{at + 1} names an operation itself")
+			}
+		}
+	}
+}

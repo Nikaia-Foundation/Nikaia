@@ -50,7 +50,7 @@ impl nikaia_std::block::DeepSize for DirectoriesAround {
     }
 }
 
-pub fn directories_around(path: &std::path::Path, rows: &mut impl ::core::ops::FnMut(&std::path::Path) -> Vec<(String, String)>) -> Option<DirectoriesAround> {
+pub fn directories_around(path: &std::path::Path, rows: impl ::core::ops::FnOnce(&std::path::Path) -> Vec<(String, String)>) -> Option<DirectoriesAround> {
     let root = match modules_project_root(path) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let found = rows(&root);
     if found.is_empty() { return None; }

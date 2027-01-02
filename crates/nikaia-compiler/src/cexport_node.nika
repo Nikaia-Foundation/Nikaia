@@ -22,6 +22,7 @@
 // from the compiler's `cexport/node` (ADR-294, #125).
 
 use std::collections
+use std::parsing
 
 /// The N-API module of one library, gathered entry by entry.
 pub struct CxNode {
@@ -105,7 +106,7 @@ impl CxNode {
 	/// getter, or an `extern` struct's method.
 	pub fn entry(
 		ref mut self,
-		words: ref winnow_grammar::InternerContext,
+		words: ref parsing::InternerContext,
 		ctx: ref CxCtx,
 		entry: ref CxEntry,
 		symbol: String,

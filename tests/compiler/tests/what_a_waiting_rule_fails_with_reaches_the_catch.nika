@@ -1,0 +1,69 @@
+// The same of code that waits (#6300): a rule that pauses hands its failures to
+// its caller in the caller's own type.
+use std::time
+
+enum Boom { Bang(i64), Fizz }
+impl Error for Boom { fn message(self) -> String { return "boom" } }
+
+enum Late { Slow }
+impl Error for Late { fn message(self) -> String { return "late" } }
+
+enum Own { Tired }
+impl Error for Own { fn message(self) -> String { return "own" } }
+
+pub fn attempt[O](rule: fn(i64) -> O throws, n: i64) -> O throws {
+	if n > 9 { throw Own::Tired }
+	return rule(n)
+}
+
+// Its code goes on to a second function, and what that throws passes here.
+pub fn recover[O](rule: fn(i64) -> O throws, n: i64, other: O) -> O throws {
+	return attempt(rule, n) catch {
+		match error {
+			Boom::Bang(at) => {
+				println(f"at {at}") catch {}
+				other
+			}
+			else => throw error
+		}
+	}
+}
+
+fn one(n: i64) -> i64 throws {
+	time::sleep(1.millis())
+	if n > 1 { throw Boom::Bang(n) }
+	return n
+}
+
+fn two(n: i64) -> i64 throws {
+	time::sleep(1.millis())
+	if n > 1 { throw Late::Slow }
+	if n < 0 { throw Boom::Fizz }
+	return n
+}
+
+fn told(n: i64) -> i64 {
+	return recover(two, n, -1) catch {
+		match error {
+			Late::Slow => -2
+			Boom::Bang(_) => -3
+			Boom::Fizz => -4
+			Own::Tired => -5
+		}
+	}
+}
+
+fn main() throws {
+	println(recover(one, 2, -1))
+	println(f"{told(1)} {told(2)} {told(-1)} {told(10)}")
+	let one_set = attempt(one, 3) catch {
+		match error {
+			Boom::Bang(at) => at
+			Boom::Fizz => -4
+			Own::Tired => -5
+		}
+	}
+	println(one_set)
+	println(attempt(fn(n) { n + 1 }, 3))
+	println(attempt(fn(n) { one(n) + two(n) }, 1))
+}

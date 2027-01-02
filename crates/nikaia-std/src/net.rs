@@ -452,15 +452,15 @@ impl Stream {
     }
 }
 
-/// The platform read a `@stream` grammar entry's walk awaits
-/// (`parse_<rule>_reader_each_async`, ADR-platform-layer-v1): the engine sees
-/// a failed read as an `std::io::Error`, and reports it as the walk's
-/// `grammar::ParseError`.
-impl winnow_grammar::rt::AsyncRefill for Stream {
-    async fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        self.refill(buf)
-            .await
-            .map_err(|error| std::io::Error::other(error.to_string()))
+/// The same read for the parser runtime written in Nikaia (`walks.nika`'s
+/// `refill`, ADR-platform-layer-v1). It is here because a build without
+/// `async-io` has no [`Stream`].
+impl crate::parser_runtime::AsyncSource for Stream {
+    async fn read(
+        &mut self,
+        into: &mut crate::block::List<u8>,
+    ) -> Result<i64, Box<dyn std::error::Error>> {
+        Ok(Stream::read(self, into).await?)
     }
 }
 

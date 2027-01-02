@@ -7,7 +7,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // would say. What stays here is the printing, and the two texts a Nikaia module
 // cannot write - a node's `Debug` and an `f"…"`'s format string.
 use crate::parser::Parsed;
-use winnow_grammar::InternerContext;
+use nikaia_std::parsing::InternerContext;
 
 pub struct Interpreter {
     /// Identifiers in the AST are interned handles; the interner turns them

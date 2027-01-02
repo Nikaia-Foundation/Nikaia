@@ -1,0 +1,14 @@
+/// Wraps the state of a step: `shelf` moves into a field of a struct another
+/// file declares, whose type is a parameter, and nothing of `room` is in the
+/// result.
+pub fn wrapped_beside[C, E, H](
+	keep step: WrappedStep[C],
+	mut room: WrappedRoom,
+	keep shelf: H,
+) -> WrappedStep[WrappedState[C, E, H]] sync {
+	let at = step.at
+	let state = WrappedState { cx: step.state, sink: WrappedSink::from_room(room), shelf: shelf }
+	let mut out = WrappedStep(step.source, state)
+	out.at = at
+	return out
+}

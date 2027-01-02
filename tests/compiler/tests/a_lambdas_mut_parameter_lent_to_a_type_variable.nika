@@ -1,0 +1,51 @@
+// A lambda's `mut` parameter is a reference below, read through its address.
+// Handed to a parameter of a type variable that only reads it, it is lent.
+
+struct Input {
+	at: i64,
+	text: String,
+}
+
+trait Placed {
+	fn place(self) -> i64 sync
+}
+
+impl Placed for Input {
+	fn place(self) -> i64 {
+		return self.at
+	}
+}
+
+struct Miss {
+	at: i64,
+}
+
+impl Miss {
+	fn here[I: Placed](input: I) -> Miss sync {
+		return Miss { at: input.place() }
+	}
+}
+
+fn doubled[I: Placed](input: I) -> i64 sync {
+	return input.place() * 2
+}
+
+fn run[O, I](mut input: I, rule: fn(mut input: I) -> O) -> O sync(rule) {
+	return rule(input)
+}
+
+fn named(mut input: Input) -> i64 sync {
+	input.at += 1
+	return doubled(input)
+}
+
+fn main() throws {
+	let mut input = Input { at: 3, text: "abc" }
+	println(run(input, fn(mut i) { doubled(i) }))
+	println(run(input, fn(mut i) {
+		i.at += 4
+		Miss::here(i).at
+	}))
+	println(run(input, named))
+	println(f"{input.at} {input.text}")
+}

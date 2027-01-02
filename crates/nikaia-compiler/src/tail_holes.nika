@@ -12,6 +12,8 @@
 // value: the type of the part is neither nullable nor an enum with a variant
 // that holds nothing.
 
+use std::parsing
+
 /// **A constructor whose hole the next pass fills**: `cell` is its node, `call`
 /// what the call in it is to the next pass. The value is of the type `owner`,
 /// and the hole its field `field`, or, of a variant whose parts have no names,
@@ -50,7 +52,7 @@ struct TailEnd {
 }
 
 /// `value` as one of these; `null` for any other.
-fn tail_end_of(words: ref winnow_grammar::InternerContext, value: ref Expr) -> TailEnd? {
+fn tail_end_of(words: ref parsing::InternerContext, value: ref Expr) -> TailEnd? {
 	return match value {
 		Expr::LitNull(_) => TailEnd { node: node_key(value), unit: "" },
 		Expr::Path(segments, _) if segments.len() == 2 => TailEnd {
@@ -176,7 +178,7 @@ fn tail_hole_lead_value(expr: ref Expr) -> bool {
 }
 
 /// The name a place starts at.
-fn tail_hole_root(expr: ref Expr) -> winnow_grammar::Symbol? {
+fn tail_hole_root(expr: ref Expr) -> parsing::Symbol? {
 	return match expr {
 		Expr::Variable(name, _) => name,
 		Expr::Field { base, .. } => tail_hole_root(base),
@@ -427,7 +429,7 @@ impl CheckState {
 				}
 				let arm = arms[0]
 				let a_unit = match arm.pattern {
-					MatchPattern::Path(segments) => segments.len() == 2,
+					MatchPattern::Path(segments, ..) => segments.len() == 2,
 					else => false,
 				}
 				// A `T` handed back as a `T?` is wrapped around the whole `match`.

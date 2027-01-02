@@ -54,7 +54,7 @@ impl CxPython {
         self.classes.insert(nikaia_std::block::Text::from(owner.to_string()), list);
     }
     pub fn empty() -> CxPython { CxPython { functions: vec![], classes: collections::BTreeMap::new(), signatures: vec![], any_async: false, any_stream: false } }
-    pub fn entry(&mut self, words: &winnow_grammar::InternerContext, ctx: &CxCtx, entry: &CxEntry, symbol: &str, text_out: bool, pauses: bool) {
+    pub fn entry(&mut self, words: &parsing::InternerContext, ctx: &CxCtx, entry: &CxEntry, symbol: &str, text_out: bool, pauses: bool) {
         #[allow(unused_mut)] let mut def_params: Vec<String> = vec![];
         #[allow(unused_mut)] let mut argtypes: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut def_params = def_params;
         #[allow(unused_mut)] let mut before: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut def_params = def_params; #[allow(unused_mut, clippy::redundant_locals)] let mut argtypes = argtypes;

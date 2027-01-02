@@ -164,7 +164,7 @@ fn the_one_body_of_a_checked_function_carries_the_hint() {
 }
 
 /// D2: a written `@inline(never)` wins over the hint a fold's step's callee
-/// gains (ADR-grammar-lowering-v1 D4).
+/// gains (ADR-grammar-lowering-v2 D4).
 #[test]
 fn a_written_never_wins_over_the_fold_hint() {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/1brc.nika");

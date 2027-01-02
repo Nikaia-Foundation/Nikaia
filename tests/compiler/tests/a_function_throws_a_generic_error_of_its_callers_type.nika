@@ -1,0 +1,73 @@
+trait Told {
+	fn told(self) -> String sync
+}
+
+enum Mode[E] {
+	Back(E),
+	Cut(E),
+}
+
+impl[E: Told] Error for Mode[E] {
+	fn message(self) -> String {
+		return match self {
+			Mode::Back(inner) => inner.told(),
+			Mode::Cut(inner) => inner.told(),
+		}
+	}
+}
+
+struct Lost { at: i64 }
+
+impl Told for Lost {
+	fn told(self) -> String sync {
+		return f"told at {self.at}"
+	}
+}
+
+impl Error for Lost {
+	fn message(self) -> String {
+		return f"lost at {self.at}"
+	}
+}
+
+struct Late { by: String }
+
+impl Told for Late {
+	fn told(self) -> String sync {
+		return f"told by {self.by}"
+	}
+}
+
+impl Error for Late {
+	fn message(self) -> String {
+		return f"late by {self.by}"
+	}
+}
+
+fn failing[E: Told](keep given: E, cut: bool) -> i64 throws {
+	if cut {
+		throw Mode::Cut(given)
+	}
+	throw Mode::Back(given)
+}
+
+fn lost(cut: bool) -> i64 throws {
+	return failing(Lost { at: 7 }, cut)
+}
+
+fn main() throws {
+	let a = lost(true) catch {
+		match error {
+			Mode::Cut(e) => e.at,
+			Mode::Back(e) => 0 - e.at,
+		}
+	}
+	println(a)
+	let b = failing(Late { by: "an hour" }, false) catch {
+		match error {
+			Mode::Cut(e) => if e.by == "" { 0 } else { 2 },
+			Mode::Back(_) => 1,
+		}
+	}
+	println(b)
+}

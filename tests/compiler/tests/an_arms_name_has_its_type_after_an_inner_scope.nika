@@ -1,0 +1,108 @@
+// A name an arm binds has the arm's own type in its body and gets it back
+// after an inner arm, a `for` or a `let` of the same name (#6261).
+struct Bag {
+	more: Vec[String],
+}
+
+struct Crate {
+	bag: Bag,
+	extra: Vec[Bag],
+}
+
+enum Held {
+	Full(Bag),
+	Boxed(Crate),
+}
+
+enum Slip {
+	Number(i64),
+	Nothing,
+}
+
+struct Tagged {
+	slip: Slip,
+	more: Vec[String],
+}
+
+enum Outer {
+	One(Tagged),
+	Two(Crate),
+}
+
+// An inner arm binds `b` again; after it `b` is the outer arm's.
+fn after_an_inner_arm(h: Outer) -> String {
+	let mut said = ""
+	match h {
+		Outer::One(b) => {
+			match b.slip {
+				Slip::Number(b) => {
+					said = f"{b}"
+				}
+				Slip::Nothing => {}
+			}
+			for w in b.more.drain() {
+				said = said + w
+			}
+		}
+		Outer::Two(b) => {
+			for w in b.bag.more.drain() {
+				said = w + said
+			}
+		}
+	}
+	return said
+}
+
+// A `for` binds `b` again; after it `b` is the arm's.
+fn after_a_for(h: Held) -> String {
+	let mut said = ""
+	match h {
+		Held::Full(b) => {
+			for w in b.more.drain() {
+				said = said + w
+			}
+		}
+		Held::Boxed(b) => {
+			for b in b.extra {
+				said = said + f"{b.more.len()}"
+			}
+			for w in b.bag.more.drain() {
+				said = w + said
+			}
+		}
+	}
+	return said
+}
+
+// A `let` in each arm binds `c` at the arm's type.
+fn through_a_let(h: Held) -> String {
+	let mut said = ""
+	match h {
+		Held::Full(b) => {
+			let c = b
+			for w in c.more.drain() {
+				said = said + w
+			}
+		}
+		Held::Boxed(b) => {
+			let c = b
+			for w in c.bag.more.drain() {
+				said = w + said
+			}
+		}
+	}
+	return said
+}
+
+fn bag() -> Bag {
+	return Bag { more: ["a", "b"] }
+}
+
+fn main() throws {
+	println(after_an_inner_arm(Outer::One(Tagged { slip: Slip::Number(7), more: ["a", "b"] })))
+	println(after_an_inner_arm(Outer::Two(Crate { bag: bag(), extra: [] })))
+	println(after_a_for(Held::Full(bag())))
+	println(after_a_for(Held::Boxed(Crate { bag: bag(), extra: [bag()] })))
+	println(through_a_let(Held::Full(bag())))
+	println(through_a_let(Held::Boxed(Crate { bag: bag(), extra: [] })))
+}

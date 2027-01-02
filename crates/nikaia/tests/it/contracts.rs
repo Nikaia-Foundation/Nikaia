@@ -1336,6 +1336,8 @@ fn a_sync_function_may_not_pause_inside_a_hole_either() {
 ///
 /// **And the twelfth and thirteenth** (#546): `fs::Metadata::len` and
 /// `fs::File::len`, a file's size in bytes, which Part III 17.1 names `len`.
+///
+/// **And `mem::Texts::len`** (#6292), which only the parser runtime reaches.
 #[test]
 fn the_lengths_are_i64_and_are_all_called_len() {
     let library = nikaia_compiler::ledger::read(nikaia::testing::contracts::STD)
@@ -1362,6 +1364,7 @@ fn the_lengths_are_i64_and_are_all_called_len() {
             "collections::HashSet::len",
             "fs::File::len",
             "fs::Metadata::len",
+            "mem::Texts::len",
             "str::len",
         ],
         "D1's names, and no others"

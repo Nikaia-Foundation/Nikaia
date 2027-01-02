@@ -1,0 +1,34 @@
+// The text is taken out in the way that leaves, and `error` is read only on the
+// other one: nothing is refused, and the text is not copied (#6194).
+enum A { One { name: String }, Two }
+impl Error for A { fn message(self) -> String { return "a" } }
+enum B { Three }
+impl Error for B { fn message(self) -> String { return "b" } }
+
+fn go(n: i64) -> String throws {
+	if n == 0 { throw A::One { name: f"n{n}" } }
+	if n == 1 { throw B::Three }
+	return f"{n}"
+}
+
+fn way(short: bool) -> String throws {
+	for n in 0..<3 {
+		let got = go(n) catch {
+			if short {
+				return match error {
+					A::One { name, .. } => name,
+					else => "?",
+				}
+			}
+			println(error.message())
+			continue
+		}
+		return got
+	}
+	return "none"
+}
+
+fn main() throws {
+	println(way(true))
+	println(way(false))
+}

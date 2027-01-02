@@ -79,7 +79,7 @@ pub(crate) fn item_takes_either(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_
     }
 }
 
-pub(crate) fn item_fn_takes_either(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: Option<winnow_grammar::Symbol>, args: &[FnArg], own: &str, at: i64) -> bool {
+pub(crate) fn item_fn_takes_either(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: Option<parsing::Symbol>, args: &[FnArg], own: &str, at: i64) -> bool {
     let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => return false };
     if view.text(symbol) != own { return false; }
     if at < 0 || at >= args.len() as i64 { return false; }
@@ -145,7 +145,7 @@ pub(crate) fn imports_a_package(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_
     false
 }
 
-pub(crate) fn item_import_is(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], alias: Option<winnow_grammar::Symbol>, name: &str) -> bool {
+pub(crate) fn item_import_is(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[parsing::Symbol], alias: Option<parsing::Symbol>, name: &str) -> bool {
     if alias.is_some() { return view.text(match alias { Some(__nikaia_value) => __nikaia_value, None => return false }) == name; }
     if path.is_empty() { return false; }
     view.text(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 1)) as usize) }) == name
@@ -244,7 +244,7 @@ pub(crate) fn item_implements_error(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_
     false
 }
 
-pub(crate) fn item_is_error_impl(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, trait_name: Option<winnow_grammar::Symbol>, target: &Type, ty: &str) -> bool {
+pub(crate) fn item_is_error_impl(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, trait_name: Option<parsing::Symbol>, target: &Type, ty: &str) -> bool {
     let symbol = match trait_name { Some(__nikaia_value) => __nikaia_value, None => return false };
     unit.text(symbol) == "Error" && unit.text(target.name) == ty
 }
@@ -262,7 +262,7 @@ impl CheckState {
         if used { return; }
         self.findings.push(check_refusal("NK1117", span, String::from("You're using a `dsl html` template without a `use` line for `html`."), vec![String::from("The template escapes what its holes hold with the official package `html`, and a file lists the packages it uses at the top.")], Some(String::from("Write `use html` at the top of the file."))));
     }
-    pub(crate) fn a_package_where_a_grammar_stands(&mut self, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: winnow_grammar::Symbol, span: &Span) -> bool {
+    pub(crate) fn a_package_where_a_grammar_stands(&mut self, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: parsing::Symbol, span: &Span) -> bool {
         let name = view.text(target);
         if name == "html" || self.grammars.contains_key(nikaia_std::index::as_text(&name)) { return false; }
         if !imports_a_package(view, &name) { return false; }

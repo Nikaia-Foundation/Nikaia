@@ -1,0 +1,319 @@
+// crates/nikaia-compiler/src/emit_noticed.nika
+//
+// **Whether the order of an assignment can be noticed** (ADR-body-steps-v1
+// D14, #6273). An assignment works out what stands inside its target (an
+// index, a key, a call), then the right side, and writes last. Rust runs the
+// right side first in most of the forms the emitter writes, which nobody can
+// tell where neither side changes what the other reads and at most one of them
+// does something seen from outside. Where somebody can tell, the parts of the
+// target get a name in front of the statement.
+//
+// The answer goes by the names the two sides are rooted in, so it is `true`
+// too often rather than too seldom: a method that changes `self.taken` counts
+// as a change of all of `self`.
+
+use std::collections
+
+/// What one side of an assignment does.
+struct EmitNoticedSide {
+	/// The names it reads.
+	reads: collections::BTreeSet[String],
+	/// The names whose value, or a part of it, it can change.
+	changes: collections::BTreeSet[String],
+	/// Whether it does something seen from outside: it touches a file, a lock
+	/// or the output, pauses, or calls what no ledger describes.
+	acts: bool,
+	/// Whether it can leave the statement: a call that fails, a `throw`, a
+	/// `return`.
+	leaves: bool,
+	/// Whether a check nothing proved can stop the program in it: an index, a
+	/// calculation.
+	stops: bool,
+}
+
+fn emit_noticed_side() -> EmitNoticedSide {
+	return EmitNoticedSide {
+		reads: collections::BTreeSet(),
+		changes: collections::BTreeSet(),
+		acts: false,
+		leaves: false,
+		stops: false,
+	}
+}
+
+/// Whether running `first` and `second` the other way round can be told. Which
+/// of two checks stops the program first is not asked: it stops either way.
+fn emit_noticed_between(first: ref EmitNoticedSide, second: ref EmitNoticedSide) -> bool {
+	for name in first.changes {
+		if second.reads.contains(name) || second.changes.contains(name) {
+			return true
+		}
+	}
+	for name in second.changes {
+		if first.reads.contains(name) {
+			return true
+		}
+	}
+	let first_seen = first.acts || !first.changes.is_empty()
+	let second_seen = second.acts || !second.changes.is_empty()
+	return (first.acts && (second.acts || second.stops))
+		|| (first.stops && second.acts)
+		|| (first.leaves && (second_seen || second.leaves))
+		|| (second.leaves && first_seen)
+}
+
+/// The parts inside a target that are worked out in their turn, in the order
+/// they are written: the index or key of each `[…]`, and the base where it is
+/// no place but a value made here (`made().slots[i]`). A target that is a name
+/// or a field of one has none.
+fn emit_noticed_parts(target: ref Expr) -> Vec[ref Expr] {
+	let mut out: Vec[ref Expr] = []
+	emit_noticed_parts_into(target, out)
+	return out
+}
+
+fn emit_noticed_parts_into(target: ref Expr, mut out: Vec[ref Expr]) {
+	match target {
+		Expr::Variable(_, _) => {},
+		Expr::Field { base, .. } => emit_noticed_parts_into(base, out),
+		Expr::Index { base, index, .. } => {
+			emit_noticed_parts_into(base, out)
+			if !only_literals(index) {
+				out.push(index)
+			}
+		},
+		else => out.push(target),
+	}
+}
+
+impl EmitState {
+	/// **Whether the order of `target = value` can be noticed**: the right side
+	/// changes what stands inside the target, the target's parts change what
+	/// the right side reads, or both do something seen from outside.
+	fn emit_order_noticed[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		host: ref H,
+		target: ref Expr,
+		value: ref Expr,
+	) -> bool sync {
+		let parts = emit_noticed_parts(target)
+		if parts.is_empty() {
+			return false
+		}
+		let mut inside = emit_noticed_side()
+		for part in parts {
+			self.emit_noticed_walk(world, host, part, inside)
+		}
+		let mut right = emit_noticed_side()
+		self.emit_noticed_walk(world, host, value, right)
+		return emit_noticed_between(inside, right)
+	}
+
+	/// Whether working out `value` changes the name `target` is rooted in.
+	fn emit_noticed_changes_target[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		host: ref H,
+		target: ref Expr,
+		value: ref Expr,
+	) -> bool sync {
+		let root = root_of(world.words, target) ?? return false
+		let mut right = emit_noticed_side()
+		self.emit_noticed_walk(world, host, value, right)
+		return right.changes.contains(root)
+	}
+
+	/// What `expr` does, its holes and the statements of its blocks included.
+	fn emit_noticed_walk[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		host: ref H,
+		expr: ref Expr,
+		mut side: EmitNoticedSide,
+	) sync {
+		self.emit_noticed_node(world, expr, side)
+		if check_visit_has_holes(expr) {
+			for hole in self.emit_holes_of(world, host, expr) {
+				self.emit_noticed_walk(world, host, hole, side)
+			}
+		}
+		for child in check_visit_children(expr) {
+			self.emit_noticed_walk(world, host, child, side)
+		}
+		let mut blocks: Vec[ref Block] = []
+		check_visit_own_blocks_into(expr, blocks)
+		for block in blocks {
+			self.emit_noticed_block(world, host, block, side)
+		}
+	}
+
+	fn emit_noticed_block[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		host: ref H,
+		block: ref Block,
+		mut side: EmitNoticedSide,
+	) sync {
+		for stmt in block.stmts {
+			match stmt.node {
+				Stmt::Assign { target, .. } => emit_noticed_change(world, target, side),
+				Stmt::Return(_) => { side.leaves = true },
+				Stmt::Break => { side.leaves = true },
+				Stmt::Continue => { side.leaves = true },
+				Stmt::Emit(_) => { side.acts = true },
+				Stmt::For { iter, mutable, body, handler, .. } => {
+					if mutable {
+						emit_noticed_change(world, iter, side)
+					}
+					self.emit_noticed_block(world, host, body, side)
+					match handler {
+						null => {},
+						caught => self.emit_noticed_block(world, host, caught, side),
+					}
+				},
+				Stmt::While { body, .. } => self.emit_noticed_block(world, host, body, side),
+				else => {},
+			}
+			for root in emit_holes_stmt_roots(stmt.node) {
+				self.emit_noticed_walk(world, host, root, side)
+			}
+		}
+	}
+
+	/// What this one node does, without what it holds.
+	fn emit_noticed_node(
+		ref self,
+		world: ref EmitWorld,
+		expr: ref Expr,
+		mut side: EmitNoticedSide,
+	) sync {
+		let key = node_key(expr)
+		if self.facts.mut_args.contains(key)
+			|| self.facts.relent_args.contains(key)
+			|| self.facts.mut_receivers.contains(key) {
+			emit_noticed_change(world, expr, side)
+		}
+		// `m.entry(k)` holds `m` as a changed receiver does (#4928).
+		match vc_entry_map(expr, self.facts.entry_views, world.words) {
+			null => {}
+			map => emit_noticed_change(world, map, side),
+		}
+		match expr {
+			Expr::Index { base, .. } => {
+				if !self.proven_indices.contains(node_key(base))
+					&& !self.tested_indices.contains(node_key(base)) {
+					side.stops = true
+				}
+			},
+			Expr::Binary { op, span, .. } => {
+				let at = span.start as i64
+				let checked = match op {
+					BinaryOp::Div | BinaryOp::Rem => true,
+					BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul => true,
+					BinaryOp::Shl | BinaryOp::Shr => true,
+					else => false,
+				}
+				if checked
+					&& !self.proven_arithmetic.contains_key(at)
+					&& !self.tested_arithmetic.contains_key(at) {
+					side.stops = true
+				}
+			},
+			Expr::Unary { .. } => {
+				if !self.proven_negations.contains_key(key)
+					&& !self.tested_negations.contains_key(key) {
+					side.stops = true
+				}
+			},
+			Expr::Variable(name, _) => side.reads.insert(world.words.resolve(name).clone()),
+			// A shorthand field reads its name.
+			Expr::StructLit { fields, .. } => {
+				for field in fields {
+					if field.value == null {
+						side.reads.insert(world.words.resolve(field.name).clone())
+					}
+				}
+			},
+			Expr::Call { func, .. } => self.emit_noticed_call(
+				world,
+				call_asked_name(world.words, world.aliases, self.facts.bound_calls, func),
+				side,
+			),
+			Expr::MethodCall { receiver, .. } | Expr::SafeMethod { receiver, .. } => {
+				self.emit_noticed_call(
+					world,
+					self.facts.method_callees[node_key(receiver)]?.clone(),
+					side,
+				)
+			},
+			Expr::Try(_, _) => { side.leaves = true },
+			Expr::Throw(_, _) => { side.leaves = true },
+			Expr::Return(_, _) => { side.leaves = true },
+			Expr::Break(_) => { side.leaves = true },
+			Expr::Continue(_) => { side.leaves = true },
+			Expr::Spawn { .. } => { side.acts = true },
+			Expr::Async(_, _, _, _, _) => { side.acts = true },
+			Expr::AsyncGroup(_, _, _, _, _) => { side.acts = true },
+			Expr::Select(_, _, _, _, _, _) => { side.acts = true },
+			Expr::Dsl { .. } => { side.acts = true },
+			else => {},
+		}
+	}
+
+	/// What a call of `callee` does beside changing what it is lent. A call no
+	/// ledger describes (a function value, a method the checker could not
+	/// resolve) can do anything.
+	fn emit_noticed_call(
+		ref self,
+		world: ref EmitWorld,
+		callee: String?,
+		mut side: EmitNoticedSide,
+	) sync {
+		let name = callee ?? {
+			side.acts = true
+			side.leaves = true
+			return
+		}
+		let constructed = f"{name}::new"
+		for key in [name.clone(), constructed] {
+			let own = self.own_contracts.functions.get(key)
+			let library = world.library.functions.get(key)
+			let described = self.described.functions.get(key)
+			for found in [own, library, described] {
+				if found != null {
+					emit_noticed_known(found ?? return, side)
+					return
+				}
+			}
+		}
+		// A variant and a hull only wrap what they are handed.
+		if name == "Shared"
+			|| name == "SharedMut"
+			|| name == "Locked"
+			|| names_a_variant(world.words, name, self.own_contracts, world.library, world.items) {
+			return
+		}
+		side.acts = true
+		side.leaves = true
+	}
+}
+
+/// What a call does by its contract, beside changing what it is lent.
+fn emit_noticed_known(known: ref FnContract, mut side: EmitNoticedSide) {
+	if !known.sync_claim.is_sync()
+		|| !known.touches_known
+		|| known.touches.len() > 0
+		|| known.touches_a_lock.holds() {
+		side.acts = true
+	}
+	if known.fails_with.len() > 0 || known.throws_from.len() > 0 {
+		side.leaves = true
+	}
+}
+
+/// `place` is changed: the name it is rooted in, and nothing where it is a
+/// value made here, which nobody else reads.
+fn emit_noticed_change(world: ref EmitWorld, place: ref Expr, mut side: EmitNoticedSide) {
+	side.changes.insert(root_of(world.words, place) ?? return)
+}

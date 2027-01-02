@@ -2,8 +2,8 @@
 //
 // **What the engine needs of an interner** (#3932, step 1 of #3931):
 // winnow-grammar's `winnow-grammar-rt/src/interner_trait.rs` without its
-// `InternerOf`, whose method hands out a changeable view of a part of the
-// state (`-> ref mut T`, refused as NK1158).
+// `InternerOf`: the generated code names the interner a grammar declares by
+// itself, so no state has to implement a trait for it.
 /// **What a grammar's `ident` and `intern(…)` need of an interner**: text in, a
 /// `Symbol` out, and a way back.
 pub trait Interner {

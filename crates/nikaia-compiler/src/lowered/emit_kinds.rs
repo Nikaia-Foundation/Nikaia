@@ -301,22 +301,31 @@ pub struct EmitScope {
     pub caught_member: Option<String>,
     pub caught_boxed: Vec<String>,
     pub caught_slot: i64,
+    pub caught_held: bool,
     pub caught_name: String,
     pub bound: String,
-    pub changed: Vec<winnow_grammar::Symbol>,
+    pub changed: Vec<parsing::Symbol>,
     pub tasks_channel: String,
     pub tasks_function: String,
     pub either_rule: bool,
     pub fails_with: Vec<String>,
+    pub awaits_in: Option<String>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for EmitScope {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.origin) + nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.channel) + nikaia_std::__nikaia_deep_size!(self.caught_sum) + nikaia_std::__nikaia_deep_size!(self.caught_member) + nikaia_std::__nikaia_deep_size!(self.caught_boxed) + nikaia_std::__nikaia_deep_size!(self.caught_slot) + nikaia_std::__nikaia_deep_size!(self.caught_name) + nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.changed) + nikaia_std::__nikaia_deep_size!(self.tasks_channel) + nikaia_std::__nikaia_deep_size!(self.tasks_function) + nikaia_std::__nikaia_deep_size!(self.either_rule) + nikaia_std::__nikaia_deep_size!(self.fails_with)
+        nikaia_std::__nikaia_deep_size!(self.origin) + nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.channel) + nikaia_std::__nikaia_deep_size!(self.caught_sum) + nikaia_std::__nikaia_deep_size!(self.caught_member) + nikaia_std::__nikaia_deep_size!(self.caught_boxed) + nikaia_std::__nikaia_deep_size!(self.caught_slot) + nikaia_std::__nikaia_deep_size!(self.caught_held) + nikaia_std::__nikaia_deep_size!(self.caught_name) + nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.changed) + nikaia_std::__nikaia_deep_size!(self.tasks_channel) + nikaia_std::__nikaia_deep_size!(self.tasks_function) + nikaia_std::__nikaia_deep_size!(self.either_rule) + nikaia_std::__nikaia_deep_size!(self.fails_with) + nikaia_std::__nikaia_deep_size!(self.awaits_in)
     }
 }
 
 impl EmitScope {
-    pub fn plain() -> EmitScope { EmitScope { origin: String::from(""), function: String::from(""), channel: String::from("std::boxed::Box<dyn std::error::Error>"), caught_sum: None, caught_member: None, caught_boxed: vec![], caught_slot: 0, caught_name: String::from(""), bound: String::from(""), changed: vec![], tasks_channel: String::from(""), tasks_function: String::from(""), either_rule: false, fails_with: vec![] } }
+    pub fn caller(&self) -> String {
+        if self.function != "" { return nikaia_std::block::Text::from(self.function.to_string()); }
+        nikaia_std::index::or(match self.awaits_in.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into())
+    }
+    pub fn plain() -> EmitScope { EmitScope { origin: String::from(""), function: String::from(""), channel: String::from("std::boxed::Box<dyn std::error::Error>"), caught_sum: None, caught_member: None, caught_boxed: vec![], caught_slot: 0, caught_held: false, caught_name: String::from(""), bound: String::from(""), changed: vec![], tasks_channel: String::from(""), tasks_function: String::from(""), either_rule: false, fails_with: vec![], awaits_in: None } }
 }
 

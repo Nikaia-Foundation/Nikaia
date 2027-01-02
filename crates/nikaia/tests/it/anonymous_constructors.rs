@@ -8,7 +8,7 @@
 //!
 //! **The ledger's key does not move.** `Type::new` is the name the *lowering*
 //! writes, and the lowering is name for name
-//! ([ADR-grammar-lowering-v1](../../../../docs/specification/adr/adr-grammar-lowering-v1.md) D2); what changed is
+//! ([ADR-grammar-lowering-v2](../../../../docs/specification/adr/adr-grammar-lowering-v2.md) D2); what changed is
 //! that the resolution reaching for it now reaches into the library too, where
 //! it used to stop at this unit.
 //!
@@ -126,15 +126,14 @@ fn new_is_refused_as_a_value_and_the_bare_name_lowers() {
     };
     assert_eq!(refusals(&source("S::new")).len(), 1);
     assert!(refusals(&source("S")).is_empty());
-    // The bare name is the constructor, and the language below wants its key -
-    // behind the `&mut` a function-typed parameter takes, because `take` only calls
-    // what it is handed (ADR-views-v5
-    // D1, Part I 5.4 C). `take`'s parameter may pause, so it is an `AsyncFn`,
+    // The bare name is the constructor, and the language below wants its key.
+    // `take` calls what it is handed once, so it takes it whole (ADR-lambdas-v2
+    // D2). `take`'s parameter may pause, so it is an `AsyncFnOnce`,
     // and a constructor that never does is handed over inside an `async`
     // closure (#516).
     let lowered = lowered(&source("S"));
     assert!(
-        lowered.contains("take(&mut async |__nikaia_a0| S::new(__nikaia_a0))"),
+        lowered.contains("take(async |__nikaia_a0| S::new(__nikaia_a0))"),
         "{lowered}"
     );
 }

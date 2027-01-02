@@ -1,0 +1,25 @@
+// The text of the error is taken out by the match, and `error` is read after
+// it: refused, as for every value a part was taken out of (#6194).
+enum A { One { name: String }, Two }
+impl Error for A { fn message(self) -> String { return "a" } }
+enum B { Three }
+impl Error for B { fn message(self) -> String { return "b" } }
+
+fn go(n: i64) -> i64 throws {
+	if n == 0 { throw A::One { name: f"n{n}" } }
+	if n == 1 { throw B::Three }
+	return n
+}
+
+fn main() throws {
+	let mut kept = Vec()
+	let got = go(0) catch {
+		match error {
+			A::One { name, .. } => kept.push(name),
+			else => {},
+		}
+		println(error.message())
+		1
+	}
+	println(f"{got} {kept.len()}")
+}

@@ -11,6 +11,8 @@
 //! a list or a field, a reply slot that came through a channel (D4's union),
 //! and calls through `dyn` or a lambda parameter (D10) add no edge.
 
+use std::parsing
+
 /// What an end is: the two ends of a channel, the two of a reply slot, a
 /// task's join handle, the value of `async e`.
 enum WaitOrderKind {
@@ -329,7 +331,7 @@ fn wait_order_stmt(mut walk: WaitOrderWalk, world: ref CheckWorld, stmt: ref Stm
 fn wait_order_let(
 	mut walk: WaitOrderWalk,
 	world: ref CheckWorld,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	value: ref Expr,
 ) sync {
 	let mut words: Vec[String] = []
@@ -692,7 +694,7 @@ fn wait_order_maybe(mut walk: WaitOrderWalk, world: ref CheckWorld, expr: ref Ex
 fn wait_order_bind_maybe(
 	mut walk: WaitOrderWalk,
 	world: ref CheckWorld,
-	name: ref winnow_grammar::Symbol?,
+	name: ref parsing::Symbol?,
 ) sync {
 	let given = name ?? return
 	wait_order_bind(walk, world.words.resolve(given).clone(), -1)

@@ -180,8 +180,8 @@ as a side effect of adding a grammar. It is four lines (`actions/setup-node`,
 **By hand, against two sources**, and not generated from the parser.
 
 There is no mechanical route from the real grammar to a TextMate grammar, and
-pretending otherwise would be the worse lie: `crates/nikaia/src/parser/mod.rs`
-is a PEG with commit points, actions, a state-carrying stream and recursion, and
+pretending otherwise would be the worse lie: `crates/nikaia-compiler/src/parser_grammar.nika`
+is a PEG with commit points, actions and recursion, and
 TextMate is a flat list of regular expressions with no stack and no recursion.
 Half the language — precedence, recursion, which of two readings a PEG keeps —
 cannot be expressed in it at all, and a generator would have to invent the
@@ -193,7 +193,7 @@ So the grammar was written by reading both authorities:
   [`20-nikaia-advance.md`](../docs/specification/20-nikaia-advance.md),
   [`30-nikaia-tooling.md`](../docs/specification/30-nikaia-tooling.md) — what the
   language is.
-* [`crates/nikaia/src/parser/mod.rs`](../crates/nikaia/src/parser/mod.rs) — what
+* [`crates/nikaia-compiler/src/parser_grammar.nika`](../crates/nikaia-compiler/src/parser_grammar.nika) — what
   the compiler accepts. Rule by rule: the `FLOAT` and `EXPONENT` rules decided
   the number patterns, `STR_CHAR` decided that a string literal spans lines, the
   `interpolation()` function in

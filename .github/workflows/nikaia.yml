@@ -373,7 +373,7 @@ jobs:
       # `std` builds for WebAssembly (ADR-037 D1, #4146): a 64-bit assumption
       # (a shift past 31, a size claim in bytes, a Unix-only call) is caught
       # where it is written. Without `async-io` (sockets and the file ring are
-      # not there); `getrandom` 0.3 (winnow-grammar, lasso, ahash) needs its
+      # not there); `getrandom` 0.3 (`std`, ahash) needs its
       # backend named (#276), and the flag reaches only the wasm build.
       - name: std checks for wasm32-unknown-unknown
         env:

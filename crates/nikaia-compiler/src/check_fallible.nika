@@ -8,6 +8,7 @@
 // cleanup or teardown a type holds (ADR-297 D1, D12).
 
 use std::collections
+use std::parsing
 
 /// The type that has a cleanup, and whether any cleanup it holds can fail.
 pub struct CheckCleanup {
@@ -91,7 +92,7 @@ impl CheckState {
 	fn method_options(
 		ref mut self,
 		world: ref CheckWorld,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		contract: ref FnContract,
 		on: i64,
 	) sync {
@@ -147,7 +148,7 @@ impl CheckState {
 		ref mut self,
 		world: ref CheckWorld,
 		over: ref Ty,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		span: ref Span,
 	) sync {
 		self.a_way_out("fails", world.words.resolve(method), span)

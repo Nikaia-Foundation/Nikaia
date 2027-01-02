@@ -13,6 +13,7 @@
 // `check_attributes_inline_written` (E12-1).
 
 use std::collections
+use std::parsing
 
 /// What a struct's `@meta::Attribute(…)` says: the places, and whether it may
 /// stand twice.
@@ -657,7 +658,7 @@ fn check_attributes_the_cold(
 /// **Whether `@cold` is written before a function** (ADR-370 D3), which the
 /// emitter lowers to `#[cold]`. False where the one written is refused.
 fn check_attributes_cold_written(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	attributes: ref Vec[Attribute],
 ) -> bool {
 	for attribute in attributes {
@@ -1280,7 +1281,7 @@ fn check_attributes_literal_misfit(literal: ref Expr, want: ref Ty) -> String? {
 /// `@inline`, `@inline(always)`, `@inline(never)`. Null where none is written,
 /// or where the one written is refused (its words are the checker's to say).
 fn check_attributes_inline_written(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	attributes: ref Vec[Attribute],
 ) -> String? {
 	for attribute in attributes {

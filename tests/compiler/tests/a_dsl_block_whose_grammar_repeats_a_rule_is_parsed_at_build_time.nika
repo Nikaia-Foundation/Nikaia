@@ -1,6 +1,6 @@
 // A `dsl` block whose grammar repeats a rule (`rest:More*`) is parsed at build
 // time like one without (Part II 10.5): the repetition collects into the
-// grammar's list. Before winnow-grammar 3a1f20e the parser generated for the
+// grammar's list. Once the parser generated for the
 // build failed in rustc on `List<_>: winnow_grammar::Collect<_>` (NK1178),
 // while the same grammar called at runtime ran.
 

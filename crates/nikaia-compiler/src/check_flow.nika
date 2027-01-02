@@ -312,6 +312,9 @@ pub struct CheckFlow {
 	pub expected_either: bool,
 	/// The same for the field whose value is being checked.
 	pub field_either: bool,
+	/// The struct literal being thrown, or the callee of the variant that is
+	/// (`id_of`); `-1` where neither is.
+	pub thrown_literal: i64,
 	/// Whether it declared `throws`.
 	pub throwing: bool,
 	/// Whether the expression being walked is the guarded half of a `catch`.
@@ -496,6 +499,9 @@ pub struct CheckFlow {
 	pub pending_coalesces: Vec[CheckPendingCoalesce],
 	/// Names of owned text beside a `+` that are lent if read again (#1324).
 	pub pending_concatenations: Vec[CheckPendingConcat],
+	/// The `match`es over a caught error, looked at in place if it is read
+	/// again (#6194).
+	pub pending_errors: Vec[CheckPendingError],
 	/// Handles handed on by value, duplicated if read again (#1502).
 	pub pending_handles: Vec[CheckPendingHandle],
 	/// The names of this body that keep a lambda for later (#5724).
@@ -1066,6 +1072,9 @@ pub struct CheckFlow {
 	/// stored into a place that is not a local, or put into a container. A
 	/// `let` over a part of a `mut` place that binds one takes the part.
 	pub kept_names: collections::BTreeSet[String],
+	/// **The names this body only cuts on** (ADR-views-v5 D23, #6147), each
+	/// with the names its cuts are cut from.
+	pub recut_names: collections::BTreeMap[String, collections::BTreeSet[String]],
 	/// **Where this body puts each of its names** (#5120): a `let` over a
 	/// value that copies is typed the view where one of them holds a view.
 	pub homes: collections::BTreeMap[String, Vec[CheckHome]],
@@ -1339,6 +1348,7 @@ impl CheckFlow {
 			literal_receivers: Vec(),
 			expected_either: false,
 			field_either: false,
+			thrown_literal: -1,
 			throwing: false,
 			caught: false,
 			swallowed: null,
@@ -1406,6 +1416,7 @@ impl CheckFlow {
 			read_index: collections::BTreeMap(),
 			pending_coalesces: Vec(),
 			pending_concatenations: Vec(),
+			pending_errors: Vec(),
 			pending_handles: Vec(),
 			keepers: Vec(),
 			code_calls: Vec(),
@@ -1579,6 +1590,7 @@ impl CheckFlow {
 			grown_text: collections::BTreeSet(),
 			grown_only_text: collections::BTreeSet(),
 			kept_names: collections::BTreeSet(),
+			recut_names: collections::BTreeMap(),
 			homes: collections::BTreeMap(),
 			home_types: collections::BTreeMap(),
 			mixed_text: collections::BTreeSet(),

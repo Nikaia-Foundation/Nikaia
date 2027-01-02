@@ -19,7 +19,7 @@ pub struct DeclaredStruct {
     pub generic: bool,
     pub fields: Vec<(String, Type)>,
     pub owned: collections::BTreeSet<String>,
-    pub names: winnow_grammar::InternerContext,
+    pub names: parsing::InternerContext,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for DeclaredStruct {
@@ -29,32 +29,32 @@ impl nikaia_std::block::DeepSize for DeclaredStruct {
 }
 
 impl KeepContext {
-    pub fn of(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> KeepContext {
+    pub fn of(names: &parsing::InternerContext, items: &[Spanned<Item>]) -> KeepContext {
         let mut structs: collections::BTreeMap<String, DeclaredStruct> = collections::BTreeMap::new();
         let mut variants: collections::BTreeSet<String> = collections::BTreeSet::new();
         for item in items.iter() {
             match &item.node {
                 Item::Enum { name, variants: declared, .. } => {
                     let name = *name;
-                    for one in declared.iter() { variants.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = names.resolve(name), __nikaia_f1 = names.resolve(one.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)); }
+                    for one in declared.iter() { variants.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = names.resolve(&name), __nikaia_f1 = names.resolve(&one.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)); }
                 },
                 Item::Struct { name, generics, fields, .. } => {
                     let name = *name;
                     #[allow(unused_mut)] let mut written: Vec<(String, Type)> = vec![];
                     let mut owned: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut written = written;
                     written.reserve(fields.iter().size_hint().0); for field in fields.iter() {
-                        if owns_text(names, &field.ty) { owned.insert(nikaia_std::block::Text::from(names.resolve(field.name).to_string())); }
-                        written.push((nikaia_std::block::Text::from(names.resolve(field.name).to_string()), field.ty.clone()));
+                        if owns_text(names, &field.ty) { owned.insert(nikaia_std::block::Text::from(names.resolve(&field.name).to_string())); }
+                        written.push((nikaia_std::block::Text::from(names.resolve(&field.name).to_string()), field.ty.clone()));
                     }
-                    structs.insert(nikaia_std::block::Text::from(names.resolve(name).to_string()), DeclaredStruct { generic: !generics.is_empty(), fields: written, owned, names: names.copy_owned() });
+                    structs.insert(nikaia_std::block::Text::from(names.resolve(&name).to_string()), DeclaredStruct { generic: !generics.is_empty(), fields: written, owned, names: names.copy_owned() });
                 },
                 _ => { },
             }
         }
         KeepContext { borrowing: borrowing_types(names, items), structs, variants }
     }
-    pub(crate) fn not_held(&self, names: &winnow_grammar::InternerContext, ty: &Type, seen: &mut Vec<String>) -> Option<String> {
-        let name = names.resolve(ty.name);
+    pub(crate) fn not_held(&self, names: &parsing::InternerContext, ty: &Type, seen: &mut Vec<String>) -> Option<String> {
+        let name = names.resolve(&ty.name);
         if ty.is_view {
             if name == "String" && ty.generics.is_empty() { return None; }
             return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 32 + nikaia_std::block::room(__nikaia_f0), "a view of `{}` rather than of text", __nikaia_f0));
@@ -87,20 +87,20 @@ impl KeepContext {
         }
         None
     }
-    pub fn carries(&self, names: &winnow_grammar::InternerContext, ty: &Type) -> bool {
-        if ty.is_view && !ty.lasting || self.borrowing.contains(nikaia_std::index::as_text(&(names.resolve(ty.name)))) { return true; }
+    pub fn carries(&self, names: &parsing::InternerContext, ty: &Type) -> bool {
+        if ty.is_view && !ty.lasting || self.borrowing.contains(nikaia_std::index::as_text(&(names.resolve(&ty.name)))) { return true; }
         for argument in ty.generics.iter() { if self.carries(names, argument) { return true; } }
         false
     }
 }
 
-pub(crate) fn owns_text(names: &winnow_grammar::InternerContext, ty: &Type) -> bool {
+pub(crate) fn owns_text(names: &parsing::InternerContext, ty: &Type) -> bool {
     if ty.is_view || ty.is_tuple || (*ty.code).is_some() || ty.is_nullable || ty.lasting { return false; }
-    last_segment(names.resolve(ty.name)) == "String"
+    last_segment(names.resolve(&ty.name)) == "String"
 }
 
-pub(crate) fn struct_in(names: &winnow_grammar::InternerContext, ty: &Type, borrowing: &collections::BTreeSet<String>) -> Option<String> {
-    let name = names.resolve(ty.name);
+pub(crate) fn struct_in(names: &parsing::InternerContext, ty: &Type, borrowing: &collections::BTreeSet<String>) -> Option<String> {
+    let name = names.resolve(&ty.name);
     if borrowing.contains(nikaia_std::index::as_text(&name)) { return Some(nikaia_std::block::Text::from(name.to_string())); }
     for argument in ty.generics.iter() {
         let found = struct_in(names, argument, borrowing);
@@ -109,8 +109,8 @@ pub(crate) fn struct_in(names: &winnow_grammar::InternerContext, ty: &Type, borr
     None
 }
 
-pub(crate) fn names_a_struct_of_views(names: &winnow_grammar::InternerContext, ty: &Type, borrowing: &collections::BTreeSet<String>) -> bool {
-    if borrowing.contains(nikaia_std::index::as_text(&(names.resolve(ty.name)))) { return true; }
+pub(crate) fn names_a_struct_of_views(names: &parsing::InternerContext, ty: &Type, borrowing: &collections::BTreeSet<String>) -> bool {
+    if borrowing.contains(nikaia_std::index::as_text(&(names.resolve(&ty.name)))) { return true; }
     for argument in ty.generics.iter() { if names_a_struct_of_views(names, argument, borrowing) { return true; } }
     false
 }
@@ -188,13 +188,13 @@ pub(crate) fn keeping_method_key(ledger: &Ledger, methods: &MethodIndex, target:
     found
 }
 
-pub fn written_callee(names: &winnow_grammar::InternerContext, func: &Expr, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> Option<String> {
+pub fn written_callee(names: &parsing::InternerContext, func: &Expr, unaliased: impl ::core::ops::FnOnce(&str) -> String) -> Option<String> {
     match func {
-        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(names.resolve(name).to_string())) },
+        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(names.resolve(&name).to_string())) },
         Expr::Path(segments, _) => Some(unaliased(&joined_segments(segments, names))),
         Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); if types_in_brackets(names, index) {
             match base {
-                Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(names.resolve(name).to_string())) },
+                Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(names.resolve(&name).to_string())) },
                 Expr::Path(segments, _) => Some(unaliased(&joined_segments(segments, names))),
                 _ => None,
             }
@@ -203,15 +203,15 @@ pub fn written_callee(names: &winnow_grammar::InternerContext, func: &Expr, unal
     }
 }
 
-pub(crate) fn types_in_brackets(names: &winnow_grammar::InternerContext, index: &Expr) -> bool {
+pub(crate) fn types_in_brackets(names: &parsing::InternerContext, index: &Expr) -> bool {
     match index {
         Expr::TypeArgument(_, _) => true,
-        Expr::Variable(name, _) => { let name = *name; a_type_word(names.resolve(name)) },
+        Expr::Variable(name, _) => { let name = *name; a_type_word(names.resolve(&name)) },
         Expr::Path(segments, _) => {
             let path = joined_segments(segments, names);
             a_type_word(nikaia_std::index::or(path.rsplit_once("::").as_ref().map(|__nikaia_it| __nikaia_it.1), || ""))
         },
-        Expr::Field { name, .. } => { let name = *name; names.resolve(name) == "ty" },
+        Expr::Field { name, .. } => { let name = *name; names.resolve(&name) == "ty" },
         Expr::Tuple(parts, _) => !parts.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { types_in_brackets(names, part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
         _ => false,
     }
@@ -222,13 +222,13 @@ pub(crate) fn a_type_word(word: &str) -> bool {
     first >= 'A' && first <= 'Z' || word == "bool" || word == "char" || word == "int" || kind_a_number_name(word)
 }
 
-pub fn root_of(names: &winnow_grammar::InternerContext, expr: &Expr) -> Option<String> {
+pub fn root_of(names: &parsing::InternerContext, expr: &Expr) -> Option<String> {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
-        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(names.resolve(name).to_string())) },
+        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(names.resolve(&name).to_string())) },
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
@@ -243,13 +243,13 @@ pub fn root_of(names: &winnow_grammar::InternerContext, expr: &Expr) -> Option<S
     }
 }
 
-pub(crate) fn taken_from(names: &winnow_grammar::InternerContext, value: &Expr) -> Option<String> {
+pub(crate) fn taken_from(names: &parsing::InternerContext, value: &Expr) -> Option<String> {
     let mut value = value;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
-        Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; if hands_back_what_it_removes(names.resolve(method)) { root_of(names, receiver) } else { None } },
+        Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; if hands_back_what_it_removes(names.resolve(&method)) { root_of(names, receiver) } else { None } },
         Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },

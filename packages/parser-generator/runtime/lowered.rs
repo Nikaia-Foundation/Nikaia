@@ -34,15 +34,23 @@ use nikaia_std::bytes;
 #[allow(unused_imports)]
 use nikaia_std::collections;
 #[allow(unused_imports)]
+use nikaia_std::io;
+#[allow(unused_imports)]
 use nikaia_std::lock;
 #[allow(unused_imports)]
 use nikaia_std::mem;
+#[allow(unused_imports)]
+use nikaia_std::par;
 #[allow(unused_imports)]
 use nikaia_std::raw;
 #[allow(unused_imports)]
 use nikaia_std::simd;
 #[allow(unused_imports)]
+use nikaia_std::task;
+#[allow(unused_imports)]
 use nikaia_std::text;
+#[allow(unused_imports)]
+use nikaia_std::time;
 
 #[allow(unsafe_code)]
 mod ascii_lowered {
@@ -54,6 +62,28 @@ mod ascii_lowered {
 }
 #[allow(unused_imports)]
 pub use ascii_lowered::*;
+
+#[allow(unsafe_code)]
+mod basic_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/basic.rs");
+}
+#[allow(unused_imports)]
+pub use basic_lowered::*;
+
+#[allow(unsafe_code)]
+mod bytes_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/bytes.rs");
+}
+#[allow(unused_imports)]
+pub use bytes_lowered::*;
 
 #[allow(unsafe_code)]
 mod collect_lowered {
@@ -144,6 +174,39 @@ mod interner_trait_lowered {
 pub use interner_trait_lowered::*;
 
 #[allow(unsafe_code)]
+mod reader_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/reader.rs");
+}
+#[allow(unused_imports)]
+pub use reader_lowered::*;
+
+#[allow(unsafe_code)]
+mod recover_with_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/recover_with.rs");
+}
+#[allow(unused_imports)]
+pub use recover_with_lowered::*;
+
+#[allow(unsafe_code)]
+mod rt_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/rt.rs");
+}
+#[allow(unused_imports)]
+pub use rt_lowered::*;
+
+#[allow(unsafe_code)]
 mod span_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -154,9 +217,46 @@ mod span_lowered {
 #[allow(unused_imports)]
 pub use span_lowered::*;
 
+#[allow(unsafe_code)]
+mod stream_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/stream.rs");
+}
+#[allow(unused_imports)]
+pub use stream_lowered::*;
+
+#[allow(unsafe_code)]
+mod texts_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/texts.rs");
+}
+#[allow(unused_imports)]
+pub use texts_lowered::*;
+
+#[allow(unsafe_code)]
+mod walks_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/walks.rs");
+}
+#[allow(unused_imports)]
+pub use walks_lowered::*;
+
 pub mod ascii {
     #[allow(unused_imports)]
     pub use super::{AsciiClass, DIGIT, HEX_DIGIT, OCT_DIGIT, BINARY_DIGIT, ALPHA, IDENT, SPACE, MULTISPACE};
+}
+pub mod basic {
+    #[allow(unused_imports)]
+    pub use super::{missed, unmatched, Reached, float_end, escaped_end, any_char, none_of, any_byte, rest_text, rest_all, literal, line_ending, bool_word, eof, float_64, float_32, quoted_text, quoted_bytes, opt__sync, opt, peek__sync, peek, not__sync, not, cut_err__sync, cut_err, alt__sync, alt, expecting__sync, expecting, within_rule__sync, within_rule, text_until__sync, text_until, bytes_until__sync, bytes_until, quoted_char, quoted_char_bytes};
 }
 pub mod collect {
     #[allow(unused_imports)]
@@ -164,7 +264,7 @@ pub mod collect {
 }
 pub mod context {
     #[allow(unused_imports)]
-    pub use super::{Diagnose, FoldProgress, CutBy, Place, Skip, StepDrops, ParseContext, Ctx, Emits, Shelves, NoShelf, Sink, Emitting, WithSpan, SpannedValue};
+    pub use super::{Diagnose, FoldProgress, CutBy, Place, Skip, StepDrops, ParseContext, Ctx, Emits, Shelves, NoShelf, Spare, KeptSpare, Sink, Emitting, WithSpan, SpannedValue};
 }
 pub mod error {
     #[allow(unused_imports)]
@@ -190,9 +290,33 @@ pub mod interner_trait {
     #[allow(unused_imports)]
     pub use super::{Interner};
 }
+pub mod reader {
+    #[allow(unused_imports)]
+    pub use super::{count_lines, last_newline, Holes, NoDrops, Drops, Source, Skipped, Buf, Reading, Buffer, Shelved, fold_reader__sync, fold_reader, text_block};
+}
+pub mod recover_with {
+    #[allow(unused_imports)]
+    pub use super::{Recovers, recover_with__sync, recover_with, Again, forget_place};
+}
+pub mod rt {
+    #[allow(unused_imports)]
+    pub use super::{ascii_at, lit_byte, scan_to_literal, scan_to_line_ending, scan_to_any, scan_to_bytes, fields, class, class_not, class_or_wide, digit, hex_digit, guard, fail, turned_down, refused, refused_at, cut_begin, commit, cut_end, recorded_commit, recorded_cut_begin, recorded_cut_end, ByteSet, no_blank, Decimal, dec_uint, dec_int, bounds, Order, Parallelism, piece_ranges, renumber, until_max__sync, until_max, until_keep__sync, until_keep, bytes_until_keep__sync, bytes_until_keep, lookahead__sync, lookahead, not_byte, alternative__sync, alternative, cut__sync, cut, cut_scope__sync, cut_scope, recorded_cut_scope__sync, recorded_cut_scope, opt_recording__sync, opt_recording, labelled__sync, labelled, expected__sync, expected, dec__sync, dec, dec_run__sync, dec_run, digits_near, since, repeat_collecting_bounded__sync, repeat_collecting_bounded, repeat_recording__sync, repeat_recording, repeat_recording_bounded__sync, repeat_recording_bounded, repeat_counting__sync, repeat_counting, repeat_counting_bounded__sync, repeat_counting_bounded, repeat_between__sync, repeat_between, no_sep, fold_bounded__sync, fold_bounded, fold_in_place_bounded__sync, fold_in_place_bounded, recover_recording__sync, recover_recording, recover_cut__sync, recover_cut, recover_noted__sync, recover_noted, skip_trivia__sync, skip_trivia, skip_trivia_cut__sync, skip_trivia_cut, finish__sync, finish, accepted__sync, accepted, entry__sync, entry, entry_framed__sync, entry_framed, TRIVIA_UNSEEN, Joined, parse_piece, fold_pieces_counted, fold_pieces, bytes_piece, text_piece};
+}
 pub mod span {
     #[allow(unused_imports)]
     pub use super::{line_column, span_text, span_line_columns, span_caret, caret, caret_line, caret_line_after};
+}
+pub mod stream {
+    #[allow(unused_imports)]
+    pub use super::{edge__sync, edge, edge_reach__sync, edge_reach, edge_exact__sync, edge_exact, edge_reach_exact__sync, edge_reach_exact, edge_quoted__sync, edge_quoted, touch, span_at, span_past, Pass, Fail, diagnosed_item__sync, diagnosed_item, action_error, commit_item, slice_passes__sync, slice_passes, see__sync, see};
+}
+pub mod texts {
+    #[allow(unused_imports)]
+    pub use super::{Texts};
+}
+pub mod walks {
+    #[allow(unused_imports)]
+    pub use super::{Shape, NoReader, Deferred, AsyncSource, Probe, taken, InMemory, WholeText, WholeBytes, Whole, TextStep, TextStream, ByteStep, ByteStream, whole_text};
 }
 
 /// **The `test` blocks of this package and of its dependencies** (#2082), by
@@ -200,6 +324,8 @@ pub mod span {
 pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     let mut all: std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> = std::vec::Vec::new();
     all.extend(ascii_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(basic_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(bytes_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(collect_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(context_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(error_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -207,7 +333,13 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(input_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(intern_cache_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(interner_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(reader_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(recover_with_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(rt_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(span_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(stream_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(texts_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(walks_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all
 }
 
@@ -248,4 +380,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "3fe5b9fdb4525c1b52d010853f792d5615160e6b3bb156dc866388ceca2dd8bb";
+pub const LOWERED_DIGEST: &str = "f4a3d429e2aa6721f2945c4be7014088558fc7ef8a3ef6722b5f9071c7c5a358";

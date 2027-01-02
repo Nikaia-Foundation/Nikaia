@@ -1,0 +1,61 @@
+//! The index of a target is checked when the target is reached, after the
+//! right side, with the value it had before it (ADR-body-steps-v1 D14, #6273).
+//! So what the right side does to the list counts, and what it does to the
+//! names of the index proves nothing.
+
+fn grow(mut v: Vec[i64]) -> i64 {
+	v.push(5)
+	return 9
+}
+
+pub struct Ring { slots: Vec[i64], end: i64 }
+
+impl Ring {
+	pub fn put(mut self) {
+		self.slots = [1, 2, 3]
+		self.slots[self.end] = {
+			self.end = 0
+			7
+		}
+	}
+}
+
+pub fn shortened(mut v: Vec[i64]) {
+	if v.len() < 2 {
+		return
+	}
+	v[1] = {
+		v.clear()
+		7
+	}
+}
+
+pub fn moved(at: i64) -> i64 {
+	let mut v: Vec[i64] = [1, 2, 3]
+	let mut i = at
+	v[i] = {
+		i = 0
+		7
+	}
+	return v[0] + i
+}
+
+pub fn left_alone(value: i64) -> i64 {
+	let mut v: Vec[i64] = [1, 2, 3]
+	let mut i = 1
+	v[i] = {
+		i = 900
+		value
+	}
+	return v[2] + i
+}
+
+fn main() throws {
+	let mut v: Vec[i64] = [1]
+	v[1] = grow(v)
+	println(f"{v[1]}")
+	let mut r = Ring { slots: [], end: 2 }
+	r.put()
+	println(f"{r.slots[2]} {r.end}")
+	println(f"{moved(2)} {left_alone(4)}")
+}

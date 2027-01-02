@@ -6,6 +6,7 @@
 // #558).
 
 use std::collections
+use std::parsing
 
 impl CheckState {
 	/// `NK2103`: a `spawn`'s lambda names an argument, and a task is handed
@@ -18,7 +19,7 @@ impl CheckState {
 	fn a_task_takes_no_arguments(
 		ref mut self,
 		world: ref CheckWorld,
-		params: ref Vec[winnow_grammar::Symbol],
+		params: ref Vec[parsing::Symbol],
 		span: ref Span,
 	) sync {
 		if params.len() == 0 {
@@ -442,7 +443,7 @@ fn dotted_path(world: ref CheckWorld, expr: ref Expr) -> String? sync {
 fn dotted_field(
 	world: ref CheckWorld,
 	base: ref Expr,
-	name: winnow_grammar::Symbol,
+	name: parsing::Symbol,
 ) -> String? sync {
 	let held = dotted_path(world, base) ?? return null
 	return f"{held}.{world.words.resolve(name)}"
@@ -472,7 +473,7 @@ fn variants_named(
 	mut out: collections::BTreeSet[String],
 ) sync {
 	match pattern {
-		MatchPattern::Path(path) => a_last_segment(world, path, out),
+		MatchPattern::Path(path, ..) => a_last_segment(world, path, out),
 		MatchPattern::Tuple { path, .. } => a_last_segment(world, path, out),
 		MatchPattern::Named { path, .. } => a_last_segment(world, path, out),
 		MatchPattern::Or(alternatives) => {
@@ -486,7 +487,7 @@ fn variants_named(
 
 fn a_last_segment(
 	world: ref CheckWorld,
-	path: ref Vec[winnow_grammar::Symbol],
+	path: ref Vec[parsing::Symbol],
 	mut out: collections::BTreeSet[String],
 ) sync {
 	if path.len() > 0 {

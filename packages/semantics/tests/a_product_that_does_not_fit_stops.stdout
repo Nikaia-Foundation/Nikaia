@@ -1,0 +1,5 @@
+runs 42, means 42
+runs 4294967294, means 4294967294
+runs -9223372036854775808, means -9223372036854775808
+means: the program stopped: attempt to multiply with overflow
+means: the program stopped: attempt to multiply with overflow

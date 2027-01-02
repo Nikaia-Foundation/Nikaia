@@ -1,8 +1,8 @@
 // The Cargo project a build writes (ADR-002 D1, D7): `std` by path into the
-// sysroot, `winnow-grammar` and `winnow` only for a program with a `grammar`,
-// which also declares the feature `trace` its expansion tests; a Rust
-// dependency as written, less the key `type`; and the panic strategy of the
-// machine (ADR-037 D1). Through a Cargo that builds nothing.
+// sysroot, and no crate of a parser for a program with a `grammar`, whose
+// parser runs on `std` (ADR-grammar-lowering-v2); a Rust dependency as
+// written, less the key `type`; and the panic strategy of the machine
+// (ADR-037 D1). Through a Cargo that builds nothing.
 use std::env
 use std::fs
 use std::process
@@ -56,9 +56,7 @@ fn generated(
 	let (path, _) = from.split_once("\"") ?? ("", "")
 	let held = process::command("test", ["-f", "Cargo.toml"]).dir(path).run().code == 0
 	println(f"  nikaia-std by a path that holds it: {held}")
-	println(f"  winnow-grammar: {!written(member, "winnow-grammar").is_empty()}")
-	println(f"  winnow: {!written(member, "winnow").is_empty()}")
-	println(f"  trace = {written(member, "trace")}")
+	println(f"  a parser's crate: {member.contains("winnow")}")
 	println(f"  regex = {written(member, "regex")}")
 }
 

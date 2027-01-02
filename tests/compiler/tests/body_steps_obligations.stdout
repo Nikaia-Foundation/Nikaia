@@ -1,0 +1,41 @@
+--check -> 1
+body-steps: construct_table.nika is a new source and reads no body, and scripts/body-steps.txt has no line for it: --refresh writes its line
+body-steps: rows.nika is a new source and reads no body, and scripts/body-steps.txt has no line for it: --refresh writes its line
+body-steps: `UnaryOp::Neg` is marked in construct_table.nika: the parser writes no rows for it, and scripts/body-steps.txt has no line for it: --add STEP writes the line that names the step taking it in
+body-steps: nothing proves `construct UnaryOp::Neg`, and scripts/body-steps.txt has no line for it: --add STEP writes the line that names the step taking it in
+body-steps: nothing proves `theorem accepted-never-stuck`, and scripts/body-steps.txt has no line for it: --add STEP writes the line that names the step taking it in
+body-steps: nothing proves `form Make`, and scripts/body-steps.txt has no line for it: --add STEP writes the line that names the step taking it in
+body-steps: nothing proves `form Use`, and scripts/body-steps.txt has no line for it: --add STEP writes the line that names the step taking it in
+body-steps: nothing proves `form proven::mul`, and scripts/body-steps.txt has no line for it: --add STEP writes the line that names the step taking it in
+--add 51 -> 0
+body-steps: 0 tables, 2 files: current
+# Written and read by scripts/body-steps.nika, whose head says what each line means.
+construct UnaryOp::Neg 51
+file construct_table.nika none -
+file rows.nika none -
+unproved construct UnaryOp::Neg 51
+unproved form Make 51
+unproved form Use 51
+unproved form proven::mul 51
+unproved theorem accepted-never-stuck 51
+| K. Table entries and emitter forms without a proof | 5 | 0 | 51 |
+--check -> 1
+body-steps: proved form Make docs/make.md: there is no file `docs/make.md` with the proof
+--refresh -> 0
+body-steps: 0 tables, 2 files: current
+# Written and read by scripts/body-steps.nika, whose head says what each line means.
+construct UnaryOp::Neg 51
+file construct_table.nika none -
+file rows.nika none -
+proved form Make docs/make.md
+unproved construct UnaryOp::Neg 51
+unproved form Use 51
+unproved form proven::mul 51
+unproved theorem accepted-never-stuck 51
+| K. Table entries and emitter forms without a proof | 4 | 0 | 51 |
+--check -> 1
+body-steps: `UnaryOp::Not` is marked in construct_table.nika: the parser writes no rows for it, and scripts/body-steps.txt has no line for it: --add STEP writes the line that names the step taking it in
+body-steps: nothing proves `construct UnaryOp::Not`, and scripts/body-steps.txt has no line for it: --add STEP writes the line that names the step taking it in
+--check -> 1
+body-steps: `UnaryOp::Not` is marked in construct_table.nika: the parser writes no rows for it, and scripts/body-steps.txt has no line for it: --add STEP writes the line that names the step taking it in
+body-steps: nothing proves `construct UnaryOp::Not`, and scripts/body-steps.txt has no line for it: --add STEP writes the line that names the step taking it in

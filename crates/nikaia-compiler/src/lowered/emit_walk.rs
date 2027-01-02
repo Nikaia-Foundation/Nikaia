@@ -202,8 +202,8 @@ pub(crate) fn walk_template_holes(segments: &[Segment], bound: &mut Vec<(String,
     }
 }
 
-pub fn loops_in_block(block: &Block) -> Vec<(u32, winnow_grammar::Symbol)> {
-    let mut out: Vec<(u32, winnow_grammar::Symbol)> = loop_heads(block);
+pub fn loops_in_block(block: &Block) -> Vec<(u32, parsing::Symbol)> {
+    let mut out: Vec<(u32, parsing::Symbol)> = loop_heads(block);
     for each in visited_in_block(block) {
         match each {
             Expr::Block(inner, _) => { out.extend(loop_heads(inner)); },
@@ -224,8 +224,8 @@ pub fn loops_in_block(block: &Block) -> Vec<(u32, winnow_grammar::Symbol)> {
     out
 }
 
-pub(crate) fn loop_heads(block: &Block) -> Vec<(u32, winnow_grammar::Symbol)> {
-    let mut out: Vec<(u32, winnow_grammar::Symbol)> = vec![];
+pub(crate) fn loop_heads(block: &Block) -> Vec<(u32, parsing::Symbol)> {
+    let mut out: Vec<(u32, parsing::Symbol)> = vec![];
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::For { bindings, iter, body, .. } => {

@@ -30,7 +30,7 @@
 
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
-use winnow_grammar::Symbol;
+use nikaia_std::parsing::Symbol;
 
 use crate::ast::Expr;
 use nikaia_compiler::fold as nika;
