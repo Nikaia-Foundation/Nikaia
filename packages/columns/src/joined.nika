@@ -1,0 +1,516 @@
+// packages/columns/src/joined.nika
+//
+// **The small cells of a row that are asked together, in one number**
+// (ADR-body-table-v1 D3, D4): one element of a list a row, in which the cells
+// of a group stand side by side. What a row takes, a byte, 32 or 64 bits, is
+// part of the column's type. `Cell[T, C]` (`cell.nika`) says where each cell
+// stands, and the calls are those of the other stores with the cell in front:
+//
+//     comptime HOW: Cell[How, u32] = first_u32(5)
+//     comptime FAILS: Cell[bool, u32] = after(HOW, 2)
+//
+//     let mut small: Joined[u32] = Joined(0)
+//     small.fill(HOW, 3, How::Move, 0)
+//     small.fill(FAILS, 3, true, 0)
+//     small.read(HOW, 3)          // How::Move
+//     small.read(FAILS, 4)        // null: that cell of row 4 is open
+//
+// A cell holds 0 where it is open, and otherwise the number of its value and
+// one, as in a `Full`. So a row no fill has named holds 0 in all its cells. A
+// cell is filled once, and a fill only sets bits: it takes none away, and the
+// other cells of the row stay as they are. It lands in its place in whatever
+// order the cells and the rows come.
+//
+// **A group is filled by one pass.** Two steps that run at the same time then
+// never write the same number, and nothing here has to guard it.
+
+/// The number a group stands in: a byte, 32 or 64 bits.
+pub trait JoinedNumber {
+	/// How many bytes it takes.
+	fn size() -> i64 sync
+	/// Its bits, the cells of a row.
+	fn bits(self) -> u64 sync
+	/// The number of these `bits`, which it has room for.
+	fn of_bits(bits: u64) -> Self sync
+}
+
+impl JoinedNumber for u8 {
+	@inline(always)
+	fn size() -> i64 sync {
+		return 1
+	}
+
+	@inline(always)
+	fn bits(self) -> u64 sync {
+		return self as u64
+	}
+
+	@inline(always)
+	fn of_bits(bits: u64) -> u8 sync {
+		return bits.truncating_u8()
+	}
+}
+
+impl JoinedNumber for u32 {
+	@inline(always)
+	fn size() -> i64 sync {
+		return 4
+	}
+
+	@inline(always)
+	fn bits(self) -> u64 sync {
+		return self as u64
+	}
+
+	@inline(always)
+	fn of_bits(bits: u64) -> u32 sync {
+		return bits.truncating_u32()
+	}
+}
+
+impl JoinedNumber for u64 {
+	@inline(always)
+	fn size() -> i64 sync {
+		return 8
+	}
+
+	@inline(always)
+	fn bits(self) -> u64 sync {
+		return self
+	}
+
+	@inline(always)
+	fn of_bits(bits: u64) -> u64 sync {
+		return bits
+	}
+}
+
+/// The rules of one cell of a group that follow from another rule than the
+/// group's, as `Marked[T]` keeps them.
+struct JoinedRules {
+	/// Where the cell begins in its number, which no other cell does.
+	at: i64,
+	rules: Cells,
+}
+
+/// The cells of a group, a `C` a row, which is `u8`, `u32` or `u64`.
+pub struct Joined[C] {
+	/// The rule a cell follows from where its fill names no other.
+	rule: i64,
+	/// The cells of row `n`, for every row up to the last filled one.
+	numbers: Vec[C],
+	/// The rules that differ, for each cell of the group that has one.
+	rules: Vec[JoinedRules],
+}
+
+impl[C: JoinedNumber] Joined[C] {
+	/// A group whose cells follow from `rule`. Its type says what a row takes,
+	/// and the cells it is asked with are cells of the same number.
+	pub fn new(rule: i64) -> Joined[C] sync {
+		return Joined { rule: rule, numbers: [], rules: [] }
+	}
+
+	/// The cells of `row` as the bits of its number: none is set for a row of
+	/// no column.
+	@inline(always)
+	fn bits(self, row: i64) -> u64 sync {
+		if row >= 0 && row < self.numbers.len() { return self.numbers[row].bits() }
+		return 0
+	}
+
+	/// Fills `cell` of `row`, once. A row of no column, one below 0 or one 32
+	/// bits do not hold, is refused too, and so is a value whose number the
+	/// cell has no room for. A `rule` that is the group's stores nothing more.
+	@inline
+	pub fn fill[T: Coded](
+		mut self,
+		cell: Cell[T, C],
+		row: i64,
+		value: T,
+		rule: i64,
+	) sync throws {
+		if row < 0 || row > LAST_ROW { throw ColumnFault::NoSuchRow { row: row } }
+		let code = value.code()
+		// The highest number of its bits is the one of the highest code and one.
+		if code >= cell.mask() { throw ColumnFault::TooWide { row: row } }
+		while self.numbers.len() <= row {
+			self.numbers.push(C::of_bits(0))
+		}
+		let bits = self.numbers[row].bits()
+		if cell.held(bits) != 0 { throw ColumnFault::FilledTwice { row: row } }
+		self.numbers[row] = C::of_bits(bits | ((code + 1) << cell.at))
+		if rule != self.rule { self.other_rule(cell.at, row, rule) }
+	}
+
+	/// Keeps the rule of the cell that begins at bit `at` of `row`, which is
+	/// not the group's. It is rare, and not copied into a fill.
+	@cold
+	fn other_rule(mut self, at: i64, row: i64, rule: i64) sync throws {
+		let mut place = 0
+		while place < self.rules.len() && self.rules[place].at != at {
+			place = place + 1
+		}
+		if place == self.rules.len() {
+			self.rules.push(JoinedRules { at: at, rules: Cells(RULE_WIDTH) })
+		}
+		self.rules[place].rules.fill(row, rule.bits_as_u64())
+	}
+
+	/// The value of `cell` in `row`, `null` where it is open: one bound, one
+	/// element of the list, a shift and a mask.
+	@inline(always)
+	pub fn read[T: Coded](self, cell: Cell[T, C], row: i64) -> T? sync {
+		let held = cell.held(self.bits(row))
+		if held == 0 { return null }
+		return T::of(held - 1)
+	}
+
+	@inline
+	pub fn open[T](self, cell: Cell[T, C], row: i64) -> bool sync {
+		return cell.held(self.bits(row)) == 0
+	}
+
+	/// The rule `cell` of `row` follows from, `null` where it is open.
+	pub fn rule[T](self, cell: Cell[T, C], row: i64) -> i64? sync {
+		if cell.held(self.bits(row)) == 0 { return null }
+		for other in self.rules {
+			if other.at == cell.at {
+				let rule = other.rules.code(row)
+				if rule != null { return rule.bits_as_i64() }
+			}
+		}
+		return self.rule
+	}
+
+	/// The first row of `must` whose `cell` is open: the bits of `must`, one
+	/// after the other.
+	pub fn first_open[T](self, cell: Cell[T, C], must: ref Bits) -> i64? sync {
+		let mut row = must.first(0)
+		while row != null {
+			if cell.held(self.bits(row)) == 0 { return row }
+			row = must.first(row + 1)
+		}
+		return null
+	}
+
+	/// Puts the rules that came out of order in their places; the values are
+	/// in theirs. At the end of the pass, as for `Marked[T]`.
+	pub fn settle(mut self) sync {
+		for place in 0..<self.rules.len() {
+			self.rules[place].rules.settle()
+		}
+	}
+
+	/// The bytes the group takes, the rules that differ included.
+	pub fn bytes(self) -> i64 sync {
+		let mut bytes = self.numbers.len() * C::size()
+		for other in self.rules {
+			bytes = bytes + other.rules.bytes()
+		}
+		return bytes
+	}
+}
+
+/// The code the tests give the cell that begins at bit `at`, of `states`
+/// states, in `row`, -1 where they leave it open: one in seven of every cell,
+/// each cell in rows of its own.
+fn joined_code(at: i64, states: i64, row: i64) -> i64 sync {
+	if (row + at) % 7 == 3 { return -1 }
+	return (row * 5 + at + row / 11) % states
+}
+
+/// Fills `cell` of every row of `rows`, in that order.
+fn joined_fill[T: Coded](
+	mut column: Joined[u32],
+	cell: Cell[T, u32],
+	states: i64,
+	rows: ref Vec[i64],
+) sync throws {
+	for row in rows {
+		let code = joined_code(cell.at, states, row)
+		if code >= 0 { column.fill(cell, row, T::of(code.bits_as_u64()), 0) }
+	}
+}
+
+/// The first row below `end` whose `cell` does not read what the tests gave it
+/// or is open where it is not, -1 where there is none.
+fn joined_first_wrong[T: Coded](
+	column: ref Joined[u32],
+	cell: Cell[T, u32],
+	states: i64,
+	end: i64,
+) -> i64 sync {
+	for row in 0..<end {
+		let code = joined_code(cell.at, states, row)
+		let got = column.read(cell, row)
+		if column.open(cell, row) != (code < 0) { return row }
+		if got == null {
+			if code >= 0 { return row }
+		} else if got.code().bits_as_i64() != code {
+			return row
+		}
+	}
+	return -1
+}
+
+/// The codes `cell` holds in `rows`, -1 for an open one.
+fn joined_codes[T: Coded, C: JoinedNumber](
+	column: ref Joined[C],
+	cell: Cell[T, C],
+	rows: Vec[i64],
+) -> Vec[i64] sync {
+	let mut codes: Vec[i64] = []
+	for row in rows {
+		let got = column.read(cell, row)
+		if got == null { codes.push(-1) } else { codes.push(got.code().bits_as_i64()) }
+	}
+	return codes
+}
+
+/// What a fill of `cell` in `row` with `value` is refused with, "" where it is
+/// taken.
+fn joined_refusal[T: Coded, C: JoinedNumber](
+	mut column: Joined[C],
+	cell: Cell[T, C],
+	row: i64,
+	value: T,
+) -> String {
+	column.fill(cell, row, value, 0) catch { return f"{error}" }
+	return ""
+}
+
+test "five cells of 11 bits in 32 read back, whatever the order of the cells and of the rows" {
+	let mut rising: Vec[i64] = []
+	let mut falling: Vec[i64] = []
+	let mut mixed: Vec[i64] = []
+	for row in 0..<300 {
+		rising.push(row)
+		falling.push(299 - row)
+		mixed.push((row * 77) % 300)
+	}
+
+	// A cell after the other, as a pass fills them that asks one thing at a time.
+	let mut by_cell: Joined[u32] = Joined(0)
+	joined_fill(by_cell, CELL_MOVES, 2, falling)
+	joined_fill(by_cell, CELL_HOW, 5, rising)
+	joined_fill(by_cell, CELL_WAITS, 2, mixed)
+	joined_fill(by_cell, CELL_PLACE, 3, falling)
+	joined_fill(by_cell, CELL_FAILS, 2, rising)
+
+	// A row after the other, and every row its cells in another order.
+	let mut by_row: Joined[u32] = Joined(0)
+	for row in mixed {
+		for step in 0..<5 {
+			let cell = (row + step * 2) % 5
+			if cell == 0 {
+				joined_fill(by_row, CELL_HOW, 5, [row])
+			} else if cell == 1 {
+				joined_fill(by_row, CELL_PLACE, 3, [row])
+			} else if cell == 2 {
+				joined_fill(by_row, CELL_FAILS, 2, [row])
+			} else if cell == 3 {
+				joined_fill(by_row, CELL_WAITS, 2, [row])
+			} else {
+				joined_fill(by_row, CELL_MOVES, 2, [row])
+			}
+		}
+	}
+
+	for column in [by_cell, by_row] {
+		let wrong = [
+			joined_first_wrong(column, CELL_HOW, 5, 300),
+			joined_first_wrong(column, CELL_PLACE, 3, 300),
+			joined_first_wrong(column, CELL_FAILS, 2, 300),
+			joined_first_wrong(column, CELL_WAITS, 2, 300),
+			joined_first_wrong(column, CELL_MOVES, 2, 300),
+		]
+		assert(wrong == [-1, -1, -1, -1, -1])
+		// A row behind the last filled one is open, and so is one of no column.
+		let outside = joined_codes(column, CELL_HOW, [300, 100000, 4294967296, -1])
+		assert(outside == [-1, -1, -1, -1])
+		// 300 rows of 32 bits.
+		let bytes = column.bytes()
+		assert(bytes == 1200)
+	}
+}
+
+test "one cell left open among filled ones, and a row whose cells are all open" {
+	let mut column: Joined[u32] = Joined(0)
+	column.fill(CELL_MOVES, 9, true, 0)
+	column.fill(CELL_HOW, 9, FullState::Read, 0)
+	column.fill(CELL_WAITS, 9, false, 0)
+	column.fill(CELL_PLACE, 9, 2, 0)
+	let how = joined_codes(column, CELL_HOW, [8, 9, 10])
+	let place = joined_codes(column, CELL_PLACE, [8, 9, 10])
+	let fails = joined_codes(column, CELL_FAILS, [8, 9, 10])
+	let waits = joined_codes(column, CELL_WAITS, [8, 9, 10])
+	let moves = joined_codes(column, CELL_MOVES, [8, 9, 10])
+	assert(how == [-1, 0, -1] && place == [-1, 2, -1] && fails == [-1, -1, -1])
+	assert(waits == [-1, 0, -1] && moves == [-1, 1, -1])
+	let open = [
+		column.open(CELL_HOW, 9),
+		column.open(CELL_PLACE, 9),
+		column.open(CELL_FAILS, 9),
+		column.open(CELL_WAITS, 9),
+		column.open(CELL_MOVES, 9),
+	]
+	assert(open == [false, false, true, false, false])
+	// The open one takes its value, and the others keep theirs.
+	column.fill(CELL_FAILS, 9, true, 0)
+	let state = column.read(CELL_HOW, 9) ?? FullState::Look
+	let filled = column.read(CELL_FAILS, 9) ?? false
+	assert(state == FullState::Read && filled)
+	let kept = [
+		joined_codes(column, CELL_PLACE, [9])[0],
+		joined_codes(column, CELL_WAITS, [9])[0],
+		joined_codes(column, CELL_MOVES, [9])[0],
+	]
+	assert(kept == [2, 0, 1])
+}
+
+/// What a group that fills a byte holds in row `row` once its four cells are
+/// filled with their highest codes, in an order that `row` says.
+fn joined_byte(row: i64) -> Vec[i64] sync throws {
+	let mut column: Joined[u8] = Joined(0)
+	for step in 0..<4 {
+		let cell = (row + step) % 4
+		if cell == 0 {
+			column.fill(CELL_BYTE_HOW, row, FullState::Change, 0)
+		} else if cell == 1 {
+			column.fill(CELL_BYTE_FAILS, row, true, 0)
+		} else if cell == 2 {
+			column.fill(CELL_BYTE_WAITS, row, true, 0)
+		} else {
+			column.fill(CELL_BYTE_LAST, row, 0, 0)
+		}
+	}
+	return [
+		joined_codes(column, CELL_BYTE_HOW, [row])[0],
+		joined_codes(column, CELL_BYTE_FAILS, [row])[0],
+		joined_codes(column, CELL_BYTE_WAITS, [row])[0],
+		joined_codes(column, CELL_BYTE_LAST, [row])[0],
+		column.bytes(),
+	]
+}
+
+test "a group keeps what its cells hold up to the last bit of a byte, of 32 and of 64 bits" {
+	for row in 0..<4 {
+		// A byte a row.
+		let found = joined_byte(row)
+		assert(found == [4, 1, 1, 0, row + 1])
+	}
+
+	// One cell of all 32 bits: the numbers a `Full` of 32 bits holds.
+	let mut whole: Joined[u32] = Joined(0)
+	whole.fill(CELL_WHOLE, 1, 4294967294, 0)
+	whole.fill(CELL_WHOLE, 0, 0, 0)
+	let highest: u32 = 4294967295
+	let wide = joined_refusal(whole, CELL_WHOLE, 2, highest)
+	let in_32_bits = joined_codes(whole, CELL_WHOLE, [0, 1, 2])
+	assert(wide == "the value of row 2 does not fit its column")
+	assert(in_32_bits == [0, 4294967294, -1])
+
+	// 63 bits and the one above them.
+	let mut long: Joined[u64] = Joined(0)
+	long.fill(CELL_LONG_LAST, 0, 0, 0)
+	let only_last = joined_codes(long, CELL_LONG, [0])
+	long.fill(CELL_LONG, 0, 9223372036854775806, 0)
+	long.fill(CELL_LONG, 1, 9223372036854775806, 0)
+	let in_63_bits = joined_codes(long, CELL_LONG, [0, 1])
+	let last = joined_codes(long, CELL_LONG_LAST, [0, 1])
+	assert(only_last == [-1] && in_63_bits == [9223372036854775806, 9223372036854775806])
+	assert(last == [0, -1])
+	let above: u64 = 9223372036854775807
+	let too_long = joined_refusal(long, CELL_LONG, 2, above)
+	assert(too_long == "the value of row 2 does not fit its column")
+	// Two rows of 64 bits: the refused fills made none.
+	let bytes = [whole.bytes(), long.bytes()]
+	assert(bytes == [8, 16])
+}
+
+test "a group refuses a second fill of a cell, a row of no column and a code its cell has no room for" {
+	let mut column: Joined[u32] = Joined(0)
+	column.fill(CELL_PLACE, 64, 0, 0)
+	column.fill(CELL_FAILS, 64, false, 0)
+	let twice = joined_refusal(column, CELL_PLACE, 64, 2)
+	let same = joined_refusal(column, CELL_FAILS, 64, false)
+	let below = joined_refusal(column, CELL_PLACE, -1, 1)
+	let beyond = joined_refusal(column, CELL_PLACE, 4294967296, 1)
+	assert(twice == "the cell of row 64 is filled already" && same == twice)
+	assert(below == "a column has no row -1")
+	assert(beyond == "a column has no row 4294967296")
+	// Two bits hold the codes 0 to 2. One above them would reach into the cell
+	// behind, and a number of 64 bits into all of them.
+	let above = joined_refusal(column, CELL_PLACE, 65, 3)
+	let far = joined_refusal(column, CELL_PLACE, 63, 255)
+	let filled = joined_refusal(column, CELL_PLACE, 64, 3)
+	assert(above == "the value of row 65 does not fit its column")
+	assert(far == "the value of row 63 does not fit its column")
+	assert(filled == "the value of row 64 does not fit its column")
+	// A refused fill changes nothing, and makes no row.
+	let place = joined_codes(column, CELL_PLACE, [63, 64, 65])
+	let fails = joined_codes(column, CELL_FAILS, [63, 64, 65])
+	let bytes = column.bytes()
+	assert(place == [-1, 0, -1] && fails == [-1, 0, -1] && bytes == 65 * 4)
+	let taken = joined_refusal(column, CELL_PLACE, 63, 2)
+	assert(taken == "")
+
+	// A negative number has all 64 bits.
+	let cell: Cell[i64, u64] = first_u64(1000)
+	let mut signed: Joined[u64] = Joined(0)
+	let negative = joined_refusal(signed, cell, 0, -1)
+	let nothing = signed.bytes()
+	assert(negative == "the value of row 0 does not fit its column" && nothing == 0)
+}
+
+test "the first open row of those that must be filled, for each cell of a group" {
+	let mut column: Joined[u32] = Joined(0)
+	for row in [200, 5, 64, 3] {
+		column.fill(CELL_FAILS, row, row == 64, 0)
+		if row != 64 { column.fill(CELL_HOW, row, FullState::Look, 0) }
+	}
+	let none = column.first_open(CELL_FAILS, bits_of([3, 5, 64, 200]))
+	let near = column.first_open(CELL_HOW, bits_of([3, 5, 64, 200]))
+	let first = column.first_open(CELL_WAITS, bits_of([3, 5, 64, 200]))
+	// A row beyond the last filled one is open.
+	let far = column.first_open(CELL_FAILS, bits_of([3, 5, 64, 200, 5000]))
+	let nothing = column.first_open(CELL_WAITS, Bits())
+	assert(none == null && nothing == null)
+	assert((near ?? -1) == 64 && (first ?? -1) == 3 && (far ?? -1) == 5000)
+}
+
+test "a group keeps a rule that is not its own for the cell that follows from it" {
+	let mut column: Joined[u32] = Joined(4)
+	column.fill(CELL_HOW, 2, FullState::Move, 4)
+	column.fill(CELL_FAILS, 2, true, 9)
+	column.fill(CELL_HOW, 300, FullState::Read, 7)
+	column.fill(CELL_FAILS, 300, false, 4)
+	// One more, out of order for the rules of its cell and wider than they are.
+	column.fill(CELL_HOW, 100, FullState::Copy, -1)
+	for turn in 0..<2 {
+		let how = [column.rule(CELL_HOW, 2), column.rule(CELL_HOW, 100), column.rule(CELL_HOW, 300)]
+		let of_how: Vec[i64?] = [4, -1, 7]
+		let fails = [
+			column.rule(CELL_FAILS, 2),
+			column.rule(CELL_FAILS, 100),
+			column.rule(CELL_FAILS, 300),
+		]
+		let of_fails: Vec[i64?] = [9, null, 4]
+		assert(turn < 2 && how == of_how && fails == of_fails)
+		let none = [
+			column.rule(CELL_WAITS, 2),
+			column.rule(CELL_HOW, 3),
+			column.rule(CELL_HOW, 301),
+			column.rule(CELL_HOW, -1),
+		]
+		assert(none == [null, null, null, null])
+		// The second turn asks the same of the settled group.
+		column.settle()
+	}
+
+	// 301 rows of 32 bits, and the rules that differ beside them: bits and
+	// counts up to their last row and a word for the rules, for `HOW` up to row
+	// 300 with 12 bytes for the one that is wider, for `FAILS` up to row 2.
+	let bytes = column.bytes()
+	assert(bytes == 301 * 4 + (5 * 8 + 5 * 4 + 8 + 12) + (8 + 4 + 8))
+}

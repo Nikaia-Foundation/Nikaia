@@ -34,6 +34,22 @@ pub struct Cell[T, C] {
 	room: i64,
 }
 
+impl[T, C] Cell[T, C] {
+	/// All bits of the cell set, as the lowest ones of a number.
+	@inline(always)
+	fn mask(self) -> u64 sync {
+		let one: u64 = 1
+		return (one << self.width) - 1
+	}
+
+	/// What the cell holds in `number`: 0 where it is open, and otherwise the
+	/// number of its value and one.
+	@inline(always)
+	fn held(self, number: u64) -> u64 sync {
+		return (number >> self.at) & self.mask()
+	}
+}
+
 /// The cell of `states` states that begins at bit `at` of a number of `room`
 /// bits.
 fn placed[T, C](at: i64, states: i64, room: i64) -> Cell[T, C] sync {
@@ -69,7 +85,8 @@ pub fn after[T, U, C](before: Cell[U, C], states: i64) -> Cell[T, C] sync {
 	return placed(before.at + before.width, states, before.room)
 }
 
-// Five cells of 11 bits: one of five states, one of three, and three yes or no.
+// Five cells of 11 bits, the group the tests of `joined.nika` fill: one of
+// five states, one of three, and three yes or no.
 comptime CELL_HOW: Cell[FullState, u32] = first_u32(5)
 comptime CELL_PLACE: Cell[u8, u32] = after(CELL_HOW, 3)
 comptime CELL_FAILS: Cell[bool, u32] = after(CELL_PLACE, 2)

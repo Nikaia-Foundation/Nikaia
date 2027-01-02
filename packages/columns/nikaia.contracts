@@ -138,6 +138,18 @@ panics = false
 touches = []
 signature = "(ref self, at: i64) -> u64"
 
+[fn."Cell::held"]
+sync = true
+panics = true
+touches = []
+signature = "[T, C](self: ref Cell[T, C], number: u64) -> u64"
+
+[fn."Cell::mask"]
+sync = true
+panics = true
+touches = []
+signature = "[T, C](self: ref Cell[T, C]) -> u64"
+
 [fn."Cells::append"]
 sync = true
 panics = true
@@ -479,6 +491,99 @@ sync = true
 panics = false
 touches = []
 signature = "(code: u64) -> FullState"
+
+[fn."Joined::bits"]
+sync = true
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "[C](self: ref Joined[C], row: i64) -> u64"
+
+[fn."Joined::bytes"]
+pub = true
+sync = true
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "[C](self: ref Joined[C]) -> i64"
+
+[fn."Joined::fill"]
+pub = true
+sync = true
+throws = ["ColumnFault"]
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "[T: Coded, C](mut self: ref Joined[C], cell: Cell[T, C], row: i64, value: T, rule: i64)"
+
+[fn."Joined::first_open"]
+pub = true
+sync = true
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+views = ["must: borrowed"]
+signature = "[T, C](self: ref Joined[C], cell: Cell[T, C], must: ref Bits) -> i64?"
+
+[fn."Joined::new"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "[C](rule: i64) -> Joined[C]"
+
+[fn."Joined::open"]
+pub = true
+sync = true
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "[T, C](self: ref Joined[C], cell: Cell[T, C], row: i64) -> bool"
+
+[fn."Joined::other_rule"]
+sync = true
+throws = ["ColumnFault"]
+panics = true
+touches = []
+signature = "[C](mut self: ref Joined[C], at: i64, row: i64, rule: i64)"
+
+[fn."Joined::read"]
+pub = true
+sync = true
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "[T: Coded, C](self: ref Joined[C], cell: Cell[T, C], row: i64) -> T?"
+
+[fn."Joined::rule"]
+pub = true
+sync = true
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "[T, C](self: ref Joined[C], cell: Cell[T, C], row: i64) -> i64?"
+
+[fn."Joined::settle"]
+pub = true
+sync = true
+panics = true
+touches = []
+signature = "[C](mut self: ref Joined[C])"
+
+[fn."JoinedNumber::bits"]
+pub = true
+sync = true
+signature = "(ref self) -> u64"
+
+[fn."JoinedNumber::of_bits"]
+pub = true
+sync = true
+signature = "(bits: u64) -> Self"
+
+[fn."JoinedNumber::size"]
+pub = true
+sync = true
+signature = "() -> i64"
 
 [fn."Marked::along"]
 pub = true
@@ -867,6 +972,53 @@ panics = false
 touches = []
 signature = "(code: u64) -> i64"
 
+[fn."joined_byte"]
+sync = true
+throws = ["ColumnFault"]
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "(row: i64) -> Vec[i64]"
+
+[fn."joined_code"]
+sync = true
+panics = true
+touches = []
+inferred = ["!(row + at - 7 * ((row + at) / 7) == 3) || result == -1"]
+signature = "(at: i64, states: i64, row: i64) -> i64"
+
+[fn."joined_codes"]
+sync = true
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+views = ["column: borrowed"]
+signature = "[T: Coded, C: JoinedNumber](column: ref Joined[C], cell: Cell[T, C], rows: Vec[i64]) -> Vec[i64]"
+
+[fn."joined_fill"]
+sync = true
+throws = ["ColumnFault"]
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+views = ["rows: borrowed"]
+signature = "[T: Coded](mut column: Joined[u32], cell: Cell[T, u32], states: i64, rows: ref Vec[i64])"
+
+[fn."joined_first_wrong"]
+sync = true
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+views = ["column: borrowed"]
+signature = "[T: Coded](column: ref Joined[u32], cell: Cell[T, u32], states: i64, end: i64) -> i64"
+
+[fn."joined_refusal"]
+sync = "inferred"
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "[T: Coded, C: JoinedNumber](mut column: Joined[C], cell: Cell[T, C], row: i64, value: T) -> String"
+
 [fn."marked_along_first_wrong"]
 sync = "inferred"
 throws = ["ColumnFault"]
@@ -1004,6 +1156,12 @@ panics = true
 reaches = ["readiness", "tasks", "timers"]
 signature = "(mut column: Runs, row: i64) -> String"
 
+[fn."u32::bits"]
+sync = true
+panics = false
+touches = []
+signature = "(ref self) -> u64"
+
 [fn."u32::code"]
 sync = true
 panics = false
@@ -1028,6 +1186,12 @@ panics = false
 touches = []
 signature = "(code: u64) -> u32"
 
+[fn."u32::of_bits"]
+sync = true
+panics = false
+touches = []
+signature = "(bits: u64) -> u32"
+
 [fn."u32::same"]
 sync = true
 panics = true
@@ -1047,6 +1211,12 @@ panics = false
 touches = []
 signature = "() -> u64"
 
+[fn."u64::bits"]
+sync = true
+panics = false
+touches = []
+signature = "(ref self) -> u64"
+
 [fn."u64::code"]
 sync = true
 panics = false
@@ -1058,6 +1228,24 @@ sync = true
 panics = false
 touches = []
 signature = "(code: u64) -> u64"
+
+[fn."u64::of_bits"]
+sync = true
+panics = false
+touches = []
+signature = "(bits: u64) -> u64"
+
+[fn."u64::size"]
+sync = true
+panics = false
+touches = []
+signature = "() -> i64"
+
+[fn."u8::bits"]
+sync = true
+panics = false
+touches = []
+signature = "(ref self) -> u64"
 
 [fn."u8::code"]
 sync = true
@@ -1083,6 +1271,12 @@ panics = false
 touches = []
 signature = "(code: u64) -> u8"
 
+[fn."u8::of_bits"]
+sync = true
+panics = false
+touches = []
+signature = "(bits: u64) -> u8"
+
 [fn."u8::same"]
 sync = true
 panics = true
@@ -1106,6 +1300,8 @@ signature = "() -> u64"
 
 [trait."FullCell"]
 
+[trait."JoinedNumber"]
+
 [impl."Coded for FullState"]
 
 [impl."Coded for bool"]
@@ -1123,6 +1319,12 @@ signature = "() -> u64"
 [impl."FullCell for u32"]
 
 [impl."FullCell for u8"]
+
+[impl."JoinedNumber for u32"]
+
+[impl."JoinedNumber for u64"]
+
+[impl."JoinedNumber for u8"]
 
 [type."Along"]
 pub = true
@@ -1192,6 +1394,20 @@ compares = true
 equates = true
 hashes = true
 copies = true
+
+[type."Joined"]
+pub = true
+fields = ["rule: i64", "numbers: Vec[$C]", "rules: Vec[JoinedRules]"]
+compares = true
+equates = true
+hashes = true
+functions = ["fill", "read", "open", "rule", "first_open", "settle", "bytes"]
+
+[type."JoinedRules"]
+fields = ["at: i64", "rules: Cells"]
+compares = true
+equates = true
+hashes = true
 
 [type."Marked"]
 pub = true

@@ -1,2 +1,2 @@
 note: `columns`'s own `[build]` is ignored: a package is built with the settings of the program that uses it.
-src/cell.nika:46: the program stopped: the cells of a group do not fit its number
+src/cell.nika:62: the program stopped: the cells of a group do not fit its number

@@ -14,6 +14,8 @@
 //   question about many rows is answered 64 at a time.
 // * `Cell[T, C]` (`cell.nika`): the place of a small cell in a number that
 //   several cells of a row share, worked out while the program is built.
+// * `Joined[C]` (`joined.nika`): the small cells of a row that are asked
+//   together, in one number a row: a byte, 32 or 64 bits.
 // * `Runs` (`runs.nika`): a cell that is a list of numbers. A full or a
 //   marked column of where each list begins in the one list of them all.
 // * `Bits` (`bits.nika`): a row of bits, which says which rows of a column are
