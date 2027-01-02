@@ -81,13 +81,15 @@ impl Runs {
 		}
 	}
 
-	/// The list of `row`, `null` where its cell is open. The places of a full
-	/// column are asked first, and there are none in a marked one. A place is
-	/// taken as the number it is and not made a `u32` by `Coded::of`: a read
-	/// that calls a trait's method may not stand in an `assert`.
+	/// The list of `row`, `null` where its cell is open. Which kind of column
+	/// it is comes first: a loop over the rows then asks that once, before it
+	/// starts. A place is taken as the number it is and not made a `u32` by
+	/// `Coded::of`: a read that calls a trait's method may not stand in an
+	/// `assert`.
 	@inline(always)
 	pub fn read(self, row: i64) -> Array[u32]? from self sync {
-		if row >= 0 && row < self.starts.cells.len() {
+		if self.by_row {
+			if row < 0 || row >= self.starts.cells.len() { return null }
 			let kept = self.starts.cells[row]
 			if kept == 0 { return null }
 			return self.listed(kept as i64)
@@ -105,7 +107,9 @@ impl Runs {
 	/// The list of `row`, as `read` gives it, through a reader this column
 	/// handed out. Rows of a marked column asked in rising order cost no count
 	/// of bits; a row before the one last asked for is read by the row, and so
-	/// is every row of a full column.
+	/// is every row of a full column. A pass goes from column to column within
+	/// a row and cannot ask the kind once, as `read` does: the places of a full
+	/// column are asked for the row, and a marked column has none.
 	@inline(always)
 	pub fn read_along(self, mut along: Along, row: i64) -> Array[u32]? from self sync {
 		if row >= 0 && row < self.starts.cells.len() {

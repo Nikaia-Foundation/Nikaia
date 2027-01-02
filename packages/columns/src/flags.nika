@@ -75,8 +75,13 @@ impl Flags {
 	/// The value of `row`, `null` where its cell is open.
 	@inline(always)
 	pub fn read(self, row: i64) -> bool? sync {
-		if !self.filled.has(row) { return null }
-		return self.yes.has(row)
+		let word = row >> 6
+		// One question for both rows of bits, which have as many words.
+		if row < 0 || word >= self.filled.words.len() || word >= self.yes.words.len() {
+			return null
+		}
+		if ((self.filled.words[word] >> (row & 63)) & 1) == 0 { return null }
+		return ((self.yes.words[word] >> (row & 63)) & 1) == 1
 	}
 
 	@inline
