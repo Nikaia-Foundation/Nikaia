@@ -525,6 +525,13 @@ reaches = ["readiness", "tasks", "timers"]
 views = ["must: borrowed"]
 signature = "[T, C](self: ref Joined[C], cell: Cell[T, C], must: ref Bits) -> i64?"
 
+[fn."Joined::last_word"]
+sync = true
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "[T, C](self: ref Joined[C], first: i64, cell: Cell[T, C], held: u64) -> u64"
+
 [fn."Joined::new"]
 pub = true
 sync = true
@@ -555,6 +562,14 @@ panics = true
 reaches = ["readiness", "tasks", "timers"]
 signature = "[T: Coded, C](self: ref Joined[C], cell: Cell[T, C], row: i64) -> T?"
 
+[fn."Joined::row"]
+pub = true
+sync = true
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "[C](self: ref Joined[C], row: i64) -> JoinedRow[C]"
+
 [fn."Joined::rule"]
 pub = true
 sync = true
@@ -570,6 +585,14 @@ panics = true
 touches = []
 signature = "[C](mut self: ref Joined[C])"
 
+[fn."Joined::word"]
+pub = true
+sync = true
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "[T: Coded, C](self: ref Joined[C], at: i64, cell: Cell[T, C], value: T) -> u64"
+
 [fn."JoinedNumber::bits"]
 pub = true
 sync = true
@@ -584,6 +607,14 @@ signature = "(bits: u64) -> Self"
 pub = true
 sync = true
 signature = "() -> i64"
+
+[fn."JoinedRow::holds"]
+pub = true
+sync = true
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "[T: Coded, C](self: ref JoinedRow[C], cell: Cell[T, C], value: T) -> bool"
 
 [fn."Marked::along"]
 pub = true
@@ -1012,12 +1043,36 @@ reaches = ["readiness", "tasks", "timers"]
 views = ["column: borrowed"]
 signature = "[T: Coded](column: ref Joined[u32], cell: Cell[T, u32], states: i64, end: i64) -> i64"
 
+[fn."joined_five"]
+sync = true
+throws = ["ColumnFault"]
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "(end: i64) -> Joined[u32]"
+
+[fn."joined_five_asked"]
+sync = true
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+views = ["column: borrowed"]
+signature = "(column: ref Joined[u32], how: FullState, place: u8, fails: bool, waits: bool, moves: bool) -> Vec[i64]"
+
 [fn."joined_refusal"]
 sync = "inferred"
 locks = "?"
 panics = true
 reaches = ["readiness", "tasks", "timers"]
 signature = "[T: Coded, C: JoinedNumber](mut column: Joined[C], cell: Cell[T, C], row: i64, value: T) -> String"
+
+[fn."joined_word_wrong"]
+sync = true
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+views = ["column: borrowed"]
+signature = "[T: Coded, C: JoinedNumber](column: ref Joined[C], cell: Cell[T, C], code: u64) -> i64"
 
 [fn."marked_along_first_wrong"]
 sync = "inferred"
@@ -1401,7 +1456,15 @@ fields = ["rule: i64", "numbers: Vec[$C]", "rules: Vec[JoinedRules]"]
 compares = true
 equates = true
 hashes = true
-functions = ["fill", "read", "open", "rule", "first_open", "settle", "bytes"]
+functions = ["fill", "read", "open", "row", "word", "rule", "first_open", "settle", "bytes"]
+
+[type."JoinedRow"]
+pub = true
+fields = ["number: $C"]
+compares = true
+equates = true
+hashes = true
+functions = ["holds"]
 
 [type."JoinedRules"]
 fields = ["at: i64", "rules: Cells"]

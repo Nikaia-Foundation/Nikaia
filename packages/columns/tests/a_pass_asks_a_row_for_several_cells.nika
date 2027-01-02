@@ -1,0 +1,77 @@
+// A pass asks a row for several cells at once (ADR-body-table-v1 D3, D4).
+// This program is another package: it names the small cells of a row, says once
+// which number they share, and asks a condition over them with names and
+// values. Nothing here shifts or masks, and the place of a cell is written
+// nowhere: the compiler works it out while it builds the program.
+use columns
+
+/// How a row takes its value.
+enum How {
+	Read,
+	Copy,
+	Move,
+}
+
+impl columns::Coded for How {
+	fn code(self) -> u64 sync {
+		return match self {
+			How::Read => 0,
+			How::Copy => 1,
+			How::Move => 2,
+		}
+	}
+
+	fn of(code: u64) -> How sync {
+		return match code {
+			0 => How::Read,
+			1 => How::Copy,
+			else => How::Move,
+		}
+	}
+}
+
+comptime HOW: columns::Cell[How, u8] = columns::first_u8(3)
+comptime FAILS: columns::Cell[bool, u8] = columns::after(HOW, 2)
+comptime WAITS: columns::Cell[bool, u8] = columns::after(FAILS, 2)
+
+/// The question of the pass: a move that fails and does not wait.
+fn asked(row: ref columns::JoinedRow[u8]) -> bool sync {
+	return row.holds(HOW, How::Move) && row.holds(FAILS, true) && row.holds(WAITS, false)
+}
+
+fn main() throws {
+	let mut small: columns::Joined[u8] = columns::Joined(1)
+	for row in 0..<100 {
+		small.fill(HOW, row, if row % 3 == 2 { How::Move } else { How::Read }, 1)
+		small.fill(FAILS, row, row % 2 == 0, 1)
+		// The cell of row 50 stays open, and it is neither yes nor no.
+		if row != 50 { small.fill(WAITS, row, row < 40, 1) }
+	}
+	let mut rows: Vec[i64] = []
+	for row in 0..<100 {
+		if asked(small.row(row)) { rows.push(row) }
+	}
+	let found = rows.iter().map(fn(row) { f"{row}" }).join(" ")
+	println(f"a move that fails and does not wait: {found}")
+	println(f"whether row 50 waits is open: {small.open(WAITS, 50)}")
+
+	// A cell of the group beside a column of its own, 64 rows at a time.
+	let mut marked = columns::Flags(1)
+	for row in [5, 6, 62, 64, 65, 98, 200] {
+		marked.fill(row, true, 1)
+	}
+	let mut both = columns::Matches()
+	while true {
+		let row = both.next(201, fn(word) {
+			small.word(word, HOW, How::Move) & marked.yes().word(word)
+		})
+		if row == null { break }
+		println(f"row {row} is a move and marked")
+	}
+
+	// Three cells of two bits are six: the group takes a byte a row.
+	println(f"bytes: {small.bytes()}")
+	small.fill(HOW, 7, How::Copy, 1) catch {
+		println(f"a second fill: {error}")
+	}
+}

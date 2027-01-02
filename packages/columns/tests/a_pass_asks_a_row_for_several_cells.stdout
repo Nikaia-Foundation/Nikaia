@@ -1,0 +1,8 @@
+a move that fails and does not wait: 44 56 62 68 74 80 86 92 98
+whether row 50 waits is open: true
+row 5 is a move and marked
+row 62 is a move and marked
+row 65 is a move and marked
+row 98 is a move and marked
+bytes: 100
+a second fill: the cell of row 7 is filled already

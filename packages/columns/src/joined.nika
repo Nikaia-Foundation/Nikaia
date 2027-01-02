@@ -21,6 +21,21 @@
 // other cells of the row stay as they are. It lands in its place in whatever
 // order the cells and the rows come.
 //
+// A condition over several cells of a row is written with their names and
+// values. It asks the cells `row` read, so the memory is read once:
+//
+//     let row = small.row(3)
+//     if row.holds(HOW, How::Move) && row.holds(FAILS, true) { … }
+//
+// Where the cells and the values are known when the program is built, the whole
+// condition is one mask and one comparison. The compiler makes it from the
+// conditions; nothing here does.
+//
+// A cell of a group stands in a question over many rows beside the columns of
+// other stores (`matches.nika`): `small.word(at, HOW, How::Move)`. A question
+// over several cells of one group reads each number once where it asks
+// `small.row(n)` row by row, and once for each cell where it asks for words.
+//
 // **A group is filled by one pass.** Two steps that run at the same time then
 // never write the same number, and nothing here has to guard it.
 
@@ -93,6 +108,22 @@ struct JoinedRules {
 	rules: Cells,
 }
 
+/// The cells of one row of a group, read from the memory once.
+pub struct JoinedRow[C] {
+	number: C,
+}
+
+impl[C: JoinedNumber] JoinedRow[C] {
+	/// Whether `cell` holds `value`; an open cell holds none.
+	@inline(always)
+	pub fn holds[T: Coded](self, cell: Cell[T, C], value: T) -> bool sync {
+		let code = value.code()
+		// A code the cell has no room for is in no row, and nothing may be added
+		// to the highest there is.
+		return code < cell.mask() && cell.held(self.number.bits()) == code + 1
+	}
+}
+
 /// The cells of a group, a `C` a row, which is `u8`, `u32` or `u64`.
 pub struct Joined[C] {
 	/// The rule a cell follows from where its fill names no other.
@@ -114,7 +145,10 @@ impl[C: JoinedNumber] Joined[C] {
 	/// no column.
 	@inline(always)
 	fn bits(self, row: i64) -> u64 sync {
-		if row >= 0 && row < self.numbers.len() { return self.numbers[row].bits() }
+		// One comparison for both ends: the bits of a row below 0 are a number
+		// above every length.
+		let at = row.bits_as_u64()
+		if at < self.numbers.len().bits_as_u64() { return self.numbers[at].bits() }
 		return 0
 	}
 
@@ -143,7 +177,7 @@ impl[C: JoinedNumber] Joined[C] {
 	}
 
 	/// Keeps the rule of the cell that begins at bit `at` of `row`, which is
-	/// not the group's. It is rare, and not copied into a fill.
+	/// not the group's. It is rare.
 	@cold
 	fn other_rule(mut self, at: i64, row: i64, rule: i64) sync throws {
 		let mut place = 0
@@ -168,6 +202,43 @@ impl[C: JoinedNumber] Joined[C] {
 	@inline
 	pub fn open[T](self, cell: Cell[T, C], row: i64) -> bool sync {
 		return cell.held(self.bits(row)) == 0
+	}
+
+	/// The cells of `row` as one value, for a condition over several of them:
+	/// all are open for a row of no column.
+	@inline(always)
+	pub fn row(self, row: i64) -> JoinedRow[C] sync {
+		return JoinedRow { number: C::of_bits(self.bits(row)) }
+	}
+
+	/// The rows of a word whose `cell` holds `value`, the lowest bit for the
+	/// first: rows `at * 64` to `at * 64 + 63`, as `word` of a `Full` gives
+	/// them. An open cell holds none, and so does a row beyond the last one.
+	@inline
+	pub fn word[T: Coded](self, at: i64, cell: Cell[T, C], value: T) -> u64 sync {
+		let code = value.code()
+		if at < 0 || at > (LAST_ROW >> 6) || code >= cell.mask() { return 0 }
+		let first = at << 6
+		if first > self.numbers.len() - 64 { return self.last_word(first, cell, code + 1) }
+		let numbers = self.numbers[first..<first + 64]
+		let mut bits: u64 = 0
+		for row in 0..<64 {
+			let held = cell.held(numbers[row].bits())
+			let bit: u64 = if held == code + 1 { 1 } else { 0 }
+			bits = bits | (bit << row)
+		}
+		return bits
+	}
+
+	/// `word` for the last rows of the group, which are fewer than 64.
+	@cold
+	fn last_word[T](self, first: i64, cell: Cell[T, C], held: u64) -> u64 sync {
+		let mut bits: u64 = 0
+		for row in first..<self.numbers.len() {
+			let one: u64 = 1
+			if cell.held(self.numbers[row].bits()) == held { bits = bits | (one << (row & 63)) }
+		}
+		return bits
 	}
 
 	/// The rule `cell` of `row` follows from, `null` where it is open.
@@ -216,7 +287,7 @@ impl[C: JoinedNumber] Joined[C] {
 /// each cell in rows of its own.
 fn joined_code(at: i64, states: i64, row: i64) -> i64 sync {
 	if (row + at) % 7 == 3 { return -1 }
-	return (row * 5 + at + row / 11) % states
+	return (row * 5 + row / (at + 2)) % states
 }
 
 /// Fills `cell` of every row of `rows`, in that order.
@@ -513,4 +584,195 @@ test "a group keeps a rule that is not its own for the cell that follows from it
 	// 300 with 12 bytes for the one that is wider, for `FAILS` up to row 2.
 	let bytes = column.bytes()
 	assert(bytes == 301 * 4 + (5 * 8 + 5 * 4 + 8 + 12) + (8 + 4 + 8))
+}
+
+/// A group whose five cells are filled up to row `end` with the codes of
+/// `joined_code`.
+fn joined_five(end: i64) -> Joined[u32] sync throws {
+	let mut column: Joined[u32] = Joined(0)
+	let rows: Vec[i64] = (0..<end).collect()
+	joined_fill(column, CELL_HOW, 5, rows)
+	joined_fill(column, CELL_PLACE, 3, rows)
+	joined_fill(column, CELL_FAILS, 2, rows)
+	joined_fill(column, CELL_WAITS, 2, rows)
+	joined_fill(column, CELL_MOVES, 2, rows)
+	return column
+}
+
+/// How many rows a question over five cells holds for where it asks the row as
+/// one value, and for how many that is another answer than the one of the cells
+/// read one by one. Two of the rows are of no column.
+fn joined_five_asked(
+	column: ref Joined[u32],
+	how: FullState,
+	place: u8,
+	fails: bool,
+	waits: bool,
+	moves: bool,
+) -> Vec[i64] sync {
+	let mut holds = 0
+	let mut wrong = 0
+	for row in -1..<301 {
+		let cells = column.row(row)
+		let asked = cells.holds(CELL_HOW, how)
+			&& cells.holds(CELL_PLACE, place)
+			&& cells.holds(CELL_FAILS, fails)
+			&& cells.holds(CELL_WAITS, waits)
+			&& cells.holds(CELL_MOVES, moves)
+		// What an open cell is taken for is none of the values.
+		let one_by_one = (column.read(CELL_HOW, row)?.code() ?? 9) == how.code()
+			&& (column.read(CELL_PLACE, row) ?? 9) == place
+			&& (column.read(CELL_FAILS, row) ?? !fails) == fails
+			&& (column.read(CELL_WAITS, row) ?? !waits) == waits
+			&& (column.read(CELL_MOVES, row) ?? !moves) == moves
+		if asked { holds = holds + 1 }
+		if asked != one_by_one { wrong = wrong + 1 }
+	}
+	return [holds, wrong]
+}
+
+test "a condition over five cells of a row gives what the cells give when they are read one by one" {
+	let column = joined_five(300)
+	let mut holds = 0
+	let mut wrong = 0
+	let mut questions = 0
+	// Every question there is: each row whose cells are all filled is the
+	// answer of one of them, and no other row of any.
+	for code in 0..<5 {
+		let how = FullState::of(code.bits_as_u64())
+		for place in 0..<3 {
+			for answers in 0..<8 {
+				let found = joined_five_asked(
+					column,
+					how,
+					place.truncating_u8(),
+					answers >= 4,
+					answers % 4 >= 2,
+					answers % 2 == 1,
+				)
+				if found[0] > 0 { questions = questions + 1 }
+				holds = holds + found[0]
+				wrong = wrong + found[1]
+			}
+		}
+	}
+	// Of each seven rows the cells leave the fourth, the first, the sixth, the
+	// fourth and the second open, so three are filled.
+	assert(wrong == 0 && holds == 128 && questions == 54)
+}
+
+test "a row asks for a value no cell of it holds, and for one the cell has no room for" {
+	let mut column: Joined[u32] = Joined(0)
+	column.fill(CELL_PLACE, 5, 2, 0)
+	let row = column.row(5)
+	let held = [row.holds(CELL_PLACE, 2), row.holds(CELL_PLACE, 1), row.holds(CELL_PLACE, 3)]
+	// An open cell holds none of its values.
+	let open = [row.holds(CELL_FAILS, true), row.holds(CELL_FAILS, false)]
+	assert(held == [true, false, false] && open == [false, false])
+
+	// The code of -1 is the highest there is, and the one above it is none.
+	let signed: Cell[i64, u64] = first_u64(1000)
+	let mut long: Joined[u64] = Joined(0)
+	long.fill(signed, 0, 7, 0)
+	let filled = long.row(0)
+	let outside = long.row(1)
+	let none = [filled.holds(signed, -1), outside.holds(signed, -1), filled.holds(signed, 7)]
+	let words = [long.word(0, signed, -1), long.word(0, signed, 7)]
+	assert(none == [false, false, true] && words == [0, 1])
+}
+
+/// The first word of 64 rows, from word -1 to one beyond the last row, that
+/// gives other rows for the value `code` of `cell` than `read` does, -2 where
+/// there is none.
+fn joined_word_wrong[T: Coded, C: JoinedNumber](
+	column: ref Joined[C],
+	cell: Cell[T, C],
+	code: u64,
+) -> i64 sync {
+	for at in -1..<7 {
+		let mut word: u64 = 0
+		for bit in 0..<64 {
+			let got = column.read(cell, at * 64 + bit)
+			let one: u64 = 1
+			if got != null && (got?.code() ?? 0) == code { word = word | (one << bit) }
+		}
+		if column.word(at, cell, T::of(code)) != word { return at }
+	}
+	return -2
+}
+
+test "the words of a cell hold the rows that read the value, in full words and behind the last one" {
+	for end in [0, 1, 63, 64, 65, 130, 320] {
+		let column = joined_five(end)
+		let mut wrong: Vec[i64] = []
+		for code in 0..<5 {
+			wrong.push(joined_word_wrong(column, CELL_HOW, code.bits_as_u64()))
+		}
+		for code in 0..<4 {
+			wrong.push(joined_word_wrong(column, CELL_PLACE, code.bits_as_u64()))
+		}
+		for code in 0..<2 {
+			wrong.push(joined_word_wrong(column, CELL_FAILS, code.bits_as_u64()))
+			wrong.push(joined_word_wrong(column, CELL_MOVES, code.bits_as_u64()))
+		}
+		let all_right = wrong.iter().all(fn(at) { at == -2 })
+		assert(wrong.len() == 13 && all_right)
+	}
+	// A word of no column, where a shift of its number would leave the range.
+	let column = joined_five(64)
+	let below = column.word(-9223372036854775807, CELL_HOW, FullState::Read)
+	let beyond = column.word(9223372036854775807, CELL_HOW, FullState::Read)
+	assert(below == 0 && beyond == 0)
+}
+
+test "a group in a byte and one in 64 bits give their words as one in 32 bits does" {
+	let mut short: Joined[u8] = Joined(0)
+	let mut long: Joined[u64] = Joined(0)
+	for row in 0..<200 {
+		if row % 3 != 1 {
+			short.fill(CELL_BYTE_HOW, row, FullState::of(((row * 7) % 5) as u64), 0)
+			long.fill(CELL_LONG_LAST, row, 0, 0)
+		}
+		if row % 4 != 2 {
+			short.fill(CELL_BYTE_LAST, row, 0, 0)
+			long.fill(CELL_LONG, row, 9223372036854775806 - (row % 2) as u64, 0)
+		}
+	}
+	let wrong = [
+		joined_word_wrong(short, CELL_BYTE_HOW, 0),
+		joined_word_wrong(short, CELL_BYTE_HOW, 4),
+		joined_word_wrong(short, CELL_BYTE_LAST, 0),
+		joined_word_wrong(short, CELL_BYTE_FAILS, 1),
+		joined_word_wrong(long, CELL_LONG_LAST, 0),
+		joined_word_wrong(long, CELL_LONG, 9223372036854775806),
+		joined_word_wrong(long, CELL_LONG, 9223372036854775805),
+	]
+	assert(wrong == [-2, -2, -2, -2, -2, -2, -2])
+}
+
+test "a question about a cell of a group and a column of yes or no, of different length either way round" {
+	for end in [0, 1, 64, 200, 300, 450] {
+		let column = joined_five(end)
+		let mut waits = Flags(0)
+		for row in 0..<300 {
+			if row % 5 != 2 { waits.fill(row, row % 3 == 0, 0) }
+		}
+		for rows in [0, 64, 199, 300, 450, 500] {
+			let mut both: Vec[i64] = []
+			let mut only_yes: Vec[i64] = []
+			for row in 0..<rows {
+				let yes = waits.read(row) ?? false
+				let holds = column.row(row).holds(CELL_PLACE, 2)
+				if holds && yes { both.push(row) }
+				if !holds && yes { only_yes.push(row) }
+			}
+			let found = rows_found(rows, fn(word) {
+				column.word(word, CELL_PLACE, 2) & waits.yes().word(word)
+			})
+			let others = rows_found(rows, fn(word) {
+				waits.yes().word(word) & !column.word(word, CELL_PLACE, 2)
+			})
+			assert(found == both && others == only_yes)
+		}
+	}
 }

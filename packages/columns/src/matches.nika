@@ -20,6 +20,7 @@
 // * a column of yes or no: `waits.yes().word(word)`;
 // * a column of states: `how.word(word, How::Move)`, the rows that hold that
 //   state;
+// * a cell of a group (`joined.nika`): `small.word(word, HOW, How::Move)`;
 // * any other set of rows, a `Bits`: `set.word(word)`.
 //
 // A word beyond the end of a column holds nothing, so columns of different
