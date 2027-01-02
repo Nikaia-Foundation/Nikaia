@@ -7,8 +7,8 @@
 //
 // * `Marked[T]` (`marked.nika`): a cell some rows have. A bit and a half a
 //   row, and the width for each filled row.
-// * `Full[T]` (`full.nika`): a cell nearly every row has. The width and a bit
-//   a row.
+// * `Full[T]` (`full.nika`): a cell nearly every row has, and every cell of
+//   a few states. A byte or 32 bits a row, one value of which says "open".
 // * `Runs` (`runs.nika`): a cell that is a list of numbers. A marked column
 //   of where each list begins in the one list of them all.
 // * `Bits` (`bits.nika`): a row of bits, which says which rows of a column are
@@ -90,6 +90,9 @@ pub enum ColumnFault {
 	/// No column has a row of this number: one below 0, or one that 32 bits
 	/// do not hold.
 	NoSuchRow { row: i64 },
+	/// The value handed for `row` has a number the cell of its column does
+	/// not hold: a full column has no list aside.
+	TooWide { row: i64 },
 }
 
 impl Error for ColumnFault {
@@ -97,6 +100,7 @@ impl Error for ColumnFault {
 		return match self {
 			ColumnFault::FilledTwice { row } => f"the cell of row {row} is filled already",
 			ColumnFault::NoSuchRow { row } => f"a column has no row {row}",
+			ColumnFault::TooWide { row } => f"the value of row {row} does not fit its column",
 		}
 	}
 }
@@ -136,4 +140,7 @@ test "a value is made again from the number it says" {
 test "a fault names its row" {
 	assert(ColumnFault::FilledTwice { row: 7 }.message() == "the cell of row 7 is filled already")
 	assert(ColumnFault::NoSuchRow { row: -1 }.message() == "a column has no row -1")
+	assert(ColumnFault::TooWide {
+		row: 9
+	}.message() == "the value of row 9 does not fit its column")
 }

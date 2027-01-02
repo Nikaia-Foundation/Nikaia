@@ -245,12 +245,6 @@ panics = false
 touches = []
 signature = "(ref self) -> String"
 
-[fn."Full::aside"]
-sync = true
-panics = true
-touches = []
-signature = "[T](self: ref Full[T], row: i64) -> u64"
-
 [fn."Full::bytes"]
 pub = true
 sync = true
@@ -279,7 +273,7 @@ signature = "[T](self: ref Full[T], must: ref Bits) -> i64?"
 sync = true
 panics = false
 touches = []
-signature = "[T](self: ref Full[T], row: i64) -> u64"
+signature = "[T](self: ref Full[T], row: i64) -> u32"
 
 [fn."Full::new"]
 pub = true
@@ -304,17 +298,10 @@ panics = true
 touches = []
 signature = "[T](mut self: ref Full[T], row: i64, rule: i64)"
 
-[fn."Full::put_aside"]
-sync = true
-panics = true
-touches = []
-signature = "[T](mut self: ref Full[T], row: i64, code: u64)"
-
 [fn."Full::read"]
 pub = true
 sync = true
 locks = "?"
-panics = true
 reaches = ["readiness", "tasks", "timers"]
 signature = "[T](self: ref Full[T], row: i64) -> T?"
 
@@ -600,21 +587,19 @@ requires = ["width >= 1 && width <= 32"]
 from = ["assert(width >= 1 && width <= 32)"]
 signature = "[T: Coded](width: i64, values: Vec[T]) -> i64"
 
-[fn."full_keeps_aside"]
+[fn."full_holds_up_to"]
 sync = "inferred"
 throws = ["ColumnFault"]
 locks = "?"
 panics = true
-places = true
 reaches = ["readiness", "tasks", "timers"]
 requires = ["width >= 1 && width <= 32"]
 from = ["assert(width >= 1 && width <= 32)"]
-signature = "(width: i64, bits: i64) -> bool"
+signature = "(width: i64, top: u64) -> bool"
 
 [fn."full_reads"]
 sync = "inferred"
 locks = "?"
-panics = true
 reaches = ["readiness", "tasks", "timers"]
 views = ["column: borrowed"]
 signature = "(column: ref Full[u64], rows: Vec[i64]) -> Vec[i64]"
@@ -624,14 +609,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 reaches = ["readiness", "tasks", "timers"]
-signature = "(mut column: Full[u32], row: i64) -> String"
-
-[fn."full_width"]
-sync = true
-panics = false
-touches = []
-inferred = ["!(width < 2) || result == 2", "!(!(width < 2) && width < 4) || result == 4", "!(!(width < 2) && !(width < 4) && width < 8) || result == 8", "!(!(width < 2) && !(width < 4) && !(width < 8) && width < 16) || result == 16", "!(!(width < 2) && !(width < 4) && !(width < 8) && !(width < 16)) || result == 32"]
-signature = "(width: i64) -> i64"
+signature = "[T: Coded](mut column: Full[T], row: i64, value: T) -> String"
 
 [fn."i64::code"]
 sync = true
@@ -810,7 +788,7 @@ hashes = true
 
 [type."ColumnFault"]
 pub = true
-variants = ["FilledTwice { row: i64 }", "NoSuchRow { row: i64 }"]
+variants = ["FilledTwice { row: i64 }", "NoSuchRow { row: i64 }", "TooWide { row: i64 }"]
 compares = true
 equates = true
 hashes = true
@@ -819,7 +797,7 @@ copies = true
 [type."Full"]
 pub = true
 params = ["T"]
-fields = ["rule: i64", "width: i64", "mark: u64", "top: u64", "words: Vec[u64]", "wide: Aside", "rules: Cells"]
+fields = ["rule: i64", "narrow: bool", "bytes: Vec[u8]", "words: Vec[u32]", "rules: Cells"]
 compares = true
 equates = true
 hashes = true

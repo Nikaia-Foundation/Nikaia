@@ -16,9 +16,9 @@
 //   and the number of its rule behind the mark for "open", for every row up
 //   to the last filled one, and a cell that is a list owns a `Vec[i64]`.
 // * **The stores**, each column in the store the record names for it: the
-//   three numbers (32 bits a row), the state (4 bits) and the three `bool`
-//   (2 bits) in a `Full`, the two lists in a `Runs`, and the number that 2
-//   of 100 rows have in a `Marked`.
+//   three numbers (32 bits a row), the state and the three `bool` (a byte a
+//   row) in a `Full`, the two lists in a `Runs`, and the number that 2 of
+//   100 rows have in a `Marked`.
 //
 // **It reads in two ways.** By the row: every cell of a column by
 // `read(row)`, a column at a time. In order: the rows as a pass goes through
@@ -37,31 +37,49 @@
 //
 // |                               | plain form | stores, a dependency | stores, own crate |
 // | :---------------------------- | ---------: | -------------------: | ----------------: |
-// | bytes a row                   |     302.88 |                16.80 |             16.80 |
-// | instructions to fill it       | 22,090,646 |           17,534,719 |        17,344,799 |
-// | to read every cell by its row | 10,367,585 |           18,216,204 |        18,216,204 |
-// | to read the rows in order     |  9,380,973 |           16,722,690 |        16,722,690 |
+// | bytes a row                   |     302.88 |                19.54 |             19.54 |
+// | instructions to fill it       | 22,090,650 |           17,893,264 |        17,703,324 |
+// | to read every cell by its row | 10,367,585 |           14,886,166 |        14,886,166 |
+// | to read the rows in order     |  9,380,973 |           12,659,639 |        12,659,639 |
 //
 // * The bytes of the plain form are what the allocator holds for it
 //   (`mem::usage`), 30,288,128; those of the stores what `bytes()` says,
-//   1,679,512. The allocator holds 2,179,072 for the stores, 21.79 a row: a
+//   1,954,485. The allocator holds 2,539,520 for the stores, 25.40 a row: a
 //   list that grows keeps room beyond its end, in both forms.
 // * Filling is 274,000 cells, and the count includes handing the table back
 //   at the end of the run. Reading is 1,000,000 cells, 274,000 of them
 //   filled.
 // * **Filling is below the plain form; reading is above it**, by the row and
-//   in order, in both places (#6406). The larger part is the `Full`. A cell
-//   of a number read by its row costs 13 instructions where it is open and
-//   20 where it is filled, and a cell of the plain form 8 and 12 (read off
-//   the machine code of the two loops). Both step the row on, compare it
-//   with the length, ask for "open" and add the value up. The `Full` also
-//   steps on by the width, shifts to the word, loads it, shifts and masks
-//   it, asks for "aside" and takes one off. By the row, the seven full
-//   columns and the marked one take 12,517,939 (`stores_read`) and the two
-//   of lists 5,697,628 (`stores_read_lists`), where the plain form reads all
-//   ten in 10,366,948 (`plain_read`). A filled cell of a list read by its
-//   row counts the bits before it, about 20 instructions on the least
-//   x86-64, which has no instruction for it, and reads two starts.
+//   in order, in both places (#6406).
+// * **What a read of a full cell costs** (item 6; read off the machine code
+//   of the loops, own crate). A cell of a `Full` is one element of a list: a
+//   bound, the element and the test for 0, with no width, no shift and no
+//   question for "aside". Which of the two lists a column has is known only
+//   when the program runs, so a cell of 32 bits asks the bound of the empty
+//   list of bytes first, two instructions more.
+//
+//   |                           | by the row, open | filled | in order, open | filled |
+//   | :------------------------ | ---------------: | -----: | -------------: | -----: |
+//   | plain form, a number      |                8 |     12 |              6 |     12 |
+//   | stores, 32 bits           |               10 |     15 |              8 |     13 |
+//   | plain form, a `bool`      |                9 | 13, 15 |              8 | 12, 14 |
+//   | stores, a byte (`bool`)   |                8 | 14, 16 |              6 | 12, 14 |
+//   | plain form, a state       |                9 |     13 |              8 |     12 |
+//   | stores, a byte (a state)  |                8 |     17 |              6 |     16 |
+//
+//   By the row the step to the next row and its bound are three of them. A
+//   `bool` has two counts, for false and for true. A filled cell of the
+//   stores takes one off the number it kept and makes the value from it; for
+//   a state that is the `match` of `State::of`, which the plain form, holding
+//   the state itself, does not run.
+// * **Before a cell was one element of a list** (items 1 to 5), with cells of
+//   2, 4 and 32 bits side by side in words of 64, the stores filled in
+//   17,534,719 as a dependency and 17,344,799 in the own crate, read by the
+//   row in 18,216,204 and in order in 16,722,690, and took 16.80 bytes a
+//   row. A cell of 32 bits read by its row cost 13 instructions open and 20
+//   filled. Filling costs a little more now: a fill makes a cell for every
+//   row up to its own, a byte or 32 bits each, where it made a word for
+//   every 2, 16 or 32 rows.
 // * **What was taken out of the stores** (item 5): before it they filled in
 //   17,424,454 as a dependency and 18,166,460 in the own crate, read by the
 //   row in 22,605,845 and 23,991,731, and in order in 26,529,226 and
@@ -97,11 +115,11 @@
 // `plain-read` or `plain-pass` less that of `plain-fill`, and the same for
 // the stores. The seven counts, in the order `inputs`, `plain-fill`,
 // `plain-read`, `plain-pass`, `stores-fill`, `stores-read`, `stores-pass`,
-// were 25,834,173, 47,924,819, 58,292,404, 57,305,792,
-// 43,368,892, 61,585,096 and 60,091,582 as a dependency, and 25,833,522,
-// 47,924,168, 58,291,753, 57,305,141, 43,178,321, 61,394,525 and
-// 59,901,011 in the own crate. A count moves by a few hundred with the
-// length of the program's path; the differences do not.
+// were 25,834,208, 47,924,854, 58,292,439, 57,305,827,
+// 43,727,472, 58,613,638 and 56,387,111 as a dependency, and 25,833,472,
+// 47,924,122, 58,291,707, 57,305,095, 43,536,796, 58,422,962 and
+// 56,196,435 in the own crate. A count moves by a few hundred with the
+// length of the program's path; the differences move by a few.
 
 use columns
 use std::cli
