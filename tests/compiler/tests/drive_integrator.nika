@@ -188,7 +188,10 @@ fn drive(
 	).env("CARGO", bench.cargo).env("NIKAIA_DRIVE_FREE_MB", "90000").env(
 		"NIKAIA_DRIVE_COLLECT_WAIT",
 		"0",
-	).env("NIKAIA_DRIVE_FOLLOW_WAIT", "0").env("NIKAIA_DRIVE_CI_WAIT", "0").env("NIKAIA_DRIVE_REPAIR_LANE_MIN", lane_min).env(
+	).env("NIKAIA_DRIVE_FOLLOW_WAIT", "0").env("NIKAIA_DRIVE_CI_WAIT", "0").env(
+		"NIKAIA_DRIVE_REPAIR_LANE_MIN",
+		lane_min,
+	).env(
 		"NIKAIA_DRIVE_REPAIR_MIN",
 		min,
 	).run()
@@ -335,9 +338,17 @@ fn main() throws {
 		"echo red > docs/red; git add -A; git commit -q -m red; git push -q origin HEAD:refs/heads/ci/integrator HEAD:refs/heads/queue/old; red=$(git rev-parse HEAD); echo '5 completed failure 1 URL/5' > bin/ci/$red; echo \"$red 5\" > target/package/over; echo '24.12 one@checked' > target/package/state; git push -q origin origin/checked/one:refs/heads/develop origin/checked/one:refs/heads/stage; git fetch -q; git checkout -q --detach origin/develop",
 	)
 	integrator(e, "nothing left of the smaller package", "1", "1")
+	// A lane held back by name stays out, alone and beside another one, with
+	// any mark, until its line goes.
+	lane(e, "three", "docs/three")
+	sh(e.work, "echo three > target/package/hold")
+	integrator(e, "a lane held back", "1", "1")
 	lane(e, "two", "docs/two")
 	outcomes(e, "green")
 	integrator(e, "the next lane in its place", "1", "1")
+	sh(e.work, "rm target/package/hold")
+	outcomes(e, "green")
+	integrator(e, "the lane held back no more", "1", "1")
 
 	let d = bench(base, "d")
 	watched(d, "stage.yml/runs?branch=stage", "901", "origin/stage")

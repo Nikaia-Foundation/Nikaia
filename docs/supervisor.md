@@ -107,7 +107,8 @@ The way from a lane to `main`:
   green, and every queued ref is landed or handed back to its lane with a
   reason, as a comment on the lane's issue.
 * **Marked states only** go into a package, and every one that is ready goes
-  in.
+  in. A lane that has to wait for another one is held back by its name, a
+  line in `target/package/hold`, until the integrator takes the line out.
 * **Red on `ci/integrator`** with a clear cause: fix it in the package, or
   take the lane that caused it out. Still unclear after 30 minutes: halve the
   package and build again.
