@@ -9,7 +9,7 @@ inference = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenan
 [sources]
 "aside.nika" = "9bb196539c3c6865834e2197c5c28d2f631136030ec45df01d71421892d7504a"
 "bits.nika" = "e3c5ad409aa02bec6c54451bb3ffdda9251c702f5ebdd5bf33fd6c387e3ebb9c"
-"full.nika" = "89f13ce18db1132f985c3d25ab54b119094082eac093d44d9c6639c135b1a3ff"
+"full.nika" = "f224e0a2ecbd502b763e589b2386a724f8a93bccce10d5965c0c4160bc79dcee"
 "main.nika" = "01d801fa869e4b7a4e62e1080875fd7fd92c7f200feb8c07e8ed9874da37829b"
 "marked.nika" = "0c7e7bde02b85913def05f45ae4cd8614a4ea718a3b7cc6958ed561ff2e8ec90"
 "packed.nika" = "c1b8c3ca37188e9c1a77f4fe922e86c6c0e06219fc90f8ec89851f4e5392209d"

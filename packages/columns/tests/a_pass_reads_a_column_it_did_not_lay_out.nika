@@ -132,7 +132,7 @@ fn main() throws {
 	// `how`: two words of bits and two counts up to row 70, a word for six
 	// values of three bits, and 20 bytes more for the rule of row 3, which
 	// has a marked column of its own. `looks`: the same bits and counts, two
-	// words for three starts, and three items. `owned`: two words of bits
-	// and two of values.
+	// words for three starts, and three items. `owned`: 71 cells of two
+	// bits, three words.
 	println(f"bytes: how {how.bytes()}, looks {looks.bytes()}, owned {owned.bytes()}")
 }

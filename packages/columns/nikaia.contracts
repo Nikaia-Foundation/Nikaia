@@ -196,6 +196,12 @@ panics = false
 touches = []
 signature = "(ref self) -> String"
 
+[fn."Full::aside"]
+sync = true
+panics = true
+touches = []
+signature = "[T](self: ref Full[T], row: i64) -> u64"
+
 [fn."Full::bytes"]
 pub = true
 sync = true
@@ -220,13 +226,19 @@ touches = []
 views = ["must: borrowed"]
 signature = "[T](self: ref Full[T], must: ref Bits) -> i64?"
 
-[fn."Full::new"]
-pub = true
+[fn."Full::kept"]
 sync = true
 panics = false
 touches = []
-requires = ["width >= 1 && width <= 64"]
-from = ["assert(width >= 1 && width <= 64)"]
+signature = "[T](self: ref Full[T], row: i64) -> u64"
+
+[fn."Full::new"]
+pub = true
+sync = true
+panics = true
+touches = []
+requires = ["width >= 1 && width <= 32"]
+from = ["assert(width >= 1 && width <= 32)"]
 signature = "[T](width: i64, rule: i64) -> Full[T]"
 
 [fn."Full::open"]
@@ -235,6 +247,19 @@ sync = true
 panics = false
 touches = []
 signature = "[T](self: ref Full[T], row: i64) -> bool"
+
+[fn."Full::other_rule"]
+sync = true
+throws = ["ColumnFault"]
+panics = true
+touches = []
+signature = "[T](mut self: ref Full[T], row: i64, rule: i64)"
+
+[fn."Full::put_aside"]
+sync = true
+panics = true
+touches = []
+signature = "[T](mut self: ref Full[T], row: i64, code: u64)"
 
 [fn."Full::read"]
 pub = true
@@ -257,6 +282,18 @@ sync = true
 panics = true
 touches = []
 signature = "[T](mut self: ref Full[T])"
+
+[fn."FullState::code"]
+sync = true
+panics = false
+touches = []
+signature = "(ref self) -> u64"
+
+[fn."FullState::of"]
+sync = true
+panics = false
+touches = []
+signature = "(code: u64) -> FullState"
 
 [fn."Marked::bytes"]
 pub = true
@@ -443,15 +480,36 @@ locks = "?"
 reaches = ["readiness", "tasks", "timers"]
 signature = "[T: Coded](value: T) -> T"
 
+[fn."full_bytes_of_640_rows"]
+sync = "inferred"
+throws = ["ColumnFault"]
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+requires = ["width >= 1 && width <= 32"]
+from = ["assert(width >= 1 && width <= 32)"]
+signature = "(width: i64) -> i64"
+
 [fn."full_first_wrong"]
 sync = "inferred"
 throws = ["ColumnFault"]
 locks = "?"
 panics = true
 reaches = ["readiness", "tasks", "timers"]
-requires = ["width >= 1 && width <= 64"]
-from = ["assert(width >= 1 && width <= 64)"]
+requires = ["width >= 1 && width <= 32"]
+from = ["assert(width >= 1 && width <= 32)"]
 signature = "[T: Coded](width: i64, values: Vec[T]) -> i64"
+
+[fn."full_keeps_aside"]
+sync = "inferred"
+throws = ["ColumnFault"]
+locks = "?"
+panics = true
+places = true
+reaches = ["readiness", "tasks", "timers"]
+requires = ["width >= 1 && width <= 32"]
+from = ["assert(width >= 1 && width <= 32)"]
+signature = "(width: i64, bits: i64) -> bool"
 
 [fn."full_reads"]
 sync = "inferred"
@@ -467,6 +525,13 @@ locks = "?"
 panics = true
 reaches = ["readiness", "tasks", "timers"]
 signature = "(mut column: Full[u32], row: i64) -> String"
+
+[fn."full_width"]
+sync = true
+panics = false
+touches = []
+inferred = ["!(width < 2) || result == 2", "!(!(width < 2) && width < 4) || result == 4", "!(!(width < 2) && !(width < 4) && width < 8) || result == 8", "!(!(width < 2) && !(width < 4) && !(width < 8) && width < 16) || result == 16", "!(!(width < 2) && !(width < 4) && !(width < 8) && !(width < 16)) || result == 32"]
+signature = "(width: i64) -> i64"
 
 [fn."i64::code"]
 sync = true
@@ -576,6 +641,8 @@ signature = "(code: u64) -> u8"
 
 [trait."Coded"]
 
+[impl."Coded for FullState"]
+
 [impl."Coded for bool"]
 
 [impl."Coded for i64"]
@@ -619,11 +686,18 @@ copies = true
 [type."Full"]
 pub = true
 params = ["T"]
-fields = ["rule: i64", "filled: Bits", "values: Packed", "mark: u64", "wide: Aside", "rules: Cells"]
+fields = ["rule: i64", "width: i64", "mark: u64", "top: u64", "words: Vec[u64]", "wide: Aside", "rules: Cells"]
 compares = true
 equates = true
 hashes = true
 functions = ["fill", "read", "open", "rule", "first_open", "settle", "bytes"]
+
+[type."FullState"]
+variants = ["Read", "Copy", "Move", "Look", "Change"]
+compares = true
+equates = true
+hashes = true
+copies = true
 
 [type."LateRun"]
 fields = ["start: i64", "end: i64", "rule: i64"]
