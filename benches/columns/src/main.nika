@@ -119,8 +119,11 @@
 //   less once the misses are added. `both` takes 7.5 % of its instructions.
 // * **`any` says little here**: the first row of every stretch of this table
 //   holds yes, so the plain form stops after one look and a word of 64 rows
-//   saves nothing. By itself it costs the stores as much as the plain form;
-//   `any` and `both` added up cost them 9.2 %.
+//   saves nothing. By itself it costs the stores as much as the plain form.
+//   Where yes is rare it is what a pass asks of a body, whether any row fails:
+//   with the first `bool` true in one row of 1,000 (`row % 1000 == 999` for
+//   its value in `made_flags`) the same question takes 659,752 instructions in
+//   the plain form, 35,553 in the stores (5.4 %) and 41,658 by hand.
 // * `only` and `moves` lie at 20 % and 35 %. `only` holds for 22,668 rows,
 //   and each of them is stepped to, in every form; for `moves` a word of
 //   states is 64 bytes to compare.

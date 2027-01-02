@@ -400,7 +400,11 @@ form that works on many elements at once is chosen for the whole call.
   [`benches/columns`](../../../benches/columns/src/main.nika): against the
   plain form, instructions and waiting for memory together, and against the
   same columns written by hand, so that the cost of the calls themselves is
-  seen ([#6406](https://github.com/Nikaia-Foundation/Nikaia/issues/6406)).
+  seen ([#6406](https://github.com/Nikaia-Foundation/Nikaia/issues/6406)). On
+  that table every read by the row and in order takes less than the plain form
+  so weighed, every cell by its row 15.3 million against 25.5; a cell takes less
+  than 2 instructions more than by hand; and its memory is 21 bytes a row
+  against 303.
 * Each enum that stands in a column writes its numbers out once (D4).
 * The checker of ADR-body-steps-v1 D8 gets its sets as rows of bits before its
   theorem is proved
