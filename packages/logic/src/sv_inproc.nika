@@ -13,6 +13,16 @@
 // * **Vivification** of clauses comes first (`sv_vivify.nika`), then their
 //   **subsumption and strengthening** (`sv_subsume.nika`), each with an
 //   allowance of its own.
+// * **Gates with equal inputs** are merged before that, and once before the
+//   search (`sv_congruence.nika`), where that is on, and once before that those
+//   that simulation and small proofs find (`sv_fraig.nika`).
+// * **Equal literals** that the binary clauses show are substituted before
+//   vivification and again after sweeping (`sv_substitute.nika`), where that
+//   is on.
+// * **Failed literals** of the binary clauses are found after each of these
+//   substitutions (`sv_backbone.nika`), where that is on.
+// * **Sweeping** (`sv_sweep.nika`) finds units and equal literals with a small
+//   solver, where it is on.
 // * **Elimination** of a variable `v` by clause distribution: the clauses
 //   with `v` are resolved with those with `¬v`, and where the resolvents
 //   that are no tautology number at most the clauses plus `bound`, they
@@ -48,16 +58,45 @@ pub struct SvInproc {
 	pub step: i64,
 	/// The ticks a round may always spend.
 	pub effort: i64,
+	/// The ticks that merging equal gates, substitution, the backbone and
+	/// sweeping may each spend in the whole search; `0` for no such limit.
+	pub most: i64,
 	/// The conflicts where the next round is due (`0` before `solve`), and
 	/// the propagations at the end of the last one.
 	next: i64,
 	propagated: i64,
+	/// The search's ticks at the end of the last round that changed the
+	/// query's clauses, and what the rounds had changed by then (`inproc_changed`).
+	/// kissat eliminates only where a clause of the query went since its last
+	/// elimination, and its walk counts the ticks since (`kissat_eliminating`,
+	/// `SET_EFFORT_LIMIT`): where simplifying finds nothing, the walk gets more.
+	ticked: i64,
+	changed: i64,
+	/// The search's ticks at the end of the last round, whatever it did. A
+	/// round's own ticks are not the search's: it takes them back at its end.
+	round_ticks: i64,
+	/// Clauses of the query that subsumption deleted or shortened.
+	changed_given: i64,
 	/// Rounds run, and clauses a level-zero literal satisfied dropped.
 	pub rounds: i64,
 	pub satisfied: i64,
 	/// Vivification: its knobs, what it did, what it works on
 	/// (`sv_vivify.nika`).
 	pub vivify: SvVivify,
+	/// Sweeping: its knob, what it did, what it works on (`sv_sweep.nika`).
+	pub sweep: SvSweep,
+	/// Substitution: its knob, what it did (`sv_substitute.nika`); and the
+	/// clauses that let a literal take another's place, for it and sweeping.
+	pub subst: SvSubst,
+	merge: SvMerge,
+	/// Congruence closure: its knob, what it did (`sv_congruence.nika`).
+	pub congr: SvCongr,
+	/// The equal gates of the whole circuit: the knob, what was done
+	/// (`sv_fraig.nika`).
+	pub fraig: SvFraig,
+	/// Failed literals: its knob, what it did, what it works on
+	/// (`sv_backbone.nika`).
+	pub backbone: SvBackbone,
 	/// Whether rounds subsume and strengthen clauses (`sv_subsume.nika`),
 	/// and the most glue of a learned clause that takes part.
 	pub subsume: bool,
@@ -118,6 +157,14 @@ pub struct SvInproc {
 	pub gates: i64,
 	pub removed: i64,
 	pub resolvents: i64,
+	/// The parts without a shared variable of what was left after the last
+	/// round that fixed or eliminated variables (`SvSat.parts_left`, #6347),
+	/// and the variables fixed and eliminated then; `-1` before the first.
+	parts: SvComponents,
+	parts_at: i64,
+	/// What each step that can be switched on did in its first rounds
+	/// (`sv_yield.nika`).
+	pub yields: SvYields,
 }
 
 /// What `sv_elim_live` found of one list: how many clauses stay, how many it
@@ -141,12 +188,18 @@ struct SvElimPairs {
 	few: bool,
 }
 
-/// Counts in `rooms`, per literal, the irredundant clauses it is in.
-fn sv_elim_rooms(arena: ref Array[u32], mut rooms: Array[u32]) {
+/// Whether the occurrence lists take a clause of `size` literals and the word
+/// `info`: an irredundant one, and with `pairs` a learned one of two.
+fn sv_elim_takes(info: u32, size: u32, pairs: bool) -> bool {
+	return (info & 3) == 0 || (pairs && size == 2 && (info & 2) == 0)
+}
+
+/// Counts in `rooms`, per literal, the clauses the lists take that it is in.
+fn sv_elim_rooms(arena: ref Array[u32], mut rooms: Array[u32], pairs: bool) {
 	let mut c: i64 = 0
 	while c < arena.len() {
 		let to = c + 3 + arena[c] as i64
-		if (arena[c + 1] & 3) == 0 {
+		if sv_elim_takes(arena[c + 1], arena[c], pairs) {
 			for l in arena[c + 3..<to] {
 				rooms[l as i64] += 1
 			}
@@ -155,14 +208,19 @@ fn sv_elim_rooms(arena: ref Array[u32], mut rooms: Array[u32]) {
 	}
 }
 
-/// Puts each irredundant clause into the lists of its literals, which have
+/// Puts each clause the lists take into those of its literals, which have
 /// the room; how many there are.
-fn sv_elim_connect(arena: ref Array[u32], mut spans: Array[SvSpan], mut items: Array[u32]) -> i64 {
+fn sv_elim_connect(
+	arena: ref Array[u32],
+	mut spans: Array[SvSpan],
+	mut items: Array[u32],
+	pairs: bool,
+) -> i64 {
 	let mut n = 0
 	let mut c: i64 = 0
 	while c < arena.len() {
 		let to = c + 3 + arena[c] as i64
-		if (arena[c + 1] & 3) == 0 {
+		if sv_elim_takes(arena[c + 1], arena[c], pairs) {
 			n += 1
 			for l in arena[c + 3..<to] {
 				let s = spans[l as i64]
@@ -292,11 +350,22 @@ fn sv_inproc() -> SvInproc {
 		first: 500,
 		step: 500,
 		effort: 10000000,
+		most: 0,
 		next: 0,
 		propagated: 0,
+		ticked: 0,
+		round_ticks: 0,
+		changed: 0,
+		changed_given: 0,
 		rounds: 0,
 		satisfied: 0,
 		vivify: sv_vivify(),
+		sweep: sv_sweep(),
+		subst: sv_subst(),
+		merge: SvMerge { into: [], by: [], units: 0 },
+		congr: sv_congr(),
+		fraig: sv_fraig(),
+		backbone: sv_backbone(),
 		subsume: true,
 		sub_glue: 6,
 		seen: -1,
@@ -328,6 +397,9 @@ fn sv_inproc() -> SvInproc {
 		gates: 0,
 		removed: 0,
 		resolvents: 0,
+		parts: sv_components_none(),
+		parts_at: -1,
+		yields: sv_yields(),
 	}
 }
 
@@ -364,7 +436,7 @@ impl SvSat {
 
 	/// One round, at level zero: the units propagated, clauses vivified, then
 	/// the clauses the units satisfy dropped, clauses subsumed and
-	/// strengthened, and variables eliminated.
+	/// strengthened, equal literals merged, and variables eliminated.
 	fn inprocess(ref mut self) {
 		let conflict = self.propagate()
 		if self.refuted {
@@ -379,9 +451,20 @@ impl SvSat {
 		let explained = self.gauss.reasons.len() > 0
 		self.xor_purge()
 		self.inproc.rounds += 1
-		if self.inproc.vivify.learned + self.inproc.vivify.given > 0 {
+		let ticks = self.stats.ticks
+		if self.inproc_probes() || self.inproc.congr.effort > 0 {
 			// The lists still name the explanations just deleted.
 			if explained {
+				self.rewatch()
+			}
+			self.inproc_congruence()
+			self.inproc_probe()
+			if self.refuted {
+				return
+			}
+		}
+		if self.inproc.vivify.learned + self.inproc.vivify.given > 0 {
+			if explained && !self.inproc_probes() && self.inproc.congr.effort == 0 {
 				self.rewatch()
 			}
 			self.vivify()
@@ -394,6 +477,21 @@ impl SvSat {
 		if self.inproc.subsume {
 			self.inproc_subsume()
 		}
+		if self.inproc.sweep.effort > 0 && !self.refuted
+			&& self.inproc_lasts(self.inproc.sweep.small.ticks) {
+			let before = self.yield_so_far(SV_PASS_SWEEP)
+			self.sweep()
+			self.yield_note(SV_PASS_SWEEP, before)
+		}
+		if self.inproc_probes() && !self.refuted {
+			self.rewatch()
+			self.inproc_settle()
+			self.inproc_probe()
+			if self.refuted {
+				return
+			}
+			self.unfold_binaries()
+		}
 		if self.inproc.elim > 0 && !self.refuted {
 			self.inproc_eliminate()
 		}
@@ -403,12 +501,141 @@ impl SvSat {
 		self.inproc.next = self.stats.conflicts
 			+ sv_inproc_interval(self.inproc.step, self.inproc.rounds)
 		self.inproc.propagated = self.stats.propagations
+		self.stats.ticks = ticks
+		self.inproc.round_ticks = ticks
+		let changed = self.inproc_changed()
+		if changed != self.inproc.changed {
+			self.inproc.changed = changed
+			self.inproc.ticked = self.stats.ticks
+		}
+		// Counting only: the parts of what is left, where the round fixed or
+		// eliminated a variable.
+		let settled = self.trail.len() + self.inproc.eliminated
+		if settled != self.inproc.parts_at {
+			self.inproc.parts_at = settled
+			self.inproc.parts = self.parts_left()
+		}
+	}
+
+	/// What the rounds changed in the query's clauses so far: literals fixed,
+	/// clauses a fixed literal satisfies dropped, clauses of the query
+	/// subsumed or shortened, variables eliminated. Read at level zero.
+	fn inproc_changed(ref self) -> i64 {
+		return self.trail.len() + self.inproc.satisfied + self.inproc.changed_given
+			+ self.inproc.eliminated
+	}
+
+	/// Merges equal gates before the search, where that is on: those of the
+	/// whole circuit first, for elimination takes its gates away.
+	fn inproc_before(ref mut self) {
+		if !self.inproc.on || self.pb.on {
+			return
+		}
+		if self.inproc.fraig.effort > 0 && self.inproc.fraig.calls == 0 {
+			let base = self.stats.propagations
+			self.inproc_units()
+			self.fraig()
+			self.stats.propagations = base
+		}
+		if self.inproc.congr.calls == 0 && !self.refuted {
+			self.inproc_congruence()
+		}
+	}
+
+	/// Propagates, and takes the literals with a value out of the clauses.
+	fn inproc_units(ref mut self) {
+		self.inproc_settle()
+		// A clause a unit shortened may give the next one.
+		while !self.refuted && !self.book.log.over()
+			&& self.trail.len() != self.inproc.merge.units {
+			self.merge_units()
+			self.inproc_settle()
+		}
+	}
+
+	/// Merges equal gates where that is on, at level zero with the binary
+	/// clauses in their lists. What it propagates is not the search's.
+	fn inproc_congruence(ref mut self) {
+		if self.inproc.congr.effort == 0 || !self.inproc_lasts(self.inproc.congr.ticks) {
+			return
+		}
+		let base = self.stats.propagations
+		self.inproc_units()
+		let before = self.yield_so_far(SV_PASS_CONGR)
+		self.congruence()
+		self.yield_note(SV_PASS_CONGR, before)
+		self.stats.propagations = base
+	}
+
+	/// Whether a round runs the steps that read the binary clauses alone.
+	fn inproc_probes(ref self) -> bool {
+		return self.inproc.subst.effort > 0 || self.inproc.backbone.effort > 0
+	}
+
+	/// Those steps, with the binary clauses in their lists. What they propagate
+	/// is not the search's.
+	fn inproc_probe(ref mut self) {
+		if self.refuted {
+			return
+		}
+		let base = self.stats.propagations
+		self.merge_units()
+		if self.inproc.subst.effort > 0 && self.inproc_lasts(self.inproc.subst.ticks) {
+			let before = self.yield_so_far(SV_PASS_SUBST)
+			self.substitute()
+			self.yield_note(SV_PASS_SUBST, before)
+		}
+		if self.inproc.backbone.effort > 0 && !self.refuted
+			&& self.inproc_lasts(self.inproc.backbone.ticks) {
+			let before = self.yield_so_far(SV_PASS_BACKBONE)
+			self.backbone()
+			self.yield_note(SV_PASS_BACKBONE, before)
+		}
+		self.stats.propagations = base
+	}
+
+	/// Propagates at level zero to the end, and refutes the query at a
+	/// conflict. The binary clauses are in their lists.
+	fn inproc_settle(ref mut self) {
+		if self.refuted {
+			return
+		}
+		let conflict = self.propagate()
+		if self.refuted {
+			return
+		}
+		if conflict >= 0 {
+			self.refute(conflict)
+			return
+		}
+		// An explanation of an XOR row is no clause of the query.
+		if self.gauss.reasons.len() > 0 {
+			self.xor_purge()
+			self.rewatch()
+		}
 	}
 
 	/// The ticks a step of this round may spend.
 	fn inproc_budget(ref self) -> i64 {
 		let spent = self.stats.propagations - self.inproc.propagated
 		return if spent > self.inproc.effort { spent } else { self.inproc.effort }
+	}
+
+	/// Whether a step that has spent `spent` ticks in this search may spend
+	/// more (`most`).
+	fn inproc_lasts(ref self, spent: i64) -> bool {
+		return self.inproc.most == 0 || spent < self.inproc.most
+	}
+
+	/// The ticks a step may spend in this round with `effort` per mille of the
+	/// round's, where it has spent `spent` in this search (`most`).
+	fn inproc_share(ref self, effort: i64, spent: i64) -> i64 {
+		let share = self.inproc_budget() * effort / 1000
+		let left = self.inproc.most - spent
+		if self.inproc.most == 0 || share <= left {
+			return share
+		}
+		return if left > 0 { left } else { 0 }
 	}
 
 	/// Adds to `hints` the units of the literals of clause `c` that are false
@@ -463,7 +690,7 @@ impl SvSat {
 		let budget = self.inproc_budget()
 		self.inproc.ticks = 0
 		let frozen = self.inproc_frozen()
-		self.inproc_connect()
+		self.inproc_connect(false)
 		let before = self.inproc.eliminated
 		let mut complete = false
 		for _ in 0..<2 {
@@ -484,7 +711,7 @@ impl SvSat {
 					if holes {
 						self.squeeze()
 					}
-					self.inproc_connect()
+					self.inproc_connect(false)
 				}
 				self.inproc_try(v)
 			}
@@ -539,13 +766,14 @@ impl SvSat {
 		return frozen
 	}
 
-	/// Fills `occurs` from the irredundant clauses.
-	fn inproc_connect(ref mut self) {
+	/// Fills `occurs` from the irredundant clauses, and with `pairs` from the
+	/// learned ones of two literals too.
+	fn inproc_connect(ref mut self, pairs: bool) {
 		let mut rooms: Vec[u32] = []
 		for _ in 0..<self.inproc.occurs.count() {
 			rooms.push(0)
 		}
-		sv_elim_rooms(self.arena[0..<self.arena.len()], rooms[0..<rooms.len()])
+		sv_elim_rooms(self.arena[0..<self.arena.len()], rooms[0..<rooms.len()], pairs)
 		let mut all: i64 = 0
 		for r in rooms {
 			all += r as i64
@@ -556,6 +784,7 @@ impl SvSat {
 			self.arena[0..<self.arena.len()],
 			self.inproc.occurs.spans[0..<self.inproc.occurs.spans.len()],
 			self.inproc.occurs.items[0..<self.inproc.occurs.items.len()],
+			pairs,
 		)
 	}
 
@@ -968,4 +1197,17 @@ test "a learned clause that subsumes one of the query becomes one" {
 	s.inprocess()
 	assert(s.inproc.subsumed == 3 && s.inproc.promoted == 1)
 	assert(s.carried().len() == 0)
+}
+
+test "a step's share of a round ends where its ticks for the search do" {
+	let q = sv_sat_test_query(2, [[sv_sat_test_pos(0), sv_sat_test_pos(1)]])
+	let mut s = sv_sat_of(q) ?? return
+	assert(s.inproc_share(1000, 50000000) == s.inproc.effort)
+	assert(s.inproc_lasts(50000000))
+	s.inproc.most = 12000000
+	assert(s.inproc_share(1000, 0) == s.inproc.effort)
+	assert(s.inproc_share(1000, 5000000) == 7000000)
+	assert(s.inproc_share(20, 5000000) == 200000)
+	assert(s.inproc_share(1000, 13000000) == 0)
+	assert(s.inproc_lasts(11999999) && !s.inproc_lasts(12000000))
 }

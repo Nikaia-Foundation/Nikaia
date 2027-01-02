@@ -1,0 +1,58 @@
+//! A call on a field or an element reaches the method of that place's type: a
+//! method of the same name that keeps its text, on another type, is no candidate.
+
+struct Settings { rows: i64 }
+
+impl Settings {
+	fn put(ref mut self, name: String, value: i64) -> bool {
+		if name == "rows" {
+			self.rows = value
+			return true
+		}
+		return false
+	}
+}
+
+struct Names { all: Vec[String] }
+
+impl Names {
+	fn put(ref mut self, name: String, times: i64) -> bool {
+		self.all.push(name)
+		return times > 0
+	}
+}
+
+struct Both { one: Settings, sets: Vec[Settings], names: Names }
+
+impl Both {
+	fn on_field(ref mut self, setting: String) -> bool {
+		return self.one.put(setting, 7)
+	}
+
+	fn on_element(ref mut self, setting: String) -> bool {
+		for i in 0..<self.sets.len() {
+			if !self.sets[i].put(setting, i) {
+				return false
+			}
+		}
+		return true
+	}
+
+	fn kept(ref mut self, name: String) -> bool {
+		return self.names.put(name, 1)
+	}
+}
+
+fn main() throws {
+	let mut both = Both {
+		one: Settings { rows: 1 },
+		sets: [Settings { rows: 2 }, Settings { rows: 3 }],
+		names: Names { all: [] },
+	}
+	let line = "rows=5"
+	let cut = line.find("=")
+	let name = line.before(cut?.start ?? line.start())
+	println(f"{both.on_field(name)} {both.one.rows}")
+	println(f"{both.on_element(name)} {both.sets[1].rows}")
+	println(f"{both.kept(name.clone())} {both.names.all[0]}")
+}

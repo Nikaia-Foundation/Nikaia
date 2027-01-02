@@ -1,0 +1,707 @@
+// packages/logic/src/sv_substitute.nika
+//
+// **Equivalent literals are substituted** (#4439), a step of the inprocessing
+// round (`sv_inproc.nika`): a clause of two literals `a | b` says that `-a`
+// implies `b` and `-b` implies `a`. Literals that imply each other through a
+// chain of such clauses are equal, and one of them takes the place of all.
+//
+// * **The components.** The strongly connected components of the implications
+//   are found by Tarjan's algorithm, without recursion, in time linear in the
+//   binary clauses, the learned ones among them. The literal with the lowest
+//   number stands for its component. A literal in one component with its own
+//   negation refutes the query.
+// * **Failed roots.** Where the search from a literal reaches another one and
+//   that one's negation, the literal it started from is false. One unit at most
+//   comes from each start.
+// * **The clauses.** Two binary clauses per variable that goes say that it
+//   equals its representative; with them every clause that names it, learned or
+//   not, is written anew (`merge_clause`, which sweeping uses too). A clause
+//   that becomes a tautology goes, and one with a single literal left is a unit.
+//   Then the two go as well, and so does the variable.
+// * **How often.** A second round follows where the first one took a variable
+//   out and its search cost at most `effort` per mille of the ticks a step of
+//   the round may spend (`inproc_budget`). The first round always ends.
+// * **When.** Before vivification, and again after sweeping, whose equalities
+//   it takes up (kissat's `probe.c`).
+// * **The model.** The binary clause `x | -r` and the unit `-x` go on the
+//   reconstruction stack of elimination: `x` is false unless `r` is true.
+// * **The log.** The paths from the representative give each of the two clauses
+//   from the one before it on the path and one binary clause. The unit of a
+//   failed root has the two paths of the search as its hints. A clause written
+//   anew follows from the old one and the clauses of the equalities.
+// * **XORs and constraints.** A variable of a native XOR (`inproc_frozen`) is
+//   replaced in the clauses, but its two binary clauses stay, for its row still
+//   names it. An XOR the clauses spell out follows from them, so any value the
+//   reconstruction gives satisfies it. A search with pseudo-Boolean constraints
+//   runs no round at all (`inproc_due`). An eliminated variable is in no clause
+//   here.
+//
+// Follows `src/substitute.c`, `src/collect.c` for the false literals and the
+// order of `src/probe.c` of kissat 4.0.5,
+// commit 33c079a734, Copyright (c) 2021-2026 Armin Biere, University of
+// Freiburg, and others, and for the proof
+// `src/rules/substitute/substitute.cpp` of Tactix, commit
+// 5634f677b660829c7864f27ad19108321927e893, Copyright (c) 2026 Haoze Wu, both
+// MIT licence (`packages/logic/NOTICE`). What our data makes different:
+//
+// * Our checker wants the hints of every step, so the search keeps for each
+//   literal the one it was reached from, and an equality is logged from its
+//   predecessor on a path, not by itself.
+// * The binary clauses lie in lists of their own while the search runs. The
+//   components are read from these, and the clauses are rewritten where all of
+//   them stand in the arena (`unfold_binaries`), in one pass for both kinds.
+// * False literals leave the clauses before the search for the components,
+//   where units came since the last time (`merge_units`): a clause with two
+//   open literals left is one of the implications. kissat does this whenever it
+//   collects its garbage (`collect.c`); our search does not.
+// * The sequence of passes runs once in a round of ours, not up to twice
+//   (`proberounds`), and the effort is a share of the propagations, for the
+//   search counts no ticks.
+
+/// The binary clauses that let one literal take the place of another, for the
+/// time clauses are written anew with them.
+pub struct SvMerge {
+	/// Per literal the one that takes its place, or itself.
+	into: Vec[u32],
+	/// The log entry of the clause that says that the literal implies that one.
+	by: Vec[u32],
+	/// The units there were when `merge_units` last went over the clauses.
+	units: i64,
+}
+
+/// Substitution's knob, its counters and what it keeps.
+pub struct SvSubst {
+	/// The ticks of a round that may be followed by another, per mille of those
+	/// a step of the round may spend; `0` for no substitution.
+	pub effort: i64,
+	/// Rounds run, variables that left the clauses, failed roots, and the units
+	/// made: by the failed roots and by the clauses written anew.
+	pub rounds: i64,
+	pub merged: i64,
+	pub failed: i64,
+	pub units: i64,
+	/// What the search for the components read.
+	pub ticks: i64,
+	/// Per variable of a native XOR one more than the literal its positive one
+	/// was last tied to, or `0`.
+	tied: Vec[u32],
+}
+
+/// The search for the components, and what it found.
+struct SvSubstWalk {
+	/// Per literal the lowest one of its component; `SV_SUBST_NONE` where it is
+	/// not in the search.
+	repr: Vec[u32],
+	/// The units of failed roots, each with its log entry.
+	units: Vec[(u32, u32)],
+	/// A literal in one component with its negation, or `SV_SUBST_NONE`.
+	clash: u32,
+	/// Per literal its number in the order they are reached, from one (`0`: not
+	/// yet), and the lowest one it reaches back to.
+	mark: Vec[u32],
+	reach: Vec[u32],
+	/// Per literal the one it was reached from, and the clause that says so.
+	from: Vec[u32],
+	edge: Vec[u32],
+	/// The literals of components not complete yet, and those to visit; there
+	/// `SV_SUBST_NONE` stands above one that waits for what it reached.
+	open: Vec[u32],
+	work: Vec[u32],
+	reached: u32,
+	ticks: i64,
+}
+
+/// The effort of substitution, per mille; kissat's `substituteeffort` is 10.
+/// Off: measured branch by branch it gains in none, and what it finds in its
+/// first rounds does not tell the files it helps from those it harms
+/// (`docs/solver-research.md`, sections 7.32 and 7.36).
+pub comptime SV_SUBST_EFFORT: i64 = 0
+
+/// kissat's `substituterounds`.
+comptime SV_SUBST_ROUNDS: i64 = 2
+
+/// No literal; on the stack of the search, that the one below it is done.
+comptime SV_SUBST_NONE: u32 = 4294967295
+
+/// Substitution with the effort it has where none is given.
+fn sv_subst() -> SvSubst {
+	return SvSubst {
+		effort: SV_SUBST_EFFORT,
+		rounds: 0,
+		merged: 0,
+		failed: 0,
+		units: 0,
+		ticks: 0,
+		tied: [],
+	}
+}
+
+/// The ticks of reading a list of `n` binary clauses: one, and one for each
+/// 128 bytes begun (kissat's cache lines).
+@inline
+fn sv_list_ticks(n: i64) -> i64 {
+	return 1 + (n + 15) / 16
+}
+
+/// A search over `lits` literals that has not begun.
+fn sv_subst_walk(lits: i64) -> SvSubstWalk {
+	let mut w = SvSubstWalk {
+		repr: [],
+		units: [],
+		clash: SV_SUBST_NONE,
+		mark: [],
+		reach: [],
+		from: [],
+		edge: [],
+		open: [],
+		work: [],
+		reached: 0,
+		ticks: 0,
+	}
+	for _ in 0..<lits {
+		w.repr.push(SV_SUBST_NONE)
+		w.mark.push(0)
+		w.reach.push(0)
+		w.from.push(SV_SUBST_NONE)
+		w.edge.push(0)
+	}
+	return w
+}
+
+impl SvSubstWalk {
+	/// Closes the component that was entered at `l`: its literals get the lowest
+	/// one. Gives one of them whose negation is reached too, by this search,
+	/// whose first number is `first`, or `SV_SUBST_NONE`.
+	fn close(ref mut self, l: u32, first: u32) -> u32 {
+		let mut members: Vec[u32] = []
+		let mut least = l
+		while true {
+			let x = self.open.pop() ?? break
+			members.push(x)
+			if x < least {
+				least = x
+			}
+			if x == l {
+				break
+			}
+		}
+		for x in members {
+			self.repr[x as i64] = least
+			self.reach[x as i64] = SV_SUBST_NONE
+		}
+		let mut twice = SV_SUBST_NONE
+		for x in members {
+			let opposite = self.repr[(x ^ 1) as i64]
+			if opposite == least {
+				self.clash = x
+				return SV_SUBST_NONE
+			}
+			if opposite != SV_SUBST_NONE && twice == SV_SUBST_NONE
+				&& self.mark[(x ^ 1) as i64] >= first {
+				twice = x
+			}
+		}
+		return twice
+	}
+}
+
+impl SvMerge {
+	/// Makes room for `nvars` variables, each literal in its own place.
+	fn begin(ref mut self, nvars: i64) {
+		while self.into.len() < 2 * nvars {
+			self.into.push(self.into.len() as u32)
+			self.by.push(0)
+		}
+	}
+}
+
+impl SvSat {
+	/// Takes the false literals out of the clauses and deletes those that hold,
+	/// where units came since the last time; at level zero with the trail
+	/// propagated and the binary clauses in their lists.
+	fn merge_units(ref mut self) {
+		if self.trail.len() == self.inproc.merge.units || self.book.log.over() {
+			return
+		}
+		self.inproc.merge.begin(self.var_count())
+		self.inproc_reserve(self.var_count())
+		self.inproc.merge.units = self.trail.len()
+		self.unfold_binaries()
+		self.merge_clauses()
+		self.rewatch()
+	}
+
+	/// Writes every clause of the arena anew that `merge_clause` changes.
+	fn merge_clauses(ref mut self) {
+		let end = self.arena.len()
+		let mut c: i64 = 0
+		while c < end && !self.refuted {
+			if (self.arena[c + 1] & 2) == 0 && self.merge_clause(c) != c {
+				self.inproc_retry(c)
+				self.inproc_delete(c)
+			}
+			c += self.arena[c] as i64 + 3
+		}
+	}
+
+	/// Whether clause `c` names a literal that is replaced or has a value.
+	fn merge_changes(ref self, c: i64) -> bool {
+		for k in 0..<(self.arena[c] as i64) {
+			let l = self.arena[c + 3 + k]
+			if self.inproc.merge.into[l as i64] != l || self.lit_value(l) != 0 {
+				return true
+			}
+		}
+		return false
+	}
+
+	/// The clause that clause `c` becomes with the literals of `merge` in their
+	/// places and without the false ones: `c` where that changes nothing, a new
+	/// one, or `-1` where it holds, is a unit now or is empty. `c` itself stays
+	/// for the caller to delete.
+	fn merge_clause(ref mut self, c: i64) -> i64 {
+		if !self.merge_changes(c) {
+			return c
+		}
+		let size = self.arena[c] as i64
+		let info = self.arena[c + 1]
+		let mut hints: Vec[u32] = []
+		let mut kept: Vec[u32] = []
+		let mut holds = false
+		// The literals that take a place first, then the others.
+		for first in [true, false] {
+			for k in 0..<size {
+				let l = self.arena[c + 3 + k]
+				let r = self.inproc.merge.into[l as i64]
+				if (r != l) != first {
+					continue
+				}
+				if self.lit_value(l) > 0 || self.lit_value(r) > 0
+					|| self.inproc.marked[(r ^ 1) as i64] {
+					holds = true
+				} else if self.lit_value(l) == 0 {
+					if self.lit_value(r) < 0 {
+						let unit = self.unit[sv_sat_var(r)] as u32
+						if !hints.contains(unit) {
+							hints.push(unit)
+						}
+					} else if !self.inproc.marked[r as i64] {
+						self.inproc.marked[r as i64] = true
+						kept.push(r)
+					}
+				}
+			}
+		}
+		for l in kept {
+			self.inproc.marked[l as i64] = false
+		}
+		if holds {
+			return -1
+		}
+		for k in 0..<size {
+			let l = self.arena[c + 3 + k]
+			if self.lit_value(l) < 0 {
+				let unit = self.unit[sv_sat_var(l)] as u32
+				if !hints.contains(unit) {
+					hints.push(unit)
+				}
+			}
+		}
+		for k in 0..<size {
+			let l = self.arena[c + 3 + k]
+			if self.lit_value(l) == 0 && self.inproc.merge.into[l as i64] != l {
+				hints.push(self.inproc.merge.by[l as i64])
+			}
+		}
+		hints.push(self.clause_id(c))
+		let id = self.book.log.learn(kept, hints)
+		self.stats.learned += 1
+		if kept.len() == 0 {
+			self.refuted = true
+			return -1
+		}
+		if kept.len() == 1 {
+			self.assign_unit(kept[0], id)
+			return -1
+		}
+		return self.attach(kept, id, sv_glue_of(info), (info & 1) == 1) as i64
+	}
+
+	/// Substitutes equal literals, at level zero with the trail propagated and
+	/// the binary clauses in their lists.
+	fn substitute(ref mut self) {
+		if self.refuted || self.book.log.over() {
+			return
+		}
+		let nvars = self.var_count()
+		self.inproc_reserve(nvars)
+		self.inproc.merge.begin(nvars)
+		self.subst_reserve(nvars)
+		let most = self.inproc_share(self.inproc.subst.effort, self.inproc.subst.ticks)
+		for _ in 0..<SV_SUBST_ROUNDS {
+			let before = self.inproc.subst.ticks
+			self.inproc.subst.rounds += 1
+			let merged = self.substitute_round()
+			if self.refuted || merged == 0 || self.inproc.subst.ticks - before > most {
+				return
+			}
+		}
+	}
+
+	/// Makes room for what `subst_remove` notes of `nvars` variables.
+	fn subst_reserve(ref mut self, nvars: i64) {
+		while self.inproc.subst.tied.len() < nvars {
+			self.inproc.subst.tied.push(0)
+		}
+	}
+
+	/// One round: the components, the units, then the clauses; how many
+	/// variables left them.
+	fn substitute_round(ref mut self) -> i64 {
+		let found = self.subst_components()
+		if found.clash != SV_SUBST_NONE {
+			self.subst_equate(found.clash, found.repr)
+			self.inproc_settle()
+			return 0
+		}
+		for (l, id) in found.units.iter().rev() {
+			if self.refuted {
+				return 0
+			}
+			if self.lit_value(l) <= 0 {
+				self.assign_unit(l, id)
+				self.inproc.subst.units += 1
+				self.inproc_settle()
+			}
+		}
+		if self.refuted {
+			return 0
+		}
+		let mut some = false
+		for v in 0..<self.var_count() {
+			let l = 2 * v as u32
+			let r = found.repr[2 * v]
+			if r == SV_SUBST_NONE || r == l || !self.is_open(v) {
+				continue
+			}
+			some = true
+			// The first of its component: the paths are looked for once.
+			if self.inproc.merge.into[2 * v] == l {
+				self.subst_equate(r, found.repr)
+				self.subst_equate(r ^ 1, found.repr)
+			}
+		}
+		if !some {
+			return 0
+		}
+		self.unfold_binaries()
+		let trail = self.trail.len()
+		self.merge_clauses()
+		self.inproc.subst.units += self.trail.len() - trail
+		let merged = self.subst_remove()
+		self.inproc.subst.merged += merged
+		self.rewatch()
+		self.inproc_settle()
+		return merged
+	}
+
+	/// The strongly connected components of the implications, and the failed
+	/// roots, whose units are logged.
+	fn subst_components(ref mut self) -> SvSubstWalk {
+		let mut w = sv_subst_walk(self.value.len())
+		for l in 0..<self.value.len() {
+			if w.mark[l] == 0 && self.sweep_active(l / 2) {
+				self.subst_search(w, l as u32)
+				if w.clash != SV_SUBST_NONE {
+					break
+				}
+			}
+		}
+		self.inproc.subst.ticks += w.ticks
+		return w
+	}
+
+	/// Searches from `root`, for one unit at most.
+	fn subst_search(ref mut self, mut w: SvSubstWalk, root: u32) {
+		let first = w.reached + 1
+		let mut failed = false
+		w.work.push(root)
+		while true {
+			let top = w.work.pop() ?? return
+			if top != SV_SUBST_NONE {
+				if w.mark[top as i64] == 0 {
+					self.subst_reach(w, top)
+				}
+				continue
+			}
+			let l = w.work.pop() ?? return
+			if !self.subst_is_least(w, l) {
+				continue
+			}
+			let twice = w.close(l, first)
+			if w.clash != SV_SUBST_NONE {
+				return
+			}
+			if twice != SV_SUBST_NONE && !failed {
+				// The root implies both.
+				failed = true
+				let hints = sv_subst_paths(root, twice, w.from, w.edge)
+				w.units.push((root ^ 1, self.book.log.learn([root ^ 1], hints)))
+				self.stats.learned += 1
+				self.inproc.subst.failed += 1
+			}
+		}
+	}
+
+	/// Numbers literal `l`, and puts those it implies on the stack.
+	fn subst_reach(ref self, mut w: SvSubstWalk, l: u32) {
+		w.work.push(l)
+		w.work.push(SV_SUBST_NONE)
+		w.open.push(l)
+		w.reached += 1
+		w.mark[l as i64] = w.reached
+		w.reach[l as i64] = w.reached
+		let list = (l ^ 1) as i64
+		w.ticks += sv_list_ticks(self.binaries.len(list))
+		for i in 0..<self.binaries.len(list) {
+			let to = self.binaries.at(list, i)
+			let x = to.blocker as i64
+			if w.mark[x] == 0 && self.sweep_active(x / 2) {
+				w.work.push(to.blocker)
+				w.from[x] = l
+				w.edge[x] = to.clause >> 1
+			}
+		}
+	}
+
+	/// Whether literal `l`, all it implies visited, was reached first of its
+	/// component.
+	fn subst_is_least(ref self, mut w: SvSubstWalk, l: u32) -> bool {
+		let list = (l ^ 1) as i64
+		let mut low = w.mark[l as i64]
+		w.ticks += sv_list_ticks(self.binaries.len(list))
+		for i in 0..<self.binaries.len(list) {
+			let x = self.binaries.at(list, i).blocker as i64
+			if w.mark[x] > 0 && w.reach[x] < low {
+				low = w.reach[x]
+			}
+		}
+		w.reach[l as i64] = low
+		return low == w.mark[l as i64]
+	}
+
+	/// Learns for each literal `x` of the component of `root` that `root`
+	/// implies it, along paths inside the component, and enters that `-x` is
+	/// replaced by `-root`. Where the component holds `-root`, learns that as a
+	/// unit instead.
+	fn subst_equate(ref mut self, root: u32, repr: ref Vec[u32]) {
+		let own = repr[root as i64]
+		let mut met: Vec[u32] = [root]
+		let mut at = 0
+		while at < met.len() {
+			let l = met[at]
+			at += 1
+			let list = (l ^ 1) as i64
+			for i in 0..<self.binaries.len(list) {
+				let w = self.binaries.at(list, i)
+				let x = w.blocker
+				if repr[x as i64] != own || x == root
+					|| self.inproc.merge.into[(x ^ 1) as i64] != (x ^ 1) {
+					continue
+				}
+				let mut hints: Vec[u32] = []
+				if l != root {
+					hints.push(self.inproc.merge.by[(l ^ 1) as i64])
+				}
+				hints.push(w.clause >> 1)
+				self.stats.learned += 1
+				if x == (root ^ 1) {
+					let id = self.book.log.learn([x], hints)
+					self.assign_unit(x, id)
+					return
+				}
+				self.inproc.merge.by[(x ^ 1) as i64] = self.book.log.learn([root ^ 1, x], hints)
+				self.inproc.merge.into[(x ^ 1) as i64] = root ^ 1
+				met.push(x)
+			}
+		}
+	}
+
+	/// Takes the replaced variables out of the search and their equalities out
+	/// of the log; those of a native XOR stay, tied by the two clauses. How many
+	/// left the clauses that were in them before.
+	fn subst_remove(ref mut self) -> i64 {
+		let frozen = self.inproc_frozen()
+		let mut merged = 0
+		let mut left = false
+		for v in 0..<self.var_count() {
+			let x = 2 * v as u32
+			let r = self.inproc.merge.into[2 * v]
+			if r == x {
+				continue
+			}
+			if self.inproc.subst.tied[v] != r + 1 {
+				merged += 1
+			}
+			let down = self.inproc.merge.by[2 * v]
+			let up = self.inproc.merge.by[2 * v + 1]
+			self.inproc.merge.into[2 * v] = x
+			self.inproc.merge.into[2 * v + 1] = x + 1
+			self.inproc.tried[sv_sat_var(r)] = false
+			if frozen[v] {
+				self.attach([x ^ 1, r], down, 0, false)
+				self.attach([x, r ^ 1], up, 0, false)
+				self.inproc.subst.tied[v] = r + 1
+				continue
+			}
+			self.book.log.delete(down)
+			self.book.log.delete(up)
+			self.inproc.stack_at.push(self.inproc.stack.len())
+			self.inproc.stack.push(x)
+			self.inproc.stack.push(r ^ 1)
+			self.inproc.stack_at.push(self.inproc.stack.len())
+			self.inproc.stack.push(x ^ 1)
+			self.inproc.gone[v] = true
+			left = true
+		}
+		if left {
+			let gone = self.inproc.gone.clone()
+			self.heap_keep_out(gone)
+		}
+		return merged
+	}
+}
+
+/// The clauses that lead from `root` to `x` and to `-x`, in the order they
+/// imply their literals, the last one in conflict; `from` and `edge` hold per
+/// literal the one it was reached from and the clause that says so.
+fn sv_subst_paths(root: u32, x: u32, from: ref Vec[u32], edge: ref Vec[u32]) -> Vec[u32] {
+	let mut one: Vec[u32] = []
+	let mut at = x
+	while at != root {
+		one.push(at)
+		at = from[at as i64]
+	}
+	let mut two: Vec[u32] = []
+	at = x ^ 1
+	while at != root {
+		two.push(at)
+		at = from[at as i64]
+	}
+	// What the two share at the root is told once.
+	let mut shared = 0
+	while shared < one.len() && shared < two.len()
+		&& one[one.len() - 1 - shared] == two[two.len() - 1 - shared] {
+		shared += 1
+	}
+	let mut hints: Vec[u32] = []
+	for l in one.iter().rev() {
+		hints.push(edge[l as i64])
+	}
+	for l in two.iter().rev().skip(shared) {
+		hints.push(edge[l as i64])
+	}
+	return hints
+}
+
+/// A search over `q` whose rounds substitute and do nothing else.
+fn sv_subst_test(q: ref SvQuery) -> SvSat? {
+	let mut s = sv_sat_of(q) ?? return null
+	s.inproc.elim = 0
+	s.inproc.subsume = false
+	s.inproc.subst.effort = 10
+	return s
+}
+
+test "a ring of implications leaves one variable" {
+	// x0 -> x1 -> -x2 -> x0, and three clauses that name them.
+	let q = sv_sat_test_query(5, [[1, 2], [3, 5], [4, 0], [2, 6, 8], [4, 7, 8], [1, 3, 9]])
+	let mut s = sv_subst_test(q) ?? return
+	s.inprocess()
+	assert(s.inproc.subst.merged == 2 && s.inproc.gone[1] && s.inproc.gone[2] && !s.inproc.gone[0])
+	let answer = s.solve(1000)
+	assert(answer == SvSatAnswer::Sat)
+	assert(sv_sat_test_satisfied(q, s) == 6)
+}
+
+test "a literal that implies another one and its negation is false" {
+	let q = sv_sat_test_query(4, [[1, 2], [1, 4], [5, 3], [0, 6]])
+	let mut s = sv_subst_test(q) ?? return
+	s.inprocess()
+	assert(s.inproc.subst.failed == 1 && s.inproc.subst.units == 1 && s.holds(1) && s.holds(6))
+}
+
+test "a ring through a literal and its negation refutes the query" {
+	let q = sv_sat_test_query(3, [[1, 2], [3, 1], [0, 4], [5, 0]])
+	let mut s = sv_subst_test(q) ?? return
+	s.inprocess()
+	assert(s.refuted)
+	let checked = sv_check(q, s.book.log.steps)
+	assert(checked.ok)
+}
+
+test "clauses that units leave two literals tie variables" {
+	// x0 fails; without it, the last two say that x1 and x2 are equal, which
+	// the round's second substitution takes up.
+	let q = sv_sat_test_query(4, [[1, 6], [1, 7], [0, 3, 4], [0, 2, 5]])
+	let mut s = sv_subst_test(q) ?? return
+	s.inprocess()
+	assert(s.holds(1) && s.inproc.subst.merged == 1 && s.inproc.gone[2])
+	let answer = s.solve(1000)
+	assert(answer == SvSatAnswer::Sat)
+	assert(sv_sat_test_satisfied(q, s) == 4)
+}
+
+test "random queries keep their answers through rounds that substitute" {
+	let mut sat = 0
+	let mut unsat = 0
+	let mut found = 0
+	for seed in 1..<41 {
+		// The large ones reach rounds in the search, with learned clauses.
+		let large = seed % 2 == 1
+		let mut q = if large { sv_sat_test_random3(150, 560, seed) } else {
+			sv_sat_test_random3(60, 170, seed)
+		}
+		// Rings of three literals, and a literal that implies another one and
+		// its negation.
+		for i in 0..<6 {
+			let a = (i * 10) as u32
+			q.clauses.push([a, a + 5])
+			q.clauses.push([a + 4, a + 9])
+			q.clauses.push([a + 8, a + 1])
+		}
+		for i in 0..<3 {
+			let a = (i * 30 + 6) as u32
+			q.clauses.push([a, a + 6])
+			q.clauses.push([a, a + 7])
+		}
+		if seed % 3 == 0 {
+			q.xors.push(SvXor { vars: [0, 2, 31, 59], odd: true })
+		}
+		let mut s = sv_sat_xor_with(q, if seed % 4 < 2 { 300 } else { 0 }, 5) ?? return
+		s.inproc.first = 1
+		s.inproc.step = 1
+		s.inproc.subst.effort = 10
+		s.inproc.sweep.effort = if seed % 4 == 0 { 100 } else { 0 }
+		s.inproc.elim = if seed % 5 == 0 { 0 } else { 2 }
+		s.inproc.subsume = seed % 7 != 0
+		for _ in 0..<(seed % 3) {
+			if !s.refuted {
+				s.inprocess()
+			}
+		}
+		let answer = s.solve(100000)
+		found += s.inproc.subst.merged
+		if answer == SvSatAnswer::Sat {
+			sat += 1
+			assert(sv_sat_test_satisfied(q, s) == q.clauses.len())
+			assert(s.xor_model_holds(q.xors))
+		} else {
+			assert(answer == SvSatAnswer::Unsat)
+			unsat += 1
+			let v = sv_check(q, s.book.log.steps)
+			assert(v.ok)
+		}
+	}
+	assert(sat > 5 && unsat > 5 && found > 40)
+}

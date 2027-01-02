@@ -316,6 +316,7 @@ impl SvSat {
 
 	/// Lets the elimination try the variables of clause `c` again.
 	fn inproc_retry(ref mut self, c: i64) {
+		self.inproc.changed_given += 1
 		for k in 0..<(self.arena[c] as i64) {
 			self.inproc.tried[sv_sat_var(self.arena[c + 3 + k])] = false
 		}

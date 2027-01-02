@@ -33,7 +33,9 @@
 //   a literal redundant stops at one assigned before every literal the
 //   conflict met on its level, as CaDiCaL and kissat do.
 // * **Search**: unit propagation, first-UIP conflict analysis, backjumping
-//   to the second highest level of the learned clause, VSIDS activity in a
+//   to the second highest level of the learned clause - or, where that is more
+//   than `chrono` levels, back by one alone, the trail then `mixed`: a literal
+//   may stand on a level below its neighbours' (`back_level`) -, VSIDS activity in a
 //   heap; a focused mode (restarts on glue, saved phases) and a stable mode
 //   (Luby restarts in large units, target phases, rephasing, one kind of it
 //   the local walk of `sv_probsat.nika`) taking turns.
@@ -54,6 +56,15 @@
 //   resolved on in the order they were assigned, then the conflict - each
 //   unit in turn when the clause is assumed false (LRAT).
 //
+// The target and the best phases, the order of the rephasings, the interval of
+// the focused restarts, the part of the trail a restart keeps, and what each
+// mode has of its own (activities and averages of glue) follow `src/rephase.c`,
+// `src/restart.c` and `src/mode.c` of kissat 4.0.5, commit 33c079a734,
+// Copyright (c) 2021-2026 Armin Biere, University of Freiburg, and others, MIT
+// licence (`NOTICE`, #6315); going back one level alone and the conflict on a
+// lower level follow its `src/backtrack.c`, `src/analyze.c` and `src/learn.c`. Variables are false at first; the search of a CNF
+// file sets them true, as kissat's are (`sv_branch.nika`).
+//
 // Integers only: activities are `i64`, rescaled before they reach `2^60`.
 
 use std::collections
@@ -69,9 +80,18 @@ pub enum SvSatAnswer {
 pub struct SvSatStats {
 	decisions: i64,
 	propagations: i64,
+	/// The ticks of the search's propagation, kissat's `search_ticks`: one
+	/// for a literal, one for each eight watches of its lists, one for each
+	/// clause read.
+	ticks: i64,
 	conflicts: i64,
 	learned: i64,
 	deleted: i64,
+	/// With `SvSat.recall` on: learned clauses that a reduction had deleted
+	/// before, the glue they had when they went, summed, and their literals.
+	relearned: i64,
+	relearned_glue: i64,
+	relearned_lits: i64,
 	restarts: i64,
 	reductions: i64,
 	compactions: i64,
@@ -92,10 +112,12 @@ pub struct SvSatStats {
 	replaced: i64,
 	added: i64,
 	/// Switches between the focused and the stable mode, the restarts made
-	/// in the stable mode, and the rephasings.
+	/// in the stable mode, the rephasings, and the restarts that kept a part
+	/// of the trail.
 	mode_switches: i64,
 	stable_restarts: i64,
 	rephases: i64,
+	reused: i64,
 	/// The learned clauses whose glue fell when analysis read them again,
 	/// and the clauses the reductions kept because they were in use (#5683).
 	promoted: i64,
@@ -128,11 +150,12 @@ struct SvMoved {
 	blocker: u32,
 }
 
-/// What a scan of one list came to: the watches kept, at its front, and the
-/// conflicting clause or `-1`.
+/// What a scan of one list came to: the watches kept, at its front, the
+/// conflicting clause or `-1`, and the ticks it took.
 struct SvScan {
 	kept: i64,
 	conflict: i64,
+	ticks: i64,
 }
 
 /// A variable a minimization walk goes back to (`sv_redundant`): the words of
@@ -188,6 +211,17 @@ pub struct SvSat {
 	/// How many of a hundred of the learned clauses not in use a reduction
 	/// deletes (#5683).
 	reduce_cut: i64,
+	/// The schedule of the reductions: `0` waits `reduce_first + reductions *
+	/// reduce_step` conflicts and deletes `reduce_cut` of a hundred; `1` is
+	/// kissat's (`src/reduce.c`, `UPDATE_CONFLICT_LIMIT`): it waits
+	/// `reduce_first * sqrt(reductions)` and deletes from 50 up to 90 of a
+	/// hundred, `90 - 40 / log10(reductions + 9)`.
+	reduce_kind: i64,
+	/// A measuring aid (`recall=1`): whether each clause a reduction deletes
+	/// is remembered by `sv_sat_key`, with its glue, so that learning it
+	/// again is counted. Off, the search keeps nothing of them.
+	recall: bool,
+	recalled: collections::BTreeMap[i64, i64],
 	/// How often analysis read a learned clause of each glue (the last count
 	/// holds every glue above), the focused mode's 128 counts before the
 	/// stable mode's.
@@ -210,6 +244,15 @@ pub struct SvSat {
 	/// `restartmargin` (a percentage), `emafast`, `emaslow`,
 	/// `reluctantint`, `reluctantlim`, `modeinit`, `rephaseint`.
 	stable: bool,
+	/// The most levels a conflict jumps back over; where it would be more it
+	/// goes back one level alone (kissat's `chronolevels`). 0 always jumps.
+	chrono: i64,
+	/// The place on the trail from which on literals may stand on a level
+	/// below their place's, `sv_sat_in_order()` where none does.
+	mixed_from: i64,
+	/// The least conflicts between two focused restarts, to which
+	/// `log10(restarts + 9)`, rounded down, is added: one conflict more than
+	/// kissat waits, and measured so (`docs/solver-research.md` section 7.24).
 	restart_int: i64,
 	restart_margin: i64,
 	ema_fast: i64,
@@ -229,9 +272,26 @@ pub struct SvSat {
 	/// first switch); the ticks where the mode ends.
 	mode_ticks: i64,
 	mode_limit: i64,
+	/// How long the modes last. `0`: each mode of a round has the first
+	/// focused mode's propagations times the square of the round. `1`,
+	/// kissat's `update_mode_limit`: the focused mode of round `n` lasts
+	/// `mode_init * n * log10(n + 9)^4` conflicts, the stable mode after it
+	/// the search ticks that focused mode took, and the Luby sequence of the
+	/// stable restarts starts anew with each stable mode
+	/// (`kissat_init_reluctant`).
+	mode_kind: i64,
+	/// With `mode_kind` 1: the conflicts where the focused mode ends, the
+	/// ticks where the stable one does, and the ticks at the mode's start.
+	mode_conflicts: i64,
+	mode_end_ticks: i64,
+	mode_from_ticks: i64,
 	/// The conflicts where the next rephasing is due (`0` before the
 	/// first stable mode).
 	next_rephase: i64,
+	/// The activities of the mode that is not running, and its bump: each
+	/// mode orders its decisions by the conflicts it met itself.
+	other_activity: Vec[i64],
+	other_bump: i64,
 	arena: Vec[u32],
 	/// The words of deleted clauses still in the arena.
 	wasted: i64,
@@ -273,10 +333,14 @@ pub struct SvSat {
 	/// each variable's place in it or `-1`.
 	heap: Vec[u32],
 	place: Vec[i64],
+	/// Per variable, its place among those of equal activity, the lower one
+	/// decided first (`set_order`); empty where that is the lower number.
+	rank: Vec[u32],
 	phase: Vec[bool],
 	/// The target phases, the assignment of the longest conflict-free trail
-	/// since the last restart, and the best phases, that since the last
-	/// rephasing; the lengths of these trails. Kept in the stable mode only.
+	/// since the last rephasing or the start of the stable mode, over
+	/// restarts, and the best phases, that since a rephasing last took
+	/// them; the lengths of these trails. Kept in the stable mode only.
 	target: Vec[bool],
 	best: Vec[bool],
 	target_len: i64,
@@ -309,6 +373,12 @@ pub struct SvSat {
 	pub inproc: SvInproc,
 	/// The local walk of the rephasing cycle (`sv_probsat.nika`, #4496).
 	pub walk: SvProbsat,
+	/// The pairs read as a function of two and taken out of the clauses
+	/// before the search (`sv_twin.nika`), for the model.
+	twin: Vec[SvTwinDef],
+	/// The definitions of the gates, for decisions only where one asks
+	/// (`sv_just.nika`, #6293).
+	pub just: SvJust,
 }
 
 /// How many reasons deep a minimization walk goes before it keeps the
@@ -394,6 +464,11 @@ fn sv_sat_no_place() -> u32 {
 	return 4294967295
 }
 
+/// `SvSat.mixed_from` of a trail in the order of its levels: past every place.
+fn sv_sat_in_order() -> i64 {
+	return 4294967296
+}
+
 /// What a watch of a binary clause names it by: its log entry and whether it
 /// was learned.
 fn sv_two_tag(id: u32, learned: bool) -> u32 {
@@ -424,6 +499,44 @@ fn sv_two_id(r: i64) -> u32 {
 /// The variable of literal `l`.
 fn sv_sat_var(l: u32) -> i64 {
 	return (l >> 1) as i64
+}
+
+/// `log10(x)`, rounded down exactly, for `x >= 1`: the digits of `x` less one.
+/// `sv_inproc_log10` is an estimate and gives 0 for 10 and 1 for 100.
+fn sv_sat_tens(x: i64) -> i64 {
+	let mut tens: i64 = 0
+	let mut rest = x / 10
+	while rest > 0 {
+		rest = rest / 10
+		tens += 1
+	}
+	return tens
+}
+
+/// A key of the set of literals `lits`, whatever their order: two sums that
+/// two different sets seldom share.
+fn sv_sat_key(lits: ref Array[u32]) -> i64 {
+	let mut squares: i64 = 0
+	let mut mixed: i64 = 0
+	for l in lits {
+		let a = (l as i64 * 40503 + 7) % 1000003
+		squares += a * a
+		mixed += (l as i64 * 2654435761) % 4294967291
+	}
+	return (squares % 2147483647) * 4294967296 + mixed % 4294967296
+}
+
+/// The square root of `x`, rounded down, for `x >= 0`.
+fn sv_sat_root(x: i64) -> i64 {
+	let mut r: i64 = 0
+	let mut bit: i64 = 1073741824
+	while bit > 0 {
+		if (r + bit) * (r + bit) <= x {
+			r += bit
+		}
+		bit = bit / 2
+	}
+	return r
 }
 
 /// The `i`-th term (from zero) of the Luby sequence 1 1 2 1 1 2 4 ...
@@ -472,9 +585,13 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		stats: SvSatStats {
 			decisions: 0,
 			propagations: 0,
+			ticks: 0,
 			conflicts: 0,
 			learned: 0,
 			deleted: 0,
+			relearned: 0,
+			relearned_glue: 0,
+			relearned_lits: 0,
 			restarts: 0,
 			reductions: 0,
 			compactions: 0,
@@ -486,6 +603,7 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 			mode_switches: 0,
 			stable_restarts: 0,
 			rephases: 0,
+			reused: 0,
 			promoted: 0,
 			in_use: 0,
 			defined: 0,
@@ -496,12 +614,17 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		reduce_first: 1000,
 		reduce_step: 300,
 		reduce_cut: 75,
+		reduce_kind: 0,
+		recall: false,
+		recalled: collections::BTreeMap(),
 		used_glue: [],
 		stamps: [0],
 		stamp: 0,
 		restart_unit: 100,
 		minimize: true,
 		stable: false,
+		chrono: 0,
+		mixed_from: sv_sat_in_order(),
 		restart_int: 1,
 		restart_margin: 10,
 		ema_fast: 33,
@@ -515,7 +638,13 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		glue_count: 0,
 		mode_ticks: 0,
 		mode_limit: 0,
+		mode_kind: 0,
+		mode_conflicts: 0,
+		mode_end_ticks: 0,
+		mode_from_ticks: 0,
 		next_rephase: 0,
+		other_activity: [],
+		other_bump: 1024,
 		// The clause at the front, marked deleted, is `spell_two`'s.
 		arena: [2, 3, 0, 0, 0],
 		wasted: 0,
@@ -535,6 +664,7 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		bump: 65536,
 		heap: [],
 		place: [],
+		rank: [],
 		phase: [],
 		target: [],
 		best: [],
@@ -561,6 +691,8 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		pb: sv_pb(),
 		inproc: sv_inproc(),
 		walk: sv_probsat(),
+		twin: [],
+		just: sv_just(),
 	}
 	for _ in 0..<2 * sv_sat_glues() {
 		s.used_glue.push(0)
@@ -652,10 +784,14 @@ fn sv_scan_binaries(
 /// The clauses `list` watching `f`, which is false now: each keeps its watch,
 /// moves it to another literal not false (into `moved`), or implies its other
 /// watched literal. A visit that moves nothing writes no clause.
+///
+/// The search is at level `top`; `f` stands on `level`. Where that is lower, what
+/// a clause implies stands on the highest level of its false literals.
 @inline(always)
 fn sv_scan(
 	f: u32,
 	level: u32,
+	top: u32,
 	mut list: Array[SvWatch],
 	mut arena: Array[u32],
 	mut value: Array[u8],
@@ -666,6 +802,7 @@ fn sv_scan(
 	let mut i = 0
 	let mut j = 0
 	let mut conflict: i64 = -1
+	let mut read: i64 = 0
 	while i < list.len() {
 		let w = list[i]
 		i += 1
@@ -675,6 +812,7 @@ fn sv_scan(
 			continue
 		}
 		let c = w.clause as i64
+		read += 1
 		let size = arena[c] as i64
 		let mut lits = arena[c + 3..<c + 3 + size]
 		let other = lits[0] ^ lits[1] ^ f
@@ -714,7 +852,16 @@ fn sv_scan(
 			conflict = c
 			break
 		}
-		sv_scan_imply(other, level, c, value, vars, trail)
+		let mut at = level
+		if level < top {
+			for q in lits {
+				let below = vars[(q >> 1) as i64].level
+				if q != other && below > at {
+					at = below
+				}
+			}
+		}
+		sv_scan_imply(other, at, c, value, vars, trail)
 	}
 	if j < i {
 		while i < list.len() {
@@ -725,18 +872,20 @@ fn sv_scan(
 	} else {
 		j = list.len()
 	}
-	return SvScan { kept: j, conflict: conflict }
+	return SvScan { kept: j, conflict: conflict, ticks: read }
 }
 
 /// Visits the clauses watching each literal the trail makes false from place
 /// `at` on, until one conflicts or the trail ends; at level zero one literal
 /// alone. `kept` is the place it came to, `conflict` the conflicting clause (a
 /// binary one as the reason it would be), or `-1`. Every list the scans read
-/// is lent to them once for all the literals.
+/// is lent to them once for all the literals. Where the trail is `mixed`, each
+/// literal's level is read, for it may be below `level`.
 @inline(never)
 fn sv_propagate(
 	at: i64,
 	level: u32,
+	mixed: bool,
 	two_spans: ref Array[SvSpan],
 	two: ref Array[SvWatch],
 	mut watches: SvLists[SvWatch],
@@ -748,15 +897,17 @@ fn sv_propagate(
 ) -> SvScan {
 	let mut next = at
 	let mut conflict: i64 = -1
+	let mut ticks: i64 = 0
 	while next < trail.len() {
 		let f = trail[next] ^ 1
 		next += 1
+		let own = if mixed { vars[(f >> 1) as i64].level } else { level }
 		let short = two_spans[f as i64]
 		if short.size > 0 {
 			let from = short.from as i64
 			conflict = sv_scan_binaries(
 				f,
-				level,
+				own,
 				two[from..<from + short.size as i64],
 				value,
 				vars,
@@ -767,10 +918,12 @@ fn sv_propagate(
 			}
 		}
 		let long = watches.spans[f as i64]
+		ticks += 1 + (short.size as i64 + long.size as i64 + 7) / 8
 		if long.size > 0 {
 			let from = long.from as i64
 			let done = sv_scan(
 				f,
+				own,
 				level,
 				watches.items[from..<from + long.size as i64],
 				arena,
@@ -786,6 +939,7 @@ fn sv_propagate(
 				}
 				moved.truncate(0)
 			}
+			ticks += done.ticks
 			conflict = done.conflict
 			if conflict >= 0 {
 				break
@@ -795,7 +949,7 @@ fn sv_propagate(
 			break
 		}
 	}
-	return SvScan { kept: next, conflict: conflict }
+	return SvScan { kept: next, conflict: conflict, ticks: ticks }
 }
 
 /// Resolves on a clause of `lits`, whose literal `p` is the one resolved
@@ -927,13 +1081,25 @@ fn sv_activity(activity: ref Array[i64], v: u32) -> i64 {
 	return activity[v as i64]
 }
 
+/// Whether variable `v` goes before `u` where their activities are equal: by
+/// `rank`, and by number where there is none.
+fn sv_heap_first(rank: ref Array[u32], v: u32, u: u32) -> bool {
+	if rank.len() == 0 {
+		return v < u
+	}
+	let a = if (v as i64) < rank.len() { rank[v as i64] } else { v }
+	let b = if (u as i64) < rank.len() { rank[u as i64] } else { u }
+	return a < b
+}
+
 /// Moves the variable at place `start` of the decision heap up to where the
 /// one above it goes before it: the higher activity goes first, then the lower
-/// number.
+/// rank (`sv_heap_first`).
 fn sv_heap_up(
 	mut heap: Array[u32],
 	mut place: Array[i64],
 	activity: ref Array[i64],
+	rank: ref Array[u32],
 	start: i64,
 ) {
 	let mut i = start
@@ -943,7 +1109,7 @@ fn sv_heap_up(
 		let parent = (i - 1) / 2
 		let u = heap[parent]
 		let y = sv_activity(activity, u)
-		if x < y || (x == y && v >= u) {
+		if x < y || (x == y && !sv_heap_first(rank, v, u)) {
 			break
 		}
 		heap[i] = u
@@ -960,6 +1126,7 @@ fn sv_heap_down(
 	mut heap: Array[u32],
 	mut place: Array[i64],
 	activity: ref Array[i64],
+	rank: ref Array[u32],
 	start: i64,
 ) {
 	let mut i = start
@@ -976,13 +1143,13 @@ fn sv_heap_down(
 		if child + 1 < n {
 			let w = heap[child + 1]
 			let z = sv_activity(activity, w)
-			if z > y || (z == y && w < u) {
+			if z > y || (z == y && sv_heap_first(rank, w, u)) {
 				child += 1
 				u = w
 				y = z
 			}
 		}
-		if y < x || (y == x && u >= v) {
+		if y < x || (y == x && !sv_heap_first(rank, u, v)) {
 			break
 		}
 		heap[i] = u
@@ -1019,6 +1186,43 @@ impl SvSat {
 	/// The number of variables.
 	fn var_count(ref self) -> i64 {
 		return self.value.len() / 2
+	}
+
+	/// What is left of the query, for the counters: the variables fixed at
+	/// level zero, eliminated and open, the binary clauses, the longer
+	/// clauses given and learned, and the parts without a shared variable as
+	/// the last round that fixed or eliminated variables left them.
+	fn left_text(ref self) -> String {
+		let mut fixed = 0
+		let mut gone = 0
+		for v in 0..<self.var_count() {
+			if self.unit[v] >= 0 {
+				fixed += 1
+			} else if v < self.inproc.gone.len() && self.inproc.gone[v] {
+				gone += 1
+			}
+		}
+		let mut two = 0
+		for l in 0..<self.binaries.count() {
+			two += self.binaries.spans[l].size as i64
+		}
+		let mut given = 0
+		let mut learned = 0
+		let mut c: i64 = 0
+		while c < self.arena.len() {
+			let size = self.arena[c] as i64
+			let info = self.arena[c + 1]
+			if (info & 2) == 0 && size > 2 {
+				if (info & 1) == 1 {
+					learned += 1
+				} else {
+					given += 1
+				}
+			}
+			c += size + 3
+		}
+		let left = self.var_count() - fixed - gone
+		return f"; left: variables fixed {fixed}, eliminated {gone}, open {left}, binary clauses {two / 2}, longer clauses {given}, learned clauses kept {learned}, {self.inproc.parts.text()}; search ticks {self.stats.ticks}; learned again after deletion {self.stats.relearned}, their glue {self.stats.relearned_glue}, their literals {self.stats.relearned_lits}"
 	}
 
 	/// Whether literal `l` is true in the assignment (the model, after
@@ -1165,15 +1369,20 @@ impl SvSat {
 	/// Makes `l` true at the current level, implied by clause `reason` (or
 	/// `-1`). At level zero its unit clause is learned from the reason.
 	fn assign(ref mut self, l: u32, reason: i64) {
+		self.assign_at(l, reason, self.decision_level())
+	}
+
+	/// `assign` at `level`, which may be below the current one.
+	fn assign_at(ref mut self, l: u32, reason: i64, level: i64) {
 		let v = sv_sat_var(l)
 		self.set_value(v, l % 2 == 0)
-		self.vars[v] = SvVar {
-			level: self.limits.len() as u32,
-			place: self.trail.len() as u32,
-			reason: reason,
+		let place = self.trail.len()
+		self.vars[v] = SvVar { level: level as u32, place: place as u32, reason: reason }
+		if level < self.decision_level() && place < self.mixed_from {
+			self.mixed_from = place
 		}
 		self.trail.push(l)
-		if self.decision_level() == 0 && reason >= 0 {
+		if level == 0 && reason >= 0 {
 			self.learn_unit(l, reason)
 		}
 	}
@@ -1210,7 +1419,7 @@ impl SvSat {
 			}
 			return
 		}
-		self.assign(l, -1)
+		self.assign_at(l, -1, 0)
 		self.unit[v] = id as i64
 	}
 
@@ -1262,9 +1471,11 @@ impl SvSat {
 		let mut conflict: i64 = -1
 		while at < self.trail.len() && conflict < 0 {
 			let before = self.trail.len()
+			let mixed = self.mixed_from < before
 			let done = sv_propagate(
 				at,
 				level,
+				mixed,
 				self.binaries.spans[0..<self.binaries.spans.len()],
 				self.binaries.items[0..<self.binaries.items.len()],
 				self.watches,
@@ -1276,10 +1487,14 @@ impl SvSat {
 			)
 			at = done.kept
 			conflict = done.conflict
-			if level == 0 {
+			self.stats.ticks += done.ticks
+			if level == 0 || mixed {
 				for i in before..<self.trail.len() {
 					let l = self.trail[i]
-					self.learn_unit(l, self.vars[sv_sat_var(l)].reason)
+					let how = self.vars[sv_sat_var(l)]
+					if how.level == 0 {
+						self.learn_unit(l, how.reason)
+					}
 				}
 			}
 			// Only now: `learn_unit` spells its reason in the same place.
@@ -1351,7 +1566,8 @@ impl SvSat {
 				self.work.zero,
 				self.met,
 			)
-			while !self.seen[sv_sat_var(self.trail[index])] {
+			while !self.seen[sv_sat_var(self.trail[index])]
+				|| self.vars[sv_sat_var(self.trail[index])].level as i64 != current {
 				index -= 1
 			}
 			p = self.trail[index]
@@ -1693,7 +1909,9 @@ impl SvSat {
 		if self.stable {
 			self.keep_phases(self.limits[self.limits.len() - 1])
 		}
-		let mut at = self.trail.len() - 1
+		let mixed = self.mixed_from < self.trail.len()
+		let kept = if mixed { self.undo_mixed(start, target) } else { start }
+		let mut at = if mixed { -1 } else { self.trail.len() - 1 }
 		while at >= start {
 			let l = self.trail[at]
 			let v = sv_sat_var(l)
@@ -1705,12 +1923,153 @@ impl SvSat {
 			}
 			at -= 1
 		}
+		if self.just.kind == 2 {
+			self.just_undo(start)
+		}
 		if start < self.undone {
 			self.undone = start
 		}
-		self.trail.truncate(start)
+		self.trail.truncate(kept)
 		self.limits.truncate(target)
 		self.head = start
+	}
+
+	/// The part of `backjump` that undoes the trail from place `start` on where
+	/// it is not in the order of its levels: what stands on `target` or below
+	/// moves down and is propagated again. The length left.
+	fn undo_mixed(ref mut self, start: i64, target: i64) -> i64 {
+		if self.mixed_from >= start {
+			self.mixed_from = sv_sat_in_order()
+		}
+		let mut to = start
+		for at in start..<self.trail.len() {
+			let l = self.trail[at]
+			let v = sv_sat_var(l)
+			let level = self.vars[v].level as i64
+			if level <= target {
+				self.trail[to] = l
+				self.vars[v].place = to as u32
+				if level < target && to < self.mixed_from {
+					self.mixed_from = to
+				}
+				to += 1
+				continue
+			}
+			self.value[l as i64] = 1
+			self.value[(l ^ 1) as i64] = 1
+			self.phase[v] = (l & 1) == 0
+			if self.place[v] < 0 {
+				self.heap_insert(l >> 1)
+			}
+		}
+		return to
+	}
+
+	/// The level a conflict on the current one goes back to where its clause
+	/// asserts its literal on level `jump`: that one, or the one before the
+	/// current where the jump is too far to do its levels again. The XOR rows
+	/// and the pseudo-Boolean constraints read the trail in the order of its
+	/// levels, so a search with them always jumps.
+	fn back_level(ref self, jump: i64) -> i64 {
+		let last = self.decision_level() - 1
+		if self.chrono > 0 && last - jump > self.chrono && self.gauss.kind.len() == 0
+			&& !self.pb.on {
+			return last
+		}
+		return jump
+	}
+
+	/// Takes the search to the level of the conflicting clause `c`, which on a
+	/// mixed trail may be below the current one, and watches two literals of
+	/// its highest levels. Where one literal alone stands on that level, the
+	/// clause asserts its negation (kissat's `one_literal_on_conflict_level`);
+	/// whether the conflict is done with by that, or refutes the query.
+	fn settle_conflict(ref mut self, c: i64) -> bool {
+		let size = self.arena[c] as i64
+		let mut top: i64 = -1
+		let mut second: i64 = -1
+		let mut on_top = 0
+		let mut forced: u32 = 0
+		for k in 0..<size {
+			let l = self.arena[c + 3 + k]
+			let level = self.level_of(l)
+			if level > top {
+				second = top
+				top = level
+				on_top = 1
+				forced = l
+			} else {
+				if level == top {
+					on_top += 1
+				}
+				if level > second {
+					second = level
+				}
+			}
+		}
+		if top == 0 {
+			self.refute(c)
+			self.backjump(0)
+			return true
+		}
+		self.backjump(top)
+		if size > 2 {
+			self.watch_highest(c)
+		}
+		if on_top > 1 {
+			return false
+		}
+		self.backjump(self.back_level(second))
+		let reason = if size > 2 { c } else {
+			let other = self.arena[c + 3] ^ self.arena[c + 4] ^ forced
+			sv_two_reason(other, sv_two_tag(self.arena[c + 2], false))
+		}
+		self.assign_at(forced, reason, second)
+		return true
+	}
+
+	/// Makes two literals of the highest levels the watched ones of clause
+	/// `c`, all of whose literals are false.
+	fn watch_highest(ref mut self, c: i64) {
+		for i in 0..<2 {
+			let l = self.arena[c + 3 + i]
+			let mut best = i
+			let mut highest = self.level_of(l)
+			for k in i + 1..<(self.arena[c] as i64) {
+				let level = self.level_of(self.arena[c + 3 + k])
+				if level > highest {
+					highest = level
+					best = k
+				}
+			}
+			if best == i {
+				continue
+			}
+			let to = self.arena[c + 3 + best]
+			self.arena[c + 3 + best] = l
+			self.arena[c + 3 + i] = to
+			if best > 1 {
+				self.unwatch(l, c as u32)
+				self.watches.push(
+					to as i64,
+					SvWatch { clause: c as u32, blocker: self.arena[c + 4 - i] },
+				)
+			}
+		}
+	}
+
+	/// Takes clause `c` out of the list of literal `l`, which watches it.
+	fn unwatch(ref mut self, l: u32, c: u32) {
+		let size = self.watches.len(l as i64)
+		let mut to = 0
+		for at in 0..<size {
+			let w = self.watches.at(l as i64, at)
+			if w.clause != c {
+				self.watches.set(l as i64, to, w)
+				to += 1
+			}
+		}
+		self.watches.truncate(l as i64, to)
 	}
 
 	/// Records the first `kept` trail entries, a conflict-free trail, as the
@@ -1757,8 +2116,10 @@ impl SvSat {
 	/// average of learned glue passes the slow one by `restart_margin`
 	/// percent; after `mode_init` conflicts it switches to the stable mode,
 	/// which restarts by the Luby sequence in units of `reluctant_int`
-	/// conflicts and decides by the target phases, and from then on the
-	/// modes take turns, both modes of a round given the same search ticks.
+	/// conflicts and decides by the target phases, which outlive a restart
+	/// (`rephase` alone starts them anew within the mode), and from then on
+	/// the modes take turns, both modes of a round given the same search
+	/// ticks.
 	/// The stable mode rephases at restarts, every `rephase_int` conflicts
 	/// times the rephasings so far plus one. A restart where inprocessing is
 	/// due runs one round of it (`sv_inproc.nika`).
@@ -1766,6 +2127,13 @@ impl SvSat {
 		let mut restart: i64 = 0
 		if self.stats.reductions == 0 {
 			self.next_reduce = self.reduce_first
+		}
+		self.inproc_before()
+		if self.walk.first > 0 && self.walk.first_left < 0 && !self.refuted {
+			self.probsat_first()
+		}
+		if self.just.kind > 0 && !self.refuted {
+			self.just_build()
 		}
 		while true {
 			if self.refuted {
@@ -1781,6 +2149,7 @@ impl SvSat {
 				SvSatAnswer::Sat => {
 					self.inproc_extend()
 					self.xor_extend()
+					self.twin_extend()
 					return SvSatAnswer::Sat
 				},
 				else => return answer,
@@ -1788,20 +2157,33 @@ impl SvSat {
 			if self.stats.conflicts >= budget || self.book.log.over() {
 				return SvSatAnswer::Unknown
 			}
-			self.backjump(0)
+			let kept = if self.root_due() { 0 } else { self.reused_level() }
+			self.backjump(kept)
 			self.stats.restarts += 1
 			if self.stable {
 				restart += 1
 				self.stats.stable_restarts += 1
-				self.target_len = 0
+			}
+			if kept > 0 {
+				self.stats.reused += 1
+				continue
+			}
+			if self.just.kind == 2 {
+				self.just_release()
 			}
 			if self.mode_due() {
 				self.switch_mode()
+				if self.mode_kind == 1 && self.stable {
+					restart = 0
+				}
 			} else if self.stable && self.stats.conflicts >= self.next_rephase {
 				self.rephase()
 			}
 			if self.gauss.later.len() > 0 {
 				self.xor_build_later()
+				if self.just.kind > 0 {
+					self.just_rows()
+				}
 			}
 			self.xor_judge()
 			if self.stats.conflicts >= self.next_reduce {
@@ -1815,7 +2197,62 @@ impl SvSat {
 			}
 			if self.inproc_due() {
 				self.inprocess()
+				if self.just.kind > 0 && !self.refuted {
+					self.just_build()
+				}
 			}
+		}
+	}
+
+	/// Whether a restart has work that is done at level zero: a switch of the
+	/// mode, a rephasing, XOR rows to build or their reasons to drop, a
+	/// reduction or a round of inprocessing.
+	fn root_due(ref self) -> bool {
+		return self.mode_due() || (self.stable && self.stats.conflicts >= self.next_rephase)
+			|| self.gauss.later.len() > 0 || self.gauss.reasons.len() > self.gauss.keep_reasons
+			|| self.stats.conflicts >= self.next_reduce || self.inproc_due()
+	}
+
+	/// The level a restart may keep: the search would decide the same
+	/// variables again up to the first one that the next decision outranks.
+	fn reused_level(ref mut self) -> i64 {
+		while self.heap.len() > 0 && !self.is_open(self.heap[0] as i64) {
+			// Assigned: `backjump` puts it back where its level goes.
+			let _assigned = self.heap_pop()
+		}
+		if self.heap.len() == 0 {
+			return 0
+		}
+		let next = self.activity[self.heap[0] as i64]
+		let mut level: i64 = 0
+		while level < self.limits.len() && self.limits[level] < self.trail.len()
+			&& self.activity[sv_sat_var(self.trail[self.limits[level]])] > next
+		{
+			level += 1
+		}
+		return level
+	}
+
+	/// Changes to the other mode's activities and orders the heap by them.
+	fn swap_activities(ref mut self) {
+		while self.other_activity.len() < self.activity.len() {
+			self.other_activity.push(0)
+		}
+		for v in 0..<self.activity.len() {
+			let activity = self.activity[v]
+			self.activity[v] = self.other_activity[v]
+			self.other_activity[v] = activity
+		}
+		let bump = self.bump
+		self.bump = self.other_bump
+		self.other_bump = bump
+		let old = self.heap.clone()
+		self.heap.truncate(0)
+		for v in old {
+			self.place[v as i64] = -1
+		}
+		for v in old {
+			self.heap_insert(v)
 		}
 	}
 
@@ -1824,6 +2261,12 @@ impl SvSat {
 	fn mode_due(ref self) -> bool {
 		if self.mode_ticks == 0 {
 			return self.stats.conflicts >= self.mode_init
+		}
+		if self.mode_kind == 1 {
+			if self.stable {
+				return self.stats.ticks >= self.mode_end_ticks
+			}
+			return self.stats.conflicts >= self.mode_conflicts
 		}
 		return self.stats.propagations >= self.mode_limit
 	}
@@ -1834,7 +2277,10 @@ impl SvSat {
 	/// files of the SAT Competition 2025 sample, 60 s, the square solved 24,
 	/// kissat 4.0.5's `update_mode_limit` 22, a constant length 19 and one
 	/// linear in the round 15, all with no wrong answer.
-	/// The stable mode starts from the saved phases as its targets.
+	/// The first stable mode starts from the saved phases as its targets, each
+	/// later one from the targets of the last, as in kissat. The averages of
+	/// glue start anew and each mode has its own activities: glue and conflicts
+	/// of the other mode say little about this one (#6315).
 	fn switch_mode(ref mut self) {
 		let ticks = self.stats.propagations
 		if self.mode_ticks == 0 {
@@ -1842,47 +2288,58 @@ impl SvSat {
 		}
 		self.stats.mode_switches += 1
 		self.stable = !self.stable
+		self.swap_activities()
+		self.glue_count = 0
+		self.glue_fast = 0
+		self.glue_slow = 0
 		let round = (self.stats.mode_switches + 1) / 2
 		self.mode_limit = ticks + self.mode_ticks * round * round
-		if self.stable {
+		if self.mode_kind == 1 {
+			if self.stable {
+				self.mode_end_ticks = 2 * self.stats.ticks - self.mode_from_ticks
+			} else {
+				let log = sv_inproc_log10(round + 9)
+				let mut span = self.mode_init * round
+				for _ in 0..<4 {
+					span = span * log / 1024
+				}
+				self.mode_conflicts = self.stats.conflicts + span
+			}
+			self.mode_from_ticks = self.stats.ticks
+		}
+		if self.stable && self.next_rephase == 0 {
 			for v in 0..<self.phase.len() {
 				self.target[v] = self.phase[v]
 			}
 			self.target_len = 0
-			if self.next_rephase == 0 {
-				self.next_rephase = self.stats.conflicts + self.rephase_int
-			}
+			self.next_rephase = self.stats.conflicts + self.rephase_int
 		}
 	}
 
-	/// Resets the saved phases, cycling original (all false), inverted
-	/// (all true), best, walk (the local walk, `sv_probsat.nika`), flipped
-	/// (each saved phase negated), best, walk; without the walk, original,
-	/// inverted, best, flipped, best. The targets start from them, the
-	/// target and the best trail anew.
+	/// Resets the saved phases in kissat's order (`rephase_schedule`): the
+	/// best phases, the local walk (`sv_probsat.nika`), all false, the best
+	/// phases, the walk, all true, then again. Without a walk
+	/// (`walk.effort` 0) its steps keep the saved phases, as kissat's do
+	/// where its walk returns at once. The targets start from the phases set
+	/// and their trail anew; the best trail starts anew only once the best
+	/// phases were taken, so what comes between adds to it.
 	fn rephase(ref mut self) sync {
-		let cycle: Vec[scalar] = if self.walk.effort > 0 {
-			['O', 'I', 'B', 'W', 'F', 'B', 'W']
-		} else {
-			['O', 'I', 'B', 'F', 'B']
-		}
-		let kind = cycle[self.stats.rephases % cycle.len()]
-		if kind == 'W' {
+		let order: Vec[scalar] = ['B', 'W', 'F', 'B', 'W', 'T']
+		let kind = order[self.stats.rephases % order.len()]
+		if kind == 'W' && self.walk.effort > 0 {
 			self.probsat_walk()
 		}
 		for v in 0..<self.phase.len() {
-			let p = if kind == 'O' { false } else if kind == 'I' { true } else if kind == 'F' {
-				!self.phase[v]
-			} else if kind == 'B' {
-				self.best[v]
-			} else {
-				self.phase[v]
+			let p = if kind == 'B' { self.best[v] } else if kind == 'W' { self.phase[v] } else {
+				kind == 'T'
 			}
 			self.phase[v] = p
 			self.target[v] = p
 		}
 		self.target_len = 0
-		self.best_len = 0
+		if kind == 'B' {
+			self.best_len = 0
+		}
 		self.stats.rephases += 1
 		self.next_rephase = self.stats.conflicts + self.rephase_int * (self.stats.rephases + 1)
 	}
@@ -1915,7 +2372,7 @@ impl SvSat {
 					if met >= limit {
 						return SvSatAnswer::Unknown
 					}
-				} else if met >= self.restart_int
+				} else if met >= self.restart_int + sv_sat_tens(self.stats.restarts + 9)
 					&& self.glue_fast * 100 > self.glue_slow * (100 + self.restart_margin)
 				{
 					return SvSatAnswer::Unknown
@@ -1948,9 +2405,22 @@ impl SvSat {
 				conflict = self.pb_clause(k, 4294967295, self.trail.len())
 			}
 		}
+		if self.mixed_from < self.trail.len() && self.settle_conflict(conflict) {
+			return
+		}
 		let learned = self.analyze(conflict)
+		if self.recall {
+			match self.recalled.get(sv_sat_key(learned.lits[0..<learned.lits.len()])) {
+				null => {},
+				glue => {
+					self.stats.relearned += 1
+					self.stats.relearned_glue += glue
+					self.stats.relearned_lits += learned.lits.len()
+				},
+			}
+		}
 		self.average_glue(learned.glue)
-		self.backjump(learned.level)
+		self.backjump(self.back_level(learned.level))
 		let id = self.book.log.learn(learned.lits, learned.hints)
 		self.stats.learned += 1
 		if learned.lits.len() == 1 {
@@ -1958,7 +2428,7 @@ impl SvSat {
 		} else {
 			let first = learned.lits[0]
 			let c = self.add_clause(learned.lits, id, learned.glue, true)
-			self.assign(first, c)
+			self.assign_at(first, c, learned.level)
 		}
 		self.bump = self.bump + self.bump / 19
 		if self.bump > 1152921504606846976 {
@@ -2116,11 +2586,18 @@ impl SvSat {
 
 	/// The next decision: the open variable of highest activity in its
 	/// saved phase, its target phase in the stable mode; `null` where every
-	/// variable is assigned.
+	/// variable is assigned. With `just.kind` 2 only a variable that is
+	/// needed is one, and where none is the others are set (`just_pick`).
 	fn pick(ref mut self) -> u32? {
+		if self.just.kind == 2 && self.just.ready {
+			return self.just_pick()
+		}
 		while self.heap.len() > 0 {
 			let v = self.heap_pop()
 			if self.is_open(v as i64) {
+				if self.just.kind == 1 {
+					self.just_count(v as i64)
+				}
 				let p = if self.stable { self.target[v as i64] } else { self.phase[v as i64] }
 				return if p { v << 1 } else { (v << 1) | 1 }
 
@@ -2140,8 +2617,15 @@ impl SvSat {
 	fn reduce(ref mut self) {
 		self.xor_purge()
 		self.stats.reductions += 1
-		self.next_reduce = self.stats.conflicts + self.reduce_first
-			+ self.stats.reductions * self.reduce_step
+		let mut cut = self.reduce_cut
+		if self.reduce_kind == 1 {
+			self.next_reduce = self.stats.conflicts
+				+ sv_sat_root(self.reduce_first * self.reduce_first * self.stats.reductions)
+			cut = 90 - 40 * 1024 / sv_inproc_log10(self.stats.reductions + 9)
+		} else {
+			self.next_reduce = self.stats.conflicts + self.reduce_first
+				+ self.stats.reductions * self.reduce_step
+		}
 		let from = if self.stable { sv_sat_glues() } else { 0 }
 		let tier1 = sv_glue_reaching(self.used_glue, from, 500, 2)
 		let tier2 = sv_glue_reaching(self.used_glue, from, 900, 6)
@@ -2168,9 +2652,14 @@ impl SvSat {
 			keys.push((g * 65536 + n) * 4294967296 + (4294967295 - at))
 		}
 		keys.sort()
-		let going = keys.len() * self.reduce_cut / 100
+		let going = keys.len() * cut / 100
 		for key in keys.iter().rev().take(going) {
 			let c = 4294967295 - key % 4294967296
+			if self.recall {
+				let size = self.arena[c] as i64
+				let glue = sv_glue_of(self.arena[c + 1])
+				self.recalled.insert(sv_sat_key(self.arena[c + 3..<c + 3 + size]), glue)
+			}
 			self.arena[c + 1] = self.arena[c + 1] | 2
 			self.wasted += self.arena[c] as i64 + 3
 			self.book.log.delete(self.clause_id(c))
@@ -2355,6 +2844,20 @@ impl SvSat {
 		}
 	}
 
+	/// Orders the variables of equal activity by `rank`, the lower one first,
+	/// and the decision heap with them.
+	fn set_order(ref mut self, rank: Vec[u32]) {
+		self.rank = rank
+		let old = self.heap.clone()
+		self.heap.truncate(0)
+		for v in old {
+			self.place[v as i64] = -1
+		}
+		for v in old {
+			self.heap_insert(v)
+		}
+	}
+
 	fn heap_insert(ref mut self, v: u32) {
 		self.place[v as i64] = self.heap.len()
 		self.heap.push(v)
@@ -2380,6 +2883,7 @@ impl SvSat {
 			self.heap[0..<self.heap.len()],
 			self.place[0..<self.place.len()],
 			self.activity[0..<self.activity.len()],
+			self.rank[0..<self.rank.len()],
 			start,
 		)
 	}
@@ -2389,6 +2893,7 @@ impl SvSat {
 			self.heap[0..<self.heap.len()],
 			self.place[0..<self.place.len()],
 			self.activity[0..<self.activity.len()],
+			self.rank[0..<self.rank.len()],
 			start,
 		)
 	}
@@ -2637,9 +3142,9 @@ test "a satisfiable random 3-SAT instance's model holds on every clause" {
 	assert(out == expected.join("\n") + "\n")
 }
 
-test "pigeonhole 7-into-6 reduced and compacted on the way is still accepted" {
-	let seven = sv_sat_test_pigeons(7, 6)
-	let made = sv_sat_of(seven)
+test "pigeonhole 8-into-7 reduced and compacted on the way is still accepted" {
+	let eight = sv_sat_test_pigeons(8, 7)
+	let made = sv_sat_of(eight)
 	assert(made != null)
 	let mut small = made ?? return
 	small.reduce_first = 20
@@ -2647,12 +3152,12 @@ test "pigeonhole 7-into-6 reduced and compacted on the way is still accepted" {
 	small.reduce_cut = 100
 	// An inprocessing round squeezes the arena too, uncounted.
 	small.inproc.on = false
-	let out = sv_sat_test_run("pigeonhole 7-into-6, reduced and compacted", seven, small, 1000000)
+	let out = sv_sat_test_run("pigeonhole 8-into-7, reduced and compacted", eight, small, 1000000)
 	let expected = [
-		"pigeonhole 7-into-6, reduced and compacted: unsat",
-		"  work: decisions 2293, propagations 17113, conflicts 1062, learned 1096, deleted 519, restarts 132, reductions 13, compactions 1, mode switches 1, stable restarts 1, rephases 0",
-		"  log: 1748 steps, longest hint chain 34",
-		"  sv_check: accepted (1748 steps)",
+		"pigeonhole 8-into-7, reduced and compacted: unsat",
+		"  work: decisions 9265, propagations 109434, conflicts 7081, learned 7123, deleted 4272, restarts 131, reductions 36, compactions 2, mode switches 3, stable restarts 20, rephases 2",
+		"  log: 11599 steps, longest hint chain 40",
+		"  sv_check: accepted (11599 steps)",
 	]
 	assert(out == expected.join("\n") + "\n")
 }
@@ -2730,23 +3235,44 @@ test "the stable mode decides by the target phase" {
 	assert(focused.contains(sv_sat_test_neg(0)))
 }
 
-// The phases `n` rephasings set, one text each, `?` where the target is
-// another.
+test "a restart of the stable mode keeps the target phases" {
+	// All 42 variables true is longer than any conflict-free trail, so no
+	// trail after a restart may replace it.
+	let mut s = sv_sat_of(sv_sat_test_pigeons(7, 6)) ?? return
+	s.stable = true
+	s.reluctant_int = 5
+	s.next_rephase = 1000
+	for v in 0..<42 {
+		s.target[v] = true
+	}
+	s.target_len = 42
+	let answer = s.solve(50)
+	assert(answer == SvSatAnswer::Unknown)
+	assert(s.stats.stable_restarts > 1 && s.stats.rephases == 0)
+	assert(s.target_len == 42 && !s.target.contains(false))
+}
+
+// The phases `n` rephasings set and the length of the best trail after each,
+// which is 3 before it; `?` where the target is another phase or its trail's
+// length is kept.
 fn sv_sat_test_rephase(mut s: SvSat, n: i64) -> String {
 	let mut seen: Vec[String] = []
 	for _ in 0..<n {
+		s.best_len = 3
+		s.target_len = 2
 		s.rephase()
 		let mut text = ""
 		for v in 0..<4 {
 			let p = s.phase[v]
-			text = text + if s.target[v] != p { "?" } else if p { "1" } else { "0" }
+			text = text
+				+ if s.target[v] != p || s.target_len != 0 { "?" } else if p { "1" } else { "0" }
 		}
-		seen.push(text)
+		seen.push(f"{text}/{s.best_len}")
 	}
 	return seen.join(" ")
 }
 
-test "rephasing cycles original, inverted, best, walk, flipped, best, walk" {
+test "rephasing cycles best, walk, all false, best, walk, all true" {
 	// The best phases 1010 leave -x0 | -x2 | x1 false; the walk mends it.
 	let q = sv_sat_test_query(4, [
 		[sv_sat_test_neg(0), sv_sat_test_neg(2), sv_sat_test_pos(1)],
@@ -2759,17 +3285,22 @@ test "rephasing cycles original, inverted, best, walk, flipped, best, walk" {
 	s.walk.effort = 50
 	s.best = [true, false, true, false]
 	s.phase = [true, true, false, false]
-	let seen = sv_sat_test_rephase(s, 8)
-	assert(seen == "0000 1111 1010 1110 0001 1010 1110 0000")
-	assert(s.stats.rephases == 8 && s.next_rephase == 9000 && s.walk.walks == 2)
+	let seen = sv_sat_test_rephase(s, 7)
+	assert(seen == "1010/0 1110/3 0000/3 1010/0 1110/3 1111/3 1010/0")
+	assert(s.stats.rephases == 7 && s.next_rephase == 8000 && s.walk.walks == 2)
 }
 
-test "rephasing without the walk cycles original, inverted, best, flipped, best" {
+test "rephasing without the walk keeps the saved phases at the walk's steps" {
 	let q = sv_sat_test_query(4, [])
 	let mut s = sv_sat_of(q) ?? return
 	s.best = [true, false, true, false]
 	s.phase = [true, true, false, false]
-	let seen = sv_sat_test_rephase(s, 5)
-	assert(seen == "0000 1111 1010 0101 1010")
-	assert(s.stats.rephases == 5 && s.next_rephase == 6000 && s.walk.walks == 0)
+	let seen = sv_sat_test_rephase(s, 7)
+	assert(seen == "1010/0 1010/3 0000/3 1010/0 1010/3 1111/3 1010/0")
+	assert(s.stats.rephases == 7 && s.next_rephase == 8000 && s.walk.walks == 0)
+}
+
+test "the tens of a number are exact at the powers of ten" {
+	assert(sv_sat_tens(1) == 0 && sv_sat_tens(9) == 0 && sv_sat_tens(10) == 1)
+	assert(sv_sat_tens(99) == 1 && sv_sat_tens(100) == 2 && sv_sat_tens(1000) == 3)
 }

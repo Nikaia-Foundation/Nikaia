@@ -132,9 +132,11 @@ the container.
 
 ## 5. How far the first place is
 
-On 128 files of the SAT Competition 2025 at 60 s, ours solved 25, kissat 39
-and CaDiCaL 40 (`solver-research.md` §7.5). The winner of 2026 solved 38 files more than
+On 128 files of the SAT Competition 2025 of at most 2 MiB at 60 s, ours solved 43 and
+kissat 44 on 2026-12-31 (`solver-research.md` §7.25); on the 38 of them that were not used
+for tuning at first, ours 8 and kissat 10. The limit in the competition is 5000 s, which has
+not been measured yet. The winner of 2026 solved 38 files more than
 plain kissat (§8 there), and Tactix, published since,
-reports 41 of 1166 files more than that winner. A first place in the main track needs the basic
-techniques first; single families (parities, pigeonhole, symmetric files) are
+reports 41 of 1166 files more than that winner. A first place in the main track needs more than being
+level with plain kissat; single families (parities, pigeonhole, symmetric files) are
 where we are ahead today.

@@ -1,0 +1,186 @@
+// packages/logic/src/sv_yield.nika
+//
+// **What a simplification yields in its first rounds** (#6370). A
+// simplification of the inprocessing round (`sv_inproc.nika`) fits a file,
+// not a branch of the profile (`docs/solver-research.md`, section 7.32). So
+// each one that can be switched on is counted round by round: what it took
+// out of the clauses or found, against the ticks of its work.
+//
+// * **Which.** Vivification of learned clauses and of those of the query
+//   (`sv_vivify.nika`), substitution (`sv_substitute.nika`), the backbone
+//   (`sv_backbone.nika`), congruence closure (`sv_congruence.nika`) and
+//   sweeping (`sv_sweep.nika`).
+// * **A round** is an inprocessing round in which the step spent a tick: one
+//   it left out (`SvSweep.skip`, `SvCongr.wait`, `SvInproc.most`) is none.
+//   The closure before the search is round 0. Substitution and the backbone
+//   run twice in a round, and count as one.
+// * **How many.** The first `SV_YIELD_ROUNDS` of each; the later ones are in
+//   the step's own counters of the whole search.
+// * **Counting only.** Nothing here is read by the search.
+
+/// The rounds of a step that are counted one by one.
+comptime SV_YIELD_ROUNDS: i64 = 3
+
+/// The steps counted.
+comptime SV_PASS_VIVIFY: i64 = 0
+comptime SV_PASS_VIVIFY_IRR: i64 = 1
+comptime SV_PASS_SUBST: i64 = 2
+comptime SV_PASS_BACKBONE: i64 = 3
+comptime SV_PASS_CONGR: i64 = 4
+comptime SV_PASS_SWEEP: i64 = 5
+
+/// What a step did in one inprocessing round, or in the search so far: the
+/// clauses it shortened or deleted, the literals it took out of clauses, the
+/// literals it fixed, the variables it made equal to another, and the ticks
+/// of its work.
+pub struct SvYieldRound {
+	/// The inprocessing round, from one; `0` before the search.
+	pub round: i64,
+	pub clauses: i64,
+	pub literals: i64,
+	pub units: i64,
+	pub equal: i64,
+	pub ticks: i64,
+}
+
+/// The first rounds of one step.
+pub struct SvYield {
+	pub rounds: Vec[SvYieldRound],
+}
+
+/// The first rounds of every step counted.
+pub struct SvYields {
+	pub vivify: SvYield,
+	pub vivify_irr: SvYield,
+	pub subst: SvYield,
+	pub backbone: SvYield,
+	pub congr: SvYield,
+	pub sweep: SvYield,
+}
+
+fn sv_yield() -> SvYield {
+	return SvYield { rounds: [] }
+}
+
+fn sv_yields() -> SvYields {
+	return SvYields {
+		vivify: sv_yield(),
+		vivify_irr: sv_yield(),
+		subst: sv_yield(),
+		backbone: sv_yield(),
+		congr: sv_yield(),
+		sweep: sv_yield(),
+	}
+}
+
+impl SvYield {
+	/// Adds what a step did between `before` and `now` in inprocessing round
+	/// `round`, where it spent a tick: to the round counted last where it is
+	/// the same, else as the next one while there is room.
+	fn add(ref mut self, round: i64, before: SvYieldRound, now: SvYieldRound) {
+		if now.ticks == before.ticks {
+			return
+		}
+		let n = self.rounds.len()
+		if n > 0 && self.rounds[n - 1].round == round {
+			self.rounds[n - 1].clauses += now.clauses - before.clauses
+			self.rounds[n - 1].literals += now.literals - before.literals
+			self.rounds[n - 1].units += now.units - before.units
+			self.rounds[n - 1].equal += now.equal - before.equal
+			self.rounds[n - 1].ticks += now.ticks - before.ticks
+			return
+		}
+		if n < SV_YIELD_ROUNDS {
+			self.rounds.push(
+				SvYieldRound {
+					round: round,
+					clauses: now.clauses - before.clauses,
+					literals: now.literals - before.literals,
+					units: now.units - before.units,
+					equal: now.equal - before.equal,
+					ticks: now.ticks - before.ticks,
+				},
+			)
+		}
+	}
+
+	/// The rounds as a part of the stats line, under `name`; nothing where
+	/// the step ran in none.
+	fn text(ref self, name: String) -> String {
+		let mut out = ""
+		for r in self.rounds {
+			out = out + (if out == "" { f"; first rounds of {name}:" } else { "," })
+				+ f" round {r.round} clauses {r.clauses} literals {r.literals} units {r.units} equalities {r.equal} ticks {r.ticks}"
+		}
+		return out
+	}
+}
+
+impl SvYields {
+	/// Every step's first rounds, as a part of the stats line.
+	fn text(ref self) -> String {
+		return self.vivify.text("vivify") + self.vivify_irr.text("vivify_irr")
+			+ self.subst.text("subst") + self.backbone.text("backbone")
+			+ self.congr.text("congr") + self.sweep.text("sweep")
+	}
+}
+
+impl SvSat {
+	/// What step `pass` did in this search so far. The units are the literals
+	/// fixed at level zero, whoever fixed them: the difference over a step is
+	/// the step's.
+	fn yield_so_far(ref self, pass: i64) -> SvYieldRound {
+		let fixed = self.limits.first() ?? self.trail.len()
+		let mut clauses = 0
+		let mut literals = 0
+		let mut equal = 0
+		let mut ticks = 0
+		if pass == SV_PASS_VIVIFY || pass == SV_PASS_VIVIFY_IRR {
+			let kind = if pass == SV_PASS_VIVIFY { 1 } else { 0 }
+			let d = ref self.inproc.vivify.did[kind]
+			clauses = d.shortened + d.subsumed + d.implied
+			literals = d.literals
+			ticks = self.stats.ticks
+		} else if pass == SV_PASS_SUBST {
+			equal = self.inproc.subst.merged
+			ticks = self.inproc.subst.ticks
+		} else if pass == SV_PASS_BACKBONE {
+			ticks = self.inproc.backbone.ticks
+		} else if pass == SV_PASS_CONGR {
+			clauses = self.inproc.congr.subsumed
+			equal = self.inproc.congr.left
+			ticks = self.inproc.congr.ticks
+		} else if pass == SV_PASS_SWEEP {
+			equal = self.inproc.sweep.equal
+			ticks = self.inproc.sweep.small.ticks
+		}
+		return SvYieldRound {
+			round: self.inproc.rounds,
+			clauses: clauses,
+			literals: literals,
+			units: fixed,
+			equal: equal,
+			ticks: ticks,
+		}
+	}
+
+	/// Counts what step `pass` did since `before` (`yield_so_far`) as its
+	/// work of this inprocessing round.
+	fn yield_note(ref mut self, pass: i64, before: SvYieldRound) {
+		let now = self.yield_so_far(pass)
+		let round = self.inproc.rounds
+		if pass == SV_PASS_VIVIFY {
+			self.inproc.yields.vivify.add(round, before, now)
+		} else if pass == SV_PASS_VIVIFY_IRR {
+			self.inproc.yields.vivify_irr.add(round, before, now)
+		} else if pass == SV_PASS_SUBST {
+			self.inproc.yields.subst.add(round, before, now)
+		} else if pass == SV_PASS_BACKBONE {
+			self.inproc.yields.backbone.add(round, before, now)
+		} else if pass == SV_PASS_CONGR {
+			self.inproc.yields.congr.add(round, before, now)
+		} else if pass == SV_PASS_SWEEP {
+			self.inproc.yields.sweep.add(round, before, now)
+		}
+	}
+}

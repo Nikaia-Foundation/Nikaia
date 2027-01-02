@@ -1,0 +1,998 @@
+// packages/logic/src/sv_kitten.nika
+//
+// **The small solver of sweeping** (#4996): a CDCL search over a few hundred
+// clauses that is asked the same clauses many times, each time under other
+// assumptions (`sv_sweep.nika`). It is no second `SvSat`: it has no restarts,
+// no scores, no minimization and no reductions, and in return it gives three
+// things that one does not.
+//
+// * **A model** that can be changed: `flip` turns one literal over where every
+//   clause still holds, without a search.
+// * **The proof of a refutation.** Each learned clause keeps the clauses it was
+//   resolved from, so `core` names just those that were needed, each after the
+//   ones it rests on.
+// * **A bound in ticks.** Going through a watch list is a tick per sixteen
+//   entries, and reading a clause is one.
+//
+// Its clauses lie in one `Vec`: how many reasons, the size, whether it was
+// learned, its log entry, the literals, the reasons. The reasons of a learned
+// clause are clauses here; those of a given one are the log entries of the
+// units whose literals were left out of it. Read backwards the reasons are in
+// the order in which each of them implies one literal, the last a conflict,
+// as the log's checker wants them: the first is the conflict, then come those
+// of the trail from its end, and the units of level zero last.
+//
+// A literal implied at level zero gets a unit clause of its own as its reason,
+// so that no proof has to look below one.
+//
+// Follows `src/kitten.c` of kissat 4.0.5, commit 33c079a734,
+// Copyright (c) 2021-2026 Armin Biere, University of Freiburg, and others, MIT
+// licence (`packages/logic/NOTICE`). Unlike it, the literals of the solver
+// around it are numbered here as they come and the numbers given back by
+// `clear`; and the random phases come from this package's generator.
+
+/// The small solver: its clauses, its assignment and what the last `solve`
+/// found.
+pub struct SvKitten {
+	/// The clauses, `SV_KIT_HEAD` words before the literals of each.
+	words: Vec[u32],
+	/// Per literal the clauses watching it, as `2 * clause`, one more where it
+	/// has two literals.
+	watches: SvLists[SvWatch],
+	/// The clauses of one literal.
+	units: Vec[u32],
+	/// Per literal: 2 true, 0 false, 1 open.
+	value: Vec[u8],
+	/// Per variable: the sign it had last, its level, the clause that implied
+	/// it, whether the analysis met it.
+	phase: Vec[u32],
+	level: Vec[i64],
+	reason: Vec[u32],
+	marked: Vec[bool],
+	/// The variables in the order of their last conflict: per variable its
+	/// neighbours and when it came to the end; the end, and where the search
+	/// for an open one starts.
+	before: Vec[u32],
+	after: Vec[u32],
+	stamp: Vec[i64],
+	last: u32,
+	search: u32,
+	clock: i64,
+	/// Per variable here that outside, and per variable outside one more than
+	/// that here, `0` where it has none.
+	outer: Vec[u32],
+	inner: Vec[u32],
+	trail: Vec[u32],
+	/// How far the trail is propagated, the decision level, the open variables.
+	head: i64,
+	depth: i64,
+	open: i64,
+	/// The variables a search decides, and the open ones `open` counts, are those
+	/// whose `wanted` is `aimed`: all of them until the first `aim`.
+	wanted: Vec[u32],
+	aimed: u32,
+	assumed: Vec[u32],
+	/// The clause being learned, the clauses it is resolved from, and the
+	/// variables the analysis marked.
+	made: Vec[u32],
+	from: Vec[u32],
+	met: Vec[u32],
+	/// The refutation: the empty clause, or the clause that denies the
+	/// assumptions; `SV_KIT_NONE` without one.
+	empty: u32,
+	failing: u32,
+	/// The answer of the last `solve`: 10 satisfiable, 20 not, 0 none.
+	status: i64,
+	/// The ticks so far, and where `solve` gives up.
+	pub ticks: i64,
+	limit: i64,
+	/// The conflicts so far, and how many end `solve` (`0`: no such limit).
+	conflicts: i64,
+	stop: i64,
+	/// The calls of `solve`, and how often it was cleared.
+	pub solved: i64,
+	cleared: i64,
+	random: SvRandom,
+}
+
+/// No clause, no variable, no log entry.
+comptime SV_KIT_NONE: u32 = 4294967295
+
+/// The words of a clause before its literals.
+comptime SV_KIT_HEAD: i64 = 4
+
+/// The watch entries kept from one use to the next, at most.
+comptime SV_KIT_ROOM: i64 = 1048576
+
+/// An empty small solver.
+fn sv_kitten() -> SvKitten {
+	return SvKitten {
+		words: [],
+		watches: SvLists { items: [], spans: [] },
+		units: [],
+		value: [],
+		phase: [],
+		level: [],
+		reason: [],
+		marked: [],
+		before: [],
+		after: [],
+		stamp: [],
+		last: SV_KIT_NONE,
+		search: SV_KIT_NONE,
+		clock: 0,
+		outer: [],
+		inner: [],
+		trail: [],
+		head: 0,
+		depth: 0,
+		open: 0,
+		wanted: [],
+		aimed: 0,
+		assumed: [],
+		made: [],
+		from: [],
+		met: [],
+		empty: SV_KIT_NONE,
+		failing: SV_KIT_NONE,
+		status: 0,
+		ticks: 0,
+		limit: 0,
+		conflicts: 0,
+		stop: 0,
+		solved: 0,
+		cleared: 0,
+		random: sv_random(0),
+	}
+}
+
+impl SvKitten {
+	/// Forgets the clauses and the variables; the ticks go on.
+	fn clear(ref mut self) {
+		for v in self.outer {
+			self.inner[v as i64] = 0
+		}
+		for x in 0..<self.outer.len() {
+			self.value[2 * x] = 1
+			self.value[2 * x + 1] = 1
+			self.phase[x] = 0
+			self.wanted[x] = 0
+			self.watches.truncate(2 * x, 0)
+			self.watches.truncate(2 * x + 1, 0)
+		}
+		if self.watches.items.len() > SV_KIT_ROOM {
+			self.watches.release()
+		}
+		self.outer.truncate(0)
+		self.words.truncate(0)
+		self.units.truncate(0)
+		self.trail.truncate(0)
+		self.assumed.truncate(0)
+		self.last = SV_KIT_NONE
+		self.search = SV_KIT_NONE
+		self.head = 0
+		self.depth = 0
+		self.open = 0
+		self.aimed = 0
+		self.empty = SV_KIT_NONE
+		self.failing = SV_KIT_NONE
+		self.status = 0
+		self.cleared += 1
+		self.random = sv_random(self.cleared)
+	}
+
+	/// The literal here of literal `l` outside.
+	fn literal(ref mut self, l: u32) -> u32 {
+		let v = (l >> 1) as i64
+		while self.inner.len() <= v {
+			self.inner.push(0)
+		}
+		if self.inner[v] == 0 {
+			let x = self.outer.len()
+			self.outer.push(v as u32)
+			self.inner[v] = x as u32 + 1
+			if x == self.phase.len() {
+				self.value.push(1)
+				self.value.push(1)
+				self.phase.push(0)
+				self.level.push(0)
+				self.reason.push(SV_KIT_NONE)
+				self.marked.push(false)
+				self.wanted.push(0)
+				self.before.push(SV_KIT_NONE)
+				self.after.push(SV_KIT_NONE)
+				self.stamp.push(0)
+				self.watches.add()
+				self.watches.add()
+			}
+			if self.aimed == 0 {
+				self.open += 1
+			}
+			self.enqueue(x as u32)
+			self.search = x as u32
+		}
+		return 2 * (self.inner[v] - 1) + (l & 1)
+	}
+
+	/// The literal here of `l` outside, or `SV_KIT_NONE` where no clause and
+	/// no assumption named it.
+	fn known(ref self, l: u32) -> u32 {
+		let x = self.inner.get((l >> 1) as i64) ?? 0
+		return if x == 0 { SV_KIT_NONE } else { 2 * (x - 1) + (l & 1) }
+	}
+
+	/// The literal outside of literal `l` here.
+	fn outside(ref self, l: u32) -> u32 {
+		return 2 * self.outer[(l >> 1) as i64] + (l & 1)
+	}
+
+	/// The literals outside of clause `c`.
+	fn clause(ref self, c: u32) -> Vec[u32] {
+		let at = c as i64 + SV_KIT_HEAD
+		return self.words[at..<at + self.size(c)].iter().map(fn(l) { self.outside(l) }).collect()
+	}
+
+	fn size(ref self, c: u32) -> i64 {
+		return self.words[c as i64 + 1] as i64
+	}
+
+	fn is_learned(ref self, c: u32) -> bool {
+		return self.words[c as i64 + 2] != 0
+	}
+
+	/// Appends variable `x` to the order.
+	fn enqueue(ref mut self, x: u32) {
+		self.before[x as i64] = self.last
+		self.after[x as i64] = SV_KIT_NONE
+		if self.last != SV_KIT_NONE {
+			self.after[self.last as i64] = x
+		}
+		self.last = x
+		self.stamp[x as i64] = self.clock
+		self.clock += 1
+	}
+
+	/// Moves variable `x` to the end of the order.
+	fn renew(ref mut self, x: u32) {
+		if x == self.last {
+			return
+		}
+		let left = self.before[x as i64]
+		let right = self.after[x as i64]
+		if left != SV_KIT_NONE {
+			self.after[left as i64] = right
+		}
+		self.before[right as i64] = left
+		self.enqueue(x)
+	}
+
+	/// Adds the clause of the literals `lits` outside, no variable twice. Its
+	/// log entry is `id`, and `left_out` are those of the units whose literals
+	/// it lacks.
+	fn give(ref mut self, lits: ref Vec[u32], left_out: ref Vec[u32], id: u32) {
+		self.again()
+		self.made.truncate(0)
+		self.from.truncate(0)
+		for l in lits {
+			let own = self.literal(l)
+			self.made.push(own)
+		}
+		for unit in left_out {
+			self.from.push(unit)
+		}
+		self.put(false, id)
+	}
+
+	/// Appends the clause `made` with the reasons `from`, and empties both;
+	/// its name.
+	fn put(ref mut self, learned: bool, id: u32) -> u32 {
+		let c = self.words.len() as u32
+		let size = self.made.len()
+		self.words.push(self.from.len() as u32)
+		self.words.push(size as u32)
+		self.words.push(if learned { 1 } else { 0 })
+		self.words.push(id)
+		for l in self.made {
+			self.words.push(l)
+		}
+		for r in self.from {
+			self.words.push(r)
+		}
+		if size == 0 {
+			if self.empty == SV_KIT_NONE {
+				self.empty = c
+			}
+		} else if size == 1 {
+			self.units.push(c)
+		} else {
+			let two: u32 = if size == 2 { 1 } else { 0 }
+			let (a, b) = (self.made[0], self.made[1])
+			self.watches.push(a as i64, SvWatch { clause: 2 * c + two, blocker: b })
+			self.watches.push(b as i64, SvWatch { clause: 2 * c + two, blocker: a })
+		}
+		self.made.truncate(0)
+		self.from.truncate(0)
+		return c
+	}
+
+	/// Leaves the answer of the last `solve`, with its assumptions.
+	fn again(ref mut self) {
+		if self.status != 0 {
+			self.undo_all()
+			self.assumed.truncate(0)
+			self.failing = SV_KIT_NONE
+			self.status = 0
+		}
+	}
+
+	/// The next `solve` takes literal `l` outside as true.
+	fn assume(ref mut self, l: u32) {
+		self.again()
+		let own = self.literal(l)
+		self.assumed.push(own)
+	}
+
+	/// From here on a search decides only the variables that `aim_at` names, and
+	/// its model is one of theirs: for clauses that leave the others a value
+	/// whatever these have. Called before the assumptions.
+	fn aim(ref mut self) {
+		self.again()
+		self.undo_all()
+		self.aimed += 1
+		self.open = 0
+	}
+
+	/// Has the search decide the variable of literal `l` outside, first of those
+	/// named so far, at first with the sign `sign`.
+	fn aim_at(ref mut self, l: u32, sign: u32) {
+		let own = self.literal(l) >> 1
+		let x = own as i64
+		self.phase[x] = sign
+		if self.wanted[x] != self.aimed {
+			self.wanted[x] = self.aimed
+			self.open += 1
+		}
+		self.renew(own)
+		self.search = own
+	}
+
+	/// Searches for a model of the clauses and the assumptions, from random
+	/// phases, or those of `aim_at`: 10 where there is one, 20 where there is
+	/// none, 0 where the ticks or conflicts ran out. An answer keeps its
+	/// assumptions until the next call.
+	fn solve(ref mut self) -> i64 {
+		self.again()
+		self.undo_all()
+		self.solved += 1
+		if self.aimed == 0 {
+			self.draw_phases()
+		}
+		let mut result = self.start()
+		while result == 0 {
+			let conflict = self.propagate()
+			if conflict != SV_KIT_NONE {
+				self.conflicts += 1
+			}
+			if conflict == SV_KIT_NONE {
+				result = self.decide()
+			} else if self.depth > 0 {
+				self.analyze(conflict)
+			} else {
+				self.contradict(conflict)
+				result = 20
+			}
+		}
+		if result < 0 {
+			result = 0
+			self.assumed.truncate(0)
+		}
+		self.status = result
+		return result
+	}
+
+	/// A random phase for each variable.
+	fn draw_phases(ref mut self) {
+		let mut bits: i64 = 0
+		for x in 0..<self.outer.len() {
+			if x % 15 == 0 {
+				bits = self.random.draw()
+			}
+			self.phase[x] = (bits & 1) as u32
+			bits = bits >> 1
+		}
+	}
+
+	fn assign(ref mut self, l: u32, reason: u32) {
+		let x = (l >> 1) as i64
+		self.value[l as i64] = 2
+		self.value[(l ^ 1) as i64] = 0
+		self.phase[x] = l & 1
+		self.trail.push(l)
+		self.level[x] = self.depth
+		if self.wanted[x] == self.aimed {
+			self.open -= 1
+		}
+		let mut why = reason
+		if self.depth == 0 && self.size(reason) > 1 {
+			self.from.push(reason)
+			let at = reason as i64 + SV_KIT_HEAD
+			for i in at..<at + self.size(reason) {
+				let other = self.words[i]
+				if other != l {
+					self.from.push(self.reason[(other >> 1) as i64])
+				}
+			}
+			self.made.push(l)
+			why = self.put(true, SV_KIT_NONE)
+		}
+		self.reason[x] = why
+	}
+
+	fn unassign(ref mut self, l: u32) {
+		self.value[l as i64] = 1
+		self.value[(l ^ 1) as i64] = 1
+		let x = l >> 1
+		if self.wanted[x as i64] == self.aimed {
+			self.open += 1
+			if self.stamp[x as i64] > self.stamp[self.search as i64] {
+				self.search = x
+			}
+		}
+	}
+
+	/// Takes back what was assigned above level `target`.
+	fn backtrack(ref mut self, target: i64) {
+		let mut n = self.trail.len()
+		while n > 0 && self.level[(self.trail[n - 1] >> 1) as i64] != target {
+			n -= 1
+			self.unassign(self.trail[n])
+		}
+		self.trail.truncate(n)
+		self.head = n
+		self.depth = target
+	}
+
+	/// Takes back every assignment, the units' too.
+	fn undo_all(ref mut self) {
+		for i in 0..<self.trail.len() {
+			self.unassign(self.trail[i])
+		}
+		self.trail.truncate(0)
+		for i in 0..<self.units.len() {
+			let l = self.words[self.units[i] as i64 + SV_KIT_HEAD]
+			if self.value[l as i64] == 2 {
+				self.unassign(l)
+			}
+		}
+		self.head = 0
+		self.depth = 0
+	}
+
+	/// Assigns the unit clauses and propagates them; 20 where they conflict.
+	fn start(ref mut self) -> i64 {
+		if self.empty != SV_KIT_NONE {
+			return 20
+		}
+		let mut i = 0
+		while i < self.units.len() {
+			let c = self.units[i]
+			i += 1
+			let l = self.words[c as i64 + SV_KIT_HEAD]
+			let held = self.value[l as i64]
+			if held == 0 {
+				self.contradict(c)
+				return 20
+			}
+			if held == 1 {
+				self.assign(l, c)
+			}
+		}
+		let conflict = self.propagate()
+		if conflict == SV_KIT_NONE {
+			return 0
+		}
+		self.contradict(conflict)
+		return 20
+	}
+
+	/// Propagates the trail; the conflicting clause, or `SV_KIT_NONE`.
+	fn propagate(ref mut self) -> u32 {
+		let mut conflict = SV_KIT_NONE
+		while conflict == SV_KIT_NONE && self.head < self.trail.len() {
+			conflict = self.visit(self.trail[self.head] ^ 1)
+			self.head += 1
+		}
+		return conflict
+	}
+
+	/// Visits the clauses watching `f`, which is false now: each keeps its
+	/// watch, moves it, or implies its other watched literal.
+	fn visit(ref mut self, f: u32) -> u32 {
+		let list = f as i64
+		let n = self.watches.len(list)
+		let mut ticks = n / 16 + 1
+		let mut conflict = SV_KIT_NONE
+		let mut i = 0
+		let mut j = 0
+		while i < n && conflict == SV_KIT_NONE {
+			let w = self.watches.at(list, i)
+			i += 1
+			self.watches.set(list, j, w)
+			j += 1
+			let c = w.clause >> 1
+			let held = self.value[w.blocker as i64]
+			if held == 2 {
+				continue
+			}
+			if (w.clause & 1) == 1 {
+				if held == 0 {
+					conflict = c
+				} else {
+					self.assign(w.blocker, c)
+				}
+				continue
+			}
+			ticks += 1
+			let at = c as i64 + SV_KIT_HEAD
+			let other = self.words[at] ^ self.words[at + 1] ^ f
+			let truth = self.value[other as i64]
+			if truth == 2 {
+				self.watches.set(list, j - 1, SvWatch { clause: w.clause, blocker: other })
+				continue
+			}
+			let end = at + self.size(c)
+			let mut k = at + 2
+			while k < end && self.value[self.words[k] as i64] == 0 {
+				k += 1
+			}
+			if k < end {
+				self.move_watch(at, k, f, other, w.clause)
+				j -= 1
+			} else if truth == 0 {
+				conflict = c
+			} else {
+				self.assign(other, c)
+			}
+		}
+		self.keep_watches(list, i, j, n)
+		self.ticks += ticks
+		return conflict
+	}
+
+	/// Watches the literal at `k` in place of `f`, in the clause whose
+	/// literals start at `at` and whose other watched one is `other`.
+	fn move_watch(ref mut self, at: i64, k: i64, f: u32, other: u32, tag: u32) {
+		let found = self.words[k]
+		self.words[at] = other
+		self.words[at + 1] = found
+		self.words[k] = f
+		self.watches.push(found as i64, SvWatch { clause: tag, blocker: other })
+	}
+
+	/// Closes the gap from `j` to `i` in a list of `n` watches.
+	fn keep_watches(ref mut self, list: i64, i: i64, j: i64, n: i64) {
+		let mut from = i
+		let mut to = j
+		if from > to {
+			while from < n {
+				self.watches.set(list, to, self.watches.at(list, from))
+				from += 1
+				to += 1
+			}
+			self.watches.truncate(list, to)
+		}
+	}
+
+	/// Learns from the conflicting clause at its first unique implication
+	/// point, goes back and assigns that the other way.
+	fn analyze(ref mut self, conflict: u32) {
+		self.made.push(SV_KIT_NONE)
+		let mut reason = conflict
+		let mut at = self.trail.len()
+		let mut open = 0
+		let mut jump: i64 = 0
+		let mut point: u32 = 0
+		while true {
+			self.from.push(reason)
+			let start = reason as i64 + SV_KIT_HEAD
+			for i in start..<start + self.size(reason) {
+				let l = self.words[i]
+				let x = (l >> 1) as i64
+				if self.marked[x] {
+					continue
+				}
+				self.marked[x] = true
+				self.met.push(x as u32)
+				let level = self.level[x]
+				if level == self.depth {
+					open += 1
+					continue
+				}
+				self.made.push(l)
+				if level > jump {
+					// The second place is for a literal of the level to go to.
+					jump = level
+					let end = self.made.len() - 1
+					self.made[end] = self.made[1]
+					self.made[1] = l
+				}
+			}
+			at -= 1
+			while !self.marked[(self.trail[at] >> 1) as i64] {
+				at -= 1
+			}
+			point = self.trail[at]
+			open -= 1
+			if open == 0 {
+				break
+			}
+			reason = self.reason[(point >> 1) as i64]
+		}
+		self.made[0] = point ^ 1
+		for i in 0..<self.met.len() {
+			let x = self.met[i]
+			self.marked[x as i64] = false
+			self.renew(x)
+		}
+		self.met.truncate(0)
+		let c = self.put(true, SV_KIT_NONE)
+		self.backtrack(jump)
+		self.assign(point ^ 1, c)
+	}
+
+	/// Learns the empty clause from clause `c`, false at level zero.
+	fn contradict(ref mut self, c: u32) {
+		let mut reason = c
+		let mut next = 0
+		while true {
+			self.from.push(reason)
+			let start = reason as i64 + SV_KIT_HEAD
+			for i in start..<start + self.size(reason) {
+				let x = self.words[i] >> 1
+				if !self.marked[x as i64] {
+					self.marked[x as i64] = true
+					self.met.push(x)
+				}
+			}
+			if next == self.met.len() {
+				break
+			}
+			reason = self.reason[self.met[next] as i64]
+			next += 1
+		}
+		self.unmark()
+		self.put(true, SV_KIT_NONE)
+	}
+
+	fn unmark(ref mut self) {
+		for x in self.met {
+			self.marked[x as i64] = false
+		}
+		self.met.truncate(0)
+	}
+
+	/// The next assumption or decision: 0 where there is one, 10 where every
+	/// variable to decide is assigned, 20 where an assumption is false, -1 where
+	/// the ticks or conflicts ran out.
+	fn decide(ref mut self) -> i64 {
+		if self.depth == 0 {
+			self.trail.truncate(0)
+			self.head = 0
+		}
+		let mut decision = SV_KIT_NONE
+		while self.depth < self.assumed.len() {
+			let l = self.assumed[self.depth]
+			let held = self.value[l as i64]
+			if held == 0 {
+				self.fail()
+				return 20
+			}
+			if held == 1 {
+				decision = l
+				break
+			}
+			// True already: a level of its own all the same.
+			self.depth += 1
+		}
+		if self.open == 0 {
+			return 10
+		}
+		if self.ticks >= self.limit || (self.stop > 0 && self.conflicts >= self.stop) {
+			return -1
+		}
+		if decision == SV_KIT_NONE {
+			let mut x = self.search
+			while self.value[2 * x as i64] != 1 || self.wanted[x as i64] != self.aimed {
+				x = self.before[x as i64]
+			}
+			self.search = x
+			decision = 2 * x + self.phase[x as i64]
+		}
+		self.depth += 1
+		self.assign_decision(decision)
+		return 0
+	}
+
+	fn assign_decision(ref mut self, l: u32) {
+		self.assign(l, SV_KIT_NONE)
+	}
+
+	/// The false assumption to explain: one a unit denies, or else the first.
+	fn failed(ref self) -> u32 {
+		let mut first = SV_KIT_NONE
+		for l in self.assumed {
+			if self.value[l as i64] == 0 {
+				if self.level[(l >> 1) as i64] == 0 {
+					return l
+				}
+				if first == SV_KIT_NONE {
+					first = l
+				}
+			}
+		}
+		return first
+	}
+
+	/// Finds the clause that denies the assumptions, or learns it. No two of
+	/// them are the negation of each other.
+	fn fail(ref mut self) {
+		let failed = self.failed()
+		let own = (failed >> 1) as i64
+		if self.level[own] == 0 {
+			self.failing = self.reason[own]
+			return
+		}
+		self.marked[own] = true
+		self.met.push(own as u32)
+		self.made.push(failed ^ 1)
+		let mut rooted: Vec[u32] = []
+		let mut open = 1
+		let mut at = self.trail.len()
+		while open > 0 {
+			open -= 1
+			at -= 1
+			while !self.marked[(self.trail[at] >> 1) as i64] {
+				at -= 1
+			}
+			let l = self.trail[at]
+			let reason = self.reason[(l >> 1) as i64]
+			if reason == SV_KIT_NONE {
+				self.made.push(l ^ 1)
+				continue
+			}
+			self.from.push(reason)
+			let start = reason as i64 + SV_KIT_HEAD
+			for i in start..<start + self.size(reason) {
+				let x = self.words[i] >> 1
+				if self.marked[x as i64] {
+					continue
+				}
+				self.marked[x as i64] = true
+				self.met.push(x)
+				if self.level[x as i64] == 0 {
+					rooted.push(self.reason[x as i64])
+				} else {
+					open += 1
+				}
+			}
+		}
+		self.from.extend(rooted)
+		self.unmark()
+		if self.from.len() == 1 {
+			self.failing = self.from[0]
+			self.made.truncate(0)
+			self.from.truncate(0)
+		} else {
+			self.failing = self.put(true, SV_KIT_NONE)
+		}
+	}
+
+	/// The clause the last refutation ends in.
+	fn root(ref self) -> u32 {
+		return if self.empty != SV_KIT_NONE { self.empty } else { self.failing }
+	}
+
+	/// The learned clauses that clause `root` rests on, itself among them,
+	/// each after its own reasons; without those named by an earlier call.
+	fn core(ref mut self, root: u32) -> Vec[u32] {
+		let mut out: Vec[u32] = []
+		let mut todo: Vec[u32] = [root]
+		while todo.len() > 0 {
+			let c = todo[todo.len() - 1]
+			todo.truncate(todo.len() - 1)
+			if c == SV_KIT_NONE {
+				// The reasons of the one below are done.
+				let done = todo[todo.len() - 1]
+				todo.truncate(todo.len() - 1)
+				if self.words[done as i64 + 2] == 1 {
+					self.words[done as i64 + 2] = 2
+					out.push(done)
+				}
+				continue
+			}
+			if self.words[c as i64 + 2] != 1 {
+				continue
+			}
+			todo.push(c)
+			todo.push(SV_KIT_NONE)
+			let start = c as i64 + SV_KIT_HEAD + self.size(c)
+			for i in start..<start + self.words[c as i64] as i64 {
+				if self.words[self.words[i] as i64 + 2] == 1 {
+					todo.push(self.words[i])
+				}
+			}
+		}
+		return out
+	}
+
+	/// Adds to `hints` the log entries that prove clause `c` again: its own,
+	/// after those of the units it was given without.
+	fn hint(ref self, c: u32, mut units: Vec[u32], mut hints: Vec[u32]) {
+		if !self.is_learned(c) {
+			let start = c as i64 + SV_KIT_HEAD + self.size(c)
+			for i in start..<start + self.words[c as i64] as i64 {
+				if !units.contains(self.words[i]) {
+					units.push(self.words[i])
+				}
+			}
+		}
+		hints.push(self.words[c as i64 + 3])
+	}
+
+	/// The log entries learned clause `c` follows from, in the order of its
+	/// propagation: the units outside first.
+	fn proof(ref self, c: u32) -> Vec[u32] {
+		let mut units: Vec[u32] = []
+		let mut hints: Vec[u32] = []
+		let start = c as i64 + SV_KIT_HEAD + self.size(c)
+		let mut i = start + self.words[c as i64] as i64
+		while i > start {
+			i -= 1
+			self.hint(self.words[i], units, hints)
+		}
+		units.extend(hints)
+		return units
+	}
+
+	/// Notes the log entry of learned clause `c`.
+	fn logged(ref mut self, c: u32, id: u32) {
+		self.words[c as i64 + 3] = id
+	}
+
+	/// The value of literal `l` outside in the model: 2 true, 0 false, 1 where
+	/// no clause names it.
+	fn truth(ref self, l: u32) -> u8 {
+		let own = self.known(l)
+		return if own == SV_KIT_NONE { 1 } else { self.value[own as i64] }
+	}
+
+	/// Whether literal `l` outside is assigned at level zero.
+	fn fixed(ref self, l: u32) -> bool {
+		let own = self.known(l)
+		return own != SV_KIT_NONE && self.value[own as i64] != 1
+			&& self.level[(own >> 1) as i64] == 0
+	}
+
+	/// Turns literal `l` outside over in the model, where each clause it alone
+	/// makes true has another true literal; whether it did.
+	fn flip(ref mut self, l: u32) -> bool {
+		if self.status != 10 || self.truth(l) == 1 || self.fixed(l) {
+			return false
+		}
+		let own = self.known(l)
+		let f = if self.value[own as i64] == 2 { own } else { own ^ 1 }
+		let list = f as i64
+		let n = self.watches.len(list)
+		let mut ticks = n / 16 + 1
+		let mut free = true
+		let mut i = 0
+		let mut j = 0
+		while i < n && free {
+			let w = self.watches.at(list, i)
+			i += 1
+			self.watches.set(list, j, w)
+			j += 1
+			if self.value[w.blocker as i64] == 2 {
+				continue
+			}
+			ticks += 1
+			let c = w.clause >> 1
+			let at = c as i64 + SV_KIT_HEAD
+			let other = self.words[at] ^ self.words[at + 1] ^ f
+			if self.value[other as i64] == 2 {
+				continue
+			}
+			let end = at + self.size(c)
+			let mut k = at + 2
+			while k < end && self.value[self.words[k] as i64] == 0 {
+				k += 1
+			}
+			if k < end {
+				self.move_watch(at, k, f, other, w.clause)
+				j -= 1
+			} else {
+				free = false
+			}
+		}
+		self.keep_watches(list, i, j, n)
+		self.ticks += ticks
+		if free {
+			self.value[f as i64] = 0
+			self.value[(f ^ 1) as i64] = 2
+		}
+		return free
+	}
+}
+
+/// The clauses `lits`, their log entries from 0.
+fn sv_kit_test(clauses: Vec[Vec[u32]]) -> SvKitten {
+	let mut k = sv_kitten()
+	k.limit = 1000000
+	for i in 0..<clauses.len() {
+		k.give(clauses[i], [], i as u32)
+	}
+	return k
+}
+
+test "the small solver finds a model, and flips what no clause needs" {
+	// x3 | x4, x3 | x5, and x7 = x3.
+	let mut k = sv_kit_test([[6, 8], [6, 10], [15, 6], [14, 7]])
+	k.assume(9)
+	let answer = k.solve()
+	assert(answer == 10)
+	// x4 is false, so x3 is true and with it x7; x5 is free.
+	assert(k.truth(6) == 2 && k.truth(14) == 2 && k.truth(9) == 2 && k.truth(20) == 1)
+	let needed = [k.flip(6), k.flip(14)]
+	assert(needed == [false, false])
+	let was = k.truth(10)
+	let once = k.flip(10)
+	assert(once && k.truth(10) != was)
+	let twice = k.flip(10)
+	assert(twice && k.truth(10) == was)
+	assert(!k.fixed(6) && k.solved == 1)
+}
+
+test "the small solver names the clauses a refutation needs" {
+	// x0 -> x1 -> x2, and two clauses beside them.
+	let mut k = sv_kit_test([[1, 2], [3, 4], [6, 8], [7, 8]])
+	k.assume(0)
+	k.assume(5)
+	let answer = k.solve()
+	assert(answer == 20)
+	let root = k.root()
+	let core = k.core(root)
+	assert(core == [root])
+	let mut lits = k.clause(root)
+	lits.sort()
+	assert(lits == [1, 4])
+	let mut hints = k.proof(root)
+	hints.sort()
+	assert(hints == [0, 1])
+	// Named once; and the assumptions are gone.
+	let again = k.core(root)
+	assert(again.len() == 0)
+	k.assume(0)
+	let other = k.solve()
+	assert(other == 10 && k.truth(4) == 2)
+}
+
+test "the small solver gives up at its ticks, and starts anew when cleared" {
+	let mut k = sv_kit_test([[0, 2, 4], [1, 3, 5]])
+	k.limit = 0
+	let none = k.solve()
+	assert(none == 0)
+	k.limit = 1000
+	let model = k.solve()
+	assert(model == 10)
+	k.clear()
+	// x9 alone, and its negation.
+	k.give([18], [], 7)
+	k.give([19], [3], 8)
+	let answer = k.solve()
+	assert(answer == 20)
+	let root = k.root()
+	let core = k.core(root)
+	assert(core == [root] && k.clause(root).len() == 0)
+	let hints = k.proof(root)
+	assert(hints.len() == 3 && hints[0] == 3)
+}

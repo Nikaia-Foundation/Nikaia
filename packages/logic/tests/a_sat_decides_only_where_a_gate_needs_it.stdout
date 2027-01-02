@@ -1,0 +1,6 @@
+an adder whose sums nothing asks for: just=0 sat, just=2 sat, variables skipped true, set in the model true
+  fewer decisions with just=2: true
+the miter of two equal adders: just=0 unsat, just=2 unsat, variables skipped true, set in the model false
+the miter of two adders that differ: just=0 sat, just=2 sat, variables skipped true, set in the model false
+an adder beside random clauses: just=0 sat, just=2 sat, variables skipped true, set in the model true
+  read again after a round of inprocessing: true

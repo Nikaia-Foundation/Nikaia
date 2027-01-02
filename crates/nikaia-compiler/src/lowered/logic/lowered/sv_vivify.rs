@@ -109,7 +109,8 @@ impl SvSat {
     #[inline(always)]
     pub(crate) fn vivify(&mut self) {
         let base = self.stats.propagations;
-        let spent = base - self.inproc.propagated;
+        let start = self.stats.ticks;
+        let spent = start - self.inproc.round_ticks;
         self.inproc_reserve(self.var_count());
         self.inproc.vivify.order = sv_viv_order(nikaia_std::index::get(&self.arena, 0..), unsafe { nikaia_std::proven::mul::<i64>(2, self.var_count()) });
         while (self.inproc.vivify.rank.len() as i64) < self.inproc.vivify.order.len() as i64 { self.inproc.vivify.rank.push(0u32); }
@@ -123,17 +124,21 @@ impl SvSat {
         let share = spent * self.inproc.vivify.learned / 1000;
         if share > 0 {
             let part: i64 = if tier1 == tier2 { 6 } else { 3 };
+            let before = self.yield_so_far(SV_PASS_VIVIFY);
             let first = self.vivify_learned(0, tier1);
-            self.vivify_each(&first, base + share * part / 7);
+            self.vivify_each(&first, start + share * part / 7);
             let second = self.vivify_learned(tier1 + 1, tier2);
-            self.vivify_each(&second, base + share * 6 / 7);
+            self.vivify_each(&second, start + share * 6 / 7);
             let third = self.vivify_learned(tier2 + 1, 4294967295i64);
-            self.vivify_each(&third, base + share);
+            self.vivify_each(&third, start + share);
+            self.yield_note(SV_PASS_VIVIFY, &before);
         }
         let rest = spent * self.inproc.vivify.given / 1000;
         if rest > 0 && !self.refuted {
+            let before = self.yield_so_far(SV_PASS_VIVIFY_IRR);
             let query = self.vivify_given();
-            self.vivify_each(&query, base + share + rest);
+            self.vivify_each(&query, start + share + rest);
+            self.yield_note(SV_PASS_VIVIFY_IRR, &before);
         }
         self.vivify_back(0);
         self.inproc.vivify.propagations += self.stats.propagations - base;
@@ -142,7 +147,7 @@ impl SvSat {
     pub(crate) fn vivify_each(&mut self, order: &[u32], limit: i64) {
         for at in order.iter() {
             let at = *at;
-            if self.refuted || self.stats.propagations >= limit || self.book.log.over() { return; }
+            if self.refuted || self.stats.ticks >= limit || self.book.log.over() { return; }
             let c = at as i64;
             if *(&self.arena[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(c, 1) })]) & 2u32 == 0u32 {
                 self.vivify_arm(self.clause_id(c), false);
@@ -579,6 +584,7 @@ pub(crate) fn sv_viv_test(vars: u32, clauses: Vec<Vec<u32>>, lits: Vec<u32>, hin
     let id = s.book.log.learn(&lits, &hints);
     s.add_clause(&lits, id, 2, true);
     s.stats.propagations = 100;
+    s.stats.ticks = 100000;
     s.inproc.vivify.learned = 1000000;
     s.inproc.vivify.given = 0;
     s.vivify();
@@ -619,6 +625,7 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 pub(crate) fn sv_viv_test_given(q: &SvQuery, s: &mut SvSat) -> String {
     s.stats.propagations = 100;
+    s.stats.ticks = 100000;
     s.inproc.vivify.learned = 0;
     s.inproc.vivify.given = 1000000;
     s.vivify();

@@ -1,0 +1,4 @@
+the miter of an adder, congr=0: unsat, closures 0, ANDs 0, XORs 0, if-then-elses 0, merged 0, by equal gates 0
+the miter of an adder, congr=1000: unsat, closures 1, ANDs 32, XORs 240, if-then-elses 128, merged 65, by equal gates 64
+two adders and random clauses, congr=0: sat, closures 0, ANDs 0, XORs 0, if-then-elses 0, merged 0, by equal gates 0
+two adders and random clauses, congr=1000: sat, closures 1, ANDs 32, XORs 240, if-then-elses 128, merged 65, by equal gates 64

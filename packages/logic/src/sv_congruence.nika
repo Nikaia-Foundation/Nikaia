@@ -1,0 +1,1226 @@
+// packages/logic/src/sv_congruence.nika
+//
+// **Gates with equal inputs are merged** (#4730), a step of the inprocessing
+// round (`sv_inproc.nika`): two gates of one kind whose inputs are equal have
+// equal outputs (congruence closure).
+//
+// * **The gates** are read from the irredundant clauses (`sv_congr_gates.nika`):
+//   AND, XOR and if-then-else.
+// * **Units and equal literals** of the binary clauses come first: `a | b` and
+//   `a | -b` give `a`, `a | b` and `-a | -b` say that `a` equals `-b`.
+// * **The closure.** Each literal has a representative, the lowest one it was
+//   merged with. A gate is written over the representatives without its constant
+//   and double inputs; an if-then-else with a constant branch, or one equal to
+//   the condition, becomes an AND, one with opposite branches an XOR. A gate with
+//   no input left, or one, gives a unit or an equality of its own. The others
+//   stand in a table, by their kind and their inputs in order; where one meets an
+//   equal one, their outputs merge, and the gates that name the literal that went
+//   are looked at again.
+// * **The clauses** are then written anew with the representatives
+//   (`merge_clauses`), and the variables that went leave the search with their
+//   place on the reconstruction stack, as after substitution (`subst_remove`),
+//   which also keeps the binary clauses of a variable of a native XOR. A
+//   search with pseudo-Boolean constraints runs none of this (`inproc_due`).
+// * **Subsumption.** The clauses with a merged variable are often equal now, or
+//   part of each other: those that another one of them subsumes are deleted.
+// * **When.** Once before the search (kissat's `preprocesscongruence`) and at the
+//   start of each round's probing, before substitution (kissat's `probe.c`), but
+//   not after sweeping. A call that merges less than one variable in a thousand
+//   delays the next: each such call by one round more.
+// * **The log.** A step follows from the clauses of the one or two gates, the
+//   units and the binary clauses of the equalities, by unit propagation, for an
+//   XOR after a split on its inputs, whose lemmas are deleted again. Only the
+//   clauses that the conflict needs are hints. A literal keeps one clause that
+//   says that it implies its representative; it is replaced when that one moves.
+//
+// Follows `src/congruence.c` and `src/probe.c` of kissat 4.0.5, commit
+// 33c079a734, Copyright (c) 2021-2026 Armin Biere, University of Freiburg, and
+// others, and for the proof `src/rules/congruence/congruence.cpp` of Tactix,
+// commit 5634f677b660829c7864f27ad19108321927e893, Copyright (c) 2026 Haoze Wu,
+// both MIT licence (`packages/logic/NOTICE`). What our data makes different:
+//
+// * kissat only adds the binary clauses of the merges and leaves the rest to
+//   substitution. Ours may be off, so the clauses are written anew here.
+// * Our checker wants the hints of every step, in order. One small propagation
+//   over the gates' own clauses finds them for every rule, where Tactix writes
+//   one chain per rule.
+// * Subsumption takes the binary clauses in, for the rewriting leaves equal ones
+//   there that kissat's substitution would drop.
+// * Every gate waits in one queue from the start, so equal ones meet there and
+//   not while the gates are read. The merges and units are the same, but a merge
+//   that two rules give may count for the other one (`by equal gates`).
+// * A merged variable whose representative gets a value leaves the search as
+//   merged; kissat counts it among the units.
+// * kissat has no limit but the delay. Here the reading of the gates, the closure
+//   and the subsumption each stop past `effort` per mille of the ticks a step of
+//   the round may spend; what is merged until then holds.
+
+/// The closure's knob and its counters.
+pub struct SvCongr {
+	/// The ticks each part may take, per mille of those a step of the round may
+	/// spend; `0` for no closure.
+	pub effort: i64,
+	/// Closures run, and the gates they read, by kind.
+	pub calls: i64,
+	pub ands: i64,
+	pub xors: i64,
+	pub ites: i64,
+	/// The binary clauses learned to complete gates.
+	pub binaries: i64,
+	/// The merges of two literals, and those of them by two equal gates; the
+	/// variables that left the search for that; the units, with what follows from
+	/// them, without the merged variables; the clauses subsumed.
+	pub merges: i64,
+	pub matched: i64,
+	pub left: i64,
+	pub units: i64,
+	pub subsumed: i64,
+	pub ticks: i64,
+	/// The steps the gates' clauses did not give; there should be none.
+	missed: i64,
+	/// How many rounds the next closure still waits, and how many it did.
+	wait: i64,
+	delay: i64,
+}
+
+/// The effort of the closure, per mille.
+/// Off: measured branch by branch it gains in none, and what it finds in its
+/// first rounds does not tell the files it helps from those it harms
+/// (`docs/solver-research.md`, sections 7.32 and 7.36).
+pub comptime SV_CONGR_EFFORT: i64 = 0
+
+/// The constants a literal's representative may stand for.
+comptime SV_CONGR_TRUE: u32 = 4294967294
+comptime SV_CONGR_FALSE: u32 = 4294967295
+
+/// The clauses that one step may follow from, and the propagation over them.
+struct SvCongrFacts {
+	clauses: SvClauses,
+	ids: Vec[u32],
+	/// Per literal `1` where it is true, `2` where false; the true ones in order,
+	/// each with the clause that made it so, `-1` where it is assumed.
+	value: Vec[u8],
+	trail: Vec[(u32, i64)],
+	/// Per variable, whether the conflict needs it.
+	needs: Vec[bool],
+}
+
+/// What a gate is over the representatives: its kind, whether its output is
+/// negated (`1`). The inputs stand in `inputs` of the work.
+struct SvCongrShape {
+	kind: u32,
+	flip: u32,
+}
+
+/// The closure with the effort it has where none is given.
+fn sv_congr() -> SvCongr {
+	return SvCongr {
+		effort: SV_CONGR_EFFORT,
+		calls: 0,
+		ands: 0,
+		xors: 0,
+		ites: 0,
+		binaries: 0,
+		merges: 0,
+		matched: 0,
+		left: 0,
+		units: 0,
+		subsumed: 0,
+		ticks: 0,
+		missed: 0,
+		wait: 0,
+		delay: 0,
+	}
+}
+
+/// No facts over `lits` literals.
+fn sv_congr_facts(lits: i64) -> SvCongrFacts {
+	let mut f = SvCongrFacts {
+		clauses: sv_clauses(),
+		ids: [],
+		value: [],
+		trail: [],
+		needs: [],
+	}
+	for l in 0..<lits {
+		f.value.push(0)
+		if l % 2 == 0 {
+			f.needs.push(false)
+		}
+	}
+	return f
+}
+
+impl SvCongrFacts {
+	fn clear(ref mut self) {
+		self.clauses.words.truncate(0)
+		self.clauses.ends.truncate(0)
+		self.ids.truncate(0)
+	}
+
+	/// Adds the clause of `lits` with log entry `id`.
+	fn add(ref mut self, lits: ref Vec[u32], id: u32) {
+		for l in lits {
+			self.clauses.words.push(l)
+		}
+		self.clauses.end()
+		self.ids.push(id)
+	}
+
+	/// Makes literal `l` true by clause `by`.
+	fn assign(ref mut self, l: u32, by: i64) {
+		self.value[l as i64] = 1
+		self.value[(l ^ 1) as i64] = 2
+		self.trail.push((l, by))
+	}
+
+	/// The open literal of clause `c` if it is the only one; else
+	/// `SV_CONGR_TRUE` where the clause holds or has more, `SV_CONGR_FALSE` where
+	/// all are false.
+	fn unit(ref self, c: i64) -> u32 {
+		let mut open = SV_CONGR_FALSE
+		for i in self.clauses.from(c)..<self.clauses.from(c + 1) {
+			let l = self.clauses.words[i]
+			let v = self.value[l as i64]
+			if v == 1 || (v == 0 && open != SV_CONGR_FALSE) {
+				return SV_CONGR_TRUE
+			}
+			if v == 0 {
+				open = l
+			}
+		}
+		return open
+	}
+
+	/// Propagates to the end; the clause in conflict, or `-1`.
+	fn propagate(ref mut self) -> i64 {
+		let mut changed = true
+		while changed {
+			changed = false
+			for c in 0..<self.ids.len() {
+				let l = self.unit(c)
+				if l == SV_CONGR_FALSE {
+					return c
+				}
+				if l != SV_CONGR_TRUE {
+					self.assign(l, c)
+					changed = true
+				}
+			}
+		}
+		return -1
+	}
+
+	/// An open literal of a clause that does not hold, or `SV_CONGR_FALSE`.
+	fn open(ref self) -> u32 {
+		for c in 0..<self.ids.len() {
+			let mut open = SV_CONGR_FALSE
+			let mut holds = false
+			for i in self.clauses.from(c)..<self.clauses.from(c + 1) {
+				let l = self.clauses.words[i]
+				if self.value[l as i64] == 1 {
+					holds = true
+				} else if self.value[l as i64] == 0 {
+					open = l
+				}
+			}
+			if !holds {
+				return open
+			}
+		}
+		return SV_CONGR_FALSE
+	}
+
+	/// Notes that the conflict needs the literals of clause `c`.
+	fn need(ref mut self, c: i64) {
+		for i in self.clauses.from(c)..<self.clauses.from(c + 1) {
+			self.needs[sv_sat_var(self.clauses.words[i])] = true
+		}
+	}
+
+	/// The hints for the conflict in clause `c`: the clauses it needs in the
+	/// order they made their literals true, and `c`.
+	fn hints(ref mut self, c: i64) -> Vec[u32] {
+		let mut back: Vec[u32] = [self.ids[c]]
+		self.need(c)
+		for i in 0..<self.trail.len() {
+			let (l, by) = self.trail[self.trail.len() - 1 - i]
+			if by >= 0 && self.needs[sv_sat_var(l)] {
+				back.push(self.ids[by])
+				self.need(by)
+			}
+		}
+		for i in 0..<self.clauses.words.len() {
+			self.needs[sv_sat_var(self.clauses.words[i])] = false
+		}
+		back.reverse()
+		return back
+	}
+
+	/// Takes every literal back.
+	fn forget(ref mut self) {
+		for (l, _) in self.trail {
+			self.value[l as i64] = 0
+			self.value[(l ^ 1) as i64] = 0
+		}
+		self.trail.truncate(0)
+	}
+}
+
+/// The clause `a | b` with the constants left out, `null` where it always holds.
+fn sv_congr_clause(a: u32, b: u32) -> Vec[u32]? {
+	if a == SV_CONGR_TRUE || b == SV_CONGR_TRUE || a == (b ^ 1) {
+		return null
+	}
+	let mut lits: Vec[u32] = []
+	for l in [a, b] {
+		if l != SV_CONGR_FALSE && !lits.contains(l) {
+			lits.push(l)
+		}
+	}
+	return lits
+}
+
+impl SvCongrWork {
+	/// Puts gate `g` in the queue, unless it is there or done.
+	fn wake(ref mut self, g: u32) {
+		let at = g as i64
+		if !self.gates[at].waits && !self.gates[at].done {
+			self.gates[at].waits = true
+			self.queue.push(g)
+		}
+	}
+
+	/// Puts the gates that name variable `v` in the queue.
+	fn wake_all(ref mut self, v: i64) {
+		self.ticks += self.uses.len(v)
+		for i in 0..<self.uses.len(v) {
+			let g = self.uses.at(v, i)
+			self.wake(g)
+		}
+	}
+
+	/// Lays out the table and the lists of the gates, and puts all in the queue.
+	fn begin(ref mut self) {
+		let mut size = 16
+		while size < 2 * self.gates.len() {
+			size = 2 * size
+		}
+		for _ in 0..<size {
+			self.heads.push(SV_CONGR_NONE)
+		}
+		let mut rooms: Vec[u32] = []
+		for _ in 0..<self.uses.count() {
+			rooms.push(0)
+		}
+		for g in self.gates {
+			rooms[sv_sat_var(g.out)] += 1
+		}
+		for l in self.ins {
+			rooms[sv_sat_var(l)] += 1
+		}
+		self.uses.lay(rooms, 0, 0)
+		for g in 0..<self.gates.len() {
+			let gate = self.gates[g]
+			self.uses.push(sv_sat_var(gate.out), g as u32)
+			for i in gate.from..<gate.from + gate.size {
+				let v = sv_sat_var(self.ins[i])
+				self.uses.push(v, g as u32)
+			}
+			self.wake(g as u32)
+		}
+	}
+
+	/// Takes gate `g` out of the table.
+	fn unlist(ref mut self, g: u32) {
+		let gate = self.gates[g as i64]
+		if !gate.listed {
+			return
+		}
+		self.gates[g as i64].listed = false
+		let place = self.place(gate.hash)
+		let mut at = self.heads[place]
+		if at == g {
+			self.heads[place] = gate.next
+			return
+		}
+		while at != SV_CONGR_NONE {
+			let next = self.gates[at as i64].next
+			if next == g {
+				self.gates[at as i64].next = gate.next
+				return
+			}
+			at = next
+		}
+	}
+
+	fn place(ref self, hash: u64) -> i64 {
+		return (hash & (self.heads.len() as u64 - 1)) as i64
+	}
+
+	/// The gate of the table with the shape `s` over `inputs`; where there is
+	/// none, `SV_CONGR_NONE`, and `g` stands there now.
+	fn meet(ref mut self, g: u32, s: SvCongrShape) -> u32 {
+		let mut hash = sv_congr_mix(s.kind as u64 + 1)
+		for l in self.inputs {
+			hash = sv_congr_mix(hash.wrapping_add(l as u64))
+		}
+		let place = self.place(hash)
+		let mut at = self.heads[place]
+		while at != SV_CONGR_NONE {
+			self.ticks += 1
+			if self.equals(at as i64, s.kind, hash) {
+				return at
+			}
+			at = self.gates[at as i64].next
+		}
+		let n = g as i64
+		let from = self.gates[n].from
+		for i in 0..<self.inputs.len() {
+			self.now[from + i] = self.inputs[i]
+		}
+		self.gates[n].now_kind = s.kind
+		self.gates[n].flip = s.flip
+		self.gates[n].left = self.inputs.len()
+		self.gates[n].hash = hash
+		self.gates[n].next = self.heads[place]
+		self.gates[n].listed = true
+		self.heads[place] = g
+		return SV_CONGR_NONE
+	}
+
+	/// Whether gate `g` of the table has this kind and these `inputs`.
+	fn equals(ref self, g: i64, kind: u32, hash: u64) -> bool {
+		let gate = self.gates[g]
+		return gate.hash == hash && gate.now_kind == kind && gate.left == self.inputs.len()
+			&& self.now[gate.from..<gate.from + gate.left] == self.inputs[0..<self.inputs.len()]
+	}
+
+	/// Leaves the single literal `l` of a gate.
+	fn same(ref mut self, l: u32, flip: u32) -> SvCongrShape {
+		self.inputs = [l]
+		return SvCongrShape { kind: SV_CONGR_SAME, flip: flip }
+	}
+
+	/// The shape of the AND of `lits`, whose output is `out` negated by `flip`.
+	fn shape_and(ref mut self, mut lits: Vec[u32], out: u32, flip: u32) -> SvCongrShape {
+		lits.sort()
+		self.inputs.truncate(0)
+		for l in lits {
+			let n = self.inputs.len()
+			// The constants are the highest literals.
+			if l == SV_CONGR_FALSE || (l != SV_CONGR_TRUE && l == (out ^ flip ^ 1))
+				|| (n > 0 && self.inputs[n - 1] == (l ^ 1)) {
+				return self.same(SV_CONGR_FALSE, flip)
+			}
+			if l != SV_CONGR_TRUE && (n == 0 || self.inputs[n - 1] != l) {
+				self.inputs.push(l)
+			}
+		}
+		if self.inputs.len() == 0 {
+			return self.same(SV_CONGR_TRUE, flip)
+		}
+		if self.inputs.len() == 1 {
+			return self.same(self.inputs[0], flip)
+		}
+		return SvCongrShape { kind: SV_CONGR_AND, flip: flip }
+	}
+
+	/// The shape of the XOR of `lits`.
+	fn shape_xor(ref mut self, mut lits: Vec[u32]) -> SvCongrShape {
+		lits.sort()
+		self.inputs.truncate(0)
+		let mut flip: u32 = 0
+		for l in lits {
+			if l == SV_CONGR_TRUE || l == SV_CONGR_FALSE {
+				flip = flip ^ (l & 1) ^ 1
+				continue
+			}
+			flip = flip ^ (l & 1)
+			let x = l & 4294967294
+			let n = self.inputs.len()
+			if n > 0 && self.inputs[n - 1] == x {
+				self.inputs.truncate(n - 1)
+			} else {
+				self.inputs.push(x)
+			}
+		}
+		if self.inputs.len() == 0 {
+			return self.same(SV_CONGR_FALSE, flip)
+		}
+		if self.inputs.len() == 1 {
+			return self.same(self.inputs[0], flip)
+		}
+		return SvCongrShape { kind: SV_CONGR_XOR, flip: flip }
+	}
+
+	/// The shape of `t` where `c` holds and `e` where not.
+	fn shape_ite(ref mut self, c: u32, t: u32, e: u32, out: u32) -> SvCongrShape {
+		if c == SV_CONGR_TRUE || t == e {
+			return self.same(t, 0)
+		}
+		if c == SV_CONGR_FALSE {
+			return self.same(e, 0)
+		}
+		if t == (e ^ 1) {
+			return self.shape_xor([c, e])
+		}
+		if t == SV_CONGR_TRUE || t == c {
+			return self.shape_and([c ^ 1, e ^ 1], out, 1)
+		}
+		if t == SV_CONGR_FALSE || t == (c ^ 1) {
+			return self.shape_and([c ^ 1, e], out, 0)
+		}
+		if e == SV_CONGR_FALSE || e == c {
+			return self.shape_and([c, t], out, 0)
+		}
+		if e == SV_CONGR_TRUE || e == (c ^ 1) {
+			return self.shape_and([c, t ^ 1], out, 1)
+		}
+		let (yes, no) = if (c & 1) == 1 { (e, t) } else { (t, e) }
+		let flip = yes & 1
+		self.inputs = [c & 4294967294, yes ^ flip, no ^ flip]
+		return SvCongrShape { kind: SV_CONGR_ITE, flip: flip }
+	}
+}
+
+impl SvSat {
+	/// Merges the outputs of equal gates, at level zero with the trail
+	/// propagated, the binary clauses in their lists and no literal with a value
+	/// in a clause (`merge_units`).
+	fn congruence(ref mut self) {
+		if self.refuted || self.book.log.over() {
+			return
+		}
+		if self.inproc.congr.wait > 0 {
+			self.inproc.congr.wait -= 1
+			return
+		}
+		self.inproc.congr.calls += 1
+		let nvars = self.var_count()
+		self.inproc_reserve(nvars)
+		self.inproc.merge.begin(nvars)
+		self.subst_reserve(nvars)
+		let effort = self.inproc.congr.effort
+		let most = self.inproc_share(effort, self.inproc.congr.ticks)
+		let mut w = self.congr_extract(most)
+		for g in w.gates {
+			if g.kind == SV_CONGR_AND {
+				self.inproc.congr.ands += 1
+			} else if g.kind == SV_CONGR_XOR {
+				self.inproc.congr.xors += 1
+			} else {
+				self.inproc.congr.ites += 1
+			}
+		}
+		self.inproc.congr.ticks += w.ticks
+		w.ticks = 0
+		w.most = self.inproc_share(effort, self.inproc.congr.ticks)
+		let fixed = self.trail.len()
+		w.seen = fixed
+		w.begin()
+		let mut f = sv_congr_facts(self.value.len())
+		self.congr_units(w)
+		self.congr_equal(w, f)
+		self.congr_close(w, f)
+		self.inproc.congr.ticks += w.ticks
+		w.ticks = 0
+		w.most = self.inproc_share(effort, self.inproc.congr.ticks)
+		let mut merged = 0
+		if w.some && !self.refuted {
+			merged = self.congr_rewrite(w)
+			self.inproc.congr.left += merged
+			self.inproc.congr.ticks += w.ticks
+		}
+		self.inproc.congr.units += self.trail.len() - fixed
+		self.congr_delay(merged)
+	}
+
+	/// Puts the next call off where this one merged few variables.
+	fn congr_delay(ref mut self, merged: i64) {
+		let mut active = 0
+		for v in 0..<self.var_count() {
+			if self.sweep_active(v) {
+				active += 1
+			}
+		}
+		let d = self.inproc.congr.delay
+		self.inproc.congr.delay = if merged * 1000 < active { d + 1 } else { d / 2 }
+		self.inproc.congr.wait = self.inproc.congr.delay
+	}
+
+	/// The representative of literal `l`; every literal on the way gets a clause
+	/// that says that it implies it.
+	fn congr_find(ref mut self, l: u32) -> u32 {
+		let mut path: Vec[u32] = []
+		let mut root = l
+		while self.inproc.merge.into[root as i64] != root {
+			path.push(root)
+			root = self.inproc.merge.into[root as i64]
+		}
+		for x in path.iter().rev().skip(1) {
+			let at = x as i64
+			let next = self.inproc.merge.into[at] as i64
+			let old = self.inproc.merge.by[at]
+			let id = self.book.log.learn([x ^ 1, root], [old, self.inproc.merge.by[next]])
+			self.stats.learned += 1
+			self.book.log.delete(old)
+			self.inproc.merge.by[at] = id
+			self.inproc.merge.into[at] = root
+		}
+		return root
+	}
+
+	/// The representative of `l`, or the constant that it is.
+	fn congr_map(ref mut self, l: u32) -> u32 {
+		let r = self.congr_find(l)
+		let value = self.lit_value(r)
+		return if value > 0 { SV_CONGR_TRUE } else if value < 0 { SV_CONGR_FALSE } else { r }
+	}
+
+	/// Adds to `f` what ties `l` to its representative, and that one's unit.
+	fn congr_tie(ref mut self, mut f: SvCongrFacts, l: u32) {
+		let r = self.congr_find(l)
+		self.congr_find(l ^ 1)
+		if r != l {
+			f.add([l ^ 1, r], self.inproc.merge.by[l as i64])
+			f.add([l, r ^ 1], self.inproc.merge.by[(l ^ 1) as i64])
+		}
+		let value = self.lit_value(r)
+		if value != 0 {
+			f.add([if value > 0 { r } else { r ^ 1 }], self.unit[sv_sat_var(r)] as u32)
+		}
+	}
+
+	/// Adds to `f` the clauses of gate `g` and what ties its literals.
+	fn congr_facts(ref mut self, mut w: SvCongrWork, mut f: SvCongrFacts, g: u32) {
+		let gate = w.gates[g as i64]
+		self.congr_tie(f, gate.out)
+		for i in gate.from..<gate.from + gate.size {
+			self.congr_tie(f, w.ins[i])
+		}
+		for d in gate.defs_from..<gate.defs_to {
+			f.add(w.defs.clause(d), w.def_ids[d])
+		}
+		w.ticks += gate.size
+	}
+
+	/// Learns the clause of `lits` from the facts, with a split where they do not
+	/// give it by propagation; its log entry, or `-1`.
+	fn congr_prove(ref mut self, mut f: SvCongrFacts, lits: Vec[u32]) -> i64 {
+		for l in lits {
+			f.assign(l ^ 1, -1)
+		}
+		let conflict = f.propagate()
+		if conflict >= 0 {
+			let hints = f.hints(conflict)
+			f.forget()
+			self.stats.learned += 1
+			return self.book.log.learn(lits, hints) as i64
+		}
+		let split = f.open()
+		f.forget()
+		if split == SV_CONGR_FALSE {
+			return -1
+		}
+		let mut more = lits.clone()
+		more.push(split)
+		let one = self.congr_prove(f, more)
+		if one < 0 {
+			return -1
+		}
+		more = lits.clone()
+		more.push(split ^ 1)
+		let two = self.congr_prove(f, more)
+		if two < 0 {
+			self.book.log.delete(one as u32)
+			return -1
+		}
+		let id = self.book.log.learn(lits, [one as u32, two as u32])
+		self.stats.learned += 1
+		self.book.log.delete(one as u32)
+		self.book.log.delete(two as u32)
+		return id as i64
+	}
+
+	/// Learns `-a | b` and `a | -b` from the facts: the log entries of the two to
+	/// `ids`, or, where a constant is among `a` and `b`, the unit to `units`.
+	/// False where the facts do not give one.
+	fn congr_prove_both(
+		ref mut self,
+		mut f: SvCongrFacts,
+		a: u32,
+		b: u32,
+		mut units: Vec[(u32, u32)],
+		mut ids: Vec[u32],
+	) -> bool {
+		for (x, y) in [(a ^ 1, b), (a, b ^ 1)] {
+			let lits = sv_congr_clause(x, y) ?? continue
+			let id = self.congr_prove(f, lits.clone())
+			if id < 0 {
+				self.inproc.congr.missed += 1
+				return false
+			}
+			if lits.len() == 0 {
+				self.refuted = true
+				return true
+			}
+			if lits.len() == 1 {
+				units.push((lits[0], id as u32))
+			} else {
+				ids.push(id as u32)
+			}
+		}
+		return true
+	}
+
+	/// Merges `a` and `b`, representatives or constants that the facts make
+	/// equal; whether that said anything new.
+	fn congr_merge(
+		ref mut self,
+		mut w: SvCongrWork,
+		mut f: SvCongrFacts,
+		a: u32,
+		b: u32,
+	) -> bool {
+		if a == b {
+			return false
+		}
+		let mut units: Vec[(u32, u32)] = []
+		let mut ids: Vec[u32] = []
+		if !self.congr_prove_both(f, a, b, units, ids) {
+			return false
+		}
+		if self.refuted {
+			return true
+		}
+		if ids.len() == 2 {
+			self.congr_join(w, a, b, ids[0], ids[1])
+		} else {
+			self.congr_assign(w, units)
+		}
+		return true
+	}
+
+	/// Puts the higher one of `a` and `b` under the other; `there` is the log
+	/// entry of `-a | b`, `back` that of `a | -b`.
+	fn congr_join(
+		ref mut self,
+		mut w: SvCongrWork,
+		a: u32,
+		b: u32,
+		there: u32,
+		back: u32,
+	) {
+		let (x, r, down, up) = if a > b { (a, b, there, back) } else { (b, a, back, there) }
+		self.inproc.merge.into[x as i64] = r
+		self.inproc.merge.by[x as i64] = down
+		self.inproc.merge.into[(x ^ 1) as i64] = r ^ 1
+		self.inproc.merge.by[(x ^ 1) as i64] = up
+		w.some = true
+		let v = sv_sat_var(x)
+		// The clauses of a variable of a native XOR stay, and are found again.
+		if self.inproc.subst.tied[v] != (r ^ (x & 1)) + 1 {
+			self.inproc.congr.merges += 1
+		}
+		w.wake_all(v)
+		for i in 0..<w.uses.len(v) {
+			let g = w.uses.at(v, i)
+			w.uses.push(sv_sat_var(r), g)
+		}
+		w.uses.truncate(v, 0)
+	}
+
+	/// Assigns the units, each with its log entry, and what follows from them.
+	fn congr_assign(ref mut self, mut w: SvCongrWork, units: ref Vec[(u32, u32)]) {
+		for (l, id) in units {
+			if !self.refuted {
+				self.assign_unit(l, id)
+			}
+		}
+		self.inproc_settle()
+		while w.seen < self.trail.len() && !self.refuted {
+			let l = self.trail[w.seen]
+			w.seen += 1
+			let r = self.congr_find(l)
+			if self.lit_value(r) <= 0 {
+				let hints = [self.unit[sv_sat_var(l)] as u32, self.inproc.merge.by[l as i64]]
+				let id = self.book.log.learn([r], hints)
+				self.stats.learned += 1
+				self.assign_unit(r, id)
+				self.inproc_settle()
+			}
+			w.wake_all(sv_sat_var(r))
+		}
+	}
+
+	/// Finds `a` where `a | b` and `a | -b` are clauses.
+	fn congr_units(ref mut self, mut w: SvCongrWork) {
+		let mut units: Vec[(u32, u32)] = []
+		for l in 0..<self.value.len() {
+			if self.binaries.len(l) < 2 || !self.sweep_active(l / 2) {
+				continue
+			}
+			self.congr_mark(w, l, true)
+			for i in 0..<self.binaries.len(l) {
+				let to = self.binaries.at(l, i)
+				let other = w.spot[(to.blocker ^ 1) as i64]
+				if other > 0 {
+					let id = self.book.log.learn([l as u32], [to.clause >> 1, other - 1])
+					self.stats.learned += 1
+					units.push((l as u32, id))
+					break
+				}
+			}
+			self.congr_mark(w, l, false)
+		}
+		if units.len() > 0 {
+			self.congr_assign(w, units)
+		}
+	}
+
+	/// Merges `a` and `-b` where `a | b` and `-a | -b` are clauses.
+	fn congr_equal(ref mut self, mut w: SvCongrWork, mut f: SvCongrFacts) {
+		let mut pairs: Vec[(u32, u32, u32, u32)] = []
+		for v in 0..<self.var_count() {
+			if self.binaries.len(2 * v) == 0 || self.binaries.len(2 * v + 1) == 0 {
+				continue
+			}
+			self.congr_mark(w, 2 * v, true)
+			w.ticks += sv_list_ticks(self.binaries.len(2 * v + 1))
+			for i in 0..<self.binaries.len(2 * v + 1) {
+				let to = self.binaries.at(2 * v + 1, i)
+				let other = w.spot[(to.blocker ^ 1) as i64]
+				if other > 0 && sv_sat_var(to.blocker) > v {
+					pairs.push((2 * v as u32, to.blocker, to.clause >> 1, other - 1))
+				}
+			}
+			self.congr_mark(w, 2 * v, false)
+		}
+		for (a, b, there, back) in pairs {
+			if self.refuted {
+				return
+			}
+			f.clear()
+			self.congr_tie(f, a)
+			self.congr_tie(f, b)
+			f.add([a ^ 1, b], there)
+			f.add([a, b ^ 1], back)
+			let x = self.congr_map(a)
+			let y = self.congr_map(b)
+			self.congr_merge(w, f, x, y)
+		}
+	}
+
+	/// Looks at the gates of the queue until none is left.
+	fn congr_close(ref mut self, mut w: SvCongrWork, mut f: SvCongrFacts) {
+		while w.at < w.queue.len() && !self.refuted && !w.over() && !self.book.log.over() {
+			let g = w.queue[w.at]
+			w.at += 1
+			w.gates[g as i64].waits = false
+			w.unlist(g)
+			if !w.gates[g as i64].done {
+				self.congr_look(w, f, g)
+			}
+		}
+	}
+
+	/// The shape of gate `g`, whose output is `out` now.
+	fn congr_shape(ref mut self, mut w: SvCongrWork, g: u32, out: u32) -> SvCongrShape {
+		let gate = w.gates[g as i64]
+		let mut lits: Vec[u32] = []
+		for i in gate.from..<gate.from + gate.size {
+			lits.push(self.congr_map(w.ins[i]))
+		}
+		w.ticks += 1 + gate.size
+		return if gate.kind == SV_CONGR_AND {
+			w.shape_and(lits, out, 0)
+		} else if gate.kind == SV_CONGR_XOR {
+			w.shape_xor(lits)
+		} else {
+			w.shape_ite(lits[0], lits[1], lits[2], out)
+		}
+	}
+
+	/// Looks at gate `g`: merges what it says by itself, or with an equal one, or
+	/// puts it in the table.
+	fn congr_look(ref mut self, mut w: SvCongrWork, mut f: SvCongrFacts, g: u32) {
+		let out = self.congr_map(w.gates[g as i64].out)
+		let shape = self.congr_shape(w, g, out)
+		let left = out ^ shape.flip
+		f.clear()
+		if shape.kind == SV_CONGR_SAME {
+			w.gates[g as i64].done = true
+			if left != w.inputs[0] {
+				self.congr_facts(w, f, g)
+				let right = w.inputs[0]
+				self.congr_merge(w, f, left, right)
+			}
+			return
+		}
+		if shape.kind == SV_CONGR_XOR && w.inputs.contains(left & 4294967294) {
+			w.gates[g as i64].done = true
+			return
+		}
+		if shape.kind == SV_CONGR_AND && left == SV_CONGR_TRUE {
+			w.gates[g as i64].done = true
+			self.congr_facts(w, f, g)
+			self.congr_inputs(w, f)
+			return
+		}
+		let h = w.meet(g, shape)
+		if h == SV_CONGR_NONE {
+			return
+		}
+		w.gates[g as i64].done = true
+		let other = self.congr_map(w.gates[h as i64].out) ^ w.gates[h as i64].flip
+		if left != other {
+			self.congr_facts(w, f, g)
+			self.congr_facts(w, f, h)
+			if self.congr_merge(w, f, left, other) {
+				self.inproc.congr.matched += 1
+			}
+		}
+	}
+
+	/// Makes the inputs of an AND that holds true.
+	fn congr_inputs(ref mut self, mut w: SvCongrWork, mut f: SvCongrFacts) {
+		let mut units: Vec[(u32, u32)] = []
+		for i in 0..<w.inputs.len() {
+			let l = w.inputs[i]
+			let id = self.congr_prove(f, [l])
+			if id < 0 {
+				self.inproc.congr.missed += 1
+			} else {
+				units.push((l, id as u32))
+			}
+		}
+		self.congr_assign(w, units)
+	}
+
+	/// Writes the clauses anew with the representatives and takes the merged
+	/// variables out of the search; how many.
+	fn congr_rewrite(ref mut self, mut w: SvCongrWork) -> i64 {
+		let mut touched: Vec[bool] = []
+		for _ in 0..<self.var_count() {
+			touched.push(false)
+		}
+		for l in 0..<self.value.len() {
+			let r = self.congr_find(l as u32)
+			if r != l as u32 {
+				touched[sv_sat_var(r)] = true
+			}
+		}
+		// One with a value needs no other's.
+		for l in 0..<self.value.len() {
+			if self.inproc.merge.into[l] != l as u32 && self.lit_value(l as u32) != 0 {
+				self.book.log.delete(self.inproc.merge.by[l])
+				self.inproc.merge.into[l] = l as u32
+			}
+		}
+		self.unfold_binaries()
+		self.merge_clauses()
+		if !self.refuted {
+			self.congr_subsume(w, touched)
+		}
+		let merged = self.subst_remove()
+		self.rewatch()
+		self.inproc_settle()
+		return merged
+	}
+
+	/// Deletes the irredundant clauses with a variable of `touched` that another
+	/// one of them subsumes, the short ones first.
+	fn congr_subsume(ref mut self, mut w: SvCongrWork, touched: ref Vec[bool]) {
+		let mut keys: Vec[(u32, u32)] = []
+		let mut c: i64 = 0
+		while c < self.arena.len() {
+			let size = self.arena[c] as i64
+			if self.congr_takes(c) {
+				let mut some = false
+				for l in self.arena[c + 3..<c + 3 + size] {
+					if touched[(l >> 1) as i64] {
+						some = true
+					}
+				}
+				if some {
+					keys.push((size as u32, c as u32))
+				}
+			}
+			c += size + 3
+		}
+		keys.sort()
+		for l in 0..<w.threes.count() {
+			w.threes.truncate(l, 0)
+		}
+		for (_, c) in keys {
+			if w.over() {
+				return
+			}
+			self.congr_subsume_one(w, c)
+		}
+	}
+
+	/// Deletes clause `c` if one of the lists `threes` subsumes it, or puts it in
+	/// the shortest of its literals' lists.
+	fn congr_subsume_one(ref mut self, mut w: SvCongrWork, c: u32) {
+		let from = c as i64 + 3
+		let to = from + self.arena[c as i64] as i64
+		for l in self.arena[from..<to] {
+			self.inproc.marked[l as i64] = true
+		}
+		let mut subsumed = false
+		let mut least = self.arena[from] as i64
+		for at in from..<to {
+			let l = self.arena[at] as i64
+			if w.threes.len(l) < w.threes.len(least) {
+				least = l
+			}
+			for i in 0..<w.threes.len(l) {
+				if self.congr_covers(w.threes.at(l, i) as i64) {
+					subsumed = true
+					break
+				}
+			}
+			w.ticks += 1 + w.threes.len(l)
+			if subsumed {
+				break
+			}
+		}
+		for l in self.arena[from..<to] {
+			self.inproc.marked[l as i64] = false
+		}
+		if subsumed {
+			self.inproc_retry(c as i64)
+			self.inproc_delete(c as i64)
+			self.inproc.congr.subsumed += 1
+		} else {
+			w.threes.push(least, c)
+		}
+	}
+
+	/// Whether every literal of clause `c` is marked.
+	fn congr_covers(ref self, c: i64) -> bool {
+		for l in self.arena[c + 3..<c + 3 + self.arena[c] as i64] {
+			if !self.inproc.marked[l as i64] {
+				return false
+			}
+		}
+		return true
+	}
+}
+
+/// A search over `q` whose rounds merge equal gates and do nothing else.
+fn sv_congr_test(q: ref SvQuery) -> SvSat? {
+	let mut s = sv_sat_of(q) ?? return null
+	s.inproc.elim = 0
+	s.inproc.subsume = false
+	s.inproc.congr.effort = 1000
+	return s
+}
+
+/// Adds to `out` the clauses of `o = a & b`.
+fn sv_congr_test_and(mut out: Vec[Vec[u32]], o: u32, a: u32, b: u32) {
+	out.push([o ^ 1, a])
+	out.push([o ^ 1, b])
+	out.push([o, a ^ 1, b ^ 1])
+}
+
+/// Adds to `out` the clauses of `o = a ^ b`.
+fn sv_congr_test_xor(mut out: Vec[Vec[u32]], o: u32, a: u32, b: u32) {
+	out.push([o ^ 1, a, b])
+	out.push([o ^ 1, a ^ 1, b ^ 1])
+	out.push([o, a ^ 1, b])
+	out.push([o, a, b ^ 1])
+}
+
+/// Adds to `out` the clauses of `o = c ? t : e`.
+fn sv_congr_test_ite(mut out: Vec[Vec[u32]], o: u32, c: u32, t: u32, e: u32) {
+	out.push([c ^ 1, o ^ 1, t])
+	out.push([c ^ 1, o, t ^ 1])
+	out.push([c, o ^ 1, e])
+	out.push([c, o, e ^ 1])
+}
+
+/// Adds to `out` an adder of two numbers of `width` bits, the variables `4 * i`
+/// and `4 * i + 2` as literals, whose own variables start at the literal
+/// `from`, the carry in first; the sums.
+fn sv_congr_test_adder(mut out: Vec[Vec[u32]], width: u32, from: u32) -> Vec[u32] {
+	let mut sums: Vec[u32] = []
+	for i in 0..<width {
+		let a = 4 * i
+		let b = 4 * i + 2
+		// The carry in is the last variable of the place before.
+		let c = from + 10 * i
+		sv_congr_test_xor(out, c + 2, a, b)
+		sv_congr_test_xor(out, c + 4, c, c + 2)
+		sv_congr_test_and(out, c + 6, b, a)
+		sv_congr_test_and(out, c + 8, c + 2, c)
+		sv_congr_test_and(out, c + 11, c + 7, c + 9)
+		sums.push(c + 4)
+	}
+	return sums
+}
+
+/// The miter of two copies of an adder: some sum of theirs differs. The carry
+/// into both is one variable, by two clauses.
+fn sv_congr_test_miter(width: u32) -> SvQuery {
+	let mut clauses: Vec[Vec[u32]] = []
+	let one = 4 * width
+	let two = one + 10 * width + 2
+	let sums = sv_congr_test_adder(clauses, width, one)
+	let others = sv_congr_test_adder(clauses, width, two)
+	clauses.push([one, two ^ 1])
+	clauses.push([one ^ 1, two])
+	let differ = two + 10 * width + 2
+	let mut some: Vec[u32] = []
+	for i in 0..<width {
+		let d = differ + 2 * i
+		sv_congr_test_xor(clauses, d, sums[i as i64], others[i as i64])
+		some.push(d)
+	}
+	clauses.push(some)
+	return sv_sat_test_query(differ / 2 + width, clauses)
+}
+
+test "equal ANDs merge" {
+	let mut clauses: Vec[Vec[u32]] = [[4, 6, 8], [5, 7, 9]]
+	sv_congr_test_and(clauses, 4, 0, 3)
+	sv_congr_test_and(clauses, 6, 3, 0)
+	let q = sv_sat_test_query(5, clauses)
+	let mut s = sv_congr_test(q) ?? return
+	s.inprocess()
+	let g = ref s.inproc.congr
+	assert(g.ands == 2 && g.merges == 1 && g.matched == 1 && g.missed == 0)
+	assert(s.inproc.gone[3] && !s.inproc.gone[2])
+	assert(g.subsumed == 3)
+	let answer = s.solve(1000)
+	assert(answer == SvSatAnswer::Sat)
+	assert(sv_sat_test_satisfied(q, s) == 8)
+}
+
+test "equal XORs merge, with the signs of their inputs" {
+	let mut clauses: Vec[Vec[u32]] = [[4, 7, 8], [5, 6, 8]]
+	sv_congr_test_xor(clauses, 4, 0, 2)
+	sv_congr_test_xor(clauses, 6, 3, 0)
+	let q = sv_sat_test_query(5, clauses)
+	let mut s = sv_congr_test(q) ?? return
+	s.inprocess()
+	let g = ref s.inproc.congr
+	assert(g.xors == 6 && g.matched == 1 && g.merges == 1 && g.missed == 0)
+	// x3 is the negation of x2.
+	assert(s.inproc.gone[3])
+	let answer = s.solve(1000)
+	assert(answer == SvSatAnswer::Sat)
+	assert(sv_sat_test_satisfied(q, s) == 10)
+	assert(s.holds(4) != s.holds(6))
+}
+
+test "equal if-then-elses merge" {
+	let mut clauses: Vec[Vec[u32]] = [[6, 9, 10], [7, 8, 10]]
+	sv_congr_test_ite(clauses, 6, 0, 2, 4)
+	sv_congr_test_ite(clauses, 9, 1, 5, 3)
+	let q = sv_sat_test_query(6, clauses)
+	let mut s = sv_congr_test(q) ?? return
+	s.inprocess()
+	let g = ref s.inproc.congr
+	assert(g.ites == 2 && g.matched == 1 && g.merges == 1 && g.missed == 0)
+	assert(s.inproc.gone[4])
+	let answer = s.solve(1000)
+	assert(answer == SvSatAnswer::Sat)
+	assert(sv_sat_test_satisfied(q, s) == 10)
+}
+
+test "a merge makes gates of the next level equal, of another kind too" {
+	// x3 = x4 = x0 & x1; x6 = x3 ? x5 : x4 is x3 & x5, as is x7.
+	let mut clauses: Vec[Vec[u32]] = [[12, 14, 16], [13, 15, 4]]
+	sv_congr_test_and(clauses, 6, 0, 2)
+	sv_congr_test_and(clauses, 8, 0, 2)
+	sv_congr_test_ite(clauses, 12, 6, 10, 8)
+	sv_congr_test_and(clauses, 14, 10, 8)
+	let q = sv_sat_test_query(9, clauses)
+	let mut s = sv_congr_test(q) ?? return
+	s.inprocess()
+	assert(s.inproc.congr.merges == 2 && s.inproc.congr.missed == 0)
+	assert(s.inproc.gone[4] && s.inproc.gone[7])
+	let answer = s.solve(1000)
+	assert(answer == SvSatAnswer::Sat)
+	assert(sv_sat_test_satisfied(q, s) == q.clauses.len())
+}
+
+test "the miter of two adders is refuted by merging alone" {
+	let q = sv_congr_test_miter(12)
+	let mut s = sv_congr_test(q) ?? return
+	let answer = s.solve(100000)
+	assert(answer == SvSatAnswer::Unsat)
+	assert(s.stats.conflicts == 0 && s.inproc.congr.calls == 1)
+	// Five gates of each place, of the last one the two of the sum.
+	assert(s.inproc.congr.matched >= 57 && s.inproc.congr.missed == 0)
+	let v = sv_check(q, s.book.log.steps)
+	assert(v.ok)
+}
+
+test "random queries keep their answers through rounds that merge gates" {
+	let mut sat = 0
+	let mut unsat = 0
+	let mut found = 0
+	for seed in 1..<61 {
+		// The large ones reach rounds in the search, with learned clauses.
+		let large = seed % 2 == 1
+		let mut q = if large { sv_sat_test_random3(150, 520, seed) } else {
+			sv_sat_test_random3(60, 130, seed)
+		}
+		// Gates over near variables, so that many share inputs, outputs or an
+		// input with their own output.
+		let mut state = seed * 7919
+		for _ in 0..<(12 + seed % 9) {
+			let mut lits: Vec[u32] = []
+			while lits.len() < 4 {
+				state = (state * 1103515245 + 12345) % 2147483648
+				let l = ((state / 65536) % 24) as u32
+				if !lits.contains(l) && !lits.contains(l ^ 1) {
+					lits.push(l)
+				}
+			}
+			let o = if state % 5 < 2 { lits[0] } else { lits[0] + 24 }
+			if state % 3 == 0 {
+				sv_congr_test_and(q.clauses, o, lits[1], lits[2])
+			} else if state % 3 == 1 {
+				sv_congr_test_xor(q.clauses, o, lits[1], lits[2])
+			} else {
+				sv_congr_test_ite(q.clauses, o, lits[1], lits[2], lits[3])
+			}
+		}
+		if seed % 3 == 0 {
+			q.xors.push(SvXor { vars: [0, 2, 31, 59], odd: true })
+		}
+		let mut s = sv_sat_xor_with(q, if seed % 4 < 2 { 300 } else { 0 }, 5) ?? return
+		s.inproc.first = 1
+		s.inproc.step = 1
+		s.inproc.congr.effort = 1000
+		s.inproc.subst.effort = if seed % 4 == 1 { 10 } else { 0 }
+		s.inproc.backbone.effort = if seed % 6 == 0 { 1000 } else { 0 }
+		s.inproc.sweep.effort = if seed % 8 == 0 { 100 } else { 0 }
+		s.inproc.elim = if seed % 5 == 0 { 0 } else { 2 }
+		s.inproc.subsume = seed % 7 != 0
+		for _ in 0..<(seed % 3) {
+			if !s.refuted {
+				s.inprocess()
+			}
+		}
+		let answer = s.solve(100000)
+		found += s.inproc.congr.merges
+		assert(s.inproc.congr.missed == 0)
+		if answer == SvSatAnswer::Sat {
+			sat += 1
+			assert(sv_sat_test_satisfied(q, s) == q.clauses.len())
+			assert(s.xor_model_holds(q.xors))
+		} else {
+			assert(answer == SvSatAnswer::Unsat)
+			unsat += 1
+			let v = sv_check(q, s.book.log.steps)
+			assert(v.ok)
+		}
+	}
+	assert(sat > 5 && unsat > 5 && found > 40)
+}

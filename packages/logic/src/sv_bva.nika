@@ -14,10 +14,31 @@
 // and the `l'` most of the rests have is added where the reduction
 // `m·n - m - n` grows; the rests without it are dropped. The literals are
 // taken most occurrences first, and `l` again after a replacement. A clause
-// naming an atom twice, a tautology and a second copy of a clause take no
-// part. All of it spends `work` (clauses looked at) and stops at the budget.
+// naming an atom twice, a tautology, a second copy of a clause and a clause
+// longer than `SV_BVA_SIZE` take no part. All of it spends `work` (clauses
+// looked at) and stops at the budget.
+//
+// The two limits, on a clause's length and on a file's atoms, are kissat's
+// (`factorsize`, `factordelay`; section 7.17 of `docs/solver-research.md`).
 
 use std::collections
+
+/// The longest clause that takes part, as kissat's `factorsize`: on longer
+/// ones the products cost work and variables and do not help the search.
+comptime SV_BVA_SIZE: i64 = 5
+
+/// From this many atoms on a file is searched without (`sv_dimacs_file_line`):
+/// kissat's `factordelay` puts variable addition on such files off until the
+/// search has eliminated variables, and ours runs before the search only.
+comptime SV_BVA_ATOMS: i64 = 100000
+
+/// Of a hundred clauses, how many the replacements must save: with fewer the
+/// clauses are left as they are. A smaller formula has to pay for the search
+/// it changes, and below this it did not (section 7.17).
+comptime SV_BVA_SAVES: i64 = 50
+
+/// The work a file gets where its settings name none (`bva=N`).
+comptime SV_BVA_WORK: i64 = 1000000000
 
 /// One replacement: the fresh atom, its clauses (each its length, then its
 /// literals; the positive ones first), per resolvent the index of the
@@ -63,7 +84,7 @@ struct SvBva {
 /// atoms are `atoms`, `atoms + 1`, ... in the order of the replacements.
 pub fn sv_bva(clauses: ref Vec[Vec[u32]], atoms: i64, budget: i64) -> SvBvaPlan sync {
 	let mut b = SvBva {
-		plan: SvBvaPlan { clauses: [], alive: [], defs: [] },
+		plan: sv_bva_none(),
 		sorted: [],
 		usable: [],
 		occurs: [],
@@ -80,7 +101,10 @@ pub fn sv_bva(clauses: ref Vec[Vec[u32]], atoms: i64, budget: i64) -> SvBvaPlan 
 		let mut s = clause.clone()
 		s.sort()
 		s.dedup()
-		let mut ok = s.len() == clause.len() && s.len() > 0 && !seen.contains(s)
+		let mut ok = s.len() == clause.len()
+			&& s.len() > 0
+			&& s.len() <= SV_BVA_SIZE
+			&& !seen.contains(s)
 		let mut k = 1
 		while ok && k < s.len() {
 			ok = s[k - 1] / 2 != s[k] / 2
@@ -114,7 +138,19 @@ pub fn sv_bva(clauses: ref Vec[Vec[u32]], atoms: i64, budget: i64) -> SvBvaPlan 
 			todo.push(lit)
 		}
 	}
+	let mut saved = 0
+	for def in b.plan.defs {
+		saved += def.replaced.len() - def.made as i64
+	}
+	if saved * 100 < clauses.len() * SV_BVA_SAVES {
+		return sv_bva_none()
+	}
 	return b.plan
+}
+
+/// The plan without a replacement: the clauses stay as they are.
+pub fn sv_bva_none() -> SvBvaPlan sync {
+	return SvBvaPlan { clauses: [], alive: [], defs: [] }
 }
 
 impl SvBva {

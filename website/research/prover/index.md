@@ -28,19 +28,20 @@ shown with the day and commit it was counted on as the bar
 [*Checks the compiler proves in its own code*](../../#proved) on the home page.
 
 The solver package `logic`, written in Nikaia, is the second test bed. A
-count with `nikaia check --bounds` on 2026-11-23 found 624 of its 1,353
-indexes proved (46 %) and 381 of 777 arithmetic steps. Most of the indexes
-left open fall into a few groups. In 219 no fact bounds the value at all,
-and in 173 the index is itself read out of another list, such as a variable's
-position in a heap that is looked up in a second list. In 86 a loop runs
-over the length of one list and indexes another, and 36 index a list of
-lists. The indexes read out of another list are the next step
-([#1890](https://github.com/Nikaia-Foundation/Nikaia/issues/1890)): a survey of what each needs, then element rules the
-compiler finds by itself, then a theory of arrays for the pairs of lists
-that point at each other.
+count with `nikaia check --bounds` on 2026-12-31 found 2,418 of its 4,791
+indexes proved (50 %) and 1,593 of 3,282 arithmetic steps (49 %). The package
+has grown to three and a half times the indexes of the count on 2026-11-23,
+which found 46 % and 49 % proved. The largest group left open is still the
+index that is itself read out of a list, such as a variable's position in a
+heap that is looked up in a second list; 665 of the 2,373 open indexes are of
+this kind. In 178 a loop runs over the length of one list and indexes another,
+in 157 no fact bounds the value at all, and 148 are a fixed position in a list
+whose length no fact gives. The compiler finds rules about the elements of a
+list by itself today, and these figures show how many reads those rules do
+not cover yet.
 
-<div class="rq-metric"><div class="rq-metric-bar" role="img" aria-label="Indexes proved in the solver package logic, 624 of 1353, 46 %"><span style="width: 46%"></span></div><p class="rq-note">Indexes proved in the solver package <code>logic</code>, 624 of 1,353 (46 %), counted on 2026-11-23.</p></div>
-<div class="rq-metric"><div class="rq-metric-bar" role="img" aria-label="Arithmetic steps proved in the solver package logic, 381 of 777, 49 %"><span style="width: 49%"></span></div><p class="rq-note">Arithmetic steps proved in the solver package <code>logic</code>, 381 of 777 (49 %), counted on 2026-11-23.</p></div>
+<div class="rq-metric"><div class="rq-metric-bar" role="img" aria-label="Indexes proved in the solver package logic, 2418 of 4791, 50 %"><span style="width: 50%"></span></div><p class="rq-note">Indexes proved in the solver package <code>logic</code>, 2,418 of 4,791 (50 %), counted on 2026-12-31.</p></div>
+<div class="rq-metric"><div class="rq-metric-bar" role="img" aria-label="Arithmetic steps proved in the solver package logic, 1593 of 3282, 49 %"><span style="width: 49%"></span></div><p class="rq-note">Arithmetic steps proved in the solver package <code>logic</code>, 1,593 of 3,282 (49 %), counted on 2026-12-31.</p></div>
 
 Each question below carries two bars. The first shows how far the work is.
 Its filled part <span class="rq-key rq-key-done"></span> is what is built,
@@ -76,15 +77,34 @@ holds the figures of its last run, and the
 <!-- /bench-history solver -->
 
 In the last run over the whole set, recorded in §9, ours was level with z3
-on most families and behind it on a few. Most of what ours leaves
-open are files whose numbers leave the 64-bit integers the solver computes
-in; it answers those *unknown* on purpose rather than guess, and keeps them
-counted ([ADR-270](/docs/specification/adr/adr-270.html) D11). The rest
-are files that run to the limit, several of which neither z3 nor cvc5
-answers within it either. Each timeout where another solver answers is an
+on most families and behind it on a few. What ours leaves
+open are mostly files that run to the limit, several of which neither z3 nor
+cvc5 answers within it either. No QF_LIA file has ended for numbers that leave
+64 bits since the solver goes on in big numbers there (counted on 2026-12-15). Each timeout where another solver answers is an
 issue of its own. The counts per family and per logic, and how they changed
 since the run before, are in §9; this page does not copy them, so that they
 are kept in one place.
+
+## Against the SAT solver kissat
+
+The part of the new engine that searches through cases is a SAT solver of its
+own, and it is measured against kissat 4.0.5 on 128 files of the SAT
+Competition 2025, all of at most 2 MiB. Each solver gets 60 seconds of
+processor time per file. On 2026-12-31 ours answered 43 of the 128 files and
+kissat 44, and no answer was wrong. Counting an unanswered file as 120
+seconds, ours took 83.9 seconds per file on average and kissat 84.4.
+
+<div class="rq-metric"><div class="rq-metric-bar" role="img" aria-label="Files answered by the solver written in Nikaia, 43 of 128, 34 %"><span style="width: 34%"></span></div><p class="rq-note">Answered by the solver written in Nikaia, 43 of 128 files (34 %), measured on 2026-12-31.</p></div>
+<div class="rq-metric"><div class="rq-metric-bar" role="img" aria-label="Files answered by kissat 4.0.5, 44 of 128, 34 %"><span style="width: 34%"></span></div><p class="rq-note">Answered by kissat 4.0.5, 44 of 128 files (34 %), measured on 2026-12-31.</p></div>
+
+The two answer different files. Eight are answered by ours alone, among them
+puzzles about weighing and a parity problem, and nine by kissat alone. Most of
+the 128 files were also used to improve our solver. On the 38 that came in
+last, ours answered 8 and kissat 10, which says more about files neither has
+seen. The competition itself allows 5,000 seconds and larger files, and how
+ours does there has not been measured yet. The method and the
+files by name are in §7.25 of
+[`docs/solver-research.md`](https://github.com/Nikaia-Foundation/Nikaia/blob/develop/docs/solver-research.md).
 
 ## What is being built
 
@@ -93,8 +113,8 @@ The solver that is to follow the reference solver is decided part by part in
 starts (D8). Each part below carries the first bar, which shows how far it is
 built, and says what it would let the prover do. A part shown as not built
 cannot be used yet. The new engine's parts are built in Nikaia and measured on
-SMT-LIB sets; the compiler asks them once [#1285](https://github.com/Nikaia-Foundation/Nikaia/issues/1285) switches it over,
-until then it asks the reference solver. How the parts fit together is drawn under
+SMT-LIB sets. The compiler asks the reference solver first and the new engine
+where that one gives up, and checks the proof of either before it uses it. How the parts fit together is drawn under
 [how the prover is built](architecture.html#the-solver-today-and-as-decided).
 
 <div class="rq-machine">
@@ -126,35 +146,35 @@ until then it asks the reference solver. How the parts fit together is drawn und
 </div>
 <p class="rq-layer">The engine</p>
 <div class="rq-comp">
-<div class="rq-comp-head"><span class="rq-comp-name">Solver foundations</span><span class="rq-stage rq-stage-growing">partly built</span></div>
-<div class="rq-comp-bar"><div class="rq-build" role="img" aria-label="Solver foundations, about 55 % built, 25 % held back for what is not yet known"><span class="rq-known" style="width: 75%"><span class="rq-done" style="width: 73%"></span></span><span class="rq-unknown" style="width: 25%"></span></div><span class="rq-pct">55 %</span></div>
-<p class="rq-note"><code>u32</code> variables, sparse rows, big numbers where a value outgrows 32 bits, and the one interface every theory sits behind. Built except the big numbers: a step that would leave <code>i64</code> answers <em>unknown</em> for now. (<a href="/docs/specification/adr/adr-270.html">ADR-270</a> D8 step 3, D10-D12)</p>
+<div class="rq-comp-head"><span class="rq-comp-name">Solver foundations</span><span class="rq-stage rq-stage-built">built</span></div>
+<div class="rq-comp-bar"><div class="rq-build" role="img" aria-label="Solver foundations, about 80 % built, 15 % held back for what is not yet known"><span class="rq-known" style="width: 85%"><span class="rq-done" style="width: 94%"></span></span><span class="rq-unknown" style="width: 15%"></span></div><span class="rq-pct">80 %</span></div>
+<p class="rq-note"><code>u32</code> variables, sparse rows, big numbers where a value outgrows 32 bits, and the one interface every theory sits behind. The last to come were the big numbers, so a step that leaves <code>i64</code> goes on in them instead of ending the search. (<a href="/docs/specification/adr/adr-270.html">ADR-270</a> D8 step 3, D10-D12)</p>
 </div>
 <div class="rq-comp">
-<div class="rq-comp-head"><span class="rq-comp-name">Fast paths for simple claims</span><span class="rq-stage rq-stage-growing">built, not yet in the compiler</span></div>
-<div class="rq-comp-bar"><div class="rq-build" role="img" aria-label="Fast paths for simple claims, about 60 % built, 20 % held back for what is not yet known"><span class="rq-known" style="width: 80%"><span class="rq-done" style="width: 75%"></span></span><span class="rq-unknown" style="width: 20%"></span></div><span class="rq-pct">60 %</span></div>
-<p class="rq-note">The compiler's own questions are tiny, mostly bounds on one variable or the difference of two. These answer them without the general search and without allocating. (<a href="/docs/specification/adr/adr-270.html">ADR-270</a> D9, D12)</p>
+<div class="rq-comp-head"><span class="rq-comp-name">Fast paths for simple claims</span><span class="rq-stage rq-stage-built">built</span></div>
+<div class="rq-comp-bar"><div class="rq-build" role="img" aria-label="Fast paths for simple claims, about 75 % built, 15 % held back for what is not yet known"><span class="rq-known" style="width: 85%"><span class="rq-done" style="width: 88%"></span></span><span class="rq-unknown" style="width: 15%"></span></div><span class="rq-pct">75 %</span></div>
+<p class="rq-note">The compiler's own questions are tiny, mostly bounds on one variable or the difference of two. These paths, which the compiler asks before the general search, answer them without allocating. (<a href="/docs/specification/adr/adr-270.html">ADR-270</a> D9, D12)</p>
 </div>
 <div class="rq-comp">
-<div class="rq-comp-head"><span class="rq-comp-name">CDCL(T) skeleton</span><span class="rq-stage rq-stage-growing">built, not yet in the compiler</span></div>
-<div class="rq-comp-bar"><div class="rq-build" role="img" aria-label="CDCL(T) skeleton, about 60 % built, 25 % held back for what is not yet known"><span class="rq-known" style="width: 75%"><span class="rq-done" style="width: 80%"></span></span><span class="rq-unknown" style="width: 25%"></span></div><span class="rq-pct">60 %</span></div>
-<p class="rq-note">Decisions, unit propagation, conflict analysis, backjumping and learned clauses, so a question with many cases learns from each dead end instead of trying them one after another. (<a href="/docs/specification/adr/adr-270.html">ADR-270</a> D12, D16)</p>
+<div class="rq-comp-head"><span class="rq-comp-name">CDCL(T) skeleton</span><span class="rq-stage rq-stage-built">built</span></div>
+<div class="rq-comp-bar"><div class="rq-build" role="img" aria-label="CDCL(T) skeleton, about 75 % built, 20 % held back for what is not yet known"><span class="rq-known" style="width: 80%"><span class="rq-done" style="width: 94%"></span></span><span class="rq-unknown" style="width: 20%"></span></div><span class="rq-pct">75 %</span></div>
+<p class="rq-note">Decisions, unit propagation, conflict analysis, backjumping and learned clauses, so a question with many cases learns from each dead end instead of trying them one after another. The compiler asks it where the reference solver gives up. How it does on public SAT problems is shown <a href="#against-the-sat-solver-kissat">above</a>. (<a href="/docs/specification/adr/adr-270.html">ADR-270</a> D12, D16)</p>
 </div>
 <div class="rq-comp">
-<div class="rq-comp-head"><span class="rq-comp-name">Simplex over the integers</span><span class="rq-stage rq-stage-growing">built, not yet in the compiler</span></div>
-<div class="rq-comp-bar"><div class="rq-build" role="img" aria-label="Simplex over the integers, about 60 % built, 25 % held back for what is not yet known"><span class="rq-known" style="width: 75%"><span class="rq-done" style="width: 80%"></span></span><span class="rq-unknown" style="width: 25%"></span></div><span class="rq-pct">60 %</span></div>
-<p class="rq-note">Larger systems of inequalities than elimination handles well, with cuts for whole numbers and certificates the checker can replay. (<a href="/docs/specification/adr/adr-270.html">ADR-270</a> D5, D11)</p>
+<div class="rq-comp-head"><span class="rq-comp-name">Simplex over the integers</span><span class="rq-stage rq-stage-built">built</span></div>
+<div class="rq-comp-bar"><div class="rq-build" role="img" aria-label="Simplex over the integers, about 70 % built, 20 % held back for what is not yet known"><span class="rq-known" style="width: 80%"><span class="rq-done" style="width: 88%"></span></span><span class="rq-unknown" style="width: 20%"></span></div><span class="rq-pct">70 %</span></div>
+<p class="rq-note">Larger systems of inequalities than elimination handles well, with cuts for whole numbers and certificates the checker can replay. The compiler asks it with the skeleton. (<a href="/docs/specification/adr/adr-270.html">ADR-270</a> D5, D11)</p>
 </div>
 <p class="rq-layer">Where theories meet</p>
 <div class="rq-comp">
-<div class="rq-comp-head"><span class="rq-comp-name">E-graph and model-based combination</span><span class="rq-stage rq-stage-later">later</span></div>
-<div class="rq-comp-bar"><div class="rq-build" role="img" aria-label="E-graph and model-based combination, about 0 % built, 30 % held back for what is not yet known"><span class="rq-known" style="width: 70%"><span class="rq-done" style="width: 0%"></span></span><span class="rq-unknown" style="width: 30%"></span></div><span class="rq-pct">0 %</span></div>
-<p class="rq-note">Equality with uninterpreted functions. Equal inputs give equal results, and theories agree on shared terms through it. (<a href="/docs/specification/adr/adr-270.html">ADR-270</a> D13)</p>
+<div class="rq-comp-head"><span class="rq-comp-name">E-graph and model-based combination</span><span class="rq-stage rq-stage-growing">built, not yet in the compiler</span></div>
+<div class="rq-comp-bar"><div class="rq-build" role="img" aria-label="E-graph and model-based combination, about 55 % built, 25 % held back for what is not yet known"><span class="rq-known" style="width: 75%"><span class="rq-done" style="width: 73%"></span></span><span class="rq-unknown" style="width: 25%"></span></div><span class="rq-pct">55 %</span></div>
+<p class="rq-note">Equality with uninterpreted functions. Equal inputs give equal results, and theories agree on shared terms through it. The solver package reads such problems in SMT-LIB; the compiler's own claims do not use it yet. (<a href="/docs/specification/adr/adr-270.html">ADR-270</a> D13, <a href="/docs/specification/adr/adr-solver-euf-v1.html">ADR-solver-euf-v1</a>)</p>
 </div>
 <div class="rq-comp">
-<div class="rq-comp-head"><span class="rq-comp-name">Arrays</span><span class="rq-stage rq-stage-later">later</span></div>
-<div class="rq-comp-bar"><div class="rq-build" role="img" aria-label="Arrays, about 0 % built, 35 % held back for what is not yet known"><span class="rq-known" style="width: 65%"><span class="rq-done" style="width: 0%"></span></span><span class="rq-unknown" style="width: 35%"></span></div><span class="rq-pct">0 %</span></div>
-<p class="rq-note">Read-over-write lemmas on demand, the way towards reasoning about what a list holds, such as a sort that keeps its elements and leaves them in order. (<a href="/docs/specification/adr/adr-270.html">ADR-270</a> D13)</p>
+<div class="rq-comp-head"><span class="rq-comp-name">Arrays</span><span class="rq-stage rq-stage-growing">built, not yet in the compiler</span></div>
+<div class="rq-comp-bar"><div class="rq-build" role="img" aria-label="Arrays, about 50 % built, 30 % held back for what is not yet known"><span class="rq-known" style="width: 70%"><span class="rq-done" style="width: 71%"></span></span><span class="rq-unknown" style="width: 30%"></span></div><span class="rq-pct">50 %</span></div>
+<p class="rq-note">Read-over-write lemmas on demand, the way towards reasoning about what a list holds, such as a sort that keeps its elements and leaves them in order. Built for indexes and elements that are whole numbers or of a declared sort; the compiler's own claims do not use it yet. (<a href="/docs/specification/adr/adr-270.html">ADR-270</a> D13)</p>
 </div>
 <div class="rq-comp">
 <div class="rq-comp-head"><span class="rq-comp-name">Bit-vectors</span><span class="rq-stage rq-stage-growing">partly built</span></div>
@@ -164,7 +184,7 @@ until then it asks the reference solver. How the parts fit together is drawn und
 <div class="rq-comp">
 <div class="rq-comp-head"><span class="rq-comp-name">Rules over every element</span><span class="rq-stage rq-stage-growing">partly built</span></div>
 <div class="rq-comp-bar"><div class="rq-build" role="img" aria-label="Rules over every element, about 10 % built, 35 % held back for what is not yet known"><span class="rq-known" style="width: 65%"><span class="rq-done" style="width: 15%"></span></span><span class="rq-unknown" style="width: 35%"></span></div><span class="rq-pct">10 %</span></div>
-<p class="rq-note">Claims that hold for every element of a list, used by the solver without making proofs fragile. A bound on every element of a field's or parameter's list is found by the compiler and built; nothing of the kind is written by hand. Element rules for values read out of another list and a theory of arrays are next. (<a href="/docs/specification/adr/adr-270.html">ADR-270</a>, <a href="/docs/specification/adr/adr-prover-found-facts-v1.html">ADR-prover-found-facts-v1</a> D2, <a href="https://github.com/Nikaia-Foundation/Nikaia/issues/1890">#1890</a>)</p>
+<p class="rq-note">Claims that hold for every element of a list, used by the solver without making proofs fragile. A bound on every element of a field's or parameter's list is found by the compiler and built; nothing of the kind is written by hand. Rules for values read out of another list, and for two lists that point at each other, are built as well. (<a href="/docs/specification/adr/adr-270.html">ADR-270</a>, <a href="/docs/specification/adr/adr-prover-found-facts-v1.html">ADR-prover-found-facts-v1</a> D2)</p>
 </div>
 <p class="rq-layer">Steering</p>
 <div class="rq-comp">
@@ -186,7 +206,7 @@ until then it asks the reference solver. How the parts fit together is drawn und
 <div class="rq-bars">
 <div class="rq-row"><span>Built</span><div class="rq-build" role="img" aria-label="Built: about 35 % of the estimated whole, 25 % held back for what is not yet known"><span class="rq-known" style="width: 75%"><span class="rq-done" style="width: 47%"></span></span><span class="rq-unknown" style="width: 25%"></span></div></div>
 <div class="rq-row"><span>Evidence</span><div class="rq-conf" role="img" aria-label="Evidence for a positive answer"><span class="rq-conf-pos" style="width: 15%"></span></div></div>
-<p class="rq-note">So far the prover reads guards, lengths, loops, what callees promise and the rules of types, and named properties are not yet built. About half of the compiler's own indexes are proved and the share has been rising, while the ceiling is not yet measured.</p>
+<p class="rq-note">So far the prover reads guards, lengths, loops, what callees promise and the rules of types, and it carries named properties from an <code>assert</code> to the callers. About half of the compiler's own indexes are proved and the share has been rising, while the ceiling is not yet measured.</p>
 </div>
 
 The prover reads what the code already says, such as comparisons and guards,
@@ -198,9 +218,8 @@ write one ([ADR-prover-loops-v1](/docs/specification/adr/adr-prover-loops-v1.htm
 
 The question is where the ceiling of this lies on real code, and how small
 the set of additional means can be that closes the gap. One such means is
-decided. A named property such as `is_sorted(xs)` is proved by name and
-carried to callers ([ADR-381](/docs/specification/adr/adr-381.html), to be built in
-[#797](https://github.com/Nikaia-Foundation/Nikaia/issues/797)). The measure is the share of indexes and arithmetic steps
+built. A named property such as `is_sorted(xs)` is proved by name and
+carried to callers ([ADR-381](/docs/specification/adr/adr-381.html)). The measure is the share of indexes and arithmetic steps
 proved, on the compiler's own code first and then on the examples and
 packages, together with the number of lines written only to help a proof.
 
@@ -269,21 +288,24 @@ the way back without knowing how the prover works.
 <div class="rq-bars">
 <div class="rq-row"><span>Built</span><div class="rq-build" role="img" aria-label="Built: about 5 % of the estimated whole, 35 % held back for what is not yet known"><span class="rq-known" style="width: 65%"><span class="rq-done" style="width: 8%"></span></span><span class="rq-unknown" style="width: 35%"></span></div></div>
 <div class="rq-row"><span>Evidence</span><div class="rq-conf" role="img" aria-label="Evidence neither way yet"><span class="rq-conf-pos" style="width: 0%"></span></div></div>
-<p class="rq-note">Neither the e-graph nor the theory of arrays is built yet. Of the rules over every element, a found bound on the elements of a field's or parameter's list is built. There is no evidence either way yet.</p>
+<p class="rq-note">The e-graph and the theory of arrays are built in the solver package and not yet used for the compiler's own claims. Of the rules over every element, a found bound on the elements of a field's or parameter's list is built. There is no evidence either way yet.</p>
 </div>
 
-The solver today decides linear integer arithmetic. Many arguments about
-programs need more. From `i == c` it should follow that `xs[i] == xs[c]`, and
+The compiler's own claims are decided in linear integer arithmetic. Many
+arguments about programs need more. From `i == c` it should follow that `xs[i] == xs[c]`, and
 after `xs[i] = v` a read at `k` should give `v` when `k == i` and the old
 value otherwise. Equality with uninterpreted functions, built as an e-graph,
-and a theory of arrays carry exactly this. The procedure is decided
-([ADR-270](/docs/specification/adr/adr-270.html) D13) and not yet built. Beyond it lie claims
+and a theory of arrays carry exactly this. Both are built in the solver package
+([ADR-solver-euf-v1](/docs/specification/adr/adr-solver-euf-v1.html)) and answered
+every file of the public samples measured on 2026-12-20; the compiler does not
+hand its own claims to them yet. Beyond it lie claims
 about every element, such as a sorted list or a partition, which need a rule
 over all elements and invariants over list contents that the compiler has to
 find by itself. The form is decided: such a rule is found, not written
 ([ADR-prover-found-facts-v1](/docs/specification/adr/adr-prover-found-facts-v1.html) D2). The first part is built, a bound on
 every element of a field's or parameter's list up to the length of another
-list, and the next parts are planned in [#1890](https://github.com/Nikaia-Foundation/Nikaia/issues/1890). Finding such
+list, and so are element rules for values read out of another list and for two
+lists that point at each other, as far as the solver package `logic` needed them. Finding such
 invariants without help is the hardest part of the question whether Nikaia finds every
 invariant by itself, and the place where its limits are most likely to show.
 
@@ -322,9 +344,9 @@ found by the compiler from every write to that list, and no written
 `xs.all(|x| ...)` stands beside it, because a written rule would hide where
 the prover falls short ([ADR-prover-found-facts-v1](/docs/specification/adr/adr-prover-found-facts-v1.html) D2). That form is
 built, and a value read out of such a list keeps its bound when the list
-later shrinks. Element rules for values read out of another list, and a
-theory of arrays for two lists that point at each other, follow in
-[#1890](https://github.com/Nikaia-Foundation/Nikaia/issues/1890). Rules of this kind written into a loop by the
+later shrinks. Element rules for values read out of another list, and for two
+lists that point at each other, such as a heap and the places of its
+members, are built as well. Rules of this kind written into a loop by the
 programmer were not taken up ([ADR-prover-loops-v1](/docs/specification/adr/adr-prover-loops-v1.html)). The question is whether rules over every
 element can be used in a form whose proofs survive an edit and a new solver
 version, with a certificate the small checker can replay, and how much of

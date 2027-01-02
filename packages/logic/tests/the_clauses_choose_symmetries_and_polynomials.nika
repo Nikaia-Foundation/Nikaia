@@ -1,0 +1,140 @@
+// #4731: the `xor` engine with `choose=1` reads a profile of the clauses and
+// chooses from it: symmetries of a pigeonhole, the polynomials of a
+// multiplier against its operands swapped, the XOR layer for a parity (which
+// it gathers in any case), nothing for random clauses. `unsat` is said only
+// where `sv_check` accepted the log. A part of the choice is switched off by
+// its own setting; without `choose` nothing is chosen.
+use logic
+use std::text
+
+// The clauses of `p` pigeons in `h` holes, one of them a line.
+fn pigeons(p: i64, h: i64) -> Vec[String] {
+	let mut clauses: Vec[String] = []
+	for i in 0..<p {
+		let mut line = ""
+		for j in 0..<h {
+			line = line + f"{i * h + j + 1} "
+		}
+		clauses.push(line + "0")
+	}
+	for j in 0..<h {
+		for a in 0..<p {
+			for b in (a + 1)..<p {
+				clauses.push(f"-{a * h + j + 1} -{b * h + j + 1} 0")
+			}
+		}
+	}
+	return clauses
+}
+
+// Per node of a ring of `n` nodes, each joined to its neighbours and to the
+// one opposite, the parity of its three edges: odd at node 0 where `odd`,
+// which has no solution, else even. The edges are the variables after `base`.
+fn parities(n: i64, odd: bool, base: i64) -> Vec[String] {
+	let mut clauses: Vec[String] = []
+	for v in 0..<n {
+		let edges = [base + v + 1, base + (v + n - 1) % n + 1, base + n + v % (n / 2) + 1]
+		for signs in 0..<8 {
+			let mut line = ""
+			let mut negated = 0
+			for k in 0..<3 {
+				let minus = (signs >> k) & 1
+				negated += minus
+				line = line + (if minus == 1 { "-" } else { "" }) + f"{edges[k]} "
+			}
+			// A clause forbids the one assignment that makes all its
+			// literals false: as many variables true as it negates.
+			if (negated % 2 == 1) != (odd && v == 0) {
+				clauses.push(line + "0")
+			}
+		}
+	}
+	return clauses
+}
+
+// `m` clauses of three of `n` variables, by a fixed random sequence.
+fn random(n: i64, m: i64) -> Vec[String] {
+	let mut clauses: Vec[String] = []
+	let mut x: i64 = 12345
+	for _ in 0..<m {
+		let mut line = ""
+		for k in 0..<3 {
+			x = (x * 1103515245 + 12345) % 2147483648
+			let v = k * (n / 3) + (x / 65536) % (n / 3) + 1
+			line = line + (if (x / 1024) % 2 == 1 { "-" } else { "" }) + f"{v} "
+		}
+		clauses.push(line + "0")
+	}
+	return clauses
+}
+
+fn file(vars: i64, clauses: ref Vec[String]) -> String {
+	return f"p cnf {vars} {clauses.len()}\n" + clauses.join("\n") + "\n"
+}
+
+// The miter of a `w`-bit array multiplier and the same with its operands
+// swapped, as a file; one partial product an OR where `wrong`.
+fn multiplier(w: u32, wrong: bool) -> String {
+	let mut c = logic::sv_circuit(2 * w)
+	let mut xs: Vec[u32] = []
+	let mut ys: Vec[u32] = []
+	for i in 0..<w {
+		xs.push(i * 2)
+		ys.push((w + i) * 2)
+	}
+	let left = logic::sv_circuit_array(c, xs, ys)
+	if wrong {
+		c.gates[35].kind = 2
+	}
+	let right = logic::sv_circuit_array(c, ys, xs)
+	return logic::sv_alg_miter(c, xs, ys, left, right).dimacs
+}
+
+// The number after `name ` in a stats line, or -1.
+fn counter(line: String, name: String) -> i64 {
+	let at = line.find(name + " ") ?? return -1
+	let tail = line.after(at.end)
+	let rest = tail.split(";").next() ?? tail
+	let digits = match rest.find(",") {
+		null => rest,
+		cut => rest.before(cut.start),
+	}
+	return text::parse_i64(digits.trim()) ?? -1
+}
+
+// The answer and what was chosen and why.
+fn show(name: String, source: String, settings: String) throws {
+	let line = logic::sv_line_stats(source, "xor:" + settings, true)
+	println(f"{name}: {line.lines().next() ?? ""}")
+	let chosen = match line.find("profile: ") {
+		null => "nothing chosen",
+		at => line.after(at.start),
+	}
+	println(f"  {chosen}")
+}
+
+fn main() throws {
+	let holes = file(132, pigeons(12, 11))
+	show("pigeonhole 12 into 11", holes, "choose=1")
+	show("parities of 120 nodes", file(180, parities(120, true, 0)), "choose=1")
+	show("multiplier of 16 bits", multiplier(16, false), "choose=1")
+	show("multiplier of 16 bits, a gate wrong", multiplier(16, true), "choose=1")
+	show("random clauses", file(150, random(150, 700)), "choose=1")
+
+	let small = file(20, pigeons(5, 4))
+	show("pigeonhole 5 into 4, symmetries off", small, "choose=1,sym=0")
+	show("pigeonhole 5 into 4, no choice", small, "choose=0")
+	show("multiplier of 4 bits, polynomials off", multiplier(4, false), "choose=1,alg=0")
+	show("multiplier of 4 bits, no choice", multiplier(4, false), "choose=0")
+
+	// Symmetry breaks, products of clauses and XORs in one log.
+	let mut mixed = pigeons(12, 11)
+	for c in parities(10, false, 132) {
+		mixed.push(c.clone())
+	}
+	let line = logic::sv_line_stats(file(147, mixed), "xor:choose=1", true)
+	println(f"pigeonhole beside even parities: {line.lines().next() ?? ""}")
+	for name in ["symmetry breaks", "bva definitions", "gathered", "row additions"] {
+		println(f"  {name}: {counter(line, name) > 0}")
+	}
+}
