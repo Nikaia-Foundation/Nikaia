@@ -1291,13 +1291,15 @@ pub fn lower_explaining(
 /// `input` as a file of no project, whatever directory it names: an editor's
 /// document with no `file://` path (#1365). `tests` reads the program as
 /// `nikaia test` builds it, so its `test` blocks are checked too (ADR-testing-v1 D1;
-/// `nikaia fix`, #1974).
+/// `nikaia fix`, #1974). `units` names the files of the program that was
+/// checked, none where it could not be read (#6413).
 pub fn diagnose(
     input: &Path,
     open: &modules::Open,
     alone: bool,
     tests: bool,
-) -> Vec<(String, nikaia_compiler::render::Shown)> {
+) -> nikaia_compiler::lsp::LspChecked {
+    let mut units = Vec::new();
     let (checked, mut found) = diagnostics::collecting(|| -> Result<()> {
         let (manifest, packages) = match alone {
             true => (Manifest::default(), packages_alone(input, open)?),
@@ -1319,10 +1321,17 @@ pub fn diagnose(
             Explain::default(),
             |host, _| {
                 use project_lower::ProjectLowerHost;
-                host.read_program()
+                let checked = host
+                    .read_program()
                     .and_then(|()| host.infer_program())
                     .and_then(|()| block_on(project_lower::project_lower_check(host)).map(|_| ()))
-                    .map_err(|error| host.failed.take().unwrap_or_else(|| anyhow!("{error}")))
+                    .map_err(|error| host.failed.take().unwrap_or_else(|| anyhow!("{error}")));
+                units = host
+                    .program
+                    .borrow()
+                    .as_ref()
+                    .map_or_else(Vec::new, check_units);
+                checked
             },
         )?
     });
@@ -1334,7 +1343,7 @@ pub fn diagnose(
             diagnostics::refusal_shown(&format!("{error:#}"), 0),
         ));
     }
-    found
+    nikaia_compiler::lsp::LspChecked { found, units }
 }
 
 /// **Where the name at byte `offset` of `input` is declared** (#1396): its
@@ -1419,6 +1428,18 @@ fn checked_unit<R>(
     found.ok().flatten()
 }
 
+/// The files of `program` as the check is handed them (`check_open`).
+fn check_units(program: &modules::Program) -> Vec<project_lower::CheckUnit> {
+    program
+        .units
+        .iter()
+        .map(|unit| project_lower::CheckUnit {
+            path: unit.path.display().to_text(),
+            dependency: unit.foreign(),
+        })
+        .collect()
+}
+
 /// What `nikaia lsp` asks of the compiler (`tools/lsp.nika`, #1347):
 /// [`diagnose`], [`definition`] and [`narrated`].
 pub struct Lsp;
@@ -1430,7 +1451,7 @@ impl nikaia_compiler::lsp::LspHost for Lsp {
         open: &BTreeMap<String, String>,
         alone: bool,
         tests: bool,
-    ) -> Vec<(String, nikaia_compiler::render::Shown)> {
+    ) -> nikaia_compiler::lsp::LspChecked {
         diagnose(Path::new(entry), open, alone, tests)
     }
 
@@ -2486,14 +2507,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             && newly.thrown.is_empty()
             && newly.keeps.is_empty()
             && promised == *program.contracts;
-        let units = program
-            .units
-            .iter()
-            .map(|unit| project_lower::CheckUnit {
-                path: unit.path.display().to_text(),
-                dependency: unit.foreign(),
-            })
-            .collect();
+        let units = check_units(&program);
         let tested = self
             .packages
             .iter()

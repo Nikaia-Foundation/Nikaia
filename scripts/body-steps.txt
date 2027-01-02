@@ -606,6 +606,7 @@ table copied_tuple_parts old
 table copied_view_bindings old
 table copied_views old
 table copied_walks old
+table copying_clones 30
 table count_args old
 table counted old
 table counted_cuts old

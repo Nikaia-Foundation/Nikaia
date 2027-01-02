@@ -21,6 +21,15 @@ use std::fs
 use std::io
 use std::text
 
+/// **What one check says** (`LspHost::diagnose`): each finding with the path of
+/// the file it is about, and every file of the program it checked, a file
+/// without a finding too (#6413). `units` is empty where the program was not
+/// read.
+pub struct LspChecked {
+	pub found: Vec[(String, Shown)],
+	pub units: Vec[CheckUnit],
+}
+
 /// **What the server asks of the compiler** (#1347): the findings of the
 /// program `entry` belongs to, read as `nikaia check` reads it with the files
 /// in `open` (a path to the text the editor holds) instead of the disk, and
@@ -29,7 +38,7 @@ use std::text
 /// single file, in no package: a document with no `file://` path (#1365).
 /// `tests` reads the program as `nikaia test` builds it, its `test` blocks
 /// checked too (ADR-testing-v1 D1): what `nikaia fix` asks (#1974); the server does
-/// not.
+/// not. Beside the findings it names the files the check covered (#6413).
 ///
 /// `definition` checks the same program and gives where the name at byte
 /// `offset` of `entry` is declared (#1396): the file's path, the span of the
@@ -46,7 +55,7 @@ pub trait LspHost {
 		open: ref collections::BTreeMap[String, String],
 		alone: bool,
 		tests: bool,
-	) -> Vec[(String, Shown)] sync
+	) -> LspChecked sync
 	fn definition(
 		ref self,
 		entry: String,
@@ -430,7 +439,7 @@ fn lsp_publish[H: LspHost](
 		null => path.clone(),
 		dir => if alone { path.clone() } else { dir.text_of().clone() },
 	}
-	let found = host.diagnose(path, open, alone, false)
+	let found = host.diagnose(path, open, alone, false).found
 	let mut by_file: collections::BTreeMap[String, Vec[json::Value]] = collections::BTreeMap()
 	by_file.insert(path.clone(), [])
 	let mut sources: collections::BTreeMap[String, String] = collections::BTreeMap()
