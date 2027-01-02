@@ -87,7 +87,7 @@ impl InternCache {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(never)]
-    pub(crate) fn fill(&mut self, interner: &InternerContext) {
+    pub fn fill(&mut self, interner: &InternerContext) {
         self.slots = self.empty_table();
         self.interner = Some(interner.clone());
     }
@@ -99,17 +99,30 @@ impl InternCache {
     #[inline]
     pub fn lookup_bytes(&mut self, interner: &InternerContext, bytes: &[u8]) -> Option<Symbol> {
         if self.slots.is_empty() { self.fill(&interner); }
-        let (head, tail) = cache_key(&bytes);
-        self.held(&interner, self.index(head, tail), head, tail, &bytes)
+        self.lookup_bound(&bytes)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline]
-    pub(crate) fn held(&self, interner: &InternerContext, at: i64, head: u64, tail: u64, bytes: &[u8]) -> Option<Symbol> {
+    pub fn is_empty(&self) -> bool { self.slots.is_empty() }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline]
+    pub fn lookup_bound(&self, bytes: &[u8]) -> Option<Symbol> {
+        let (head, tail) = cache_key(&bytes);
+        self.held(self.index(head, tail), head, tail, &bytes)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn names(&self) -> &InternerContext { match self.interner.as_ref() { Some(__nikaia_value) => __nikaia_value, None => panic("a cache without an interner") } }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline]
+    pub(crate) fn held(&self, at: i64, head: u64, tail: u64, bytes: &[u8]) -> Option<Symbol> {
         let slot = *(&self.slots[nikaia_std::index::at(at)]);
         if slot.sym == 0 || slot.head != head || slot.tail != tail || slot.len != bytes.len() as i64 { return None; }
         let symbol = Symbol::from_index((slot.sym - 1) as u32);
-        if slot.len <= 16 || interner.resolve(&symbol).as_bytes() == bytes { return Some(symbol); }
+        if slot.len <= 16 || self.names().resolve(&symbol).as_bytes() == bytes { return Some(symbol); }
         None
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -117,12 +130,18 @@ impl InternCache {
     #[inline]
     pub fn intern(&mut self, interner: &InternerContext, text: &str) -> Symbol {
         if self.slots.is_empty() { self.fill(&interner); }
+        self.intern_bound(text)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline]
+    pub fn intern_bound(&mut self, text: &str) -> Symbol {
         let bytes = text.as_bytes();
         let (head, tail) = cache_key(&bytes);
         let at = self.index(head, tail);
-        let held = self.held(&interner, at, head, tail, &bytes);
+        let held = self.held(at, head, tail, &bytes);
         if held.is_some() { return held.unwrap(); }
-        let symbol = interner.intern_string(text);
+        let symbol = self.names().intern_string(text);
         { let __nikaia_stored = InternSlot { head, tail, len: bytes.len() as i64, sym: i64::from(symbol.index()) + 1i64 }; (self.slots)[nikaia_std::index::at(at)] = __nikaia_stored; }
         symbol
     }

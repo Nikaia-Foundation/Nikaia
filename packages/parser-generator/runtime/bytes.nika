@@ -1212,7 +1212,7 @@ fn intern_seen(text: Bytes) -> String {
 	let given = bytes_symbol[ParseContext[i64], ParseError](input, from, piece) catch {
 		else => return f"{error.message()} at {input.kept()}"
 	}
-	return f"{input.state.interner.resolve(given)} at {input.kept()}"
+	return f"{input.state.interner().resolve(given)} at {input.kept()}"
 }
 
 test "the piece a pattern names is a symbol" {
@@ -1245,7 +1245,12 @@ fn declared_seen(text: Bytes) -> String {
 		else => return f"{error.message()} at {input.kept()}"
 	}
 	let piece = bytes_since(input, from)
-	let given = bytes_symbol_in[ParseContext[Named], ParseError](input, from, piece, own_symbol) catch {
+	let given = bytes_symbol_in[ParseContext[Named], ParseError](
+		input,
+		from,
+		piece,
+		own_symbol,
+	) catch {
 		else => return f"{error.message()} at {input.kept()}"
 	}
 	return f"{input.state.user_state.names.resolve(given)} at {input.kept()}, asked {input.state.user_state.asked}"

@@ -37,6 +37,7 @@ pub struct BoundsContext {
     pub whole_parts: collections::BTreeMap<i64, collections::BTreeSet<i64>>,
     pub whole_arms: collections::BTreeMap<i64, collections::BTreeMap<String, String>>,
     pub null_calls: collections::BTreeSet<i64>,
+    pub jump_calls: collections::BTreeSet<i64>,
     pub failure_leaves: collections::BTreeSet<i64>,
     pub failing_loops: collections::BTreeSet<i64>,
     pub failing_lets: collections::BTreeSet<i64>,
@@ -59,7 +60,7 @@ pub struct BoundsContext {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for BoundsContext {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.alone) + nikaia_std::__nikaia_deep_size!(self.lengths) + nikaia_std::__nikaia_deep_size!(self.sized) + nikaia_std::__nikaia_deep_size!(self.arithmetic) + nikaia_std::__nikaia_deep_size!(self.nonnegative) + nikaia_std::__nikaia_deep_size!(self.handed) + nikaia_std::__nikaia_deep_size!(self.char_codes) + nikaia_std::__nikaia_deep_size!(self.ensured) + nikaia_std::__nikaia_deep_size!(self.required) + nikaia_std::__nikaia_deep_size!(self.each) + nikaia_std::__nikaia_deep_size!(self.collected) + nikaia_std::__nikaia_deep_size!(self.std_receivers) + nikaia_std::__nikaia_deep_size!(self.wide_calls) + nikaia_std::__nikaia_deep_size!(self.simd_loads) + nikaia_std::__nikaia_deep_size!(self.simd_lanes) + nikaia_std::__nikaia_deep_size!(self.shifts) + nikaia_std::__nikaia_deep_size!(self.divisions) + nikaia_std::__nikaia_deep_size!(self.given) + nikaia_std::__nikaia_deep_size!(self.negations) + nikaia_std::__nikaia_deep_size!(self.conversions) + nikaia_std::__nikaia_deep_size!(self.classes) + nikaia_std::__nikaia_deep_size!(self.text_lengths) + nikaia_std::__nikaia_deep_size!(self.text_classes) + nikaia_std::__nikaia_deep_size!(self.around) + nikaia_std::__nikaia_deep_size!(self.whole_fields) + nikaia_std::__nikaia_deep_size!(self.whole_types) + nikaia_std::__nikaia_deep_size!(self.whole_loops) + nikaia_std::__nikaia_deep_size!(self.whole_parts) + nikaia_std::__nikaia_deep_size!(self.whole_arms) + nikaia_std::__nikaia_deep_size!(self.null_calls) + nikaia_std::__nikaia_deep_size!(self.failure_leaves) + nikaia_std::__nikaia_deep_size!(self.failing_loops) + nikaia_std::__nikaia_deep_size!(self.failing_lets) + nikaia_std::__nikaia_deep_size!(self.array_lengths) + nikaia_std::__nikaia_deep_size!(self.through_loops) + nikaia_std::__nikaia_deep_size!(self.kani) + nikaia_std::__nikaia_deep_size!(self.measures) + nikaia_std::__nikaia_deep_size!(self.measuring) + nikaia_std::__nikaia_deep_size!(self.trace) + nikaia_std::__nikaia_deep_size!(self.decided) + nikaia_std::__nikaia_deep_size!(self.computed) + nikaia_std::__nikaia_deep_size!(self.list_indices) + nikaia_std::__nikaia_deep_size!(self.text_bytes) + nikaia_std::__nikaia_deep_size!(self.text_scalars) + nikaia_std::__nikaia_deep_size!(self.returns) + nikaia_std::__nikaia_deep_size!(self.tall) + nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.questions)
+        nikaia_std::__nikaia_deep_size!(self.alone) + nikaia_std::__nikaia_deep_size!(self.lengths) + nikaia_std::__nikaia_deep_size!(self.sized) + nikaia_std::__nikaia_deep_size!(self.arithmetic) + nikaia_std::__nikaia_deep_size!(self.nonnegative) + nikaia_std::__nikaia_deep_size!(self.handed) + nikaia_std::__nikaia_deep_size!(self.char_codes) + nikaia_std::__nikaia_deep_size!(self.ensured) + nikaia_std::__nikaia_deep_size!(self.required) + nikaia_std::__nikaia_deep_size!(self.each) + nikaia_std::__nikaia_deep_size!(self.collected) + nikaia_std::__nikaia_deep_size!(self.std_receivers) + nikaia_std::__nikaia_deep_size!(self.wide_calls) + nikaia_std::__nikaia_deep_size!(self.simd_loads) + nikaia_std::__nikaia_deep_size!(self.simd_lanes) + nikaia_std::__nikaia_deep_size!(self.shifts) + nikaia_std::__nikaia_deep_size!(self.divisions) + nikaia_std::__nikaia_deep_size!(self.given) + nikaia_std::__nikaia_deep_size!(self.negations) + nikaia_std::__nikaia_deep_size!(self.conversions) + nikaia_std::__nikaia_deep_size!(self.classes) + nikaia_std::__nikaia_deep_size!(self.text_lengths) + nikaia_std::__nikaia_deep_size!(self.text_classes) + nikaia_std::__nikaia_deep_size!(self.around) + nikaia_std::__nikaia_deep_size!(self.whole_fields) + nikaia_std::__nikaia_deep_size!(self.whole_types) + nikaia_std::__nikaia_deep_size!(self.whole_loops) + nikaia_std::__nikaia_deep_size!(self.whole_parts) + nikaia_std::__nikaia_deep_size!(self.whole_arms) + nikaia_std::__nikaia_deep_size!(self.null_calls) + nikaia_std::__nikaia_deep_size!(self.jump_calls) + nikaia_std::__nikaia_deep_size!(self.failure_leaves) + nikaia_std::__nikaia_deep_size!(self.failing_loops) + nikaia_std::__nikaia_deep_size!(self.failing_lets) + nikaia_std::__nikaia_deep_size!(self.array_lengths) + nikaia_std::__nikaia_deep_size!(self.through_loops) + nikaia_std::__nikaia_deep_size!(self.kani) + nikaia_std::__nikaia_deep_size!(self.measures) + nikaia_std::__nikaia_deep_size!(self.measuring) + nikaia_std::__nikaia_deep_size!(self.trace) + nikaia_std::__nikaia_deep_size!(self.decided) + nikaia_std::__nikaia_deep_size!(self.computed) + nikaia_std::__nikaia_deep_size!(self.list_indices) + nikaia_std::__nikaia_deep_size!(self.text_bytes) + nikaia_std::__nikaia_deep_size!(self.text_scalars) + nikaia_std::__nikaia_deep_size!(self.returns) + nikaia_std::__nikaia_deep_size!(self.tall) + nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.questions)
     }
 }
 
@@ -11510,18 +11511,10 @@ pub(crate) fn bounding_expr_leaves<__S0: nikaia_std::hash::Seed, __S1: nikaia_st
             rules_exit(walk, &facts, None, true, context, program, words, &mut &mut *ask);
             return true;
         },
-        Expr::Call { func, args, .. } => {
-            let func = nikaia_std::boxed::open(func);
-            let callee = nikaia_std::index::or(bounding_variable(func, words), || "".into());
-            if callee == "panic" {
-                for arg in args.iter() { bounding_expr(walk, arg, facts, context, program, words, &mut &mut *ask); }
-                return true;
-            }
-        },
         _ => { },
     }
     bounding_expr(walk, expr, facts, context, program, words, &mut &mut *ask);
-    false
+    context.jump_calls.contains(&node_key(expr))
 }
 
 #[allow(clippy::too_many_arguments)]

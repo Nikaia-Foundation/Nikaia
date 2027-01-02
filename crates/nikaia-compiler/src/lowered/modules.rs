@@ -1674,7 +1674,8 @@ impl nikaia_std::block::DeepSize for ModulesProgramParts {
 #[allow(clippy::too_many_arguments)]
 pub fn modules_program_of<P: EmitHolesHost, H: ModulesProgramHost<P> + ModulesLedgerHost>(host: &H, views: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], described: &Ledger, dependencies: &[ProjectMembersDependency], packages: &[Option<String>], renames: &[collections::BTreeMap<String, String>], their_renames: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, over_std: bool) -> ModulesProgramParts {
     let mut contracts = host.empty_ledger();
-    let mut library = host.library().clone();
+    let untouched = described.functions.is_empty() && described.types.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match packages.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |p| { p.is_none() }) { __nikaia_found = false; break; } } __nikaia_found } } });
+    let mut library = if untouched { host.empty_ledger() } else { host.library().clone() };
     let none: Vec<i64> = vec![];
     let inside: collections::BTreeSet<String> = dependencies.iter().filter(|&one| { one.inside }).map(|one| { nikaia_std::block::Text::from(one.name.to_string()) }).collect();
     let cycles: collections::BTreeMap<String, collections::BTreeSet<String>> = dependencies.iter().map(|one| { (nikaia_std::block::Text::from(one.name.to_string()), one.cycle.copy_owned()) }).collect();
@@ -1691,6 +1692,7 @@ pub fn modules_program_of<P: EmitHolesHost, H: ModulesProgramHost<P> + ModulesLe
     });
     let mut as_its_own = theirs.as_its_own;
     modules_beneath(dependencies, &mut as_its_own, host);
+    let reading: &Ledger = if untouched { host.library() } else { &library };
     let std_alone = described.functions.is_empty() && described.types.is_empty() && as_its_own.is_empty();
     let own_units = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match packages.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |p| { p.is_none() }) as i64; } __nikaia_count } } });
     let mut own_checked_from: Option<i64> = None;
@@ -1709,7 +1711,7 @@ pub fn modules_program_of<P: EmitHolesHost, H: ModulesProgramHost<P> + ModulesLe
         own_groups += 1;
         let mut beside: Vec<i64> = vec![];
         for at in 0..packages.len() as i64 { if (at < from || at >= to) && (*unsafe { nikaia_std::proven::read(&packages, (at) as usize) }).is_some() { beside.push(at); } }
-        let (own, noted) = modules_package_ledger(host, dependencies, None, from, to, &beside, &library);
+        let (own, noted) = modules_package_ledger(host, dependencies, None, from, to, &beside, reading);
         for (name, parameters) in noted.by_code.iter() { paused_by_code.insert(nikaia_std::block::Text::from(name.to_string()), parameters.copy_owned()); }
         beyond.reserve_in(noted.column.beyond.iter().size_hint().0, nikaia_std::block::place::Block); for one in noted.column.beyond.iter() {
             let at = one.0;

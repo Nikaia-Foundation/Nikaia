@@ -259,8 +259,17 @@ fn panics_prove_package(
 /// with the parse it is of: the one `panics` made, else the one `requires`
 /// did. A parse that has one takes no other after.
 fn panics_hand_on(package: ref PanicsPackage) {
+	let afresh = package.afresh.iter().any(fn(one) { one.peek() != null })
+	let mut kept = false
+	for at in 0..<package.walking.len() {
+		if package.kept.of.contains_key(at) && panics_walked_itself(package, at) { kept = true }
+	}
+	// A ledger is copied only where there is a proof to hand on with it.
+	if !afresh && !kept {
+		return
+	}
 	let library = Shared(package.library.clone())
-	if package.afresh.iter().any(fn(one) { one.peek() != null }) {
+	if afresh {
 		let own = Shared(package.own.clone())
 		let mark = compiler::handed_mark()
 		for (at, unit) in package.walking.iter().enumerate() {

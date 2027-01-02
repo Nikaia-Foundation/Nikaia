@@ -1,0 +1,12 @@
+// Known defect: A `keep` parameter that a lambda of the body gives back is not seen as kept, and rustc refuses the code (#6381)
+struct Name { text: String }
+
+fn made(make: fn() -> Name) -> Name { return make() }
+
+fn held(keep name: Name) -> Name {
+	return made(fn() { name })
+}
+
+fn main() throws {
+	println(held(Name { text: "a" }).text)
+}

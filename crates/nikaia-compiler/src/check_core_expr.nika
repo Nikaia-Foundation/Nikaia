@@ -671,6 +671,9 @@ fn check_core_value_of[H: CheckHost](
 			// jump's, and so is a call of a `never` function or code
 			// (ADR-never-v1 D4), whose value the lowering turns into the jump.
 			let never = state.a_panic(world, expr) || called.is_never()
+			if never {
+				state.facts.jump_calls.insert(id_of(expr) as i64)
+			}
 			if never && !check_core_call_the_prelude_claim(state, world, func, "panic") {
 				state.facts.never_values.insert(id_of(expr) as i64)
 			}
@@ -710,6 +713,7 @@ fn check_core_value_of[H: CheckHost](
 			// (ADR-never-v1 D4). A method whose answer is only found to be
 			// never, a `join` of a task that panics, hands back its own type.
 			if read.is_never() && check_core_expr_a_never_method(state, world, receiver) {
+				state.facts.jump_calls.insert(id_of(expr) as i64)
 				state.facts.never_values.insert(id_of(expr) as i64)
 			}
 			// **A `collect()` an arm ends in** builds what the choice's place

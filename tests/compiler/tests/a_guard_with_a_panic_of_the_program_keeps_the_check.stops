@@ -1,0 +1,1 @@
+tests/a_guard_with_a_panic_of_the_program_keeps_the_check.nika:12: the program stopped: index out of bounds: the len is 3 but the index is 111

@@ -785,6 +785,11 @@ pub struct CheckFacts {
 	/// it hands back `nikaia_std::Never` unless its callee is Rust's `-> !`,
 	/// and `.absurd()` after it is the jump. The prelude's `panic` is not one.
 	pub never_values: collections::BTreeSet[i64],
+	/// **Every call that never comes back** (ADR-never-v1 D4), by its id:
+	/// those of `never_values` and the language's own `panic`, never a call
+	/// of what the program gave the name `panic` (#6378). The bounds walk
+	/// reads a guard that ends in one as left.
+	pub jump_calls: collections::BTreeSet[i64],
 	/// `let mut x = m[k] ?? <jump>` over a `mut` place, by the `??`'s id: `x`
 	/// is a mutable view of the entry (#816), lowered to `index::get_mut`;
 	/// the text is what lends the place: `&mut ` for a local or a field, and
@@ -2471,6 +2476,7 @@ impl CheckFacts {
 			plain_reaches: collections::BTreeSet(),
 			copied_jump_reads: collections::BTreeSet(),
 			never_values: collections::BTreeSet(),
+			jump_calls: collections::BTreeSet(),
 			mut_view_reads: collections::BTreeMap(),
 			mut_view_gets: collections::BTreeSet(),
 			view_coalesces: collections::BTreeSet(),

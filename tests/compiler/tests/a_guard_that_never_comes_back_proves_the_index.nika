@@ -1,0 +1,72 @@
+// **A guard that ends in a call that never comes back proves the index behind
+// it** (#6379, ADR-never-v1 D4): a `never` function, a `never` method and
+// `process::exit`, as the language's `panic` does. Code of the same name that
+// comes back proves nothing (#6378).
+
+use std::process
+
+struct Report { count: i64 }
+
+impl Report {
+	fn stop(self) -> never {
+		panic(f"{self.count} seen")
+	}
+}
+
+fn stop(what: String) -> never {
+	panic(what)
+}
+
+fn by_function(xs: Vec[i64], i: i64) -> i64 {
+	if i < 0 || i >= xs.len() {
+		stop("outside")
+	}
+	return xs[i]
+}
+
+fn by_method(xs: Vec[i64], i: i64, report: Report) -> i64 {
+	if i < 0 || i >= xs.len() {
+		report.stop()
+	}
+	return xs[i]
+}
+
+fn by_exit(xs: Vec[i64], i: i64) -> i64 throws {
+	if i < 0 || i >= xs.len() {
+		process::exit(3)
+	}
+	return xs[i]
+}
+
+fn by_panic(xs: Vec[i64], i: i64) -> i64 {
+	if i < 0 || i >= xs.len() {
+		panic("outside")
+	}
+	return xs[i]
+}
+
+fn by_code_named_panic(xs: Vec[i64], i: i64, panic: fn(String) -> i64) -> i64 {
+	if i < 0 || i >= xs.len() {
+		panic("outside")
+	}
+	return xs[i]
+}
+
+fn collatz(from: i64) -> i64 {
+	let mut n = from
+	let mut steps = 0
+	while n != 1 && steps < 1000 {
+		n = if n % 2 == 0 { n / 2 } else { 3 * n + 1 }
+		steps += 1
+	}
+	return steps
+}
+
+fn main() throws {
+	let at = collatz(2)
+	println(by_function([1, 2, 3], at))
+	println(by_method([1, 2, 3], at, Report { count: 3 }))
+	println(by_exit([1, 2, 3], at))
+	println(by_panic([1, 2, 3], at))
+	println(by_code_named_panic([1, 2, 3], at, fn(t) { t.bytes.len() }))
+}

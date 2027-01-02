@@ -114,6 +114,8 @@ pub struct BoundsContext {
 	/// The calls whose result may be `null`, by node: what is said of such a
 	/// result holds only where it is a value (`bounding_only_present`).
 	pub null_calls: collections::BTreeSet[i64],
+	/// [`CheckFacts::jump_calls`]: the calls that never come back, by node.
+	pub jump_calls: collections::BTreeSet[i64],
 	/// **Where a failure nobody catches leaves the body** (#4802): the
 	/// expressions, by node, the loops whose step can fail and the `let`s
 	/// whose value's cleanup can, by the statement's start. A found rule is
@@ -19340,20 +19342,13 @@ fn bounding_expr_leaves(
 			rules_exit(walk, facts, null, true, context, program, words, ask)
 			return true
 		},
-		// `panic(…)` does not come back.
-		Expr::Call { func, args, .. } => {
-			let callee = bounding_variable(func, words) ?? ""
-			if callee == "panic" {
-				for arg in args {
-					bounding_expr(walk, arg, facts, context, program, words, ask)
-				}
-				return true
-			}
-		},
 		else => {},
 	}
+	// **A call that never comes back is a jump** (ADR-never-v1 D4): the
+	// language's `panic`, a `never` function, code or method. The checker says
+	// which, since a program may give `panic` a meaning of its own (#6378).
 	bounding_expr(walk, expr, facts, context, program, words, ask)
-	return false
+	return context.jump_calls.contains(node_key(expr))
 }
 
 fn bounding_if_leaves(

@@ -81,7 +81,8 @@ grammar LedgerText {
 
 	// The spaces in front once, and then what the first character says the
 	// line is: one choice per line rather than one per kind of line.
-	rule BODY -> LedgerLine = SP l:AFTER -> { l }
+	// Most lines have none, so the blanks are an alternative and not a skip.
+	rule BODY -> LedgerLine = SPACE SP l:AFTER -> { l } | l:AFTER -> { l }
 
 	rule AFTER -> LedgerLine =
 		"#" REST -> { LedgerLine::Nothing }
