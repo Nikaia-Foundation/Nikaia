@@ -344,6 +344,74 @@ panics = true
 touches = []
 signature = "(ref mut self, at: i64, code: u64)"
 
+[fn."Runs::bytes"]
+pub = true
+sync = true
+panics = true
+touches = []
+signature = "(ref self) -> i64"
+
+[fn."Runs::fill"]
+pub = true
+sync = true
+throws = ["ColumnFault"]
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+views = ["items: borrowed"]
+signature = "(ref mut self, row: i64, items: ref Array[u32], rule: i64)"
+
+[fn."Runs::first_open"]
+pub = true
+sync = true
+panics = true
+touches = []
+views = ["must: borrowed"]
+signature = "(ref self, must: ref Bits) -> i64?"
+
+[fn."Runs::new"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "(rule: i64) -> Runs"
+
+[fn."Runs::open"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "(ref self, row: i64) -> bool"
+
+[fn."Runs::read"]
+pub = true
+sync = true
+panics = true
+touches = []
+views = ["<result>: borrowed"]
+signature = "(ref self, row: i64) -> Array[u32]? from self"
+
+[fn."Runs::rule"]
+pub = true
+sync = true
+panics = true
+touches = []
+signature = "(ref self, row: i64) -> i64?"
+
+[fn."Runs::settle"]
+pub = true
+sync = true
+panics = true
+touches = []
+signature = "(ref mut self)"
+
+[fn."Runs::take"]
+sync = true
+panics = true
+touches = []
+views = ["items: borrowed"]
+signature = "(ref mut self, row: i64, items: ref Array[u32]?, rule: i64?)"
+
 [fn."bits_of"]
 sync = true
 panics = true
@@ -456,6 +524,20 @@ touches = []
 views = ["places: borrowed", "codes: borrowed"]
 signature = "(width: i64, places: ref Vec[i64], codes: ref Vec[u64]) -> bool"
 
+[fn."runs_list"]
+sync = true
+panics = true
+touches = []
+views = ["column: borrowed"]
+signature = "(column: ref Runs, row: i64) -> Vec[i64]"
+
+[fn."runs_refusal"]
+sync = "inferred"
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "(mut column: Runs, row: i64) -> String"
+
 [fn."u32::code"]
 sync = true
 panics = false
@@ -543,6 +625,13 @@ equates = true
 hashes = true
 functions = ["fill", "read", "open", "rule", "first_open", "settle", "bytes"]
 
+[type."LateRun"]
+fields = ["start: i64", "end: i64", "rule: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
 [type."Marked"]
 pub = true
 params = ["T"]
@@ -557,3 +646,11 @@ fields = ["width: i64", "words: Vec[u64]"]
 compares = true
 equates = true
 hashes = true
+
+[type."Runs"]
+pub = true
+fields = ["starts: Marked[u32]", "items: Vec[u32]", "late: collections::BTreeMap[i64, LateRun]", "late_items: Vec[u32]"]
+compares = true
+equates = true
+hashes = true
+functions = ["fill", "read", "open", "rule", "first_open", "settle", "bytes"]
