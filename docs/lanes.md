@@ -127,7 +127,7 @@ run. A session reads the entry of its lane; the rules for all lanes are in
   (`.github/workflows/main-checks.yml`, ADR-proof-kani-v1 D7) the same way:
   a test that stops with the message of a proved check
   (ADR-prover-checks-v2 D14) is a `prover` defect, filed with the test and
-  the run. So too the weekly Kani run on `main`, on Saturday
+  the run. So too the weekly Kani run on `main`, on Monday
   (`.github/workflows/kani.yml`; owner): a refused harness is a
   defect of the prover or of the Kani mode (ADR-proof-kani-v1 D8).
   And the weekly Carcara run on `main`, on Saturday
