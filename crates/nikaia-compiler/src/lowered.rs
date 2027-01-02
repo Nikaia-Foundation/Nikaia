@@ -4251,7 +4251,10 @@ pub mod emit_host {
     #[allow(unused_imports)]
     pub use super::{EmitHost, emit_host_already_out};
 }
-pub mod emit_item {}
+pub mod emit_item {
+    #[allow(unused_imports)]
+    pub use super::{BUILD_VALUE_FN};
+}
 pub mod emit_items {
     #[allow(unused_imports)]
     pub use super::{opaque_handles};
@@ -4952,4 +4955,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "52edbad372532abd2e2dd2972f95bff20d1137133ae60b9e8849f037b688aaea";
+pub const LOWERED_DIGEST: &str = "72ffa3a8fc497fdbf964dc0fa1aa1f3560750e59a5b8bbca6d6c1fe97f84a219";

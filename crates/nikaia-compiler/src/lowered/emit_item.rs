@@ -428,9 +428,15 @@ impl EmitState {
                     lowered_fields.push((escaped_name(&field_text), nikaia_std::block::Text::from(written.to_string())));
                     body.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field_vis, __nikaia_f1 = escaped_name(&field_text), __nikaia_f2 = written] 9 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "    {}{}: {},\n", __nikaia_f0, __nikaia_f1, __nikaia_f2));
                 }
+                let mut filled: Vec<String> = vec![];
                 match self.phantoms.get(nikaia_std::index::as_text(&text)) {
                     None => { },
-                    Some(hidden) => { for (field, parameter) in hidden.iter() { body.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field, __nikaia_f1 = escaped_name(parameter)] 46 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "    {}: ::core::marker::PhantomData<fn() -> {}>,\n", __nikaia_f0, __nikaia_f1)); } },
+                    Some(hidden) => {
+                        filled.reserve(hidden.iter().size_hint().0); for (field, parameter) in hidden.iter() {
+                            filled.push(emit_tables_phantom_init(field));
+                            body.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field, __nikaia_f1 = escaped_name(parameter)] 70 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "    #[doc(hidden)]\n    pub {}: ::core::marker::PhantomData<fn() -> {}>,\n", __nikaia_f0, __nikaia_f1));
+                        }
+                    },
                 }
                 let mut hidden: i64 = 0;
                 if seeded { hidden = emit_seeds_finish(&mut walk.place, 0); }
@@ -451,7 +457,7 @@ impl EmitState {
                 out.push("}\n");
                 if self.borrowing.contains(nikaia_std::index::as_text(&text)) && generics.is_empty() && hidden == 0 && !is_extern { out.push(&emit_item_owned(&escaped_name(&text), slots.len() as i64, &lowered_fields)); }
                 let copied_by = !self.facts.struct_copies.is_empty() || emit_item_publishes_views(world, &self.borrowing);
-                if self.borrowing.contains(nikaia_std::index::as_text(&text)) && generics.is_empty() && !is_extern && copied_by { walk.copied.push(EmitCopied { name: escaped_name(&text), lifetimes: slots.len() as i64, fields: lowered_fields, public: vis != "" }); }
+                if self.borrowing.contains(nikaia_std::index::as_text(&text)) && generics.is_empty() && !is_extern && copied_by { walk.copied.push(EmitCopied { name: escaped_name(&text), lifetimes: slots.len() as i64, fields: lowered_fields.copy_owned(), public: vis != "" }); }
                 if by_hand {
                     let declares = emit_angled(&emit_seeds_declared(0, hidden, false));
                     let applied = emit_angled(&emit_seeds_applied(0, hidden));
@@ -484,6 +490,8 @@ impl EmitState {
                 }
                 for s in emit_seeds_declared(0, hidden, false) { declared.push(s); }
                 for s in emit_seeds_applied(0, hidden) { applied.push(s); }
+                let handed = is_public && !is_extern && hidden == 0 && self.facts.copies.contains(nikaia_std::index::as_text(&text));
+                if handed && emit_item_built_elsewhere(generics, fields) { out.push(&emit_item_from_build(&escaped_name(&text), &emit_angled(&declared), &emit_angled(&applied), &lowered_fields, &filled)); }
                 let mut walked: Vec<String> = vec![];
                 walked.reserve(fields.iter().size_hint().0); for f in fields.iter() { walked.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = escaped_name(&emit_text(world, f.name))] 38 + nikaia_std::block::room(__nikaia_f0), "nikaia_std::__nikaia_deep_size!(self.{})", __nikaia_f0)); }
                 out.push(test_gate);
@@ -1335,5 +1343,24 @@ pub(crate) fn emit_item_constants(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, 
     }
     if !arms.is_empty() && (has_hidden || (arms.len() as i64) < variants.len() as i64) { arms.push_in(String::from("_ => None"), nikaia_std::block::place::Block); }
     nikaia_std::block::Text::from(arms.join(", "))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn emit_item_built_elsewhere(generics: &[GenericParam], fields: &[FieldDef]) -> bool { !generics.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { !field.is_public }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+
+pub const BUILD_VALUE_FN: &str = "__nikaia_of";
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn emit_item_from_build(name: &str, declared: &str, applied: &str, fields: &[(String, String)], filled: &[String]) -> String {
+    #[allow(unused_mut)] let mut taken: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut held: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut taken = taken;
+    for (field, ty) in fields.iter() {
+        taken.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field, __nikaia_f1 = ty] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
+        held.push_in(nikaia_std::block::Text::from(field.to_string()), nikaia_std::block::place::Block);
+    }
+    held.reserve_in(filled.iter().size_hint().0, nikaia_std::block::place::Block); for hidden in filled.iter() { held.push_in(nikaia_std::block::Text::from(hidden.to_string()), nikaia_std::block::place::Block); }
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = declared, __nikaia_f1 = name, __nikaia_f2 = applied, __nikaia_f3 = BUILD_VALUE_FN, __nikaia_f4 = nikaia_std::block::Text::from(taken.join(", ")), __nikaia_f5 = nikaia_std::block::Text::from(held.join(", "))] 162 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5), "impl{} {}{} {{\n    #[doc(hidden)]\n    #[allow(dead_code, private_interfaces, clippy::too_many_arguments)]\n    pub const fn {}({}) -> Self {{\n        Self {{ {} }}\n    }}\n}}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5)
 }
 

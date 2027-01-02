@@ -280,6 +280,13 @@ pub(crate) fn const_field_type(declared: Option<&[FieldContract]>, field: &str) 
     None
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn const_through_its_package(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, declared: Option<&[FieldContract]>) -> bool {
+    let fields = match declared { Some(__nikaia_value) => __nikaia_value, None => return false };
+    name.contains("::") && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { !field.public }) { __nikaia_found = true; break; } } __nikaia_found } } }) && !state.parameters_of(world, name).is_empty()
+}
+
 pub(crate) fn nth_type(declared: &[Ty], at: i64) -> Option<Ty> {
     if ((at) as usize) < declared.len() { return Some((*unsafe { nikaia_std::proven::read(&declared, (at) as usize) }).clone()); }
     None
@@ -406,12 +413,21 @@ pub(crate) fn written_below(state: &CheckState, world: &CheckWorld<'_, '_, '_, '
         },
         BuildValue::Struct { name, fields } => {
             let declared = state.fields_in_place(world, &const_type_named(&wanted, name));
+            if const_through_its_package(state, world, name, (declared).as_ref().map(|__nikaia_run| &__nikaia_run[..])) {
+                if !nikaia_std::index::or((*nikaia_std::index::get(&world.own.types, name)).as_ref().map(|__nikaia_it| __nikaia_it.copies), || false) { return None; }
+                let mut taken: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+                for field in nikaia_std::index::or(declared, || vec![].into()) {
+                    let held = match *nikaia_std::index::get(&fields, &field.name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                    taken.push_in(match written_below(state, world, held, &field.ty, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None }, nikaia_std::block::place::Block);
+                }
+                return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = BUILD_VALUE_FN, __nikaia_f2 = nikaia_std::block::Text::from(taken.join(", "))] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}::{}({})", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+            }
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             written.reserve_in(fields.iter().size_hint().0, nikaia_std::block::place::Block); for (field, held) in fields.iter() {
                 let field_want = nikaia_std::index::or(const_field_type((declared).as_ref().map(|__nikaia_run| &__nikaia_run[..]), field), || Ty::Unknown);
                 let text = match written_below(state, world, held, &field_want, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 written.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = escaped_name(field), __nikaia_f1 = text] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
-            } ::core::mem::drop(declared);
+            }
             written.extend_in(state.phantoms_written(world, name), nikaia_std::block::place::Block);
             return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = nikaia_std::block::Text::from(written.join(", "))] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {{ {} }}", __nikaia_f0, __nikaia_f1));
         },

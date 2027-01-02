@@ -1,0 +1,26 @@
+use shapes
+
+enum How { Fast, Slow }
+
+comptime HOW: shapes::Cell[How, u32] = shapes::first(5)
+comptime FAILS: shapes::Cell[bool, u32] = shapes::after(HOW, 2)
+comptime SMALL: shapes::Cell[How, u8] = shapes::first(5)
+comptime THEIRS: shapes::Cell[shapes::How, u32] = shapes::after(HOW, 9)
+comptime NESTED: shapes::Cell[shapes::Id[How], u8] = shapes::first(2)
+comptime ID: shapes::Id[How] = shapes::Id { n: 4 }
+comptime PAIR: shapes::Pair[bool] = shapes::pair(true)
+comptime CELLS: Array[shapes::Cell[bool, u32], 2] = [FAILS, FAILS]
+
+fn main() throws {
+	println(HOW.place())
+	println(FAILS.place())
+	println(SMALL.place())
+	println(THEIRS.place())
+	println(NESTED.place())
+	let id: shapes::Id[bool] = shapes::Id { n: ID.n + 1 }
+	println(f"{ID.n} {id.n}")
+	println(f"{PAIR.a} {PAIR.b.place()}")
+	for cell in CELLS {
+		println(cell.place())
+	}
+}

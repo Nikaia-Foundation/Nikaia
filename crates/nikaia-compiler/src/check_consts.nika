@@ -363,6 +363,21 @@ fn const_field_type(declared: ref Vec[FieldContract]?, field: String) -> Ty? {
 	return null
 }
 
+/// Whether a struct of another package has type parameters and keeps a field
+/// for itself: a value of it is written by the function its package gives the
+/// build (`emit_item_built_elsewhere`).
+fn const_through_its_package(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	name: String,
+	declared: ref Vec[FieldContract]?,
+) -> bool sync {
+	let fields = declared ?? return false
+	return name.contains("::")
+		&& fields.iter().any(fn(field) { !field.public })
+		&& state.parameters_of(world, name).len() > 0
+}
+
 /// The type at a position, where there is one.
 fn nth_type(declared: ref Vec[Ty], at: i64) -> Ty? {
 	if at < declared.len() {
@@ -547,6 +562,22 @@ fn written_below(
 		},
 		BuildValue::Struct { name, fields } => {
 			let declared = state.fields_in_place(world, const_type_named(wanted, name))
+			if const_through_its_package(state, world, name, declared) {
+				// The package gives one for a struct that copies, and no
+				// other can be written here. A dependency's types are in
+				// the package's own ledger under the path it writes.
+				if !(world.own.types[name]?.copies ?? false) {
+					return null
+				}
+				let mut taken: Vec[String] = []
+				for field in declared ?? [] {
+					let held = fields[field.name] ?? return null
+					taken.push(
+						written_below(state, world, held, field.ty, float_text) ?? return null,
+					)
+				}
+				return f"{name}::{BUILD_VALUE_FN}({taken.join(", ")})"
+			}
 			let mut written: Vec[String] = []
 			for (field, held) in fields {
 				let field_want = const_field_type(declared, field) ?? Ty::Unknown

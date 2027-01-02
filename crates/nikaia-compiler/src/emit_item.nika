@@ -753,13 +753,17 @@ impl EmitState {
 				}
 				// **A type parameter no field names is held by a hidden
 				// field** (#3723): `fn() -> K` keeps the struct `Send`,
-				// `Sync` and copyable whatever `K` is.
+				// `Sync` and copyable whatever `K` is. It is `pub`: a literal
+				// in another package fills it too, where the declared fields
+				// are for it to write.
+				let mut filled: Vec[String] = []
 				match self.phantoms.get(text) {
 					null => {},
 					hidden => {
 						for (field, parameter) in hidden {
+							filled.push(emit_tables_phantom_init(field))
 							body.push(
-								f"    {field}: ::core::marker::PhantomData<fn() -> {escaped_name(parameter)}>,\n",
+								f"    #[doc(hidden)]\n    pub {field}: ::core::marker::PhantomData<fn() -> {escaped_name(parameter)}>,\n",
 							)
 						}
 					},
@@ -816,7 +820,7 @@ impl EmitState {
 					walk.copied.push(EmitCopied {
 						name: escaped_name(text),
 						lifetimes: slots.len(),
-						fields: lowered_fields,
+						fields: lowered_fields.clone(),
 						public: vis != "",
 					})
 				}
@@ -863,6 +867,23 @@ impl EmitState {
 				}
 				for s in emit_seeds_applied(0, hidden) {
 					applied.push(s)
+				}
+				// **A `comptime` of another package writes a value whose fields
+				// are this package's own** (ADR-286 D2, #6411): the fields stay
+				// private, and the value the build worked out comes through a
+				// function no program can name.
+				let handed = is_public
+					&& !is_extern
+					&& hidden == 0
+					&& self.facts.copies.contains(text)
+				if handed && emit_item_built_elsewhere(generics, fields) {
+					out.push(emit_item_from_build(
+						escaped_name(text),
+						emit_angled(declared),
+						emit_angled(applied),
+						lowered_fields,
+						filled,
+					))
 				}
 				let mut walked: Vec[String] = []
 				for f in fields {
@@ -2516,4 +2537,37 @@ fn emit_item_constants(
 		arms.push("_ => None")
 	}
 	return arms.join(", ")
+}
+
+/// Whether another package needs `BUILD_VALUE_FN` to write a build-time value
+/// of a struct that copies: it has type parameters and keeps a field for
+/// itself. `const_through_its_package` asks the same of its contract.
+fn emit_item_built_elsewhere(
+	generics: ref Vec[GenericParam],
+	fields: ref Vec[FieldDef],
+) -> bool sync {
+	return !generics.is_empty() && fields.iter().any(fn(field) { !field.is_public })
+}
+
+/// **The function a build-time value of another package is written with**: it
+/// takes each field in the order declared.
+pub comptime BUILD_VALUE_FN: ref String = "__nikaia_of"
+
+fn emit_item_from_build(
+	name: String,
+	declared: String,
+	applied: String,
+	fields: ref Vec[(String, String)],
+	filled: ref Vec[String],
+) -> String sync {
+	let mut taken: Vec[String] = []
+	let mut held: Vec[String] = []
+	for (field, ty) in fields {
+		taken.push(f"{field}: {ty}")
+		held.push(field.clone())
+	}
+	for hidden in filled {
+		held.push(hidden.clone())
+	}
+	return f"impl{declared} {name}{applied} {{\n    #[doc(hidden)]\n    #[allow(dead_code, private_interfaces, clippy::too_many_arguments)]\n    pub const fn {BUILD_VALUE_FN}({taken.join(", ")}) -> Self {{\n        Self {{ {held.join(", ")} }}\n    }}\n}}\n"
 }

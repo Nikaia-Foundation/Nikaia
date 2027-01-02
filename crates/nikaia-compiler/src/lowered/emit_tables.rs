@@ -193,11 +193,30 @@ pub(crate) fn emit_tables_method_into(words: &winnow_grammar::InternerContext, o
     }
 }
 
-pub(crate) fn emit_tables_phantoms(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, Vec<(String, String)>> {
+pub(crate) fn emit_tables_phantoms(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], contracts: &Ledger) -> collections::BTreeMap<String, Vec<(String, String)>> {
     let mut out: collections::BTreeMap<String, Vec<(String, String)>> = collections::BTreeMap::new();
+    for (name, contract) in contracts.types.iter() {
+        if name.contains("::") && contract.variants.is_empty() {
+            let hidden = emit_tables_phantoms_described(contract);
+            if !hidden.is_empty() { out.insert(nikaia_std::block::Text::from(name.to_string()), hidden); }
+        }
+    }
     for unit in units.iter() { emit_tables_phantoms_of(unit.words, unit.items, &mut out); }
     for unit in beside.iter() { emit_tables_phantoms_of(unit.words, unit.items, &mut out); }
     out
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn emit_tables_phantoms_described(contract: &TypeContract) -> Vec<(String, String)> {
+    let named = variables(&::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match contract.fields.iter() { __nikaia_cursor => { let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &" "; for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |field| { field.ty.text() }); if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, "{}", __nikaia_item); } } __nikaia_out } } }));
+    let mut hidden: Vec<(String, String)> = vec![]; #[allow(clippy::redundant_locals)] let named = named;
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match type_params(contract).iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, parameter) = __nikaia_item; 
+        if !nikaia_std::list::contains(&named, &parameter) { hidden.push((emit_tables_phantom_field(at), nikaia_std::block::Text::from(parameter.to_string()))); }
+    } } } }
+    hidden
 }
 
 pub(crate) fn emit_tables_phantoms_of(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], out: &mut collections::BTreeMap<String, Vec<(String, String)>>) {
@@ -411,11 +430,11 @@ pub fn emit_tables_described_maps(described: &Ledger) -> Vec<String> {
 }
 
 pub fn emit_tables_lent_elsewhere(ledger: &Ledger) -> collections::BTreeSet<String> {
-    ledger.types.iter().filter(|&__nikaia_tuple19577| {
-        let (name, contract) = __nikaia_tuple19577;
+    ledger.types.iter().filter(|&__nikaia_tuple20378| {
+        let (name, contract) = __nikaia_tuple20378;
         name.contains("::") && !contract.tethered.is_empty()
-    }).map(|__nikaia_tuple19663| {
-        let (name, _) = __nikaia_tuple19663;
+    }).map(|__nikaia_tuple20464| {
+        let (name, _) = __nikaia_tuple20464;
         nikaia_std::block::Text::from(name.to_string())
     }).collect()
 }

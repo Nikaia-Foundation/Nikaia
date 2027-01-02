@@ -289,13 +289,23 @@ fn emit_tables_method_into(
 /// **A type parameter no field names is held by a hidden field** (#3723,
 /// supervisor decision 2026-12-13): Rust refuses a parameter its struct does
 /// not use, and Nikaia does not (`Id[User]` and `Id[Order]` that do not mix).
-/// By struct name, over the units and the files beside them: each hidden
-/// field, named by its parameter's place, and the parameter it holds.
+/// By struct name, over the units, the files beside them and the structs of
+/// other packages (`shapes::Id`, #6411): each hidden field, named by its
+/// parameter's place, and the parameter it holds.
 fn emit_tables_phantoms(
 	units: ref Vec[ParsedView],
 	beside: ref Vec[ParsedView],
+	contracts: ref Ledger,
 ) -> collections::BTreeMap[String, Vec[(String, String)]] {
 	let mut out: collections::BTreeMap[String, Vec[(String, String)]] = collections::BTreeMap()
+	for (name, contract) in contracts.types {
+		if name.contains("::") && contract.variants.is_empty() {
+			let hidden = emit_tables_phantoms_described(contract)
+			if !hidden.is_empty() {
+				out.insert(name.clone(), hidden)
+			}
+		}
+	}
 	for unit in units {
 		emit_tables_phantoms_of(unit.words, unit.items, out)
 	}
@@ -303,6 +313,18 @@ fn emit_tables_phantoms(
 		emit_tables_phantoms_of(unit.words, unit.items, out)
 	}
 	return out
+}
+
+/// The hidden fields of a struct as its ledger describes it.
+fn emit_tables_phantoms_described(contract: ref TypeContract) -> Vec[(String, String)] sync {
+	let named = variables(contract.fields.iter().map(fn(field) { field.ty.text() }).join(" "))
+	let mut hidden: Vec[(String, String)] = []
+	for (at, parameter) in type_params(contract).iter().enumerate() {
+		if !named.contains(parameter) {
+			hidden.push((emit_tables_phantom_field(at), parameter.clone()))
+		}
+	}
+	return hidden
 }
 
 /// The hidden fields of the structs of one unit, and the hidden variants of its

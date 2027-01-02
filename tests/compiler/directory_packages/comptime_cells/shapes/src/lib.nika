@@ -1,0 +1,55 @@
+/// A whole number a cell lies in.
+pub trait Number {
+	fn bits() -> i64 sync
+}
+
+impl Number for u32 {
+	fn bits() -> i64 sync { return 32 }
+}
+
+impl Number for u8 {
+	fn bits() -> i64 sync { return 8 }
+}
+
+/// Where a cell lies in a `C`, and how wide it is. `T` says what it holds: no
+/// field names either of them.
+pub struct Cell[T, C] { at: i64, width: i64 }
+
+impl[T, C] Cell[T, C] {
+	pub fn place(ref self) -> String sync {
+		return f"{self.at} {self.width}"
+	}
+}
+
+fn width_of(states: i64) -> i64 sync {
+	let mut width = 0
+	let mut held = 1
+	while held < states {
+		held = held * 2
+		width += 1
+	}
+	return width
+}
+
+/// The first cell of a number.
+pub fn first[T, C: Number](states: i64) -> Cell[T, C] sync {
+	return Cell { at: 0, width: width_of(states) }
+}
+
+/// The cell that lies after `before`.
+pub fn after[T, U, C: Number](before: Cell[U, C], states: i64) -> Cell[T, C] sync {
+	return Cell { at: before.at + before.width, width: width_of(states) }
+}
+
+/// What a cell of this package may hold. A program may have a `How` of its own.
+pub enum How { Near, Far }
+
+/// A field for everyone, and a type parameter it does not name.
+pub struct Id[T] { pub n: i64 }
+
+/// A field for everyone that is a `T`, and one that is not.
+pub struct Pair[T] { pub a: T, pub b: Cell[T, u8] }
+
+pub fn pair[T](a: T) -> Pair[T] sync {
+	return Pair { a: a, b: first(3) }
+}

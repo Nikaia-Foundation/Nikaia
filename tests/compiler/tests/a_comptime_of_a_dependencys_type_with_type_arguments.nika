@@ -1,0 +1,29 @@
+// A `comptime` of a type another package declares: its type arguments come
+// from the written type, a type parameter no field names is one of them, and
+// the fields the package keeps for itself stay its own (#6411).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	let dir = f"{at}/comptime_cells"
+	process::command(
+		"cp",
+		["-r", f"{root()}/tests/compiler/directory_packages/comptime_cells", dir.clone()],
+	).run()
+	let ran = process::command(toolchain(), ["run"]).dir(f"{dir}/app").run()
+	print(ran.stdout)
+	if !ran.ok { print(ran.stderr.replace(at, "TMP")) }
+}
