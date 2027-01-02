@@ -1,4 +1,4 @@
-// Known defect: A guard reads a name bound inside a labelled `span(..)` (#6398)
+// A guard reads a name bound inside a labelled `span(..)` (#6398).
 // What the pattern inside binds is in scope for what follows in the sequence,
 // a guard, a rule's value and a bound, as after `text(..)` (Part II 10.8).
 
