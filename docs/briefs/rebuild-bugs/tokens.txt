@@ -1,0 +1,3 @@
+/home/user/Nikaia/docs/briefs/rebuild-bugs/issue-5867.md 335906 3 328156 6110 1634
+/home/user/Nikaia/docs/briefs/rebuild-bugs/qa/qa-task.md 440605 13 393322 42720 4537
+/home/user/Nikaia/docs/briefs/rebuild-bugs/qa/qa-task.md 676299 17 620568 49552 6151
