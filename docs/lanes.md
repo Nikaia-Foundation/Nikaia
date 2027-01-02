@@ -310,3 +310,14 @@ run. A session reads the entry of its lane; the rules for all lanes are in
     (`packages/logic`, its tests, its research notes). The solver works
     against its pin and does not wait for it, so the integrator lands it when
     convenient, when no other ref waits for the round, at least once a day.
+
+
+## The body-steps lane
+
+* **Body-steps lane, `docs/briefs/body-steps/`** (owner, 1 January 2027): the
+  issues labelled `body-steps`: the steps of #6155 that turn a function body
+  into one table of rows, from step 3 on, in the order of that issue. It owns
+  `parser_grammar.nika`, `ast.nika` and `packages/parser-generator/`; what it
+  finds outside its steps goes to the lane it belongs to. No speed is given up
+  for a step: each one is counted against the state before it (#4099). It
+  raises no version (`--no-bump`).
