@@ -1,0 +1,29 @@
+use compiler_tests
+
+// #5941, Part III 13.5 `lends`: `put(ref self, x: T)` of another package's
+// trait is `x: &T`, so its `impl` for an `i64`, and one written here, lend the
+// number, on a known type and through a bound.
+
+struct Mine { s: i64 }
+
+impl compiler_tests::CopyStore[i64] for Mine {
+	fn put(ref self, x: i64) -> i64 {
+		return self.s * x
+	}
+
+	fn opt(ref self, x: i64?) -> i64 {
+		return x ?? 0
+	}
+}
+
+fn through[S: compiler_tests::CopyStore[i64]](s: S, n: i64) -> i64 {
+	return s.put(n) + s.opt(n) + s.opt(3)
+}
+
+fn main() throws {
+	let s = compiler_tests::CopyShelf { s: 1 }
+	let m = Mine { s: 3 }
+	let n = 4
+	println(f"{s.put(n)} {s.put(5)} {s.opt(n)} {m.put(n)} {m.opt(null)}")
+	println(f"{through(s, n)} {through(m, n)} {compiler_tests::put_five(m)}")
+}

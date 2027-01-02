@@ -840,7 +840,10 @@ fn landed_reads_judged(
 				let added = state.flow.landed_reads.insert(index)
 				state.facts.landed_reads.insert(node, one.from)
 				state.facts.landed_pushes.insert(one.from, one.place.clone())
-				state.facts.pos_views.insert((-1 as i64).wrapping_sub(one.from), [(one.name.clone(), one.place.clone())])
+				state.facts.pos_views.insert(
+					(-1 as i64).wrapping_sub(one.from),
+					[(one.name.clone(), one.place.clone())],
+				)
 				state.reads_on_paths.push(CheckRead {
 					path: one.list.clone(),
 					at: read.at,
@@ -848,7 +851,10 @@ fn landed_reads_judged(
 					seq: read.seq,
 					binding: one.onto,
 					element: null,
+					index: null,
 					target: false,
+					turn: read.turn,
+					beside: read.beside.clone(),
 				})
 			} else if ended != null {
 				state.flow.landed_ends.insert(index, (ended ?? continue).clone())

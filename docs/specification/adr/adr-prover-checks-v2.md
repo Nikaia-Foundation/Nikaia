@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 **Date:** December 12, 2026
-**Answers:** [ADR-269](adr-269.md) §6's open question for two of the checks
+**Answers:** [ADR-contracts-v1](adr-contracts-v1.md) §6's open question for two of the checks
 nobody writes - *whether a proved check is not emitted* - for an index out of
 bounds and for an arithmetic overflow: who decides it, what a removed check
 lowers to, and what the build defaults to
@@ -10,7 +10,7 @@ lowers to, and what the build defaults to
 [ADR-prover-walk-v1](adr-prover-walk-v1.md), the facts the compiler finds
 about data are [ADR-prover-found-facts-v1](adr-prover-found-facts-v1.md), and
 what a build refuses is [ADR-prover-refusals-v1](adr-prover-refusals-v1.md) ·
-[ADR-269](adr-269.md) D4 (a claim the compiler proves has no check emitted, and means the same either way), D9-D10 (what the prover reads),
+[ADR-contracts-v1](adr-contracts-v1.md) D3 (a claim the compiler proves has no check emitted, and means the same either way), D9-D10 (what the prover reads),
 [ADR-270](adr-270.md) D1 (Fourier-Motzkin in the logic layer) and D5 (a check is removed only on a certificate its checker accepts),
 [ADR-285](adr-285.md) D1 (an index is an `i64`) and D5 (an overflow stops the program at every build),
 [ADR-218](adr-218.md) D1 (every `unsafe` topic is a small crate of its own),
@@ -29,7 +29,7 @@ the instructions.
 
 The checks are not optional: reading past a list's end or overflowing is a
 defect, and the stop is how it is seen. But a check that **cannot fail** is a
-cost, not a check. ADR-269 D4 drops a written `assert` the prover proves; the
+cost, not a check. ADR-contracts-v1 D3 drops a written `assert` the prover proves; the
 same question stands for the checks nobody wrote.
 
 **May the compiler remove an index or an overflow check, when, who decides
@@ -73,7 +73,7 @@ loops; the walk here is a single forward pass that forgets at a loop's head.
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **A** leave it to LLVM | every check emitted | yes | no: the author rewrites the loop until LLVM sees it | no: the checks LLVM does not see stay | yes | slow, never wrong |
 | **B** an unchecked mode | `-Ounchecked`, or `!range` assumed | yes | yes | yes | **no**: a flag changes meaning | memory read past the end, silently |
-| **C** remove what is proved, with no setting | ADR-269 D4's rule as it stands for an `assert` | yes | yes | yes | yes | a wrong proof, everywhere, and no build that shows it |
+| **C** remove what is proved, with no setting | ADR-contracts-v1 D3's rule as it stands for an `assert` | yes | yes | yes | yes | a wrong proof, everywhere, and no build that shows it |
 | **D** remove what is proved, and a setting that keeps it | `checks = "proven-bounds-checks:keep"`; values' bounds inferred from every write | yes | **yes**: nothing is written | yes: `remove` is the default | yes: meaning never changes | a wrong proof, caught by the certificate's checker before a check is removed; at `keep` a wrong proof names itself (D14); a bound not found costs speed only |
 | **E** the bound written in the element type | `Vec[Vec[u32 in 0..<32000]]` (illustration only), checked or proved at each write | yes | no: the author writes and keeps ranges | yes | **no**: a range type for list elements alone, which the language has nowhere else | a new place for the program to stop |
 
@@ -181,7 +181,7 @@ or below the one at `keep` with LTO.
 **`proving`** says how hard the compiler proves: a level that maps to a step
 budget for the solver (ADR-270), counting only its expensive steps - a case,
 an elimination - which costs less than reading a clock and answers the same
-everywhere. It reaches both clients: the claims a program writes (ADR-269)
+everywhere. It reaches both clients: the claims a program writes (ADR-contracts-v1)
 and the checks it does not write, index and overflow. **`checks`** says only
 what happens to a check that was proved: `remove` writes it without its
 check, `keep` keeps it.
@@ -263,7 +263,7 @@ permutation; all proved, 218.7; HEAD before #4342, 181.5.
 
 **A short copy loop runs over its list's whole width** (supervisor,
 2026-12-20, #4386). A proof that drops a check may not make the program
-slower. In `for i in a..<b` (or `a..b`) whose body writes `xs[i] = xs[i ±
+slower. In `for i in a..<b` (or `a..=b`) whose body writes `xs[i] = xs[i ±
 c]` within one `Array` of `N` items, `N` at most 64, the write and the read
 proved, the loop has no exit but its count once the checks are gone, and the
 code generator turns it into a call of the C library's `memmove`, which
@@ -274,7 +274,7 @@ turns from `b` on skipped at the top of the body: the proofs bound `b` by
 no copy the code generator can make a call of. Keeping the read's check
 does not help: the code generator proves it away itself and makes the call
 anyway. Measured on fannkuch_bytes at x86-64 (n 10) with the block's exit
-`r >= n - 1`, which proves the rotation's reads: written `0..r`, 204.7
+`r >= n - 1`, which proves the rotation's reads: written `0..=r`, 204.7
 instructions a permutation, 104.4 million of them in `memmove`; the read
 kept, 204.8; the whole width, 171.9 with no `memmove`, as much as the exit
 `r == n - 1`, which leaves the reads checked.
@@ -322,7 +322,7 @@ instructions per group of 47.
 **Across a call** ([#3126](https://github.com/Nikaia-Foundation/Nikaia/issues/3126)): a function that takes a list
 `mut` and appends to it a count its parameters say (`K`) has the room it
 needs as a derived precondition, `xs.len() + K <= capacity`, proved at each
-call as an index's is (ADR-269 D5, D15), and the room inside is known from
+call as an index's is (ADR-contracts-v1 D4, D11), and the room inside is known from
 it. Where every append in it is proved, the walk also derives what the call
 leaves: the room unchanged and `xs.len() <= old + K`, with `old` the length
 at the call, so a caller's loop that calls it each turn is proved as the
@@ -432,6 +432,6 @@ word to write costs a user one edit.
 * **`proving`'s levels**: their names, their budgets and the default, from
   the compile time over the whole corpus with `std` and the sites proved and
   refuted at each (D9).
-* **Division by zero**, the third check nobody writes that ADR-269 §6 names:
+* **Division by zero**, the third check nobody writes that ADR-contracts-v1 §6 names:
   [ADR-prover-refusals-v1](adr-prover-refusals-v1.md) D2-D4 (refused where the
   walk shows it; its check is never removed).

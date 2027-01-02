@@ -14,9 +14,11 @@
 // emitter's shapes draw, allowed for the whole crate as the compiler crate
 // allows them.
 #![allow(
+    clippy::borrow_deref_ref,
     clippy::clone_on_copy,
     clippy::collapsible_match,
     clippy::deref_addrof,
+    clippy::double_parens,
     clippy::explicit_auto_deref,
     clippy::explicit_counter_loop,
     clippy::for_kv_map,
@@ -46,8 +48,6 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 pub mod assets;
 pub mod ast;
-#[doc(hidden)]
-pub mod baton;
 pub mod bounds;
 pub mod bounds_report;
 pub mod build_env;

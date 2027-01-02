@@ -54,7 +54,8 @@ It means `catch { match error { … } }` with the same arms, and everything a
 `match` over `error` is held to holds for it: the patterns of Part I 3.4, a
 type named by its path or its bare name (ADR-357 D1), `else`, completeness and
 `NK1151` where a type that can arrive is not covered (ADR-357 D1-D3), a fatal
-error taken only by an arm that names it (ADR-345 D2). In an arm, `error` is
+error taken only by an arm that names it (ADR-345 D2; *changed by
+[ADR-exit-v1](adr-exit-v1.md) D1: no error is fatal. Not built yet.*). In an arm, `error` is
 what it is in an arm of `match error`. The value of the `catch` is the value of
 the arm taken, as the value of a `match` is.
 

@@ -42,7 +42,7 @@ fn inclusive(v: Vec[i64], n: i64) -> i64 {
 	if n < 1 || n >= v.len() {
 		return 0
 	}
-	let c = v[0..n]
+	let c = v[0..=n]
 	return c[n]
 }
 

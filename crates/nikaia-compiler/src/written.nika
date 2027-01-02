@@ -1,7 +1,7 @@
 // crates/nikaia-compiler/src/written.nika
 //
 // **An expression written back the way the source wrote it** - the parser
-// keeps no text, and an `assert`'s failure names its condition (ADR-269 D2),
+// keeps no text, and an `assert`'s failure names its condition (ADR-contracts-v1 D1),
 // a refusal quotes the call it is about - moved from the compiler's checker
 // (ADR-294, #125). What this does not spell out it writes as `…`, which a
 // reader recognises and nothing parses.
@@ -47,12 +47,13 @@ pub fn written_expression(names: ref winnow_grammar::InternerContext, expr: ref 
 			let here = binds(op)
 			f"{side(names, lhs, here, false)} {binary_word(op)} {side(names, rhs, here, true)}"
 		}
+		Expr::Cast { expr, ty, .. } => f"{converted(names, expr)} as {grammar_types_spelled(names, ty)}",
 		Expr::Coalesce { value, fallback, .. } => f"{operand(names, value)} ?? {operand(names, fallback)}",
 		Expr::Tuple(items, _) => f"({all_written(names, items)})",
 		Expr::ListLit { items, .. } => f"[{all_written(names, items)}]",
 		Expr::ListRepeat { value, count, .. } => f"[{written_expression(names, value)}; {written_expression(names, count)}]",
 		Expr::Range { start, end, inclusive, .. } => {
-			let dots = if inclusive { ".." } else { "..<" }
+			let dots = if inclusive { "..=" } else { "..<" }
 			f"{operand(names, start)}{dots}{operand(names, end)}"
 		}
 		else => "…",
@@ -116,6 +117,15 @@ fn operand(names: ref winnow_grammar::InternerContext, expr: ref Expr) -> String
 	}
 }
 
+/// What a conversion converts: one conversion follows another without
+/// parentheses, `c as i32 as i64`.
+fn converted(names: ref winnow_grammar::InternerContext, expr: ref Expr) -> String {
+	return match expr {
+		Expr::Cast { .. } => written_expression(names, expr),
+		else => operand(names, expr),
+	}
+}
+
 /// A side of a binary operator: parenthesised where it binds looser than this
 /// one, or as loosely on the right.
 fn side(
@@ -133,6 +143,8 @@ fn side(
 				written_expression(names, expr)
 			}
 		}
+		// A conversion binds tighter than every binary operator.
+		Expr::Cast { .. } => written_expression(names, expr),
 		else => operand(names, expr),
 	}
 }

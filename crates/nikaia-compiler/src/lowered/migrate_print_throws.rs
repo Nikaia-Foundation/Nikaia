@@ -151,7 +151,7 @@ pub(crate) fn print_throws_names(fns: &[PrintThrowsFn], failing: &[bool], outsid
         let bare = name.strip_prefix('.');
         if bare.is_some() { methods.insert(nikaia_std::block::Text::from(nikaia_std::index::or(bare, || "").to_string())); } else { free.insert(nikaia_std::block::Text::from(name.to_string())); }
     }
-    for i in 0..fns.len() as i64 { if *(&failing[(i) as usize]) { if unsafe { nikaia_std::proven::read(&fns, (i) as usize) }.method { methods.insert(nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&fns, (i) as usize) }.name.to_string())); } else { free.insert(nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&fns, (i) as usize) }.name.to_string())); } } }
+    for i in 0..fns.len() as i64 { if *unsafe { nikaia_std::proven::read(&failing, (i) as usize) } { if unsafe { nikaia_std::proven::read(&fns, (i) as usize) }.method { methods.insert(nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&fns, (i) as usize) }.name.to_string())); } else { free.insert(nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&fns, (i) as usize) }.name.to_string())); } } }
     (free, methods)
 }
 
@@ -251,7 +251,7 @@ pub fn migrate_print_throws_exports(source: &str, outside: &[String]) -> Vec<Str
     let fns = print_throws_fns(&tokens);
     let failing = print_throws_failing(&tokens, &fns, &outside);
     let mut out: Vec<String> = vec![];
-    for i in 0..fns.len() as i64 { if *unsafe { nikaia_std::proven::read(&failing, (i) as usize) } && unsafe { nikaia_std::proven::read(&fns, (i) as usize) }.public { if unsafe { nikaia_std::proven::read(&fns, (i) as usize) }.method { out.push(format!(".{}", unsafe { nikaia_std::proven::read(&fns, (i) as usize) }.name)); } else { out.push(nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&fns, (i) as usize) }.name.to_string())); } } }
+    for i in 0..fns.len() as i64 { if *unsafe { nikaia_std::proven::read(&failing, (i) as usize) } && unsafe { nikaia_std::proven::read(&fns, (i) as usize) }.public { if unsafe { nikaia_std::proven::read(&fns, (i) as usize) }.method { out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unsafe { nikaia_std::proven::read(&fns, (i) as usize) }.name] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0)); } else { out.push(nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&fns, (i) as usize) }.name.to_string())); } } }
     out
 }
 

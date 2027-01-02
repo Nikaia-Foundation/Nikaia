@@ -13,7 +13,7 @@ use std::process::{Command, Output};
 
 const ALL_ON: &str = "proven-bounds-checks:remove,proven-overflow-checks:remove";
 
-/// The command line, at `unproved-claims = "warn"` (ADR-380 D2): what these
+/// The command line, at `unproved-claims = "warn"` (ADR-contracts-v1 D30): what these
 /// tests watch is the facts at a call, and a claim elsewhere in a program
 /// that is not proved is checked when it runs.
 fn nikaia(dir: &Path, args: &[&str]) -> Output {

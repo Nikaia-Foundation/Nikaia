@@ -62,7 +62,7 @@ fn to_int<T: TryFrom<i128>>(value: f64) -> T {
 }
 
 /// **`scalar::from(n)`** (Part I 2.2, #1003): the Unicode scalar value `n`
-/// is. Its precondition is published in `std.contracts` (ADR-269 D5): `n` is
+/// is. Its precondition is published in `std.contracts` (ADR-contracts-v1 D4): `n` is
 /// not negative, not a surrogate and not above U+10FFFF. A caller proves it or
 /// is refused (`NK1300`); under `unproved-claims = "warn"` it is checked here,
 /// and a value that is no character stops the program as a false `assert`
@@ -370,5 +370,28 @@ impl LowBits for u8 {
         let (all, k) = n.split(8);
         let kept = u32::from(self) & ((1u32 << (k & 31)) - 1);
         if all { self } else { kept as u8 }
+    }
+}
+
+/// Whether [`sum_blocks`] adds anything here (ADR-checked-sum-blocks-v1 D5):
+/// only on x86-64. Elsewhere the loop the compiler writes is the plain one.
+pub const SUM_BLOCKS: bool = cfg!(target_arch = "x86_64");
+
+/// `before` and the elements at the front of `of`, added a block at a time up
+/// to the first block whose sum could leave the type, and how many elements
+/// that was (ADR-checked-sum-blocks-v1 D1, D5; a platform primitive,
+/// ADR-platform-layer-v1 D2). The compiler writes the call into a `for` that
+/// only adds a list up; the elements left over are the program's own loop's.
+#[inline(always)]
+pub fn sum_blocks(of: &[i64], before: i64) -> (i64, i64) {
+    #[cfg(target_arch = "x86_64")]
+    {
+        let (sum, added) = sum_blocks::sum_blocks(of, before);
+        (sum, added as i64)
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    {
+        let _ = of;
+        (before, 0)
     }
 }

@@ -1,0 +1,20 @@
+// One call hands a list its guard only knows not to be empty, where the body
+// reads `marks[1]`: `1 < marks.len()` does not hold at every call, so it is
+// no fact and `marks[1]` keeps its check (ADR-prover-found-facts-v1 D11,
+// #5878). `marks[0]` needs none: both lists hold something.
+use std::text
+
+fn second(marks: ref Vec[i64]) -> i64 {
+	return marks[0] ^ marks[1]
+}
+
+fn main() throws {
+	println(second([1, 2]))
+	let mut few: Vec[i64] = []
+	for k in 0..<(text::parse_i64("none") ?? 0) {
+		few.push(k)
+	}
+	if !few.is_empty() {
+		println(second(few))
+	}
+}

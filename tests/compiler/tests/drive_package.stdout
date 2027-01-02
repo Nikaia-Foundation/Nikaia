@@ -7,12 +7,15 @@ exit 2, steps run: 0, on origin: nothing
 == a file HEAD does not hold
 PACKAGE-REFUSED 24.12: the tree has changes HEAD does not hold: ?? left
 exit 2, steps run: 0, on origin: nothing
+== a tool the check needs is missing
+PACKAGE-REFUSED 24.12: missing here: cargo fmt (rustup component add rustfmt), cargo clippy (rustup component add clippy)
+exit 2, steps run: 0, on origin: nothing
 == a document changed, green, --no-push
 QUEUE-MERGED one <lane one>: 0 reports
 PACKAGE 24.12 <package 24.12: regenerate the expected output, the logic ledgers and the badges>: the whole check
 PACKAGE <package 24.12: regenerate the expected output, the logic ledgers and the badges> green, the whole check
 PACKAGE-GREEN 24.12 <package 24.12: regenerate the expected output, the logic ledgers and the badges>: not pushed (--no-push)
-exit 0, steps run: 25, on origin: nothing
+exit 0, steps run: 30, on origin: nothing
   check-adr-refs: 1
   fmt --all: 1
   digests: 1
@@ -48,27 +51,41 @@ the mark: checked package <package 24.12: regenerate the expected output, the lo
 PACKAGE 24.12 <repair>: the whole check
 LOCAL RED nikaia run scripts/unproved.nika -- --check
 PACKAGE-RED 24.12 <repair>: nikaia run scripts/unproved.nika -- --check
-exit 1, steps run: 25, on origin: checked-at/24.12 <checked package <package 24.12: regenerate the expected output, the logic ledgers and the badges> <base>> checked/24.12 <package 24.12: regenerate the expected output, the logic ledgers and the badges> queue/24.12 <package 24.12: regenerate the expected output, the logic ledgers and the badges>
+exit 1, steps run: 30, on origin: checked-at/24.12 <checked package <package 24.12: regenerate the expected output, the logic ledgers and the badges> <base>> checked/24.12 <package 24.12: regenerate the expected output, the logic ledgers and the badges> queue/24.12 <package 24.12: regenerate the expected output, the logic ledgers and the badges>
+== red again: that step first, and no other
+PACKAGE 24.12 <repair>: the whole check
+LOCAL first what was red in the last check
+LOCAL RED nikaia run scripts/unproved.nika -- --check
+PACKAGE-RED 24.12 <repair>: nikaia run scripts/unproved.nika -- --check
+exit 1, steps run: 2, on origin: checked-at/24.12 <checked package <package 24.12: regenerate the expected output, the logic ledgers and the badges> <base>> checked/24.12 <package 24.12: regenerate the expected output, the logic ledgers and the badges> queue/24.12 <package 24.12: regenerate the expected output, the logic ledgers and the badges>
+cargo fmt --version
+cargo clippy --version
+cargo build -q --profile fast -p nikaia
+nikaia run scripts/unproved.nika -- --check
 == a test program the checker refuses
 PACKAGE 24.12 <repair>: the whole check
+LOCAL first what was red in the last check
 LOCAL RED nikaia check of every test program
 PACKAGE-RED 24.12 <repair>: nikaia check of every test program
-exit 1, steps run: 23, on origin: checked-at/24.12 <checked package <package 24.12: regenerate the expected output, the logic ledgers and the badges> <base>> checked/24.12 <package 24.12: regenerate the expected output, the logic ledgers and the badges> queue/24.12 <package 24.12: regenerate the expected output, the logic ledgers and the badges>
+exit 1, steps run: 29, on origin: checked-at/24.12 <checked package <package 24.12: regenerate the expected output, the logic ledgers and the badges> <base>> checked/24.12 <package 24.12: regenerate the expected output, the logic ledgers and the badges> queue/24.12 <package 24.12: regenerate the expected output, the logic ledgers and the badges>
 == a step killed without a word
 PACKAGE 24.12 <repair>: the whole check
+LOCAL first what was red in the last check
+LOCAL RED nikaia test with an empty cache
 LOCAL RED nikaia test of the changed tests, scripts and areas
-PACKAGE-RED 24.12 <repair>: nikaia test of the changed tests, scripts and areas
-exit 1, steps run: 23, on origin: checked-at/24.12 <checked package <package 24.12: regenerate the expected output, the logic ledgers and the badges> <base>> checked/24.12 <package 24.12: regenerate the expected output, the logic ledgers and the badges> queue/24.12 <package 24.12: regenerate the expected output, the logic ledgers and the badges>
+PACKAGE-RED 24.12 <repair>: 2 steps red: nikaia test with an empty cache; nikaia test of the changed tests, scripts and areas
+exit 1, steps run: 29, on origin: checked-at/24.12 <checked package <package 24.12: regenerate the expected output, the logic ledgers and the badges> <base>> checked/24.12 <package 24.12: regenerate the expected output, the logic ledgers and the badges> queue/24.12 <package 24.12: regenerate the expected output, the logic ledgers and the badges>
 == the check changes a file
 PACKAGE 24.12 <repair>: the whole check
+LOCAL first what was red in the last check
 PACKAGE-RED 24.12 <repair>: files-changed-by-the-check M docs/notes
-exit 1, steps run: 23, on origin: checked-at/24.12 <checked package <package 24.12: regenerate the expected output, the logic ledgers and the badges> <base>> checked/24.12 <package 24.12: regenerate the expected output, the logic ledgers and the badges> queue/24.12 <package 24.12: regenerate the expected output, the logic ledgers and the badges>
+exit 1, steps run: 30, on origin: checked-at/24.12 <checked package <package 24.12: regenerate the expected output, the logic ledgers and the badges> <base>> checked/24.12 <package 24.12: regenerate the expected output, the logic ledgers and the badges> queue/24.12 <package 24.12: regenerate the expected output, the logic ledgers and the badges>
 == a second call meanwhile, and develop moves
 PACKAGE 24.12 <repair>: the whole check
 PACKAGE <repair> green, the whole check
 PACKAGE <repair>: develop moved during the check; the integrator merges it
 PACKAGE-PUSHED 24.12 <repair>: queue/24.12, checked/24.12 and checked-at/24.12
-exit 0, steps run: 23, on origin: checked-at/24.12 <checked package <repair> <base>> checked/24.12 <repair> queue/24.12 <repair>
+exit 0, steps run: 28, on origin: checked-at/24.12 <checked package <repair> <base>> checked/24.12 <repair> queue/24.12 <repair>
 PACKAGE-REFUSED 24.12: another check runs in this checkout
 exit 2
 == the mark refused
@@ -76,7 +93,7 @@ PACKAGE merged develop <beside 1>
 PACKAGE 24.12 <Merge develop into the package>: the whole check
 PACKAGE <Merge develop into the package> green, the whole check
 PACKAGE-WAITS 24.12 <Merge develop into the package>: green, but the push was refused: refused: checked-at/24.12 (hook declined), checked/24.12 (atomic push failure), queue/24.12 (atomic push failure)
-exit 3, steps run: 25, on origin: checked-at/24.12 <checked package <repair> <base>> checked/24.12 <repair> queue/24.12 <repair>
+exit 3, steps run: 30, on origin: checked-at/24.12 <checked package <repair> <base>> checked/24.12 <repair> queue/24.12 <repair>
 == again, green before
 PACKAGE <Merge develop into the package> was found green by the package's check before: not checked again
 PACKAGE-PUSHED 24.12 <Merge develop into the package>: queue/24.12, checked/24.12 and checked-at/24.12
@@ -91,6 +108,12 @@ QUEUE-MERGED three <lane three>: 0 reports
 QUEUE regenerated: nothing changed
 PACKAGE-RED 24.12 <Merge queue/three into develop>: the regeneration left changes outside its files: ?? packages/logic-sound/made ?? packages/logic/competition/made ?? packages/logic/made ?? packages/logic/rod/made
 exit 1, steps run: 6, on origin: checked-at/24.12 <checked package <Merge develop into the package> <beside 1>> checked/24.12 <Merge develop into the package> queue/24.12 <Merge develop into the package>
+== nothing builds: the lanes merged before are tried too
+QUEUE-MERGED two <lane two> (already in HEAD): 0 reports
+QUEUE-MERGED three <lane three> (already in HEAD): 0 reports
+QUEUE-REGENERATE failed (develop's compiler: the build of the re-lowered files; 24.12: the build of the re-lowered files; two: the build of the re-lowered files; three: the build of the re-lowered files) for the batch of 24.12 two three; HEAD holds its merges with the generated files not made again; `git reset --keep <Merge queue/three into develop>` takes the batch back
+PACKAGE-RED 24.12 <Merge queue/three into develop>: the generated files (the line above)
+exit 1, steps run: 3, on origin: checked-at/24.12 <checked package <Merge develop into the package> <beside 1>> checked/24.12 <Merge develop into the package> queue/24.12 <Merge develop into the package>
 == merged by hand, the rest goes on
 QUEUE-MERGED two <lane two> (already in HEAD): 0 reports
 QUEUE-MERGED three <lane three> (already in HEAD): 0 reports
@@ -98,16 +121,27 @@ QUEUE regenerated: nothing changed
 PACKAGE 24.12 <Merge queue/three into develop>: the whole check
 PACKAGE <Merge queue/three into develop> green, the whole check
 PACKAGE-PUSHED 24.12 <Merge queue/three into develop>: queue/24.12, checked/24.12 and checked-at/24.12
-exit 0, steps run: 29, on origin: checked-at/24.12 <checked package <Merge queue/three into develop> <beside 1>> checked/24.12 <Merge queue/three into develop> queue/24.12 <Merge queue/three into develop>
+exit 0, steps run: 34, on origin: checked-at/24.12 <checked package <Merge queue/three into develop> <beside 1>> checked/24.12 <Merge queue/three into develop> queue/24.12 <Merge queue/three into develop>
 built: 4 packages, the expected output: expected
 == the branch is not HEAD's
 PACKAGE-REFUSED 24.12: queue/24.12 is at <Merge queue/three into develop>, which HEAD does not hold; merge it or take another name
 exit 2, steps run: 0, on origin: checked-at/24.12 <checked package <Merge queue/three into develop> <beside 1>> checked/24.12 <Merge queue/three into develop> queue/24.12 <Merge queue/three into develop>
+== a conflict in a ledger of unproved checks
+QUEUE-MERGED nine <lane nine>: 0 reports
+QUEUE-MERGED ten <lane ten>: 0 reports
+PACKAGE 24.12-9 <package 24.12-9: regenerate the expected output, the logic ledgers and the badges>: the whole check
+PACKAGE <package 24.12-9: regenerate the expected output, the logic ledgers and the badges> green, the whole check
+PACKAGE-GREEN 24.12-9 <package 24.12-9: regenerate the expected output, the logic ledgers and the badges>: not pushed (--no-push)
+exit 0, steps run: 30, on origin: checked-at/24.12 <checked package <Merge queue/three into develop> <beside 1>> checked/24.12 <Merge queue/three into develop> queue/24.12 <Merge queue/three into develop>
+overflow 5
+index 2
 == a script, its test and documents
 PACKAGE 24.12-2 <a script>: the scripts check
 PACKAGE <a script> green, the scripts check
 PACKAGE-GREEN 24.12-2 <a script>: not pushed (--no-push)
 exit 0, steps run: 6, on origin: checked-at/24.12 <checked package <Merge queue/three into develop> <beside 1>> checked/24.12 <Merge queue/three into develop> queue/24.12 <Merge queue/three into develop>
+cargo fmt --version
+cargo clippy --version
 cargo build -q --profile fast -p nikaia
 cargo build -q --profile fast -p nikaia
 nikaia run scripts/pre-push.nika -- push --since refs/remotes/origin/develop --only badges,version,lowered-digest,derived,walk-version
@@ -122,6 +156,88 @@ exit 1, steps run: 6, on origin: checked-at/24.12 <checked package <Merge queue/
 == a file of a package deleted beside it
 QUEUE regenerated: nothing changed
 PACKAGE 24.12-2 <package 24.12-2: regenerate the expected output, the logic ledgers and the badges>: the whole check
+LOCAL first what was red in the last check
 PACKAGE <package 24.12-2: regenerate the expected output, the logic ledgers and the badges> green, the whole check
 PACKAGE-GREEN 24.12-2 <package 24.12-2: regenerate the expected output, the logic ledgers and the badges>: not pushed (--no-push)
-exit 0, steps run: 26, on origin: checked-at/24.12 <checked package <Merge queue/three into develop> <beside 1>> checked/24.12 <Merge queue/three into develop> queue/24.12 <Merge queue/three into develop>
+exit 0, steps run: 33, on origin: checked-at/24.12 <checked package <Merge queue/three into develop> <beside 1>> checked/24.12 <Merge queue/three into develop> queue/24.12 <Merge queue/three into develop>
+== collect: one marked state
+PACKAGE-WAITS: 1 marked, not enough for a package yet: four@checked
+exit 3, steps run: 0, on origin: checked-at/24.12 <checked package <Merge queue/three into develop> <beside 1>> checked-at/four <checked lane <lane four> <beside 1>> checked/24.12 <Merge queue/three into develop> checked/four <lane four> queue/24.12 <Merge queue/three into develop>
+== collect: three marked states
+PACKAGE-COLLECT 24.12-3: four@checked five@checked six@checked
+QUEUE-MERGED four <lane four>: 0 reports
+QUEUE-MERGED five <lane five>: 0 reports
+QUEUE-MERGED six <lane six>: 0 reports
+PACKAGE 24.12-3 <package 24.12-3: regenerate the expected output, the logic ledgers and the badges>: the whole check
+PACKAGE <package 24.12-3: regenerate the expected output, the logic ledgers and the badges> green, the whole check
+PACKAGE-GREEN 24.12-3 <package 24.12-3: regenerate the expected output, the logic ledgers and the badges>: not pushed (--no-push)
+exit 0, steps run: 30, on origin: checked-at/24.12 <checked package <Merge queue/three into develop> <beside 1>> checked-at/five <checked lane <lane five> <beside 1>> checked-at/four <checked lane <lane four> <beside 1>> checked-at/six <checked lane <lane six> <beside 1>> checked/24.12 <Merge queue/three into develop> checked/five <lane five> checked/four <lane four> checked/six <lane six> queue/24.12 <Merge queue/three into develop>
+five four notes six
+== collect: three held, one new, one old
+PACKAGE-WAITS: 1 marked, not enough for a package yet: seven@checked; marked over a day ago, not taken: eight
+exit 3, steps run: 0, on origin: checked-at/24.12 <checked package <Merge queue/three into develop> <beside 1>> checked-at/eight <checked lane <lane eight> <beside 1>> checked-at/five <checked lane <lane five> <beside 1>> checked-at/four <checked lane <lane four> <beside 1>> checked-at/seven <checked lane <lane seven> <beside 1>> checked-at/six <checked lane <lane six> <beside 1>> checked/24.12 <Merge queue/three into develop> checked/eight <lane eight> checked/five <lane five> checked/four <lane four> checked/seven <lane seven> checked/six <lane six> queue/24.12 <Merge queue/three into develop>
+== stopped in the tests of std
+PACKAGE 24.12-5 <package 24.12-5: regenerate the expected output, the logic ledgers and the badges>: the whole check
+exit -1, steps run: 18, on origin: checked-at/24.12 <checked package <Merge queue/three into develop> <beside 1>> checked-at/eight <checked lane <lane eight> <beside 1>> checked-at/five <checked lane <lane five> <beside 1>> checked-at/four <checked lane <lane four> <beside 1>> checked-at/seven <checked lane <lane seven> <beside 1>> checked-at/six <checked lane <lane six> <beside 1>> checked/24.12 <Merge queue/three into develop> checked/eight <lane eight> checked/five <lane five> checked/four <lane four> checked/seven <lane seven> checked/six <lane six> queue/24.12 <Merge queue/three into develop>
+== the same commit: what was left
+PACKAGE 24.12-5 <package 24.12-5: regenerate the expected output, the logic ledgers and the badges>: the whole check
+PACKAGE <package 24.12-5: regenerate the expected output, the logic ledgers and the badges>: the last check was stopped; its 14 green steps are not run again
+PACKAGE <package 24.12-5: regenerate the expected output, the logic ledgers and the badges> green, the whole check
+PACKAGE-GREEN 24.12-5 <package 24.12-5: regenerate the expected output, the logic ledgers and the badges>: not pushed (--no-push)
+exit 0, steps run: 14, on origin: checked-at/24.12 <checked package <Merge queue/three into develop> <beside 1>> checked-at/eight <checked lane <lane eight> <beside 1>> checked-at/five <checked lane <lane five> <beside 1>> checked-at/four <checked lane <lane four> <beside 1>> checked-at/seven <checked lane <lane seven> <beside 1>> checked-at/six <checked lane <lane six> <beside 1>> checked/24.12 <Merge queue/three into develop> checked/eight <lane eight> checked/five <lane five> checked/four <lane four> checked/seven <lane seven> checked/six <lane six> queue/24.12 <Merge queue/three into develop>
+cargo fmt --version
+cargo clippy --version
+cargo build -q --profile fast -p nikaia
+nikaia test --std
+nikaia test --project tests/page-examples
+cargo check -q -p nikaia-std --no-default-features --features reentrancy-check --target wasm32-unknown-unknown
+cargo clippy -q --all-targets -j N -- -D warnings
+cargo test -q --workspace --exclude nikaia --profile fast --tests
+nikaia run scripts/ledgers.nika -- --check
+nikaia run scripts/perfgate.nika -- --running --only brc.nikaia,check.gate,check.chain,check.project,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
+nikaia run scripts/unproved.nika -- --check
+nikaia run scripts/workgate.nika -- --log target/drive-work.log
+nikaia test --project target/drive-sound/packages/logic-sound
+rustup check
+rustup toolchain install 999.0.1 --profile minimal -c clippy
+cargo clippy -q --all-targets -- -D warnings
+check-result.txt
+checked
+expected
+fresh
+reports
+== stopped again
+PACKAGE 24.12-5 <stop again>: the whole check
+exit -1, steps run: 18, on origin: checked-at/24.12 <checked package <Merge queue/three into develop> <beside 1>> checked-at/eight <checked lane <lane eight> <beside 1>> checked-at/five <checked lane <lane five> <beside 1>> checked-at/four <checked lane <lane four> <beside 1>> checked-at/seven <checked lane <lane seven> <beside 1>> checked-at/six <checked lane <lane six> <beside 1>> checked/24.12 <Merge queue/three into develop> checked/eight <lane eight> checked/five <lane five> checked/four <lane four> checked/seven <lane seven> checked/six <lane six> queue/24.12 <Merge queue/three into develop>
+== another commit: every step
+PACKAGE 24.12-5 <another commit>: the whole check
+PACKAGE <another commit> green, the whole check
+PACKAGE-GREEN 24.12-5 <another commit>: not pushed (--no-push)
+exit 0, steps run: 30, on origin: checked-at/24.12 <checked package <Merge queue/three into develop> <beside 1>> checked-at/eight <checked lane <lane eight> <beside 1>> checked-at/five <checked lane <lane five> <beside 1>> checked-at/four <checked lane <lane four> <beside 1>> checked-at/seven <checked lane <lane seven> <beside 1>> checked-at/six <checked lane <lane six> <beside 1>> checked/24.12 <Merge queue/three into develop> checked/eight <lane eight> checked/five <lane five> checked/four <lane four> checked/seven <lane seven> checked/six <lane six> queue/24.12 <Merge queue/three into develop>
+== a program too slow in the batch
+PACKAGE 24.12-6 <slow>: the whole check
+timed out in the batch, once more alone: kept.nika
+PACKAGE <slow> green, the whole check
+PACKAGE-GREEN 24.12-6 <slow>: not pushed (--no-push)
+exit 0, steps run: 31, on origin: checked-at/24.12 <checked package <Merge queue/three into develop> <beside 1>> checked-at/eight <checked lane <lane eight> <beside 1>> checked-at/five <checked lane <lane five> <beside 1>> checked-at/four <checked lane <lane four> <beside 1>> checked-at/seven <checked lane <lane seven> <beside 1>> checked-at/six <checked lane <lane six> <beside 1>> checked/24.12 <Merge queue/three into develop> checked/eight <lane eight> checked/five <lane five> checked/four <lane four> checked/seven <lane seven> checked/six <lane six> queue/24.12 <Merge queue/three into develop>
+lowered first: nikaia lower bundle.nika
+== a program that hangs alone too
+PACKAGE 24.12-6 <hangs>: the whole check
+timed out in the batch, once more alone: kept.nika
+LOCAL RED nikaia lower of every test program
+timed out in the batch, once more alone: kept.nika
+PACKAGE-RED 24.12-6 <hangs>: nikaia lower of every test program
+exit 1, steps run: 31, on origin: checked-at/24.12 <checked package <Merge queue/three into develop> <beside 1>> checked-at/eight <checked lane <lane eight> <beside 1>> checked-at/five <checked lane <lane five> <beside 1>> checked-at/four <checked lane <lane four> <beside 1>> checked-at/seven <checked lane <lane seven> <beside 1>> checked-at/six <checked lane <lane six> <beside 1>> checked/24.12 <Merge queue/three into develop> checked/eight <lane eight> checked/five <lane five> checked/four <lane four> checked/seven <lane seven> checked/six <lane six> queue/24.12 <Merge queue/three into develop>
+== a removed project's target/ is there, stopped
+PACKAGE 24.12-7 <left>: the whole check
+LOCAL first what was red in the last check
+exit -1, steps run: 21, on origin: checked-at/24.12 <checked package <Merge queue/three into develop> <beside 1>> checked-at/eight <checked lane <lane eight> <beside 1>> checked-at/five <checked lane <lane five> <beside 1>> checked-at/four <checked lane <lane four> <beside 1>> checked-at/seven <checked lane <lane seven> <beside 1>> checked-at/six <checked lane <lane six> <beside 1>> checked/24.12 <Merge queue/three into develop> checked/eight <lane eight> checked/five <lane five> checked/four <lane four> checked/seven <lane seven> checked/six <lane six> queue/24.12 <Merge queue/three into develop>
+== the same commit: what was left
+PACKAGE 24.12-7 <left>: the whole check
+PACKAGE <left>: the last check was stopped; its 14 green steps are not run again
+PACKAGE <left> green, the whole check
+PACKAGE-GREEN 24.12-7 <left>: not pushed (--no-push)
+exit 0, steps run: 14, on origin: checked-at/24.12 <checked package <Merge queue/three into develop> <beside 1>> checked-at/eight <checked lane <lane eight> <beside 1>> checked-at/five <checked lane <lane five> <beside 1>> checked-at/four <checked lane <lane four> <beside 1>> checked-at/seven <checked lane <lane seven> <beside 1>> checked-at/six <checked lane <lane six> <beside 1>> checked/24.12 <Merge queue/three into develop> checked/eight <lane eight> checked/five <lane five> checked/four <lane four> checked/seven <lane seven> checked/six <lane six> queue/24.12 <Merge queue/three into develop>
+== a file beside that target/
+PACKAGE-REFUSED 24.12-7: the tree has changes HEAD does not hold: ?? tests/gone/
+exit 2, steps run: 0, on origin: checked-at/24.12 <checked package <Merge queue/three into develop> <beside 1>> checked-at/eight <checked lane <lane eight> <beside 1>> checked-at/five <checked lane <lane five> <beside 1>> checked-at/four <checked lane <lane four> <beside 1>> checked-at/seven <checked lane <lane seven> <beside 1>> checked-at/six <checked lane <lane six> <beside 1>> checked/24.12 <Merge queue/three into develop> checked/eight <lane eight> checked/five <lane five> checked/four <lane four> checked/seven <lane seven> checked/six <lane six> queue/24.12 <Merge queue/three into develop>

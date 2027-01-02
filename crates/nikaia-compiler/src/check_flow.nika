@@ -128,19 +128,21 @@ pub struct CheckInnerLoop {
 	pub at: i64,
 	/// The inner loop it stands in, `-1` where it is in none.
 	pub within: i64,
-	/// The type whose fields it walks, as written.
+	/// What its turns go through and the type, as `CheckUnrolling` has them.
+	pub walks: String,
 	pub on: String,
 	pub fields: Vec[FieldContract],
 }
 
-/// The inner loop a walk is in.
-pub struct CheckInnerPlace {
-	/// The node of what the loop walks.
+/// **A loop over a list of fields, variants, parameters or functions that is
+/// around the walk**, which the emitter writes once per turn.
+pub struct CheckLoopPlace {
+	/// The node of what an inner loop walks, `-1` for one that has no walk of
+	/// its own for each field.
 	pub at: i64,
-	/// A loop of a turn of its own stands in it, `for u in U::fields`, and
-	/// the walk is in that one.
-	pub left: bool,
-	pub turn: CheckUnrolling?,
+	/// The turn the walk stands at (`check_turn_named`), `""` where it stands
+	/// at none.
+	pub named: String,
 }
 
 /// **The copy of a function with `comptime` parameters a walk is in**
@@ -269,9 +271,12 @@ pub struct CheckFlow {
 	/// several (ADR-304 D4): a loop's `field` over `T::fields`, and the `s` of
 	/// an arm `Struct(s)` of a `match` on `T::kind`, are `T`'s.
 	///
-	/// `$inner` for the binding of a loop over the fields of a type a turn
-	/// holds, `q` of `for q in p.ty::fields`, whose turn is in `inner_turns`.
+	/// `$inner` for the binding of a loop inside another one's turn, `q` of
+	/// `for q in p.ty::fields`, whose turn is in `inner_turns`.
 	pub turn_bindings: collections::BTreeMap[String, String],
+	/// **The type each walked parameter stands for in the copy under way**
+	/// (ADR-304 D6), as written: `T` is `Point`; empty in the body as written.
+	pub walked_types: collections::BTreeMap[String, String],
 	/// **The type an arm's name stands for**, as written, where the `match` is
 	/// on the kind of a type a turn holds (ADR-type-kinds-v1 D4): the `s` of
 	/// `Struct(s)` in a `match` on `p.ty::kind`; `""` where no turn says it.
@@ -283,8 +288,8 @@ pub struct CheckFlow {
 	pub inner_found: Vec[CheckInnerLoop],
 	/// The turn of each binding that is `$inner`; none where it has none.
 	pub inner_turns: collections::BTreeMap[String, CheckUnrolling],
-	/// The innermost inner loop around the walk, `null` outside of one.
-	pub inner_loop: CheckInnerPlace?,
+	/// The loops around the walk that have turns, outermost first.
+	pub loop_turns: Vec[CheckLoopPlace],
 	/// What the loops around the walk go through the turns of, as
 	/// `CheckUnrolling.walks` names it.
 	pub turns_open: collections::BTreeSet[String],
@@ -460,6 +465,11 @@ pub struct CheckFlow {
 	pub choice_arms: collections::BTreeMap[i64, i64],
 	/// What the body did so far that gives a value back or leaves (#5890).
 	pub turns: Vec[CheckTurnEvent],
+	/// The loops walked so far, the inner ones first (#6035).
+	pub loops_walked: Vec[CheckLoopWalked],
+	/// The takings a loop or a lambda refused, by the byte they start at and
+	/// their path: its next turn is not told of them again.
+	pub refused_again: collections::BTreeSet[(i64, String)],
 	/// **The code around the walk that a run may pass by and that is no arm**
 	/// of an `if` or a `match` (#5890), as `CheckState.branch`: the fallback
 	/// of a `??`, both halves of a `catch`, and a `for`'s body and handler.
@@ -467,10 +477,13 @@ pub struct CheckFlow {
 	/// Where each arm of a `match` opened, by its body: its place in `turns`,
 	/// and all it stands under.
 	pub arm_opens: collections::BTreeMap[i64, (i64, Vec[(i64, i64)])],
-	/// **The arms that take what is handed over next** (#5890), where a
-	/// `match` hands its subject over as an arm of it ends; empty where it is
-	/// taken where the walk stands.
-	pub taking_in: Vec[i64],
+	/// Where each arm that takes its subject apart takes it, by its body: as
+	/// `arm_opens` has it, once for each arm in there that does (#6035).
+	pub arm_takings: collections::BTreeMap[i64, Vec[(i64, Vec[(i64, i64)])]],
+	/// **Where what is handed over next was taken** (#5890), as `arm_opens`
+	/// has it, where a `match` hands its subject over as an arm of it ends;
+	/// empty where it is taken where the walk stands.
+	pub taking_in: Vec[(i64, Vec[(i64, i64)])],
 	/// **The `match`es over a name an enclosing arm bound** (#4875), for the
 	/// arm that has to know whether every arm in there takes the part.
 	pub part_matches: Vec[CheckPartMatch],
@@ -490,7 +503,8 @@ pub struct CheckFlow {
 	/// The calls of a local that is code, `f` in `f(1)`, which are no reads of
 	/// the name in `reads_on_paths` (#5724).
 	pub code_calls: Vec[CheckRead],
-	/// The `NK2105`s of a value handed over while such a name is still used,
+	/// The `NK2105`s of a value handed over while such a name is still used, or
+	/// read by the statement that takes it,
 	/// with the bytes the taking starts and ends at: said where no `NK2305`
 	/// refuses the same hand-over (#5724).
 	pub kept_moves: Vec[(i64, i64, CheckFinding)],
@@ -522,6 +536,10 @@ pub struct CheckFlow {
 	/// Those of `map_read_sites` that are a list's `get`, by the call's id
 	/// (#1609): the same `Option<&T>`, said of a list.
 	pub list_gets: collections::BTreeSet[i64],
+	/// **The containers `std` counts that an `iter()` walks**, by the
+	/// receiver's id: a `for` over `xs.iter().enumerate()` reads that `xs`
+	/// has a length (#5222).
+	pub counted_walks: collections::BTreeSet[i64],
 	/// A list's `first()` or `last()` of an element that is neither copied
 	/// nor a tuple: a view of what the list keeps (#1731).
 	pub list_ends: collections::BTreeSet[i64],
@@ -604,7 +622,7 @@ pub struct CheckFlow {
 	/// each such hole as written (ADR-319 D4). The binding's first use that
 	/// asks for text makes it text, and refuses those holes (`NK1201`, #2328).
 	pub path_lets: collections::BTreeMap[i64, Vec[(String, String)]],
-	/// **The types whose values have something to end, once asked** (ADR-291
+	/// **The types whose values have something to end, once asked** (ADR-patterns-v1
 	/// D7, D26, `has_an_end`), by the type's name: every `let` asks.
 	pub types_with_an_end: collections::BTreeMap[String, bool],
 	/// The `let`s that bind one name to a `TaskHandle`, by the `let`'s byte:
@@ -629,9 +647,16 @@ pub struct CheckFlow {
 	/// (ADR-285 D43), by its `let`, which is that number's entry in
 	/// `open_numbers`: the text around the number in the type of the `let`.
 	pub set_numbers: collections::BTreeMap[i64, (String, String)],
+	/// Those of `set_numbers` first asked what they hold: no write says their
+	/// type to the language below, so it is written.
+	pub looked_up: collections::BTreeSet[i64],
 	/// Those of `empty_lists` that are a `null` no use has typed yet
 	/// (ADR-278 D4, #5237): asked with `NK1342` where a list is with `NK1153`.
 	pub empty_nulls: collections::BTreeSet[i64],
+	/// Those of `empty_lists` that are a value of a generic type one of whose
+	/// parameters nothing has said yet (ADR-generic-enums-v1 D2, #6212), with
+	/// the type to write: asked with `NK1245`.
+	pub empty_arguments: collections::BTreeMap[i64, String],
 	/// The `let` of such a `null` the `match` being walked is over: a name an
 	/// arm binds to what it holds is typed by its uses as well.
 	pub matched_null: i64?,
@@ -758,6 +783,13 @@ pub struct CheckFlow {
 	/// **A walk whose items are a `T?` of an open number** (#5391), as
 	/// `open_walks`: `map(fn(x) { s.checked_add(4) })`.
 	pub open_option_walks: collections::BTreeMap[i64, i64],
+	/// **A list of open numbers beside `null`** (#5390): the binding of `let v
+	/// = [a, null]` and the entry of `open_numbers` its `T?`s hold.
+	pub open_option_lists: collections::BTreeMap[i64, i64],
+	/// **A list a `comptime` holds, written in numbers** (ADR-285 D34, #5710),
+	/// by its entry of `open_numbers`: how many numbers, and the suffix its
+	/// value is kept under in a function's copy (`turn_comptime_values`).
+	pub open_comptime_lists: collections::BTreeMap[i64, (i64, String?)],
 	/// **An item a walk of an open number hands back** (#931): `sum` of
 	/// `xs.iter()` with `xs = [1, 2, 3]`, by the call, and the entry of
 	/// `open_numbers` it is one of.
@@ -846,6 +878,9 @@ pub struct CheckFlow {
 	pub stream_lines: collections::BTreeSet[i64],
 	/// Whether the method call just checked hands back a walk that lends.
 	pub walk_lent: bool,
+	/// Whether the call just resolved hands one item of such a walk on
+	/// (`find`, `next`, `max_by_key`): an `Option<&T>` below.
+	pub walk_handed: bool,
 	/// The `fn` type the place a lambda stands in declares (#497).
 	pub lambda_expected: Ty?,
 	/// **The values a choice a view keeps hands on out of a `match`** (#5214),
@@ -868,6 +903,9 @@ pub struct CheckFlow {
 	/// **The values that go to a place of code** (#4910, #5056), until each is
 	/// walked: the type of the place, and how many frames of names it knows.
 	pub code_leaves: collections::BTreeMap[i64, (Ty, i64)],
+	/// **The type a place declares for a method call put there** (Part I 4.7,
+	/// #5988), by the call's receiver, until the call is typed.
+	pub placed_calls: collections::BTreeMap[i64, Ty],
 	/// The names the arm of such a value bound, for when it is kept.
 	pub code_names: collections::BTreeMap[i64, Vec[CheckLocal]],
 	/// **The names an arm of a `match` over a parameter of code binds**, by
@@ -912,6 +950,9 @@ pub struct CheckFlow {
 	/// a new value** (#4969): each is taken out of the place, as one handed
 	/// to a keeper is.
 	pub parts_given_out: Vec[CheckTaken],
+	/// The parts an arm took out of a place, given back before every way out:
+	/// what reads the place before that is refused (#6015).
+	pub arms_parts_out: Vec[CheckPartOut],
 	/// **The parts assigned where they are** (#5075): the target's node and
 	/// the part's id. In an arm that takes the parts out they are values.
 	pub parts_assigned: Vec[(i64, i64)],
@@ -940,6 +981,12 @@ pub struct CheckFlow {
 	/// (#3984): a leaf handed back after its arm block closed is settled by
 	/// the binding it read, not by its name where the `return` stands.
 	pub text_bytes_reads: collections::BTreeSet[i64],
+	/// **The reads of `t.bytes` where `t` is a view itself**, by the read, and
+	/// the reads of a name bound to one (ADR-views-v5 D5, D9): handed back,
+	/// they are a view of what `t` views, as `t` alone is.
+	pub lent_text_bytes: collections::BTreeSet[i64],
+	/// The `let`s that bound such a read, by the binding.
+	pub lent_text_bytes_lets: collections::BTreeSet[i64],
 	/// The reads of a name bound lent (an arm's binding of a part of a
 	/// view), by their nodes, found while its scope stands: a `let` over
 	/// arms that hand them on binds a name lent the same way (#2759).
@@ -948,11 +995,24 @@ pub struct CheckFlow {
 	/// place, by their nodes, found while its scope stands: an arm that hands
 	/// on a part of one is asked after its block (#5761).
 	pub lent_root_reads: collections::BTreeSet[i64],
+	/// The reads of a name that holds a value of its own, neither lent nor a
+	/// view, and of a field of one, by their nodes, found while its scope
+	/// stands: an arm that comes to one it bound itself hands the value on
+	/// (#5938).
+	pub owned_place_reads: collections::BTreeSet[i64],
+	/// The bindings of an arm or a `let` that are references below though
+	/// their type here is the value's, by their ids: a name for what a `get`
+	/// hands out, or for a part of something lent. No read of one is in
+	/// `owned_place_reads` (#5938).
+	pub reference_names: collections::BTreeSet[i64],
 	/// The parts an arm bound as views and comes to, by the nodes of their
 	/// reads (`inner` of `Outer::Has(inner) => inner` over a lent `Outer`, or
 	/// over a `mut` place whose part stays in it): a `let` lends the values
 	/// made beside them (#4427, #5076).
 	pub lent_part_leaves: collections::BTreeSet[i64],
+	/// The choices a field is read off that are lent for it (#5977), until the
+	/// field is handed to something that keeps it.
+	pub lent_bases: collections::BTreeSet[i64],
 	/// **The reads of a lent parameter of a type the package declares that
 	/// copies**, by their nodes (#4393): `&T` below though their type here
 	/// is the value's, so an arm that hands one on beside a value of its
@@ -986,6 +1046,15 @@ pub struct CheckFlow {
 	/// Whether the body of the lambda checked last was seen to fail, a
 	/// `catch` inside it taken into account (#2736).
 	pub last_lambda_fails: bool,
+	/// **The walk is in a lambda handed over as a value** (ADR-351 D2,
+	/// #5911): its failure is met where the code is called, so the function
+	/// it is written in neither says `throws` for it nor catches it.
+	pub fails_as_a_value: bool,
+	/// The lambdas a `std` step fails through, by their node (#2736): their
+	/// failure is the step's, where it stands.
+	pub through_lambdas: collections::BTreeSet[i64],
+	/// The bindings of `error` the handlers made (#5888).
+	pub caught_names: collections::BTreeSet[i64],
 	/// How many `NK1245`s this walk has said (or stood back for).
 	pub unknown_said: i64,
 	/// What such a list holds, where nothing can change it (D26).
@@ -1262,11 +1331,12 @@ impl CheckFlow {
 			value_copy: null,
 			fn_copy: null,
 			turn_bindings: collections::BTreeMap(),
+			walked_types: collections::BTreeMap(),
 			held_types: collections::BTreeMap(),
 			inner_at: collections::BTreeMap(),
 			inner_found: [],
 			inner_turns: collections::BTreeMap(),
-			inner_loop: null,
+			loop_turns: [],
 			turns_open: collections::BTreeSet(),
 			harvesting: harvesting,
 			copied_for: collections::BTreeSet(),
@@ -1314,6 +1384,8 @@ impl CheckFlow {
 			lambda_tails: collections::BTreeMap(),
 			lambda_gives: collections::BTreeMap(),
 			open_option_walks: collections::BTreeMap(),
+			open_option_lists: collections::BTreeMap(),
+			open_comptime_lists: collections::BTreeMap(),
 			lambda_returns: Vec(),
 			last_lambda_returns: Vec(),
 			views_wanted: null,
@@ -1331,7 +1403,10 @@ impl CheckFlow {
 			choice_arms: collections::BTreeMap(),
 			turns: Vec(),
 			passed_by: Vec(),
+			loops_walked: [],
+			refused_again: collections::BTreeSet(),
 			arm_opens: collections::BTreeMap(),
+			arm_takings: collections::BTreeMap(),
 			taking_in: Vec(),
 			part_matches: Vec(),
 			part_takers: Vec(),
@@ -1352,6 +1427,7 @@ impl CheckFlow {
 			boxed_made: collections::BTreeSet(),
 			map_views: collections::BTreeSet(),
 			list_gets: collections::BTreeSet(),
+			counted_walks: collections::BTreeSet(),
 			list_ends: collections::BTreeSet(),
 			lent_ends: collections::BTreeSet(),
 			chain_lefts: collections::BTreeMap(),
@@ -1386,7 +1462,9 @@ impl CheckFlow {
 			apart_places: collections::BTreeMap(),
 			text_sets: collections::BTreeMap(),
 			set_numbers: collections::BTreeMap(),
+			looked_up: collections::BTreeSet(),
 			empty_nulls: collections::BTreeSet(),
+			empty_arguments: collections::BTreeMap(),
 			matched_null: null,
 			empty_hulls: collections::BTreeMap(),
 			taken_apart: collections::BTreeSet(),
@@ -1446,6 +1524,7 @@ impl CheckFlow {
 			lent_text_lists: collections::BTreeSet(),
 			stream_lines: collections::BTreeSet(),
 			walk_lent: false,
+			walk_handed: false,
 			lambda_expected: null,
 			arm_parts: collections::BTreeMap(),
 			place_parts: collections::BTreeSet(),
@@ -1454,6 +1533,7 @@ impl CheckFlow {
 			collect_misfits: collections::BTreeSet(),
 			code_wanted: collections::BTreeMap(),
 			code_leaves: collections::BTreeMap(),
+			placed_calls: collections::BTreeMap(),
 			code_names: collections::BTreeMap(),
 			code_parts: collections::BTreeMap(),
 			pos_result: null,
@@ -1468,6 +1548,7 @@ impl CheckFlow {
 			in_place_parts: collections::BTreeSet(),
 			given_leaves: collections::BTreeMap(),
 			parts_given_out: [],
+			arms_parts_out: [],
 			parts_assigned: [],
 			part_within: collections::BTreeMap(),
 			part_subjects: collections::BTreeMap(),
@@ -1477,9 +1558,14 @@ impl CheckFlow {
 			shared_numbers: collections::BTreeSet(),
 			made_element_reads: collections::BTreeSet(),
 			text_bytes_reads: collections::BTreeSet(),
+			lent_text_bytes: collections::BTreeSet(),
+			lent_text_bytes_lets: collections::BTreeSet(),
 			lent_name_reads: collections::BTreeSet(),
 			lent_root_reads: collections::BTreeSet(),
+			owned_place_reads: collections::BTreeSet(),
+			reference_names: collections::BTreeSet(),
 			lent_part_leaves: collections::BTreeSet(),
+			lent_bases: collections::BTreeSet(),
 			lent_copy_reads: collections::BTreeSet(),
 			lent_value_reads: collections::BTreeMap(),
 			untyped_lambdas: collections::BTreeSet(),
@@ -1490,6 +1576,9 @@ impl CheckFlow {
 			lambda_firsts: collections::BTreeMap(),
 			last_lambda_first: -1,
 			last_lambda_fails: false,
+			fails_as_a_value: false,
+			through_lambdas: collections::BTreeSet(),
+			caught_names: collections::BTreeSet(),
 			unknown_said: 0,
 			list_constants: collections::BTreeMap(),
 			overflowed: collections::BTreeSet(),

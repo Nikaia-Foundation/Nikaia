@@ -2327,7 +2327,7 @@ fn sharing_statement(
 ) {
 	match stmt {
 		Stmt::Let { names, ty, value, .. } => {
-			// **One name only** (ADR-291): a destructure records no handle,
+			// **One name only** (ADR-patterns-v1): a destructure records no handle,
 			// which leaves each part at the atomic floor (ADR-037 D6) - the safe
 			// direction, since D7 may only ever take an atomic away.
 			if names.len() != 1 {

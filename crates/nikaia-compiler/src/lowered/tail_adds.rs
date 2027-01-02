@@ -47,7 +47,7 @@ pub(crate) fn tail_add_side(own: &TailFunction<'_>, expr: &Expr) -> i64 {
 
 pub(crate) fn tail_add_alike(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, params: &[String], value: &Expr) -> String {
     match value {
-        Expr::LitInt { value: number, negative, .. } => { let negative = *negative; let number = *number; if negative { format!("-{}", number) } else { format!("{}", number) } },
+        Expr::LitInt { value: number, negative, .. } => { let negative = *negative; let number = *number; if negative { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = number] 21, "-{}", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = number] 20, "{}", __nikaia_f0) } },
         _ => {
             let path = match dotted_path(world, value) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
             if nikaia_std::list::contains(&params, &nikaia_std::index::or(path.split('.').next(), || "")) { path } else { String::from("") }
@@ -330,7 +330,7 @@ pub(crate) fn tail_adds_taken(function: &RecFunction, facts: &CheckFacts, own: &
     let found = match facts.tail_adds.get(nikaia_std::index::as_text(&function.key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let contract = match own.functions.get(nikaia_std::index::as_text(&function.key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
     if !alone || function.answers || function.pauses || facts.settle_fns.contains_key(nikaia_std::index::as_text(&function.key)) { return false; }
-    if !contract.sharing.is_empty() || !contract.mixed.is_empty() || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match facts.value_copies.keys() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |copy| { copy.0 == function.key }) { __nikaia_found = true; break; } } __nikaia_found } } }) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match facts.field_copies.keys() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |copy| { copy.0 == function.key }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
+    if !contract.sharing.is_empty() || !contract.mixed.is_empty() || !contract.lends.is_empty() || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match facts.value_copies.keys() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |copy| { copy.0 == function.key }) { __nikaia_found = true; break; } } __nikaia_found } } }) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match facts.field_copies.keys() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |copy| { copy.0 == function.key }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
     for k in 0..function.params.len() as i64 {
         let name = unsafe { nikaia_std::proven::read(&function.params, (k) as usize) };
         let given = nikaia_std::list::contains(&contract.keeps, &name) || nikaia_std::list::contains(&contract.by_value, &name);
@@ -355,7 +355,7 @@ pub(crate) fn tail_add_types_quiet(ledger: &Ledger, library: bool) -> bool {
             let ends = ::core::convert::AsRef::<str>::as_ref(&(named)) == ::core::convert::AsRef::<str>::as_ref(&("Drop")) || ::core::convert::AsRef::<str>::as_ref(&(named)) == ::core::convert::AsRef::<str>::as_ref(&("Cleanup"));
             for method in methods.iter() {
                 let method = *method;
-                match ledger.functions.get(nikaia_std::index::as_text(&(format!("{}::{}", ty, method)))) {
+                match ledger.functions.get(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = method] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)))) {
                     Some(contract) => { if !tail_add_quiet(contract) { return false; } },
                     None => { if ends { return false; } },
                 }

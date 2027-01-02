@@ -1,6 +1,6 @@
 // A type's rule that holds at a failing call is not refused where the call
 // stands in an `if` inside an argument, an assignment, a `return` or an
-// operand (ADR-369 D2, #5345): broken and mended before the call, or changed
+// operand (ADR-contracts-v1 D19, #5345): broken and mended before the call, or changed
 // only after it.
 struct Bad { at: i64 }
 

@@ -32,7 +32,7 @@ pub fn emit_out_checks_placed(checks: &mut Vec<EmitCheck>, by: i64) { for check 
 
 pub fn emit_out_locate(entries: &[EmitMapEntry], offset: i64) -> Option<EmitMapEntry> {
     match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match entries.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&entry| { entry.start <= offset && offset < entry.end }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) {
-        Some(__nikaia_it) => Some(*__nikaia_it),
+        Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
         None => None,
     }
 }
@@ -140,7 +140,7 @@ impl EmitOut {
             Ok(value) => value,
             Err(_error) => { return; },
         };
-        self.buf = format!("{}{}", head, inner);
+        self.buf = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head, __nikaia_f1 = inner] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1);
         self.shift_entries(start + 1, -1);
         let end = self.buf.as_bytes().len() as i64;
         for entry in self.entries.iter_mut() { if (*entry).end > end { (*entry).end = end; } }
@@ -152,7 +152,7 @@ impl EmitOut {
             Ok(value) => value,
             Err(_error) => { return; },
         };
-        self.buf = format!("{}{}", head, text);
+        self.buf = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head, __nikaia_f1 = text] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1);
         let end = self.buf.as_bytes().len() as i64;
         for entry in self.entries.iter_mut() {
             if (*entry).start > end { (*entry).start = end; }
@@ -202,7 +202,7 @@ impl EmitOut {
             };
             let cut = unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(at, line), 1) };
             let next = unsafe { nikaia_std::proven::add::<i64>(at, stubs.as_bytes().len() as i64) };
-            self.buf = format!("{}{}{}", head, stubs, after);
+            self.buf = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head, __nikaia_f1 = stubs, __nikaia_f2 = after] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
             self.shift_entries(cut, unsafe { nikaia_std::proven::sub::<i64>(nikaia_std::proven::sub::<i64>(stubs.as_bytes().len() as i64, line), 1) });
             from = next;
         }
@@ -232,6 +232,14 @@ impl EmitOut {
     pub(crate) fn insert_at(&mut self, at: i64, text: &str) {
         self.buf.insert_str(nikaia_std::count::of(at), text);
         self.shift_entries(at, text.as_bytes().len() as i64);
+    }
+    pub(crate) fn label_loop(&mut self, head: i64, at: i64) {
+        let label = emit_loop_label(at);
+        let written = match nikaia_std::bytes::text_of_a_cut(&*self.buf, nikaia_std::index::get(&self.buf.as_bytes(), nikaia_std::index::part_from(head..))) {
+            Ok(value) => value,
+            Err(_error) => { return; },
+        };
+        if written.contains(&*label) { self.insert_at(head, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = label] 2 + nikaia_std::block::room(__nikaia_f0), "{}: ", __nikaia_f0)); }
     }
     pub(crate) fn insert_before_last_brace(&mut self, text: &str) {
         let brace = match nikaia_std::text::rfind(&self.buf, &"}") { Some(__nikaia_value) => __nikaia_value, None => return };

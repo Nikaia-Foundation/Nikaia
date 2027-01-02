@@ -1,0 +1,49 @@
+// #6135: `src/model/rows/` is the package `model::rows`, a `mod` in the `mod`
+// of `model`, and its prefix is `rows` or what `as` says; both declare a `Row`.
+// `src/net/` only holds a directory, so it is a step in the path and no
+// package, and `test-data` is no name a `use` can write, so it is not read.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = f"{tmp.path().to_text()}/nested"
+	process::command(
+		"cp",
+		["-r", f"{root()}/tests/compiler/directory_packages/nested", dir.clone()],
+	).run()
+	process::command("rm", ["-rf", f"{dir}/target"]).run()
+	let ran = process::command(toolchain(), ["run"]).dir(dir).run()
+	print(ran.stdout)
+	if !ran.ok { print(ran.stderr) }
+	let tested = process::command(toolchain(), ["test"]).dir(dir).env(
+		"NIKAIA_TEST_BUILD_TIME_LIMIT",
+		"0",
+	).run()
+	println(f"test ok: {tested.ok}")
+	for line in f"{tested.stdout}{tested.stderr}".lines() {
+		if line.starts_with("test ") { println(line.replace(dir, "DIR")) }
+	}
+	// A file of it is checked as a part of the project.
+	let checked = process::command(toolchain(), ["check", "src/model/rows/row.nika"]).dir(dir).run()
+	println(f"check ok: {checked.ok}")
+	if !checked.ok { print(checked.stderr) }
+	// A path that names no directory, a step alone, and a prefix alone.
+	for line in ["model::cells", "net", "rows"] {
+		fs::write("nested/src/main.nika", tmp, f"use {line}\n\nfn main() {{ }}\n")
+		let refused = process::command(toolchain(), ["check"]).dir(dir).run()
+		println(f"check ok: {refused.ok}")
+		print(refused.stderr)
+	}
+}

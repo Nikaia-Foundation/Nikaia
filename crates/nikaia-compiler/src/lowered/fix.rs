@@ -84,7 +84,7 @@ pub(crate) fn fix_diagnosed<H: LspHost>(host: &H, file: &str, key: &str, open: &
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn fix_planned(path: &str, source: &str, found: &[Shown], only: &[String]) -> FixPlan {
-    for shown in found.iter() { if !shown.warning && shown.edit.is_none() { return FixPlan { text: nikaia_std::block::Text::from(source.to_string()), said: vec![format!("{}: not fixed: its check has errors", path)], left: true }; } }
+    for shown in found.iter() { if !shown.warning && shown.edit.is_none() { return FixPlan { text: nikaia_std::block::Text::from(source.to_string()), said: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path] 33 + nikaia_std::block::room(__nikaia_f0), "{}: not fixed: its check has errors", __nikaia_f0)], left: true }; } }
     let size = source.as_bytes().len() as i64;
     let mut edits: Vec<FixEdit> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut group: i64 = 0;
@@ -110,7 +110,7 @@ pub(crate) fn fix_planned(path: &str, source: &str, found: &[Shown], only: &[Str
             if part.line >= 0 && start <= size {
                 let from = fix_blanks_before(source, start);
                 if from > 0 && *(&source.as_bytes()[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(from, 1) })]) != 10 {
-                    text = format!("\n{}{}", fix_indent(source, edit.span.start as i64, part.line), part.text);
+                    text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = fix_indent(source, edit.span.start as i64, part.line), __nikaia_f1 = part.text] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "\n{}{}", __nikaia_f0, __nikaia_f1);
                     start = from;
                     broke = true;
                 }
@@ -138,7 +138,7 @@ pub(crate) fn fix_planned(path: &str, source: &str, found: &[Shown], only: &[Str
         if left.contains(&edit.group) || edit.start < at {
             if !told.contains(&edit.group) {
                 told.insert(edit.group);
-                said.push(format!("{}:{}: {}: not applied: it overlaps the edit before it", path, line, edit.code));
+                said.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = line, __nikaia_f2 = edit.code] 68 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "{}:{}: {}: not applied: it overlaps the edit before it", __nikaia_f0, __nikaia_f1, __nikaia_f2));
             }
             continue;
         }
@@ -149,8 +149,8 @@ pub(crate) fn fix_planned(path: &str, source: &str, found: &[Shown], only: &[Str
         at = edit.end;
         if edit.broke {
             let gone = old.trim_start();
-            if edit.asked.is_empty() && gone.is_empty() { said.push(format!("{}:{}: {}: began a new line", path, line, edit.code)); } else if edit.asked.is_empty() { said.push(format!("{}:{}: {}: deleted `{}` and began a new line", path, line, edit.code, gone)); } else if gone.is_empty() { said.push(format!("{}:{}: {}: inserted `{}` on a new line", path, line, edit.code, edit.asked)); } else { said.push(format!("{}:{}: {}: replaced `{}` with `{}` on a new line", path, line, edit.code, gone, edit.asked)); }
-        } else if edit.text.is_empty() { said.push(format!("{}:{}: {}: deleted `{}`", path, line, edit.code, old)); } else if old.is_empty() { said.push(format!("{}:{}: {}: inserted `{}`", path, line, edit.code, edit.text)); } else { said.push(format!("{}:{}: {}: replaced `{}` with `{}`", path, line, edit.code, old, edit.text)); }
+            if edit.asked.is_empty() && gone.is_empty() { said.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = line, __nikaia_f2 = edit.code] 41 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "{}:{}: {}: began a new line", __nikaia_f0, __nikaia_f1, __nikaia_f2)); } else if edit.asked.is_empty() { said.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = line, __nikaia_f2 = edit.code, __nikaia_f3 = gone] 56 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}:{}: {}: deleted `{}` and began a new line", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)); } else if gone.is_empty() { said.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = line, __nikaia_f2 = edit.code, __nikaia_f3 = edit.asked] 50 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}:{}: {}: inserted `{}` on a new line", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)); } else { said.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = line, __nikaia_f2 = edit.code, __nikaia_f3 = gone, __nikaia_f4 = edit.asked] 58 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "{}:{}: {}: replaced `{}` with `{}` on a new line", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4)); }
+        } else if edit.text.is_empty() { said.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = line, __nikaia_f2 = edit.code, __nikaia_f3 = old] 35 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}:{}: {}: deleted `{}`", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)); } else if old.is_empty() { said.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = line, __nikaia_f2 = edit.code, __nikaia_f3 = edit.text] 36 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}:{}: {}: inserted `{}`", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)); } else { said.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = line, __nikaia_f2 = edit.code, __nikaia_f3 = old, __nikaia_f4 = edit.text] 44 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "{}:{}: {}: replaced `{}` with `{}`", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4)); }
     }
     let rest = match fix_cut(source, at, size) { Some(__nikaia_value) => __nikaia_value, None => return fix_off_characters(path, source) };
     out.push_str(&rest);
@@ -159,14 +159,14 @@ pub(crate) fn fix_planned(path: &str, source: &str, found: &[Shown], only: &[Str
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn fix_off_characters(path: &str, source: &str) -> FixPlan { FixPlan { text: nikaia_std::block::Text::from(source.to_string()), said: vec![format!("{}: not fixed: an edit does not fall between its characters", path)], left: true } }
+pub(crate) fn fix_off_characters(path: &str, source: &str) -> FixPlan { FixPlan { text: nikaia_std::block::Text::from(source.to_string()), said: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path] 57 + nikaia_std::block::room(__nikaia_f0), "{}: not fixed: an edit does not fall between its characters", __nikaia_f0)], left: true } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn fix_diff(path: &str, old: &str, new: &str) -> String {
     let was: Vec<&str> = old.split("\n").collect::<Vec<_>>();
     let now: Vec<&str> = new.split("\n").collect::<Vec<_>>(); #[allow(clippy::redundant_locals)] let was = was;
-    let mut out = format!("--- {}\n+++ {}\n", path, path); #[allow(clippy::redundant_locals)] let was = was; #[allow(clippy::redundant_locals)] let now = now;
+    let mut out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = path] 12 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "--- {}\n+++ {}\n", __nikaia_f0, __nikaia_f1); #[allow(clippy::redundant_locals)] let was = was; #[allow(clippy::redundant_locals)] let now = now;
     let mut i: i64 = 0;
     let mut j: i64 = 0;
     while i < was.len() as i64 && j < now.len() as i64 {
@@ -223,7 +223,7 @@ pub(crate) fn fix_indent(source: &str, at: i64, deeper: i64) -> String {
     while end < at && (*(&source.as_bytes()[nikaia_std::index::at(end)]) == 32 || *unsafe { nikaia_std::proven::read(&source.as_bytes(), (end) as usize) } == 9) { end = unsafe { nikaia_std::proven::add::<i64>(end, 1) }; }
     let lead = nikaia_std::index::or(fix_cut(source, begin, end), || "".into());
     let level = if lead.starts_with(' ') { "    " } else { "\t" };
-    format!("{}{}", lead, nikaia_std::block::Text::from(level.repeat(nikaia_std::count::of(deeper))))
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lead, __nikaia_f1 = nikaia_std::block::Text::from(level.repeat(nikaia_std::count::of(deeper)))] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -243,7 +243,7 @@ pub(crate) fn fix_line_of(source: &str, at: i64) -> i64 {
 #[inline(always)]
 pub(crate) fn fix_ref_of(source: &str, name: &str, a: i64, b: i64) -> Option<i64> {
     let head = match fix_cut(source, a, b) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let written = format!("{}: ref ", name);
+    let written = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 6 + nikaia_std::block::room(__nikaia_f0), "{}: ref ", __nikaia_f0);
     let pieces = head.split(&*written).collect::<Vec<_>>();
     let mut found: Option<i64> = None;
     let mut at = a;
@@ -276,7 +276,7 @@ pub(crate) fn fix_cut(source: &str, a: i64, b: i64) -> Option<String> {
 pub(crate) fn fix_text_by_ref(shown: &Shown, source: &str) -> Option<CheckEdit> {
     if shown.code != "NK1261" || shown.message.contains("`let`") { return None; }
     let mut within = shown.span.clone();
-    if !shown.labels.is_empty() { within = unsafe { nikaia_std::proven::read(&shown.labels, (0) as usize) }.span; }
+    if !shown.labels.is_empty() { within = unsafe { nikaia_std::proven::read(&shown.labels, (0) as usize) }.span.clone(); }
     let text = match fix_cut(source, within.start as i64, within.end as i64) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let pieces: Vec<&str> = text.split("ref String").collect::<Vec<_>>();
     if pieces.len() != 2 { return None; }
@@ -321,9 +321,9 @@ pub(crate) async fn fix_files_under(path: &str, files: &mut Vec<String>) {
             Ok(value) => value,
             Err(_error) => { continue; },
         };
-        if format!("/{}", relative).contains("/target/") { continue; }
+        if nikaia_std::__nikaia_sized_format!([__nikaia_f0 = relative] 1 + nikaia_std::block::room(__nikaia_f0), "/{}", __nikaia_f0).contains("/target/") { continue; }
         let base = path.trim_end_matches('/');
-        found.push(format!("{}/{}", base, relative));
+        found.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = base, __nikaia_f1 = relative] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}/{}", __nikaia_f0, __nikaia_f1));
     }
     found.sort();
     files.extend(found);

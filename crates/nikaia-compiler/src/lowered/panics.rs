@@ -86,14 +86,14 @@ pub(crate) fn panics_of_graph(graph: &PanicsGraph, own: &Ledger) -> collections:
         changed = false;
         for (name, reach) in graph.reaches.iter() {
             let before: Panics = nikaia_std::index::or(match *nikaia_std::index::get(&answers, name) {
-                Some(__nikaia_it) => Some(*__nikaia_it),
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || Panics::Unknown);
             if before == Panics::Yes { continue; }
             let mut after: Panics = before;
             for callee in reach.calls.iter() {
                 let theirs: Panics = nikaia_std::index::or(match *nikaia_std::index::get(&answers, callee) {
-                    Some(__nikaia_it) => Some(*__nikaia_it),
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }, || nikaia_std::index::or(match (*nikaia_std::index::get(&own.functions, callee)).as_ref().map(|__nikaia_it| &__nikaia_it.panics) {
                     Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
@@ -143,17 +143,17 @@ pub(crate) fn panics_of_unit(unit: &[String], graph: &PanicsGraph, stored: &coll
         for name in unit.iter() {
             let reach = match *nikaia_std::index::get(&graph.reaches, name) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let before: Panics = nikaia_std::index::or(match *nikaia_std::index::get(&answers, name) {
-                Some(__nikaia_it) => Some(*__nikaia_it),
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || Panics::Unknown);
             if before == Panics::Yes { continue; }
             let mut after: Panics = before;
             for callee in reach.calls.iter() {
                 let theirs: Panics = nikaia_std::index::or(match *nikaia_std::index::get(&answers, callee) {
-                    Some(__nikaia_it) => Some(*__nikaia_it),
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }, || nikaia_std::index::or(match *nikaia_std::index::get(&stored, callee) {
-                    Some(__nikaia_it) => Some(*__nikaia_it),
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }, || nikaia_std::index::or(match (*nikaia_std::index::get(&own.functions, callee)).as_ref().map(|__nikaia_it| &__nikaia_it.panics) {
                     Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
@@ -359,7 +359,7 @@ pub(crate) fn panics_worth_proving(graph: &PanicsGraph, answers: &collections::B
     for key in walked.iter() {
         let reach = match *nikaia_std::index::get(&graph.reaches, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let answer: Panics = nikaia_std::index::or(match *nikaia_std::index::get(&answers, key) {
-            Some(__nikaia_it) => Some(*__nikaia_it),
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || Panics::Unknown);
         if reach.checks && answer == Panics::No { return true; }
@@ -690,13 +690,15 @@ pub fn only_requires_changed(before: &Ledger, now: &Ledger) -> Option<collection
 }
 
 pub fn outside_alike_where_named(before: &collections::BTreeMap<String, String>, now: &collections::BTreeMap<String, String>, methods: &collections::BTreeMap<i64, String>, words: &mut impl ::core::ops::FnMut() -> collections::BTreeSet<String>) -> bool {
-    #[allow(unused_mut)] let mut other: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for (key, source) in before.iter() { if nikaia_std::index::or(now.get(nikaia_std::index::as_text(&key)), || "") != source || !now.contains_key(nikaia_std::index::as_text(&key)) { other.push_in(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::place::Block); } }
-    for key in now.keys() { if !before.contains_key(nikaia_std::index::as_text(&key)) { other.push_in(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::place::Block); } }
-    if other.is_empty() { return true; }
-    let called: collections::BTreeSet<String> = methods.values().cloned().collect(); #[allow(unused_mut, clippy::redundant_locals)] let mut other = other;
-    let known = words(); #[allow(unused_mut, clippy::redundant_locals)] let mut other = other;
-    !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match other.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |key| { called.contains(nikaia_std::index::as_text(&key)) || key.split("::").all(|part| { known.contains(nikaia_std::index::as_text(&part)) }) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+    let mut other: Vec<String> = vec![];
+    for (key, source) in before.iter() { if nikaia_std::index::or(now.get(nikaia_std::index::as_text(&key)), || "") != source || !now.contains_key(nikaia_std::index::as_text(&key)) { other.push(nikaia_std::block::Text::from(key.to_string())); } }
+    for key in now.keys() { if !before.contains_key(nikaia_std::index::as_text(&key)) { other.push(nikaia_std::block::Text::from(key.to_string())); } }
+    other.is_empty() || !a_unit_names(&other, methods, &words())
+}
+
+pub(crate) fn a_unit_names(keys: &[String], methods: &collections::BTreeMap<i64, String>, words: &collections::BTreeSet<String>) -> bool {
+    let called: collections::BTreeSet<String> = methods.values().cloned().collect();
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match keys.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |key| { called.contains(nikaia_std::index::as_text(&key)) || key.split("::").all(|part| { words.contains(nikaia_std::index::as_text(&part)) }) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {

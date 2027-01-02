@@ -1,0 +1,113 @@
+// scripts/drive.nika --merge-check BASE: a step of the short checks that ends
+// red while the kernel ended a process for lack of memory runs once more with
+// no step beside it, and only that run is judged (#5079). The count is read
+// from the file NIKAIA_DRIVE_OOM_FILE names here. `cargo` and the compiler are
+// stubs: a step whose command holds the word in `once` fails its first run and
+// raises the count, one with the word in `red` fails each run, raising it
+// where `kills` is there.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn sh(dir: String, script: String) -> String throws {
+	let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
+	if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
+	return out.stdout.trim().clone()
+}
+
+fn stub(work: String) -> String {
+	return [
+		"#!/bin/sh",
+		"cd WORK || exit 9",
+		"kill_one() { echo \"oom_kill $(($(cut -d' ' -f2 vmstat) + 1))\" > vmstat; }",
+		"echo \"begin $*\" >> ran",
+		"[ -z \"$NIKAIA_WORK_LOG\" ] || echo WORK > \"$NIKAIA_WORK_LOG\"",
+		"code=0",
+		"case \"$*\" in *unproved*) sleep 2 ;; esac",
+		"for w in $(cat red); do case \"$*\" in *$w*) echo \"$w is red\"; code=1; [ ! -e kills ] || kill_one ;; esac; done",
+		"for w in $(cat once); do case \"$*\" in *$w*) echo 'signal: 9, SIGKILL: kill'; : > once; code=1; kill_one ;; esac; done",
+		"echo \"end $*\" >> ran",
+		"exit $code",
+		"",
+	].join("\n").replace("WORK ||", f"'{work}' ||")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let work = tmp.path().to_text()
+	let drive = f"{root()}/scripts/drive.nika"
+	sh(
+		work,
+		"mkdir -p bin target/fast crates/nikaia/src/check tests/compiler/tests packages/logic packages/logic-sound",
+	)
+	fs::write("bin/cargo", tmp, stub(work))
+	fs::write("target/fast/nikaia", tmp, stub(work))
+	sh(
+		work,
+		"chmod +x bin/cargo target/fast/nikaia; git init -q -b develop; git config user.email t@t; git config user.name t; git config commit.gpgsign false; printf '*\\n' > .git/info/exclude; git commit -q --allow-empty -m base; echo a > crates/nikaia/src/check/a.rs; git add -f crates; git commit -q -m change",
+	)
+	let path = sh(work, "echo $PATH")
+	let cargo = env::var("CARGO") ?? sh(work, "command -v cargo")
+	for (once, red, kills) in [
+		("clippy", "", false),
+		("--std", "", false),
+		("--filter", "", false),
+		("ledgers.nika", "", false),
+		("build", "", false),
+		("", "clippy", false),
+		("", "clippy", true),
+	] {
+		let word = if once == "" { red } else { once }
+		println(f"== {word}: {if once != "" { "killed once" } else if kills { "killed each time" } else { "red, none killed" }}")
+		fs::write("once", tmp, once)
+		fs::write("red", tmp, red)
+		fs::write("vmstat", tmp, "oom_kill 8\n")
+		sh(
+			work,
+			if kills { "rm -rf ran target/drive-*; touch kills" } else {
+				"rm -rf ran kills target/drive-*"
+			},
+		)
+		let out = process::command(
+			toolchain(),
+			["run", drive.clone(), "--", "--merge-check", "HEAD~1"],
+		).dir(work).env("PATH",
+			f"{work}/bin:{path}").env("CARGO",
+				cargo).env("NIKAIA_DRIVE_OOM_FILE",
+					f"{work}/vmstat").run()
+		let mut green = 0
+		for line in out.stdout.split("\n") {
+			if line.starts_with("LOCAL GREEN ") { green += 1 }
+			if line.starts_with("LOCAL RED ") || line.starts_with("OOM ") {
+				let (head, rest) = line.split_once(" (") ?? (line, "")
+				let (_, after) = rest.split_once(" s)") ?? ("", "")
+				println(f"{head}{after}")
+			}
+			if line.starts_with("CHECK ") { println(line) }
+		}
+		// In `ran`: how often the step began, and whether its last run ended
+		// before another began.
+		let mut runs = 0
+		let mut before: String = ""
+		let mut alone = false
+		for line in fs::read_to_string("ran", tmp).lines() {
+			if line.contains(word) {
+				if line.starts_with("begin ") { runs += 1 } else {
+					alone = before.starts_with("begin ") && before.contains(word)
+				}
+			}
+			before = line.clone()
+		}
+		println(f"exit {out.code}, {green} green, runs {runs}{if runs > 1 { f", the last one alone: {alone}" } else { "" }}")
+	}
+}

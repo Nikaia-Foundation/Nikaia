@@ -1,0 +1,62 @@
+// A trait reached on two ways is one trait (ADR-required-traits-v1 D4;
+// Part I 4.7; #6223): `Both` requires `Left` and `Right`, and both of them
+// `Base`, whose method `both` calls without a doubt about which is meant.
+// A bound that names a trait and one it requires is the same.
+
+trait Base {
+	fn base(self) -> i64 sync
+}
+
+trait Left: Base {
+	fn left(self) -> i64 sync
+}
+
+trait Right: Base {
+	fn right(self) -> i64 sync
+}
+
+trait Both: Left + Right {
+	fn sum(self) -> i64 sync
+}
+
+struct P {
+	x: i64,
+	y: i64,
+}
+
+impl Base for P {
+	fn base(self) -> i64 sync {
+		return 100
+	}
+}
+
+impl Left for P {
+	fn left(self) -> i64 sync {
+		return self.x
+	}
+}
+
+impl Right for P {
+	fn right(self) -> i64 sync {
+		return self.y
+	}
+}
+
+impl Both for P {
+	fn sum(self) -> i64 sync {
+		return self.x + self.y
+	}
+}
+
+fn both[T: Both](t: ref T) -> i64 sync {
+	return t.base() + t.left() * t.right() + t.sum()
+}
+
+fn twice_named[T: Left + Base](t: ref T) -> i64 sync {
+	return t.base() + t.left()
+}
+
+fn main() throws {
+	let p = P { x: 3, y: 4 }
+	println(f"{both(p)} {twice_named(p)}")
+}

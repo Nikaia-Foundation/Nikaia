@@ -18,7 +18,7 @@ use nikaia::{diagnostics, interpreter, parser, refuse};
 use nikaia_compiler::cli_commands::{self, CliCommandsRefusal};
 use nikaia_compiler::project_tests;
 
-/// **The compiler counts its heap like every program** (ADR-400 D1, #2338):
+/// **The compiler counts its heap like every program** (ADR-testing-v1 D11, #2338):
 /// the line `emit_program.nika`'s `EMIT_PROGRAM_COUNTING_HEAP` writes into an
 /// emitted program, so `mem::allocations()` counts in the test blocks
 /// `nikaia test --std` runs in this process. Host Rust: the binary's root.
@@ -84,7 +84,7 @@ pub struct Cli {
     pub cpu: Option<String>,
 
     /// What a claim the compiler shows false with values is
-    /// ([ADR-269](../../../docs/specification/adr/adr-269.md) D8): `error`,
+    /// ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md) D7): `error`,
     /// the default, refuses the program; `warn` builds it and checks the
     /// claim where it is reached.
     ///
@@ -94,7 +94,7 @@ pub struct Cli {
     pub refuted_claims: Option<String>,
 
     /// What a claim the compiler did not prove is
-    /// ([ADR-380](../../../docs/specification/adr/adr-380.md) D2): `error`,
+    /// ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md) D30): `error`,
     /// the default, refuses the program (`NK1300`); `warn` builds it and
     /// checks the claim where it is reached.
     ///
@@ -222,7 +222,7 @@ pub struct Cli {
     /// Print every `assert`, and for each what became of it: proved while the
     /// program was built, a precondition its callers prove, checked by a test
     /// when it runs, or refused
-    /// ([ADR-269](../../../docs/specification/adr/adr-269.md) D7).
+    /// ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md) D6).
     ///
     /// The report is here so that a reader can see what the prover did with
     /// each claim, and ask why one was not proved.
@@ -578,7 +578,7 @@ pub enum Command {
         args: Vec<String>,
     },
     /// Run the project's `test` blocks, each in a process of its own
-    /// ([ADR-269](../../../docs/specification/adr/adr-269.md) D1, D12).
+    /// ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md) D1, D3).
     ///
     /// The program is built once with its tests compiled in; each test then
     /// runs by itself, and a failing one does not stop the others.
@@ -593,7 +593,7 @@ pub enum Command {
         both_settings: bool,
         /// Write each output test's expectations from what the program did:
         /// `NAME.stdout`, and the files its `NAME.out/` names
-        /// ([ADR-247](../../../docs/specification/adr/adr-247.md) D3). Only a
+        /// ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md) D8). Only a
         /// run that ended successfully, and at `--both-settings` only one whose
         /// two runs agree. Review the change in version control.
         #[arg(long)]
@@ -831,7 +831,7 @@ fn lower_to_rust(
     // alone, with none (D2). The cache key gains the dependencies with them:
     // their units are part of the program, and the key is made of the
     // program's sources and paths.
-    let packages = project::packages_of_file(input)?;
+    let packages = project::packages_of_file(input, false)?;
     let lowered = project::lower_explaining(
         input,
         settings,
@@ -1067,9 +1067,9 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
         } => {
             let filters: std::vec::Vec<std::string::String> =
                 filters.iter().map(|f| std::format!("{f}")).collect();
-            // Every std package's list (ADR-403 D3): `runtime` and
+            // Every std package's list (ADR-testing-v1 D16): `runtime` and
             // `parser_runtime` (#3931) are no dependency of the compiler's
-            // package, so their lists are handed in.
+            // package, so their lists are handed in, as this crate's own.
             let runtime = nikaia_std::runtime::nikaia_tests()
                 .into_iter()
                 .map(|(name, run)| (std::format!("runtime::{name}"), run))
@@ -1077,6 +1077,11 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
                     nikaia_std::parser_runtime::nikaia_tests()
                         .into_iter()
                         .map(|(name, run)| (std::format!("parser_runtime::{name}"), run)),
+                )
+                .chain(
+                    nikaia::nikaia_tests()
+                        .into_iter()
+                        .map(|(name, run)| (std::format!("nikaia::{name}"), run)),
                 )
                 .collect();
             let passed = nikaia_compiler::nikaia_run_tests(&filters, *list, runtime);
@@ -1257,8 +1262,7 @@ fn reports_asked(args: &Cli) -> project::Explain {
     }
 }
 
-/// `nikaia test` ([ADR-269](../../docs/specification/adr/adr-269.md) D1, D12,
-/// D8): the test build and the program, each built once, then
+/// `nikaia test` ([ADR-testing-v1](../../docs/specification/adr/adr-testing-v1.md) D1, D3, [ADR-contracts-v1](../../docs/specification/adr/adr-contracts-v1.md) D7): the test build and the program, each built once, then
 /// every test run against them. The steps are `cli_commands_test`
 /// (`tools/cli_commands.nika`); the project and the tests read from it stay
 /// here, behind `TestHost`.
@@ -1298,11 +1302,14 @@ fn test_command(
     let filters = filters.to_vec();
     let wanted = |name: &String| project_tests::project_tests_wanted(name, &filters);
     // Under `--known` the known defects alone run (`project_tests_known`).
+    // The listing reads what a test build does, its directories called `tests`
+    // among it.
+    let packages = || project::packages_of(&project.manifest, &project.root, false, true);
     let (mut tests, mut outputs, mut program_tests) = if known {
         (Vec::new(), Vec::new(), project::known_tests(&project.root)?)
     } else {
         (
-            nikaia::modules::Program::tests_of(&project.entry(), &project.packages_quiet()?, true)?,
+            nikaia::modules::Program::tests_of(&project.entry(), &packages()?, true)?,
             project::output_tests(&project.root)?,
             project::program_tests(&project.root)?,
         )
@@ -1514,7 +1521,7 @@ fn single_file(args: &Cli, input: &std::path::Path, verb: Verb<'_>) -> Result<()
         }
         Verb::Lower { output } => lower_to_rust(input, output, args, &settings),
         Verb::Check { rustc, walk, tree } => {
-            let packages = project::packages_of_file(input)?;
+            let packages = project::packages_of_file(input, false)?;
             project::lower_explaining(
                 input,
                 &settings,
@@ -1578,6 +1585,10 @@ fn prover_counts() {
         eprintln!(
             "prover: {runs} calls run for claims, {second} claims asked a second time, {divisors} divisors asked, {loop_claims} claims asked through a loop with {loop_queries} loop queries, {searched} invariants searched, {read} read from nikaia.proofs, {unfound} searches found none, {outside} invariants searched outside a build, {} units walked through loops",
             nikaia::bounds::walked_through_loops()
+        );
+        eprintln!(
+            "handed: {} of the ledger's proofs taken by the check",
+            nikaia::prove::handed_total()
         );
     }
 }

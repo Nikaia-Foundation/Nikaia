@@ -97,7 +97,7 @@ struct ReleaseDue {
 // A line of output is at most 160 characters.
 fn release_cap(line: String) -> String throws {
     if line.bytes.len() <= 160 { return line }
-    return line.bytes[0..157].text() + "..."
+    return line.bytes[0..<157].text() + "..."
 }
 
 // `n entries, #a #b ...` of the titles; `n entries` where none names an issue.

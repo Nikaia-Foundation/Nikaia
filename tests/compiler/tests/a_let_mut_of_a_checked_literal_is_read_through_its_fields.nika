@@ -1,5 +1,5 @@
 // A `let mut` of a struct literal of a type with a rule is read through its
-// fields (ADR-prover-walk-v1 D3, D15; ADR-369 D2, D3, #3674): the rule
+// fields (ADR-prover-walk-v1 D3, D15; ADR-contracts-v1 D19, D20, #3674): the rule
 // checks the literal where it is built, which wraps it in a block, and the
 // walk reads the literal inside. Its fields start at what is written, and
 // after a call that changes the value the type's rule is a fact over them,

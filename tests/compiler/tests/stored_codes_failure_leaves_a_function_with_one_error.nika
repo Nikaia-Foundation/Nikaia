@@ -1,0 +1,42 @@
+// Code stored in a field fails with a boxed error, and a function that calls it
+// with the one error the field's place holds (ADR-351 D2, D3): the failure is
+// opened into it wherever the call stands, a lambda's too (#6001).
+enum Refused { No }
+impl Error for Refused { fn message(ref self) -> String { return "refused" } }
+fn half(n: i64) -> i64 throws { if n % 2 == 1 { throw Refused::No }
+	return n / 2 }
+struct Quick { run: fn(i64) -> i64 sync throws }
+struct Job { run: fn(i64) -> i64 throws }
+trait Runs { fn go(ref self, n: i64) -> i64 throws }
+impl Runs for Job { fn go(ref self, n: i64) -> i64 throws { return self.run(n) } }
+fn plain(j: Job, n: i64) -> i64 throws { return j.run(n) }
+fn passed(j: Job, n: i64) -> i64 throws { return j.run(n) catch { throw error } }
+fn read(j: Job, n: i64) -> String { let r = j.run(n) catch { return error.message() }
+	return f"{r}" }
+fn matched(j: Job, n: i64) -> i64 { return j.run(n) catch { match error { Refused::No => -1 } } }
+fn in_lambda(
+	j: Quick,
+	ns: Vec[i64],
+) -> Vec[i64] throws { return ns.iter().map(fn(n) { j.run(n) }).collect() }
+fn in_hole(j: Job, n: i64) -> String throws { return f"<{j.run(n)}>" }
+fn sum(j: Job, n: i64) -> i64 throws { let mut s = 0
+	for i in 0..<n { s += j.run(i * 2) }
+	return s }
+fn list(js: Vec[Job], n: i64) -> i64 throws { let mut s = 0
+	for j in js { s += j.run(n) }
+	return s }
+fn main() throws {
+	let j = Job { run: half }
+	let q = Quick { run: half }
+	println(plain(j, 4))
+	println(plain(j, 3) catch { -2 })
+	println(passed(j, 3) catch { -3 })
+	println(read(j, 3))
+	println(matched(j, 3))
+	println(j.go(3) catch { -4 })
+	println(in_lambda(q, [2, 4]).len())
+	println((in_lambda(q, [2, 3]) catch { [] }).len())
+	println(in_hole(j, 8))
+	println(sum(j, 4))
+	println(list([j], 6))
+}

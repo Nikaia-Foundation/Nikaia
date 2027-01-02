@@ -1,0 +1,44 @@
+// #6137: a package with Rust beside its Nikaia builds as a dependency by path
+// too: its own Rust's description and its crates' are read for its files, and
+// its generated crate has its Rust modules. A root that only Rust callers read
+// (no `contracts/crate.contracts`) is not taken in.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+/// `verb` in `dir`, and what it said.
+fn said(dir: String, verb: String) throws {
+	println(f"== {verb}")
+	let ran = process::command(toolchain(), [verb.clone()])
+		.dir(dir)
+		.env("NIKAIA_TEST_BUILD_TIME_LIMIT", "0")
+		.run()
+	println(f"ok: {ran.ok}")
+	print(ran.stdout.replace(dir, "DIR"))
+	if !ran.ok { print(ran.stderr.replace(dir, "DIR")) }
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	for name in ["app", "built", "faced", "wraps", "shim"] {
+		process::command(
+			"cp",
+			["-r", f"{root()}/tests/compiler/own_rust/{name}", dir.clone()],
+		).run()
+		process::command("rm", ["-rf", f"{dir}/{name}/target"]).run()
+	}
+	let app = f"{dir}/app"
+	said(app, "check")
+	said(app, "run")
+}

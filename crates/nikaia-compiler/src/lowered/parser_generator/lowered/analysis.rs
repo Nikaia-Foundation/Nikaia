@@ -302,18 +302,18 @@ pub(crate) fn append_names(out: &mut Vec<String>, names: &[String]) { out.reserv
 pub fn resolve_token_types<__S0: nikaia_std::hash::Seed>(lit: &Tok, custom_keywords: &collections::HashSet<String, __S0>) -> Result<Vec<Vec<Tok>>, nikaia_std::error::Thrown<GrammarError>> {
     let s = nikaia_std::index::or(lit_str_value(lit), || "".into());
     if custom_keywords.contains(nikaia_std::index::as_text(&s)) { return Ok(vec![kw_type(s)]); }
-    if s == "(" || s == ")" || s == "()" { return Err(nikaia_std::error::throwing(GrammarError { message: format!("Literal delimiter \"{}\" is not supported. Use paren(...) to match parenthesized content, or (...) for grouping.", s) }, &"resolve_token_types")); }
-    if s == "[" || s == "]" || s == "[]" { return Err(nikaia_std::error::throwing(GrammarError { message: format!("Literal delimiter \"{}\" is not supported. Use [...] syntax to match bracketed content.", s) }, &"resolve_token_types")); }
+    if s == "(" || s == ")" || s == "()" { return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = s] 110 + nikaia_std::block::room(__nikaia_f0), "Literal delimiter \"{}\" is not supported. Use paren(...) to match parenthesized content, or (...) for grouping.", __nikaia_f0) }, &"resolve_token_types")); }
+    if s == "[" || s == "]" || s == "[]" { return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = s] 85 + nikaia_std::block::room(__nikaia_f0), "Literal delimiter \"{}\" is not supported. Use [...] syntax to match bracketed content.", __nikaia_f0) }, &"resolve_token_types")); }
     if s == "{" || s == "}" || s == "{}" { return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus("Literal delimiter \"", s)), "\" is not supported. Use {...} syntax to match braced content.")) }, &"resolve_token_types")); }
-    if s == "true" || s == "false" { return Err(nikaia_std::error::throwing(GrammarError { message: format!("Boolean literal '{}' cannot be used as a token. Use `lit_bool` parser instead.", s) }, &"resolve_token_types")); }
-    if !s.as_bytes().is_empty() && *unsafe { nikaia_std::proven::read(&s.as_bytes(), (0) as usize) } >= b'0' && *unsafe { nikaia_std::proven::read(&s.as_bytes(), (0) as usize) } <= b'9' { return Err(nikaia_std::error::throwing(GrammarError { message: format!("Numeric literal '{}' cannot be used as a token. Use `integer` or `lit_int` parsers instead.", s) }, &"resolve_token_types")); }
-    if !rust_lexes(&s) { return Err(nikaia_std::error::throwing(GrammarError { message: format!("Invalid token literal: '{}'", s) }, &"resolve_token_types")); }
+    if s == "true" || s == "false" { return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = s] 76 + nikaia_std::block::room(__nikaia_f0), "Boolean literal '{}' cannot be used as a token. Use `lit_bool` parser instead.", __nikaia_f0) }, &"resolve_token_types")); }
+    if !s.as_bytes().is_empty() && *unsafe { nikaia_std::proven::read(&s.as_bytes(), (0) as usize) } >= b'0' && *unsafe { nikaia_std::proven::read(&s.as_bytes(), (0) as usize) } <= b'9' { return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = s] 89 + nikaia_std::block::room(__nikaia_f0), "Numeric literal '{}' cannot be used as a token. Use `integer` or `lit_int` parsers instead.", __nikaia_f0) }, &"resolve_token_types")); }
+    if !rust_lexes(&s) { return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = s] 25 + nikaia_std::block::room(__nikaia_f0), "Invalid token literal: '{}'", __nikaia_f0) }, &"resolve_token_types")); }
     let mut types: Vec<Vec<Tok>> = vec![];
     for token in tokens(&s) {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         match token {
             Tok::Punct(ref c, _) => { types.push(token_type(c)); },
-            Tok::Ident(word) => { if custom_keywords.contains(nikaia_std::index::as_text(&word)) { types.push(kw_type(word)); } else if is_token_word(&word) { types.push(token_type(&word)); } else { return Err(nikaia_std::error::throwing(GrammarError { message: format!("Identifier '{}' is not a custom keyword and not a valid Token!", word) }, &"resolve_token_types")); } },
+            Tok::Ident(word) => { if custom_keywords.contains(nikaia_std::index::as_text(&word)) { types.push(kw_type(word)); } else if is_token_word(&word) { types.push(token_type(&word)); } else { return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 60 + nikaia_std::block::room(__nikaia_f0), "Identifier '{}' is not a custom keyword and not a valid Token!", __nikaia_f0) }, &"resolve_token_types")); } },
             _ => { return Err(nikaia_std::error::throwing(GrammarError { message: String::from("Literal contains unsupported token tree (Group or Literal)") }, &"resolve_token_types")); },
         }
     }
@@ -932,10 +932,10 @@ pub(crate) fn compute_first_sets_and_errors<__S0: nikaia_std::hash::Seed, __S1: 
                 let v2 = unsafe { nikaia_std::proven::read(&rule.variants, (j) as usize) };
                 j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
                 if sequence_structure_eq(&v1.pattern, &v2.pattern) {
-                    errors.push(GrammarError { message: format!("Rule '{}': Alternative {} and {} are identical. Alternative {} is dead code.", rule.name, i, j, j) });
+                    errors.push(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name, __nikaia_f1 = i, __nikaia_f2 = j, __nikaia_f3 = j] 128 + nikaia_std::block::room(__nikaia_f0), "Rule '{}': Alternative {} and {} are identical. Alternative {} is dead code.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3) });
                     continue;
                 }
-                if sequence_is_prefix(&v1.pattern, &v2.pattern) { errors.push(GrammarError { message: format!("Rule '{}': Alternative {} shadows Alternative {} (prefix). Swap the order for longest-match.", rule.name, i, j) }); }
+                if sequence_is_prefix(&v1.pattern, &v2.pattern) { errors.push(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name, __nikaia_f1 = i, __nikaia_f2 = j] 126 + nikaia_std::block::room(__nikaia_f0), "Rule '{}': Alternative {} shadows Alternative {} (prefix). Swap the order for longest-match.", __nikaia_f0, __nikaia_f1, __nikaia_f2) }); }
             }
         }
     }

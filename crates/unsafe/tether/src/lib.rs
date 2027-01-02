@@ -486,7 +486,7 @@ impl Keep {
 
 /// Whether this run is one of `nikaia test`'s: the runner gives every test it
 /// runs its own directory in `NIKAIA_TEST_DIR` (`nikaia_std::fs::TEST_DIR_VAR`,
-/// ADR-247 D5). Read once, and only where a view missed its buffer.
+/// ADR-testing-v1 D10). Read once, and only where a view missed its buffer.
 fn under_test() -> bool {
     static UNDER_TEST: OnceLock<bool> = OnceLock::new();
     *UNDER_TEST.get_or_init(|| std::env::var_os("NIKAIA_TEST_DIR").is_some())

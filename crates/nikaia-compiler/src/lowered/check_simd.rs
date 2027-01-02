@@ -317,8 +317,8 @@ impl CheckState {
             if lane_wise && !kind.is_empty() && (left.text() == right.text() || right.is_unknown()) { return Some(left.clone()); }
             if lane_wise && !other.is_empty() && left.is_unknown() { return Some(right.clone()); }
             let mut help: String = String::from("Write the operation lane by lane over `lane(i)`, or with the vector's own methods: `sqrt`, `abs`, `min`, `max`, `select`.");
-            if lane_wise { help = format!("Write both sides as `{}`: a number is made a vector with `simd::splat(x)`.", shown); }
-            self.findings.push(check_refusal("NK1296", at, format!("`{}` is not a lane operation between these, and this is a `{}`.", written, shown), vec![String::from("Float lanes have `+ - * /` between two vectors of one type, each lane the bits the scalar operation gives, and none of the integer operators (ADR-377 D9).")], Some(help)));
+            if lane_wise { help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 72 + nikaia_std::block::room(__nikaia_f0), "Write both sides as `{}`: a number is made a vector with `simd::splat(x)`.", __nikaia_f0); }
+            self.findings.push(check_refusal("NK1296", at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = shown] 59 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is not a lane operation between these, and this is a `{}`.", __nikaia_f0, __nikaia_f1), vec![String::from("Float lanes have `+ - * /` between two vectors of one type, each lane the bits the scalar operation gives, and none of the integer operators (ADR-377 D9).")], Some(help)));
             return Some(vector);
         }
         if arithmetic {
@@ -329,10 +329,10 @@ impl CheckState {
                 BinaryOp::Div => ("/", "", ""),
                 _ => ("%", "", ""),
             };
-            let mut help: String = format!("Name what a lane does where the result does not fit: `a.{}(b)` wraps, `a.{}(b)` stops at the nearest value a lane holds.", wrapping, saturating);
+            let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = wrapping, __nikaia_f1 = saturating] 116 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Name what a lane does where the result does not fit: `a.{}(b)` wraps, `a.{}(b)` stops at the nearest value a lane holds.", __nikaia_f0, __nikaia_f1);
             if *op == BinaryOp::Mul { help = String::from("Name what a lane does where the result does not fit: `a.wrapping_mul(b)` keeps the low bits."); }
             if wrapping.is_empty() { help = String::from("A vector has no lane by lane division; divide the lanes one by one with `lane(i)`."); }
-            self.findings.push(check_refusal("NK1296", at, format!("`{}` is not a lane operation, and this is a `{}`.", written, shown), vec![String::from("A lane's `+` would either check every lane, which costs the compare and branch the vector exists to avoid, or wrap, which `+` never does elsewhere in Nikaia (ADR-377 D4).")], Some(help)));
+            self.findings.push(check_refusal("NK1296", at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = shown] 45 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is not a lane operation, and this is a `{}`.", __nikaia_f0, __nikaia_f1), vec![String::from("A lane's `+` would either check every lane, which costs the compare and branch the vector exists to avoid, or wrap, which `+` never does elsewhere in Nikaia (ADR-377 D4).")], Some(help)));
             return Some(vector);
         }
         let bits = matches!(op, BinaryOp::BitAnd | BinaryOp::BitOr | BinaryOp::BitXor);
@@ -344,7 +344,7 @@ impl CheckState {
             let count = check_simd_literal(rhs);
             if count < 0 || width > 0 && count >= width {
                 let written = if *op == BinaryOp::Shl { "<<" } else { ">>" };
-                self.findings.push(check_refusal("NK1299", at, format!("A lane shift `{}` takes a constant count below the lane's {} bits.", written, width), vec![nikaia_std::block::Text::from(format!("Every lane of a `{}` is shifted by the same count, and a vector shifts by an immediate (ADR-377 D3).", shown).to_string())], Some(nikaia_std::block::Text::from(format!("Write the count as a literal from 0 to {}, or choose between shifted values with `simd::select`.", unsafe { nikaia_std::proven::sub::<i64>(width, 1) }).to_string()))));
+                self.findings.push(check_refusal("NK1299", at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = width] 82 + nikaia_std::block::room(__nikaia_f0), "A lane shift `{}` takes a constant count below the lane's {} bits.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::block::Text::from(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 98 + nikaia_std::block::room(__nikaia_f0), "Every lane of a `{}` is shifted by the same count, and a vector shifts by an immediate (ADR-377 D3).", __nikaia_f0).to_string())], Some(nikaia_std::block::Text::from(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unsafe { nikaia_std::proven::sub::<i64>(width, 1) }] 114, "Write the count as a literal from 0 to {}, or choose between shifted values with `simd::select`.", __nikaia_f0).to_string()))));
             }
             return Some(left.clone());
         }
@@ -366,7 +366,7 @@ impl CheckState {
         }
         for index in nikaia_std::index::or(indices, || vec![].into()) {
             if count > 0 && index >= count {
-                self.findings.push(check_refusal("NK1298", span, check_simd_shuffle_outside(two, index, count, on), vec![check_simd_shuffle_names(two, lanes)], Some(nikaia_std::block::Text::from(format!("Write an index below {}.", count).to_string()))));
+                self.findings.push(check_refusal("NK1298", span, check_simd_shuffle_outside(two, index, count, on), vec![check_simd_shuffle_names(two, lanes)], Some(nikaia_std::block::Text::from(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = count] 42, "Write an index below {}.", __nikaia_f0).to_string()))));
                 return;
             }
         }
@@ -377,31 +377,31 @@ impl CheckState {
         if method != "lookup" && method != "lookup_or_zero" || check_simd_kind(on) != "Fixed" { return; }
         let lane = check_simd_lane_of(on);
         if lane != "u8" {
-            self.findings.push(check_refusal("NK1171", span, format!("`{}` has no method called `{}`.", on.shown(), method), vec![format!("`{}` picks bytes from a table of bytes: it is offered on `simd::Fixed[u8, N]` only (ADR-377 D10).", method)], Some(String::from("Write the table and the indices as `simd::Fixed[u8, N]`, or pick lane by lane with `lane(i)`."))));
+            self.findings.push(check_refusal("NK1171", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = on.shown(), __nikaia_f1 = method] 27 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` has no method called `{}`.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method] 95 + nikaia_std::block::room(__nikaia_f0), "`{}` picks bytes from a table of bytes: it is offered on `simd::Fixed[u8, N]` only (ADR-377 D10).", __nikaia_f0)], Some(String::from("Write the table and the indices as `simd::Fixed[u8, N]`, or pick lane by lane with `lane(i)`."))));
             return;
         }
         let count = check_simd_count_of(on);
         if args.len() != 1 || count == 0 { return; }
         let given: i64 = nikaia_std::index::or(self.lanes_counted(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }), || count);
         if given != count {
-            self.findings.push(check_refusal("NK1102", span, format!("`simd::Fixed::{}` expects `idx` to be `simd::Fixed[u8, {}]`, but you're passing `simd::Fixed[u8, {}]`.", method, count, given), vec![nikaia_std::block::Text::from("The index picks one byte of the table for each of its lanes, so it has as many lanes as the table (ADR-377 D10).")], Some(format!("Write the index with {} lanes, as the table has.", count))));
+            self.findings.push(check_refusal("NK1102", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method, __nikaia_f1 = count, __nikaia_f2 = given] 136 + nikaia_std::block::room(__nikaia_f0), "`simd::Fixed::{}` expects `idx` to be `simd::Fixed[u8, {}]`, but you're passing `simd::Fixed[u8, {}]`.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![nikaia_std::block::Text::from("The index picks one byte of the table for each of its lanes, so it has as many lanes as the table (ADR-377 D10).")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = count] 66, "Write the index with {} lanes, as the table has.", __nikaia_f0))));
             return;
         }
         if method != "lookup" { return; }
         let mut resting: Vec<i64> = vec![];
         let most: Option<i64> = self.lanes_at_most_resting(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &mut resting);
-        let help: String = format!("Write `lookup_or_zero`, which answers 0 for an index of {} or more, or bound the index with `& simd::splat({})`.", count, count - 1);
-        let note: String = format!("Each lane of the index picks a byte of the table, from 0 to {}; the checker proves it from a `simd::Fixed::from([…])` of constants, `& simd::splat(c)`, `.min(simd::splat(c))`, a `simd::select` of two proved vectors, a lookup from a proved table, or an element of a `let` list of these (ADR-377 D10).", count - 1);
+        let help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = count, __nikaia_f1 = count - 1] 148, "Write `lookup_or_zero`, which answers 0 for an index of {} or more, or bound the index with `& simd::splat({})`.", __nikaia_f0, __nikaia_f1);
+        let note: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = count - 1] 319, "Each lane of the index picks a byte of the table, from 0 to {}; the checker proves it from a `simd::Fixed::from([…])` of constants, `& simd::splat(c)`, `.min(simd::splat(c))`, a `simd::select` of two proved vectors, a lookup from a proved table, or an element of a `let` list of these (ADR-377 D10).", __nikaia_f0);
         if most.is_none() {
-            self.findings.push(check_refusal("NK1298", span, format!("A lookup's index is not proved below the {} lanes of a `{}`.", count, on.shown()), vec![note], Some(help)));
+            self.findings.push(check_refusal("NK1298", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = count, __nikaia_f1 = on.shown()] 76 + nikaia_std::block::room(__nikaia_f1), "A lookup's index is not proved below the {} lanes of a `{}`.", __nikaia_f0, __nikaia_f1), vec![note], Some(help)));
             return;
         }
         let at_most = nikaia_std::index::or(most, || 0);
         if at_most >= count {
-            self.findings.push(check_refusal("NK1298", span, format!("A lookup's index can be {}, outside the {} lanes of a `{}`.", at_most, count, on.shown()), vec![note], Some(help)));
+            self.findings.push(check_refusal("NK1298", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at_most, __nikaia_f1 = count, __nikaia_f2 = on.shown()] 93 + nikaia_std::block::room(__nikaia_f2), "A lookup's index can be {}, outside the {} lanes of a `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![note], Some(help)));
             return;
         }
-        if !resting.is_empty() { self.flow.lanes_pending.push(CheckLanesPending { bindings: resting, refusal: Some(check_refusal("NK1298", span, format!("A lookup's index is not proved below the {} lanes of a `{}`.", count, on.shown()), vec![note], Some(help))), lane_read: -1 }); }
+        if !resting.is_empty() { self.flow.lanes_pending.push(CheckLanesPending { bindings: resting, refusal: Some(check_refusal("NK1298", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = count, __nikaia_f1 = on.shown()] 76 + nikaia_std::block::room(__nikaia_f1), "A lookup's index is not proved below the {} lanes of a `{}`.", __nikaia_f0, __nikaia_f1), vec![note], Some(help))), lane_read: -1 }); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -873,15 +873,15 @@ pub(crate) fn check_simd_least(a: Option<i64>, b: Option<i64>) -> Option<i64> {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_simd_shuffle_outside(two: bool, index: i64, count: i64, on: &Ty) -> String {
-    if two { return format!("The shuffle index {} is outside the {} lanes of two `{}`.", index, count, on.shown()); }
-    format!("The shuffle index {} is outside the {} lanes of a `{}`.", index, count, on.shown())
+    if two { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = index, __nikaia_f1 = count, __nikaia_f2 = on.shown()] 91 + nikaia_std::block::room(__nikaia_f2), "The shuffle index {} is outside the {} lanes of two `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2); }
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = index, __nikaia_f1 = count, __nikaia_f2 = on.shown()] 89 + nikaia_std::block::room(__nikaia_f2), "The shuffle index {} is outside the {} lanes of a `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_simd_shuffle_names(two: bool, lanes: i64) -> String {
-    if two { return format!("Each index names a lane of the two vectors written one after the other: 0 to {} one of `self`, {} to {} one of the other.", lanes - 1, lanes, 2 * lanes - 1); }
-    format!("Each index names a lane, from 0 to {}.", lanes - 1)
+    if two { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lanes - 1, __nikaia_f1 = lanes, __nikaia_f2 = 2 * lanes - 1] 175, "Each index names a lane of the two vectors written one after the other: 0 to {} one of `self`, {} to {} one of the other.", __nikaia_f0, __nikaia_f1, __nikaia_f2); }
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lanes - 1] 56, "Each index names a lane, from 0 to {}.", __nikaia_f0)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -902,13 +902,13 @@ impl CheckState {
         if lane.is_empty() { return; }
         let float = check_simd_float(&lane);
         if float && check_simd_integer_only(method) {
-            self.findings.push(check_refusal("NK1171", span, format!("`{}` has no method called `{}`.", on.shown(), method), vec![format!("`{}` is an integer lane's operation; float lanes round by IEEE 754 and neither wrap nor saturate (ADR-377 D9).", method)], Some(String::from("Write `+`, `-`, `*` or `/` between two float vectors, or `sum()` on a `simd::Fixed`."))));
+            self.findings.push(check_refusal("NK1171", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = on.shown(), __nikaia_f1 = method] 27 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` has no method called `{}`.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method] 108 + nikaia_std::block::room(__nikaia_f0), "`{}` is an integer lane's operation; float lanes round by IEEE 754 and neither wrap nor saturate (ADR-377 D9).", __nikaia_f0)], Some(String::from("Write `+`, `-`, `*` or `/` between two float vectors, or `sum()` on a `simd::Fixed`."))));
             return;
         }
         if !float && check_simd_float_only(method) {
             let mut help: String = String::from("Write the operation lane by lane over `lane(i)`.");
             if method == "sum" { help = String::from("Write `wrapping_sum()`, which names what a lane does where the sum does not fit."); }
-            self.findings.push(check_refusal("NK1171", span, format!("`{}` has no method called `{}`.", on.shown(), method), vec![format!("`{}` is a float lane's operation (ADR-377 D9).", method)], Some(help)));
+            self.findings.push(check_refusal("NK1171", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = on.shown(), __nikaia_f1 = method] 27 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` has no method called `{}`.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method] 44 + nikaia_std::block::room(__nikaia_f0), "`{}` is a float lane's operation (ADR-377 D9).", __nikaia_f0)], Some(help)));
         }
     }
 }
@@ -933,25 +933,25 @@ pub(crate) fn check_simd_one_register(state: &mut CheckState, level: &str, arch:
         _ => false,
     };
     if fits { return; }
-    state.findings.push(check_refusal("NK1420", span, format!("`hint::here` takes a number, a `bool` or a vector of one register, and this is a `{}`.", value.text()), vec![format!("It says that one value is computed by this point, and a register is what the value is in there. One vector register of the target this is built for holds {} bytes (ADR-hint-here-v1 D3).", holds)], Some(format!("Hand it one integer, float, `bool` or `simd::Fixed` of at most {} bytes: for a pair, call `hint::here` once for each of the two.", holds))));
+    state.findings.push(check_refusal("NK1420", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = value.text()] 84 + nikaia_std::block::room(__nikaia_f0), "`hint::here` takes a number, a `bool` or a vector of one register, and this is a `{}`.", __nikaia_f0), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = holds] 203, "It says that one value is computed by this point, and a register is what the value is in there. One vector register of the target this is built for holds {} bytes (ADR-hint-here-v1 D3).", __nikaia_f0)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = holds] 146, "Hand it one integer, float, `bool` or `simd::Fixed` of at most {} bytes: for a pair, call `hint::here` once for each of the two.", __nikaia_f0))));
 }
 
 pub(crate) fn simd_written(names: &winnow_grammar::InternerContext, name: &str, ty: &Type, span: &Span, out: &mut Vec<Finding>) {
     if name != "simd::Fixed" && name != "simd::Lanes" && name != "simd::Mask" { return; }
     let help: String = String::from("Write a lane type of `u8`, `i8`, `u16`, `i16`, `u32`, `i32`, `u64`, `i64`, `f32` or `f64`, and a `Fixed`'s count as a literal power of two from 2 to 64: `simd::Fixed[u8, 16]`.");
     if ty.generics.is_empty() {
-        out.push(refusal("NK1297", *span, format!("`{}` needs its lane type.", name), vec![String::from("A vector holds lanes of one integer or float type (ADR-377 D1, D2, D9).")], help));
+        out.push(refusal("NK1297", span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 23 + nikaia_std::block::room(__nikaia_f0), "`{}` needs its lane type.", __nikaia_f0), vec![String::from("A vector holds lanes of one integer or float type (ADR-377 D1, D2, D9).")], help));
         return;
     }
     let lane = nikaia_std::block::Text::from(names.resolve(unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }.name).to_string());
     if unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }.count.is_some() || check_simd_lane_bits(&lane) == 0 {
-        out.push(refusal("NK1297", *span, format!("`{}` can't hold lanes of `{}`.", name, lane), vec![String::from("A lane is an integer of 8, 16, 32 or 64 bits, or an `f32` or `f64` (ADR-377 D1, D9).")], help));
+        out.push(refusal("NK1297", span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = lane] 26 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` can't hold lanes of `{}`.", __nikaia_f0, __nikaia_f1), vec![String::from("A lane is an integer of 8, 16, 32 or 64 bits, or an `f32` or `f64` (ADR-377 D1, D9).")], help));
         return;
     }
     let fixed = name == "simd::Fixed";
     let mask = name == "simd::Mask";
     if fixed && ty.generics.len() != 2 || !fixed && !mask && ty.generics.len() != 1 || ty.generics.len() > 2 {
-        out.push(refusal("NK1297", *span, format!("`{}` is written with the wrong number of arguments.", name), vec![String::from("`simd::Lanes[T]` takes the lane type, `simd::Fixed[T, N]` the lane type and the count, `simd::Mask[T]` or `simd::Mask[T, N]` what the vector it compares takes.")], help));
+        out.push(refusal("NK1297", span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 49 + nikaia_std::block::room(__nikaia_f0), "`{}` is written with the wrong number of arguments.", __nikaia_f0), vec![String::from("`simd::Lanes[T]` takes the lane type, `simd::Fixed[T, N]` the lane type and the count, `simd::Mask[T]` or `simd::Mask[T, N]` what the vector it compares takes.")], help));
         return;
     }
     if ty.generics.len() == 2 {
@@ -963,8 +963,8 @@ pub(crate) fn simd_written(names: &winnow_grammar::InternerContext, name: &str, 
             k = k / 2;
         }
         if !power {
-            let written = if n < 0 { nikaia_std::block::Text::from(names.resolve(unsafe { nikaia_std::proven::read(&ty.generics, (1) as usize) }.name).to_string()) } else { format!("{}", n) };
-            out.push(refusal("NK1297", *span, format!("`{}` can't hold {} lanes.", name, written), vec![String::from("A fixed vector's count is a literal power of two from 2 to 64, which a target narrower than it runs in several registers (ADR-377 D2).")], help));
+            let written = if n < 0 { nikaia_std::block::Text::from(names.resolve(unsafe { nikaia_std::proven::read(&ty.generics, (1) as usize) }.name).to_string()) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 20, "{}", __nikaia_f0) };
+            out.push(refusal("NK1297", span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = written] 21 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` can't hold {} lanes.", __nikaia_f0, __nikaia_f1), vec![String::from("A fixed vector's count is a literal power of two from 2 to 64, which a target narrower than it runs in several registers (ADR-377 D2).")], help));
         }
     }
 }

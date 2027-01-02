@@ -203,3 +203,5 @@ program that declares its own `Ordering` keeps its own methods (D1).
   them.
 * Generic traits (`trait Map[K, V]`, #593) and supertraits written by a
   program: `Ord` implying `Eq` is a rule of the language here, not a mechanism.
+  *Traits a program writes can require others since
+  [required-traits-v1](adr-required-traits-v1.md).*

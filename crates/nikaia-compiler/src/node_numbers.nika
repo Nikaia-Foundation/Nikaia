@@ -26,7 +26,9 @@
 //
 // **`Self::m` is the impl's type's `m`** (#4679): in an `impl` of a named
 // type the head of a path of two is written as that type here, so every pass
-// after this one reads `Self::plus` as it reads `O::plus`.
+// after this one reads `Self::plus` as it reads `O::plus`. So is a type written
+// `Self` (`-> Self`, `other: Self`, `let x: Vec[Self]`), with the arguments the
+// `impl`'s head writes, and a literal `Self { … }` (#5943).
 //
 // **A tuple spread in a call is written out here** (ADR-call-spread-v1 D1,
 // `spread.nika`), where the checker has said how wide it is: before anything
@@ -55,6 +57,8 @@ pub struct NodeNumbersItems {
 	pub spreads: Vec[(i64, SpreadCall)],
 	/// Whether a spread stands in the tree still, its width not known.
 	pub spread_left: bool,
+	/// **Where the dots of each bare range stand** (`Program::bare_ranges`).
+	pub bare_ranges: Vec[u32],
 }
 
 /// One expression, numbered - a hole of a template, a type's rule read
@@ -87,14 +91,16 @@ struct NodeNumbersState {
 	weights: Vec[(i64, bool)],
 	/// `Self` as the file interned it, or none.
 	self_word: winnow_grammar::Symbol?,
-	/// The name of the type whose `impl` the walk stands in.
-	owner: winnow_grammar::Symbol?,
+	/// The type whose `impl` the walk stands in, as the head writes it.
+	owner: Type?,
 	/// How wide the file's spreads are, or none.
 	plan: SpreadPlan?,
 	spreads: Vec[(i64, SpreadCall)],
 	spread_left: bool,
 	/// The last call written out with what it needs bound before it.
 	written: i64,
+	/// Where the dots of each bare range stand, taken off its node.
+	bare_ranges: Vec[u32],
 }
 
 /// Numbers a parsed file's items from `first`.
@@ -126,6 +132,7 @@ pub fn node_numbers_items(
 		spreads: [],
 		spread_left: false,
 		written: -1,
+		bare_ranges: [],
 	}
 	let numbered = numbers_items(items, st)
 	return NodeNumbersItems {
@@ -135,6 +142,7 @@ pub fn node_numbers_items(
 		weights: st.weights,
 		spreads: st.spreads,
 		spread_left: st.spread_left,
+		bare_ranges: st.bare_ranges,
 	}
 }
 
@@ -154,6 +162,7 @@ pub fn node_numbers_expr(expr: Expr, first: u32) -> NodeNumbersExpr {
 		spreads: [],
 		spread_left: false,
 		written: -1,
+		bare_ranges: [],
 	}
 	let numbered = numbers_expr(expr, st)
 	return NodeNumbersExpr { expr: numbered, spans: st.spans, next: st.next }
@@ -180,6 +189,7 @@ pub fn node_numbers_alts_again(alts: Vec[GrammarAlt]) -> NodeNumbersAgain {
 		spreads: [],
 		spread_left: false,
 		written: -1,
+		bare_ranges: [],
 	}
 	let numbered = numbers_alts(alts, st)
 	return NodeNumbersAgain { alts: numbered, pairs: st.pairs }
@@ -209,6 +219,7 @@ pub fn node_numbers_item_again(item: Item) -> NodeNumbersItemAgain {
 		spreads: [],
 		spread_left: false,
 		written: -1,
+		bare_ranges: [],
 	}
 	let numbered = numbers_item(item, st)
 	return NodeNumbersItemAgain { item: numbered, pairs: st.pairs }
@@ -281,7 +292,7 @@ fn numbers_item(item: Item, mut st: NodeNumbersState) -> Item {
 				args: args2,
 				config: config2,
 				spread: spread,
-				ret_type: ret_type,
+				ret_type: numbers_maybe_type(ret_type, st),
 				body: body2,
 				is_sync: is_sync,
 				sync_by: sync_by,
@@ -291,7 +302,7 @@ fn numbers_item(item: Item, mut st: NodeNumbersState) -> Item {
 				ret_from: ret_from,
 			}
 		},
-		Item::Enum { name, variants, is_public, is_extern } => {
+		Item::Enum { name, generics, variants, is_public, is_extern } => {
 			let mut variants2: Vec[EnumVariant] = []
 			for v in variants.drain() {
 				let attributes = numbers_attributes(v.attributes, st)
@@ -311,6 +322,7 @@ fn numbers_item(item: Item, mut st: NodeNumbersState) -> Item {
 			}
 			return Item::Enum {
 				name: name,
+				generics: generics,
 				variants: variants2,
 				is_public: is_public,
 				is_extern: is_extern,
@@ -339,11 +351,11 @@ fn numbers_item(item: Item, mut st: NodeNumbersState) -> Item {
 			}
 		},
 		Item::Impl { trait_name, target, methods, words: said, bounds, trait_args, generics, types } => {
-			let outer = st.owner
+			let outer = st.owner?.clone()
 			st.owner = if target.is_tuple || target.is_view || target.code != null {
 				null
 			} else {
-				target.name
+				target.clone()
 			}
 			let methods2 = numbers_items(methods, st)
 			st.owner = outer
@@ -358,12 +370,13 @@ fn numbers_item(item: Item, mut st: NodeNumbersState) -> Item {
 				types: types,
 			}
 		},
-		Item::Trait { name, methods, is_public, generics, types } => {
+		Item::Trait { name, methods, is_public, generics, requires, types } => {
 			return Item::Trait {
 				name: name,
 				methods: numbers_trait_methods(methods, st),
 				is_public: is_public,
 				generics: generics,
+				requires: requires,
 				types: types,
 			}
 		},
@@ -478,7 +491,7 @@ fn numbers_fn_args(args: Vec[FnArg], mut st: NodeNumbersState) -> Vec[FnArg] {
 		let attributes = numbers_attributes(a.attributes, st)
 		out.push(FnArg {
 			name: a.name,
-			ty: a.ty,
+			ty: numbers_type(a.ty, st),
 			mutable: a.mutable,
 			is_ref: a.is_ref,
 			keep: a.keep,
@@ -498,7 +511,7 @@ fn numbers_config_params(params: Vec[ConfigParam], mut st: NodeNumbersState) -> 
 		let default = numbers_expr(p.default, st)
 		out.push(ConfigParam {
 			name: p.name,
-			ty: p.ty,
+			ty: numbers_type(p.ty, st),
 			default: default,
 			default_span: p.default_span,
 		})
@@ -704,14 +717,19 @@ fn numbers_stmt(stmt: Stmt, mut st: NodeNumbersState) -> Stmt {
 				mutable: mutable,
 				mut_names: mut_names,
 				deep: deep,
-				ty: ty,
+				ty: numbers_maybe_type(ty, st),
 				value: numbers_expr(value, st),
 			}
 		},
 		Stmt::Comptime { name, ty, value, bounds } => {
 			let value2 = numbers_expr(value, st)
 			let bounds2 = numbers_config(bounds, st)
-			return Stmt::Comptime { name: name, ty: ty, value: value2, bounds: bounds2 }
+			return Stmt::Comptime {
+				name: name,
+				ty: numbers_maybe_type(ty, st),
+				value: value2,
+				bounds: bounds2,
+			}
 		},
 		Stmt::Assign { target, op, value } => {
 			let target2 = numbers_expr(target, st)
@@ -829,11 +847,72 @@ fn numbers_path(
 	st: ref NodeNumbersState,
 ) -> Vec[winnow_grammar::Symbol] {
 	let word = st.self_word ?? return segments
-	let owner = st.owner ?? return segments
+	let owner = st.owner?.name ?? return segments
 	if segments.len() != 2 || segments[0] != word {
 		return segments
 	}
 	return [owner, segments[1]]
+}
+
+/// The name of a struct literal: `Self { … }` in an `impl` is the impl's
+/// type's.
+fn numbers_literal_name(
+	name: winnow_grammar::Symbol,
+	st: ref NodeNumbersState,
+) -> winnow_grammar::Symbol {
+	let word = st.self_word ?? return name
+	return if name == word { st.owner?.name ?? name } else { name }
+}
+
+/// A type as every pass after this one reads it: `Self` in an `impl` is the
+/// type its head writes, alone or in a part of a type (`Self?`, `Vec[Self]`,
+/// `fn(Self) -> i64`).
+fn numbers_type(ty: Type, st: ref NodeNumbersState) -> Type {
+	let word = st.self_word ?? return ty
+	let owner = st.owner?.clone() ?? return ty
+	return types_put_in(ty, [(word, owner)])
+}
+
+fn numbers_maybe_type(ty: Type?, st: ref NodeNumbersState) -> Type? {
+	return numbers_type(ty ?? return null, st)
+}
+
+/// `ty` with each name of `swaps` as the type beside it, in every part of it;
+/// all at once, so a type put in is not read again.
+fn types_put_in(ty: Type, swaps: ref Vec[(winnow_grammar::Symbol, Type)]) -> Type {
+	let mut out = ty
+	if out.generics.is_empty() && !out.is_tuple && out.code == null && out.count == null {
+		for (name, given) in swaps {
+			if out.name != name {
+				continue
+			}
+			// A name with nothing round it keeps what the place writes of its own.
+			if given.is_tuple
+				|| given.is_view
+				|| given.is_slice
+				|| given.is_nullable
+				|| given.code != null
+				|| given.count != null {
+				let nullable = out.is_nullable || given.is_nullable
+				return given.clone() with {
+					is_nullable: nullable,
+					is_view: out.is_view || given.is_view,
+				}
+			}
+			out.name = given.name
+			out.generics = given.generics.clone()
+			return out
+		}
+	}
+	out.generics = out.generics.iter().map(fn(part) {
+		types_put_in(part.clone(), swaps)
+	}).collect()
+	let result = out.code?.result?.clone()
+	if result != null {
+		let held = types_put_in(result ?? return out, swaps)
+		out.code = (out.code?.clone() ?? return out) with { result: held }
+	}
+	return out
 }
 
 /// `1` for `@likely(c)`, `0` for `@unlikely(c)`, `-1` for any other call.
@@ -913,10 +992,16 @@ fn numbers_match_pattern(pattern: MatchPattern, mut st: NodeNumbersState) -> Mat
 		MatchPattern::Or(parts) => {
 			return MatchPattern::Or(numbers_match_patterns(parts, st))
 		},
-		MatchPattern::Range { start, end } => {
+		MatchPattern::Range { start, end, inclusive, dots } => {
+			if dots != null { st.bare_ranges.push(dots) }
 			let start2 = numbers_expr(start, st)
 			let end2 = numbers_expr(end, st)
-			return MatchPattern::Range { start: start2, end: end2 }
+			return MatchPattern::Range {
+				start: start2,
+				end: end2,
+				inclusive: inclusive,
+				dots: null,
+			}
 		},
 		other => {
 			return other
@@ -1139,11 +1224,18 @@ fn numbers_expr(expr: Expr, mut st: NodeNumbersState) -> Expr {
 			}
 			return Expr::Match { value: value2, arms: arms2, id: id2 }
 		},
-		Expr::Range { start, end, inclusive, id } => {
+		Expr::Range { start, end, inclusive, dots, id } => {
+			if dots != null { st.bare_ranges.push(dots) }
 			let id2 = numbers_id(id, st)
 			let start2 = numbers_expr(start, st)
 			let end2 = numbers_expr(end, st)
-			return Expr::Range { start: start2, end: end2, inclusive: inclusive, id: id2 }
+			return Expr::Range {
+				start: start2,
+				end: end2,
+				inclusive: inclusive,
+				dots: null,
+				id: id2,
+			}
 		},
 		Expr::Tuple(items, id) => {
 			let id2 = numbers_id(id, st)
@@ -1187,10 +1279,16 @@ fn numbers_expr(expr: Expr, mut st: NodeNumbersState) -> Expr {
 			return Expr::LitNull(numbers_id(id, st))
 		},
 		Expr::TypeArgument(ty, id) => {
-			return Expr::TypeArgument(ty, numbers_id(id, st))
+			return Expr::TypeArgument(numbers_type(ty, st), numbers_id(id, st))
 		},
 		Expr::Variable(name, id) => {
-			return Expr::Variable(name, numbers_id(id, st))
+			// `make[Self]()`: a type's name between a call's brackets.
+			let read = if st.owner?.generics?.is_empty() ?? false {
+				numbers_literal_name(name, st)
+			} else {
+				name
+			}
+			return Expr::Variable(read, numbers_id(id, st))
 		},
 		Expr::Block(block, id) => {
 			let id2 = numbers_id(id, st)
@@ -1271,7 +1369,7 @@ fn numbers_expr(expr: Expr, mut st: NodeNumbersState) -> Expr {
 			return Expr::MethodCall {
 				receiver: receiver2,
 				method: method,
-				types: types,
+				types: types.drain().map(fn(ty) { numbers_type(ty, st) }).collect(),
 				args: args2,
 				config: config2,
 				id: id2,
@@ -1283,7 +1381,11 @@ fn numbers_expr(expr: Expr, mut st: NodeNumbersState) -> Expr {
 		},
 		Expr::StructLit { name, fields, id } => {
 			let id2 = numbers_id(id, st)
-			return Expr::StructLit { name: name, fields: numbers_field_inits(fields, st), id: id2 }
+			return Expr::StructLit {
+				name: numbers_literal_name(name, st),
+				fields: numbers_field_inits(fields, st),
+				id: id2,
+			}
 		},
 		Expr::With { base, fields, at, id } => {
 			let id2 = numbers_id(id, st)
@@ -1295,7 +1397,7 @@ fn numbers_expr(expr: Expr, mut st: NodeNumbersState) -> Expr {
 			let id2 = numbers_id(id, st)
 			return Expr::Closure {
 				params: params,
-				types: types,
+				types: types.drain().map(fn(ty) { numbers_maybe_type(ty, st) }).collect(),
 				mutable: mutable,
 				body: numbers_block(body, st),
 				id: id2,
@@ -1381,7 +1483,7 @@ fn numbers_expr(expr: Expr, mut st: NodeNumbersState) -> Expr {
 		},
 		Expr::Cast { expr, ty, id } => {
 			let id2 = numbers_id(id, st)
-			return Expr::Cast { expr: numbers_expr(expr, st), ty: ty, id: id2 }
+			return Expr::Cast { expr: numbers_expr(expr, st), ty: numbers_type(ty, st), id: id2 }
 		},
 		Expr::Coalesce { value, fallback, id } => {
 			let id2 = numbers_id(id, st)

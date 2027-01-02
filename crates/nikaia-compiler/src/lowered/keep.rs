@@ -36,7 +36,7 @@ impl KeepContext {
             match &item.node {
                 Item::Enum { name, variants: declared, .. } => {
                     let name = *name;
-                    for one in declared.iter() { variants.insert(format!("{}::{}", names.resolve(name), names.resolve(one.name))); }
+                    for one in declared.iter() { variants.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = names.resolve(name), __nikaia_f1 = names.resolve(one.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)); }
                 },
                 Item::Struct { name, generics, fields, .. } => {
                     let name = *name;
@@ -57,7 +57,7 @@ impl KeepContext {
         let name = names.resolve(ty.name);
         if ty.is_view {
             if name == "String" && ty.generics.is_empty() { return None; }
-            return Some(format!("a view of `{}` rather than of text", name));
+            return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 32 + nikaia_std::block::room(__nikaia_f0), "a view of `{}` rather than of text", __nikaia_f0));
         }
         if ty.is_tuple && self.carries(names, ty) { return Some(String::from("a tuple of views")); }
         if self.structs.contains_key(nikaia_std::index::as_text(&name)) && self.borrowing.contains(nikaia_std::index::as_text(&name)) { return self.struct_not_held(name, seen); }
@@ -70,19 +70,19 @@ impl KeepContext {
             }
             return None;
         }
-        Some(format!("a `{}` of views", name))
+        Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 13 + nikaia_std::block::room(__nikaia_f0), "a `{}` of views", __nikaia_f0))
     }
     #[inline(always)]
     pub(crate) fn struct_not_held(&self, name: &str, seen: &mut Vec<String>) -> Option<String> {
         let declared = match *nikaia_std::index::get(&self.structs, name) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if declared.generic { return Some(format!("`{}`, a struct of views with type parameters", name)); }
+        if declared.generic { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 42 + nikaia_std::block::room(__nikaia_f0), "`{}`, a struct of views with type parameters", __nikaia_f0)); }
         for one in seen.iter() { if one == name { return None; } }
         seen.push(nikaia_std::block::Text::from(name.to_string()));
         for (field, ty) in declared.fields.iter() {
             let why = self.not_held(&declared.names, ty, seen);
             if why.is_some() {
                 let held = nikaia_std::index::or(why, || "".into());
-                return Some(format!("`{}.{}`, which holds {}", name, field, held));
+                return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = field, __nikaia_f2 = held] 17 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}.{}`, which holds {}", __nikaia_f0, __nikaia_f1, __nikaia_f2));
             }
         }
         None
@@ -166,7 +166,7 @@ pub(crate) fn std_method_result_type(library: &Ledger, methods: &MethodIndex, me
 pub(crate) fn keeping_method_key(ledger: &Ledger, methods: &MethodIndex, target: Option<&str>, on_self: bool, method: &str, owner: Option<&str>) -> Option<String> {
     if on_self && target.is_some() {
         let owner = nikaia_std::index::or(target, || "");
-        let key = format!("{}::{}", owner, method);
+        let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = method] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
         let contract = match *nikaia_std::index::get(&ledger.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if takes_a_keep(contract) { return Some(key); }
         return None;

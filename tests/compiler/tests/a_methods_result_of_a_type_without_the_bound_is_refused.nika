@@ -1,0 +1,20 @@
+// #5988: a method's result of a type its place declares is held to the bound,
+// `NK1164`, as a function's is (#5871).
+
+trait Made {
+	fn made(n: i64) -> Self
+}
+
+struct B { n: i64 }
+
+struct S { k: i64 }
+
+impl S {
+	fn pick[T: Made](ref self) -> T { return T::made(self.k) }
+}
+
+fn main() throws {
+	let s = S { k: 4 }
+	let b: B = s.pick()
+	println(f"{b.n}")
+}

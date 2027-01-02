@@ -1,7 +1,7 @@
 // crates/nikaia-compiler/src/bounds_rules.nika
 //
-// **Rules the walk finds between a struct's private list fields** (ADR-369
-// D4, #1330): two lists pushed together are as long as each other, and a list
+// **Rules the walk finds between a struct's private list fields** (ADR-contracts-v1
+// D21, #1330): two lists pushed together are as long as each other, and a list
 // of positions only ever takes a position of another list. Neither is
 // written; the walk reads them off the source as candidates, checks each
 // against every method that writes the fields, and uses those that hold as
@@ -34,7 +34,7 @@
 //   and nothing but `pop`, `truncate` and `clear` changes `a`. A read of the
 //   last element, a `pop` and a `last()` bound every element left.
 //
-// **A candidate that fails is dropped; nothing is refused** (ADR-369 D4): a
+// **A candidate that fails is dropped; nothing is refused** (ADR-contracts-v1 D21): a
 // rule is never published, and a site it does not prove keeps its check.
 // What the candidates read is the source and the frames (`bounds_frame.nika`,
 // ADR-prover-found-facts-v1 D12); a write the walk cannot follow drops the candidate before any
@@ -285,7 +285,7 @@ fn rules_frame_kept(frame: ref BoundsChanged) -> BoundsChanged {
 /// **Every candidate of the program**, read with the frames `context`
 /// holds, and beside them the fields of the types searched that no
 /// candidate is read over (`Type.field`, `Type.field[]` of its elements,
-/// `Type.` of every field), for `--asserts` (ADR-369 D5). Where `opened`,
+/// `Type.` of every field), for `--asserts` (ADR-contracts-v1 D22). Where `opened`,
 /// a `pub` field of a `pub` type of a library is a candidate too, and named
 /// in the fourth part (`T.f`): the `--bounds` report's second walk, which
 /// finds the sites a proof would rest on what another package may write
@@ -814,7 +814,7 @@ fn rules_candidates(
 				defaults.get(f"{owner}.{a}")?.clone() ?? "other",
 			)
 			// `a <= b` of two whole-number fields a statement names beside
-			// each other (#1681, ADR-369 D4): a budget counter and its
+			// each other (#1681, ADR-contracts-v1 D21): a budget counter and its
 			// limit. Each literal builds them so, or gives a value the
 			// walk asks of where it stands (`ask`, `rules_literal_holds`).
 			for b in scalars.get(owner)?.clone() ?? [] {
@@ -1158,7 +1158,7 @@ fn rules_candidates(
 				}
 		}
 	}
-	// **Only what a check asks for** (ADR-369 D4 as amended on 2026-12-17):
+	// **Only what a check asks for** (ADR-contracts-v1 D21 as amended on 2026-12-17):
 	// an `index` or `result` rule of `a` below `b` is a candidate only where
 	// a position into `b` is read off `a`, or off what is written into a
 	// list that is (`rules_demanded`); the others no check reads. An
@@ -1225,10 +1225,12 @@ fn rules_part_written(
 }
 
 /// **The positions the program reads into its lists, and off what**
-/// (ADR-369 D4 as amended on 2026-12-17), as `a|b`: an index into a field
+/// (ADR-contracts-v1 D21 as amended on 2026-12-17), as `a|b`: an index into a field
 /// `b` (`x.b[e]`, or `swap`, `remove`, `insert`, `truncate` of it) is read
 /// off each field `a` and each method `a` its index names, through the
-/// locals, loop variables and parameters of methods it is bound to; and
+/// locals, loop variables and parameters it is bound to; an index into a
+/// parameter is one into each field a call lends it, whole or a cut of it
+/// (`count(self.items, self.value)`, #5681); and
 /// what may be written into a list `a` read so (a push, an element set,
 /// a method's `return`) is read off what that names, until nothing is
 /// added. An `index` or `result` rule `a|b` no such read asks for proves
@@ -1241,18 +1243,28 @@ fn rules_demanded(
 	// What each field, each method's result and each method's parameter
 	// (`m#k`) may be given, by the names it is read off.
 	let mut flows: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+	// The lists each parameter `m#k` is lent, each a field or a parameter.
+	let mut lent: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
 	for item in program.items {
 		match item.node {
 			Item::Fn { name, args, body, .. } => {
 				let named = name ?? continue
-				rules_demanded_fn(words.resolve(named), args, body, words, reads, flows)
+				rules_demanded_fn(words.resolve(named), args, body, words, reads, flows, lent)
 			},
 			Item::Impl { methods, .. } => {
 				for method in methods {
 					match method.node {
 						Item::Fn { name, args, body, .. } => {
 							let named = name ?? continue
-							rules_demanded_fn(words.resolve(named), args, body, words, reads, flows)
+							rules_demanded_fn(
+								words.resolve(named),
+								args,
+								body,
+								words,
+								reads,
+								flows,
+								lent,
+							)
 						},
 						else => {},
 					}
@@ -1263,7 +1275,21 @@ fn rules_demanded(
 	}
 	// What is written into a list read as positions is read so too.
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
-	let mut next: Vec[String] = reads.iter().map(fn(r) { r.clone() }).collect()
+	let mut next: Vec[String] = []
+	let mut fields: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+	for read in reads {
+		let (a, b) = read.split_once("|") ?? continue
+		if !b.contains("#") {
+			next.push(read.clone())
+			continue
+		}
+		if !fields.contains_key(b) {
+			fields.insert(b.clone(), rules_demanded_lent(b, lent))
+		}
+		for field in fields.get(b)?.clone() ?? collections::BTreeSet() {
+			next.push(f"{a}|{field}")
+		}
+	}
 	while !next.is_empty() {
 		let pair = next.pop() ?? break
 		if out.contains(pair) {
@@ -1283,6 +1309,31 @@ fn rules_demanded(
 	return out
 }
 
+/// **The fields the parameter `param` (`m#k`) is lent**, through any
+/// number of calls that lend a parameter on (#5681).
+fn rules_demanded_lent(
+	param: String,
+	lent: ref collections::BTreeMap[String, collections::BTreeSet[String]],
+) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut next: Vec[String] = [param.clone()]
+	while !next.is_empty() {
+		let at = next.pop() ?? break
+		if !seen.insert(at.clone()) {
+			continue
+		}
+		for list in lent.get(at)?.clone() ?? collections::BTreeSet() {
+			if list.contains("#") {
+				next.push(list.clone())
+			} else {
+				out.insert(list.clone())
+			}
+		}
+	}
+	return out
+}
+
 /// `rules_demanded` of one function `name` with parameters `args`.
 fn rules_demanded_fn(
 	name: String,
@@ -1291,13 +1342,17 @@ fn rules_demanded_fn(
 	words: ref winnow_grammar::InternerContext,
 	mut reads: collections::BTreeSet[String],
 	mut flows: collections::BTreeMap[String, collections::BTreeSet[String]],
+	mut lent: collections::BTreeMap[String, collections::BTreeSet[String]],
 ) {
+	// Each parameter as a list a call lends, `m#k`.
+	let mut params: collections::BTreeMap[String, String] = collections::BTreeMap()
 	// Each local by the names its value is read off: a parameter by
 	// itself, `m#k`.
 	let mut locals: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
 	for (k, arg) in args.iter().enumerate() {
 		let mut from: collections::BTreeSet[String] = collections::BTreeSet()
 		from.insert(f"{name}#{k}")
+		params.insert(words.resolve(arg.name).clone(), f"{name}#{k}")
 		locals.insert(words.resolve(arg.name).clone(), from)
 	}
 	// Twice, so that a local a loop writes after its read is known there.
@@ -1306,14 +1361,14 @@ fn rules_demanded_fn(
 	for e in visited_in_block(body) {
 		match e {
 			Expr::Index { base, index, .. } => {
-				let into = rules_demanded_field(base, words) ?? continue
+				let into = rules_demanded_list(base, words, params) ?? continue
 				for from in rules_demanded_names(index, words, locals) {
 					reads.insert(f"{from}|{into}")
 				}
 			},
 			Expr::MethodCall { receiver, method, args: given, .. } => {
 				let called = words.resolve(method).clone()
-				let into = rules_demanded_field(receiver, words)
+				let into = rules_demanded_list(receiver, words, params)
 				if into != null {
 					let field = into ?? ""
 					let by_position = called == "swap" || called == "remove"
@@ -1336,19 +1391,44 @@ fn rules_demanded_fn(
 						}
 					}
 				}
-				// What a call hands a method's parameter.
-				for (k, arg) in given.iter().enumerate() {
-					rules_demanded_flow(
-						flows,
-						f"{called}#{k}",
-						rules_demanded_names(arg, words, locals),
-					)
-				}
+				rules_demanded_handed(called, given, words, locals, params, flows, lent)
+			},
+			Expr::Call { func, args: given, .. } => match func {
+				Expr::Variable(called, _) => rules_demanded_handed(
+					words.resolve(called),
+					given,
+					words,
+					locals,
+					params,
+					flows,
+					lent,
+				),
+				else => {},
 			},
 			else => {},
 		}
 	}
 	rules_demanded_writes(name, body, words, locals, flows)
+}
+
+/// **What a call hands the parameters of `called`**: what each argument is
+/// read off, and the list it lends.
+fn rules_demanded_handed(
+	called: String,
+	given: ref Vec[Expr],
+	words: ref winnow_grammar::InternerContext,
+	locals: ref collections::BTreeMap[String, collections::BTreeSet[String]],
+	params: ref collections::BTreeMap[String, String],
+	mut flows: collections::BTreeMap[String, collections::BTreeSet[String]],
+	mut lent: collections::BTreeMap[String, collections::BTreeSet[String]],
+) {
+	for (k, arg) in given.iter().enumerate() {
+		let param = f"{called}#{k}"
+		rules_demanded_flow(flows, param, rules_demanded_names(arg, words, locals))
+		let mut lists: collections::BTreeSet[String] = collections::BTreeSet()
+		lists.insert(rules_demanded_list(arg, words, params) ?? continue)
+		rules_demanded_flow(lent, param, lists)
+	}
 }
 
 /// **The locals of `block` by what each is read off**: a `let`, a `for`'s
@@ -1445,6 +1525,23 @@ fn rules_demanded_field(expr: ref Expr, words: ref winnow_grammar::InternerConte
 	match expr {
 		Expr::Field { name, .. } => return words.resolve(name).clone(),
 		else => return null,
+	}
+}
+
+/// The list `expr` names: a field, a parameter (`params`, as `m#k`), or a
+/// cut of one.
+fn rules_demanded_list(
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	params: ref collections::BTreeMap[String, String],
+) -> String? {
+	match expr {
+		Expr::Variable(name, _) => return params.get(words.resolve(name))?.clone(),
+		Expr::Index { base, index, .. } => match index {
+			Expr::Range { .. } => return rules_demanded_list(base, words, params),
+			else => return null,
+		},
+		else => return rules_demanded_field(expr, words),
 	}
 }
 
@@ -3446,7 +3543,7 @@ fn rules_built(
 
 // --- The check -----------------------------------------------------------------
 
-/// **The rules the walk of one body uses** (ADR-369 D4): where the body is
+/// **The rules the walk of one body uses** (ADR-contracts-v1 D21): where the body is
 /// a method of a type with candidates, or takes a value of one, those of
 /// the type's candidates that every method writing its fields keeps, each
 /// at the start of the body for `self` and for each such parameter.
@@ -3648,14 +3745,20 @@ fn rules_traced_body(walk: ref BoundsWalk, body: ref Block) -> bool {
 		&& walk.trace[1] > first.span.start as i64
 }
 
-/// **The rules `rules` of each type of `roots`, by `rules_key`** (#2777):
-/// a type of a root is named even where none of its rules held.
+/// **The rules `rules` of each type of `roots` and of `locals`, by
+/// `rules_key`** (#2777): a type of a root is named even where none of its
+/// rules held, and so is one of a value read out of a list (`rule_locals`,
+/// #5221), so that the body is walked again where the type's rules change.
 fn rules_used(
 	rules: ref Vec[BoundsRule],
 	roots: ref collections::BTreeMap[String, String],
+	locals: ref collections::BTreeMap[String, String],
 ) -> collections::BTreeMap[String, collections::BTreeSet[String]] {
 	let mut out: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
 	for (_, of) in roots {
+		out.insert(of.clone(), collections::BTreeSet())
+	}
+	for (_, of) in locals {
 		out.insert(of.clone(), collections::BTreeSet())
 	}
 	for rule in rules {
@@ -3732,7 +3835,7 @@ fn rules_roots(
 /// walk failed is read from `context.around.checked` or `checked` where the
 /// same walk ran before, and kept in `checked` where not (#2396). Where
 /// `seeded`, the search starts from the rules the book kept of the type
-/// (ADR-369 D4 as amended on 2026-12-16).
+/// (ADR-contracts-v1 D21 as amended on 2026-12-16).
 fn rules_holding(
 	owner: String,
 	context: ref BoundsContext,
@@ -3754,7 +3857,7 @@ fn rules_holding(
 	return held
 }
 
-/// **Why each candidate of a type held or not** (ADR-369 D5), for
+/// **Why each candidate of a type held or not** (ADR-contracts-v1 D22), for
 /// `--asserts`: the bodies walked to check the candidates, and of each
 /// candidate dropped (by `rules_key`) the bodies that did not keep it.
 pub struct RulesWhy {
@@ -3793,7 +3896,7 @@ fn rules_key(rule: ref BoundsRule) -> String {
 	return if rule.by.is_empty() { key } else { f"{key}|{rule.by}" }
 }
 
-/// **What `rules_check_once` just failed, said of whom** (ADR-369 D5): each
+/// **What `rules_check_once` just failed, said of whom** (ADR-contracts-v1 D22): each
 /// candidate of `held` in `failed` and not in `before` is broken by `body`,
 /// which is walked to check them.
 fn rules_why_note(
@@ -4030,7 +4133,7 @@ fn rules_holding_why(
 	// Each rule held by its place among all candidates, for `checked`'s key.
 	let mut ids: Vec[i64] = []
 	// **Where the book holds what this walk's search kept last time, for
-	// the same candidates** (ADR-369 D4 as amended on 2026-12-16), it starts
+	// the same candidates** (ADR-contracts-v1 D21 as amended on 2026-12-16), it starts
 	// from that alone: what held of every candidate holds of these, so the
 	// walk finds what it found and asks what it asked. `--asserts` searches
 	// from every candidate.
@@ -4236,8 +4339,8 @@ fn rules_holding_why(
 	return held
 }
 
-/// **Each rule the walk looked for, found or not, with why** (ADR-369 D4,
-/// D5), for `--asserts`: of each type with candidates, every candidate as
+/// **Each rule the walk looked for, found or not, with why** (ADR-contracts-v1 D21,
+/// D22), for `--asserts`: of each type with candidates, every candidate as
 /// `found` or `not found`, the type, the claim and what found it or what
 /// broke it, one row each, `\t` between the parts. Asked once over the
 /// file, after every body was walked, with what the walks left in
@@ -4254,7 +4357,7 @@ pub fn rules_report(
 		owners.insert(rule.owner.clone())
 	}
 	let mut out: Vec[String] = []
-	// **A field no candidate is read over** (ADR-369 D4): an edit that
+	// **A field no candidate is read over** (ADR-contracts-v1 D21): an edit that
 	// writes it where the search cannot follow shows here.
 	for name in context.around.rules_unread {
 		let at = name.find(".") ?? continue
@@ -4267,7 +4370,7 @@ pub fn rules_report(
 		} else {
 			f"`{field}`"
 		}
-		out.push(f"not looked for\t{owner}\tno rule over {over}\ta body outside its methods may change it (a call handed the field counts), a `with` sets it, or a `mut` parameter may be handed it (ADR-369 D4), so nothing is found of it")
+		out.push(f"not looked for\t{owner}\tno rule over {over}\ta body outside its methods may change it (a call handed the field counts), a `with` sets it, or a `mut` parameter may be handed it (ADR-contracts-v1 D21), so nothing is found of it")
 	}
 	for owner in owners {
 		let mut checked: collections::BTreeMap[String, RulesChecked] = collections::BTreeMap()
@@ -4329,7 +4432,7 @@ fn rules_claim(rule: ref BoundsRule) -> String {
 	}
 }
 
-/// **What found a candidate** (ADR-369 D4): the shape of the source the
+/// **What found a candidate** (ADR-contracts-v1 D21): the shape of the source the
 /// walk read it off (`rules_candidates`).
 fn rules_found_by(rule: ref BoundsRule) -> String {
 	return match rule.kind {
@@ -4531,7 +4634,7 @@ fn rules_held_keep(
 	reads: ref collections::BTreeMap[String, collections::BTreeSet[i64]],
 ) {
 	for (of, holding) in held {
-		// What the book keeps for the next search of the type (ADR-369 D4
+		// What the book keeps for the next search of the type (ADR-contracts-v1 D21
 		// as amended on 2026-12-16): every set this walk found of it.
 		let place = rules_seed_place(of, context, context.around.rule_phase)
 		if !context.around.rule_seeds.contains_key(place) {
@@ -4554,7 +4657,7 @@ fn rules_held_keep(
 	}
 }
 
-/// **Where the book keeps the rules a search of `owner` kept** (ADR-369 D4
+/// **Where the book keeps the rules a search of `owner` kept** (ADR-contracts-v1 D21
 /// as amended on 2026-12-16): the type, the walk that searched (`phase`)
 /// and the digest of the type's candidates, so that a type whose
 /// candidates changed is searched from all of them.
@@ -6415,7 +6518,7 @@ fn rules_positions(
 
 /// **Past a read of a list**: the read stops the program where its
 /// position lies outside, so past it `0 <= i < len` holds, as what an
-/// `assert` claims does (ADR-269 D4). Only a list known to be one - a rule
+/// `assert` claims does (ADR-contracts-v1 D3). Only a list known to be one - a rule
 /// speaks of it, the body built it, its type says so, or it is a list field
 /// the walks see (D21), or the checker typed it a std list (#1431) - for a
 /// map's key may lie past its length.
@@ -6918,7 +7021,7 @@ fn rules_at_call(
 				} else if on == b {
 					open || rules_adds(method) || keeps_length(method)
 				} else {
-					!rules_writes(changed, a) && (open || !rules_writes(changed, b))
+					!rules_writes_new(changed, a) && (open || !rules_writes(changed, b))
 				}
 				if !kept {
 					rules_lost(walk, at)
@@ -6965,13 +7068,14 @@ fn rules_at_call(
 			}
 			// A write of the root as a whole lies around `a` and `b` both. An
 			// element written of `b` alone keeps its length, which is all an
-			// `index` rule reads of it.
+			// `index` rule reads of it. Values only moved within `a` are still
+			// the ones the rule holds of (#5682).
 			let reads_length = rule.kind == "index" || rule.kind == "inner" || rule.kind == "part"
 				|| rule.kind == "length"
 			let written = if rule.kind == "length" {
 				rules_writes_length(changed, a) || rules_writes_length(changed, b)
 			} else if reads_length {
-				rules_writes(changed, a) || rules_writes_length(changed, b)
+				rules_writes_new(changed, a) || rules_writes_length(changed, b)
 			} else {
 				rules_writes(changed, a) || rules_writes(changed, b)
 			}
@@ -7036,6 +7140,16 @@ fn rules_handed(paths: ref Vec[String]) -> BoundsChanged {
 /// Whether `changed` writes `path` or a part of it, or a whole it is part
 /// of.
 fn rules_writes(changed: ref BoundsChanged, path: String) -> bool {
+	return rules_writes_as(changed, path, false)
+}
+
+/// The same, but for a write that only moves the values of the list `path`
+/// within it (`path|=|`, #5682): each is still one of the list's own.
+fn rules_writes_new(changed: ref BoundsChanged, path: String) -> bool {
+	return rules_writes_as(changed, path, true)
+}
+
+fn rules_writes_as(changed: ref BoundsChanged, path: String, moves: bool) -> bool {
 	// Each path asked where it stands, none copied: a call asks this of
 	// every rule it may break.
 	for p in changed.values {
@@ -7054,7 +7168,8 @@ fn rules_writes(changed: ref BoundsChanged, path: String) -> bool {
 		}
 	}
 	for place in changed.elements {
-		if rules_writes_path(frame_list(place), path) {
+		let list = frame_list(place)
+		if rules_writes_path(list, path) && !(moves && list == path && place.ends_with("|=|")) {
 			return true
 		}
 	}
@@ -8308,7 +8423,7 @@ fn rules_pair_join(
 
 // --- The span rule: the rows of a flat list ---------------------------------
 //
-// **A `span` rule of `owner`** (ADR-369 D4, #4803) over two lists of whole
+// **A `span` rule of `owner`** (ADR-contracts-v1 D21, #4803) over two lists of whole
 // numbers, where each row starts (`a`) and how long it is (`b`), and the flat
 // list the rows lie in (`by`): for every `k` that is a position of both,
 // `b[k] <= 0`, or `0 <= a[k]` and `a[k] + b[k] <= by.len()`. A row without an
@@ -9152,7 +9267,7 @@ fn rules_spans_added(
 
 // --- A rule over elements that a body may break in between ------------------
 //
-// **A loose rule** (ADR-369 D4, #4802): an `index` or a `capped` rule of `a`
+// **A loose rule** (ADR-contracts-v1 D21, #4802): an `index` or a `capped` rule of `a`
 // against `b` in a body that assigns one of the two lists as a whole, or puts
 // a value into `a` and grows `b` after it (`self.pending.push(self.start.len())`,
 // then `self.start.push(v)`). Between two such statements the rule may be

@@ -136,7 +136,7 @@ pub fn resolve(surface: &mut Surface) {
             } else {
                 for base in bases(export) {
                     let _nikaia_turn = nikaia_std::block::Turn::start();
-                    let under = format!("{}::", base);
+                    let under = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = base] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0);
                     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                     for path in surface.offers.iter() {
                         let rest = directly_under(path, &under);
@@ -153,7 +153,7 @@ pub fn resolve(surface: &mut Surface) {
                     for name in names.iter() {
                         let offered_as = joined(&export.at, name);
                         if !surface.reachable.contains_key(nikaia_std::index::as_text(&(&offered_as))) {
-                            surface.reachable.insert(offered_as, format!("{}::{}", base, name));
+                            surface.reachable.insert(offered_as, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = base, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
                             added = true;
                         }
                     }
@@ -179,7 +179,7 @@ pub fn offered(surface: &Surface, path: &str) -> bool {
 
 pub fn candidates(export: &Export, name: &str) -> Vec<String> {
     let mut out: Vec<String> = vec![];
-    for base in bases(export) { if base.is_empty() { out.push(nikaia_std::block::Text::from(name.to_string())); } else { out.push(format!("{}::{}", base, name)); } }
+    for base in bases(export) { if base.is_empty() { out.push(nikaia_std::block::Text::from(name.to_string())); } else { out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = base, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)); } }
     out
 }
 
@@ -202,7 +202,7 @@ pub(crate) fn imports_of(text: &str, out: &mut collections::BTreeMap<String, Str
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || Named { name: String::from(""), alias: String::from("") });
-        if one.prefix.is_empty() { out.insert(nikaia_std::block::Text::from(named.alias.to_string()), nikaia_std::block::Text::from(named.name.to_string())); } else { out.insert(nikaia_std::block::Text::from(named.alias.to_string()), format!("{}::{}", one.prefix, named.name)); }
+        if one.prefix.is_empty() { out.insert(nikaia_std::block::Text::from(named.alias.to_string()), nikaia_std::block::Text::from(named.name.to_string())); } else { out.insert(nikaia_std::block::Text::from(named.alias.to_string()), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one.prefix, __nikaia_f1 = named.name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)); }
     }
 }
 
@@ -261,7 +261,7 @@ pub(crate) fn walk(surface: &mut Surface, items: &[RustItem<'_>], at: &str, impo
                     let path = joined(at, g.name);
                     surface.modules.insert(nikaia_std::block::Text::from(path.to_string()), g.visible);
                     walk(surface, &g.items, &path, imports);
-                } else if g.what == "unsafe impl" && !g.via.is_empty() { surface.promises.push(format!("unsafe impl {} for {}", g.via, g.name)); } else if g.what == "impl" && !g.via.is_empty() && !g.via.contains('<') {
+                } else if g.what == "unsafe impl" && !g.via.is_empty() { surface.promises.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = g.via, __nikaia_f1 = g.name] 17 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "unsafe impl {} for {}", __nikaia_f0, __nikaia_f1)); } else if g.what == "impl" && !g.via.is_empty() && !g.via.contains('<') {
                     let path = joined(at, &last_segment(&before_generics(g.name)));
                     let none: collections::BTreeSet<String> = collections::BTreeSet::new();
                     let mut derived = nikaia_std::index::or(*nikaia_std::index::get(&surface.derives, &path), || &none).copy_owned();
@@ -288,13 +288,13 @@ pub(crate) fn trait_of(g: &Group<'_, '_, '_, '_, '_>, at: &str, imports: &collec
                     if part.name == "self" {
                         receiver = nikaia_std::block::Text::from(part.ty.to_string());
                         written.push_in(nikaia_std::block::Text::from(part.ty.to_string()), nikaia_std::block::place::Block);
-                    } else { written.push_in(format!("{}: {}", part.name, part.ty), nikaia_std::block::place::Block); }
+                    } else { written.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = part.name, __nikaia_f1 = part.ty] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); }
                 }
-                let generics = if f.generics.is_empty() { String::from("") } else { format!("<{}>", f.generics) };
-                let result = if f.result.is_empty() { String::from("") } else { format!(" -> {}", f.result) };
-                let wheres = if f.wheres.is_empty() { String::from("") } else { format!(" where {}", f.wheres) };
+                let generics = if f.generics.is_empty() { String::from("") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = f.generics] 2 + nikaia_std::block::room(__nikaia_f0), "<{}>", __nikaia_f0) };
+                let result = if f.result.is_empty() { String::from("") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = f.result] 4 + nikaia_std::block::room(__nikaia_f0), " -> {}", __nikaia_f0) };
+                let wheres = if f.wheres.is_empty() { String::from("") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = f.wheres] 7 + nikaia_std::block::room(__nikaia_f0), " where {}", __nikaia_f0) };
                 let shown = nikaia_std::block::Text::from(written.join(", "));
-                methods.push(RustMethod { name: nikaia_std::block::Text::from(f.name.to_string()), function: function_of(f, imports), receiver, rust: format!("fn {}{}({}){}{}", f.name, generics, shown, result, wheres), default: f.body });
+                methods.push(RustMethod { name: nikaia_std::block::Text::from(f.name.to_string()), function: function_of(f, imports), receiver, rust: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = f.name, __nikaia_f1 = generics, __nikaia_f2 = shown, __nikaia_f3 = result, __nikaia_f4 = wheres] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "fn {}{}({}){}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4), default: f.body });
             },
             RustItem::Assoc(text) => { let text = *text; associated.push(nikaia_std::block::Text::from(text.to_string())); },
             _ => { },
@@ -327,7 +327,7 @@ pub(crate) fn crate_path_of(written: &str, at: &str, imports: &collections::BTre
     if imported_as.is_some() {
         let rest = nikaia_std::index::or(name.strip_prefix(&*head), || "");
         let full = nikaia_std::index::or(imported_as, || "");
-        path = format!("{}{}", full, rest);
+        path = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = full, __nikaia_f1 = rest] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1);
     } else if !name.contains("::") { return joined(at, name); }
     if path.starts_with("crate::") { return nikaia_std::block::Text::from(nikaia_std::index::or(path.strip_prefix("crate::"), || "").to_string()); }
     if path.starts_with("self::") { return joined(at, nikaia_std::index::or(path.strip_prefix("self::"), || "")); }
@@ -354,7 +354,7 @@ pub(crate) fn function_of(f: &Fun<'_, '_, '_, '_, '_, '_>, imports: &collections
         let full = nikaia_std::index::or(imports.get(nikaia_std::index::as_text(&call)), || call);
         calls.push(nikaia_std::block::Text::from(full.to_string()));
     }
-    Function { parameters, args, result: nikaia_std::block::Text::from(f.result.to_string()), bounds: format!("{}, {}", f.generics, f.wheres), calls, pauses: f.pauses }
+    Function { parameters, args, result: nikaia_std::block::Text::from(f.result.to_string()), bounds: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = f.generics, __nikaia_f1 = f.wheres] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}, {}", __nikaia_f0, __nikaia_f1), calls, pauses: f.pauses }
 }
 
 pub(crate) fn directly_under(path: &str, under: &str) -> Option<String> {

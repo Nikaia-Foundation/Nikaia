@@ -313,7 +313,7 @@ fn a_field_path(expr: ref Expr) -> bool {
 }
 
 fn counter_field() -> String {
-	return "a field no rule of its type bounds: the walk finds `a <= b` only of two private fields a method compares (ADR-369 D4, #1681), and a count of work done has none (#1531)"
+	return "a field no rule of its type bounds: the walk finds `a <= b` only of two private fields a method compares (ADR-contracts-v1 D21, #1681), and a count of work done has none (#1531)"
 }
 
 /// The names an expression reads, each once, in the order written.
@@ -414,7 +414,7 @@ fn binding_named(
 					if callers {
 						return not_proved_by_callers(name)
 					}
-					return f"a parameter no precondition bounds, of {gate}: an `assert` at the top of the function makes it one (ADR-269 D5)"
+					return f"a parameter no precondition bounds, of {gate}: an `assert` at the top of the function makes it one (ADR-contracts-v1 D4)"
 				}
 			}
 		}
@@ -716,7 +716,7 @@ fn pattern_binds(
 }
 
 fn reason_fixed() -> String {
-	return "a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would"
+	return "a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-contracts-v1 D4) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would"
 }
 
 fn reason_from_the_end() -> String {
@@ -724,11 +724,11 @@ fn reason_from_the_end() -> String {
 }
 
 fn reason_field_index() -> String {
-	return "an index held in a field, which no rule of its type bounds against the list's length: a found rule between two fields (ADR-369 D4) would"
+	return "an index held in a field, which no rule of its type bounds against the list's length: a found rule between two fields (ADR-contracts-v1 D21) would"
 }
 
 fn reason_field_floor() -> String {
-	return "an index held in a field, which its loop's guard bounds below the list's length and no rule of its type keeps at or above 0: a found floor of the field (ADR-369 D4) would"
+	return "an index held in a field, which its loop's guard bounds below the list's length and no rule of its type keeps at or above 0: a found floor of the field (ADR-contracts-v1 D21) would"
 }
 
 fn reason_call() -> String {

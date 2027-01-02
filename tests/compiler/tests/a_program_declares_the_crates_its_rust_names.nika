@@ -1,0 +1,95 @@
+// The Cargo project a build writes (ADR-002 D1, D7): `std` by path into the
+// sysroot, `winnow-grammar` and `winnow` only for a program with a `grammar`,
+// which also declares the feature `trace` its expansion tests; a Rust
+// dependency as written, less the key `type`; and the panic strategy of the
+// machine (ADR-037 D1). Through a Cargo that builds nothing.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+/// The value written for `key` in a generated file, empty where there is none.
+fn written(text: String, key: String) -> String {
+	for line in text.lines() {
+		let value = line.strip_prefix(f"{key} = ")
+		if value != null { return value.clone() }
+	}
+	return ""
+}
+
+/// Builds the project `name` with `manifest` and `source` and prints what its
+/// Cargo project says.
+fn generated(
+	nikaia: String,
+	tmp: ref fs::Root,
+	name: String,
+	manifest: String,
+	source: String,
+) throws {
+	let root = tmp.join(name)
+	let at = root.path().to_text()
+	process::command("mkdir", ["-p", f"{at}/src"]).run()
+	fs::write("nikaia.toml", root, f"[package]\nname = \"p\"\nversion = \"0.1.0\"\n{manifest}")
+	fs::write("src/main.nika", root, source)
+	let out = process::command(nikaia, ["build"]).dir(at).envs([
+		("RUST_BACKTRACE", "0"),
+		("CARGO_TERM_COLOR", "never"),
+		("NIKAIA_CACHE_DIR", f"{tmp.path().to_text()}/cache"),
+		("CARGO", f"{tmp.path().to_text()}/bin/cargo"),
+	]).run()
+	let member = fs::read_to_string("target/nikaia/build/p/Cargo.toml", root) catch {
+		println(f"{name}: no manifest\n{out.stderr}")
+		return
+	}
+	let whole = fs::read_to_string("target/nikaia/build/Cargo.toml", root)
+	println(f"{name}: panic = {written(whole, "panic")}")
+	let std = written(member, "nikaia-std")
+	let (_, from) = std.split_once("path = \"") ?? ("", "")
+	let (path, _) = from.split_once("\"") ?? ("", "")
+	let held = process::command("test", ["-f", "Cargo.toml"]).dir(path).run().code == 0
+	println(f"  nikaia-std by a path that holds it: {held}")
+	println(f"  winnow-grammar: {!written(member, "winnow-grammar").is_empty()}")
+	println(f"  winnow: {!written(member, "winnow").is_empty()}")
+	println(f"  trace = {written(member, "trace")}")
+	println(f"  regex = {written(member, "regex")}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/bin"]).run()
+	fs::write("bin/cargo", tmp, "#!/bin/bash\nexit 3\n")
+	process::command("chmod", ["+x", f"{tmp.path().to_text()}/bin/cargo"]).run()
+
+	let plain = "fn main() throws {\n\tprintln(\"hi\")\n}\n"
+	generated(nikaia, tmp, "plain", "", plain)
+	generated(
+		nikaia,
+		tmp,
+		"crate",
+		"\n[dependencies]\nregex = { type = \"rust\", version = \"1.5\" }\n",
+		plain,
+	)
+	generated(
+		nikaia,
+		tmp,
+		"grammar",
+		"",
+		"grammar Number {\n\tentry rule number -> i64 = digits: digit+ -> { 1 }\n}\n\nfn main() throws {\n\tprintln(f\"{Number::number(\"1\")}\")\n}\n",
+	)
+	generated(
+		nikaia,
+		tmp,
+		"wasm",
+		"\n[build]\ntarget = \"wasm32-unknown\"\nartifact = \"c-library\"\n",
+		"pub extern fn three() -> i64 {\n\treturn 3\n}\n",
+	)
+}

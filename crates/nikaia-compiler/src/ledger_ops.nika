@@ -52,6 +52,12 @@ fn entries_where(ledger: ref Ledger, kept: fn(String) -> bool sync) -> Ledger {
 			out.trait_params.insert(key.clone(), params.clone())
 		}
 	}
+	out.trait_supers.clear()
+	for (key, supers) in ledger.trait_supers {
+		if kept(key) {
+			out.trait_supers.insert(key.clone(), supers.clone())
+		}
+	}
 	out.trait_types.clear()
 	for (key, types) in ledger.trait_types {
 		if kept(key) {
@@ -109,7 +115,9 @@ pub fn stale_units(
 ///
 /// `renames` is a package's own word for a package this build has a word for
 /// too (ADR-286 D20), applied **after** qualifying: a name the package declares
-/// itself is its own and is never renamed.
+/// itself is its own and is never renamed. A word renamed to nothing is the
+/// reader's own package, whose names the reader writes without one: `model`
+/// reads `http`'s `-> model::Row` as its own `Row` (D39).
 pub fn absorb_into(
 	mut ledger: Ledger,
 	module: String?,
@@ -145,6 +153,21 @@ pub fn absorb_into(
 			ledger.code_throws.insert(field.clone(), set.clone())
 		}
 	}
+	// **A published field of code is `?` to every other package** (ADR-351 D4),
+	// also where `other` was read from its contracts, which name no set for it.
+	if qualified {
+		for (owner, contract) in other.types {
+			for field in contract.fields {
+				if !contract.public || !field.public || !check_core_stmt_holds_code(field.ty) {
+					continue
+				}
+				let key = f"{prefix}::{owner}.{field.name}"
+				if !ledger.code_throws.contains_key(key) {
+					ledger.code_throws.insert(key, ["?"])
+				}
+			}
+		}
+	}
 	// **This package's own word for itself is never renamed.**
 	let mut kept: collections::BTreeMap[String, String] = collections::BTreeMap()
 	for (from, to) in renames {
@@ -152,6 +175,10 @@ pub fn absorb_into(
 			kept.insert(from.clone(), to.clone())
 		}
 	}
+	// What the names inside an entry are read by: `ours` go under the prefix,
+	// and those of `kept` are the reader's word for their package.
+	let changes = qualified || !kept.is_empty()
+	let ours = if qualified { declared.clone() } else { collections::BTreeSet() }
 	for (name, contract) in other.functions {
 		let mut entry = contract.clone()
 		if entry.signature != null {
@@ -164,16 +191,12 @@ pub fn absorb_into(
 			// **A bound naming the package's own trait is named as a caller
 			// writes it** (#3635): `text::decoded[R: Decode]` is
 			// `[R: text::Decode]` in `std.contracts`.
-			if qualified {
+			if changes {
 				let mut bounds: Vec[(String, Vec[String])] = []
 				for (variable, traits) in signature.bounds {
 					let mut named: Vec[String] = []
 					for name in traits {
-						if declared.contains(name) {
-							named.push(f"{prefix}::{name}")
-						} else {
-							named.push(name.clone())
-						}
+						named.push(absorbed_name(name, prefix, ours, kept))
 					}
 					bounds.push((variable.clone(), named))
 				}
@@ -183,8 +206,8 @@ pub fn absorb_into(
 			for option in signature.config {
 				let mut changed = option.clone()
 				changed.ty = qualified_ty(option.ty, prefix, qualified, declared, kept)
-				if qualified {
-					changed.default = qualified_default(option.default, prefix, declared)
+				if changes {
+					changed.default = qualified_default(option.default, prefix, ours, kept)
 				}
 				options.push(changed)
 			}
@@ -198,14 +221,10 @@ pub fn absorb_into(
 		// **An error type the package declares is named as a caller writes
 		// it** (`lib::Fault`), or `error.line` in a `catch` is a field of a
 		// type nothing can find.
-		if qualified {
+		if changes {
 			let mut fails: Vec[String] = []
 			for kind in contract.fails_with {
-				if declared.contains(kind) {
-					fails.push(f"{prefix}::{kind}")
-				} else {
-					fails.push(kind.clone())
-				}
+				fails.push(absorbed_name(kind, prefix, ours, kept))
 			}
 			// Sorted again under the prefix, as a set of this package's
 			// own is: `lib::Fault` beside `io::IoError` is one sum, not
@@ -216,12 +235,12 @@ pub fn absorb_into(
 			let mut attributes: Vec[String] = []
 			for attribute in contract.parameter_attributes {
 				let (parameter, text) = attribute.split_once(": ") ?? continue
-				attributes.push(f"{parameter}: {qualified_default(text, prefix, declared)}")
+				attributes.push(f"{parameter}: {qualified_default(text, prefix, ours, kept)}")
 			}
 			entry.parameter_attributes = attributes
 			let mut own: Vec[String] = []
 			for attribute in contract.attributes {
-				own.push(qualified_default(attribute, prefix, declared))
+				own.push(qualified_default(attribute, prefix, ours, kept))
 			}
 			entry.attributes = own
 		}
@@ -240,11 +259,11 @@ pub fn absorb_into(
 			changed.ty = qualified_ty(field.ty, prefix, qualified, declared, kept)
 			// A field's default and its attributes name the package's types
 			// as an option's default does (ADR-331 D8).
-			if qualified {
-				changed.default = qualified_default(field.default, prefix, declared)
+			if changes {
+				changed.default = qualified_default(field.default, prefix, ours, kept)
 				let mut attributes: Vec[String] = []
 				for attribute in field.attributes {
-					attributes.push(qualified_default(attribute, prefix, declared))
+					attributes.push(qualified_default(attribute, prefix, ours, kept))
 				}
 				changed.attributes = attributes
 			}
@@ -252,10 +271,10 @@ pub fn absorb_into(
 		}
 		entry.fields = fields
 		// The type's and its variants' attributes, as its fields' are.
-		if qualified {
+		if changes {
 			let mut attributes: Vec[String] = []
 			for attribute in contract.attributes {
-				attributes.push(qualified_default(attribute, prefix, declared))
+				attributes.push(qualified_default(attribute, prefix, ours, kept))
 			}
 			entry.attributes = attributes
 		}
@@ -269,16 +288,16 @@ pub fn absorb_into(
 			for held in variant.holds {
 				let mut part = held.clone()
 				part.ty = qualified_ty(held.ty, prefix, qualified, declared, kept)
-				if qualified {
-					part.default = qualified_default(held.default, prefix, declared)
+				if changes {
+					part.default = qualified_default(held.default, prefix, ours, kept)
 				}
 				holds.push(part)
 			}
 			changed.holds = holds
-			if qualified {
+			if changes {
 				let mut held: Vec[String] = []
 				for attribute in variant.attributes {
-					held.push(qualified_default(attribute, prefix, declared))
+					held.push(qualified_default(attribute, prefix, ours, kept))
 				}
 				changed.attributes = held
 			}
@@ -298,10 +317,17 @@ pub fn absorb_into(
 				widened.insert(f"{prefix}::{ty}")
 			}
 		}
+		for ty in types {
+			widened.insert(renamed_path(ty, kept))
+		}
 		if qualified {
 			widen(ledger, f"{prefix}::{trait_name}", widened)
 		}
 		widen(ledger, trait_name.clone(), widened)
+		let read_as = renamed_path(trait_name, kept)
+		if read_as != trait_name {
+			widen(ledger, read_as, widened)
+		}
 	}
 	for (name, methods) in other.traits {
 		ledger.traits.insert(key_under(name, prefix, qualified), methods.clone())
@@ -314,20 +340,33 @@ pub fn absorb_into(
 		for (param, bounds) in params {
 			let mut traits: Vec[String] = []
 			for bound in bounds {
-				if qualified && declared.contains(bound) {
-					traits.push(f"{prefix}::{bound}")
-				} else {
-					traits.push(bound.clone())
-				}
+				traits.push(absorbed_name(bound, prefix, ours, kept))
 			}
 			named.push((param.clone(), traits))
 		}
 		ledger.trait_params.insert(key_under(name, prefix, qualified), named)
 	}
-	// **A described Rust trait's supertraits** (ADR-rust-traits-v1 D1): its
-	// names are crate paths already, so only the key is put under `module::`.
+	// **The traits a trait requires** (ADR-required-traits-v1 D6): the
+	// module's own trait and its own types are named so here too; a described
+	// Rust trait's (ADR-rust-traits-v1 D1) are crate paths already.
 	for (name, supers) in other.trait_supers {
-		ledger.trait_supers.insert(key_under(name, prefix, qualified), supers.clone())
+		let mut named: Vec[String] = []
+		for written in supers {
+			let mut one = required_trait(written, collections::BTreeSet())
+			if qualified && declared.contains(one.name) {
+				one.name = f"{prefix}::{one.name}"
+			}
+			let mut args: Vec[Ty] = []
+			for t in one.args {
+				args.push(qualified_ty(t, prefix, qualified, declared, kept))
+			}
+			let mut fixes: Vec[(String, Ty)] = []
+			for (own, t) in one.fixes {
+				fixes.push((own.clone(), qualified_ty(t, prefix, qualified, declared, kept)))
+			}
+			named.push(required_text(RequiredTrait { name: one.name.clone(), args, fixes }))
+		}
+		ledger.trait_supers.insert(key_under(name, prefix, qualified), named)
 	}
 	for (key, written) in other.impl_keys {
 		ledger.impl_keys.insert(key.clone(), written.clone())
@@ -339,6 +378,18 @@ pub fn absorb_into(
 	}
 	for (key, fixed) in other.impl_types {
 		ledger.impl_types.insert(key.clone(), fixed.clone())
+	}
+	// **What an `impl` holds for** (ADR-295 D20), its trait, its type and every
+	// name in the head as a caller writes them.
+	for (key, heads) in other.impl_heads {
+		let (trait_name, ty) = key.split_once(" for ") ?? continue
+		let mut named: Vec[String] = []
+		for written in heads {
+			named.push(qualified_head(written, prefix, qualified, declared, kept))
+		}
+		let own_trait = qualified_name_of(trait_name, prefix, qualified, declared)
+		let own_type = qualified_name_of(ty, prefix, qualified, declared)
+		ledger.impl_heads.insert(f"{own_trait} for {own_type}", named)
 	}
 	// **And a described Rust trait's Rust bounds of them**
 	// (ADR-associated-types-v1 D6).
@@ -353,6 +404,51 @@ pub fn absorb_into(
 			qualified_ty(ty, prefix, qualified, declared, kept),
 		)
 	}
+}
+
+// A name of the package under the one a caller writes, any other as it is.
+fn qualified_name_of(
+	name: String,
+	prefix: String,
+	qualified: bool,
+	declared: ref collections::BTreeSet[String],
+) -> String {
+	if qualified && declared.contains(name) {
+		return f"{prefix}::{name}"
+	}
+	return name.clone()
+}
+
+// A `holds_for` entry with the package's own names as a caller writes them.
+fn qualified_head(
+	written: String,
+	prefix: String,
+	qualified: bool,
+	declared: ref collections::BTreeSet[String],
+	kept: ref collections::BTreeMap[String, String],
+) -> String {
+	let mut head = impl_head_read(written)
+	let mut parameters: Vec[(String, Vec[String])] = []
+	for (name, bounds) in head.parameters {
+		let mut named: Vec[String] = []
+		for bound in bounds {
+			let one = required_trait(bound, collections::BTreeSet())
+			let mut args: Vec[Ty] = []
+			for t in one.args {
+				args.push(qualified_ty(t, prefix, qualified, declared, kept))
+			}
+			let mut fixes: Vec[(String, Ty)] = []
+			for (own, t) in one.fixes {
+				fixes.push((own.clone(), qualified_ty(t, prefix, qualified, declared, kept)))
+			}
+			let own_name = qualified_name_of(one.name, prefix, qualified, declared)
+			named.push(required_text(RequiredTrait { name: own_name, args, fixes }))
+		}
+		parameters.push((name.clone(), named))
+	}
+	head.parameters = parameters
+	head.target = qualified_ty(head.target, prefix, qualified, declared, kept)
+	return head.written()
 }
 
 /// Whether `descriptions` holds nothing `described_into` would put into the
@@ -436,11 +532,13 @@ fn widen(mut ledger: Ledger, name: String, types: ref collections::BTreeSet[Stri
 /// (ADR-option-default-v1 D3): `Point { x: 1, y: 2 }` in `geo`'s ledger is
 /// `geo::Point { x: 1, y: 2 }` to a consumer, as its option's type is
 /// `geo::Point`. A word the package declares as a type, outside a string and
-/// not already after a `::`, is the one that changes.
+/// not already after a `::`, is the one that changes; a package's word in
+/// front of a `::` is the reader's for it (`renames`, ADR-286 D20).
 fn qualified_default(
 	text: String,
 	prefix: String,
 	declared: ref collections::BTreeSet[String],
+	renames: ref collections::BTreeMap[String, String],
 ) -> String {
 	let c: Vec[scalar] = text.scalars.collect()
 	let mut out: String = ""
@@ -475,6 +573,15 @@ fn qualified_default(
 				at += 1
 			}
 			let after_path = start >= 2 && c[start - 1] == ':' && c[start - 2] == ':'
+			let before_path = at + 1 < c.len() && c[at] == ':' && c[at + 1] == ':'
+			if before_path && !after_path && renames.contains_key(word) {
+				let read_as = renames[word] ?? ""
+				if read_as.is_empty() {
+					at += 2
+				}
+				out.push_str(read_as)
+				continue
+			}
 			if !after_path && declared.contains(word) {
 				out.push_str(prefix)
 				out.push_str("::")
@@ -486,6 +593,20 @@ fn qualified_default(
 		at += 1
 	}
 	return out
+}
+
+/// A type's or a trait's name as the reader writes it: under `prefix` where
+/// the package declares it, else with the reader's word for its package.
+fn absorbed_name(
+	name: String,
+	prefix: String,
+	declared: ref collections::BTreeSet[String],
+	renames: ref collections::BTreeMap[String, String],
+) -> String {
+	if declared.contains(name) {
+		return f"{prefix}::{name}"
+	}
+	return renamed_path(name, renames)
 }
 
 fn key_under(name: String, prefix: String, qualified: bool) -> String {

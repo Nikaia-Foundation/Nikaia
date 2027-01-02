@@ -77,7 +77,7 @@ impl CheckState {
     pub(crate) fn overflow_derived(&mut self, number: i64, value: &CheckConstant, span: &Span) {
         let found = match *nikaia_std::index::get(&self.flow.open_numbers, &number) { Some(__nikaia_value) => __nikaia_value, None => return };
         let mut entry = found.clone();
-        entry.derived.push((value.clone(), *span));
+        entry.derived.push((value.clone(), span.clone()));
         self.flow.open_numbers.insert(number, entry);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -93,7 +93,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn findings_moved(&mut self, span: &Span, at: &Span, pushed: i64, waiting: &[bool]) {
         if at == span { return; }
-        for index in pushed..self.findings.len() as i64 { if (&self.findings[nikaia_std::index::at(index)]).span == *span { (*unsafe { nikaia_std::proven::slot(&mut self.findings, (index) as usize) }).span = *at; } }
+        for index in pushed..self.findings.len() as i64 { if (&self.findings[nikaia_std::index::at(index)]).span == *span { (*unsafe { nikaia_std::proven::slot(&mut self.findings, (index) as usize) }).span = at.clone(); } }
         let key = span.start as i64;
         let held = match self.flow.unsigned_slots.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return };
         let mut slots: Vec<CheckUnsignedSlot> = held.copy_owned();
@@ -105,7 +105,7 @@ impl CheckState {
             } { Some(__nikaia_value) => __nikaia_value, None => continue };
             if !was && refusal.span == *span {
                 let mut moved = refusal.clone();
-                moved.span = *at;
+                moved.span = at.clone();
                 (*unsafe { nikaia_std::proven::slot(&mut slots, (index) as usize) }).refusal = Some(moved);
             }
         }
@@ -175,7 +175,7 @@ pub(crate) fn check_overflow_block_leaves_none(state: &CheckState, world: &Check
 // this was written - see `contracts::sync`.
 pub(crate) fn check_overflow_wanted(want: &Ty) -> String {
     match want {
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); format!("{}?", unviewed_type(inner).shown()) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unviewed_type(inner).shown()] 1 + nikaia_std::block::room(__nikaia_f0), "{}?", __nikaia_f0) },
         _ => want.shown(),
     }
 }
@@ -224,7 +224,7 @@ pub(crate) fn check_widened_slot<H: CheckHost>(state: &mut CheckState, world: &C
         let into = nikaia_std::index::or(unsigned_from_signed(found, want), || "".into());
         if !literal && !into.is_empty() {
             let key = span.start as i64;
-            let slot = CheckUnsignedSlot { node: id_of(given) as i64, found: found.clone(), want: want.clone(), into: nikaia_std::block::Text::from(into.to_string()), written: check_walked_written(given, world.words), span: *span, refusal: None };
+            let slot = CheckUnsignedSlot { node: id_of(given) as i64, found: found.clone(), want: want.clone(), into: nikaia_std::block::Text::from(into.to_string()), written: check_walked_written(given, world.words), span: span.clone(), refusal: None };
             let mut slots: Vec<CheckUnsignedSlot> = vec![];
             if state.flow.unsigned_slots.contains_key(&key) {
                 let held = match state.flow.unsigned_slots.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -244,7 +244,7 @@ pub(crate) fn check_widened_slot<H: CheckHost>(state: &mut CheckState, world: &C
         if value.is_none() {
             if check_overflow_a_number_inside(want) { return Some(FactWrap::Constructor); }
             let wanted = check_overflow_wanted(want);
-            state.findings.push(check_refusal("NK1342", span, format!("The compiler can't tell what type this value is, so it can't put it into a `{}`.", wanted), vec![String::from("What is not known is not written: the compiler does not leave a type to the language below to guess (ADR-005 D7).")], Some(String::from("Write the type down where the value is made, such as `let x: T = …`."))));
+            state.findings.push(check_refusal("NK1342", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = wanted] 78 + nikaia_std::block::room(__nikaia_f0), "The compiler can't tell what type this value is, so it can't put it into a `{}`.", __nikaia_f0), vec![String::from("What is not known is not written: the compiler does not leave a type to the language below to guess (ADR-005 D7).")], Some(String::from("Write the type down where the value is made, such as `let x: T = …`."))));
             return None;
         }
         let given = match value { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -263,7 +263,7 @@ pub(crate) fn check_widened_slot<H: CheckHost>(state: &mut CheckState, world: &C
         for each in unknown_ends.iter() {
             let each = *each;
             let shown = arith_shown(&written_expression(world.words, each));
-            state.findings.push(check_refusal("NK1342", span, format!("The compiler can't tell what type `{}` is, so it can't put it into a `{}`.", shown, wanted), vec![String::from("What is not known is not written: the compiler does not leave a type to the language below to guess (ADR-005 D7).")], Some(String::from("Write the type down where the value is made, such as `let x: T = …`."))));
+            state.findings.push(check_refusal("NK1342", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown, __nikaia_f1 = wanted] 70 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "The compiler can't tell what type `{}` is, so it can't put it into a `{}`.", __nikaia_f0, __nikaia_f1), vec![String::from("What is not known is not written: the compiler does not leave a type to the language below to guess (ADR-005 D7).")], Some(String::from("Write the type down where the value is made, such as `let x: T = …`."))));
         }
         return None;
     }
@@ -295,8 +295,6 @@ pub(crate) fn check_overflow_goes_inside(state: &mut CheckState, world: &CheckWo
     let given = match value { Some(__nikaia_value) => __nikaia_value, None => return false };
     let item = collected_item(world, found, given);
     if item.is_some() && collect_builds(state, &match item { Some(__nikaia_value) => __nikaia_value, None => return true }, inner) { return true; }
-    let but_text = check_core_call_text_given(inner, found, false);
-    if state.a_given_copied_out(world, found, &but_text, given) { return true; }
     check_float_literal_fits(given, inner) || check_core_call_a_byte(state, world, inner, given).is_some()
 }
 
@@ -547,10 +545,10 @@ pub(crate) fn check_unsigned_slot_refused(slot: &CheckUnsignedSlot) -> CheckFind
     let mut finding = nikaia_std::index::or(match slot.refusal.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, || check_refusal("NK1102", &slot.span, format!("This is `{}`, but `{}` is wanted here.", found, want), vec![], None).into());
+    }, || check_refusal("NK1102", &slot.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found, __nikaia_f1 = want] 34 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This is `{}`, but `{}` is wanted here.", __nikaia_f0, __nikaia_f1), vec![], None).into());
     let article = if an_or_a(&found) == "an" { "An" } else { "A" };
-    finding.notes.push(format!("{} `{}` goes into {} `{}` on its own only where the compiler can show it is not negative.", article, found, an_or_a(into), into));
-    finding.help = Some(format!("Write `{} as {}`, which stops the program on a negative value, or `assert {} >= 0` before this line.", value, into, value));
+    finding.notes.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = article, __nikaia_f1 = found, __nikaia_f2 = an_or_a(into), __nikaia_f3 = into] 81 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{} `{}` goes into {} `{}` on its own only where the compiler can show it is not negative.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3));
+    finding.help = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = value, __nikaia_f1 = into, __nikaia_f2 = value] 94 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Write `{} as {}`, which stops the program on a negative value, or `assert {} >= 0` before this line.", __nikaia_f0, __nikaia_f1, __nikaia_f2));
     finding
 }
 

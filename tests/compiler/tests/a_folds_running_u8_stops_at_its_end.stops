@@ -1,0 +1,8 @@
+warning: Unused variable: `share`.
+  --> tests/a_folds_running_u8_stops_at_its_end.nika:5:2
+   |
+ 5 | 	println(shares.iter().fold(0, fn(all: u8, share) { all + 200 + 100 }))
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: Read it, remove it, or ignore the value with `_`.
+tests/a_folds_running_u8_stops_at_its_end.nika:5: the program stopped: attempt to add with overflow

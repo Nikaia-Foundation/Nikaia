@@ -1,7 +1,7 @@
 //! **`par_iter()`: a list walked on every core at once**
 //! ([ADR-235](../../../docs/specification/adr/adr-235.md), Part II 12.6). That
 //! each walk means the same at both settings of `user-pool` is
-//! `tests/language/src/parallel_walks.nika`, run by `nikaia test`; here stay
+//! `tests/language/src/tasks/parallel_walks.nika`, run by `nikaia test`; here stay
 //! what each setting lowers to and what a parallel lambda may not do.
 
 #[allow(unused_imports)]

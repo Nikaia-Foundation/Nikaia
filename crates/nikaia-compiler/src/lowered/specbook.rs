@@ -230,9 +230,31 @@ pub fn specbook_report(lines: &[SpecLine]) -> String {
         if v.sketch { notes.push_in(String::from("sketch"), nikaia_std::block::place::Turn); }
         if !v.codes.is_empty() { notes.push_in(nikaia_std::block::Text::from(v.codes.join(",")), nikaia_std::block::place::Turn); }
         let mut noted: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
-        if !notes.is_empty() { noted = format!(" [{}]", nikaia_std::block::Text::from(notes.join(" "))); }
+        if !notes.is_empty() { noted = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(notes.join(" "))] 3 + nikaia_std::block::room(__nikaia_f0), " [{}]", __nikaia_f0); }
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{} #{} {} ({}){}  {}\n", v.file, ordinal, v.stage, v.reading, noted, opening(&v.code))); };
     }
     out
 }
 
+pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    if !(discusses_a_refusal("fn tally() -> i64 throws {   // without `throws`: error[NK2701]")) { nikaia_std::abort::assertion_failed("assert(discusses_a_refusal(\"fn tally() -> i64 throws {   // without `throws`: error[NK2701]\"))", None, &[]) };
+    if !(!discusses_a_refusal("fn tally() -> i64 throws {")) { nikaia_std::abort::assertion_failed("assert(!discusses_a_refusal(\"fn tally() -> i64 throws {\"))", None, &[]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    if !(!is_a_sketch("pub fn execute(self; ...args: Self::dsl) {")) { nikaia_std::abort::assertion_failed("assert(!is_a_sketch(\"pub fn execute(self; ...args: Self::dsl) {\"))", None, &[]) };
+    if !(is_a_sketch("fn process_image(path: String) -> Image { ... }")) { nikaia_std::abort::assertion_failed("assert(is_a_sketch(\"fn process_image(path: String) -> Image { ... }\"))", None, &[]) };
+    if !(is_a_sketch("let kasse: SharedMut[i32] = ...")) { nikaia_std::abort::assertion_failed("assert(is_a_sketch(\"let kasse: SharedMut[i32] = ...\"))", None, &[]) };
+    if !(is_a_sketch("Account(…)")) { nikaia_std::abort::assertion_failed("assert(is_a_sketch(\"Account(…)\"))", None, &[]) };
+    Ok(())
+}
+
+
+/// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
+pub(crate) fn specbook_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
+    vec![
+        ("specbook::a_named_diagnostic_is_a_refusal_discussed", __nikaia_test_0),
+        ("specbook::a_spread_is_code_and_an_elision_is_a_sketch", __nikaia_test_1),
+    ]
+}

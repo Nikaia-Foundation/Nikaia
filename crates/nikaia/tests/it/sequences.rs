@@ -298,7 +298,7 @@ fn a_loop_over_standard_input_binds_a_string_and_still_costs_throws() {
 /// package once per tool: the same 17 in 103 programs before and after, so the
 /// fall from 48 happened in the releases between and was never written down.
 ///
-/// **16 with ADR-352 D5**: the 37 `Some(x) =>` arms of the tools are `x =>`
+/// **16 with ADR-patterns-v1 D41**: the 37 `Some(x) =>` arms of the tools are `x =>`
 /// beside `null =>`, and the nested pattern that left `x` untyped is gone; one
 /// call that asked a method of such an `x` is answered.
 ///
@@ -507,7 +507,9 @@ fn inferred_with_its_proofs(
         })
         .collect();
     let ((own, _), _) = with_book(Book::read(root), || {
-        with_units(named, || infer_package_parallel(&units, &[], library))
+        with_units(named, || {
+            infer_package_parallel(&units, &[], library, library, &[])
+        })
     });
     own
 }

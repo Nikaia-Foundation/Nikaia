@@ -1,0 +1,9 @@
+# The program of `tests/a_path_dependency_with_its_own_rust.nika`.
+[package]
+name = "app"
+version = "0.1.0"
+
+[dependencies]
+built = { path = "../built" }
+faced = { path = "../faced" }
+wraps = { path = "../wraps" }

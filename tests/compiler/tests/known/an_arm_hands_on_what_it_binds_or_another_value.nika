@@ -1,0 +1,25 @@
+// Known defect: An arm that hands on either the value it binds or another one is an internal compiler error on a field of `mut self`: NK1343 (#6217)
+struct E {
+	offset: i64,
+	text: String,
+}
+
+struct Cx {
+	furthest: E?,
+}
+
+impl Cx {
+	fn hold(mut self, keep e: E) {
+		self.furthest = match self.furthest {
+			null => e,
+			held => if held.offset > e.offset { held } else { e },
+		}
+	}
+}
+
+fn main() throws {
+	let mut c = Cx { furthest: null, }
+	c.hold(E { offset: 3, text: "a", })
+	c.hold(E { offset: 1, text: "b", })
+	println(c.furthest?.text ?? "none")
+}

@@ -30,11 +30,19 @@ use nikaia_std::text::TextQuoted as _;
 #[allow(unused_imports)]
 use nikaia_std::raw::Address as _;
 #[allow(unused_imports)]
+use nikaia_std::bytes;
+#[allow(unused_imports)]
 use nikaia_std::collections;
 #[allow(unused_imports)]
 use nikaia_std::lock;
 #[allow(unused_imports)]
+use nikaia_std::mem;
+#[allow(unused_imports)]
 use nikaia_std::raw;
+#[allow(unused_imports)]
+use nikaia_std::simd;
+#[allow(unused_imports)]
+use nikaia_std::text;
 
 #[allow(unsafe_code)]
 mod ascii_lowered {
@@ -57,6 +65,50 @@ mod collect_lowered {
 }
 #[allow(unused_imports)]
 pub use collect_lowered::*;
+
+#[allow(unsafe_code)]
+mod context_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/context.rs");
+}
+#[allow(unused_imports)]
+pub use context_lowered::*;
+
+#[allow(unsafe_code)]
+mod error_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/error.rs");
+}
+#[allow(unused_imports)]
+pub use error_lowered::*;
+
+#[allow(unsafe_code)]
+mod find_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/find.rs");
+}
+#[allow(unused_imports)]
+pub use find_lowered::*;
+
+#[allow(unsafe_code)]
+mod input_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/input.rs");
+}
+#[allow(unused_imports)]
+pub use input_lowered::*;
 
 #[allow(unsafe_code)]
 mod intern_cache_lowered {
@@ -110,6 +162,22 @@ pub mod collect {
     #[allow(unused_imports)]
     pub use super::{Collect};
 }
+pub mod context {
+    #[allow(unused_imports)]
+    pub use super::{Diagnose, FoldProgress, CutBy, Place, Skip, StepDrops, ParseContext, Ctx, Emits, Shelves, NoShelf, Sink, Emitting, WithSpan, SpannedValue};
+}
+pub mod error {
+    #[allow(unused_imports)]
+    pub use super::{PRIO_NORMAL, PRIO_LABELED, PRIO_AGGREGATED, PRIO_STRUCTURAL, Positions, Excerpt, ErrorCore, ParseError, next_word, Lines, Diagnostics, EmptyError};
+}
+pub mod find {
+    #[allow(unused_imports)]
+    pub use super::{FindBytes, FindBytes2, FindBytes3};
+}
+pub mod input {
+    #[allow(unused_imports)]
+    pub use super::{ParserInput, ParseInputOf, ParseBytesOf, ErrMode, RtError};
+}
 pub mod intern_cache {
     #[allow(unused_imports)]
     pub use super::{InternSlot, InternCache};
@@ -133,6 +201,10 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     let mut all: std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> = std::vec::Vec::new();
     all.extend(ascii_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(collect_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(context_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(error_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(find_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(input_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(intern_cache_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(interner_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(span_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -141,7 +213,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
 
 /// **Runs the `test` blocks whose name holds one of `filters`** (#2082), all of
 /// them with none, and prints one line each and a summary; `list` prints
-/// only the names; `more` are std's other packages' lists (ADR-403 D3), run
+/// only the names; `more` are std's other packages' lists (ADR-testing-v1 D16), run
 /// with this one. Whether every test run passed and one was run at all.
 pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)>) -> bool {
     let wanted: std::vec::Vec<_> = nikaia_tests().into_iter().chain(more).filter(|(name, _)| filters.is_empty() || filters.iter().any(|f| name.contains(f.as_str()))).collect();
@@ -176,4 +248,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "5dd21db598028e4984adf36755a8a77d06f25007e08513dad78756e4092f54e0";
+pub const LOWERED_DIGEST: &str = "3fe5b9fdb4525c1b52d010853f792d5615160e6b3bb156dc866388ceca2dd8bb";

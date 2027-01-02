@@ -39,7 +39,7 @@ impl CheckState {
 	}
 
 	/// **A name that keeps a value with something to end is not unused**
-	/// (ADR-291 D26): `at` is where the lowering binds it (`kept_to_end`).
+	/// (ADR-patterns-v1 D26): `at` is where the lowering binds it (`kept_to_end`).
 	fn a_name_kept_to_its_end(
 		ref mut self,
 		world: ref CheckWorld,
@@ -93,7 +93,7 @@ impl CheckState {
 			))
 		}
 		// A lambda's parameter that is a tuple pattern is this `let` over the
-		// name the parser gave it (ADR-358 D5), and is named as what was written.
+		// name the parser gave it (ADR-patterns-v1 D51), and is named as what was written.
 		let a_lambda_s = match value {
 			Expr::Variable(name, _) => world.words.resolve(name).starts_with("__nikaia_tuple"),
 			else => false,
@@ -238,7 +238,7 @@ impl CheckState {
 	/// **`NK1283`: a tuple pattern whose shape is not the value's** (#704): a
 	/// tuple of another width, or a value this program knows is no tuple - one
 	/// of its own structs or enums, a number, a `bool`, a `char` or a
-	/// `String`. A value whose type is not known stays `?` (ADR-291 D3).
+	/// `String`. A value whose type is not known stays `?` (ADR-patterns-v1 D3).
 	fn a_tuple_pattern_that_does_not_fit(
 		ref mut self,
 		found: ref Ty,
@@ -285,10 +285,10 @@ impl CheckState {
 		return null
 	}
 
-	/// **Each name of a nested tuple pattern takes its part** (ADR-356): `top`
+	/// **Each name of a nested tuple pattern takes its part** (ADR-patterns-v1): `top`
 	/// are the parts of the outermost tuple, `shape` the pattern in prefix
 	/// order. A part whose type is not a tuple of that width is `?` all the way
-	/// down, as one level is (ADR-291 D3). `[-1]` is a variant in the head:
+	/// down, as one level is (ADR-patterns-v1 D3). `[-1]` is a variant in the head:
 	/// **`NK1259`**, and every name is `?`.
 	fn nested_pattern_parts(
 		ref mut self,
@@ -346,19 +346,32 @@ impl CheckState {
 	/// **The parameters of a lambda a walk lends its item to** (#626): one a
 	/// signature types as a view of the receiver's item, one `filter` and its
 	/// kin hand a reference to, and one handed the item of a walk that lends.
+	/// **Not a tuple of copies such a walk makes or copies** (#6035): the
+	/// pattern takes it out of `filter`'s reference (`filter_patterns`).
 	fn lent_walk_params(
 		ref self,
 		world: ref CheckWorld,
 		contract: ref FnContract,
 		entry: String,
 		receiver: ref Expr,
+		on: ref Ty,
 		args: ref Vec[Expr],
 	) -> collections::BTreeSet[String] sync {
 		let mut out: collections::BTreeSet[String] = collections::BTreeSet()
 		let signature = contract.signature ?? return out
 		let held = open_walk_variable(signature) ?? return out
-		let lends = self.flow.lent_walks.contains(self.walk_node(world, receiver))
-			|| binds_hands_a_view(entry)
+		let lent_walk = self.flow.lent_walks.contains(self.walk_node(world, receiver))
+		if binds_hands_a_view(entry) && !lent_walk {
+			match on {
+				Ty::Seq { item, .. } => {
+					if self.a_tuple_of_copies(world, item) {
+						return out
+					}
+				},
+				else => {},
+			}
+		}
+		let lends = lent_walk || binds_hands_a_view(entry)
 		let arguments = call_arguments(signature)
 		let mut at = 0
 		for arg in args {
@@ -399,6 +412,26 @@ impl CheckState {
 		}
 		return open_walk_a_view(made)
 			|| self.flow.lent_walks.contains(self.walk_node(world, receiver))
+	}
+
+	/// **Whether a call hands on one item of a walk that lends its items**:
+	/// `find`, `next` and `max_by_key` say `T?` of the receiver's `T`.
+	fn a_lent_walk_that_hands(
+		ref self,
+		world: ref CheckWorld,
+		contract: ref FnContract,
+		receiver: ref Expr,
+	) -> bool sync {
+		let signature = contract.signature ?? return false
+		let result: Ty = signature.result?.clone() ?? return false
+		let item: Ty = match result {
+			Ty::Nullable(inner) => inner,
+			else => return false,
+		}
+		let held = open_walk_variable(signature) ?? return false
+		let handed = open_walk_named(item) ?? return false
+		return handed == held
+			&& self.flow.lent_walks.contains(self.walk_node(world, receiver))
 	}
 
 	/// A tuple read out of a lent name is lent, and so is the one a lent

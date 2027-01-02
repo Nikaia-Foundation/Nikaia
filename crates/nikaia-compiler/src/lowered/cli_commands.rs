@@ -117,7 +117,7 @@ pub fn cli_commands_describe_root(start: &fs::Path) -> Result<fs::Path, nikaia_s
         Err(_error) => { nikaia_std::fs::path::clone(&(start)) },
     };
     let mut at = nikaia_std::fs::path::clone(&(start));
-    while !cli_commands_is_file(&nikaia_std::fs::path::join(&(at), std::path::Path::new(&("nikaia.toml")))) { at = match nikaia_std::fs::path::parent(&(at)) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(CliCommandsRefusal::Failed(format!("There's no `nikaia.toml` in {} or any folder above it. Run `nikaia describe` inside the project that depends on the crate.", nikaia_std::fs::path::display(&(start)))), &"cli_commands_describe_root")) }; }
+    while !cli_commands_is_file(&nikaia_std::fs::path::join(&(at), std::path::Path::new(&("nikaia.toml")))) { at = match nikaia_std::fs::path::parent(&(at)) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(CliCommandsRefusal::Failed(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::fs::path::display(&(start))] 120 + nikaia_std::block::room(__nikaia_f0), "There's no `nikaia.toml` in {} or any folder above it. Run `nikaia describe` inside the project that depends on the crate.", __nikaia_f0)), &"cli_commands_describe_root")) }; }
     Ok(at)
 }
 
@@ -137,18 +137,18 @@ pub fn cli_commands_described(crate_name: &str, written: &CliDescribed) -> Strin
     let mut said = String::from("");
     match &written.adopted {
         None => { },
-        Some(shipped) => { said = nikaia_std::block::Text::from(nikaia_std::concat::plus(said, format!("`{}` ships its reviewed description: adopted {}.\n", crate_name, nikaia_std::fs::path::display(&(shipped))))); },
+        Some(shipped) => { said = nikaia_std::block::Text::from(nikaia_std::concat::plus(said, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = crate_name, __nikaia_f1 = nikaia_std::fs::path::display(&(shipped))] 46 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` ships its reviewed description: adopted {}.\n", __nikaia_f0, __nikaia_f1))); },
     }
-    said = nikaia_std::block::Text::from(nikaia_std::concat::plus(said, format!("Wrote {} for {} {}: {} function{}, {} type{}\n", nikaia_std::fs::path::display(&(written.path)), crate_name, written.version, written.functions, cli_commands_plural(written.functions), written.types, cli_commands_plural(written.types))));
+    said = nikaia_std::block::Text::from(nikaia_std::concat::plus(said, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::fs::path::display(&(written.path)), __nikaia_f1 = crate_name, __nikaia_f2 = written.version, __nikaia_f3 = written.functions, __nikaia_f4 = cli_commands_plural(written.functions), __nikaia_f5 = written.types, __nikaia_f6 = cli_commands_plural(written.types)] 72 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f6), "Wrote {} for {} {}: {} function{}, {} type{}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6)));
     let unanswered = written.unanswered.len() as i64;
     if unanswered > 0 {
-        said = nikaia_std::block::Text::from(nikaia_std::concat::plus(said, format!("\n{} name{} the program uses that no `pub` signature covers. Each is a `?` \nfor you to fill in, or a name a macro wrote:\n", unanswered, cli_commands_plural(unanswered))));
-        for name in written.unanswered.iter() { said = nikaia_std::block::Text::from(nikaia_std::concat::plus(said, format!("    {}\n", name))); }
+        said = nikaia_std::block::Text::from(nikaia_std::concat::plus(said, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unanswered, __nikaia_f1 = cli_commands_plural(unanswered)] 139 + nikaia_std::block::room(__nikaia_f1), "\n{} name{} the program uses that no `pub` signature covers. Each is a `?` \nfor you to fill in, or a name a macro wrote:\n", __nikaia_f0, __nikaia_f1)));
+        for name in written.unanswered.iter() { said = nikaia_std::block::Text::from(nikaia_std::concat::plus(said, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 6 + nikaia_std::block::room(__nikaia_f0), "    {}\n", __nikaia_f0))); }
     }
     let narrow = written.narrow.len() as i64;
     if narrow > 0 {
-        said = nikaia_std::block::Text::from(nikaia_std::concat::plus(said, format!("\n{} function{} the package's Nikaia code calls {} narrower than `pub(crate)` in its \nRust, and got no entry. Declare {} `pub(crate)`, then describe again:\n", narrow, cli_commands_plural(narrow), if narrow == 1 { "is" } else { "are" }, if narrow == 1 { "it" } else { "each" })));
-        for name in written.narrow.iter() { said = nikaia_std::block::Text::from(nikaia_std::concat::plus(said, format!("    {}\n", name))); }
+        said = nikaia_std::block::Text::from(nikaia_std::concat::plus(said, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = narrow, __nikaia_f1 = cli_commands_plural(narrow), __nikaia_f2 = if narrow == 1 { "is" } else { "are" }, __nikaia_f3 = if narrow == 1 { "it" } else { "each" }] 170 + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "\n{} function{} the package's Nikaia code calls {} narrower than `pub(crate)` in its \nRust, and got no entry. Declare {} `pub(crate)`, then describe again:\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)));
+        for name in written.narrow.iter() { said = nikaia_std::block::Text::from(nikaia_std::concat::plus(said, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 6 + nikaia_std::block::room(__nikaia_f0), "    {}\n", __nikaia_f0))); }
     }
     if written.promises { said = nikaia_std::block::Text::from(nikaia_std::concat::plus(said, "\nThis crate makes a promise the compiler can't check, and the file says \nwhere. Check yourself whether the promise is true.\n")); }
     let proposed = written.proposed;
@@ -157,7 +157,7 @@ pub fn cli_commands_described(crate_name: &str, written: &CliDescribed) -> Strin
             1 => ("y", "carries", "it"),
             _ => ("ies", "carry", "each"),
         };
-        said = nikaia_std::block::Text::from(nikaia_std::concat::plus(said, format!("\n{} entr{} {} something the signature doesn't say (a `Send` bound, \nor a call that reaches another thread), and the file asks beside {}: does \nthis put what it's given on a thread? Answer it in the file.\n", proposed, entries, carry, each)));
+        said = nikaia_std::block::Text::from(nikaia_std::concat::plus(said, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proposed, __nikaia_f1 = entries, __nikaia_f2 = carry, __nikaia_f3 = each] 220 + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "\n{} entr{} {} something the signature doesn't say (a `Send` bound, \nor a call that reaches another thread), and the file asks beside {}: does \nthis put what it's given on a thread? Answer it in the file.\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)));
     }
     said = nikaia_std::block::Text::from(nikaia_std::concat::plus(said, match &written.adopted {
         None => "\nReview it before you commit it: what a signature can't say is written as \nthe safe answer, and a mistake in it is only caught by you.\n",
@@ -182,15 +182,15 @@ pub fn cli_commands_lowered(input: &std::path::Path, output: &std::path::Path, t
         true => ", lowering from cache",
         false => "",
     };
-    format!("Lowered {} to {} (target: {}{})\n", nikaia_std::fs::path::display(&(input)), nikaia_std::fs::path::display(&(output)), target, cached)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::fs::path::display(&(input)), __nikaia_f1 = nikaia_std::fs::path::display(&(output)), __nikaia_f2 = target, __nikaia_f3 = cached] 25 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "Lowered {} to {} (target: {}{})\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn cli_commands_lowered_std(std_dir: &std::path::Path, changed: &[fs::Path]) -> String {
     let mut said = String::from("");
-    if changed.is_empty() { said = format!("{} is already what this compiler lowers its `.nika` sources to.\n", nikaia_std::fs::path::display(&(std_dir))); }
-    for path in changed.iter() { said = nikaia_std::block::Text::from(nikaia_std::concat::plus(said, format!("Lowered to {}\n", nikaia_std::fs::path::display(&(path))))); }
+    if changed.is_empty() { said = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::fs::path::display(&(std_dir))] 63 + nikaia_std::block::room(__nikaia_f0), "{} is already what this compiler lowers its `.nika` sources to.\n", __nikaia_f0); }
+    for path in changed.iter() { said = nikaia_std::block::Text::from(nikaia_std::concat::plus(said, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::fs::path::display(&(path))] 13 + nikaia_std::block::room(__nikaia_f0), "Lowered to {}\n", __nikaia_f0))); }
     said
 }
 
@@ -198,20 +198,20 @@ pub fn cli_commands_lowered_std(std_dir: &std::path::Path, changed: &[fs::Path])
 // this was written - see `contracts::sync`.
 pub fn cli_commands_walk_refusal(switch: &str, asked: &[String]) -> Option<String> {
     if asked.is_empty() { return None; }
-    Some(format!("`nikaia lower-std` prints one report at a time: run `{}` and `{}` each on its own.", switch, nikaia_std::block::Text::from(asked.join("`, `"))))
+    Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = switch, __nikaia_f1 = nikaia_std::block::Text::from(asked.join("`, `"))] 78 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`nikaia lower-std` prints one report at a time: run `{}` and `{}` each on its own.", __nikaia_f0, __nikaia_f1))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn cli_commands_bind_refusal(language: &str) -> Option<String> {
     if language == "python" || language == "node" || language == "java" || language == "js" { return None; }
-    Some(format!("`nikaia bind {}` is not built: `python`, `node`, `java` and `js` are (ADR-284 D26, D28, D34).", language))
+    Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = language] 91 + nikaia_std::block::room(__nikaia_f0), "`nikaia bind {}` is not built: `python`, `node`, `java` and `js` are (ADR-284 D26, D28, D34).", __nikaia_f0))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn cli_commands_bind_target_refusal(language: &str, triple: &str) -> Option<String> {
     if language != "js" || triple == Target::Wasm32Unknown.triple() { return None; }
-    Some(format!("`nikaia bind js` writes the `.js` and `.d.ts` of a WebAssembly library, and this build is for `{}`: set `target = \"wasm32-unknown\"` in `[build]`, or pass `--target wasm32-unknown` (ADR-284 D22, D26). A native library is bound for node by `nikaia bind node` (D28).", triple))
+    Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = triple] 263 + nikaia_std::block::room(__nikaia_f0), "`nikaia bind js` writes the `.js` and `.d.ts` of a WebAssembly library, and this build is for `{}`: set `target = \"wasm32-unknown\"` in `[build]`, or pass `--target wasm32-unknown` (ADR-284 D22, D26). A native library is bound for node by `nikaia bind node` (D28).", __nikaia_f0))
 }
 

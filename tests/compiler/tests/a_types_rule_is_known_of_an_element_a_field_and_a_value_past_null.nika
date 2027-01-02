@@ -1,5 +1,5 @@
-// The rule a type writes is a fact wherever a value of it is read (ADR-369
-// D3): a field of an element a `for` or a `let` takes, counted or not, of a
+// The rule a type writes is a fact wherever a value of it is read (ADR-contracts-v1
+// D20): a field of an element a `for` or a `let` takes, counted or not, of a
 // call's result, and a value past `?? return` or under `!= null`. It was one
 // only of a value of the type itself. A slice of the elements has no rule.
 struct Span2 {

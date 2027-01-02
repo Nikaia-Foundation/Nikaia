@@ -1,0 +1,53 @@
+// The value given in a loop, or under an `if`, is not there on every path to the
+// read after it (#6016, ADR-views-v5 D23).
+
+struct P {
+	s: String,
+	n: i64,
+}
+
+fn store(keep x: String, mut all: Vec[String]) {
+	all.push(x)
+}
+
+fn make(k: i64) -> String {
+	return f"k{k}"
+}
+
+fn after_a_loop(mut p: P, mut all: Vec[String], n: i64) {
+	store(p.s, all)
+	for j in 0..<n {
+		p.s = "x"
+	}
+	all.push(f"<{p.s}>")
+	p.s = "z"
+}
+
+fn after_an_if(mut p: P, mut all: Vec[String], n: i64) {
+	store(p.s, all)
+	if n > 5 {
+		p.s = "x"
+	}
+	all.push(f"<{p.s}>")
+	p.s = "z"
+}
+
+fn a_local(mut p: P, mut all: Vec[String], n: i64) {
+	let mut s = make(p.n)
+	store(s, all)
+	if n > 5 {
+		s = "x"
+	}
+	all.push(f"<{s}>")
+}
+
+fn main() throws {
+	let mut all: Vec[String] = []
+	let mut p = P { s: "a", n: 1 }
+	after_a_loop(p, all, 0)
+	let mut of_after_an_if = P { s: "a", n: 1 }
+	after_an_if(of_after_an_if, all, 0)
+	let mut of_a_local = P { s: "a", n: 1 }
+	a_local(of_a_local, all, 0)
+	println(all.join(","))
+}

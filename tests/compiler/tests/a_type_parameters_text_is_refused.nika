@@ -1,0 +1,42 @@
+// #5998, Part III `NK1126`: a value of a type parameter has no text form the
+// body may rely on, in a hole, in its debug form and in a print call, whatever
+// the bound; in the arm of a kind it has the arm's.
+
+trait Named {
+	fn name(ref self) -> String
+}
+
+struct Box2[T] { v: T }
+
+impl Box2[T] {
+	fn show(ref self) throws {
+		println(f"{self.v}")
+	}
+}
+
+fn show[S](v: S) throws {
+	println(f"{v}")
+}
+
+fn debug[S](v: S) throws {
+	println(f"{v:?}")
+}
+
+fn plain[S: Named](v: S) throws {
+	println(v)
+}
+
+fn kinds[T](v: T) throws {
+	match T::kind {
+		I64 => println(f"{v}"),
+		else => println(f"other {v}"),
+	}
+}
+
+fn main() throws {
+	show(3)
+	show("a")
+	debug(4)
+	kinds(5)
+	Box2 { v: 6 }.show()
+}

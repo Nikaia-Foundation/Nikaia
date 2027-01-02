@@ -1,0 +1,381 @@
+// scripts/drive.nika --integrator (owner, 2026-12-28 and 2026-12-29): one call
+// takes the marked lanes from their marks to `develop` and `stage`. What no
+// check can judge stops it once; a red test that is green here runs again and
+// its repair goes into the next package; a repair done in time goes on top of
+// the red package; else the one lane that is the clear cause is taken out, the
+// smaller package replaces the red one, and the lane comes back with its
+// repair; no clear cause asks the session. `ci/integrator` is written over
+// only where the run there is red and has ended, the branch stands on that very
+// commit, develop does not hold it and another branch keeps it.
+// `cargo`, `rustup`, `gh` and the compiler are stubs: `bin/ci` holds the runs,
+// `bin/outcomes` how the next ones end, a line each (`green`, `red TEST`),
+// `bin/here` the tests that are red here, `bin/agent` what the repair does.
+// The runs beside the packages (owner, 2026-12-30): `bin/watch` names a workflow
+// and `bin/watched` its newest run. Red, its jobs run again once; red again, the
+// repair goes in before every lane; one without a commit asks the session, one
+// that develop holds already says nothing.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn sh(dir: String, script: String) -> String throws {
+	let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
+	if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
+	return out.stdout.trim().clone()
+}
+
+// SAID with each commit of WORK named by its subject and today's day as DAY.
+fn named(work: String, said: String) -> String throws {
+	let mut out = said.clone()
+	for line in sh(
+		work,
+		"git log --all --reflog --format='%H %s'; git worktree list --porcelain | sed -n 's/^HEAD //p' | while read c; do git log --format='%H %s' $c; done",
+	).split("\n") {
+		let parts: Vec[String] = line.splitn(2, " ").collect()
+		if parts.len() == 2 {
+			out = out.replace(parts[0].clone(), f"<{parts[1]}>").replace(
+				parts[0].bytes[0..<8].text(),
+				f"<{parts[1]}>",
+			)
+		}
+	}
+	return out.replace(sh(work, "date +%-d.%-m"), "DAY")
+}
+
+struct Bench {
+	work: String,
+	path: String,
+	cargo: String,
+}
+
+// The stub of `gh`. A commit asked for the first time gets a run, which ends as
+// the next line of `bin/outcomes` says; a green one lands.
+fn gh(work: String) -> String {
+	return "#!/bin/sh
+cd WORK
+end() { how=$(head -1 bin/outcomes); sed -i 1d bin/outcomes; case \"$how\" in green) git push -q origin $1:refs/heads/develop $1:refs/heads/stage; echo \"$2 completed success $3 URL/$2\" > bin/ci/$1 ;; *) echo \"$2 completed failure $3 URL/$2\" > bin/ci/$1; echo \"${how#red }\" > bin/red-test ;; esac; }
+of() { grep -l \"^$1 \" bin/ci/* | sed 's,.*/,,'; }
+case \"$*\" in
+*workflows/$(cat bin/watch)\\&*) cat bin/watched ;;
+*runs/90*/rerun-failed-jobs*) [ ! -e bin/norerun ] && sed -i 's/ 1 / 2 /' bin/watched ;;
+*head_sha=*) sha=${*#*head_sha=}; sha=${sha%%&*}; [ -e bin/ci/$sha ] || end $sha $(($(ls bin/ci | wc -l) + 1)) 1; cat bin/ci/$sha ;;
+*rerun-failed-jobs*) id=${*#*actions/runs/}; id=${id%%/*}; end $(of $id) $id 2 ;;
+*jobs?per_page*) echo '11 suite' ;;
+*jobs/11/logs*) echo \"2026-01-01T00:00:00Z program \\\"$(cat bin/red-test)\\\" (tests/$(cat bin/red-test).nika) ... FAILED\" ;;
+*actions/runs/*) [ ! -e bin/hook ] || sh bin/hook; id=${*#*actions/runs/}; id=${id%% *}; [ -e bin/silent ] && exit 1; sha=$(of $id); read a b c d < bin/ci/$sha; echo \"$b $c $sha\" ;;
+*search/issues*) echo 4711 ;;
+*branch=ci/integrator*) ;;
+*workflows/nikaia.yml*) echo '7 completed success' ;;
+esac
+".replace("WORK", work)
+}
+
+// A repository NAME of its own below BASE, with its origin and the stubs.
+fn bench(base: String, name: String) -> Bench throws {
+	let work = f"{base}/{name}/work"
+	sh(base, f"mkdir -p {name}/work; git init -q --bare {name}/origin.git")
+	sh(
+		work,
+		"mkdir -p bin/ci target/fast target/package target/ledger-target/fast crates/nikaia/src/check docs/specification scripts assets/badges tests/compiler/tests tests/specification packages/logic",
+	)
+	let real = if toolchain().starts_with("/") { toolchain() } else {
+		sh(".", f"realpath {toolchain()}")
+	}
+	let repo = if root().starts_with("/") { root() } else { sh(".", f"realpath {root()}") }
+	let place = fs::Root::Anywhere
+	fs::write(
+		f"{work}/bin/nikaia",
+		place,
+		f"#!/bin/sh
+[ -z \"$NIKAIA_WORK_LOG\" ] || echo work > \"$NIKAIA_WORK_LOG\"
+case \"$*\" in
+*release.nika*) exec '{real}' \"$@\" ;;
+*agent.nika*)
+	cp target/repair/brief.md {work}/bin/brief
+	case $(cat {work}/bin/agent) in
+	wait) n=0; while [ ! -e {work}/bin/go ] && [ $n -lt 3000 ]; do sleep 0.1; n=$((n + 1)); done ;;
+	none) exit 0 ;;
+	already) touch target/repair/done-already; exit 0 ;;
+	esac
+	echo fixed >> docs/fixed; mkdir -p assets/badges; echo repair > assets/badges/made; git add docs/fixed assets/badges/made; git commit -q -m 'the repair' ;;
+*--filter*) for w in $(cat {work}/bin/here); do case \"$*\" in *\"--filter $w\") echo \"program \\\"$w\\\" (tests/$w.nika) ... FAILED\"; exit 1 ;; esac; done ;;
+esac
+exit 0
+",
+	)
+	fs::write(
+		f"{work}/bin/cargo",
+		place,
+		"#!/bin/sh\ncase \"$*\" in *specification*) echo expected ;; esac\n",
+	)
+	fs::write(
+		f"{work}/bin/rustup",
+		place,
+		"#!/bin/sh\necho 'stable-x - Update available : 1.0.0 (a 2020-01-01) -> 999.0.1 (b 2020-01-02)'\n",
+	)
+	fs::write(f"{work}/bin/gh", place, gh(work))
+	// The package looks for its tools first, and this one no stub above has.
+	fs::write(f"{work}/bin/ssh-keygen", place, "#!/bin/sh\n")
+	sh(
+		work,
+		f"touch bin/here bin/outcomes bin/watched; echo none > bin/watch; echo commit > bin/agent; chmod +x bin/nikaia bin/cargo bin/rustup bin/gh bin/ssh-keygen; cp bin/nikaia target/fast/nikaia; cp bin/nikaia target/ledger-target/fast/nikaia; ln -s '{repo}/scripts/drive.nika' scripts/drive.nika; ln -s '{repo}/scripts/release.nika' scripts/release.nika; cp '{repo}/scripts/bump.py' scripts/bump.py; : > scripts/badges.py; : > scripts/self_hosting.py",
+	)
+	sh(
+		work,
+		"printf '# Changelog\\n\\n## [0.0.7] — 2026-01-01\\n\\n**old**\\n- old\\n' > CHANGELOG.md; for p in 10-nikaia-light 20-nikaia-advance 30-nikaia-tooling; do printf '# P\\n\\n**Version:** 0.0.7 (Draft)\\n**Date:** 2026-01-01\\n' > docs/specification/$p.md; done",
+	)
+	sh(
+		work,
+		"git init -q -b develop; git config user.email t@t; git config user.name t; git config commit.gpgsign false; printf 'bin/\\ntarget/\\n__pycache__/\\nscripts/drive.nika\\nscripts/release.nika\\n' > .git/info/exclude; echo base > crates/nikaia/src/check/a.rs; echo base > docs/notes; printf 'a.nika NK1 2\\nb.nika NK1 1\\n' > docs/warnings.baseline; echo expected > tests/specification/EXPECTED.txt; for t in alpha beta; do echo 'fn main() {}' > tests/compiler/tests/$t.nika; done; git add -A; git commit -q -m base; git remote add origin \"$(cd .. && pwd -P)/origin.git\"; git push -q origin develop develop:refs/heads/stage; git fetch -q; git rev-parse HEAD:crates > target/ledger-target/fast/nikaia.crates; git checkout -q --detach",
+	)
+	return Bench {
+		work: work.clone(),
+		path: sh(work, "echo $PATH"),
+		cargo: env::var("CARGO") ?? sh(work, "command -v cargo"),
+	}
+}
+
+// The lane NAME, a commit on develop that writes FILE, marked by its driver
+// almost five hours ago, so that it does not wait for others, and a minute
+// after the lane before it: the oldest mark goes first. `bin/census` is the
+// warnings census it leaves.
+fn lane(bench: ref Bench, name: String, file: String) throws {
+	sh(
+		bench.work,
+		f"git checkout -q --detach origin/develop; mkdir -p $(dirname {file}); echo '// {name}' >> {file}; [ ! -e bin/census ] || mv bin/census docs/warnings.baseline; git add -A; git commit -q -m '{name}'; sha=$(git rev-parse HEAD)
+printf 'Result: done\\nPushed: local %s\\nDeviation: none\\nChangelog: {name} changed\\n' $sha > bin/r
+reports=$(export GIT_INDEX_FILE=$PWD/bin/index-{name}; git update-index --add --cacheinfo 100644,$(git hash-object -w bin/r),{name}.report.md; git commit-tree -m reports $(git write-tree))
+echo x >> bin/marks
+at=$(GIT_COMMITTER_DATE=\"$(($(date +%s) - 18000 + 60 * $(wc -l < bin/marks))) +0000\" git commit-tree -m \"checked lane $sha $(git rev-parse origin/develop)\" $(git hash-object -t tree -w /dev/null))
+git push -q -f origin $sha:refs/heads/queue/{name} $sha:refs/heads/checked/{name} $at:refs/heads/checked-at/{name} $reports:refs/heads/queue-reports/{name}
+git fetch -q; git checkout -q --detach origin/develop",
+	)
+}
+
+// One call COMMAND with ARGS: its lines and where the branches stand after it.
+// The minutes a repair has are LANE_MIN and MIN.
+fn drive(
+	bench: ref Bench,
+	title: String,
+	command: String,
+	args: Vec[String],
+	lane_min: String,
+	min: String,
+) throws {
+	let work = bench.work
+	println(f"== {title}")
+	let mut all: Vec[String] = [
+		"run",
+		f"{root()}/scripts/drive.nika",
+		"--",
+		command,
+		"true",
+		"true",
+		"true",
+	]
+	for a in args { all.push(a.clone()) }
+	let out = process::command(toolchain(), all).dir(work).env(
+		"PATH",
+		f"{work}/bin:{bench.path}",
+	).env("CARGO", bench.cargo).env("NIKAIA_DRIVE_FREE_MB", "90000").env(
+		"NIKAIA_DRIVE_COLLECT_WAIT",
+		"0",
+	).env("NIKAIA_DRIVE_FOLLOW_WAIT", "0").env("NIKAIA_DRIVE_CI_WAIT", "0").env(
+		"NIKAIA_DRIVE_REPAIR_LANE_MIN",
+		lane_min,
+	).env(
+		"NIKAIA_DRIVE_REPAIR_MIN",
+		min,
+	).run()
+	for line in out.stdout.split("\n") {
+		if line.starts_with("PACKAGE")
+			|| line.starts_with("INTEGRATOR")
+			|| line.starts_with("WAKE ")
+			|| line.starts_with("LOCAL RED ") {
+			// Without the seconds at its end.
+			let shown = if line.ends_with(" s)") {
+				line.rsplit_once(" (")?.0 ?? line
+			} else { line }
+			println(named(work, shown))
+		}
+	}
+	sh(work, "git fetch -q --prune origin")
+	let mut on: Vec[String] = [f"exit {out.code}"]
+	for b in ["ci/integrator", "develop", "stage"] {
+		on.push(f"{b}: {sh(work, f"git log -1 --format=%s refs/remotes/origin/{b} 2> /dev/null || echo nothing")}")
+	}
+	println(named(work, on.join(", ")))
+}
+
+fn integrator(bench: ref Bench, title: String, lane_min: String, min: String) throws {
+	drive(bench, title, "--integrator-using", [], lane_min, min)
+}
+
+fn outcomes(bench: ref Bench, lines: String) throws {
+	sh(bench.work, f"printf '{lines}\\n' > bin/outcomes")
+}
+
+// The run ID of WORKFLOW, a watched one, is red at COMMIT, on its first attempt.
+fn watched(bench: ref Bench, workflow: String, id: String, commit: String) throws {
+	sh(
+		bench.work,
+		f"echo '{workflow}' > bin/watch; echo beta > bin/red-test; echo \"{id} failure 1 URL/{id} $(git rev-parse {commit})\" > bin/watched",
+	)
+}
+
+// Waits until every repair of BENCH has ended.
+fn repaired(bench: ref Bench) throws {
+	sh(
+		bench.work,
+		"for p in target/package/repair/*/driver.pid; do while kill -0 $(cat $p) 2> /dev/null; do sleep 0.1; done; done",
+	)
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let base = tmp.path().to_text()
+
+	let a = bench(base, "a")
+	integrator(a, "no lane ready", "1", "1")
+	// Of the warnings census only the line that rose is looked at.
+	sh(a.work, "printf 'a.nika NK1 1\\nb.nika NK1 2\\n' > bin/census")
+	lane(a, "one", ".github/w")
+	outcomes(a, "green")
+	integrator(a, "a workflow changed", "1", "1")
+	integrator(a, "looked at", "1", "1")
+	lane(a, "two", "docs/two")
+	outcomes(a, "red alpha\\ngreen")
+	integrator(a, "a flaky test", "1", "1")
+	println(named(a.work, sh(a.work, "sed -n '/^The CI run/p;/4711/p' bin/brief")))
+	// In conflict with the repair, but only in a generated file.
+	lane(a, "three", "assets/badges/made")
+	outcomes(a, "green")
+	integrator(a, "its repair in the next package", "1", "1")
+	println(f"repairs left: {sh(a.work, "ls target/package/repair | wc -l")}, fixed: {sh(a.work, "git show origin/develop:docs/fixed")}, made by: {sh(a.work, "git show origin/develop:assets/badges/made")}")
+
+	let b = bench(base, "b")
+	sh(b.work, "echo alpha > bin/here")
+	lane(b, "one", "docs/one.md")
+	lane(b, "two", "crates/nikaia/src/check/two.rs")
+	outcomes(b, "red alpha\\ngreen")
+	integrator(b, "a repair in time", "1", "1")
+	sh(b.work, "echo wait > bin/agent")
+	lane(b, "three", "docs/three.md")
+	lane(b, "four", "crates/nikaia/src/check/four.rs")
+	outcomes(b, "red alpha\\ngreen")
+	integrator(b, "the cause taken out", "0", "1")
+	integrator(b, "the lane waits for its repair", "0", "1")
+	sh(
+		b.work,
+		"touch bin/go; while kill -0 $(cat target/package/repair/*/driver.pid) 2> /dev/null; do sleep 0.1; done",
+	)
+	outcomes(b, "green")
+	integrator(b, "the lane comes back with it", "0", "1")
+	sh(b.work, "echo none > bin/agent; echo beta > bin/here")
+	lane(b, "five", "docs/five.md")
+	lane(b, "six", "docs/six.md")
+	outcomes(b, "red beta")
+	integrator(b, "no clear cause", "0", "1")
+
+	// The red package `red` on ci/integrator, kept on queue/old, and the
+	// smaller one that is to take its place.
+	let c = bench(base, "c")
+	sh(
+		c.work,
+		"echo red > docs/red; git add -A; git commit -q -m red; git push -q origin HEAD:refs/heads/ci/integrator HEAD:refs/heads/queue/old; red=$(git rev-parse HEAD); echo $red > bin/redsha; echo '5 in_progress null 1 URL/5' > bin/ci/$red; echo \"$red 5\" > target/package/over; echo '24.12 small@checked' > target/package/state",
+	)
+	lane(c, "small", "docs/small")
+	sh(
+		c.work,
+		"git merge -q --ff-only origin/checked/small; sha=$(git rev-parse HEAD); at=$(git commit-tree -m \"checked package $sha $(git rev-parse origin/develop)\" $(git hash-object -t tree -w /dev/null)); git push -q origin $sha:refs/heads/queue/24.12 $sha:refs/heads/checked/24.12 $at:refs/heads/checked-at/24.12",
+	)
+	drive(
+		c,
+		"--integrate-package never writes over",
+		"--integrate-package-using",
+		["24.12"],
+		"1",
+		"1",
+	)
+	integrator(c, "the run has not ended", "1", "1")
+	sh(c.work, "touch bin/silent")
+	integrator(c, "GitHub does not answer", "1", "1")
+	sh(c.work, "rm bin/silent; echo '5 completed success 1 URL/5' > bin/ci/$(cat bin/redsha)")
+	integrator(c, "the run is not red", "1", "1")
+	sh(
+		c.work,
+		"echo '5 completed failure 1 URL/5' > bin/ci/$(cat bin/redsha); echo 'git push -q origin $(git commit-tree -p $(cat bin/redsha) -m newer $(cat bin/redsha)^{tree}):refs/heads/ci/integrator' > bin/hook",
+	)
+	integrator(c, "the branch moved on", "1", "1")
+	sh(
+		c.work,
+		"git push -q -f origin $(cat bin/redsha):refs/heads/ci/integrator; echo 'git push -q origin $(cat bin/redsha):refs/heads/develop' > bin/hook",
+	)
+	integrator(c, "develop holds it", "1", "1")
+	sh(
+		c.work,
+		"rm bin/hook; git push -q -f origin origin/stage:refs/heads/develop; git push -q origin :refs/heads/queue/old",
+	)
+	integrator(c, "no other branch keeps it", "1", "1")
+	sh(c.work, "git push -q origin $(cat bin/redsha):refs/heads/queue/old")
+	outcomes(c, "green")
+	integrator(c, "all of them hold", "1", "1")
+
+	// The lane left of the red package has landed alone: the next one takes the
+	// red package's place.
+	let e = bench(base, "e")
+	lane(e, "one", "docs/one")
+	sh(
+		e.work,
+		"echo red > docs/red; git add -A; git commit -q -m red; git push -q origin HEAD:refs/heads/ci/integrator HEAD:refs/heads/queue/old; red=$(git rev-parse HEAD); echo '5 completed failure 1 URL/5' > bin/ci/$red; echo \"$red 5\" > target/package/over; echo '24.12 one@checked' > target/package/state; git push -q origin origin/checked/one:refs/heads/develop origin/checked/one:refs/heads/stage; git fetch -q; git checkout -q --detach origin/develop",
+	)
+	integrator(e, "nothing left of the smaller package", "1", "1")
+	// A lane held back by name stays out, alone and beside another one, with
+	// any mark, until its line goes.
+	lane(e, "three", "docs/three")
+	sh(e.work, "echo three > target/package/hold")
+	integrator(e, "a lane held back", "1", "1")
+	lane(e, "two", "docs/two")
+	outcomes(e, "green")
+	integrator(e, "the next lane in its place", "1", "1")
+	sh(e.work, "rm target/package/hold")
+	outcomes(e, "green")
+	integrator(e, "the lane held back no more", "1", "1")
+
+	let d = bench(base, "d")
+	watched(d, "stage.yml/runs?branch=stage", "901", "origin/stage")
+	sh(d.work, "echo wait > bin/agent")
+	lane(d, "one", "docs/one")
+	outcomes(d, "green")
+	integrator(d, "stage is red beside a package", "1", "1")
+	println(named(d.work, sh(d.work, "sed -n '/^The CI run/,/^$/p' bin/brief")))
+	sh(d.work, "touch bin/go")
+	repaired(d)
+	lane(d, "two", "docs/two")
+	outcomes(d, "green")
+	integrator(d, "its repair goes first", "1", "1")
+	outcomes(d, "green")
+	integrator(d, "then the lane", "1", "1")
+	watched(d, "z3.yml/runs?branch=main", "902", "origin/develop")
+	sh(d.work, "touch bin/norerun; echo none > bin/agent")
+	integrator(d, "a nightly run that cannot run again", "1", "1")
+	repaired(d)
+	integrator(d, "its repair found no cause", "1", "1")
+	integrator(d, "it is asked once", "1", "1")
+	watched(d, "kani.yml/runs?branch=main", "903", "origin/develop")
+	sh(d.work, "echo already > bin/agent")
+	integrator(d, "another one", "1", "1")
+	repaired(d)
+	integrator(d, "develop held its repair", "1", "1")
+	println(f"repairs left: {sh(d.work, "ls target/package/repair | wc -l")}")
+}

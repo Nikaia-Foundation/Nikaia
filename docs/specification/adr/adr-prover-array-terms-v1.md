@@ -16,7 +16,7 @@ bounds on what a list holds, a shrinking end, a private function's callers'
 facts) ·
 [ADR-prover-loops-v1](adr-prover-loops-v1.md) D3, D4 (nobody writes an invariant; every one used is
 checked);
-[ADR-369](adr-369.md) D4 (a found rule of a type: used only once proved, never
+[ADR-contracts-v1](adr-contracts-v1.md) D21 (a found rule of a type: used only once proved, never
 published);
 [ADR-270](adr-270.md) D5 (every proof has a certificate a small checker reads)
 
@@ -109,8 +109,8 @@ struct Heap {
 | | D1 the special case pays, not the common one | D2 the compiler works, not the developer | D3 no cost for the common case | D4 consistent with itself | If it is wrong |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **A** | every heap pays a check per access | nothing to write, nothing proved | no compile cost | the one shape the found facts leave out | nothing to undo |
-| **B** | only the bodies that read one list at another's value pay compile time | nothing to write | the walk's cost per point rises only by the reads it keeps; gated at 1.2x | a found rule as ADR-369 D4 already allows; reads as D5's element names | a found rule unproved is just not used: checks stay, nothing is refused |
-| **C** | the developer of an index structure writes a quantified rule | the developer works | as B at run time | a written rule is a contract (ADR-269 D18); ADR-prover-loops-v1 D3 says nobody has to write one | a wrong written rule is refused, a change to it breaks callers |
+| **B** | only the bodies that read one list at another's value pay compile time | nothing to write | the walk's cost per point rises only by the reads it keeps; gated at 1.2x | a found rule as ADR-contracts-v1 D21 already allows; reads as D5's element names | a found rule unproved is just not used: checks stay, nothing is refused |
+| **C** | the developer of an index structure writes a quantified rule | the developer works | as B at run time | a written rule is a contract (ADR-contracts-v1 D14); ADR-prover-loops-v1 D3 says nobody has to write one | a wrong written rule is refused, a change to it breaks callers |
 
 Option B was chosen: D2 and D3 decide it. C is what verifiers do and what
 ADR-prover-loops-v1 D3 refuses as the only way; it stays open to a program as an ordinary
@@ -154,7 +154,7 @@ compiler searches for the pair rule
 
 when a method of the type writes the paired shape (`X[i] = u` followed by
 `Y[u] = i`, in either order, with nothing between that reads either). It is a
-found rule as ADR-369 D4 says: assumed at the entry of every method of the
+found rule as ADR-contracts-v1 D21 says: assumed at the entry of every method of the
 type, proved at every exit and before every call to a method of the same type,
 proved with certificates, kept in `nikaia.proofs`, never checked at run time,
 never published, never a refusal. A rule not proved is not used; the checks it

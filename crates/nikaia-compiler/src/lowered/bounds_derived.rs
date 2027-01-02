@@ -523,7 +523,7 @@ pub(crate) fn derived_put(side: &str, params: &[String], paths: &[String]) -> Op
         if *unsafe { nikaia_std::proven::read(&params, (k) as usize) } == root {
             if ((k) as usize) >= paths.len() || *unsafe { nikaia_std::proven::read(&paths, (k) as usize) } == "" { return None; }
             let rest = nikaia_std::index::or(side.strip_prefix(&*root), || "");
-            return Some(format!("{}{}", *unsafe { nikaia_std::proven::read(&paths, (k) as usize) }, rest));
+            return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&paths, (k) as usize) }, __nikaia_f1 = rest] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1));
         }
     }
     None
@@ -928,7 +928,197 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
         claims.push(DerivedClaim { left: nikaia_std::block::Text::from(p.to_string()), strict: false, right: String::from(""), length: false, each: false, fixed: Some(taken), scale: 1, offset: 0, apart: false, room: false, at: String::from(""), flipped: true, measured: false });
         asked = unsafe { nikaia_std::proven::add::<i64>(asked, 1) };
     }
+    for claim in derived_fixed_claims(args, body, words) { claims.push(claim); }
+    for claim in derived_pair_claims(args, body, method, words) {
+        let written = derived_written(&claim);
+        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match claims.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |was| { derived_written(was) == written }) { __nikaia_found = true; break; } } __nikaia_found } } }) { claims.push(claim); }
+    }
     claims
+}
+
+pub(crate) fn derived_pair_claims(args: &[FnArg], body: &Block, method: bool, words: &winnow_grammar::InternerContext) -> Vec<DerivedClaim> {
+    let mut out: Vec<DerivedClaim> = vec![];
+    let mut lists: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut fixed: collections::BTreeSet<String> = collections::BTreeSet::new();
+    if method { fixed.insert(String::from("self")); }
+    for arg in args.iter() {
+        let name = nikaia_std::block::Text::from(words.resolve(arg.name).to_string());
+        let ty = words.resolve(arg.ty.name);
+        if ty == "Vec" || ty == "List" || ty == "Array" || ty == "Bytes" { lists.insert(nikaia_std::block::Text::from(name.to_string())); }
+        if !arg.mutable { fixed.insert(name); }
+    }
+    let mut reads: Vec<(String, String, i64, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for e in visited_in_block(body) {
+        match e {
+            Expr::Index { base, index, .. } => {
+                let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+                let list = match path_of(base, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let (k, times, plus) = match derived_linear(index, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if derived_pair_side(&list, &lists, &fixed) { reads.push_in((list, k, times, plus), nikaia_std::block::place::Block); }
+            },
+            _ => { },
+        }
+    }
+    if reads.is_empty() { return out; }
+    let mut lets: collections::BTreeMap<String, (String, i64)> = collections::BTreeMap::new();
+    let none: collections::BTreeMap<String, (String, i64)> = collections::BTreeMap::new();
+    for stmt in body.stmts.iter() {
+        match &stmt.node {
+            Stmt::Let { names, mutable, value, .. } => {
+                let mutable = *mutable;
+                if names.len() == 1 && !mutable {
+                    let end = match derived_length_end(value, &none, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    lets.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), end);
+                }
+            },
+            _ => { },
+        }
+    }
+    #[allow(unused_mut)] let mut below: Vec<(String, String, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut ranges: Vec<(u32, String, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut below = below;
+    for e in visited_in_block(body) {
+        match e {
+            Expr::Range { end, inclusive, .. } => {
+                let end = nikaia_std::boxed::open(end); let inclusive = *inclusive;
+                let (list, taken) = match derived_length_end(end, &lets, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                ranges.push_in((id_of(e), list, if inclusive { taken.saturating_sub(1) } else { taken }), nikaia_std::block::place::Block);
+            },
+            Expr::Binary { op, lhs, rhs, .. } => {
+                let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
+                let compares = *op == BinaryOp::Lt || *op == BinaryOp::Le || *op == BinaryOp::Gt || *op == BinaryOp::Ge;
+                if !compares { continue; }
+                let on_left = derived_name_of(lhs, words);
+                if on_left.is_some() {
+                    let (list, taken) = match derived_length_end(rhs, &lets, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    let strict = *op == BinaryOp::Lt || *op == BinaryOp::Ge;
+                    below.push_in((nikaia_std::index::or(on_left, || "".into()), list, if strict { taken } else { taken.saturating_sub(1) }), nikaia_std::block::place::Block);
+                    continue;
+                }
+                let on_right = match derived_name_of(rhs, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let (list, taken) = match derived_length_end(lhs, &lets, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let strict = *op == BinaryOp::Gt || *op == BinaryOp::Le;
+                below.push_in((on_right, list, if strict { taken } else { taken.saturating_sub(1) }), nikaia_std::block::place::Block);
+            },
+            _ => { },
+        }
+    }
+    if !ranges.is_empty() {
+        for (walked, binding) in loops_in_block(body) {
+            for (range, list, taken) in ranges.iter() {
+                let range = *range;let taken = *taken;
+                if range == walked { below.push_in((nikaia_std::block::Text::from(words.resolve(binding).to_string()), nikaia_std::block::Text::from(list.to_string()), taken), nikaia_std::block::place::Block); }
+            }
+        }
+    }
+    for (list, k, times, plus) in reads.iter() {
+        let times = *times;let plus = *plus;
+        out.reserve(below.iter().size_hint().0); for (name, over, taken) in below.iter() {
+            let taken = *taken;
+            if name != k || over == list || !derived_pair_side(over, &lists, &fixed) { continue; }
+            if path_root(over) == path_root(list) { continue; }
+            if plus >= times.saturating_mul(taken.saturating_add(1)) { continue; }
+            let claim = if times == 1 { derived_pair_claim(over, list, 1, false) } else { derived_pair_claim(list, over, times, true) };
+            let written = derived_written(&claim);
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match out.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |was| { derived_written(was) == written }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+            if (out.len() as i64) >= most_pairs() { return out; }
+            out.push(claim);
+        }
+    }
+    out
+}
+
+pub(crate) fn derived_pair_claim(left: &str, right: &str, scale: i64, flipped: bool) -> DerivedClaim { DerivedClaim { left: nikaia_std::block::Text::from(left.to_string()), strict: false, right: nikaia_std::block::Text::from(right.to_string()), length: true, each: false, fixed: None, scale, offset: 0, apart: false, room: false, at: String::from(""), flipped, measured: true } }
+
+pub(crate) fn derived_pair_side(path: &str, lists: &collections::BTreeSet<String>, fixed: &collections::BTreeSet<String>) -> bool {
+    let root = path_root(path);
+    if root == path { lists.contains(nikaia_std::index::as_text(&path)) } else { fixed.contains(nikaia_std::index::as_text(&root)) }
+}
+
+pub(crate) fn derived_name_of(expr: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
+    match expr {
+        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
+        _ => None,
+    }
+}
+
+pub(crate) fn most_pair_number() -> i64 { 64 }
+
+pub(crate) fn derived_linear(expr: &Expr, words: &winnow_grammar::InternerContext) -> Option<(String, i64, i64)> {
+    match expr {
+        Expr::Variable(name, _) => { let name = *name; return Some((nikaia_std::block::Text::from(words.resolve(name).to_string()), 1, 0)) },
+        Expr::Binary { op, lhs, rhs, .. } => {
+            let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
+            let swapped = *op == BinaryOp::Mul && derived_number(lhs).is_some();
+            let (term, number) = if swapped { (rhs, lhs) } else { derived_sum(op, lhs, rhs) };
+            let n = match derived_number(number) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if n > most_pair_number() { return None; }
+            let (name, times, plus) = match derived_linear(term, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let (times, plus) = if *op == BinaryOp::Add { (times, plus.saturating_add(n)) } else if *op == BinaryOp::Sub { (times, plus.saturating_sub(n)) } else if *op == BinaryOp::Mul && n > 0 { (times.saturating_mul(n), plus.saturating_mul(n)) } else { return None; };
+            if times > most_pair_number() || plus.abs() > most_pair_number() { return None; }
+            return Some((name, times, plus));
+        },
+        _ => return None,
+    }
+}
+
+pub(crate) fn derived_length_end(expr: &Expr, lets: &collections::BTreeMap<String, (String, i64)>, words: &winnow_grammar::InternerContext) -> Option<(String, i64)> {
+    match expr {
+        Expr::Variable(name, _) => { let name = *name; return match *nikaia_std::index::get(&lets, words.resolve(name)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } },
+        Expr::MethodCall { receiver, method, args, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            if !args.is_empty() || words.resolve(method) != "len" { return None; }
+            return Some((match path_of(receiver, words) { Some(__nikaia_value) => __nikaia_value, None => return None }, 0));
+        },
+        Expr::Binary { op, lhs, rhs, .. } => {
+            let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
+            if *op != BinaryOp::Sub && *op != BinaryOp::Add { return None; }
+            let (term, number) = derived_sum(op, lhs, rhs);
+            let n = match derived_number(number) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let (list, taken) = match derived_length_end(term, lets, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let less = if *op == BinaryOp::Sub { taken.saturating_add(n) } else { taken.saturating_sub(n) };
+            if less.abs() > most_pair_number() { return None; }
+            return Some((list, less));
+        },
+        _ => return None,
+    }
+}
+
+pub(crate) fn most_fixed() -> i64 { 4 }
+
+pub(crate) fn derived_fixed_claims(args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext) -> Vec<DerivedClaim> {
+    let mut lists: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut fixed: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for arg in args.iter() {
+        let name = nikaia_std::block::Text::from(words.resolve(arg.name).to_string());
+        if rebinds(body, &name, words) { continue; }
+        let ty = words.resolve(arg.ty.name);
+        if ty == "Vec" || ty == "List" || ty == "Bytes" { lists.insert(nikaia_std::block::Text::from(name.to_string())); }
+        if !arg.mutable { fixed.insert(name); }
+    }
+    let mut largest: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
+    for e in visited_in_block(body) {
+        match e {
+            Expr::Index { base, index, .. } => {
+                let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+                let k = match derived_number(index) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let list = match path_of(base, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let root = path_root(&list);
+                let a_path = list != root && fixed.contains(nikaia_std::index::as_text(&root));
+                if k > nikaia_std::index::or(*nikaia_std::index::get(&largest, &list), || 0) && (a_path || lists.contains(nikaia_std::index::as_text(&list))) { largest.insert(list, k); }
+            },
+            _ => { },
+        }
+    }
+    let mut out: Vec<DerivedClaim> = vec![];
+    out.reserve(largest.iter().size_hint().0); for (list, k) in largest.iter() {
+        let k = *k;
+        if (out.len() as i64) >= most_fixed() { break; }
+        out.push(DerivedClaim { left: nikaia_std::block::Text::from(list.to_string()), strict: true, right: String::from(""), length: false, each: false, fixed: Some(k), scale: 1, offset: 0, apart: false, room: false, at: String::from(""), flipped: true, measured: true });
+    }
+    out
 }
 
 pub(crate) fn most_lowered() -> i64 { 4 }
@@ -1741,13 +1931,9 @@ pub(crate) fn derived_step_functions(program: &Program, words: &winnow_grammar::
 }
 
 pub(crate) fn derived_element_claims(args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext) -> Vec<DerivedClaim> {
-    let mut fixed: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let pinned = pinned_in(body, words);
     let mut params: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for arg in args.iter() {
-        let name = nikaia_std::block::Text::from(words.resolve(arg.name).to_string());
-        params.insert(nikaia_std::block::Text::from(name.to_string()));
-        if !arg.mutable { fixed.insert(name); }
-    }
+    for arg in args.iter() { params.insert(nikaia_std::block::Text::from(words.resolve(arg.name).to_string())); }
     let mut read: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     let mut bound: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     derived_element_lets(body, words, &mut read, &mut bound);
@@ -1791,7 +1977,7 @@ pub(crate) fn derived_element_claims(args: &[FnArg], body: &Block, words: &winno
                     _ => continue,
                 };
                 let root = path_root(&s);
-                if s != m && !::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(s)), ::core::convert::AsRef::<str>::as_ref(&(bounding_element_of(&m))), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() }) && fixed.contains(nikaia_std::index::as_text(&root)) && nikaia_std::index::or(*nikaia_std::index::get(&bound, &root), || 0) == 0 { pairs.insert((s, m)); }
+                if s != m && !::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(s)), ::core::convert::AsRef::<str>::as_ref(&(bounding_element_of(&m))), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() }) && params.contains(nikaia_std::index::as_text(&root)) && !pinned.contains(nikaia_std::index::as_text(&root)) && nikaia_std::index::or(*nikaia_std::index::get(&bound, &root), || 0) == 0 { pairs.insert((s, m)); }
             },
             _ => { },
         }
@@ -1817,7 +2003,7 @@ pub(crate) fn derived_element_part(of: &Expr, f: &str, words: &winnow_grammar::I
         } },
         _ => return None,
     };
-    if list.contains(".each()") { None } else { Some(format!("{}.{}", bounding_element_of(&list), f)) }
+    if list.contains(".each()") { None } else { Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bounding_element_of(&list), __nikaia_f1 = f] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1)) }
 }
 
 pub(crate) fn derived_element_lets(block: &Block, words: &winnow_grammar::InternerContext, read: &mut collections::BTreeMap<String, String>, bound: &mut collections::BTreeMap<String, i64>) {
@@ -1984,35 +2170,35 @@ pub(crate) fn derived_across_holds(function: &DerivedFunction, k: i64) -> bool {
 
 pub(crate) fn derived_written(claim: &DerivedClaim) -> String {
     if claim.room {
-        let mut grown = format!("{}.len()", claim.right);
-        if claim.left != "" { grown = if claim.scale == 1 { format!("{} + {}", grown, claim.left) } else { format!("{} + {} * {}", grown, claim.scale, claim.left) }; }
-        if claim.offset != 0 { grown = format!("{} + {}", grown, claim.offset); }
-        return format!("{} <= {}.capacity()", grown, claim.right);
+        let mut grown = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = claim.right] 6 + nikaia_std::block::room(__nikaia_f0), "{}.len()", __nikaia_f0);
+        if claim.left != "" { grown = if claim.scale == 1 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = grown, __nikaia_f1 = claim.left] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} + {}", __nikaia_f0, __nikaia_f1) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = grown, __nikaia_f1 = claim.scale, __nikaia_f2 = claim.left] 26 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "{} + {} * {}", __nikaia_f0, __nikaia_f1, __nikaia_f2) }; }
+        if claim.offset != 0 { grown = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = grown, __nikaia_f1 = claim.offset] 23 + nikaia_std::block::room(__nikaia_f0), "{} + {}", __nikaia_f0, __nikaia_f1); }
+        return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = grown, __nikaia_f1 = claim.right] 15 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} <= {}.capacity()", __nikaia_f0, __nikaia_f1);
     }
-    let named = if claim.at != "" { format!("{}[{}]", claim.left, claim.at) } else {
+    let named = if claim.at != "" { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = claim.left, __nikaia_f1 = claim.at] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}[{}]", __nikaia_f0, __nikaia_f1) } else {
         nikaia_std::index::or(match claim.left.strip_suffix("()") {
             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
             None => None,
         }, || nikaia_std::block::Text::from(claim.left.to_string()).into())
     };
-    if claim.apart { return format!("{} != {}", named, nikaia_std::index::or(claim.fixed, || 0)); }
+    if claim.apart { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = nikaia_std::index::or(claim.fixed, || 0)] 24 + nikaia_std::block::room(__nikaia_f0), "{} != {}", __nikaia_f0, __nikaia_f1); }
     let mut left = if named == "" { String::from("0") } else { named };
-    if claim.measured { left = format!("{}.len()", left); }
+    if claim.measured { left = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = left] 6 + nikaia_std::block::room(__nikaia_f0), "{}.len()", __nikaia_f0); }
     if claim.each && claim.left != "" { left = derived_written_each(&left); }
     let op = if claim.strict { "<" } else { "<=" };
     let right = if claim.fixed.is_some() { nikaia_std::block::Text::from(nikaia_std::index::or(claim.fixed, || 0).to_string()) } else if claim.length { derived_written_length(claim) } else if claim.each { derived_written_each(&claim.right) } else { nikaia_std::block::Text::from(claim.right.to_string()) };
-    if claim.flipped { return format!("{} {} {}", right, op, left); }
-    format!("{} {} {}", left, op, right)
+    if claim.flipped { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = right, __nikaia_f1 = op, __nikaia_f2 = left] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} {} {}", __nikaia_f0, __nikaia_f1, __nikaia_f2); }
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = left, __nikaia_f1 = op, __nikaia_f2 = right] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} {} {}", __nikaia_f0, __nikaia_f1, __nikaia_f2)
 }
 
 pub(crate) fn derived_written_each(side: &str) -> String {
-    let (list, part) = match side.split_once(".each()") { Some(__nikaia_value) => __nikaia_value, None => return format!("{}[..]", side) };
-    format!("{}[..]{}", list, part)
+    let (list, part) = match side.split_once(".each()") { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = side] 4 + nikaia_std::block::room(__nikaia_f0), "{}[..]", __nikaia_f0) };
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list, __nikaia_f1 = part] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}[..]{}", __nikaia_f0, __nikaia_f1)
 }
 
 pub(crate) fn derived_written_length(claim: &DerivedClaim) -> String {
-    let mut out = if claim.scale == 1 { format!("{}.len()", claim.right) } else { format!("{} * {}.len()", claim.scale, claim.right) };
-    if claim.offset > 0 { out = format!("{} + {}", out, claim.offset); } else if claim.offset < 0 { out = format!("{} - {}", out, 0 - claim.offset); }
+    let mut out = if claim.scale == 1 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = claim.right] 6 + nikaia_std::block::room(__nikaia_f0), "{}.len()", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = claim.scale, __nikaia_f1 = claim.right] 29 + nikaia_std::block::room(__nikaia_f1), "{} * {}.len()", __nikaia_f0, __nikaia_f1) };
+    if claim.offset > 0 { out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = out, __nikaia_f1 = claim.offset] 23 + nikaia_std::block::room(__nikaia_f0), "{} + {}", __nikaia_f0, __nikaia_f1); } else if claim.offset < 0 { out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = out, __nikaia_f1 = 0 - claim.offset] 23 + nikaia_std::block::room(__nikaia_f0), "{} - {}", __nikaia_f0, __nikaia_f1); }
     out
 }
 
@@ -2032,7 +2218,7 @@ pub(crate) fn derived_rows(around: &Around) -> Vec<String> {
             sites.push_in(nikaia_std::block::Text::from(site.1.to_string()), nikaia_std::block::place::Block);
         }
         let beside = if function.across.is_some() { "\tbeside" } else { "" }; #[allow(unused_mut, clippy::redundant_locals)] let mut claims = claims; #[allow(unused_mut, clippy::redundant_locals)] let mut sites = sites;
-        rows.push(format!("{}\t{}\t{}{}", name, nikaia_std::block::Text::from(claims.join(", ")), nikaia_std::block::Text::from(sites.join(" ")), beside));
+        rows.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = nikaia_std::block::Text::from(claims.join(", ")), __nikaia_f2 = nikaia_std::block::Text::from(sites.join(" ")), __nikaia_f3 = beside] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}\t{}\t{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3));
     }
     rows
 }
@@ -2073,7 +2259,7 @@ pub(crate) fn derived_refused_of(around: &Around, name: &str, function: &Derived
             calls += 1;
             if (failed.len() as i64) < most_refused() {
                 let how = if answer.is_none() { "unwalked" } else { "" };
-                failed.push_in(format!("{}@{}@{}", site.0, site.1, how), nikaia_std::block::place::Block);
+                failed.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = site.0, __nikaia_f1 = site.1, __nikaia_f2 = how] 42 + nikaia_std::block::room(__nikaia_f2), "{}@{}@{}", __nikaia_f0, __nikaia_f1, __nikaia_f2), nikaia_std::block::place::Block);
             }
         }
         if calls == 0 && !own { continue; }
@@ -2081,7 +2267,7 @@ pub(crate) fn derived_refused_of(around: &Around, name: &str, function: &Derived
         let right = if claim.fixed.is_some() { String::from("") } else { nikaia_std::block::Text::from(claim.right.to_string()) };
         let sides = nikaia_std::block::Text::from(vec![derived_refused_side(&function.params, &left, claim.measured && claim.at == ""), derived_refused_side(&function.params, &right, claim.length)].join("\t")); #[allow(unused_mut, clippy::redundant_locals)] let mut failed = failed;
         let of = if own { "own" } else { "beside" }; #[allow(unused_mut, clippy::redundant_locals)] let mut failed = failed;
-        rows.push(format!("{}\t{}\t{}\t{}\t{}\t{}", of, name, written, sides, calls, nikaia_std::block::Text::from(failed.join(" "))));
+        rows.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of, __nikaia_f1 = name, __nikaia_f2 = written, __nikaia_f3 = sides, __nikaia_f4 = calls, __nikaia_f5 = nikaia_std::block::Text::from(failed.join(" "))] 30 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f5), "{}\t{}\t{}\t{}\t{}\t{}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5));
     } } } }
 }
 
@@ -2094,7 +2280,7 @@ pub(crate) fn derived_refused_side(params: &[String], side: &str, length: bool) 
         if ::core::convert::AsRef::<str>::as_ref(&(param)) == ::core::convert::AsRef::<str>::as_ref(&(root)) { place = k as i64; }
     } } } }
     let of = if length { "length" } else if root != side { "field" } else { "" };
-    format!("{}\t{}\t{}", root, place, of)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = place, __nikaia_f2 = of] 24 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "{}\t{}\t{}", __nikaia_f0, __nikaia_f1, __nikaia_f2)
 }
 
 pub(crate) fn derived_gates(derived: &Derived) -> collections::BTreeMap<String, String> {
@@ -2585,7 +2771,7 @@ pub(crate) fn derived_guards_at(callee: &str, receiver: &str, args: &[Expr], gua
         let mut at = String::from("");
         for k in 0..handed.len() as i64 {
             if *unsafe { nikaia_std::proven::read(&handed, (k) as usize) } != "" && *unsafe { nikaia_std::proven::read(&handed, (k) as usize) } == guard.index {
-                at = format!("#{}", k);
+                at = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = k] 21, "#{}", __nikaia_f0);
                 break;
             }
         }
@@ -2594,7 +2780,7 @@ pub(crate) fn derived_guards_at(callee: &str, receiver: &str, args: &[Expr], gua
             let mut found = String::from("");
             for k in 0..handed.len() as i64 {
                 if *unsafe { nikaia_std::proven::read(&handed, (k) as usize) } != "" && *unsafe { nikaia_std::proven::read(&handed, (k) as usize) } == guard.other {
-                    found = format!("#{}", k);
+                    found = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = k] 21, "#{}", __nikaia_f0);
                     break;
                 }
             }
@@ -2650,15 +2836,15 @@ pub(crate) fn derived_guard_of(read: &Expr, op: BinaryOp, other: &Expr, words: &
 #[inline(always)]
 pub(crate) fn derived_guard_put(path: &str, receiver: &str, handed: &[String]) -> Option<String> {
     if receiver != "" {
-        let rest = path.strip_prefix(&*format!("{}.", receiver));
-        if rest.is_some() { return Some(format!("self.{}", nikaia_std::index::or(rest, || ""))); }
+        let rest = path.strip_prefix(&*nikaia_std::__nikaia_sized_format!([__nikaia_f0 = receiver] 1 + nikaia_std::block::room(__nikaia_f0), "{}.", __nikaia_f0));
+        if rest.is_some() { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(rest, || "")] 5 + nikaia_std::block::room(__nikaia_f0), "self.{}", __nikaia_f0)); }
     }
     for k in 0..handed.len() as i64 {
         let arg = unsafe { nikaia_std::proven::read(&handed, (k) as usize) };
         if arg == "" { continue; }
-        if path == arg { return Some(format!("#{}", k)); }
-        let rest = path.strip_prefix(&*format!("{}.", arg));
-        if rest.is_some() { return Some(format!("#{}.{}", k, nikaia_std::index::or(rest, || ""))); }
+        if path == arg { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = k] 21, "#{}", __nikaia_f0)); }
+        let rest = path.strip_prefix(&*nikaia_std::__nikaia_sized_format!([__nikaia_f0 = arg] 1 + nikaia_std::block::room(__nikaia_f0), "{}.", __nikaia_f0));
+        if rest.is_some() { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = k, __nikaia_f1 = nikaia_std::index::or(rest, || "")] 22 + nikaia_std::block::room(__nikaia_f1), "#{}.{}", __nikaia_f0, __nikaia_f1)); }
     }
     None
 }
@@ -2734,6 +2920,6 @@ pub(crate) fn derived_read_put(side: &str, params: &[String]) -> Option<String> 
     let k = match text::parse_i64(digits) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if k < 0 || k >= params.len() as i64 { return None; }
     if split.is_none() { return Some(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&params, (k) as usize) }).to_string())); }
-    Some(format!("{}.{}", *unsafe { nikaia_std::proven::read(&params, (k) as usize) }, nikaia_std::index::or(split, || ("", "")).1))
+    Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&params, (k) as usize) }, __nikaia_f1 = nikaia_std::index::or(split, || ("", "")).1] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1))
 }
 

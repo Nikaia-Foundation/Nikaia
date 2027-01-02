@@ -1,0 +1,7 @@
+warning: Unnecessary braces around assigned value.
+   --> tests/a_local_given_a_new_value_by_an_if_that_takes_the_old_one.nika:45:2
+    |
+ 45 | 	v = { grow(v, 2) }
+    |  ^^^^^^^^^^^^^^^^^^
+    |
+    = note: Remove these braces.

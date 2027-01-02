@@ -37,6 +37,10 @@ impl EmitState {
 		}
 		self.emit_program_shadow_types(world, out)
 		self.write_error_sums(world, out)
+		// A build-time program has a `main` of its own, which asks none.
+		if !whole && !host.counts_steps() {
+			out.push(self.error_registrations_item(world))
+		}
 		self.emit_program_private_traits(world, out)
 		for item in world.items {
 			// **One copy per type it was used with, and no generic original**
@@ -139,7 +143,7 @@ impl EmitState {
 			out.kani_stubs(walk.kani_contracted)
 		}
 		self.emit_program_tether_wrappers(world, walk, out)
-		self.emit_program_entry_point(world, out, host)
+		self.emit_program_entry_point(world, out, host, whole)
 		if whole && self.user_main(world) != null {
 			// **An empty table, and the reason it is empty.** `fn main` installs
 			// the hook that reads it (ADR-300 D10), so the name has to be defined
@@ -190,7 +194,7 @@ impl EmitState {
 			for field in fields {
 				walk.specialising = EmitPair { first: "", second: on.clone() }
 				walk.field_copy = EmitPair { first: parameter.clone(), second: field.name.clone() }
-				walk.at_field = EmitPair { first: parameter.clone(), second: field.name.clone() }
+				walk.turns = [f"{on} {field.name}"]
 				walk.field_names.insert(parameter.clone(), field.name.clone())
 				walk.field_types.insert(parameter.clone(), check_reflect_written(field.ty))
 				walk.field_owners.insert(parameter.clone(), on.clone())
@@ -202,7 +206,7 @@ impl EmitState {
 				walk.field_names.remove(parameter)
 				walk.field_types.remove(parameter)
 				walk.field_owners.remove(parameter)
-				walk.at_field = null
+				walk.turns = []
 				walk.field_copy = null
 				walk.specialising = null
 			}
@@ -314,7 +318,7 @@ impl EmitState {
 
 	/// **The private traits of each package whose private names this unit
 	/// reaches** (`privates_reached`), in Rust's scope: the unit is one of the
-	/// package's own tests (ADR-403 D1) or a copy of its code
+	/// package's own tests (ADR-testing-v1 D14) or a copy of its code
 	/// (ADR-specialization-1 D9), which has no `use` of it, and the package is
 	/// lowered for it with every item `pub`.
 	fn emit_program_private_traits(ref self, world: ref EmitWorld, mut out: EmitOut) {
@@ -357,6 +361,7 @@ impl EmitState {
 		world: ref EmitWorld,
 		mut out: EmitOut,
 		host: ref H,
+		whole: bool,
 	) {
 		let channel = self.error_channel(
 			world,
@@ -414,6 +419,7 @@ impl EmitState {
 			host.overlaps_user_code(),
 			host.task_view(),
 			plain,
+			whole,
 			channel,
 			types,
 			passing,

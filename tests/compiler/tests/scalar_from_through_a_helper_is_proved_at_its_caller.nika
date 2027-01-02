@@ -1,5 +1,5 @@
 // A call of `scalar::from(n)` at the top of a function the program wrote
-// makes its precondition that function's (ADR-269 D15, #1003): `letter`'s
+// makes its precondition that function's (ADR-contracts-v1 D11, #1003): `letter`'s
 // callers prove it - a literal, and a value an `if` has tested - so no call
 // is refused and none is checked at run time. `nikaia check --asserts` lists
 // it as `letter`'s precondition, proved at every call.

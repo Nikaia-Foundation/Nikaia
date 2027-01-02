@@ -1,5 +1,5 @@
 bounds in tests/a_list_written_through_its_elements_keeps_no_fact_of_them.nika: 17 indexes, 11 proved; 1 operations, 0 proved
-    32  x + x                  checked: a parameter no precondition bounds, of a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-269 D5)
+    32  x + x                  checked: a parameter no precondition bounds, of a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-contracts-v1 D4)
     41  vals[xs[0]]            checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
     41  xs[0]                  proved
     47  xs[0]                  proved

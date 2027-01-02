@@ -1,0 +1,3 @@
+pub fn wrapped() -> String sync {
+	return f"the crate is version {shim::package_version()}"
+}

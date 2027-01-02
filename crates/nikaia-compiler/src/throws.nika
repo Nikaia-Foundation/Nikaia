@@ -165,7 +165,34 @@ pub fn throws_places(
 		graph.direct.insert(key.clone(), set)
 	}
 	supervised_place(own, library, places, graph)
+	trait_methods(own, graph)
 	return places
+}
+
+/// **A trait's method throws the fatal errors its implementations here do**
+/// (ADR-345 D2, #5904), beside the `?` that stands for the rest: it reaches
+/// them as a `catch` that names nothing would, so a `catch` over a call
+/// through a bound lets them pass, and so does one over its caller.
+fn trait_methods(own: ref Ledger, mut graph: ThrowsGraph) {
+	for (name, methods) in own.traits {
+		for method in methods {
+			let key = f"{name}::{method}"
+			let contract = own.functions.get(key) ?? continue
+			if contract.fails_with.is_empty() {
+				continue
+			}
+			let mut answers: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+			for target in own.implementations.get(name)?.clone() ?? collections::BTreeSet() {
+				answers.insert(f"{target}::{method}", collections::BTreeSet())
+			}
+			// A dependency's trait brings what its own ledger says.
+			let mut itself: collections::BTreeSet[String] = collections::BTreeSet()
+			itself.extend(contract.fails_with.clone())
+			graph.direct.insert(key.clone(), itself)
+			graph.calls.insert(key.clone(), collections::BTreeSet())
+			graph.fatal_calls.insert(key, answers)
+		}
+	}
 }
 
 /// **`supervisor::run` throws its children's fatal errors themselves**
@@ -472,17 +499,16 @@ fn params_as_places(
 	}
 	// **A published field of a published type is stored into by packages this
 	// one does not see** (ADR-351 D4): its set cannot be named here.
+	// Any other field of code is a place too where nothing is stored in it
+	// (#6001): its set is then settled, and empty.
 	for (owner, contract) in own.types {
-		if !contract.public {
-			continue
-		}
 		for field in contract.fields {
-			if !field.public || !check_core_stmt_holds_code(field.ty) {
+			if !check_core_stmt_holds_code(field.ty) {
 				continue
 			}
 			let key = f"{owner}.{field.name}"
 			let mut entry: CheckStoredCode = stored.remove(key) ?? CheckStoredCode::empty()
-			entry.unresolved = true
+			entry.unresolved = entry.unresolved || contract.public && field.public
 			stored.insert(key, entry)
 		}
 	}
@@ -2257,7 +2283,7 @@ fn throws_test_node(
 }
 
 /// **The per-function entry answers what the whole-package entry answers**
-/// (ADR-100 D7, ADR-403 D3): on a call chain into a `throw`, a recursive pair
+/// (ADR-100 D7, ADR-testing-v1 D16): on a call chain into a `throw`, a recursive pair
 /// one of whose members throws, a recursive group of three with a fatal error
 /// a `catch` lets through, a declared `throws` that names nothing and its
 /// caller, and a parameter's place its function calls. The chain's head is

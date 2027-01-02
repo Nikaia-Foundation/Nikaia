@@ -1,16 +1,16 @@
-//! **What the language means, tested in the language** (ADR-269).
+//! **What the language means, tested in the language** (ADR-testing-v1).
 //!
-//! `tests/language` and `tests/build-time` are Nikaia packages, a file per
-//! topic, whose `test` blocks run programs and look at what they computed.
-//! `nikaia test --both-settings` builds each once per setting and runs each
-//! test in a process of its own, where a test of this crate used to call
-//! `rustc` and link `std` for each program on its own.
+//! `tests/language` is a Nikaia project with a directory per topic, each a
+//! package of its own (ADR-286 D37), whose `test` blocks run programs and look
+//! at what they computed. `nikaia test --both-settings` builds it once per
+//! setting and runs each test in a process of its own, where a test of this
+//! crate used to call `rustc` and link `std` for each program on its own.
 //!
-//! **Two packages, not one**, because a value computed while a package is
-//! built is a run over the whole package (#468): the topics with `comptime`s
-//! and computed defaults are kept in a small package of their own.
+//! **`src/build_time/` is a directory like the others**: a value computed while
+//! the project is built is a run over the directories it reaches, not over the
+//! whole project (#468, #6138).
 //!
-//! **In place, not in a copy**: each package keeps one path, so its builds are
+//! **In place, not in a copy**: the project keeps one path, so its builds are
 //! Cargo's to reuse and a run with nothing changed compiles nothing.
 
 #[allow(unused_imports)]
@@ -39,9 +39,4 @@ fn passes(package: &str) {
 #[test]
 fn the_language_package_passes_its_own_tests() {
     passes("language");
-}
-
-#[test]
-fn the_build_time_package_passes_its_own_tests() {
-    passes("build-time");
 }

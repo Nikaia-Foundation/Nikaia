@@ -69,7 +69,7 @@ impl CheckTexts {
     pub fn numbered(&mut self, text: &str) -> i64 {
         let next = self.texts.len() as i64;
         let place = nikaia_std::index::or(match self.known.get(nikaia_std::index::as_text(&text)) {
-            Some(__nikaia_it) => Some(*__nikaia_it),
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || next);
         if place == next {

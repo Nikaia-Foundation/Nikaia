@@ -176,9 +176,9 @@ pub(crate) fn sv_xor_table_row(table: &mut Vec<u64>, to: i64, from: i64, src: &[
 #[inline(always)]
 pub(crate) fn sv_xor_add_words4(dst: &mut Vec<u64>, at: i64, table: &[u64], f: &[i64], lo: i64, hi: i64) {
     let a = *unsafe { nikaia_std::proven::read(&f, (0) as usize) };
-    let b = *(&f[1]);
-    let c = *(&f[2]);
-    let d = *(&f[3]);
+    let b = *unsafe { nikaia_std::proven::read(&f, (1) as usize) };
+    let c = *unsafe { nikaia_std::proven::read(&f, (2) as usize) };
+    let d = *unsafe { nikaia_std::proven::read(&f, (3) as usize) };
     let mut x = lo;
     while x < hi {
         { let __nikaia_stored = *(&dst[nikaia_std::index::at(at + x)]) ^ *(&table[nikaia_std::index::at(a + x)]) ^ *(&table[nikaia_std::index::at(b + x)]) ^ *(&table[nikaia_std::index::at(c + x)]) ^ *(&table[nikaia_std::index::at(d + x)]); unsafe { nikaia_std::proven::write(&mut *dst, (at + x) as usize, __nikaia_stored) }; }
@@ -1198,7 +1198,7 @@ impl SvSat {
     }
     pub(crate) fn xor_absorb(&mut self) {
         while self.gauss.head < self.trail.len() as i64 {
-            let l = *unsafe { nikaia_std::proven::read(&self.trail, (self.gauss.head) as usize) };
+            let l = *(&self.trail[nikaia_std::index::at(self.gauss.head)]);
             self.gauss.head = unsafe { nikaia_std::proven::add::<i64>(self.gauss.head, 1) };
             let v = sv_sat_var(l);
             let mut m: i64 = 0;
@@ -1750,7 +1750,7 @@ pub(crate) fn sv_xor_test_verdict(rest: &[SvStep]) -> String {
     let mut steps: Vec<SvStep> = vec![SvStep::Input(0u32), SvStep::Input(1u32), SvStep::XorInput(0u32), SvStep::XorInput(1u32), SvStep::XorSum(vec![2u32, 3u32])];
     steps.reserve(rest.iter().size_hint().0); for step in rest.iter() { steps.push(step.clone()); }
     let v = sv_check(&sv_xor_test_query(), &sv_steps_of(&steps));
-    if v.ok { String::from("accepted") } else { format!("rejected at step {}: {}", v.step, v.reason) }
+    if v.ok { String::from("accepted") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v.step, __nikaia_f1 = v.reason] 39 + nikaia_std::block::room(__nikaia_f1), "rejected at step {}: {}", __nikaia_f0, __nikaia_f1) }
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
@@ -1807,7 +1807,7 @@ pub(crate) fn sv_xor_test_gathered(rest: &[SvStep]) -> String {
     for c in 0i32..8i32 { steps.push(SvStep::Input(c as u32)); }
     steps.reserve(rest.iter().size_hint().0); for step in rest.iter() { steps.push(step.clone()); }
     let v = sv_check(&sv_xor_test_spelled(), &sv_steps_of(&steps));
-    if v.ok { String::from("accepted") } else { format!("rejected at step {}: {}", v.step, v.reason) }
+    if v.ok { String::from("accepted") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v.step, __nikaia_f1 = v.reason] 39 + nikaia_std::block::room(__nikaia_f1), "rejected at step {}: {}", __nikaia_f0, __nikaia_f1) }
 }
 
 pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {

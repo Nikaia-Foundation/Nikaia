@@ -71,10 +71,10 @@ impl CheckState {
             return Some(String::from("f32"));
         }
         if l.is_empty() || r.is_empty() || l == r || !an_offered_number(&l) || !an_offered_number(&r) { return None; }
-        let message = format!("You're mixing {} `{}` and {} `{}` in one operation.", number_article(&l), l, number_article(&r), r);
+        let message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = number_article(&l), __nikaia_f1 = l, __nikaia_f2 = number_article(&r), __nikaia_f3 = r] 43 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "You're mixing {} `{}` and {} `{}` in one operation.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3);
         let mut note: String = String::from("An integer and a floating-point number never mix on their own: the conversion can change the value.");
-        if common_integer(&l, &r).is_none() && l != "f32" && l != "f64" && r != "f32" && r != "f64" { note = format!("Two integer types mix where one holds every value of both, and no type holds every `{}` and every `{}`.", l, r); }
-        let help = format!("Convert one side with `as`: `… as {}` or `… as {}`, whichever the result should be.", l, r);
+        if common_integer(&l, &r).is_none() && l != "f32" && l != "f64" && r != "f32" && r != "f64" { note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = l, __nikaia_f1 = r] 99 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Two integer types mix where one holds every value of both, and no type holds every `{}` and every `{}`.", __nikaia_f0, __nikaia_f1); }
+        let help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = l, __nikaia_f1 = r] 83 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Convert one side with `as`: `… as {}` or `… as {}`, whichever the result should be.", __nikaia_f0, __nikaia_f1);
         self.findings.push(check_refusal("NK1199", at, message, vec![note], Some(help)));
         None
     }
@@ -86,9 +86,9 @@ impl CheckState {
         let mut float: String = String::from("");
         if a_float_type(&l) && r.is_open() && self.number_shaped(world, rhs) { float = bare_name(&l); } else if a_float_type(&r) && l.is_open() && self.number_shaped(world, lhs) { float = bare_name(&r); }
         if float.is_empty() { return false; }
-        let message = format!("You're mixing {} `{}` and an integer in one operation.", number_article(&float), float);
+        let message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = number_article(&float), __nikaia_f1 = float] 50 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "You're mixing {} `{}` and an integer in one operation.", __nikaia_f0, __nikaia_f1);
         let note: String = String::from("An integer and a floating-point number never mix on their own: the conversion can change the value. A number takes its type among the integer types.");
-        let help = format!("Write the number with a decimal point (`2.0`), or convert it with `as {}`.", float);
+        let help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = float] 72 + nikaia_std::block::room(__nikaia_f0), "Write the number with a decimal point (`2.0`), or convert it with `as {}`.", __nikaia_f0);
         self.findings.push(check_refusal("NK1199", at, message, vec![note], Some(help)));
         true
     }
@@ -125,9 +125,9 @@ impl CheckState {
             return;
         }
         let shown = written_expression(world.words, target);
-        let message = format!("This `{}=` computes in `{}`, but `{}` holds `{}`.", binary_op_text(&op), joined, shown, x);
-        let note = format!("Two integer types compute in the one that holds every value of both, and a `{}` does not fit every `{}`.", joined, x);
-        let help = format!("Convert the value with `as {}`, which stops the program where it does not fit, or make `{}` a `{}`.", x, shown, joined);
+        let message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = binary_op_text(&op), __nikaia_f1 = joined, __nikaia_f2 = shown, __nikaia_f3 = x] 41 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "This `{}=` computes in `{}`, but `{}` holds `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3);
+        let note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = joined, __nikaia_f1 = x] 100 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Two integer types compute in the one that holds every value of both, and a `{}` does not fit every `{}`.", __nikaia_f0, __nikaia_f1);
+        let help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = x, __nikaia_f1 = shown, __nikaia_f2 = joined] 93 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Convert the value with `as {}`, which stops the program where it does not fit, or make `{}` a `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2);
         self.findings.push(check_refusal("NK1105", span, message, vec![note], Some(help)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

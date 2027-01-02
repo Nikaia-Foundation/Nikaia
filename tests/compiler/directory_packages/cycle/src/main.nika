@@ -1,0 +1,14 @@
+use http
+use model
+
+fn main() throws {
+	println(f"{http::total(3)}")
+	let r = model::back(5)
+	println(f"{model::size(r)} {r.row.id}")
+	println(f"{model::down(4)} {model::down(-1) catch { 99 }}")
+	println(f"{model::wait(3)}")
+	let mut xs: Vec[i64] = []
+	model::fill(xs, 3)
+	println(f"{xs.len()}")
+	println(model::first(" alpha beta ", 2))
+}

@@ -10,5 +10,5 @@ fn slow(x: i64) -> i64 {
 
 fn main() throws {
     let a: i64 = 1
-    println(f"{(a..3).map(fn(x) { slow(x) }).count()}")
+    println(f"{(a..=3).map(fn(x) { slow(x) }).count()}")
 }

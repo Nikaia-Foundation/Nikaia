@@ -98,7 +98,7 @@ pub(crate) fn sv_pre(book: &mut SvBook, cnf: &SvCnf, ids: &[u32]) -> SvPre {
                 None => { },
                 Some(ref b) => {
                     unit_lits.push(*unsafe { nikaia_std::proven::read(&clause, (0) as usize) });
-                    unit_ids.push(*(&ids[(c) as usize]));
+                    unit_ids.push(*unsafe { nikaia_std::proven::read(&ids, (c) as usize) });
                     held.push(SvHeld { row: b.row.clone(), src: SvSrc::Lit(*unsafe { nikaia_std::proven::read(&clause, (0) as usize) }) });
                 },
             }
@@ -169,14 +169,14 @@ pub(crate) fn sv_pre_sides(sides: &[SvHeld], lower: &mut collections::BTreeMap<u
                 None => true,
                 Some(had) => v < had.value,
             };
-            if tighter { upper.insert(col, SvPreSide { value: v, src: h.src }); }
+            if tighter { upper.insert(col, SvPreSide { value: v, src: h.src.clone() }); }
         } else if *unsafe { nikaia_std::proven::read(&h.row.ks, (0) as usize) } == -1 {
             let v = h.row.constant;
             let tighter = match lower.get(&col) {
                 None => true,
                 Some(had) => v > had.value,
             };
-            if tighter { lower.insert(col, SvPreSide { value: v, src: h.src }); }
+            if tighter { lower.insert(col, SvPreSide { value: v, src: h.src.clone() }); }
         }
     }
     true
@@ -194,7 +194,7 @@ pub(crate) fn sv_pre_literal(book: &mut SvBook, out: &mut SvPre, l: u32, lower: 
             None => { },
             Some(s) => {
                 let m = match k.checked_abs() { Some(__nikaia_value) => __nikaia_value, None => return false };
-                let lemma = book.farkas(vec![SvSrc::Lit(l), s.src], vec![1, m]);
+                let lemma = book.farkas(vec![SvSrc::Lit(l), s.src.clone()], vec![1, m]);
                 match lemma {
                     None => { },
                     Some(ref made) => { out.lemmas.push(made.clone()); },
@@ -215,7 +215,7 @@ pub(crate) fn sv_pre_literal(book: &mut SvBook, out: &mut SvPre, l: u32, lower: 
             let high = match hi { Some(__nikaia_value) => __nikaia_value, None => return false };
             if low.value == high.value {
                 let m = match k.checked_abs() { Some(__nikaia_value) => __nikaia_value, None => return false };
-                sources.push(if k > 0 { low.src } else { high.src });
+                sources.push(if k > 0 { low.src.clone() } else { high.src.clone() });
                 multipliers.push(m);
             }
         }
@@ -312,7 +312,7 @@ pub(crate) fn sv_pre_propagated(book: &mut SvBook, rows: &[SvHeld], lower: &mut 
                     continue;
                 }
                 if derived >= sv_pre_derived() || book.log.over() { return None; }
-                let mut sources: Vec<SvSrc> = vec![h.src];
+                let mut sources: Vec<SvSrc> = vec![h.src.clone()];
                 let mut multipliers: Vec<i64> = vec![1];
                 let mut j: i64 = 0;
                 while j < n {
@@ -320,7 +320,7 @@ pub(crate) fn sv_pre_propagated(book: &mut SvBook, rows: &[SvHeld], lower: &mut 
                         let kj = *(&h.row.ks[(j) as usize]);
                         let side = if kj > 0 { lower.get(unsafe { nikaia_std::proven::read(&h.row.cols, (j) as usize) }) } else { upper.get(unsafe { nikaia_std::proven::read(&h.row.cols, (j) as usize) }) };
                         let s = match side { Some(__nikaia_value) => __nikaia_value, None => return None };
-                        sources.push(s.src);
+                        sources.push(s.src.clone());
                         multipliers.push(match kj.checked_abs() { Some(__nikaia_value) => __nikaia_value, None => return None });
                     }
                     j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };

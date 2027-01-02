@@ -1,4 +1,4 @@
-// ADR-403 D1, D2 (#2135): a program in a package's own `tests/` reaches the
+// ADR-testing-v1 D14, D15 (#2135): a program in a package's own `tests/` reaches the
 // package's non-`pub` names; every other program is still refused (`NK1110`).
 // `pk` has a private `secret`; `user` depends on `pk`, and neither its own
 // `tests/` program nor its `src/main.nika` is one of `pk`'s tests.

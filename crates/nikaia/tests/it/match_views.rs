@@ -1,12 +1,12 @@
 //! **A `match` over a place reads its parts and leaves it whole**
-//! ([ADR-291](../../../docs/specification/adr/adr-291.md), issue #168
+//! ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md), issue #168
 //! issue #168, Part I 6.5). An arm that bound a part of a name
 //! took the part by value; the name was gone afterwards, and a second read of
 //! it was `rustc`'s *use of moved value*. A part that does not copy and that
 //! the arm only reads is now bound as a view; one the arm keeps, returns or
 //! hands back as its value is taken as before, and a number is copied as
 //! before. What the programs compute, at both settings of `user-pool`,
-//! is `tests/language/src/match_views.nika`; here stays how a part is bound.
+//! is `tests/language/src/patterns/match_views.nika`; here stays how a part is bound.
 
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;

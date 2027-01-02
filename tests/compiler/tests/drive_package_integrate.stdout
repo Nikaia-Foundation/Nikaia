@@ -49,32 +49,38 @@ PREPARED already: 0.0.8 <0.0.8: one>
 PACKAGE <0.0.8: one> was found green before: not checked again
 PACKAGE-PUSHED 24.12 <0.0.8: one>: ci/integrator
 exit 0, whole checks: 0, steps: none, ci/integrator: <0.0.8: one>, HEAD: 0.0.8: one
-== a repair after a red run, a step red
+== a repair of a test alone
 PREPARED already: 0.0.8 <0.0.8: one>, commits after it: 1
+PACKAGE 24.12 <a test repaired>: the scripts check, <0.0.8: one> was found green
+PACKAGE <a test repaired> green, the scripts check
+PACKAGE-PUSHED 24.12 <a test repaired>: ci/integrator
+exit 0, whole checks: 0, steps: some, ci/integrator: <a test repaired>, HEAD: a test repaired
+== a repair after a red run, a step red
+PREPARED already: 0.0.8 <0.0.8: one>, commits after it: 2
 PACKAGE 24.12 <repair>: the whole check
 LOCAL RED nikaia run scripts/unproved.nika -- --check
 PACKAGE-RED 24.12 <repair>: nikaia run scripts/unproved.nika -- --check
-exit 1, whole checks: 1, steps: some, ci/integrator: <0.0.8: one>, HEAD: repair
+exit 1, whole checks: 1, steps: some, ci/integrator: <a test repaired>, HEAD: repair
 == the repair green
-PREPARED already: 0.0.8 <0.0.8: one>, commits after it: 1
+PREPARED already: 0.0.8 <0.0.8: one>, commits after it: 2
 PACKAGE 24.12 <repair>: the whole check
 PACKAGE <repair> green, the whole check
 PACKAGE-PUSHED 24.12 <repair>: ci/integrator
 exit 0, whole checks: 1, steps: some, ci/integrator: <repair>, HEAD: repair
 == develop moved
 PACKAGE merged develop <beside 1>
-PREPARED already: 0.0.8 <0.0.8: one>, commits after it: 3
+PREPARED already: 0.0.8 <0.0.8: one>, commits after it: 4
 PACKAGE 24.12 <Merge develop into the package>: the whole check
 PACKAGE <Merge develop into the package> green, the whole check
 PACKAGE-PUSHED 24.12 <Merge develop into the package>: ci/integrator
 exit 0, whole checks: 1, steps: some, ci/integrator: <Merge develop into the package>, HEAD: Merge develop into the package
 == a priority package, develop pending
-PREPARED already: 0.0.8 <0.0.8: one>, commits after it: 4
+PREPARED already: 0.0.8 <0.0.8: one>, commits after it: 5
 PACKAGE <mended> was found green before: not checked again
 PACKAGE-WAITS 24.12.priority.fix <mended>: develop is pending at <beside 1>; not pushed, call this again when it is green
 exit 3, whole checks: 0, steps: none, ci/integrator: <Merge develop into the package>, HEAD: mended
 == a priority package, develop red
-PREPARED already: 0.0.8 <0.0.8: one>, commits after it: 4
+PREPARED already: 0.0.8 <0.0.8: one>, commits after it: 5
 PACKAGE <mended> was found green before: not checked again
 PACKAGE-PUSHED 24.12.priority.fix <mended>: ci/integrator
 exit 0, whole checks: 0, steps: none, ci/integrator: <mended>, HEAD: mended
@@ -84,3 +90,18 @@ exit 4, whole checks: 0, steps: none, ci/integrator: <aside>, HEAD: a second rep
 == landed
 PACKAGE-REFUSED 24.12: develop holds <one> already
 exit 2, whole checks: 0, steps: none, ci/integrator: <aside>, HEAD: a second repair
+== --land: a workflow changed
+PACKAGE 24.12-2 <a workflow>: the whole check
+PACKAGE <a workflow> green, the whole check
+PACKAGE-PUSHED 24.12-2 <a workflow>: queue/24.12-2, checked/24.12-2 and checked-at/24.12-2
+PACKAGE-LOOK 24.12-2: .github/w changed
+PACKAGE-REFUSED 24.12-2: pushed and marked, not landed: look at the lines above, then --integrate-package 24.12-2
+exit 2, whole checks: 1, steps: some, ci/integrator: <a second repair>, HEAD: a workflow
+== --land
+PACKAGE 24.12-3 <last>: the whole check
+PACKAGE <last> green, the whole check
+PACKAGE-PUSHED 24.12-3 <last>: queue/24.12-3, checked/24.12-3 and checked-at/24.12-3
+NO BUMP: no changelog line
+PACKAGE <last> was found green before: not checked again
+PACKAGE-PUSHED 24.12-3 <last>: ci/integrator
+exit 0, whole checks: 1, steps: some, ci/integrator: <last>, HEAD: last

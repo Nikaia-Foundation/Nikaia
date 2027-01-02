@@ -9,10 +9,10 @@ impl CheckState {
         #[allow(unused_mut)] let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         named.reserve_in(params.iter().size_hint().0, nikaia_std::block::place::Block); for param in params.iter() {
             let param = *param;
-            named.push_in(format!("`{}`", world.words.resolve(param)), nikaia_std::block::place::Block);
+            named.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(param)] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), nikaia_std::block::place::Block);
         }
         let first = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&params, (0) as usize) }).to_string()); #[allow(unused_mut, clippy::redundant_locals)] let mut named = named;
-        self.findings.push(check_refusal("NK2103", span, format!("This task's lambda takes {}, but a task isn't given any arguments.", nikaia_std::block::Text::from(named.join(", "))), vec![String::from("`async` starts a body without arguments; the body takes what it needs from the code around it.")], Some(format!("Remove the argument list: `async(detached) fn {{ … }}`. If `{}` is a value from here, declare it before the task and use it inside.", first))));
+        self.findings.push(check_refusal("NK2103", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(named.join(", "))] 64 + nikaia_std::block::room(__nikaia_f0), "This task's lambda takes {}, but a task isn't given any arguments.", __nikaia_f0), vec![String::from("`async` starts a body without arguments; the body takes what it needs from the code around it.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first] 129 + nikaia_std::block::room(__nikaia_f0), "Remove the argument list: `async(detached) fn {{ … }}`. If `{}` is a value from here, declare it before the task and use it inside.", __nikaia_f0))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -32,8 +32,8 @@ impl CheckState {
         let of_std = !self.modules.contains(nikaia_std::index::as_text(&package));
         let name = &field.name;
         if of_std { self.facts.std_helpers_reached.insert(span.start as i64); } else { self.facts.privates_reached.insert(span.start as i64, nikaia_std::block::Text::from(package.to_string())); }
-        let help: String = if of_std { format!("`{}` is the runtime's own; use what `{}` makes public.", name, package) } else { format!("Write `pub {}` in `{}`, or use a public method the type offers.", name, package) };
-        self.findings.push(check_refusal("NK1110", span, format!("You can't reach `{}.{}` from here: it's private to `{}`.", ty, name, package), vec![String::from("A field is private to its package unless it's declared `pub`.")], Some(help)));
+        let help: String = if of_std { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = package] 50 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is the runtime's own; use what `{}` makes public.", __nikaia_f0, __nikaia_f1) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = package] 59 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `pub {}` in `{}`, or use a public method the type offers.", __nikaia_f0, __nikaia_f1) };
+        self.findings.push(check_refusal("NK1110", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = name, __nikaia_f2 = package] 50 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "You can't reach `{}.{}` from here: it's private to `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![String::from("A field is private to its package unless it's declared `pub`.")], Some(help)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -45,8 +45,8 @@ impl CheckState {
         if contract.public || check_access_by_a_public_trait(world, name) { return; }
         if helper { self.facts.std_helpers_reached.insert(span.start as i64); } else { self.facts.privates_reached.insert(span.start as i64, nikaia_std::block::Text::from(module.to_string())); }
         if module == self.flow.copied_from || !(self.modules.contains(nikaia_std::index::as_text(&module)) || helper) { return; }
-        let help: String = if self.modules.contains(nikaia_std::index::as_text(&module)) { format!("Write {} in `{}`, or use something it makes public.", check_access_made_public(world, &module, &item), module) } else { format!("`{}` is a helper inside `std`; use something `{}` makes public.", item, module) };
-        self.findings.push(check_refusal("NK1110", span, format!("You can't use `{}` from here: it's private to `{}`.", item, module), vec![String::from("Everything is private to its package unless it's declared `pub`.")], Some(help)));
+        let help: String = if self.modules.contains(nikaia_std::index::as_text(&module)) { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = check_access_made_public(world, &module, &item), __nikaia_f1 = module] 47 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write {} in `{}`, or use something it makes public.", __nikaia_f0, __nikaia_f1) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = item, __nikaia_f1 = module] 59 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is a helper inside `std`; use something `{}` makes public.", __nikaia_f0, __nikaia_f1) };
+        self.findings.push(check_refusal("NK1110", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = item, __nikaia_f1 = module] 47 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "You can't use `{}` from here: it's private to `{}`.", __nikaia_f0, __nikaia_f1), vec![String::from("Everything is private to its package unless it's declared `pub`.")], Some(help)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -54,7 +54,7 @@ impl CheckState {
         let mut names: Vec<String> = vec![];
         names.reserve(signature.config.iter().size_hint().0); for option in signature.config.iter() { names.push(nikaia_std::block::Text::from(option.name.to_string())); }
         if names.is_empty() && signature.params.is_empty() && name != "trusted" {
-            self.findings.push(check_refusal("NK1109", span, format!("`{}` has no option called `{}`.", key, name), vec![format!("`{}` takes no arguments and no options.", key)], Some(format!("Leave `{}` out.", name))));
+            self.findings.push(check_refusal("NK1109", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = name] 27 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` has no option called `{}`.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 37 + nikaia_std::block::room(__nikaia_f0), "`{}` takes no arguments and no options.", __nikaia_f0)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 13 + nikaia_std::block::room(__nikaia_f0), "Leave `{}` out.", __nikaia_f0))));
             return;
         }
         self.no_such_option_among(key, name, &names, span);
@@ -64,77 +64,83 @@ impl CheckState {
     pub(crate) fn no_such_option_among(&mut self, key: &str, name: &str, names: &[String], span: &Span) {
         let near = nearest_name(name, names);
         let note: String = match names.len() as i64 {
-            0 => format!("`{}` takes no options: its declaration has no `;`.", key),
-            _ => format!("Its options are {}.", names_listed(names)),
+            0 => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 48 + nikaia_std::block::room(__nikaia_f0), "`{}` takes no options: its declaration has no `;`.", __nikaia_f0),
+            _ => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = names_listed(names)] 17 + nikaia_std::block::room(__nikaia_f0), "Its options are {}.", __nikaia_f0),
         };
         let mut help: String = String::from("Use one of the options it has.");
-        if near.is_some() { help = format!("Did you mean `{}`?", nikaia_std::index::or(near.as_deref(), || "")); } else if names.is_empty() { help = String::from("Pass it as a plain argument, without a name."); }
+        if near.is_some() { help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(near.as_deref(), || "")] 16 + nikaia_std::block::room(__nikaia_f0), "Did you mean `{}`?", __nikaia_f0); } else if names.is_empty() { help = String::from("Pass it as a plain argument, without a name."); }
         if name == "workers" && nikaia_std::list::contains(&names, &"limit") { help = String::from("`workers:` is now `limit:` (ADR-async-v7 D27)."); }
         if name == "trusted" { help = trusted_help(key); }
-        self.findings.push(check_refusal("NK1109", span, format!("`{}` has no option called `{}`.", key, name), vec![note], Some(help)));
+        self.findings.push(check_refusal("NK1109", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = name] 27 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` has no option called `{}`.", __nikaia_f0, __nikaia_f1), vec![note], Some(help)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_struct_nothing_declares(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, span: &Span) {
-        let is_a_function = world.own.functions.contains_key(nikaia_std::index::as_text(&name)) || world.library.functions.contains_key(nikaia_std::index::as_text(&name)) || world.own.functions.contains_key(nikaia_std::index::as_text(&(format!("{}::new", name))));
+        let is_a_function = world.own.functions.contains_key(nikaia_std::index::as_text(&name)) || world.library.functions.contains_key(nikaia_std::index::as_text(&name)) || world.own.functions.contains_key(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0))));
         let mut note: String = String::from("Braces after a name build a struct, and no struct of that name is declared here or in a package you use.");
         let mut help: String = String::from("Declare the `struct`, or fix the name.");
         if is_a_function {
-            note = format!("`{}` is a function, not a type. A call that passes only options is written with parentheses: `{}(option: value)`.", name, name);
-            help = format!("Write `{}(option: value)`.", name);
+            note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name] 109 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is a function, not a type. A call that passes only options is written with parentheses: `{}(option: value)`.", __nikaia_f0, __nikaia_f1);
+            help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 24 + nikaia_std::block::room(__nikaia_f0), "Write `{}(option: value)`.", __nikaia_f0);
         }
-        self.findings.push(check_refusal("NK1135", span, format!("There's no struct called `{}`.", name), vec![note], Some(help)));
+        self.findings.push(check_refusal("NK1135", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 28 + nikaia_std::block::room(__nikaia_f0), "There's no struct called `{}`.", __nikaia_f0), vec![note], Some(help)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_literal_written_like_a_call(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, config: &[ConfigArg], span: &Span) {
         let mut fields: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         fields.reserve_in(config.iter().size_hint().0, nikaia_std::block::place::Block); for setting in config.iter() { fields.push_in(nikaia_std::block::Text::from(world.words.resolve(setting.name).to_string()), nikaia_std::block::place::Block); }
-        self.findings.push(check_refusal("NK1146", span, format!("Build a `{}` with braces, not parentheses.", name), vec![String::from("Parentheses after a type call its constructor; a struct literal with field names uses braces.")], Some(format!("Write `{} {{ {}: … }}`.", name, nikaia_std::block::Text::from(fields.join(": …, "))))));
+        self.findings.push(check_refusal("NK1146", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 40 + nikaia_std::block::room(__nikaia_f0), "Build a `{}` with braces, not parentheses.", __nikaia_f0), vec![String::from("Parentheses after a type call its constructor; a struct literal with field names uses braces.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = nikaia_std::block::Text::from(fields.join(": …, "))] 19 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `{} {{ {}: … }}`.", __nikaia_f0, __nikaia_f1))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn an_or_pattern_that_binds_unevenly(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, span: &Span) {
+    pub(crate) fn names_an_alternative_binds(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, over_error: bool) -> Vec<String> {
+        if over_error && self.a_type_named_whole(world, pattern).is_some() { return vec![]; }
+        pattern_names(world, pattern)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn an_or_pattern_that_binds_unevenly(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, over_error: bool, span: &Span) {
         match pattern {
             MatchPattern::Or(alternatives) => {
                 if alternatives.is_empty() { return; }
                 let mut first: collections::BTreeSet<String> = collections::BTreeSet::new();
-                first.extend(pattern_names(world, unsafe { nikaia_std::proven::read(&alternatives, (0) as usize) }));
+                first.extend(self.names_an_alternative_binds(world, unsafe { nikaia_std::proven::read(&alternatives, (0) as usize) }, over_error));
                 let mut at: i64 = 1;
                 while at < alternatives.len() as i64 {
                     let _nikaia_turn = nikaia_std::block::Turn::start();
                     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
-                    names.extend(pattern_names(world, unsafe { nikaia_std::proven::read(&alternatives, (at) as usize) }));
+                    names.extend(self.names_an_alternative_binds(world, unsafe { nikaia_std::proven::read(&alternatives, (at) as usize) }, over_error));
                     if names != first {
                         let mut missing: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                         for name in first.iter() { if !names.contains(nikaia_std::index::as_text(&name)) { missing.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); } }
                         for name in names.iter() { if !first.contains(nikaia_std::index::as_text(&name)) { missing.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); } }
                         missing.sort();
-                        self.findings.push(check_refusal("NK1155", span, format!("The alternatives of this pattern don't all bind the same names: `{}`.", nikaia_std::block::Text::from(missing.join("`, `"))), vec![String::from("Every alternative of an `|` pattern has to bind the same names, because the arm's body doesn't know which one matched.")], Some(String::from("Bind the same names in each alternative, or write a separate arm for each."))));
+                        self.findings.push(check_refusal("NK1155", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(missing.join("`, `"))] 67 + nikaia_std::block::room(__nikaia_f0), "The alternatives of this pattern don't all bind the same names: `{}`.", __nikaia_f0), vec![String::from("Every alternative of an `|` pattern has to bind the same names, because the arm's body doesn't know which one matched.")], Some(String::from("Bind the same names in each alternative, or write a separate arm for each."))));
                         break;
                     }
                     at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                 }
-                for alternative in alternatives.iter() { self.an_or_pattern_that_binds_unevenly(world, alternative, span); }
+                for alternative in alternatives.iter() { self.an_or_pattern_that_binds_unevenly(world, alternative, over_error, span); }
             },
-            MatchPattern::Tuple { parts, .. } => { for part in parts.iter() { self.an_or_pattern_that_binds_unevenly(world, part, span); } },
-            MatchPattern::List(parts) => { for part in parts.iter() { self.an_or_pattern_that_binds_unevenly(world, part, span); } },
-            MatchPattern::Named { fields, .. } => { for field in fields.iter() { self.an_or_pattern_that_binds_unevenly(world, &field.pat, span); } },
+            MatchPattern::Tuple { parts, .. } => { for part in parts.iter() { self.an_or_pattern_that_binds_unevenly(world, part, false, span); } },
+            MatchPattern::List(parts) => { for part in parts.iter() { self.an_or_pattern_that_binds_unevenly(world, part, false, span); } },
+            MatchPattern::Named { fields, .. } => { for field in fields.iter() { self.an_or_pattern_that_binds_unevenly(world, &field.pat, false, span); } },
             _ => { },
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_case_is_missing(&mut self, missing: &str, span: &Span) { self.findings.push(check_refusal("NK1151", span, format!("This `match` doesn't handle `{}`.", missing), vec![String::from("A `match` has to handle every case, so that adding a variant to a type shows you every place that needs to know.")], Some(String::from("Add an arm for it, or `else => …` for everything else.")))); }
+    pub(crate) fn a_case_is_missing(&mut self, missing: &str, span: &Span) { self.findings.push(check_refusal("NK1151", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = missing] 31 + nikaia_std::block::room(__nikaia_f0), "This `match` doesn't handle `{}`.", __nikaia_f0), vec![String::from("A `match` has to handle every case, so that adding a variant to a type shows you every place that needs to know.")], Some(String::from("Add an arm for it, or `else => …` for everything else.")))); }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn names_the_argument(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, at: i64) -> (String, Option<String>) {
     let prose: String = match expr {
-        Expr::Variable(name, _) => { let name = *name; format!("`{}`", world.words.resolve(name)) },
-        Expr::Field { name, .. } => { let name = *name; format!("the `{}` this passes", world.words.resolve(name)) },
-        _ => format!("argument {}", unsafe { nikaia_std::proven::add::<i64>(at, 1) }),
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(name)] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0) },
+        Expr::Field { name, .. } => { let name = *name; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(name)] 18 + nikaia_std::block::room(__nikaia_f0), "the `{}` this passes", __nikaia_f0) },
+        _ => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unsafe { nikaia_std::proven::add::<i64>(at, 1) }] 29, "argument {}", __nikaia_f0),
     };
     (prose, dotted_path(world, expr))
 }
@@ -153,7 +159,7 @@ pub(crate) fn dotted_path(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_,
 // this was written - see `contracts::sync`.
 pub(crate) fn dotted_field(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, base: &Expr, name: winnow_grammar::Symbol) -> Option<String> {
     let held = match dotted_path(world, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    Some(format!("{}.{}", held, world.words.resolve(name)))
+    Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held, __nikaia_f1 = world.words.resolve(name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -175,18 +181,18 @@ pub(crate) fn a_last_segment(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_access_made_public(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, module: &str, item: &str) -> String {
-    let at = match nikaia_std::text::find_first(&item, &"::") { Some(__nikaia_value) => __nikaia_value, None => return format!("`pub fn {}`", item) };
+    let at = match nikaia_std::text::find_first(&item, &"::") { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = item] 9 + nikaia_std::block::room(__nikaia_f0), "`pub fn {}`", __nikaia_f0) };
     let owner = nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&item, 0, __nikaia_at) } }.to_string());
-    for view in world.beside.iter() { if check_core_dsl_grammar_in(view, module, &owner).is_some() { return format!("`pub grammar {}`", owner); } }
+    for view in world.beside.iter() { if check_core_dsl_grammar_in(view, module, &owner).is_some() { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner] 14 + nikaia_std::block::room(__nikaia_f0), "`pub grammar {}`", __nikaia_f0); } }
     let method = { let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&item, __nikaia_at) } };
     for (named, types) in world.own.implementations.iter() {
-        let theirs = match named.strip_prefix(&*format!("{}::", module)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if types.contains(nikaia_std::index::as_text(&(format!("{}::{}", module, owner)))) && nikaia_std::index::or(match world.own.traits.get(nikaia_std::index::as_text(&named)) {
+        let theirs = match named.strip_prefix(&*nikaia_std::__nikaia_sized_format!([__nikaia_f0 = module] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if types.contains(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = module, __nikaia_f1 = owner] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)))) && nikaia_std::index::or(match world.own.traits.get(nikaia_std::index::as_text(&named)) {
             Some(__nikaia_it) => Some(__nikaia_it.contains(nikaia_std::index::as_text(&method))),
             None => None,
-        }, || false) { return format!("`pub trait {}`", theirs); }
+        }, || false) { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = theirs] 12 + nikaia_std::block::room(__nikaia_f0), "`pub trait {}`", __nikaia_f0); }
     }
-    format!("`pub fn {}` in the `impl` of `{}`", method, owner)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method, __nikaia_f1 = owner] 29 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`pub fn {}` in the `impl` of `{}`", __nikaia_f0, __nikaia_f1)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -195,9 +201,9 @@ pub(crate) fn check_access_by_a_public_trait(world: &CheckWorld<'_, '_, '_, '_, 
     let (ty, method) = match name.rsplit_once("::") { Some(__nikaia_value) => __nikaia_value, None => return false };
     let (package, _) = match ty.split_once("::") { Some(__nikaia_value) => __nikaia_value, None => return false };
     for (named, types) in world.own.implementations.iter() {
-        let by_path = format!("{}::{}", package, named);
+        let by_path = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = package, __nikaia_f1 = named] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
         if !types.contains(nikaia_std::index::as_text(&ty)) || world.own.implementations.contains_key(nikaia_std::index::as_text(&by_path)) { continue; }
-        let key = format!("{}::{}", named, method);
+        let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = method] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
         if world.own.traits.contains_key(nikaia_std::index::as_text(&named)) || world.library.traits.contains_key(nikaia_std::index::as_text(&named)) {
             let own: Option<FnContract> = match world.own.functions.get(nikaia_std::index::as_text(&key)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),

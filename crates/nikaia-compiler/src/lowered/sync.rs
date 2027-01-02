@@ -191,7 +191,7 @@ impl nikaia_std::block::DeepSize for SyncNoted {
     }
 }
 
-pub fn sync_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(i64, &Expr) -> Vec<Expr>) -> SyncNoted {
+pub fn sync_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(i64, &Expr) -> Vec<Expr>) -> SyncNoted {
     let methods: collections::BTreeMap<String, MethodsCalled> = resolved.iter().map(|entry| { (nikaia_std::block::Text::from(entry.0.to_string()), MethodsCalled { resolved: entry.1.resolved.copy_owned(), unseen: entry.1.unresolved || entry.1.code_pauses, fields: collections::BTreeSet::new(), swallowed: collections::BTreeMap::new() }) }).collect();
     let mut graph = SyncGraph { methods, code_called: code_called_of(resolved), nodes: collections::BTreeMap::new(), unit: 0 };
     for unit in 0..units.len() as i64 {
@@ -294,13 +294,13 @@ pub fn unit_sync(items: &[Spanned<Item>], names: &winnow_grammar::InternerContex
                 let name = *name;
                 let declaring = nikaia_std::block::Text::from(names.resolve(name).to_string());
                 for method in methods.iter() {
-                    let key = format!("{}::{}", declaring, names.resolve(method.node.name));
+                    let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = declaring, __nikaia_f1 = names.resolve(method.node.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
                     graph.nodes.insert(key, leaf(!method.node.is_sync));
                 }
             },
             Item::Grammar(def) => {
                 let named = nikaia_std::block::Text::from(names.resolve(def.name).to_string());
-                for rule in def.rules.iter() { if rule.is_entry { graph.nodes.insert(format!("{}::{}", named, names.resolve(rule.name)), leaf(false)); } }
+                for rule in def.rules.iter() { if rule.is_entry { graph.nodes.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = names.resolve(rule.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), leaf(false)); } }
             },
             _ => { },
         }
@@ -318,7 +318,7 @@ pub(crate) fn leaf(blocked: bool) -> SyncNode { SyncNode { reach: SyncReach { bl
 
 pub(crate) fn declared_by(trait_name: Option<&winnow_grammar::Symbol>, method: &str, names: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, node: &mut SyncNode) {
     let named = match trait_name { Some(__nikaia_value) => __nikaia_value, None => return };
-    let declared = format!("{}::{}", names.resolve(*named), method);
+    let declared = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = names.resolve(*named), __nikaia_f1 = method] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
     if own.functions.contains_key(nikaia_std::index::as_text(&declared)) { node.reach.calls.insert(declared); } else if library.functions.contains_key(nikaia_std::index::as_text(&declared)) {
         let entry = nikaia_std::index::or(match *nikaia_std::index::get(&library.functions, &declared) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -414,7 +414,7 @@ pub(crate) fn sync_node(seen: &[Seen], items: &[Spanned<Item>], code: &collectio
         match one {
             Seen::Joins { construct, span } => {
                 found.reach.blocked = true;
-                first_site(span, &format!("an `{}` block", construct), &mut found);
+                first_site(span, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = construct] 11 + nikaia_std::block::room(__nikaia_f0), "an `{}` block", __nikaia_f0), &mut found);
             },
             Seen::Call { name, node, span, .. } => {
                 let node = *node;
@@ -437,7 +437,7 @@ pub(crate) fn sync_node(seen: &[Seen], items: &[Spanned<Item>], code: &collectio
 
 pub(crate) fn code_call(called: &CheckCodeCalled, name: &str, span: &Span, node: &mut SyncNode) {
     if !called.pauses { return; }
-    first_site(span, &format!("`{}`", name), node);
+    first_site(span, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), node);
     if called.parameter.is_empty() { node.reach.blocked = true; } else { node.reach.through_code.insert(nikaia_std::block::Text::from(called.parameter.to_string())); }
 }
 
@@ -449,7 +449,7 @@ pub(crate) fn sync_call(callee: Option<&Callee>, span: &Span, code: &collections
             let never_pauses = *never_pauses;
             if !never_pauses {
                 node.reach.blocked = true;
-                first_site(span, &format!("`{}`", key), node);
+                first_site(span, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), node);
             }
         },
         Callee::Opaque(name) => { opaque_call((name).as_deref(), span, code, node); },
@@ -467,16 +467,16 @@ pub(crate) fn opaque_call(name: Option<&str>, span: &Span, code: &collections::B
     let called = match name { Some(__nikaia_value) => __nikaia_value, None => return };
     if code.contains_key(nikaia_std::index::as_text(&called)) {
         if nikaia_std::index::or(*nikaia_std::index::get(&code, called), || false) {
-            first_site(span, &format!("`{}`", called), node);
+            first_site(span, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = called] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), node);
             node.reach.through_code.insert(nikaia_std::block::Text::from(called.to_string()));
         }
         return;
     }
     node.reach.blocked = true;
-    first_site(span, &format!("`{}`", called), node);
+    first_site(span, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = called] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), node);
 }
 
-pub(crate) fn first_site(span: &Span, what: &str, node: &mut SyncNode) { if node.site.is_none() { node.site = Some(Site { span: *span, what: nikaia_std::block::Text::from(what.to_string()) }); } }
+pub(crate) fn first_site(span: &Span, what: &str, node: &mut SyncNode) { if node.site.is_none() { node.site = Some(Site { span: span.clone(), what: nikaia_std::block::Text::from(what.to_string()) }); } }
 
 #[inline(always)]
 pub(crate) fn sync_methods(resolved: Option<&MethodsCalled>, own: &Ledger, library: &Ledger, node: &mut SyncNode) {
@@ -525,7 +525,7 @@ impl nikaia_std::block::DeepSize for Promise {
     }
 }
 
-pub fn sync_violations(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Vec<Violation> {
+pub fn sync_violations(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Vec<Violation> {
     let mut found = unit_violations(view.items, view.words, &mut |name| { view.unaliased(name) }, &mut *holes_of, own, library, &code_called_of(resolved));
     found.sort_by_key(|v| { v.span.start });
     found
@@ -567,7 +567,7 @@ pub(crate) fn once_per_site(found: &[Violation]) -> Vec<Violation> {
     let mut said: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut kept: Vec<Violation> = vec![];
     kept.reserve(found.iter().size_hint().0); for v in found.iter() {
-        let key = format!("{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}", v.span.start, v.span.end, v.caller, v.promise, v.callee, v.from_library, v.unpromised, v.construct);
+        let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v.span.start, __nikaia_f1 = v.span.end, __nikaia_f2 = v.caller, __nikaia_f3 = v.promise, __nikaia_f4 = v.callee, __nikaia_f5 = v.from_library, __nikaia_f6 = v.unpromised, __nikaia_f7 = v.construct] 69 + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6, __nikaia_f7);
         if said.contains(nikaia_std::index::as_text(&key)) { continue; }
         said.insert(key);
         kept.push(v.clone());
@@ -625,7 +625,7 @@ pub(crate) fn promise_of(caller: &str, args: &[FnArg], body: &Block, is_sync: bo
     let mut promise: String = String::from("sync"); #[allow(unused_mut, clippy::redundant_locals)] let mut named = named;
     if !named.is_empty() {
         let joined = nikaia_std::block::Text::from(named.join(", "));
-        promise = format!("sync({})", joined);
+        promise = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = joined] 6 + nikaia_std::block::room(__nikaia_f0), "sync({})", __nikaia_f0);
     }
     Some(Promise { caller: nikaia_std::block::Text::from(caller.to_string()), promise, allowed, code: kept, called: nikaia_std::index::or(match called {
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
@@ -695,7 +695,7 @@ pub(crate) fn pausing_call(callee: Option<&Callee>, span: &Span, promise: &Promi
 
 pub(crate) fn unpromised(claim: &Sync) -> bool { claim.is_unpromised() }
 
-pub(crate) fn violation(promise: &Promise, span: &Span, callee: &str, from_library: bool, unpromised: bool, construct: bool) -> Violation { Violation { span: *span, caller: nikaia_std::block::Text::from(promise.caller.to_string()), promise: nikaia_std::block::Text::from(promise.promise.to_string()), callee: nikaia_std::block::Text::from(callee.to_string()), from_library, unpromised, construct, pauses_here: String::from(""), level: String::from("") } }
+pub(crate) fn violation(promise: &Promise, span: &Span, callee: &str, from_library: bool, unpromised: bool, construct: bool) -> Violation { Violation { span: span.clone(), caller: nikaia_std::block::Text::from(promise.caller.to_string()), promise: nikaia_std::block::Text::from(promise.promise.to_string()), callee: nikaia_std::block::Text::from(callee.to_string()), from_library, unpromised, construct, pauses_here: String::from(""), level: String::from("") } }
 
 pub(crate) fn sync_test_node(graph: &mut collections::BTreeMap<String, SyncReach>, name: String, blocked: bool, calls: &[&'static str]) {
     let mut reach = SyncReach { blocked, calls: collections::BTreeSet::new(), through_code: collections::BTreeSet::new(), pauses_here: blocked };

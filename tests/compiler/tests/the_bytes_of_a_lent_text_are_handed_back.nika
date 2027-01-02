@@ -1,0 +1,65 @@
+// The bytes of a text a call lends are handed back as that text is, `return self.name().bytes` under `Bytes from self` (found while building #5897)
+// ADR-views-v5 D5 and D9: `t.bytes` is a view of what `t` views. Where `t` is
+// itself a view, the result of a function `-> String from self`, its bytes
+// borrow from `self` too, so they are handed back without a copy. Before,
+// they were refused with NK1104, and only `self.field.bytes` was lent.
+use std::text
+
+struct Page {
+	title: String,
+	text: text::Cursor,
+}
+
+impl Page {
+	fn name(self) -> String from self {
+		return self.title.trim()
+	}
+
+	/// Off the call directly.
+	fn direct(self) -> Bytes from self {
+		return self.name().bytes
+	}
+
+	/// Off a name that holds the call's result.
+	fn named(self) -> Bytes from self {
+		let name = self.name()
+		return name.bytes
+	}
+
+	/// As the body's last value.
+	fn last(self) -> Bytes from self {
+		self.name().bytes
+	}
+
+	/// The bytes under a name of their own.
+	fn held(self) -> Bytes from self {
+		let bytes = self.name().bytes
+		return bytes
+	}
+
+	/// In a choice, beside the bytes of a field.
+	fn either(self, whole: bool) -> Bytes from self {
+		return if whole { self.title.bytes } else { self.name().bytes }
+	}
+
+	/// Off a view of a text made here: the caller keeps that text
+	/// (ADR-views-v5 D14), as it does where the view itself is handed back.
+	fn made(self) -> Bytes from self {
+		let made = f"x{self.title}"
+		let name = made.trim()
+		return name.bytes
+	}
+
+	/// Off a text `std` lends.
+	fn rest(self) -> Bytes from self {
+		return self.text.rest().bytes
+	}
+}
+
+fn main() throws {
+	let body = f"body"
+	let page = Page { title: f"  head ", text: text::Cursor(body) }
+	println(f"{page.direct().len()} {page.named().len()} {page.last().len()}")
+	println(f"{page.held().len()} {page.either(true).len()} {page.either(false).len()}")
+	println(f"{page.made().len()} {page.rest().len()}")
+}

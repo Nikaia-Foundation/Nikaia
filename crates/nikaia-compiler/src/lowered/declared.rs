@@ -269,7 +269,7 @@ pub(crate) fn declared_function(names: &winnow_grammar::InternerContext, aliases
             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
             None => None,
         }, || "".into());
-        key = format!("{}::{}", owner, own);
+        key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = own] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
     }
     let mut borrows: Vec<String> = vec![];
     let returns_view = match item {
@@ -317,18 +317,6 @@ pub(crate) fn declared_function(names: &winnow_grammar::InternerContext, aliases
         params.push((nikaia_std::block::Text::from(arg_name.to_string()), ty));
         if arg.mutable { mutable.push(arg_name); } else if arg.is_ref { reads.push(arg_name); }
     }
-    #[allow(unused_mut)] let mut bounds: Vec<(String, Vec<String>)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut mutable = mutable; #[allow(unused_mut, clippy::redundant_locals)] let mut reads = reads;
-    #[allow(unused_mut)] let mut type_params: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut mutable = mutable; #[allow(unused_mut, clippy::redundant_locals)] let mut reads = reads; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds;
-    for generic in generics.iter() {
-        type_params.push(nikaia_std::block::Text::from(names.resolve(generic.name).to_string()));
-        if generic.bounds.is_empty() { continue; }
-        let mut written: Vec<String> = vec![];
-        written.reserve(generic.bounds.iter().size_hint().0); for bound in generic.bounds.iter() {
-            let bound = *bound;
-            written.push(nikaia_std::block::Text::from(names.resolve(bound).to_string()));
-        }
-        bounds.push((nikaia_std::block::Text::from(names.resolve(generic.name).to_string()), written));
-    }
     let mut options: Vec<ConfigContract> = vec![];
     options.reserve(config.iter().size_hint().0); for option in config.iter() {
         let ty = written_ty(names, aliases, &option.ty).parameterise(&parameters);
@@ -344,15 +332,7 @@ pub(crate) fn declared_function(names: &winnow_grammar::InternerContext, aliases
         }
         result = Some(given);
     }
-    for generic in generics.iter() {
-        if !generic.bounds.is_empty() { continue; }
-        let named = nikaia_std::block::Text::from(names.resolve(generic.name).to_string());
-        let said = a_variable_in(&nikaia_std::index::or(match result.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        }, || Ty::Unknown), &named) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |param| { a_variable_in(&param.1, &named) }) { __nikaia_found = true; break; } } __nikaia_found } } });
-        if !said { bounds.push((named, vec![])); }
-    }
+    let (type_params, bounds) = declared_bounds(names, generics, &params, (result).as_ref()); #[allow(unused_mut, clippy::redundant_locals)] let mut mutable = mutable; #[allow(unused_mut, clippy::redundant_locals)] let mut reads = reads;
     let mut sync_claim = Sync::No;
     if is_sync { sync_claim = Sync::Asserted; } else if !sync_by.is_empty() {
         let mut lambdas: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -367,7 +347,7 @@ pub(crate) fn declared_function(names: &winnow_grammar::InternerContext, aliases
     let pos_from: Vec<(String, String)> = match item {
         Item::Fn { body, .. } => check_pos_sources(names, &params, args, body),
         _ => vec![],
-    }; #[allow(unused_mut, clippy::redundant_locals)] let mut mutable = mutable; #[allow(unused_mut, clippy::redundant_locals)] let mut reads = reads; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds; #[allow(unused_mut, clippy::redundant_locals)] let mut type_params = type_params;
+    }; #[allow(unused_mut, clippy::redundant_locals)] let mut mutable = mutable; #[allow(unused_mut, clippy::redundant_locals)] let mut reads = reads;
     let signature = Signature { type_params, bounds, params, mutable, reads, config: options, result, pos_from, comptime_params: vec![] };
     let mut contract = FnContract::empty();
     contract.public = is_public;
@@ -404,20 +384,47 @@ pub(crate) fn default_text(expr: &Expr) -> String {
     match expr {
         Expr::LitBool(value, _) => { let value = *value; if value { String::from("true") } else { String::from("false") } },
         Expr::LitNull(_) => String::from("None"),
-        Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; if negative { format!("-{}", value) } else { format!("{}", value) } },
+        Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; if negative { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = value] 21, "-{}", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = value] 20, "{}", __nikaia_f0) } },
         Expr::LitFloat(written, _) => nikaia_std::block::Text::from(written.to_string()),
-        Expr::LitChar(written, _) => format!("'{}'", written),
-        Expr::LitStr { text, .. } => format!("\"{}\"", text),
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); format!("-{}", default_text(expr)) },
+        Expr::LitChar(written, _) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 2 + nikaia_std::block::room(__nikaia_f0), "'{}'", __nikaia_f0),
+        Expr::LitStr { text, .. } => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text] 4 + nikaia_std::block::room(__nikaia_f0), "\"{}\"", __nikaia_f0),
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); nikaia_std::__nikaia_sized_format!([__nikaia_f0 = default_text(expr)] 1 + nikaia_std::block::room(__nikaia_f0), "-{}", __nikaia_f0) },
         _ => String::from(""),
     }
 }
 
+pub(crate) fn declared_bounds(names: &winnow_grammar::InternerContext, generics: &[GenericParam], params: &[(String, Ty)], result: Option<&Ty>) -> (Vec<String>, Vec<(String, Vec<String>)>) {
+    #[allow(unused_mut)] let mut bounds: Vec<(String, Vec<String>)> = vec![];
+    let mut type_params: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds;
+    for generic in generics.iter() {
+        type_params.push(nikaia_std::block::Text::from(names.resolve(generic.name).to_string()));
+        if generic.bounds.is_empty() { continue; }
+        let mut written: Vec<String> = vec![];
+        written.reserve(generic.bounds.iter().size_hint().0); for bound in generic.bounds.iter() {
+            let bound = *bound;
+            written.push(nikaia_std::block::Text::from(names.resolve(bound).to_string()));
+        }
+        bounds.push((nikaia_std::block::Text::from(names.resolve(generic.name).to_string()), written));
+    }
+    for generic in generics.iter() {
+        if !generic.bounds.is_empty() { continue; }
+        let named = nikaia_std::block::Text::from(names.resolve(generic.name).to_string());
+        let said = a_variable_in(&nikaia_std::index::or(match result {
+            Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+            None => None,
+        }, || Ty::Unknown), &named) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |param| { a_variable_in(&param.1, &named) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+        if !said { bounds.push((named, vec![])); }
+    }
+    (type_params, bounds)
+}
+
 pub(crate) fn declared_trait_method(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, trait_name: &str, method: &TraitMethod, public: bool) -> DeclaredFn {
+    let mut own: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for generic in method.generics.iter() { own.insert(nikaia_std::block::Text::from(names.resolve(generic.name).to_string())); }
     #[allow(unused_mut)] let mut params: Vec<(String, Ty)> = vec![];
     if method.receiver.is_some() {
         let subject = nikaia_std::index::or(match method.receiver.as_ref() {
-            Some(__nikaia_it) => Some(*__nikaia_it),
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || Receiver { is_ref: false, is_mut: false, is_keep: false, maybe_comptime: false });
         let owner = nikaia_std::block::Text::from(trait_name.to_string());
@@ -428,20 +435,25 @@ pub(crate) fn declared_trait_method(names: &winnow_grammar::InternerContext, ali
     #[allow(unused_mut)] let mut reads: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut mutable = mutable;
     params.reserve(method.args.iter().size_hint().0); for arg in method.args.iter() {
         let arg_name = nikaia_std::block::Text::from(names.resolve(arg.name).to_string());
-        params.push((nikaia_std::block::Text::from(arg_name.to_string()), written_ty(names, aliases, &arg.ty)));
+        params.push((nikaia_std::block::Text::from(arg_name.to_string()), written_ty(names, aliases, &arg.ty).parameterise(&own)));
         if arg.mutable { mutable.push(arg_name); } else if arg.is_ref { reads.push(arg_name); }
     }
     let mut options: Vec<ConfigContract> = vec![];
-    options.reserve(method.config.iter().size_hint().0); for option in method.config.iter() { options.push(ConfigContract { name: nikaia_std::block::Text::from(names.resolve(option.name).to_string()), ty: written_ty(names, aliases, &option.ty), default: option_default_text(names, aliases, &option.default) }); }
-    let result = optional_ty(names, aliases, (method.ret_type).as_ref());
+    options.reserve(method.config.iter().size_hint().0); for option in method.config.iter() { options.push(ConfigContract { name: nikaia_std::block::Text::from(names.resolve(option.name).to_string()), ty: written_ty(names, aliases, &option.ty).parameterise(&own), default: option_default_text(names, aliases, &option.default) }); }
+    let result = match optional_ty(names, aliases, (method.ret_type).as_ref()).as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.parameterise(&own)),
+        None => None,
+    };
+    let (type_params, bounds) = declared_bounds(names, &method.generics, &params, (result).as_ref()); #[allow(unused_mut, clippy::redundant_locals)] let mut mutable = mutable; #[allow(unused_mut, clippy::redundant_locals)] let mut reads = reads;
     let mut contract = FnContract::empty();
     contract.public = public;
+    contract.mutates = nikaia_std::index::or(method.receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false);
     if method.is_sync { contract.sync_claim = Sync::Asserted; }
     if method.can_throw { contract.fails_with = vec![String::from("?")]; }
     let pos_from: Vec<(String, String)> = check_pos_sources(names, &params, &method.args, &Block { stmts: vec![] }); #[allow(unused_mut, clippy::redundant_locals)] let mut mutable = mutable; #[allow(unused_mut, clippy::redundant_locals)] let mut reads = reads;
-    contract.signature = Some(Signature { type_params: vec![], bounds: vec![], params, mutable, reads, config: options, result, pos_from, comptime_params: vec![] });
+    contract.signature = Some(Signature { type_params, bounds, params, mutable, reads, config: options, result, pos_from, comptime_params: vec![] });
     contract.borrows = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match method.ret_from.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |source| { nikaia_std::block::Text::from(names.resolve(*source).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-    DeclaredFn { key: format!("{}::{}", trait_name, names.resolve(method.name)), contract }
+    DeclaredFn { key: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_name, __nikaia_f1 = names.resolve(method.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), contract }
 }
 
 pub(crate) fn optional_ty(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, ty: Option<&Type>) -> Option<Ty> {
@@ -449,7 +461,9 @@ pub(crate) fn optional_ty(names: &winnow_grammar::InternerContext, aliases: &col
     Some(written_ty(names, aliases, written))
 }
 
-pub(crate) fn declared_enum(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, variants: &[EnumVariant], is_public: bool, borrowing: &collections::BTreeSet<String>) -> TypeContract {
+pub(crate) fn declared_enum(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, generics: &[GenericParam], variants: &[EnumVariant], is_public: bool, borrowing: &collections::BTreeSet<String>) -> TypeContract {
+    let mut parameters: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for generic in generics.iter() { parameters.insert(nikaia_std::block::Text::from(names.resolve(generic.name).to_string())); }
     let mut cases: Vec<VariantContract> = vec![];
     let mut tethered: Vec<String> = vec![];
     cases.reserve(variants.iter().size_hint().0); for variant in variants.iter() {
@@ -462,14 +476,14 @@ pub(crate) fn declared_enum(names: &winnow_grammar::InternerContext, aliases: &c
                 positional = true;
                 let mut at = 0;
                 holds.reserve(types.iter().size_hint().0); for ty in types.iter() {
-                    holds.push(FieldContract { name: format!("{}", at), ty: written_ty(names, aliases, ty), public: true, default: String::from(""), attributes: vec![] });
+                    holds.push(FieldContract { name: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 20, "{}", __nikaia_f0), ty: written_ty(names, aliases, ty).parameterise(&parameters), public: true, default: String::from(""), attributes: vec![] });
                     if holds_view(ty) || holds_std_view(names, ty) || names_borrowing(names, ty, borrowing) { views = true; }
                     at = at + 1;
                 }
             },
             VariantFields::Named(fields) => {
                 holds.reserve(fields.iter().size_hint().0); for field in fields.iter() {
-                    holds.push(FieldContract { name: nikaia_std::block::Text::from(names.resolve(field.name).to_string()), ty: written_ty(names, aliases, &field.ty), public: true, default: String::from(""), attributes: vec![] });
+                    holds.push(FieldContract { name: nikaia_std::block::Text::from(names.resolve(field.name).to_string()), ty: written_ty(names, aliases, &field.ty).parameterise(&parameters), public: true, default: String::from(""), attributes: vec![] });
                     if holds_view(&field.ty) || holds_std_view(names, &field.ty) || names_borrowing(names, &field.ty, borrowing) { views = true; }
                 }
             },

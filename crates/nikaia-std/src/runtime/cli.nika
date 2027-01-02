@@ -1,26 +1,241 @@
 // crates/nikaia-std/src/runtime/cli.nika
 //
-// **The article before a type name in a command-line message** (#651),
-// written in Nikaia: `src/cli.rs` calls `an` where a word of the command line
-// is missing or is not a value of its parameter's type. The parser, `usage`
-// and `help` stay in Rust: they read the `&'static Interface` the lowering
-// writes.
+// **`std::cli`, written in Nikaia** (#2637, Part I 5.5,
+// [ADR-cli-v1](../../../../docs/specification/adr/adr-cli-v1.md)): what
+// `main`'s parameters make of the words (`Interface`), the usage and the help
+// written from it, the article before a type name (#651), and `cli::args()`.
+// `src/cli.rs` re-exports them as `nikaia_std::cli::*`; `std.contracts` writes
+// the entries of `args` and `Args` by hand, because `args` carries what no
+// source infers: its provenance (ADR-399 D1).
+//
+// Still in `src/cli.rs`: `Words` and the trait `Word`. Their reads call
+// `T::from_word(word)` through the bound `[T: Word]`, which Nikaia cannot say
+// yet (#2637).
+
+use std::env
+
+/// **What `main`'s parameters make of the words** (Part I 5.5): the lowering
+/// of a `main` with parameters writes one as a `static` of the program, so
+/// every part is a view of constant data.
+pub struct Interface {
+	/// The `///` lines above `main`, for `--help`.
+	pub about: ref String,
+	pub params: ref Array[Param],
+}
+
+/// One parameter of `main`.
+pub struct Param {
+	/// As the program wrote it; an option's word writes `_` as `-`.
+	pub name: ref String,
+	/// The type as the program wrote it, for the messages and the help.
+	pub ty: ref String,
+	pub kind: Kind,
+	/// An option's default as the help shows it; empty for a subject.
+	pub default: ref String,
+	/// The preconditions of `main` that read it, as written.
+	pub pre: ref Array[ref String],
+}
+
+/// How a parameter takes its words (ADR-cli-v1 D1).
+pub enum Kind {
+	/// Positional and required.
+	Subject,
+	/// Positional, of type `T?`: after every required subject, and `null`
+	/// where it is left out at the end.
+	Maybe,
+	/// The last subject, a `Vec[T]`: every positional word left.
+	Rest,
+	/// `--name value` or `--name=value`.
+	Option,
+	/// A `bool` option: a bare `--name` is `true`.
+	Flag,
+}
+
+/// Why the words do not reach the body.
+pub enum Stop {
+	/// `--help` or `-h`: the help, status 0.
+	Help,
+	/// A wrong word: the line, then the usage, status 2.
+	Wrong(String),
+}
+
+/// The short usage: `usage: prog [--times <int>] [--verbose] <a>`.
+pub fn usage(interface: Interface, program: String) -> String sync {
+	let mut text = f"usage: {program}"
+	for p in interface.params {
+		let word = p.name.replace("_", "-")
+		match p.kind {
+			Kind::Option => text.push_str(f" [--{word} <{p.ty}>]"),
+			Kind::Flag => text.push_str(f" [--{word}]"),
+			else => {},
+		}
+	}
+	for p in interface.params {
+		match p.kind {
+			Kind::Subject => text.push_str(f" <{p.name}>"),
+			Kind::Maybe => text.push_str(f" [<{p.name}>]"),
+			Kind::Rest => text.push_str(f" [<{p.name}>...]"),
+			else => {},
+		}
+	}
+	return text
+}
+
+/// One line of the help: `head`, then the parameter's type, default and
+/// preconditions.
+fn help_line(p: Param, head: String) -> String sync {
+	let mut line = f"  {head:<20} {p.ty}"
+	if !p.default.is_empty() {
+		line.push_str(f", default {p.default}")
+	}
+	for pre in p.pre {
+		line.push_str(f"; requires {pre}")
+	}
+	line.push('\n')
+	return line
+}
+
+/// Whether a parameter takes a word by its place and not by its name.
+fn positional(p: Param) -> bool sync {
+	return match p.kind {
+		Kind::Subject | Kind::Maybe | Kind::Rest => true,
+		else => false,
+	}
+}
+
+/// **The help is the interface** (ADR-cli-v1 D5): the program's name, the `///`
+/// lines above `main`, and each parameter with its type, default and
+/// preconditions.
+pub fn help(interface: Interface, program: String) -> String sync {
+	let mut text = f"{program}\n"
+	if !interface.about.is_empty() {
+		text.push_str(f"{interface.about.trim_end()}\n")
+	}
+	text.push_str(f"\n{usage(interface, program)}\n")
+	let subjects = interface.params.iter().filter(fn(p) { positional(p) }).collect()
+	if !subjects.is_empty() {
+		text.push_str("\narguments:\n")
+		for p in subjects {
+			let head = if p.kind == Kind::Maybe { f"[<{p.name}>]" } else { f"<{p.name}>" }
+			text.push_str(help_line(p, head))
+		}
+	}
+	text.push_str("\noptions:\n")
+	for p in interface.params {
+		let word = p.name.replace("_", "-")
+		match p.kind {
+			Kind::Option => text.push_str(help_line(p, f"--{word} <{p.ty}>")),
+			Kind::Flag => text.push_str(help_line(p, f"--{word}")),
+			else => {},
+		}
+	}
+	text.push_str(f"  {"-h, --help":<20} prints this help\n")
+	return text
+}
+
+/// The arguments the program was started with, the program's own name first,
+/// exactly as Part III describes it.
+pub fn args() -> Args sync {
+	return Args { words: env::words(), at: 0 }
+}
+
+/// **The arguments, read in order**: `at` is the next one's position in
+/// `words`, which stay the bytes the system handed over until they are read.
+pub struct Args {
+	words: Vec[Bytes],
+	at: i64,
+}
+
+impl Args {
+	/// The argument at a position from the next one on, or nothing where
+	/// there is none (or the position is negative). What stands before it is
+	/// read too.
+	pub fn nth(mut self, at: i64) -> String? sync {
+		if at < 0 {
+			return null
+		}
+		for _ in 0..<at {
+			let _ = self.next() ?? return null
+		}
+		return self.next()
+	}
+
+	/// How many arguments are left to read, the program's name among them
+	/// until it is read.
+	pub fn len(self) -> i64 sync {
+		return self.words.len() - self.at
+	}
+
+	/// Whether no argument is left to read.
+	pub fn is_empty(self) -> bool sync {
+		return self.len() == 0
+	}
+}
+
+impl Iterator for Args {
+	/// The next argument. One that is not Unicode ends the program, as no
+	/// `String` holds it.
+	fn next(mut self) -> String? sync {
+		let at = self.at
+		if at >= self.words.len() {
+			return null
+		}
+		let word = self.words.get(at) ?? return null
+		let text = word.text() catch { panic(f"the program's argument {at} is not Unicode") }
+		self.at = at + 1
+		return text.clone()
+	}
+}
 
 /// `an \`int\``, `a \`String\``, chosen by how the type is said: a letter
 /// before a width is said as its name (`an \`i64\``, `an \`f64\``, `a
 /// \`u8\``), a word as a word (`an \`int\``, `a \`bool\``, `a \`usize\``).
 pub fn an(ty: String) -> String sync {
-    let two: Vec[scalar] = ty.scalars.take(2).collect()
-    let spelled = two.len() > 1 && two[1].is_ascii_digit()
-    let vowel_sound = if two.len() == 0 {
-        false
-    } else if spelled {
-        // The letters whose name starts with a vowel sound.
-        "aefhilmnorsx".contains(two[0].to_ascii_lowercase())
-    } else {
-        // `u` is said `you` in the words a word can be (`usize`).
-        "aeio".contains(two[0].to_ascii_lowercase())
-    }
-    let article = if vowel_sound { "an" } else { "a" }
-    return f"{article} `{ty}`"
+	let two: Vec[scalar] = ty.scalars.take(2).collect()
+	let spelled = two.len() > 1 && two[1].is_ascii_digit()
+	let vowel_sound = if two.len() == 0 {
+		false
+	} else if spelled {
+		// The letters whose name starts with a vowel sound.
+		"aefhilmnorsx".contains(two[0].to_ascii_lowercase())
+	} else {
+		// `u` is said `you` in the words a word can be (`usize`).
+		"aeio".contains(two[0].to_ascii_lowercase())
+	}
+	let article = if vowel_sound { "an" } else { "a" }
+	return f"{article} `{ty}`"
+}
+
+/// An interface as the lowering writes one, for the test below.
+comptime SAMPLE: Interface = Interface {
+	about: "Multiplies.\n",
+	params: [
+		Param { name: "a", ty: "i64", kind: Kind::Subject, default: "", pre: ["`a > 0`"] },
+		Param { name: "b", ty: "i64?", kind: Kind::Maybe, default: "", pre: [] },
+		Param { name: "all", ty: "Vec[u8]", kind: Kind::Rest, default: "", pre: [] },
+		Param { name: "max_depth", ty: "i32", kind: Kind::Option, default: "3", pre: [] },
+		Param { name: "be_loud", ty: "bool", kind: Kind::Flag, default: "false", pre: [] },
+	],
+}
+
+test "the usage and the help are written from the interface" {
+	let short = "usage: p [--max-depth <i32>] [--be-loud] <a> [<b>] [<all>...]"
+	assert(usage(SAMPLE, "p") == short)
+	let subjects = "  <a>                  i64; requires `a > 0`\n  [<b>]                i64?\n  <all>                Vec[u8]\n"
+	let options = "  --max-depth <i32>    i32, default 3\n  --be-loud            bool, default false\n  -h, --help           prints this help\n"
+	let shown = help(SAMPLE, "p")
+	assert(shown == f"p\nMultiplies.\n\n{short}\n\narguments:\n{subjects}\noptions:\n{options}")
+}
+
+test "the arguments are read once, in order, and counted as they are left" {
+	let mut args = Args { words: ["p".bytes, "a".bytes, "b".bytes], at: 0 }
+	let before = args.nth(-1)
+	assert(before == null)
+	assert(args.len() == 3)
+	let second = args.nth(1) ?? ""
+	assert(second == "a")
+	assert(args.len() == 1)
+	let past = args.nth(1)
+	assert(past == null)
+	assert(args.is_empty())
 }

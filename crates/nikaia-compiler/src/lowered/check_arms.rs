@@ -101,9 +101,9 @@ pub(crate) fn the_types_meet_with_holes(a: &Ty, b: &Ty) -> Option<Ty> {
         },
         (Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes }, Ty::Seq { shape: other, .. }) => {
             let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses;
-            let plain = Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(item.clone()), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: Shape { lends: false, ..*shape } };
+            let plain = Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(item.clone()), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: Shape { lends: false, ..shape.clone() } };
             let other_plain = match b {
-                Ty::Seq { item, is_sync, pauses, fails, parallel, .. } => { let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses; Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(item.clone()), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: Shape { lends: false, ..*other } } },
+                Ty::Seq { item, is_sync, pauses, fails, parallel, .. } => { let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses; Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(item.clone()), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: Shape { lends: false, ..other.clone() } } },
                 _ => b.clone(),
             };
             if plain != other_plain { return None; }
@@ -384,10 +384,10 @@ pub(crate) fn arms_that_disagree(arms: &[CheckArm<'_>], is_if: bool, span: &Span
     let mut index: i64 = 0;
     while index < shown.len() as i64 {
         let one = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&shown, (index) as usize) }).to_string());
-        if unsafe { nikaia_std::proven::add::<i64>(index, 1) } == shown.len() as i64 { listed = format!("{} and {}", listed, one); } else if index == 0 { listed = one; } else { listed = format!("{}, {}", listed, one); }
+        if unsafe { nikaia_std::proven::add::<i64>(index, 1) } == shown.len() as i64 { listed = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = listed, __nikaia_f1 = one] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} and {}", __nikaia_f0, __nikaia_f1); } else if index == 0 { listed = one; } else { listed = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = listed, __nikaia_f1 = one] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}, {}", __nikaia_f0, __nikaia_f1); }
         index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
     }
-    Some(check_refusal("NK1245", span, format!("The arms of this {} are {}, so the compiler can't tell what type its value is.", article, listed), vec![format!("What is not known is not checked, so the value of a `{}` whose arms disagree is refused rather than left to the language below.", word)], Some(format!("Make the arms of the {} the same type.", article))))
+    Some(check_refusal("NK1245", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = article, __nikaia_f1 = listed] 74 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "The arms of this {} are {}, so the compiler can't tell what type its value is.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 125 + nikaia_std::block::room(__nikaia_f0), "What is not known is not checked, so the value of a `{}` whose arms disagree is refused rather than left to the language below.", __nikaia_f0)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = article] 36 + nikaia_std::block::room(__nikaia_f0), "Make the arms of the {} the same type.", __nikaia_f0))))
 }
 
 pub(crate) fn open_only_in_numbers(ty: &Ty) -> bool {

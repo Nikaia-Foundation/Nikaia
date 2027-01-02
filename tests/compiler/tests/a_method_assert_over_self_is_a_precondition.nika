@@ -1,5 +1,5 @@
 // A method's top assert over its receiver's field is a precondition, proved
-// at each call (#1765, ADR-269 D5): `full.top()` holds two elements.
+// at each call (#1765, ADR-contracts-v1 D4): `full.top()` holds two elements.
 struct Stack {
 	xs: Vec[i64],
 }

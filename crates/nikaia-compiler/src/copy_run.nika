@@ -960,7 +960,7 @@ fn copy_run_view_written(
 			let parts: Vec[String] = site.split(",").map(fn(p) { p.clone() }).collect()
 			let a = copy_run_end_written(world, args, parts[1], x)
 			let b = copy_run_end_written(world, args, parts[2], x)
-			let range = if parts[3] == "incl" { ".." } else { "..<" }
+			let range = if parts[3] == "incl" { "..=" } else { "..<" }
 			return f"{x}[{a}{range}{b}]"
 		},
 		else => return x.clone(),

@@ -3,7 +3,7 @@
 // so it is built outside it, and its numbers are still there after other turns
 // have used the pages. A parameter's tree returned in a handler was not built
 // in the turn, so the function's result keeps its drop: the thread's bytes in
-// use (ADR-400 D2) are the same after the loop as before it.
+// use (ADR-testing-v1 D12) are the same after the loop as before it.
 use std::mem
 
 enum Tree {

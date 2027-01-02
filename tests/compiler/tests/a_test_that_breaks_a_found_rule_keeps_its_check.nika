@@ -1,6 +1,6 @@
 /// A rule found between two private list fields holds only where no code
-/// can break it, a `test` block included (ADR-prover-loops-v1 D18, ADR-369
-/// D4): every method keeps `a` and `b` the same length, but the test below
+/// can break it, a `test` block included (ADR-prover-loops-v1 D18, ADR-contracts-v1
+/// D21): every method keeps `a` and `b` the same length, but the test below
 /// writes `a` alone, so `get`'s read of `b` at an index below `a.len()` keeps
 /// its check (`get` is `pub`, so no derived precondition proves it instead).
 /// A build leaves the test out and still proves with it.

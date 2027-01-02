@@ -1,5 +1,5 @@
 // #1974: `nikaia fix` checks a file's `test` blocks too, as `nikaia test`
-// builds it (ADR-269 D1), and writes their `.scalars`; and a receiver in
+// builds it (ADR-testing-v1 D1), and writes their `.scalars`; and a receiver in
 // parentheses, `(word + "!").chars()`, gets its edit as a plain one does.
 // The fixed package checks, and its test passes.
 use std::env

@@ -787,7 +787,7 @@ fn every_std_module_is_in_the_shipped_ledger() {
         .expect("std ships a ledger");
     let shipped = nikaia_compiler::ledger::read(&shipped).expect("std's ledger parses");
 
-    for module in ["cli", "fs", "html", "io", "list", "regex", "text"] {
+    for module in ["cli", "fs", "io", "list", "regex", "text"] {
         assert!(
             shipped
                 .functions
@@ -1218,7 +1218,7 @@ fn the_join_is_conservative() {
 fn a_source_is_found_inside_a_nested_block() {
     let t = provenance(
         "use std::io\n\
-         fn main() { for i in 0..2 { let t = io::read_to_string() catch { return } } }",
+         fn main() { for i in 0..=2 { let t = io::read_to_string() catch { return } } }",
     );
     assert_eq!(t.reasons.len(), 1);
     assert_eq!(t.reasons[0].source, "io::read_to_string");

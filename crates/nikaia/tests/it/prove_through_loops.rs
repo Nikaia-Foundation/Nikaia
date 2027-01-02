@@ -340,7 +340,7 @@ fn main() throws {
         "{report}"
     );
     assert!(
-        report_line(&report, "s + 4 + (…)").ends_with("proved"),
+        report_line(&report, "s + 4 + (d >> 3) as i64").ends_with("proved"),
         "{report}"
     );
 }

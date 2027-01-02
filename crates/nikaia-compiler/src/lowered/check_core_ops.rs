@@ -9,7 +9,7 @@ pub(crate) fn check_core_ops_base(name: &str) -> String {
     let parts: Vec<&str> = name.split("::").collect::<Vec<_>>();
     if parts.is_empty() { return nikaia_std::block::Text::from(name.to_string()); }
     let last = unsafe { nikaia_std::proven::sub::<i64>(parts.len() as i64, 1) };
-    format!("{}", *unsafe { nikaia_std::proven::read(&parts, (last) as usize) })
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&parts, (last) as usize) }] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0)
 }
 
 pub(crate) fn check_core_ops_a_lent_copy(ty: &Ty) -> bool {
@@ -1074,7 +1074,7 @@ pub(crate) fn check_core_ops_a_mixed_chain(state: &mut CheckState, expr: &Expr) 
         }
     }
     let (_, first) = match kinds.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match kinds.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |each| { each.1 == first }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return false; }
+    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match kinds.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |each| { each.1 == first }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return false; }
     for (node, kind) in kinds.iter() {
         let node = *node;let kind = *kind;
         state.facts.jump_lefts.insert(node, kind == LEFT_MADE);
@@ -1128,6 +1128,22 @@ pub(crate) fn check_core_ops_outlives_the_slot(state: &CheckState, world: &Check
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_ops_written_lists(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, fallback: &Expr, other: &Ty, inner: &Ty) -> Ty {
+    let mut built: Option<Ty> = None;
+    let mut all = true;
+    for leaf in state.value_leaves(world, fallback) {
+        let made: Option<Ty> = match leaf {
+            Expr::ListLit { .. } => nikaia_std::index::or_maybe(state.text_literal(world, inner, leaf, true), || state.tuple_list_literal(world, other, inner, leaf)),
+            _ => None,
+        };
+        if made.is_none() { all = false; } else { built = std::convert::identity(made); }
+    }
+    if !all { return other.clone(); }
+    nikaia_std::index::or(built, || other.clone().into())
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, value: &Expr, fallback: &Expr, span: &Span) -> Ty {
     let outer = state.flow.read_a_map;
     state.flow.read_a_map = false;
@@ -1148,6 +1164,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     let from_a_map = check_core_ops_from_a_map(&state, world, value, read_now);
     let from = state.taken_so_far();
     state.flow.lending_let = lending;
+    check_core_call_placed(state, fallback, Some(&check_core_ops_inside(&left)));
     state.flow.lambda_expected = check_core_call_wanted(world, fallback, Some(&check_core_ops_inside(&left)));
     check_core_code_wanted(state, world, fallback, &check_core_ops_inside(&left));
     state.may_be_passed_by();
@@ -1161,6 +1178,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     let nullable = check_core_ops_nullable(&left);
     let inner = check_core_ops_inside(&left);
     let place = check_core_ops_a_fields_place(&state, world, value) || check_core_ops_place(value) && !check_core_ops_a_fields_default(&state, world, value);
+    if nullable { other = check_core_ops_written_lists(state, world, fallback, &other, &inner); }
     if nullable && written_in_literals(fallback) {
         let held: Option<String> = check_core_ops_unsigned_held(&inner);
         if held.is_some() { state.constant_fits(world, fallback, Some(&check_core_ops_named(nikaia_std::index::or(held.as_deref(), || ""))), span); }
@@ -1181,17 +1199,17 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     }
     if nullable && inner.is_open() && !leaves && !(inner.is_open_integer() && other.is_open_integer()) && !(!state.open_numbers_in(world, value).is_empty() && check_core_ops_kind(&other) != "") && !state.jumps(world, fallback) && !state.number_shaped(world, fallback) {
         let shown = arith_shown(&written_expression(world.words, value));
-        state.findings.push(check_refusal("NK1342", span, format!("The compiler can't tell what type `{}` holds, so it can't tell what the fallback of this `??` becomes.", shown), vec![String::from("What is not known is not written: the compiler does not leave a type to the language below to guess (ADR-005 D7).")], Some(String::from("Write the type down where the value is made, such as `let x: T? = …`."))));
+        state.findings.push(check_refusal("NK1342", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 100 + nikaia_std::block::room(__nikaia_f0), "The compiler can't tell what type `{}` holds, so it can't tell what the fallback of this `??` becomes.", __nikaia_f0), vec![String::from("What is not known is not written: the compiler does not leave a type to the language below to guess (ADR-005 D7).")], Some(String::from("Write the type down where the value is made, such as `let x: T? = …`."))));
     }
     if nullable && other == Ty::Tuple(vec![]) && inner != Ty::Tuple(vec![]) && !inner.is_unknown() && !inner.is_open() && !leaves && !state.jumps(world, fallback) {
         let held = inner.shown();
-        state.findings.push(check_refusal("NK1103", span, format!("The fallback of this `??` hands back nothing, but the left side holds `{}`.", held), vec![String::from("`a ?? b` is one value, so the fallback is of the type the left side holds (Part I 3.5); a call that hands back nothing gives no value.")], Some(format!("Write a `{}` as the fallback, or one that never comes back: `return`, `throw`, `panic(…)` or a call of a `-> never` function.", held))));
+        state.findings.push(check_refusal("NK1103", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held] 73 + nikaia_std::block::room(__nikaia_f0), "The fallback of this `??` hands back nothing, but the left side holds `{}`.", __nikaia_f0), vec![String::from("`a ?? b` is one value, so the fallback is of the type the left side holds (Part I 3.5); a call that hands back nothing gives no value.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held] 125 + nikaia_std::block::room(__nikaia_f0), "Write a `{}` as the fallback, or one that never comes back: `return`, `throw`, `panic(…)` or a call of a `-> never` function.", __nikaia_f0))));
         return inner;
     }
     let a_word_held = state.a_word_by_its_kind(world, &unviewed_type(&inner));
     if from_a_map && nullable && moves(&inner) && !a_word_held && state.jumps(world, fallback) { state.facts.map_read_views.insert(id_of(expr) as i64); }
     if from_a_map && nullable && a_word_held && !a_copy_by_value(&unviewed_type(&inner)) && check_core_stmt_an_index(value) { state.facts.copied_reads.insert(id_of(value) as i64); }
-    if nullable && (leaves || check_core_stmt_a_read_that_leaves(&state, world, fallback)) && check_core_ops_a_word(&inner) && (from_a_map || check_core_stmt_an_index(value) || check_core_stmt_a_get(world, value)) { state.facts.copied_jump_reads.insert(id_of(expr) as i64); }
+    if nullable && (leaves || jumps_at_the_end(fallback) || check_core_stmt_a_read_that_leaves(&state, world, fallback)) && check_core_ops_a_word(&inner) && (from_a_map || check_core_stmt_an_index(value) || check_core_stmt_a_get(world, value)) { state.facts.copied_jump_reads.insert(id_of(expr) as i64); }
     if lending && !from_a_map && check_core_ops_index(value) && (state.jumps(world, fallback) || jumps_at_the_end(fallback) || state.facts.lent_coalesces.contains_key(&(id_of(fallback) as i64))) && nullable && state.takes_away(world, &inner.unseen()) {
         if check_core_ops_plain_text(&inner) { state.facts.lent_coalesces.insert(id_of(expr) as i64, String::from(".as_deref()")); } else { state.facts.lent_coalesces.insert(id_of(expr) as i64, String::from(".as_ref()")); }
         return nikaia_std::index::or(a_view_of_type(&inner), || inner.into());
@@ -1214,7 +1232,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
         }
         return nikaia_std::index::or(a_view_of_type(&inner), || inner.into());
     }
-    if place && nullable && check_core_ops_plain_text(&inner) && check_core_ops_lit_str(fallback) && (check_core_ops_behind_a_view(&state, world, value) || check_core_ops_in_a_list_element(&state, value) || check_core_ops_field_of_a_changed_parameter(&state, world, value)) {
+    if place && nullable && check_core_ops_plain_text(&inner) && check_core_ops_lit_str(fallback) && (check_core_ops_behind_a_view(&state, world, value) || check_core_ops_in_a_list_element(&state, value) || check_core_stmt_a_mut_parameter(&state, world, value) || check_core_ops_field_of_a_changed_parameter(&state, world, value)) {
         state.facts.lent_coalesces.insert(id_of(expr) as i64, String::from(".as_deref()"));
         state.facts.view_fallbacks.insert(id_of(fallback) as i64);
         return check_core_ops_view("str");
@@ -1231,21 +1249,29 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     if place {
         let mut opened: Option<String> = state.a_coalesce_that_may_lend(world, value, &left, fallback, &other);
         let in_an_element = nullable && !leaves && !jumps_at_the_end(fallback) && state.takes_away(world, &inner.unseen()) && check_core_ops_in_a_list_element(&state, value);
+        let of_a_mut_parameter = nullable && !leaves && !jumps_at_the_end(fallback) && state.takes_away(world, &inner.unseen()) && check_core_stmt_a_mut_parameter(&state, world, value);
+        let stays = in_an_element || of_a_mut_parameter;
+        let mut refused: Vec<CheckFinding> = vec![];
+        if of_a_mut_parameter {
+            let name = nikaia_std::index::or(state.rooted_at(world, value), || "".into());
+            refused.push(check_core_a_mut_parameter_kept(&name, &left, "", span));
+        }
         let mut made: Option<bool> = None;
-        if opened.is_none() && in_an_element && !inner.is_a_view() && check_core_ops_same_or_open(&inner, &other) {
+        if opened.is_none() && stays && !inner.is_a_view() && check_core_ops_same_or_open(&inner, &other) {
             if check_core_ops_a_pending(&state, fallback) { opened = Some(check_core_ops_opening(&inner)); } else if made_in_the_call(fallback) {
                 opened = Some(check_core_ops_opening(&inner));
                 made = Some(check_core_ops_plain_text(&inner));
             }
         }
         if opened.is_some() {
-            state.flow.pending_coalesces.push(CheckPendingCoalesce { key: id_of(expr) as i64, left: id_of(value) as i64, ty: left.clone(), span: Span { start: span.start, end: span.end }, opened: nikaia_std::block::Text::from(nikaia_std::index::or(opened.as_deref(), || "").to_string()), fallback: if check_core_ops_a_field(fallback) || check_core_ops_variable(fallback) { id_of(fallback) as i64 } else { -1 }, fallback_ty: other.clone(), elements: state.elements_given_to_a_coalesce(world, value, &left, fallback, &other, span), made });
-            if bound_by_let && in_an_element {
+            refused.extend(state.elements_given_to_a_coalesce(world, value, &left, fallback, &other, span));
+            state.flow.pending_coalesces.push(CheckPendingCoalesce { key: id_of(expr) as i64, left: id_of(value) as i64, ty: left.clone(), span: Span { start: span.start, end: span.end }, opened: nikaia_std::block::Text::from(nikaia_std::index::or(opened.as_deref(), || "").to_string()), fallback: if check_core_ops_a_field(fallback) || check_core_ops_variable(fallback) { id_of(fallback) as i64 } else { -1 }, fallback_ty: other.clone(), elements: refused, made });
+            if bound_by_let && stays {
                 let view = a_view_of_type(&inner);
                 if view.is_some() && state.a_pending_coalesce_is_lent(expr) { return nikaia_std::index::or(view, || inner.into()); }
             }
         } else {
-            let refused: Vec<CheckFinding> = if leaves || jumps_at_the_end(fallback) { vec![] } else { state.elements_given_to_a_coalesce(world, value, &left, fallback, &other, span) };
+            if !leaves && !jumps_at_the_end(fallback) { refused.extend(state.elements_given_to_a_coalesce(world, value, &left, fallback, &other, span)); }
             if refused.is_empty() { state.hands_over(world, value, &left, "given to `??`", span); }
             state.findings.extend(refused);
         }
@@ -1367,8 +1393,8 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     if nullable && check_core_ops_own_type(&inner) && !state.jumps(world, fallback) {
         if check_core_ops_a_number_written(fallback) {
             let held = inner.shown();
-            state.findings.push(check_refusal("NK1103", span, format!("The fallback of this `??` is a number, but the left side holds `{}`.", held), vec![String::from("`a ?? b` is one value, so the fallback is of the type the left side holds (Part I 3.5); a number is not made into another type.")], Some(format!("Write a `{}` as the fallback.", held))));
-        } else if !other.is_unknown() && !check_core_ops_nullable(&other) && !state.a_given_copied_out(world, &other, &inner, fallback) { state.expect_type(world, &other, &inner, span, "let", &mut |found, wanted| { format!("The fallback of this `??` is `{}`, but the left side holds `{}`.", found, wanted) }); }
+            state.findings.push(check_refusal("NK1103", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held] 66 + nikaia_std::block::room(__nikaia_f0), "The fallback of this `??` is a number, but the left side holds `{}`.", __nikaia_f0), vec![String::from("`a ?? b` is one value, so the fallback is of the type the left side holds (Part I 3.5); a number is not made into another type.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held] 27 + nikaia_std::block::room(__nikaia_f0), "Write a `{}` as the fallback.", __nikaia_f0))));
+        } else if !other.is_unknown() && !check_core_ops_nullable(&other) { state.expect_type(world, &other, &inner, span, "let", &mut |found, wanted| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found, __nikaia_f1 = wanted] 60 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "The fallback of this `??` is `{}`, but the left side holds `{}`.", __nikaia_f0, __nikaia_f1) }); }
     }
     if nullable && !from_a_map && !state.jumps(world, fallback) {
         let held_open = inner.is_open() && !state.open_numbers_in(world, value).is_empty();
@@ -1378,9 +1404,9 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
         if check_core_ops_a_number_written(fallback) { given_kind = String::from("number"); }
         if held_kind != "" && given_kind != "" && held_kind != given_kind {
             let held = inner.shown();
-            let mut given: String = format!("`{}`", other.shown());
+            let mut given: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = other.shown()] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0);
             if check_core_ops_a_number_written(fallback) { given = String::from("a number"); }
-            state.findings.push(check_refusal("NK1103", span, format!("The fallback of this `??` is {}, but the left side holds `{}`.", given, held), vec![String::from("`a ?? b` is one value, so the fallback is of the type the left side holds (Part I 3.5).")], Some(format!("Write a `{}` as the fallback.", held))));
+            state.findings.push(check_refusal("NK1103", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = given, __nikaia_f1 = held] 58 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "The fallback of this `??` is {}, but the left side holds `{}`.", __nikaia_f0, __nikaia_f1), vec![String::from("`a ?? b` is one value, so the fallback is of the type the left side holds (Part I 3.5).")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held] 27 + nikaia_std::block::room(__nikaia_f0), "Write a `{}` as the fallback.", __nikaia_f0))));
         }
         if held_kind == "number" && given_kind == "number" {
             let held = inner.shown();
@@ -1389,8 +1415,8 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
             if written == "integer" && held_float || written == "float" && !held_float {
                 let mut given: &'static str = "an integer";
                 if written == "float" { given = "a float"; }
-                state.findings.push(check_refusal("NK1103", span, format!("The fallback of this `??` is {}, but the left side holds `{}`.", given, held), vec![String::from("`a ?? b` is one value, so the fallback is of the type the left side holds (Part I 3.5); an integer and a float are not made into one another (Part I 2.4).")], Some(format!("Write a `{}` as the fallback.", held))));
-            } else if written == "" && !inner.is_a_view() && !other.is_a_view() { state.expect_type(world, &other, &inner, span, "let", &mut |found, wanted| { format!("The fallback of this `??` is `{}`, but the left side holds `{}`.", found, wanted) }); }
+                state.findings.push(check_refusal("NK1103", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = given, __nikaia_f1 = held] 58 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "The fallback of this `??` is {}, but the left side holds `{}`.", __nikaia_f0, __nikaia_f1), vec![String::from("`a ?? b` is one value, so the fallback is of the type the left side holds (Part I 3.5); an integer and a float are not made into one another (Part I 2.4).")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held] 27 + nikaia_std::block::room(__nikaia_f0), "Write a `{}` as the fallback.", __nikaia_f0))));
+            } else if written == "" && !inner.is_a_view() && !other.is_a_view() { state.expect_type(world, &other, &inner, span, "let", &mut |found, wanted| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found, __nikaia_f1 = wanted] 60 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "The fallback of this `??` is `{}`, but the left side holds `{}`.", __nikaia_f0, __nikaia_f1) }); }
         }
     }
     let lends = place && state.a_coalesce_that_may_lend(world, value, &left, fallback, &other).is_some();
@@ -1438,9 +1464,9 @@ pub(crate) fn check_core_ops_a_pair_split(state: &mut CheckState, world: &CheckW
         names.push_in(if name.starts_with("__nikaia_tuple") { String::from("(…)") } else { nikaia_std::block::Text::from(name.to_string()) }, nikaia_std::block::place::Block);
     }
     let joined = nikaia_std::block::Text::from(names.join(", "));
-    let notes: Vec<String> = vec![nikaia_std::block::Text::from(format!("The place hands it one value, a `{}`, and a lambda takes what it is handed.", (*unsafe { nikaia_std::proven::read(&handed, (0) as usize) }).shown()).to_string())];
-    let help: String = format!("Take the tuple apart in the parameter, with brackets around the names: `fn(({})) {{ … }}`.", joined); #[allow(clippy::redundant_locals)] let notes = notes;
-    state.findings.push(check_refusal("NK1101", span, format!("This lambda takes {} arguments, but it is handed one tuple.", names.len() as i64), notes, Some(help)));
+    let notes: Vec<String> = vec![nikaia_std::block::Text::from(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = (*unsafe { nikaia_std::proven::read(&handed, (0) as usize) }).shown()] 73 + nikaia_std::block::room(__nikaia_f0), "The place hands it one value, a `{}`, and a lambda takes what it is handed.", __nikaia_f0).to_string())];
+    let help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = joined] 88 + nikaia_std::block::room(__nikaia_f0), "Take the tuple apart in the parameter, with brackets around the names: `fn(({})) {{ … }}`.", __nikaia_f0); #[allow(clippy::redundant_locals)] let notes = notes;
+    state.findings.push(check_refusal("NK1101", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = names.len() as i64] 77, "This lambda takes {} arguments, but it is handed one tuple.", __nikaia_f0), notes, Some(help)));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1455,7 +1481,7 @@ pub(crate) fn check_core_ops_none_named(state: &mut CheckState, declared: Option
     if handed == 0 { return; }
     let notes: Vec<String> = vec![String::from("A lambda takes the arguments it names, so `fn { … }` takes none (Part I 5.3).")];
     let help: String = if handed == 1 { String::from("Name the argument, `fn(item) { … }`, or `fn(_) { … }` where the body does not use it.") } else { String::from("Name the arguments, `fn(a, b) { … }`, or `_` for one the body does not use.") }; #[allow(clippy::redundant_locals)] let notes = notes;
-    state.findings.push(check_refusal("NK1101", span, format!("This lambda takes no arguments, but it is handed {}.", counted(handed, "argument")), notes, Some(help)));
+    state.findings.push(check_refusal("NK1101", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = counted(handed, "argument")] 50 + nikaia_std::block::room(__nikaia_f0), "This lambda takes no arguments, but it is handed {}.", __nikaia_f0), notes, Some(help)));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1534,7 +1560,7 @@ pub(crate) fn check_core_ops_hands_back_nothing(declared: Option<&Ty>) -> bool {
 pub(crate) fn check_core_ops_promised(declared: Option<&Ty>) -> Option<CheckPromises> {
     let ty: &Ty = match declared { Some(__nikaia_value) => __nikaia_value, None => return None };
     match ty {
-        Ty::Fn { is_sync, can_throw, .. } => { let can_throw = *can_throw; let is_sync = *is_sync; Some(CheckPromises { may_pause: !is_sync, may_fail: can_throw }) },
+        Ty::Fn { is_sync, can_throw, .. } => { let can_throw = *can_throw; let is_sync = *is_sync; Some(CheckPromises { may_pause: !is_sync, may_fail: can_throw, met_at_call: can_throw }) },
         _ => None,
     }
 }
@@ -1574,7 +1600,7 @@ pub(crate) fn check_core_ops_written_fits(state: &mut CheckState, name: &str, wr
     if place.fits(written) { return; }
     let was = written.text();
     let wanted = place.text();
-    state.findings.push(check_refusal("NK1102", span, format!("This lambda's `{}` is written `{}`, but the place it is handed to gives it `{}`.", name, was, wanted), vec![String::from("A lambda's written parameter type is checked against the function type of the place it goes to, as an argument is against its parameter (Part I 5.3).")], Some(format!("Write `{}: {}`, or leave the type out and let the place say it.", name, wanted))));
+    state.findings.push(check_refusal("NK1102", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = was, __nikaia_f2 = wanted] 74 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "This lambda's `{}` is written `{}`, but the place it is handed to gives it `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![String::from("A lambda's written parameter type is checked against the function type of the place it goes to, as an argument is against its parameter (Part I 5.3).")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = wanted] 59 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `{}: {}`, or leave the type out and let the place say it.", __nikaia_f0, __nikaia_f1))));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1683,21 +1709,21 @@ pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world
     for name in names.iter() { state.nameable(name, span, "a lambda's argument"); }
     check_core_lambda_wholes(state, id, &frame);
     let depth = state.scope.len() as i64;
-    state.repeats.push(CheckRepeats::a_lambda(depth));
+    state.repeats.push(CheckRepeats::a_lambda(depth, id));
     state.scope.push(frame);
     let saved = state.enter_boundary("lambda");
     let outer_handed: Option<CheckHanded> = match state.handed_over.as_ref() {
-        Some(__nikaia_it) => Some(*__nikaia_it),
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     };
     let promised: Option<CheckPromises> = check_core_ops_promised((declared).as_ref());
     let by_words = declared.is_none() && (asked || check_core_ops_all_written(&written).is_some());
-    if promised.is_none() && by_words { state.handed_over = Some(CheckHanded { pauses: false, fails: false, caught: false, promised: CheckPromises { may_pause: true, may_fail: true } }); }
+    if promised.is_none() && by_words { state.handed_over = Some(CheckHanded { pauses: false, fails: false, caught: false, promised: CheckPromises { may_pause: true, may_fail: true, met_at_call: false } }); }
     if promised.is_some() {
         let held: CheckPromises = nikaia_std::index::or(match promised.as_ref() {
-            Some(__nikaia_it) => Some(*__nikaia_it),
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        }, || CheckPromises { may_pause: true, may_fail: true });
+        }, || CheckPromises { may_pause: true, may_fail: true, met_at_call: false });
         state.handed_over = Some(CheckHanded { pauses: false, fails: false, caught: false, promised: held });
     }
     let stored_failing = nikaia_std::index::or(promised.as_ref().map(|__nikaia_it| __nikaia_it.may_fail), || false);
@@ -1712,7 +1738,6 @@ pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world
     }
     let outer = check_core_lambda_enter(state);
     if check_core_ops_hands_back_nothing((declared).as_ref()) { check_core_stmt_tail_catches_unused(state, body); }
-    state.clones_a_lambda_hands_on(world, params, body);
     let walked = check_core_block(state, world, host, body);
     state.a_map_read_handed_back(world, &walked, body);
     let tail = check_core_lambda_leave(state, (outer).as_ref(), &walked, body);
@@ -1749,6 +1774,7 @@ pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world
     state.flow.lambda_tail = Some(tail.clone());
     state.leave_boundary(&saved);
     state.scope.pop();
+    state.a_turn_event(CheckTurn::Over(a_lambda_token(id)));
     state.repeats.pop();
     if check_core_ops_a_fn((declared).as_ref()) && (!given.is_empty() || params.is_empty()) { return check_core_ops_use_closed(nikaia_std::index::or(declared.as_ref(), || &Ty::Unknown), &taken, &tail); } ::core::mem::drop(declared);
     let mut own: Vec<Ty> = vec![];
@@ -1809,6 +1835,7 @@ pub(crate) fn check_core_ops_task<H: CheckHost>(state: &mut CheckState, world: &
     }
     state.scope.push(vec![]);
     state.task_bindings.push(vec![]);
+    state.flow.passed_by.push(a_lambda_token(task));
     let outer_inside = state.inside_a_door;
     state.inside_a_door = false;
     let saved = state.enter_boundary("task");
@@ -1816,6 +1843,8 @@ pub(crate) fn check_core_ops_task<H: CheckHost>(state: &mut CheckState, world: &
     let walked = check_core_block(state, world, host, body);
     let value = check_core_lambda_leave(state, (outer).as_ref(), &walked, body);
     state.leave_boundary(&saved);
+    state.a_turn_event(CheckTurn::Over(a_lambda_token(task)));
+    state.flow.passed_by.pop();
     state.scope.pop();
     state.inside_a_door = outer_inside;
     let bound: Vec<(String, Ty, i64)> = nikaia_std::index::or(state.task_bindings.pop(), || vec![].into());

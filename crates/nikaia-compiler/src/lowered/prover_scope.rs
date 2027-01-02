@@ -74,19 +74,20 @@ impl ProverScope {
     }
     pub(crate) fn rebind(&mut self, arena: &logic::TermArena, name: &str) { self.rebind_keeping(arena, name, false); }
     pub(crate) fn rebind_keeping(&mut self, arena: &logic::TermArena, name: &str, keep_ints: bool) {
-        let under = format!("{}.", name);
-        let element = format!("{}[", name);
-        let index = format!("[{}]", name);
+        let under = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 1 + nikaia_std::block::room(__nikaia_f0), "{}.", __nikaia_f0);
+        let element = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 1 + nikaia_std::block::room(__nikaia_f0), "{}[", __nikaia_f0);
+        let index = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "[{}]", __nikaia_f0);
         let mut parts: collections::BTreeSet<String> = collections::BTreeSet::new();
         let own = length_of(name);
         let marked = value_key(name);
         for n in self.ints.iter() {
+            if !n.starts_with(::core::convert::AsRef::<str>::as_ref(name)) && !n.ends_with(']') && !n.ends_with(')') && !n.ends_with(" =") { continue; }
             let named = nikaia_std::index::or(n.strip_suffix(" ="), || "");
             if !named.is_empty() {
                 if named.starts_with(&*under) || named.starts_with(&*element) || named.ends_with(&*index) { parts.insert(nikaia_std::block::Text::from(named.to_string())); }
                 continue;
             }
-            if (n.starts_with(&*under) || n.starts_with(&*element) || n.ends_with(&*index)) && *n != own { parts.insert(nikaia_std::block::Text::from(nikaia_std::index::or(n.strip_suffix(".len()"), || std::convert::AsRef::<str>::as_ref(n)).to_string())); } else if n.ends_with(')') && property_reads(n, name) { parts.insert(nikaia_std::block::Text::from(n.to_string())); }
+            if (n.starts_with(&*under) || n.starts_with(&*element) || n.ends_with(&*index)) && *n != own { parts.insert(nikaia_std::block::Text::from(nikaia_std::index::or(n.strip_suffix(".len()"), || std::convert::AsRef::<str>::as_ref(n)).to_string())); } else if n.ends_with(')') && n.contains(::core::convert::AsRef::<str>::as_ref(name)) && property_reads(n, name) { parts.insert(nikaia_std::block::Text::from(n.to_string())); }
         }
         for part in parts.iter() { self.rebind_keeping(arena, part, keep_ints); }
         let length = own;
@@ -121,7 +122,7 @@ impl ProverScope {
         self.summed.remove(nikaia_std::index::as_text(&name));
         self.leaned.remove(nikaia_std::index::as_text(&name));
         self.bits.remove(nikaia_std::index::as_text(&name));
-        if !self.loops.is_empty() {
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.loops.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |record| { nikaia_std::list::contains(&record.problem.state, &name) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
             let mut standing: Vec<LoopRecord> = vec![];
             for record in self.loops.iter() { if !nikaia_std::list::contains(&record.problem.state, &name) { standing.push(record.clone()); } }
             self.loops = standing;
@@ -311,7 +312,7 @@ impl ProverScope {
         for name in read.iter() {
             if name == returned { values.insert(nikaia_std::block::Text::from(name.to_string()), result); } else if nikaia_std::index::or(property_base(name), || "".into()) == returned {
                 let rest = nikaia_std::index::or(name.strip_prefix(::core::convert::AsRef::<str>::as_ref(returned)), || std::convert::AsRef::<str>::as_ref(name));
-                values.insert(nikaia_std::block::Text::from(name.to_string()), arena.var(&format!("{}{}", result_name(), rest)));
+                values.insert(nikaia_std::block::Text::from(name.to_string()), arena.var(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = result_name(), __nikaia_f1 = rest] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1)));
             } else {
                 let value = match *nikaia_std::index::get(&self.entry, name) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None };
                 values.insert(nikaia_std::block::Text::from(name.to_string()), value);
@@ -384,9 +385,9 @@ pub(crate) fn mentions_any(arena: &logic::TermArena, facts: &[i64], name: &str, 
     false
 }
 
-pub fn length_of(name: &str) -> String { format!("{}.len()", name) }
+pub fn length_of(name: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 6 + nikaia_std::block::room(__nikaia_f0), "{}.len()", __nikaia_f0) }
 
-pub fn null_of(name: &str) -> String { format!("{}.null", name) }
+pub fn null_of(name: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}.null", __nikaia_f0) }
 
 pub(crate) fn result_name() -> String { String::from("result") }
 

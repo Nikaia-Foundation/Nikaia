@@ -529,21 +529,6 @@ fn declared_function(
 			reads.push(arg_name)
 		}
 	}
-	// **The bounds, where the declaration writes them** (ADR-295 D18), and
-	// below a parameter without one that only the brackets say.
-	let mut bounds: Vec[(String, Vec[String])] = []
-	let mut type_params: Vec[String] = []
-	for generic in generics {
-		type_params.push(names.resolve(generic.name).clone())
-		if generic.bounds.len() == 0 {
-			continue
-		}
-		let mut written: Vec[String] = []
-		for bound in generic.bounds {
-			written.push(names.resolve(bound).clone())
-		}
-		bounds.push((names.resolve(generic.name).clone(), written))
-	}
 	let mut options: Vec[ConfigContract] = []
 	for option in config {
 		let ty = written_ty(names, aliases, option.ty).parameterise(parameters)
@@ -567,21 +552,7 @@ fn declared_function(
 		}
 		result = given
 	}
-	// **One only the brackets say** (ADR-pointers-v1 D16, `made[T](said:
-	// String)`) is kept without a bound too, as the ledger's reader keeps it:
-	// no parameter and no result names it, and a call from another package
-	// fills it from its brackets, which this list alone tells.
-	for generic in generics {
-		if generic.bounds.len() > 0 {
-			continue
-		}
-		let named = names.resolve(generic.name).clone()
-		let said = a_variable_in(result?.clone() ?? Ty::Unknown, named)
-			|| params.iter().any(fn(param) { a_variable_in(param.1, named) })
-		if !said {
-			bounds.push((named, []))
-		}
-	}
+	let (type_params, bounds) = declared_bounds(names, generics, params, result)
 	// `sync(f)` is the source's promise that only `f`'s lambda may make it
 	// pause (ADR-288 D4).
 	let mut sync_claim = Sync::No
@@ -693,10 +664,49 @@ fn default_text(expr: ref Expr) -> String {
 	}
 }
 
+/// **The type parameters and their bounds, where the declaration writes
+/// them** (ADR-295 D18), and one only the brackets say (ADR-pointers-v1 D16,
+/// `made[T](said: String)`) without a bound too, as the ledger's reader keeps
+/// it: no parameter and no result names it, and a call from another package
+/// fills it from its brackets, which this list alone tells.
+fn declared_bounds(
+	names: ref winnow_grammar::InternerContext,
+	generics: ref Vec[GenericParam],
+	params: ref Vec[(String, Ty)],
+	result: ref Ty?,
+) -> (Vec[String], Vec[(String, Vec[String])]) {
+	let mut bounds: Vec[(String, Vec[String])] = []
+	let mut type_params: Vec[String] = []
+	for generic in generics {
+		type_params.push(names.resolve(generic.name).clone())
+		if generic.bounds.len() == 0 {
+			continue
+		}
+		let mut written: Vec[String] = []
+		for bound in generic.bounds {
+			written.push(names.resolve(bound).clone())
+		}
+		bounds.push((names.resolve(generic.name).clone(), written))
+	}
+	for generic in generics {
+		if generic.bounds.len() > 0 {
+			continue
+		}
+		let named = names.resolve(generic.name).clone()
+		let said = a_variable_in(result?.clone() ?? Ty::Unknown, named)
+			|| params.iter().any(fn(param) { a_variable_in(param.1, named) })
+		if !said {
+			bounds.push((named, []))
+		}
+	}
+	return (type_params, bounds)
+}
+
 /// **A trait's method, as its declaration makes it** (ADR-295 D9, ADR-288
 /// D24): the word `sync` asserts it, and its absence is the claim that it may
-/// pause. A described foreign function's bounds are Rust's, and a Nikaia
-/// caller picks no type for one, so nothing in the signature is generic.
+/// pause. **Its own parameters are the call's to fill** (#5897), as a
+/// function's are: `fn with[R](mut self, body: fn(mut cx: Cx) -> R) -> R`
+/// called through a bound hands back what the lambda does.
 fn declared_trait_method(
 	names: ref winnow_grammar::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
@@ -704,6 +714,10 @@ fn declared_trait_method(
 	method: ref TraitMethod,
 	public: bool,
 ) -> DeclaredFn {
+	let mut own: collections::BTreeSet[String] = collections::BTreeSet()
+	for generic in method.generics {
+		own.insert(names.resolve(generic.name).clone())
+	}
 	let mut params: Vec[(String, Ty)] = []
 	if method.receiver != null {
 		let subject = method.receiver?.clone()
@@ -718,7 +732,7 @@ fn declared_trait_method(
 	let mut reads: Vec[String] = []
 	for arg in method.args {
 		let arg_name = names.resolve(arg.name).clone()
-		params.push((arg_name.clone(), written_ty(names, aliases, arg.ty)))
+		params.push((arg_name.clone(), written_ty(names, aliases, arg.ty).parameterise(own)))
 		if arg.mutable {
 			mutable.push(arg_name)
 		} else if arg.is_ref {
@@ -730,13 +744,16 @@ fn declared_trait_method(
 	for option in method.config {
 		options.push(ConfigContract {
 			name: names.resolve(option.name).clone(),
-			ty: written_ty(names, aliases, option.ty),
+			ty: written_ty(names, aliases, option.ty).parameterise(own),
 			default: option_default_text(names, aliases, option.default),
 		})
 	}
-	let result = optional_ty(names, aliases, method.ret_type)
+	let result = optional_ty(names, aliases, method.ret_type)?.parameterise(own)
+	let (type_params, bounds) = declared_bounds(names, method.generics, params, result)
 	let mut contract = FnContract::empty()
 	contract.public = public
+	// A call through a bound changes its receiver as one on the type does.
+	contract.mutates = method.receiver?.is_mut ?? false
 	if method.is_sync {
 		contract.sync_claim = Sync::Asserted
 	}
@@ -752,8 +769,8 @@ fn declared_trait_method(
 		Block { stmts: [] },
 	)
 	contract.signature = Signature {
-		type_params: [],
-		bounds: [],
+		type_params: type_params,
+		bounds: bounds,
 		params: params,
 		mutable: mutable,
 		reads: reads,
@@ -790,10 +807,15 @@ fn optional_ty(
 fn declared_enum(
 	names: ref winnow_grammar::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
+	generics: ref Vec[GenericParam],
 	variants: ref Vec[EnumVariant],
 	is_public: bool,
 	borrowing: ref collections::BTreeSet[String],
 ) -> TypeContract {
+	let mut parameters: collections::BTreeSet[String] = collections::BTreeSet()
+	for generic in generics {
+		parameters.insert(names.resolve(generic.name).clone())
+	}
 	let mut cases: Vec[VariantContract] = []
 	let mut tethered: Vec[String] = []
 	for variant in variants {
@@ -808,7 +830,7 @@ fn declared_enum(
 				for ty in types {
 					holds.push(FieldContract {
 						name: f"{at}",
-						ty: written_ty(names, aliases, ty),
+						ty: written_ty(names, aliases, ty).parameterise(parameters),
 						public: true,
 						default: "",
 						attributes: [],
@@ -825,7 +847,7 @@ fn declared_enum(
 				for field in fields {
 					holds.push(FieldContract {
 						name: names.resolve(field.name).clone(),
-						ty: written_ty(names, aliases, field.ty),
+						ty: written_ty(names, aliases, field.ty).parameterise(parameters),
 						public: true,
 						default: "",
 						attributes: [],

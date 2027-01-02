@@ -94,8 +94,8 @@ pub(crate) fn tr_is_self(e: &Expr, words: &winnow_grammar::InternerContext) -> b
 
 pub fn tr_binding_of(type_name: &str, fields: &collections::BTreeSet<String>) -> String {
     let mut small: String = String::from("");
-    for c in type_name.chars() { if small == "" { small = nikaia_std::block::Text::from(format!("{}", c).to_lowercase()); } else { small = format!("{}{}", small, c); } }
-    if fields.contains(nikaia_std::index::as_text(&small)) || small == type_name { small = format!("{}_value", small); }
+    for c in type_name.chars() { if small == "" { small = nikaia_std::block::Text::from(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = c] 4, "{}", __nikaia_f0).to_lowercase()); } else { small = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = small, __nikaia_f1 = c] 4 + nikaia_std::block::room(__nikaia_f0), "{}{}", __nikaia_f0, __nikaia_f1); } }
+    if fields.contains(nikaia_std::index::as_text(&small)) || small == type_name { small = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = small] 6 + nikaia_std::block::room(__nikaia_f0), "{}_value", __nikaia_f0); }
     small
 }
 
@@ -155,12 +155,12 @@ pub(crate) fn tr_on(words: &winnow_grammar::InternerContext, claim: &Expr, base:
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); let grouped = *grouped;
             let l = match tr_on(words, lhs, base, fields, &mut &mut *renew) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let r = match tr_on(words, rhs, base, fields, &mut &mut *renew) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            return Some(Expr::Binary { op: *op, lhs: nikaia_std::block::Boxed::new(l), rhs: nikaia_std::block::Boxed::new(r), span: tr_span(span), grouped, id: node_id::NodeId::fresh() });
+            return Some(Expr::Binary { op: op.clone(), lhs: nikaia_std::block::Boxed::new(l), rhs: nikaia_std::block::Boxed::new(r), span: tr_span(span), grouped, id: node_id::NodeId::fresh() });
         },
         Expr::Unary { op, expr, .. } => {
             let expr = nikaia_std::boxed::open(expr);
             let inner = match tr_on(words, expr, base, fields, &mut &mut *renew) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            return Some(Expr::Unary { op: *op, expr: nikaia_std::block::Boxed::new(inner), id: node_id::NodeId::fresh() });
+            return Some(Expr::Unary { op: op.clone(), expr: nikaia_std::block::Boxed::new(inner), id: node_id::NodeId::fresh() });
         },
         Expr::Field { base: inner, name, .. } => {
             let inner = nikaia_std::boxed::open(inner); let name = *name;
@@ -206,11 +206,11 @@ pub(crate) fn tr_rule_asserts(words: &winnow_grammar::InternerContext, intern: &
         if given { config.push(ConfigArg { name: intern(&tr_given()), value: Expr::LitStr { text: nikaia_std::block::Text::from(type_name.to_string()), id: node_id::NodeId::fresh() } }); }
         if before_call { config.push(ConfigArg { name: intern(&tr_before_a_call()), value: Expr::LitStr { text: nikaia_std::block::Text::from(type_name.to_string()), id: node_id::NodeId::fresh() } }); }
         if said {
-            let mut shown = Expr::LitStr { text: format!("the rule of `{}`", type_name), id: node_id::NodeId::fresh() };
+            let mut shown = Expr::LitStr { text: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = type_name] 14 + nikaia_std::block::room(__nikaia_f0), "the rule of `{}`", __nikaia_f0), id: node_id::NodeId::fresh() };
             match &rule.message {
                 Some(own) => {
                     shown = match own {
-                        Expr::LitStr { text, .. } => Expr::LitStr { text: format!("the rule of `{}`: {}", type_name, text), id: node_id::NodeId::fresh() },
+                        Expr::LitStr { text, .. } => Expr::LitStr { text: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = type_name, __nikaia_f1 = text] 16 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the rule of `{}`: {}", __nikaia_f0, __nikaia_f1), id: node_id::NodeId::fresh() },
                         _ => renew(own),
                     };
                 },
@@ -254,11 +254,11 @@ pub(crate) fn tr_collect(words: &winnow_grammar::InternerContext, intern: &mut i
                 let mut read: Vec<TrRule> = vec![];
                 read.reserve(rules.iter().size_hint().0); for rule in rules.iter() {
                     let found = tr_a_rule(words, &rule.node, tr_span(&rule.span));
-                    if found.is_none() { return TrFound { ruled, refusal: Some(TrRefusal { span: tr_span(&rule.span), head: format!("A rule of `{}` has to be an `assert`.", type_name), help: String::from("Write it as `assert(claim)` or `assert(claim; message: \"…\")` after the fields.") }) }; }
+                    if found.is_none() { return TrFound { ruled, refusal: Some(TrRefusal { span: tr_span(&rule.span), head: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = type_name] 35 + nikaia_std::block::room(__nikaia_f0), "A rule of `{}` has to be an `assert`.", __nikaia_f0), help: String::from("Write it as `assert(claim)` or `assert(claim; message: \"…\")` after the fields.") }) }; }
                     let one = match found { Some(__nikaia_value) => __nikaia_value, None => continue };
                     let probe = Expr::Variable(name, node_id::NodeId::fresh());
                     let mapped = tr_on(words, &one.claim, &probe, &field_names, &mut *renew);
-                    if mapped.is_none() { return TrFound { ruled, refusal: Some(TrRefusal { span: tr_span(&rule.span), head: format!("A rule of `{}` may read only its fields, paths and pure methods from them, `comptime` values and literals.", type_name), help: String::from("Compute anything else in a method, and state the rule over the fields it keeps.") }) }; } ::core::mem::drop(mapped);
+                    if mapped.is_none() { return TrFound { ruled, refusal: Some(TrRefusal { span: tr_span(&rule.span), head: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = type_name] 104 + nikaia_std::block::room(__nikaia_f0), "A rule of `{}` may read only its fields, paths and pure methods from them, `comptime` values and literals.", __nikaia_f0), help: String::from("Compute anything else in a method, and state the rule over the fields it keeps.") }) }; } ::core::mem::drop(mapped);
                     read.push(one);
                 }
                 match sized.get(nikaia_std::index::as_text(&type_name)) {
@@ -272,7 +272,7 @@ pub(crate) fn tr_collect(words: &winnow_grammar::InternerContext, intern: &mut i
                             None => { },
                             Some(ref rule) => { fits = tr_on(words, &rule.claim, &probe, &field_names, &mut *renew).is_some(); },
                         }
-                        if !fits { ::core::mem::drop(claimed); return TrFound { ruled, refusal: Some(TrRefusal { span: at, head: format!("`len` of `impl Iterator for {} sized` may read only the fields of `{}`, paths and pure methods from them, and literals.", type_name, type_name), help: String::from("`sized` makes `0 <= self.len()` part of the type's rule (ADR-iterator-v2 D6): write `len` as one value over the fields, `self.left` or `self.items.len() - self.at`.") }) }; }
+                        if !fits { ::core::mem::drop(claimed); return TrFound { ruled, refusal: Some(TrRefusal { span: at, head: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = type_name, __nikaia_f1 = type_name] 115 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`len` of `impl Iterator for {} sized` may read only the fields of `{}`, paths and pure methods from them, and literals.", __nikaia_f0, __nikaia_f1), help: String::from("`sized` makes `0 <= self.len()` part of the type's rule (ADR-iterator-v2 D6): write `len` as one value over the fields, `self.left` or `self.items.len() - self.at`.") }) }; }
                         read.push(match claimed { Some(__nikaia_value) => __nikaia_value, None => continue });
                     },
                 }
@@ -1278,7 +1278,7 @@ pub(crate) fn tr_shapes_of(words: &winnow_grammar::InternerContext, items: &[Spa
                 if !target.generics.is_empty() { continue; }
                 for method in methods.iter() {
                     let (name, ty) = match tr_returned(words, &method.node) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    returns.insert(format!("{}.{}", words.resolve(target.name), name), ty);
+                    returns.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(target.name), __nikaia_f1 = name] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1), ty);
                 }
             },
             _ => {
@@ -1356,7 +1356,7 @@ pub(crate) fn tr_type_of(words: &winnow_grammar::InternerContext, shapes: &TrSha
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let on = match tr_type_of(words, shapes, read, receiver) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            match shapes.returns.get(nikaia_std::index::as_text(&(format!("{}.{}", on, words.resolve(method))))) {
+            match shapes.returns.get(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = on, __nikaia_f1 = words.resolve(method)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1)))) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }
@@ -1399,7 +1399,7 @@ pub(crate) fn tr_held_at(words: &winnow_grammar::InternerContext, held: &collect
                 Some(__nikaia_it) => __nikaia_it.get(nikaia_std::index::as_text(&field)),
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => return None };
-            return Some(TrHeld { path: format!("{}.{}", over.path, field), type_name: nikaia_std::block::Text::from(type_name.to_string()) });
+            return Some(TrHeld { path: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = over.path, __nikaia_f1 = field] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1), type_name: nikaia_std::block::Text::from(type_name.to_string()) });
         },
         _ => None,
     }
@@ -1469,7 +1469,7 @@ pub(crate) fn tr_held_fields_of(words: &winnow_grammar::InternerContext, items: 
 pub(crate) fn tr_plain_type(words: &winnow_grammar::InternerContext, ty: &Type) -> Option<String> {
     if ty.is_tuple || !ty.generics.is_empty() { return None; }
     let name = words.resolve(ty.name);
-    Some(if ty.is_nullable { format!("{}?", name) } else { nikaia_std::block::Text::from(name.to_string()) })
+    Some(if ty.is_nullable { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 1 + nikaia_std::block::room(__nikaia_f0), "{}?", __nikaia_f0) } else { nikaia_std::block::Text::from(name.to_string()) })
 }
 
 pub(crate) fn tr_not_nullable(type_name: &str) -> String { nikaia_std::block::Text::from(nikaia_std::index::or(type_name.strip_suffix('?'), || std::convert::AsRef::<str>::as_ref(type_name)).to_string()) }
@@ -1933,7 +1933,7 @@ pub(crate) fn tr_checked_literal(words: &winnow_grammar::InternerContext, intern
             }
         }
         let mut fresh = __keep_frame.put(nikaia_std::block::Text::from(words.resolve(named).to_string()));
-        while read.contains(nikaia_std::index::as_text(&fresh)) { fresh = __keep_frame.put(format!("new_{}", fresh)); }
+        while read.contains(nikaia_std::index::as_text(&fresh)) { fresh = __keep_frame.put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = fresh] 4 + nikaia_std::block::room(__nikaia_f0), "new_{}", __nikaia_f0)); }
         named = intern(fresh);
     }
     let binding = Expr::Variable(named, node_id::NodeId::fresh());
@@ -2681,7 +2681,7 @@ pub(crate) fn tr_sized_of(words: &winnow_grammar::InternerContext, items: &[Span
                             let name = *name;
                             let called = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                             if words.resolve(called) != "len" { continue; }
-                            let value = match tr_len_value(body) { Some(__nikaia_value) => __nikaia_value, None => { return TrSizedFound { lens, plain, refusal: Some(TrRefusal { span: tr_span(&method.span), head: format!("`len` of `impl Iterator for {} sized` has to hand back one expression over the fields of `{}`.", type_name, type_name), help: String::from("`sized` makes `0 <= self.len()` part of the type's rule (ADR-iterator-v2 D6), which reads its fields: write `len` as one value, `self.left` or `self.items.len() - self.at`.") }) }; } };
+                            let value = match tr_len_value(body) { Some(__nikaia_value) => __nikaia_value, None => { return TrSizedFound { lens, plain, refusal: Some(TrRefusal { span: tr_span(&method.span), head: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = type_name, __nikaia_f1 = type_name] 90 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`len` of `impl Iterator for {} sized` has to hand back one expression over the fields of `{}`.", __nikaia_f0, __nikaia_f1), help: String::from("`sized` makes `0 <= self.len()` part of the type's rule (ADR-iterator-v2 D6), which reads its fields: write `len` as one value, `self.left` or `self.items.len() - self.at`.") }) }; } };
                             lens.insert(nikaia_std::block::Text::from(type_name.to_string()), value);
                         },
                         _ => { },
@@ -2731,12 +2731,12 @@ pub(crate) fn tr_unself(words: &winnow_grammar::InternerContext, value: &Expr) -
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); let grouped = *grouped;
             let l = match tr_unself(words, lhs) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let r = match tr_unself(words, rhs) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            return Some(Expr::Binary { op: *op, lhs: nikaia_std::block::Boxed::new(l), rhs: nikaia_std::block::Boxed::new(r), span: tr_span(span), grouped, id: node_id::NodeId::fresh() });
+            return Some(Expr::Binary { op: op.clone(), lhs: nikaia_std::block::Boxed::new(l), rhs: nikaia_std::block::Boxed::new(r), span: tr_span(span), grouped, id: node_id::NodeId::fresh() });
         },
         Expr::Unary { op, expr, .. } => {
             let expr = nikaia_std::boxed::open(expr);
             let inner = match tr_unself(words, expr) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            return Some(Expr::Unary { op: *op, expr: nikaia_std::block::Boxed::new(inner), id: node_id::NodeId::fresh() });
+            return Some(Expr::Unary { op: op.clone(), expr: nikaia_std::block::Boxed::new(inner), id: node_id::NodeId::fresh() });
         },
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
@@ -2759,7 +2759,7 @@ pub(crate) fn tr_unself(words: &winnow_grammar::InternerContext, value: &Expr) -
 pub(crate) fn tr_sized_rule(words: &winnow_grammar::InternerContext, len: &Expr, type_name: &str, span: Span) -> Option<TrRule> {
     let over = match tr_unself(words, len) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let claim = Expr::Binary { op: BinaryOp::Le, lhs: nikaia_std::block::Boxed::new(tr_int(0u64)), rhs: nikaia_std::block::Boxed::new(over), span, grouped: false, id: node_id::NodeId::fresh() };
-    Some(TrRule { claim, message: Some(Expr::LitStr { text: format!("`impl Iterator for {} sized` claims `0 <= self.len()` (ADR-iterator-v2 D6)", type_name), id: node_id::NodeId::fresh() }), span })
+    Some(TrRule { claim, message: Some(Expr::LitStr { text: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = type_name] 72 + nikaia_std::block::room(__nikaia_f0), "`impl Iterator for {} sized` claims `0 <= self.len()` (ADR-iterator-v2 D6)", __nikaia_f0), id: node_id::NodeId::fresh() }), span })
 }
 
 pub(crate) fn tr_int(n: u64) -> Expr { Expr::LitInt { value: n, negative: false, id: node_id::NodeId::fresh() } }
@@ -2933,9 +2933,9 @@ pub(crate) fn tr_sized_handed(words: &winnow_grammar::InternerContext, intern: &
 }
 
 pub(crate) fn tr_sized_checks(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, exit: &TrSizedExit, value: &Expr, at: Span) -> Vec<Spanned<Stmt>> {
-    let head = format!("`impl Iterator for {} sized` claims", exit.target);
-    let ended = format!("{} `{}` hands back `null` exactly where it found `len()` at 0 (ADR-iterator-v2 D6)", head, exit.method);
-    let stepped = format!("{} `{}` leaves `len()` one less than it found it when it hands back an element (ADR-iterator-v2 D6)", head, exit.method);
+    let head = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = exit.target] 33 + nikaia_std::block::room(__nikaia_f0), "`impl Iterator for {} sized` claims", __nikaia_f0);
+    let ended = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head, __nikaia_f1 = exit.method] 78 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} `{}` hands back `null` exactly where it found `len()` at 0 (ADR-iterator-v2 D6)", __nikaia_f0, __nikaia_f1);
+    let stepped = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head, __nikaia_f1 = exit.method] 95 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} `{}` leaves `len()` one less than it found it when it hands back an element (ADR-iterator-v2 D6)", __nikaia_f0, __nikaia_f1);
     let at_zero = tr_binary(BinaryOp::Eq, tr_named(&mut *intern, &tr_sized_entry()), tr_int(0u64), at);
     match value {
         Expr::LitNull(_) => { return vec![tr_claimed(&mut *intern, at_zero, nikaia_std::block::Text::from(ended.to_string()), at)]; },

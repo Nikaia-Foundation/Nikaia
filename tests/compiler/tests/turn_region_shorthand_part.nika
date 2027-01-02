@@ -1,7 +1,7 @@
 // ADR-327 D18, *Built whole in the turn* (#4777): a field's shorthand,
 // `Node { left, right }`, is a part like `left: left`. One that holds a
 // parameter's tree keeps the drop at the turn's end, else its pages stay held.
-// The thread's bytes in use (ADR-400 D2) are the same after each loop as
+// The thread's bytes in use (ADR-testing-v1 D12) are the same after each loop as
 // before it.
 use std::mem
 

@@ -1,0 +1,6 @@
+use prices
+use settings
+
+fn main() throws {
+	println(f"{prices::total()} {settings::named("")} {settings::named("a")}")
+}

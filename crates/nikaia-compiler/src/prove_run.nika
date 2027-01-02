@@ -1,7 +1,7 @@
 // crates/nikaia-compiler/src/prove_run.nika
 //
 // **Every `assert` outside a `test` block, proved while the program is built**
-// ([ADR-269](../../../docs/specification/adr/adr-269.md)). Moved from
+// ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md)). Moved from
 // `crates/nikaia/src/prove.rs`, which keeps the thread's counters, the
 // parser's reading of a condition and the compiler's answers as an adapter.
 //
@@ -85,7 +85,7 @@ pub struct ProveComptimes {
 }
 
 /// **Where a failure leaves the function**, as the checker found it, for the
-/// claims of a type's rule before it (ADR-369 D2, #5254).
+/// claims of a type's rule before it (ADR-contracts-v1 D19, #5254).
 pub struct ProveFailures {
 	/// `CheckFacts.failure_leaves`: the expressions it leaves at.
 	pub leaves: collections::BTreeSet[i64],
@@ -116,11 +116,47 @@ pub struct ProveWalked {
 	pub summaries: collections::BTreeMap[String, Ensured],
 }
 
+/// `whole_lets` with a view of a text named as the text: the prover reads the
+/// same of both, that it has a length.
+fn prove_text_lets(
+	lets: ref collections::BTreeMap[i64, String],
+) -> collections::BTreeMap[i64, String] {
+	return lets.iter().map(fn((at, ty)) { (at, if ty == "str" { "String" } else { ty.clone() }) }).collect()
+}
+
+/// `method_callees` with a method of a text's view named as the text's own,
+/// where `library` says the same of both: `str::clone` is `String::clone`.
+fn prove_text_callees(
+	callees: ref collections::BTreeMap[i64, String],
+	library: ref Ledger,
+) -> collections::BTreeMap[i64, String] {
+	return callees.iter().map(fn((at, callee)) { (at, prove_text_callee(callee, library)) }).collect()
+}
+
+/// One of them. A contract with claims keeps its name: they are read beside
+/// the signature, in which alone the two may differ.
+fn prove_text_callee(callee: String, library: ref Ledger) -> String {
+	let method = callee.strip_prefix("str::") ?? return callee.clone()
+	let owned = f"String::{method}"
+	let view = library.functions.get(callee) ?? return callee.clone()
+	let whole = library.functions.get(owned) ?? return callee.clone()
+	if !whole.requires.is_empty() || !whole.ensures.is_empty() {
+		return callee.clone()
+	}
+	let mut lent = view.clone()
+	let mut held = whole.clone()
+	lent.signature = null
+	held.signature = null
+	return if lent == held { owned } else { callee.clone() }
+}
+
 /// Read off the checker's `comptime_values` (the type below and the literal,
 /// by the start of the item or statement): each one whose type is a whole
 /// number and whose literal an `i64` holds; its `whole_lets`,
 /// `method_callees`, `zero_divisors`, `arithmetic`, `divisions`, `unfit_numbers` and `map_indices`, as
-/// they are.
+/// they are, but that a text is named alike whether it is owned or a view
+/// ([`prove_text_callees`]): the ledger's check reads a text parameter as a
+/// view before it is inferred that the function keeps it (#5143).
 pub fn prove_comptimes_of(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
@@ -135,12 +171,13 @@ pub fn prove_comptimes_of(
 	unfit_numbers: ref collections::BTreeSet[i64],
 	map_indices: ref collections::BTreeSet[i64],
 	failures: ProveFailures,
+	library: ref Ledger,
 ) -> ProveComptimes {
 	let mut found = ProveComptimes {
 		by_name: collections::BTreeMap(),
 		at: collections::BTreeMap(),
-		whole_lets: whole_lets.clone(),
-		method_callees: method_callees.clone(),
+		whole_lets: prove_text_lets(whole_lets),
+		method_callees: prove_text_callees(method_callees, library),
 		field_owners: field_owners.clone(),
 		outside: outside.clone(),
 		zero_divisors: zero_divisors.clone(),
@@ -349,7 +386,7 @@ fn prove_state(
 
 /// **The passes, and what they make** (`prover_passes.nika`): the walk
 /// repeated until the preconditions, then the postconditions, stop changing
-/// (ADR-269 D15, D17); the checked entries (D20), what the ledger publishes
+/// (ADR-contracts-v1 D11, D13); the checked entries (D20), what the ledger publishes
 /// (D18), and how a claim no walk reached is held.
 fn prove_walked(
 	program: ref Program,
@@ -648,8 +685,8 @@ pub fn prove_implies(
 	}
 }
 
-/// **The ledger with what the prover published of each function** (ADR-269
-/// D17, #776): its postconditions are facts about a call's result for the
+/// **The ledger with what the prover published of each function** (ADR-contracts-v1
+/// D13, #776): its postconditions are facts about a call's result for the
 /// bounds walk, as a described callee's are (ADR-prover-stated-facts-v1 D3), and its
 /// preconditions goals at a call. The ledger file gets them only after the
 /// program is lowered.
@@ -689,7 +726,7 @@ fn published_into(mut contract: FnContract, found: ref Published) {
 		contract.ensures.push(ensured.clone())
 	}
 	// Its preconditions, which the bounds walk proves at a method's call
-	// that the prover does not see prove them (ADR-269 D20).
+	// that the prover does not see prove them (ADR-contracts-v1 D16).
 	for required in found.requires {
 		if !contract.requires.contains(required) {
 			contract.requires.push(required.clone())
@@ -750,4 +787,23 @@ pub fn prove_outside(
 		}
 	}
 	return state.outside
+}
+
+// #5143: the ledger's check names a text parameter as a view, the file's check
+// as the text it is once the function is known to keep it; one proof serves
+// both.
+test "a method of a text and of its view are one to the prover" {
+	let mut library = Ledger::blank()
+	let mut plain = FnContract::empty()
+	plain.signature = signature_of("(ref self) -> String") catch { panic("it reads") }
+	library.functions.insert("String::clone", plain.clone())
+	plain.signature = signature_of("(self: ref String) -> String") catch { panic("it reads") }
+	library.functions.insert("str::clone", plain.clone())
+	assert(prove_text_callee("str::clone", library) == "String::clone")
+	assert(prove_text_callee("String::clone", library) == "String::clone")
+	assert(prove_text_callee("str::other", library) == "str::other")
+	assert(prove_text_callee("Vec::clone", library) == "Vec::clone")
+	plain.ensures = ["result.len() == self.len()"]
+	library.functions.insert("str::clone", plain)
+	assert(prove_text_callee("str::clone", library) == "str::clone")
 }

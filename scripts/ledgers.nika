@@ -9,8 +9,7 @@
 // (#2797): `examples/*`, `examples/foreign-runtime/serve`, `packages/*`,
 // `packages/logic/rod`, `packages/logic/competition`, `benches/lowering`,
 // `tests/page-examples`,
-// `tests/language`, `tests/build-time` and `tests/compiler`, each found by
-// its `nikaia.toml`.
+// `tests/language` and `tests/compiler`, each found by its `nikaia.toml`.
 // Each commits its `nikaia.lock` and the ledgers its build writes
 // (`nikaia.contracts`, `nikaia.derived`, `nikaia.proofs`). Of
 // `tests/compiler` only the manifest, the ledgers and `src/` are copied, not
@@ -71,7 +70,14 @@
 // `--refresh --unbuilt` writes the same files without compiling the programs:
 // each build stops before Cargo's (`NIKAIA_UNBUILT`, project_drive.nika), so
 // what only `rustc` refuses is not found here but by the next `--check`. A
-// merge of the driver takes it (scripts/drive.nika).
+// merge of the driver takes it (scripts/drive.nika). Its builds take `std`'s
+// compiled crate from the user's cache (`NIKAIA_CACHE_SEED`, #2154), where the
+// merge's `lower-std` has just left it, rather than compile it for the
+// `comptime` programs: a third of the step's processor time. The seed holds no
+// walk, proof or fact for these directories, so no question is hidden, and a
+// seed without that crate is a cold build. A seed the caller names is
+// kept; an empty one reads as none named (Part III 17.1). `--check`, the guard,
+// names none.
 // Both build the first directory alone, for the `std` all share, and then two
 // at once (ledgers_build_all): a build alone keeps little more than half of a
 // four-core runner busy. Directories joined by a path
@@ -117,7 +123,10 @@ fn ledgers_lock_current(copy: ref fs::Root, dir: String) -> (bool, String) throw
 	if !fs::exists(f"committed/{dir}/nikaia.lock", copy) { return (true, "") }
 	let tmp = copy.path().to_text()
 	let kept = f"{tmp}/committed/{dir}/nikaia.lock"
-	let diff = process::command("diff", ["-u", "-I", "^toolchain = ", kept, f"{tmp}/{dir}/nikaia.lock"]).run()
+	let diff = process::command(
+		"diff",
+		["-u", "-I", "^toolchain = ", kept, f"{tmp}/{dir}/nikaia.lock"],
+	).run()
 	return (diff.ok, diff.stdout)
 }
 
@@ -135,7 +144,7 @@ fn ledgers_dirs(tmp: String) -> Vec[String] throws {
 		"sh",
 		[
 			"-c",
-			f"cd '{tmp}' && ls -d examples/*/nikaia.toml examples/foreign-runtime/serve/nikaia.toml packages/*/nikaia.toml packages/logic/rod/nikaia.toml packages/logic/competition/nikaia.toml benches/lowering/nikaia.toml tests/page-examples/nikaia.toml tests/language/nikaia.toml tests/build-time/nikaia.toml tests/compiler/nikaia.toml 2>/dev/null | grep -v '^examples/fortunes/' | xargs -n1 dirname | sort -u",
+			f"cd '{tmp}' && ls -d examples/*/nikaia.toml examples/foreign-runtime/serve/nikaia.toml packages/*/nikaia.toml packages/logic/rod/nikaia.toml packages/logic/competition/nikaia.toml benches/lowering/nikaia.toml tests/page-examples/nikaia.toml tests/language/nikaia.toml tests/compiler/nikaia.toml 2>/dev/null | grep -v '^examples/fortunes/' | xargs -n1 dirname | sort -u",
 		],
 	).run().stdout
 	let mut dirs: Vec[String] = []
@@ -159,7 +168,7 @@ fn ledgers_command(dir: String, locked: bool) -> Vec[String] throws {
 fn ledgers_copy(tree: String) -> fs::Root throws {
 	let copy = fs::scratch()
 	let tmp = copy.path().to_text()
-	let roots = "examples packages benches/lowering tests/page-examples tests/language tests/build-time 'tests/compiler/nikaia.*' tests/compiler/src"
+	let roots = "examples packages benches/lowering tests/page-examples tests/language 'tests/compiler/nikaia.*' tests/compiler/src"
 	let copied = if tree == "" {
 		process::command(
 			"sh",
@@ -169,7 +178,10 @@ fn ledgers_copy(tree: String) -> fs::Root throws {
 			],
 		).run()
 	} else {
-		process::command("sh", ["-c", f"git archive '{tree}' -- {roots} | tar -xf - -C '{tmp}'"]).run()
+		process::command(
+			"sh",
+			["-c", f"git archive '{tree}' -- {roots} | tar -xf - -C '{tmp}'"],
+		).run()
 	}
 	if !copied.ok {
 		eprintln(f"copying the ledger directories failed: {copied.stderr.trim()}")
@@ -180,8 +192,21 @@ fn ledgers_copy(tree: String) -> fs::Root throws {
 	return copy
 }
 
-// Runs NIKAIA with ARGS in TMP/DIR, its program not compiled when UNBUILT; the
-// output, and whether it succeeded.
+// The user's cache directory (`$NIKAIA_CACHE_DIR`, else
+// `$XDG_CACHE_HOME/nikaia`, else `$HOME/.cache/nikaia`); empty where none of
+// the three is set, which names no seed.
+fn ledgers_user_cache() -> String {
+	let set = env::var("NIKAIA_CACHE_DIR") ?? ""
+	if set != "" { return set }
+	let xdg = env::var("XDG_CACHE_HOME") ?? ""
+	if xdg != "" { return f"{xdg}/nikaia" }
+	let home = env::var("HOME") ?? return ""
+	return f"{home}/.cache/nikaia"
+}
+
+// Runs NIKAIA with ARGS in TMP/DIR, its program not compiled when UNBUILT and
+// `std`'s compiled crate then taken from the caller's seed or the user's cache;
+// the output, and whether it succeeded.
 fn ledgers_build(
 	nikaia: String,
 	tmp: String,
@@ -189,7 +214,12 @@ fn ledgers_build(
 	args: Vec[String],
 	unbuilt: bool,
 ) -> (String, bool) throws {
-	let stop = if unbuilt { " NIKAIA_UNBUILT=1" } else { "" }
+	let stop = if unbuilt {
+		let seed = env::var("NIKAIA_CACHE_SEED") ?? ledgers_user_cache()
+		f" NIKAIA_UNBUILT=1 NIKAIA_CACHE_SEED='{seed}'"
+	} else {
+		""
+	}
 	let mut line = f"cd '{tmp}/{dir}' && env -u CARGO_TARGET_DIR RUST_BACKTRACE=0 NIKAIA_CACHE_DIR='{tmp}/cache' NIKAIA_RUN_WALKS=1{stop} '{nikaia}'"
 	for a in args { line = line + f" '{a}'" }
 	let out = process::command("sh", ["-c", line + " 2>&1"]).run()
@@ -220,7 +250,9 @@ struct LedgersBuilt {
 fn ledgers_from_root(dir: String, path: String) -> String sync {
 	let mut parts: Vec[String] = []
 	for part in f"{dir}/{path}".split("/") {
-		if part == ".." { parts.pop() } else if part != "." && part != "" { parts.push(part.clone()) }
+		if part == ".." { parts.pop() } else if part != "." && part != "" {
+			parts.push(part.clone())
+		}
 	}
 	return parts.join("/")
 }
@@ -269,7 +301,13 @@ fn ledgers_chains(copy: ref fs::Root, dirs: ref Vec[String]) -> Vec[Vec[String]]
 }
 
 // Builds the one directory DIR of the copy at TMP and says how long it took.
-fn ledgers_build_one(nikaia: String, tmp: String, dir: String, locked: bool, unbuilt: bool) -> LedgersBuilt throws {
+fn ledgers_build_one(
+	nikaia: String,
+	tmp: String,
+	dir: String,
+	locked: bool,
+	unbuilt: bool,
+) -> LedgersBuilt throws {
 	let began = time::now()
 	let (said, ok) = ledgers_build(nikaia, tmp, dir.clone(), ledgers_command(dir, locked), unbuilt)
 	ledgers_took(dir, began)
@@ -494,7 +532,8 @@ fn main() throws {
 		}
 		i += 1
 	}
-	if (mode != "--check" && mode != "--refresh" && mode != "--list") || (unbuilt && mode != "--refresh") {
+	if (mode != "--check" && mode != "--refresh" && mode != "--list")
+		|| (unbuilt && mode != "--refresh") {
 		println("usage: nikaia run scripts/ledgers.nika -- --check|--refresh [--unbuilt]|--list [--tree TREE] [--exe NIKAIA]")
 		process::exit(2)
 	}

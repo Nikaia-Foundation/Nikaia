@@ -383,7 +383,8 @@ fn crate_sources(root: &Path, value: &toml::Value, crate_word: &str, key: &str) 
     })
 }
 
-/// **Every description this build reads, as one digest**, for the cache key
+/// **Every description this build reads**, those of each package of `roots`,
+/// the program's own first, for the cache key
 /// ([ADR-rust-boundary-1](../../docs/specification/adr/adr-rust-boundary-1.md) D5,
 /// [ADR-021](../../docs/specification/adr/adr-021.md) D7).
 ///
@@ -397,10 +398,8 @@ fn crate_sources(root: &Path, value: &toml::Value, crate_word: &str, key: &str) 
 /// directory was thrown away. It failed **open**: a description that *dropped*
 /// a claim was seen, because a refused build records nothing, while one that
 /// *added* a claim hit an entry recorded before the word was there.
-pub fn descriptions_digest(root: &Path) -> String {
-    block_on(describe::describe_descriptions_digest(
-        &root.join(crate::project::CONTRACTS),
-    ))
+pub fn descriptions_beside(roots: &[PathBuf]) -> String {
+    block_on(describe::describe_descriptions_beside(roots))
 }
 
 /// **Where a described crate's sources are**, for a reader other than the

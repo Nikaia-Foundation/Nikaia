@@ -1,0 +1,13 @@
+use http
+use model
+
+comptime TOP: i64 = http::twice(model::NEXT) + http::B
+
+fn main() throws {
+	println(f"{model::A} {http::B} {http::C}")
+	println(f"{model::SUM} {model::NEXT} {TOP} {model::EVEN}")
+	println(match http::MINE {
+		model::Mode::Slow => "slow",
+		model::Mode::Fast => "fast",
+	})
+}

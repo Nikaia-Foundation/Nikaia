@@ -75,8 +75,8 @@ fn check_core_args_reads(callee: ref FnContract?, at: i64) -> bool {
 }
 
 /// Whether a free function lends the parameter at `at`: the call writes the
-/// reference, so a field of `self` handed to it stays where it is. A method's
-/// plain parameter is not inferred lent yet (`lends_in`).
+/// reference, so a field of `self` handed to it stays where it is. A method is
+/// `check_core_args_lent_past_a_receiver`'s.
 fn check_core_args_lent(world: ref CheckWorld, callee: ref FnContract?, at: i64) -> bool {
 	let contract = callee ?? return false
 	let signature = contract.signature ?? return false
@@ -471,7 +471,11 @@ fn check_core_args_lambda[H: CheckHost](
 						mutable,
 						body,
 						given,
-						CheckPromises { may_pause: pauses, may_fail: fails },
+						CheckPromises {
+							may_pause: pauses,
+							may_fail: fails,
+							met_at_call: fails && !state.flow.through_lambdas.contains(id),
+						},
 						span,
 					)
 					state.flow.at_a_std_lambda = outer_std
@@ -679,6 +683,7 @@ fn check_core_args_other[H: CheckHost](
 	// as `lends_in` answers for the emitter.
 	if !lends {
 		lends = check_core_args_lent(world, callee, at)
+			|| check_core_args_lent_past_a_receiver(world, callee, at, declared_here)
 	}
 	// **A shared field of `self` handed to a parameter of the word inside**
 	// is copied out of it (Part I 6.2, #3521): `*self.c` takes nothing out of
@@ -715,12 +720,18 @@ fn check_core_args_other[H: CheckHost](
 	if !lends && state.changing_self && changes {
 		lends = true
 	}
+	// **A handle on a shared value read from a field is duplicated** (ADR-312
+	// D1), as where it is stored: the field keeps its own.
+	let duplicated = at < expected.len() as i64
+		&& check_core_places_a_handle(expected[at])
+		&& check_core_args_a_field(arg)
 	// **A field of `mut self` handed to a keeper is taken out**, to be given
 	// back (ADR-views-v5 D3, ADR-views-v5 D18, #1208): `NK2108` asks that it is.
 	let taken = !lends
+		&& !duplicated
 		&& state.changing_self
 		&& check_core_args_taken_from_self(state, world, host, arg, span)
-	if !lends && !taken {
+	if !lends && !duplicated && !taken {
 		check_core_a_field_of_a_borrowed_subject_given(
 			state,
 			world,
@@ -1088,6 +1099,7 @@ fn check_core_arguments_given[H: CheckHost](
 			// **A vector made in the argument is of the parameter's type**
 			// (ADR-377 D3): `g(simd::splat(1))`.
 			if at < expected.len() {
+				check_core_call_placed(state, arg, expected[at])
 				state.flow.lambda_expected = check_core_call_wanted(world, arg, expected[at])
 			}
 			if declared_here && at < expected.len() {
@@ -1182,6 +1194,7 @@ fn check_core_arguments_to_code[H: CheckHost](
 				)
 				// **A list of code written here is of the parameter's
 				// type** (#5661), as at a named call.
+				check_core_call_placed(state, arg, expected[at])
 				state.flow.lambda_expected = check_core_call_wanted(world, arg, expected[at])
 			}
 			let mut found = check_core_args_other(
@@ -1389,6 +1402,46 @@ fn check_core_argument_fits[H: CheckHost](
 	))
 }
 
+/// **The type a lambda writes on its running value is the variable's** where
+/// the arguments left it open (ADR-285 D24, #6051): `fold(0, fn(all: u64, x)
+/// { … })` starts at a `u64` and hands one back, as `let all: u64 = …` around
+/// the call says. A variable an argument gave a known type keeps it, and the
+/// lambda is weighed against that. Hands back whether a variable was told.
+fn check_core_args_running_told(
+	world: ref CheckWorld,
+	args: ref Vec[Expr],
+	patterns: ref Vec[Ty],
+	said: ref Vec[String],
+	mut bound: collections::BTreeMap[String, Ty],
+) -> bool sync {
+	let mut told = false
+	for (arg, pattern) in args.iter().zip(patterns.iter()) {
+		let (names, types) = match arg {
+			Expr::Closure { params, types, .. } => (params, types),
+			else => continue,
+		}
+		let wanted = match pattern {
+			Ty::Fn { params, .. } => params,
+			else => continue,
+		}
+		let written: Vec[Ty?] = check_core_ops_written(world, types, names.len() as i64)
+		for (own, want) in written.iter().zip(wanted.iter()) {
+			let ty: ref Ty = own ?? continue
+			let name: String = match want {
+				Ty::Var { name, view } => if view { continue } else { name.clone() },
+				else => continue,
+			}
+			let now: Ty = bound.get(name)?.clone() ?? continue
+			if said.contains(name) || wholly_known(now) || !wholly_known(ty) || !now.fits(ty) {
+				continue
+			}
+			bound.insert(name, ty.clone())
+			told = true
+		}
+	}
+	return told
+}
+
 /// **Arguments walked in order, each binding what the next ones are handed**
 /// (ADR-372 D2): the accumulator of `fold(init, step, merge)` is what `init`
 /// makes, and `step` and `merge` are handed that. A variable of the signature
@@ -1406,6 +1459,8 @@ fn check_core_arguments_bound[H: CheckHost](
 	callee: ref FnContract?,
 	span: ref Span,
 ) -> Vec[Ty] sync {
+	// What the receiver and the call's brackets said, which no lambda says anew.
+	let said: Vec[String] = bound.keys().map(fn(name) { name.clone() }).collect()
 	let mut out: Vec[Ty] = []
 	let mut at = 0
 	for arg in args {
@@ -1430,6 +1485,7 @@ fn check_core_arguments_bound[H: CheckHost](
 			// **A vector made in the argument of a method is of the
 			// parameter's type** (ADR-377 D3): `vs.push(simd::splat(0.0))`.
 			if at < expected.len() {
+				check_core_call_placed(state, arg, expected[at])
 				state.flow.lambda_expected = check_core_call_wanted(world, arg, expected[at])
 			}
 			if declared_here && at < expected.len() {
@@ -1469,7 +1525,8 @@ fn check_core_arguments_bound[H: CheckHost](
 		if at < patterns.len() {
 			let before = bound.len()
 			bind(patterns[at], out[at], bound)
-			if bound.len() > before {
+			let told = check_core_args_running_told(world, args, patterns, said, bound)
+			if told || bound.len() > before {
 				let mut later = at + 1
 				while later < expected.len() && later < patterns.len() {
 					expected[later] = substitute(patterns[later], bound)
@@ -1735,7 +1792,7 @@ fn check_core_args_door_block[H: CheckHost](
 		mutable,
 		body,
 		held,
-		CheckPromises { may_pause: true, may_fail: true },
+		CheckPromises { may_pause: true, may_fail: true, met_at_call: false },
 		span,
 	)
 	state.flow.at_a_write_door = outer_door
@@ -2575,6 +2632,21 @@ fn check_core_args_code_said(
 	state.methods.insert(current.clone(), calls)
 }
 
+/// **What the code in the field `key` of the type `owner` fails with**
+/// (ADR-351 D3, D4): the union the ledger settled for the field, `null` where
+/// it is not settled yet, and `?` for a field of another package's type, into
+/// which code this package does not see is stored.
+fn check_core_args_field_set(
+	world: ref CheckWorld,
+	owner: String,
+	key: String,
+) -> Vec[String]? {
+	if world.own.code_throws.contains_key(key) || world.own.types.contains_key(owner) {
+		return world.own.code_throws[key]?.clone()
+	}
+	return world.library.code_throws[key]?.clone() ?? ["?"]
+}
+
 /// **A call of a field that holds a function**, `button.on_click(4)`: what it
 /// is given, the lock column and what the emitter needs, and the call's result;
 /// `null` where `on` has no such field. `outer_inside` is whether a lock was
@@ -2594,7 +2666,9 @@ fn check_core_a_called_field[H: CheckHost](
 	match code {
 		Ty::Fn { params, result, is_sync, can_throw, .. } => {
 			let pauses: bool = !is_sync
-			let fails: bool = can_throw
+			let mut fails: bool = can_throw
+			// Whether what it fails with is asked of the field's place alone.
+			let mut placed = false
 			// **What it takes as a view or `mut` is lent to it** (ADR-views-v5
 			// D2, D14), as through a function value called by name: an owned
 			// `String` field handed to `fn(String)` went below by value.
@@ -2624,6 +2698,7 @@ fn check_core_a_called_field[H: CheckHost](
 					if state.current != null && state.task_bindings.len() == 0 {
 						let current: String = state.current?.clone() ?? ""
 						check_core_args_a_field_called(state, current, key)
+						placed = world.own.types.contains_key(name)
 					}
 					if world.own.code_locks.contains_key(key) {
 						let holds = world.own.code_locks[key] ?? return null
@@ -2634,11 +2709,19 @@ fn check_core_a_called_field[H: CheckHost](
 					}
 					// **The call fails with what was stored there** (ADR-351
 					// D2, D3): the union the ledger settled for the field.
-					if world.own.code_throws.contains_key(key) {
-						let set = world.own.code_throws[key] ?? return null
+					let set: Vec[String]? = if fails {
+						check_core_args_field_set(world, name, key)
+					} else { null }
+					if set != null {
 						let mut contract = FnContract::empty()
-						contract.fails_with = set.clone()
+						contract.fails_with = set
 						state.may_fail_here(world, host, key, contract, span)
+						// **A place no failing value reaches cannot fail**
+						// (Part I 7.1), though its type says `throws`.
+						if contract.fails_with.is_empty() {
+							fails = false
+							state.facts.sure_calls.insert(id_of(receiver) as i64)
+						}
 					}
 				}
 				else => {}
@@ -2646,7 +2729,7 @@ fn check_core_a_called_field[H: CheckHost](
 			state.facts.field_calls.insert(id_of(receiver) as i64, pauses)
 			if state.current != null {
 				let current: String = state.current?.clone() ?? ""
-				check_core_args_code_said(state, current, pauses, fails)
+				check_core_args_code_said(state, current, pauses, fails && !placed)
 			}
 			if fails {
 				state.flow.fallible_methods.insert(id_of(receiver) as i64)
@@ -2806,4 +2889,12 @@ fn check_core_fold_option(
 		["`order:` says how the pieces' results are merged; `limit:` and `piece:` tune how many fold at once and how large a piece is."],
 		f"Hand `{written}:` a `{wanted}`.".clone(),
 	))
+}
+
+/// Whether an argument is a field path, `h.own`.
+fn check_core_args_a_field(arg: ref Expr) -> bool sync {
+	return match arg {
+		Expr::Field { .. } => true,
+		else => false,
+	}
 }

@@ -1,0 +1,88 @@
+// An enum with type parameters takes a trait with bounds, nests, compares, clones and holds a view (#6212)
+// The parameters in `impl Shown for Out[E: Shown]` are the target's slots
+// and carry their bounds there; whether a value copies, compares or holds a
+// view is answered from its variants (ADR-generic-enums-v1 D4).
+trait Shown {
+	fn shown(self) -> String
+}
+
+impl Shown for i64 {
+	fn shown(self) -> String {
+		return f"<{self}>"
+	}
+}
+
+enum Out[E] {
+	Back(E),
+	Cut(E),
+	Wait,
+}
+
+impl Out[E] {
+	fn is_cut(self) -> bool {
+		return match self {
+			Out::Cut(_) => true,
+			else => false,
+		}
+	}
+}
+
+impl Shown for Out[E: Shown] {
+	fn shown(self) -> String {
+		return match self {
+			Out::Back(e) => f"back {e.shown()}",
+			Out::Cut(e) => f"cut {e.shown()}",
+			Out::Wait => f"wait",
+		}
+	}
+}
+
+enum Tree[T: Ord] {
+	Leaf(T),
+	Node(Vec[Tree[T]]),
+}
+
+fn count(t: Tree[i64]) -> i64 {
+	return match t {
+		Tree::Leaf(n) => n,
+		Tree::Node(below) => {
+			let mut sum = 0
+			for b in below {
+				sum += count(b)
+			}
+			sum
+		},
+	}
+}
+
+fn deep[E](keep e: E) -> Out[Out[E]] {
+	return Out::Back(Out::Cut(e))
+}
+
+fn word(s: String) -> Out[ref String] {
+	if s.starts_with("a") {
+		return Out::Cut(s.trim())
+	}
+	return Out::Wait
+}
+
+fn main() throws {
+	let three: Out[i64] = Out::Cut(3)
+	println(f"{three.is_cut()} {three.shown()}")
+
+	println(f"{count(Tree::Node([Tree::Leaf(1), Tree::Node([Tree::Leaf(3)])]))}")
+	match deep(5) {
+		Out::Back(Out::Cut(n)) => println(f"deep {n}"),
+		else => println("other"),
+	}
+
+	let again = three.clone()
+	let back: Out[i64] = Out::Back(3)
+	println(f"{again == three} {again == back} {again != back}")
+
+	let s = f"a{1} "
+	match word(s) {
+		Out::Cut(w) => println(f"[{w}]"),
+		else => println("none"),
+	}
+}

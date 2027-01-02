@@ -1,0 +1,6 @@
+[package]
+name = "unknown"
+version = "0.1.0"
+
+[directories]
+"src/extra" = "ignore"

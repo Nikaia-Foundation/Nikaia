@@ -2,8 +2,8 @@
 // Edit emit_keeps.nika in the directory above, not this file.
 
 pub(crate) fn emit_keep_numbered(at: i64, lent: bool) -> String {
-    if lent { return format!("&__keep_{}", at); }
-    format!("__keep_{}", at)
+    if lent { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 28, "&__keep_{}", __nikaia_f0); }
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 27, "__keep_{}", __nikaia_f0)
 }
 
 pub(crate) fn emit_keep_expr(keep: &KeepAt, lent: bool) -> String {
@@ -63,15 +63,15 @@ impl EmitState {
             if plan.task_keep { lines.push_in(String::from("let __keep_task = std::sync::Arc::new(nikaia_std::tether::Keep::new());"), nikaia_std::block::place::Block); }
             lines.reserve_in(plan.reads.iter().size_hint().0, nikaia_std::block::place::Block); for read in plan.reads.iter() {
                 let read = *read;
-                lines.push_in(format!("let __spare_{} = nikaia_std::tether::Spare::<nikaia_std::block::Text>::new();", read), nikaia_std::block::place::Block);
+                lines.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = read] 95, "let __spare_{} = nikaia_std::tether::Spare::<nikaia_std::block::Text>::new();", __nikaia_f0), nikaia_std::block::place::Block);
             }
         }
-        if plan.local_keeps.contains(&at) { lines.push_in(format!("let __keep_{} = nikaia_std::tether::Keep::new();", at), nikaia_std::block::place::Block); }
+        if plan.local_keeps.contains(&at) { lines.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 66, "let __keep_{} = nikaia_std::tether::Keep::new();", __nikaia_f0), nikaia_std::block::place::Block); }
         for (node, made) in plan.made_structs.iter() {
             let node = *node;
             if made.0.0 == at {
                 let slot = match self.made_struct_slot(plan, node) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                lines.push_in(format!("let {};", slot), nikaia_std::block::place::Block);
+                lines.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = slot] 5 + nikaia_std::block::room(__nikaia_f0), "let {};", __nikaia_f0), nikaia_std::block::place::Block);
             }
         }
         let mut element = false;
@@ -85,7 +85,7 @@ impl EmitState {
         }
         if element && emit_stream_pool(plan, at).is_none() {
             let handle = emit_keep_handle(&plan.count);
-            if plan.reads.contains(&at) { lines.push_in(format!("let __keep_{} = {}::new(nikaia_std::tether::Keep::returning(&__spare_{}));", at, handle, at), nikaia_std::block::place::Block); } else { lines.push_in(format!("let __keep_{} = {}::new(nikaia_std::tether::Keep::new());", at, handle), nikaia_std::block::place::Block); }
+            if plan.reads.contains(&at) { lines.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at, __nikaia_f1 = handle, __nikaia_f2 = at] 108 + nikaia_std::block::room(__nikaia_f1), "let __keep_{} = {}::new(nikaia_std::tether::Keep::returning(&__spare_{}));", __nikaia_f0, __nikaia_f1, __nikaia_f2), nikaia_std::block::place::Block); } else { lines.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at, __nikaia_f1 = handle] 73 + nikaia_std::block::room(__nikaia_f1), "let __keep_{} = {}::new(nikaia_std::tether::Keep::new());", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); }
         }
         if lines.is_empty() { return None; }
         Some(nikaia_std::block::Text::from(lines.join(" ")))
@@ -119,10 +119,10 @@ impl EmitState {
     }
     pub(crate) fn keep_clone(&self, walk: &EmitWalk, function: &str, b: i64) -> String {
         let counting = self.stream_counting_at(walk, function, b);
-        if counting == "Cursor" { return format!("__keep_{}.hold()", b); }
-        if counting == "Plain" { return format!("std::rc::Rc::clone(&__keep_{})", b); }
-        if counting == "Shared" { return format!("std::sync::Arc::clone(&__keep_{})", b); }
-        format!("{}::clone(&__keep_{})", self.keep_handle(walk), b)
+        if counting == "Cursor" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = b] 34, "__keep_{}.hold()", __nikaia_f0); }
+        if counting == "Plain" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = b] 48, "std::rc::Rc::clone(&__keep_{})", __nikaia_f0); }
+        if counting == "Shared" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = b] 51, "std::sync::Arc::clone(&__keep_{})", __nikaia_f0); }
+        nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.keep_handle(walk), __nikaia_f1 = b] 37 + nikaia_std::block::room(__nikaia_f0), "{}::clone(&__keep_{})", __nikaia_f0, __nikaia_f1)
     }
     pub(crate) fn stream_counting_of(&self, walk: &EmitWalk, function: &str, name: &str) -> String {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
@@ -144,7 +144,7 @@ impl EmitState {
                     let held = self.held_type_counted(walk, &stream.counting);
                     return Some(match value {
                         Expr::Coalesce { .. } => held,
-                        _ => format!("{}<{}>", self.rust_option(), held),
+                        _ => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.rust_option(), __nikaia_f1 = held] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}<{}>", __nikaia_f0, __nikaia_f1),
                     });
                 }
             }
@@ -157,10 +157,10 @@ impl EmitState {
         let key = self.keep_plan_key(&walk, function);
         if key.is_some() {
             let plan = match self.keep_plans.get(nikaia_std::index::or(key.as_deref(), || "")) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
-            for stream in plan.streams.iter() { for channel in stream.channels.iter() { if channel.made == at { return format!("::<{}>", self.held_type_counted(&walk, &stream.counting)); } } }
+            for stream in plan.streams.iter() { for channel in stream.channels.iter() { if channel.made == at { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.held_type_counted(&walk, &stream.counting)] 4 + nikaia_std::block::room(__nikaia_f0), "::<{}>", __nikaia_f0); } } }
         }
         let written = match tier_written_type(item, world.words) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
-        format!("::<{}>", self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), &written, &EmitLifetimes::Elided))
+        nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), &written, &EmitLifetimes::Elided)] 4 + nikaia_std::block::room(__nikaia_f0), "::<{}>", __nikaia_f0)
     }
     pub(crate) fn held_type_counted(&self, walk: &EmitWalk, counting: &str) -> String {
         if counting == "Cursor" { return String::from("nikaia_std::tether::Held<nikaia_std::tether::Turn>"); }
@@ -183,14 +183,14 @@ impl EmitState {
     pub(crate) fn argument_keep(&self, walk: &EmitWalk, function: &str, statement: i64, callee: &str, i: i64) -> Option<String> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        let keep = match plan.calls.get(&(statement, format!("{}#{}", callee, i))) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let keep = match plan.calls.get(&(statement, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = i] 21 + nikaia_std::block::room(__nikaia_f0), "{}#{}", __nikaia_f0, __nikaia_f1))) { Some(__nikaia_value) => __nikaia_value, None => return None };
         Some(emit_keep_expr(&keep, true))
     }
     pub(crate) fn argument_slot(&self, walk: &EmitWalk, function: &str, statement: i64, callee: &str, i: i64, node: i64) -> Option<String> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let made = match plan.made_structs.get(&node) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if made.0 != (statement, format!("{}#{}", callee, i)) { return None; }
+        if made.0 != (statement, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = i] 21 + nikaia_std::block::room(__nikaia_f0), "{}#{}", __nikaia_f0, __nikaia_f1)) { return None; }
         self.made_struct_slot(plan, node)
     }
     pub(crate) fn made_struct_slot(&self, plan: &BufferPlan, node: i64) -> Option<String> {
@@ -198,34 +198,34 @@ impl EmitState {
         if !(self.borrowing.contains(nikaia_std::index::as_text(&made.1)) || self.borrowing.contains(nikaia_std::index::as_text(&(last_segment(&made.1))))) { return None; }
         let keep = match plan.calls.get(&made.0) { Some(__nikaia_value) => __nikaia_value, None => return None };
         match keep {
-            KeepAt::Local(at) => { let at = *at; if at == made.0.0 { Some(format!("__made_{}", node)) } else { None } },
+            KeepAt::Local(at) => { let at = *at; if at == made.0.0 { Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = node] 27, "__made_{}", __nikaia_f0)) } else { None } },
             _ => None,
         }
     }
     pub(crate) fn copy_keep(&self, walk: &EmitWalk, function: &str, statement: i64, node: i64) -> Option<String> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        let keep = match plan.calls.get(&(statement, format!("clone@{}", node))) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let keep = match plan.calls.get(&(statement, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = node] 26, "clone@{}", __nikaia_f0))) { Some(__nikaia_value) => __nikaia_value, None => return None };
         Some(emit_keep_expr(&keep, true))
     }
     pub(crate) fn held_keep(&self, walk: &EmitWalk, function: &str, statement: i64, node: i64) -> Option<KeepAt> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        match plan.calls.get(&(statement, format!("held@{}", node))) {
-            Some(__nikaia_it) => Some(*__nikaia_it),
+        match plan.calls.get(&(statement, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = node] 25, "held@{}", __nikaia_f0))) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }
     }
     pub(crate) fn receiver_keep(&self, walk: &EmitWalk, function: &str, statement: i64, node: i64) -> Option<String> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        let keep = match plan.calls.get(&(statement, format!("self@{}", node))) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let keep = match plan.calls.get(&(statement, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = node] 25, "self@{}", __nikaia_f0))) { Some(__nikaia_value) => __nikaia_value, None => return None };
         Some(emit_keep_expr(&keep, true))
     }
     pub(crate) fn field_put_call(&self, walk: &EmitWalk, function: &str, statement: i64, node: i64) -> Option<String> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        let keep = match plan.calls.get(&(statement, format!("field@{}", node))) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let keep = match plan.calls.get(&(statement, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = node] 26, "field@{}", __nikaia_f0))) { Some(__nikaia_value) => __nikaia_value, None => return None };
         Some(emit_stmt_put_call(&keep, false))
     }
     pub(crate) fn keep_handed(&self, walk: &EmitWalk, function: &str, statement: i64, callee: &str) -> Option<String> {
@@ -352,9 +352,9 @@ pub(crate) fn emit_tethered_call(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '
 }
 
 pub(crate) fn emit_held_around(keeps: &str, place: Option<(i64, bool)>, kept: &str) -> (String, String) {
-    let named = match place { Some(__nikaia_value) => __nikaia_value, None => return (String::from("{ use nikaia_std::tether::Hold as _; ("), format!(").hold([{}]) }}", keeps)) };
-    if named.1 { return (format!("nikaia_std::tether::Held::in_place({}, __place_{}, ", kept, named.0), String::from(")")); }
-    (String::from("{ use nikaia_std::tether::Hold as _; ("), format!(").hold_near([{}], __place_{}) }}", keeps, named.0))
+    let named = match place { Some(__nikaia_value) => __nikaia_value, None => return (String::from("{ use nikaia_std::tether::Hold as _; ("), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = keeps] 12 + nikaia_std::block::room(__nikaia_f0), ").hold([{}]) }}", __nikaia_f0)) };
+    if named.1 { return (nikaia_std::__nikaia_sized_format!([__nikaia_f0 = kept, __nikaia_f1 = named.0] 67 + nikaia_std::block::room(__nikaia_f0), "nikaia_std::tether::Held::in_place({}, __place_{}, ", __nikaia_f0, __nikaia_f1), String::from(")")); }
+    (String::from("{ use nikaia_std::tether::Hold as _; ("), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = keeps, __nikaia_f1 = named.0] 47 + nikaia_std::block::room(__nikaia_f0), ").hold_near([{}], __place_{}) }}", __nikaia_f0, __nikaia_f1))
 }
 
 pub(crate) fn emit_held_arms_fit(value: &Expr) -> bool {
@@ -398,7 +398,7 @@ impl EmitState {
         if at.is_some() {
             out.push("(");
             self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
-            out.push(&format!(").__hold_at([{}], {})", keeps, nikaia_std::index::or(at.as_deref(), || "")));
+            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = keeps, __nikaia_f1 = nikaia_std::index::or(at.as_deref(), || "")] 17 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), ").__hold_at([{}], {})", __nikaia_f0, __nikaia_f1));
             return Ok(());
         }
         let named = nikaia_std::index::or(place, || (-1, false.into()));
@@ -495,7 +495,7 @@ impl EmitState {
                 continue;
             }
             let mut named_here: Option<(i64, bool)> = match by_field.get(nikaia_std::index::as_text(&(world.words.resolve(field.name)))) {
-                Some(__nikaia_it) => Some(*__nikaia_it),
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             };
             if named_here.is_none() && place.is_some() {
@@ -509,10 +509,10 @@ impl EmitState {
             }
             let mut keep: i64 = -1;
             if packed { keep = 0; } else { for k in 0..buffers.len() as i64 { if keep < 0 && *unsafe { nikaia_std::proven::read(&buffers, (k) as usize) } == buffer { keep = k; } } }
-            if buffer < 0 || keep < 0 { at.push_in(String::from("nikaia_std::tether::At::Found"), nikaia_std::block::place::Block); } else if sure { at.push_in(format!("nikaia_std::tether::At::In({}, __place_{})", keep, buffer), nikaia_std::block::place::Block); } else { at.push_in(format!("nikaia_std::tether::At::Near({}, __place_{})", keep, buffer), nikaia_std::block::place::Block); }
+            if buffer < 0 || keep < 0 { at.push_in(String::from("nikaia_std::tether::At::Found"), nikaia_std::block::place::Block); } else if sure { at.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = keep, __nikaia_f1 = buffer] 78, "nikaia_std::tether::At::In({}, __place_{})", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); } else { at.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = keep, __nikaia_f1 = buffer] 80, "nikaia_std::tether::At::Near({}, __place_{})", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); }
         }
         let joined = nikaia_std::block::Text::from(at.join(", "));
-        Some(format!("[{}]", joined))
+        Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = joined] 2 + nikaia_std::block::room(__nikaia_f0), "[{}]", __nikaia_f0))
     }
     pub(crate) fn emit_held_view_fields(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> i64 {
         let mut count: i64 = 0;
@@ -543,9 +543,9 @@ impl EmitState {
         let mut keep: i64 = -1;
         for k in 0..buffers.len() as i64 { if keep < 0 && *unsafe { nikaia_std::proven::read(&buffers, (k) as usize) } == buffer { keep = k; } }
         let mut at: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        for field in fields.iter() { if world.words.resolve(field.name) != written || buffer < 0 || keep < 0 { at.push_in(String::from("nikaia_std::tether::At::Found"), nikaia_std::block::place::Block); } else if sure { at.push_in(format!("nikaia_std::tether::At::In({}, __place_{})", keep, buffer), nikaia_std::block::place::Block); } else { at.push_in(format!("nikaia_std::tether::At::Near({}, __place_{})", keep, buffer), nikaia_std::block::place::Block); } }
+        for field in fields.iter() { if world.words.resolve(field.name) != written || buffer < 0 || keep < 0 { at.push_in(String::from("nikaia_std::tether::At::Found"), nikaia_std::block::place::Block); } else if sure { at.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = keep, __nikaia_f1 = buffer] 78, "nikaia_std::tether::At::In({}, __place_{})", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); } else { at.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = keep, __nikaia_f1 = buffer] 80, "nikaia_std::tether::At::Near({}, __place_{})", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); } }
         let joined = nikaia_std::block::Text::from(at.join(", "));
-        Some(format!("[{}]", joined))
+        Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = joined] 2 + nikaia_std::block::room(__nikaia_f0), "[{}]", __nikaia_f0))
     }
 }
 

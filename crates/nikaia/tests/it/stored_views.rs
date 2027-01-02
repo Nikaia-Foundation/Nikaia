@@ -12,7 +12,7 @@
 //! reaches one step further into: where the destination already names the buffer,
 //! the program is *lowered* with that buffer written out: here is the signature
 //! it is written with, and what those programs compute when they run is
-//! `tests/language/src/stored_views.nika`.
+//! `tests/language/src/views/stored_views.nika`.
 
 use crate::common;
 #[allow(unused_imports)]
@@ -139,8 +139,8 @@ use std::collections
         struct Tally { n: i64 }
         fn count(dna: ref String, k: usize) -> collections::HashMap[ref String, Tally] {
             let mut counts: collections::HashMap[ref String, Tally] = collections::HashMap()
-            for i in 0..dna.len() {
-                let fragment = ref dna[i..i + k]
+            for i in 0..=dna.len() {
+                let fragment = ref dna[i..=i + k]
                 counts.entry(fragment).or_insert_with fn { Tally(1) }
             }
             return counts
@@ -735,7 +735,7 @@ fn main() {
         "the parameter and the list share one lifetime:\n{rust}"
     );
     assert!(
-        rust.contains(".put(format!("),
+        rust.contains(".put(nikaia_std::__nikaia_sized_format!("),
         "the argument made in the call lives in the caller's keep:\n{rust}"
     );
 }

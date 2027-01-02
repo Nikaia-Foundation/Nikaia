@@ -42,7 +42,7 @@ pub(crate) fn inherent_at_home(names: &winnow_grammar::InternerContext, item: &I
     if target == TEXT_VIEW || nikaia_std::list::contains(&UNOFFERED_WIDTHS, &target) { return; }
     let foreign = target.contains("::") || nikaia_std::list::contains(&BUILT_IN, &target) || library.types.contains_key(nikaia_std::index::as_text(&target));
     if !foreign { return; }
-    out.push(refusal("NK1209", *span, format!("You can't add methods to `{}` with `impl {}`: your program doesn't declare it.", target, target), vec![String::from("A type's own methods belong to the code that declares the type, so an `impl` without a trait works only on your own `struct` or `enum`.")], format!("Declare a trait and implement it for the type: `trait Doubled {{ fn doubled(self) -> ... }}` and `impl Doubled for {} {{ ... }}`.", target)));
+    out.push(refusal("NK1209", span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target, __nikaia_f1 = target] 74 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "You can't add methods to `{}` with `impl {}`: your program doesn't declare it.", __nikaia_f0, __nikaia_f1), vec![String::from("A type's own methods belong to the code that declares the type, so an `impl` without a trait works only on your own `struct` or `enum`.")], nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target] 123 + nikaia_std::block::room(__nikaia_f0), "Declare a trait and implement it for the type: `trait Doubled {{ fn doubled(self) -> ... }}` and `impl Doubled for {} {{ ... }}`.", __nikaia_f0)));
 }
 
 pub(crate) fn known_traits(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>], own: &Ledger, library: &Ledger) -> collections::BTreeSet<String> {
@@ -98,7 +98,7 @@ pub(crate) fn before_last_segment(key: &str) -> String {
 
 pub(crate) fn library_module(key: &str, known: &mut collections::BTreeSet<String>) {
     let module = before_last_segment(key);
-    if !module.is_empty() { known.insert(format!("{}::", module)); }
+    if !module.is_empty() { known.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = module] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0)); }
 }
 
 pub(crate) fn generic_names(names: &winnow_grammar::InternerContext, item: &Item) -> Vec<String> {
@@ -106,6 +106,7 @@ pub(crate) fn generic_names(names: &winnow_grammar::InternerContext, item: &Item
     match item {
         Item::Fn { generics, .. } => { out.reserve(generics.iter().size_hint().0); for parameter in generics.iter() { out.push(nikaia_std::block::Text::from(names.resolve(parameter.name).to_string())); } },
         Item::Struct { generics, .. } => { out.reserve(generics.iter().size_hint().0); for parameter in generics.iter() { out.push(nikaia_std::block::Text::from(names.resolve(parameter.name).to_string())); } },
+        Item::Enum { generics, .. } => { out.reserve(generics.iter().size_hint().0); for parameter in generics.iter() { out.push(nikaia_std::block::Text::from(names.resolve(parameter.name).to_string())); } },
         Item::Trait { generics, .. } => { out.reserve(generics.iter().size_hint().0); for parameter in generics.iter() { out.push(nikaia_std::block::Text::from(names.resolve(parameter.name).to_string())); } },
         Item::Impl { generics, .. } => { out.reserve(generics.iter().size_hint().0); for parameter in generics.iter() { out.push(nikaia_std::block::Text::from(names.resolve(parameter.name).to_string())); } },
         _ => { },
@@ -117,7 +118,12 @@ pub(crate) fn bounds_of(names: &winnow_grammar::InternerContext, item: &Item, tr
     match item {
         Item::Fn { generics, .. } => { bounds_in(names, generics, traits, span, out); },
         Item::Struct { generics, .. } => { bounds_in(names, generics, traits, span, out); },
-        Item::Trait { generics, .. } => { bounds_in(names, generics, traits, span, out); },
+        Item::Enum { generics, .. } => { bounds_in(names, generics, traits, span, out); },
+        Item::Trait { name, generics, requires, .. } => {
+            let name = *name;
+            bounds_in(names, generics, traits, span, out);
+            required_in(names, &name, requires, traits, span, out);
+        },
         Item::Impl { generics, .. } => { bounds_in(names, generics, traits, span, out); },
         _ => { },
     }
@@ -128,7 +134,18 @@ pub(crate) fn bounds_in(names: &winnow_grammar::InternerContext, generics: &[Gen
         for bound in parameter.bounds.iter() {
             let bound = *bound;
             let name = nikaia_std::block::Text::from(names.resolve(bound).to_string());
-            if !name.contains("::") && !traits.contains(nikaia_std::index::as_text(&name)) { out.push(refusal("NK1135", *span, format!("There's no trait called `{}`.", name), vec![String::from("A bound names a trait the caller's type has to implement, and no trait by this name is declared.")], format!("Declare `{}` with `trait`, or remove the bound. (Without a bound, the value can only be moved and passed on.)", name))); }
+            if !name.contains("::") && !traits.contains(nikaia_std::index::as_text(&name)) { out.push(refusal("NK1135", span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 27 + nikaia_std::block::room(__nikaia_f0), "There's no trait called `{}`.", __nikaia_f0), vec![String::from("A bound names a trait the caller's type has to implement, and no trait by this name is declared.")], nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 107 + nikaia_std::block::room(__nikaia_f0), "Declare `{}` with `trait`, or remove the bound. (Without a bound, the value can only be moved and passed on.)", __nikaia_f0))); }
+        }
+    }
+}
+
+#[inline(always)]
+pub(crate) fn required_in(names: &winnow_grammar::InternerContext, requiring: &winnow_grammar::Symbol, requires: &[GenericParam], traits: &collections::BTreeSet<String>, span: &Span, out: &mut Vec<Finding>) {
+    for required in requires.iter() {
+        for bound in required.bounds.iter() {
+            let bound = *bound;
+            let name = nikaia_std::block::Text::from(names.resolve(bound).to_string());
+            if !name.contains("::") && !traits.contains(nikaia_std::index::as_text(&name)) { out.push(refusal("NK1135", span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 27 + nikaia_std::block::room(__nikaia_f0), "There's no trait called `{}`.", __nikaia_f0), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = names.resolve(*requiring), __nikaia_f1 = names.resolve(*requiring)] 104 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` requires it: after the colon stand the traits that every type implementing `{}` must implement as well.", __nikaia_f0, __nikaia_f1)], nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 54 + nikaia_std::block::room(__nikaia_f0), "Declare `{}` with `trait`, or remove it after the colon.", __nikaia_f0))); }
         }
     }
 }
@@ -137,7 +154,11 @@ pub(crate) fn trait_arguments_written(names: &winnow_grammar::InternerContext, i
     match item {
         Item::Fn { generics, .. } => { bound_arguments_written(names, generics, known, span, out); },
         Item::Struct { generics, .. } => { bound_arguments_written(names, generics, known, span, out); },
-        Item::Trait { generics, .. } => { bound_arguments_written(names, generics, known, span, out); },
+        Item::Enum { generics, .. } => { bound_arguments_written(names, generics, known, span, out); },
+        Item::Trait { generics, requires, .. } => {
+            bound_arguments_written(names, generics, known, span, out);
+            bound_arguments_written(names, requires, known, span, out);
+        },
         Item::Impl { trait_args, methods, .. } => {
             for a in trait_args.iter() { argument_written(names, a, known, false, span, out); }
             for method in methods.iter() {
@@ -173,8 +194,8 @@ pub(crate) fn declared_once_in(names: &winnow_grammar::InternerContext, items: &
             continue;
         }
         let first = match earlier { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let kinds = if first == kind { format!("both times as a `{}`", first) } else { format!("once as a `{}` and once as a `{}`", first, kind) };
-        out.push(refusal("NK1148", item.span, format!("`{}` is declared twice in this file, {}.", name, kinds), vec![String::from("A name means one thing, so there's never a question of which declaration wins. All files of a package share their names for the same reason.")], format!("Rename one of the two. (A `struct`'s name is already its constructor, so `{}` can't also be a function.)", name)));
+        let kinds = if first == kind { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first] 18 + nikaia_std::block::room(__nikaia_f0), "both times as a `{}`", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first, __nikaia_f1 = kind] 29 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "once as a `{}` and once as a `{}`", __nikaia_f0, __nikaia_f1) };
+        out.push(refusal("NK1148", item.span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = kinds] 36 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is declared twice in this file, {}.", __nikaia_f0, __nikaia_f1), vec![String::from("A name means one thing, so there's never a question of which declaration wins. All files of a package share their names for the same reason.")], nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 102 + nikaia_std::block::room(__nikaia_f0), "Rename one of the two. (A `struct`'s name is already its constructor, so `{}` can't also be a function.)", __nikaia_f0)));
     }
 }
 
@@ -223,7 +244,7 @@ pub(crate) fn item_types(names: &winnow_grammar::InternerContext, item: &Item, k
                         at += 1;
                         continue;
                     }
-                    types_text_by_ref(names, &arg.ty, "parameter", views, &format!("param {} {}", key, at), span, &arg.span, &nikaia_std::block::Text::from(names.resolve(arg.name).to_string()), out);
+                    types_text_by_ref(names, &arg.ty, "parameter", views, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = at] 27 + nikaia_std::block::room(__nikaia_f0), "param {} {}", __nikaia_f0, __nikaia_f1), span, &arg.span, &nikaia_std::block::Text::from(names.resolve(arg.name).to_string()), out);
                 }
                 at += 1;
             }
@@ -238,7 +259,7 @@ pub(crate) fn item_types(names: &winnow_grammar::InternerContext, item: &Item, k
             result_written(names, (ret_type).as_ref(), known, span, out);
             widths_written_maybe(names, (ret_type).as_ref(), is_extern, span, out);
             if !is_extern { types_word_by_ref_maybe(names, (ret_type).as_ref(), plain, span, span, "", out); }
-            if !is_extern && ref_result_is_a_view_without(names, args, (ret_type).as_ref(), body) { types_text_by_ref_maybe(names, (ret_type).as_ref(), "result", views, &format!("result {}", key), span, span, "", out); }
+            if !is_extern && ref_result_is_a_view_without(names, args, (ret_type).as_ref(), body) { types_text_by_ref_maybe(names, (ret_type).as_ref(), "result", views, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 7 + nikaia_std::block::room(__nikaia_f0), "result {}", __nikaia_f0), span, span, "", out); }
             block_types(names, body, known, views, plain, out);
         },
         Item::Struct { name, fields, is_extern, .. } => {
@@ -248,7 +269,7 @@ pub(crate) fn item_types(names: &winnow_grammar::InternerContext, item: &Item, k
                 written_at(names, &field.ty, known, false, span, out);
                 widths_written(names, &field.ty, is_extern, span, out);
                 types_word_by_ref(names, &field.ty, plain, "field", span, &field.span, &nikaia_std::block::Text::from(names.resolve(field.name).to_string()), out);
-                if !is_extern { types_text_by_ref(names, &field.ty, "field", views, &format!("field {} {}", of, names.resolve(field.name)), span, &field.span, &nikaia_std::block::Text::from(names.resolve(field.name).to_string()), out); }
+                if !is_extern { types_text_by_ref(names, &field.ty, "field", views, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of, __nikaia_f1 = names.resolve(field.name)] 7 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "field {} {}", __nikaia_f0, __nikaia_f1), span, &field.span, &nikaia_std::block::Text::from(names.resolve(field.name).to_string()), out); }
             }
         },
         Item::Enum { name, variants, is_extern, .. } => {
@@ -262,7 +283,7 @@ pub(crate) fn item_types(names: &winnow_grammar::InternerContext, item: &Item, k
                         for ty in parts.iter() {
                             written_at(names, ty, known, false, span, out);
                             widths_written(names, ty, false, span, out);
-                            if !is_extern { types_text_by_ref(names, ty, "payload", views, &format!("variant {} {} {}", of, names.resolve(variant.name), at), span, span, "", out); }
+                            if !is_extern { types_text_by_ref(names, ty, "payload", views, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of, __nikaia_f1 = names.resolve(variant.name), __nikaia_f2 = at] 30 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "variant {} {} {}", __nikaia_f0, __nikaia_f1, __nikaia_f2), span, span, "", out); }
                             at += 1;
                         }
                     },
@@ -302,7 +323,7 @@ pub(crate) fn item_types(names: &winnow_grammar::InternerContext, item: &Item, k
         },
         Item::Impl { target, methods, .. } => {
             argument_written(names, target, known, true, span, out);
-            let prefix = format!("{}::", names.resolve(target.name));
+            let prefix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = names.resolve(target.name)] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0);
             for method in methods.iter() {
                 let mut here = known.copy_owned();
                 here.extend(generic_names(names, &method.node));
@@ -355,9 +376,9 @@ pub(crate) fn types_word_by_ref_here(names: &winnow_grammar::InternerContext, ty
     }
     if !a_word { return; }
     let mut written = nikaia_std::block::Text::from(name.to_string());
-    if ty.is_nullable { written = format!("{}?", name); }
-    let mut found = refusal("NK1257", *span, format!("A `{}` is copied at a read, so a {} can't be a `ref {}`.", name, position, written), vec![String::from("A number, a `bool`, a `scalar` and an enum whose variants hold nothing are copied at a read (ADR-279 D8): the copy is never dearer than a pointer, so `ref` on one says nothing. Only an `extern \"C\"` declaration writes it, as the pointer C expects.")], format!("Write `{}` without `ref`; a parameter the function changes is `mut name: {}`.", written, written));
-    found.labels = declared_label(at, word, &format!("written `ref {}`", written));
+    if ty.is_nullable { written = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 1 + nikaia_std::block::room(__nikaia_f0), "{}?", __nikaia_f0); }
+    let mut found = refusal("NK1257", span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = position, __nikaia_f2 = written] 50 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "A `{}` is copied at a read, so a {} can't be a `ref {}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![String::from("A number, a `bool`, a `scalar` and an enum whose variants hold nothing are copied at a read (ADR-279 D8): the copy is never dearer than a pointer, so `ref` on one says nothing. Only an `extern \"C\"` declaration writes it, as the pointer C expects.")], nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = written] 73 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `{}` without `ref`; a parameter the function changes is `mut name: {}`.", __nikaia_f0, __nikaia_f1));
+    found.labels = declared_label(at, word, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 14 + nikaia_std::block::room(__nikaia_f0), "written `ref {}`", __nikaia_f0));
     out.push(found);
 }
 
@@ -365,7 +386,7 @@ pub(crate) fn types_word_by_ref_maybe(names: &winnow_grammar::InternerContext, t
 
 pub(crate) fn declared_label(at: &Span, word: &str, text: &str) -> Vec<CheckLabel> {
     if word.is_empty() { return vec![]; }
-    vec![CheckLabel { span: *at, word: nikaia_std::block::Text::from(word.to_string()), text: nikaia_std::block::Text::from(text.to_string()), main: true }]
+    vec![CheckLabel { span: at.clone(), word: nikaia_std::block::Text::from(word.to_string()), text: nikaia_std::block::Text::from(text.to_string()), main: true }]
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -376,9 +397,9 @@ pub(crate) fn types_text_by_ref(names: &winnow_grammar::InternerContext, ty: &Ty
     if names.resolve(ty.name) != "String" { return; }
     let mut written: &'static str = "String";
     if ty.is_nullable { written = "String?"; }
-    let mut help = format!("Write `{}` without `ref`.", written);
-    if position == "`let`" { help = format!("Write `{}` without `ref` where the value is text of its own, and leave the type out where it is a view.", written); }
-    out.push(Finding { code: String::from("NK1261"), span: *span, message: format!("`ref` is redundant here: a {} written `ref {}` says what `{}` already says.", position, written, written), notes: vec![String::from("Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern \"C\"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.")], help: Some(help), warning: true, labels: declared_label(at, word, &format!("written `ref {}`", written)) });
+    let mut help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 23 + nikaia_std::block::room(__nikaia_f0), "Write `{}` without `ref`.", __nikaia_f0);
+    if position == "`let`" { help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 101 + nikaia_std::block::room(__nikaia_f0), "Write `{}` without `ref` where the value is text of its own, and leave the type out where it is a view.", __nikaia_f0); }
+    out.push(Finding { code: String::from("NK1261"), span: span.clone(), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = position, __nikaia_f1 = written, __nikaia_f2 = written] 69 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`ref` is redundant here: a {} written `ref {}` says what `{}` already says.", __nikaia_f0, __nikaia_f1, __nikaia_f2), notes: vec![String::from("Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern \"C\"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.")], help: Some(help), warning: true, labels: declared_label(at, word, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 14 + nikaia_std::block::room(__nikaia_f0), "written `ref {}`", __nikaia_f0)) });
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -423,7 +444,7 @@ pub(crate) fn a_callee_takes_text(names: &winnow_grammar::InternerContext, func:
         Expr::Variable(word, _) => { let word = *word; names.resolve(word) },
         _ => return false,
     };
-    if !seen.insert(format!("{} {}", called, at)) { return false; }
+    if !seen.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = called, __nikaia_f1 = at] 21 + nikaia_std::block::room(__nikaia_f0), "{} {}", __nikaia_f0, __nikaia_f1)) { return false; }
     for item in items.iter() {
         match &item.node {
             Item::Fn { name, args, body, .. } => {
@@ -493,7 +514,7 @@ pub(crate) fn types_built_in_text(names: &winnow_grammar::InternerContext, items
                     let name = *name;
                     if names.resolve(name) != of { continue; }
                     for field in fields.iter() {
-                        views.insert(format!("field {} {}", of, names.resolve(field.name)));
+                        views.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of, __nikaia_f1 = names.resolve(field.name)] 7 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "field {} {}", __nikaia_f0, __nikaia_f1));
                         types_named_in(names, &field.ty, &mut waiting);
                     }
                 },
@@ -504,7 +525,7 @@ pub(crate) fn types_built_in_text(names: &winnow_grammar::InternerContext, items
                         match &variant.fields {
                             VariantFields::Tuple(parts) => {
                                 for at in 0..parts.len() as i64 {
-                                    views.insert(format!("variant {} {} {}", of, names.resolve(variant.name), at));
+                                    views.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of, __nikaia_f1 = names.resolve(variant.name), __nikaia_f2 = at] 30 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "variant {} {} {}", __nikaia_f0, __nikaia_f1, __nikaia_f2));
                                     types_named_in(names, unsafe { nikaia_std::proven::read(&parts, (at) as usize) }, &mut waiting);
                                 }
                             },
@@ -550,15 +571,15 @@ pub(crate) fn types_plain_enums(names: &winnow_grammar::InternerContext, items: 
 pub(crate) fn widths_written(names: &winnow_grammar::InternerContext, ty: &Type, at_c: bool, span: &Span, out: &mut Vec<Finding>) {
     let name = nikaia_std::block::Text::from(names.resolve(ty.name).to_string());
     if at_c && name == "int" {
-        out.push(refusal("NK1262", *span, String::from("`int` can't be written where C sees the value."), vec![String::from("An `int` holds the values of an `i64`, but how it is stored is the compiler's choice (ADR-285 D37); C reads the bytes, so the width has to be written.")], String::from("Write `i64` here, or the fixed width the C side declares.")));
+        out.push(refusal("NK1262", span.clone(), String::from("`int` can't be written where C sees the value."), vec![String::from("An `int` holds the values of an `i64`, but how it is stored is the compiler's choice (ADR-285 D37); C reads the bytes, so the width has to be written.")], String::from("Write `i64` here, or the fixed width the C side declares.")));
         return;
     }
     if !at_c && nikaia_std::list::contains(&UNOFFERED_WIDTHS, &name) {
-        out.push(refusal("NK1135", *span, format!("There's no type called `{}`.", name), vec![String::from("Nikaia's integers are `int` and the fixed widths `i64`, `i32`, `u8`, `u32` and `u64` (Part I 2.2); Rust's other widths are written only in an `extern \"C\"` declaration.")], String::from("Write `int` for an ordinary number, or the fixed width that holds the values.")));
+        out.push(refusal("NK1135", span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 26 + nikaia_std::block::room(__nikaia_f0), "There's no type called `{}`.", __nikaia_f0), vec![String::from("Nikaia's integers are `int` and the fixed widths `i64`, `i32`, `u8`, `u32` and `u64` (Part I 2.2); Rust's other widths are written only in an `extern \"C\"` declaration.")], String::from("Write `int` for an ordinary number, or the fixed width that holds the values.")));
         return;
     }
     if !at_c && name == TEXT_VIEW {
-        out.push(refusal("NK1135", *span, String::from("There's no type called `str`."), vec![String::from("Text is a `String`, and the compiler works out where a view of it is enough; `str` is written only in an `extern` declaration (Part I 2.2).")], String::from("Write `String`.")));
+        out.push(refusal("NK1135", span.clone(), String::from("There's no type called `str`."), vec![String::from("Text is a `String`, and the compiler works out where a view of it is enough; `str` is written only in an `extern` declaration (Part I 2.2).")], String::from("Write `String`.")));
         return;
     }
     let lanes = name == "simd::Fixed" || name == "simd::Lanes" || name == "simd::Mask";
@@ -592,7 +613,7 @@ pub(crate) fn block_types(names: &winnow_grammar::InternerContext, block: &Block
         match &stmt.node {
             Stmt::Let { ty, .. } => {
                 maybe_written(names, (ty).as_ref(), known, &stmt.span, out);
-                types_text_by_ref_maybe(names, (ty).as_ref(), "`let`", views, &format!("let {}", stmt.span.start), &stmt.span, &stmt.span, "", out);
+                types_text_by_ref_maybe(names, (ty).as_ref(), "`let`", views, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = stmt.span.start] 24, "let {}", __nikaia_f0), &stmt.span, &stmt.span, "", out);
                 widths_written_maybe(names, (ty).as_ref(), false, &stmt.span, out);
                 if ty.is_some() {
                     let annotated: &Type = match ty { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -651,22 +672,22 @@ pub(crate) fn written_at(names: &winnow_grammar::InternerContext, ty: &Type, kno
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn written_at_the_boundary(names: &winnow_grammar::InternerContext, ty: &Type, known: &collections::BTreeSet<String>, a_parameter: bool, at_c: bool, a_comptime: bool, span: &Span, out: &mut Vec<Finding>) {
     if ty.is_mut && (ty.is_view || ty.is_slice) && !at_c {
-        out.push(refusal("NK1158", *span, String::from("`ref mut` can only be used when talking to C."), vec![String::from("`ref mut` is only for `extern \"C\"` declarations. Everywhere else, Nikaia has its own way to say it.")], String::from("Put `mut` in front of the name instead: `fn fill(mut out: Vec[i64])`.")));
+        out.push(refusal("NK1158", span.clone(), String::from("`ref mut` can only be used when talking to C."), vec![String::from("`ref mut` is only for `extern \"C\"` declarations. Everywhere else, Nikaia has its own way to say it.")], String::from("Put `mut` in front of the name instead: `fn fill(mut out: Vec[i64])`.")));
         return;
     }
     let name = nikaia_std::block::Text::from(names.resolve(ty.name).to_string());
     if name == "char" {
-        out.push(refusal("NK1135", *span, String::from("There's no type called `char`."), vec![String::from("One Unicode character is a `scalar`, and one byte of text is a `u8`: which of the two a character is depends on how the text is read (Part I 2.6).")], String::from("Write `scalar` for a character, or `u8` for a byte.")));
+        out.push(refusal("NK1135", span.clone(), String::from("There's no type called `char`."), vec![String::from("One Unicode character is a `scalar`, and one byte of text is a `u8`: which of the two a character is depends on how the text is read (Part I 2.6).")], String::from("Write `scalar` for a character, or `u8` for a byte.")));
         return;
     }
     if name == "never" && !ty.is_tuple && (*ty.code).is_none() && ty.count.is_none() {
-        out.push(refusal("NK1390", *span, String::from("`never` can only be written as what a function hands back."), vec![String::from("A function that never comes back says `-> never`; no value of `never` exists, so a parameter, a field, a `let` or a type argument of it could never hold one (ADR-never-v1).")], String::from("Write `never` as the result: `fn fail(message: String) -> never`.")));
+        out.push(refusal("NK1390", span.clone(), String::from("`never` can only be written as what a function hands back."), vec![String::from("A function that never comes back says `-> never`; no value of `never` exists, so a parameter, a field, a `let` or a type argument of it could never hold one (ADR-never-v1).")], String::from("Write `never` as the result: `fn fail(message: String) -> never`.")));
         return;
     }
     simd_written(names, &name, ty, span, out);
     if !a_parameter && !a_comptime && !ty.is_view && !ty.is_slice && ty.count.is_none() && ty.generics.len() == 1 && name == "Array" {
         let element = nikaia_std::block::Text::from(names.resolve(unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }.name).to_string());
-        out.push(refusal("NK1182", *span, format!("`Array[{}]` needs a length here.", element), vec![format!("`Array[{}]` without a length only works for a parameter, where each call supplies the length. A field or a result has no call to take it from.", element)], format!("Use `Vec[{}]` for a list that can grow, or `Array[{}, N]` to write the length down.", element, element)));
+        out.push(refusal("NK1182", span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = element] 30 + nikaia_std::block::room(__nikaia_f0), "`Array[{}]` needs a length here.", __nikaia_f0), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = element] 140 + nikaia_std::block::room(__nikaia_f0), "`Array[{}]` without a length only works for a parameter, where each call supplies the length. A field or a result has no call to take it from.", __nikaia_f0)], nikaia_std::__nikaia_sized_format!([__nikaia_f0 = element, __nikaia_f1 = element] 79 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Use `Vec[{}]` for a list that can grow, or `Array[{}, N]` to write the length down.", __nikaia_f0, __nikaia_f1)));
         return;
     }
     if ty.count.is_some() { return; }
@@ -691,26 +712,26 @@ pub(crate) fn a_projection(name: &str, known: &collections::BTreeSet<String>) ->
 
 pub(crate) fn nothing_declares(name: &str, known: &collections::BTreeSet<String>, span: &Span) -> Finding {
     let module = std_module_of(name, known);
-    if !module.is_empty() { return refusal("NK1135", *span, format!("`{}` needs its module in front of it.", name), vec![format!("Its full name is `{}::{}`: a type from a module is written with the module's name.", module, name)], format!("Write `use std::{}` at the top of the file, and `{}::{}` here.", module, module, name)); }
-    refusal("NK1135", *span, format!("There's no type called `{}`.", name), vec![String::from("A type is either built in, declared in your program with `struct` or `enum`, provided by `std`, or a type parameter.")], format!("Check the spelling, or declare `{}` with `struct` or `enum`.", name))
+    if !module.is_empty() { return refusal("NK1135", span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 35 + nikaia_std::block::room(__nikaia_f0), "`{}` needs its module in front of it.", __nikaia_f0), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = module, __nikaia_f1 = name] 78 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Its full name is `{}::{}`: a type from a module is written with the module's name.", __nikaia_f0, __nikaia_f1)], nikaia_std::__nikaia_sized_format!([__nikaia_f0 = module, __nikaia_f1 = module, __nikaia_f2 = name] 56 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Write `use std::{}` at the top of the file, and `{}::{}` here.", __nikaia_f0, __nikaia_f1, __nikaia_f2)); }
+    refusal("NK1135", span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 26 + nikaia_std::block::room(__nikaia_f0), "There's no type called `{}`.", __nikaia_f0), vec![String::from("A type is either built in, declared in your program with `struct` or `enum`, provided by `std`, or a type parameter.")], nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 58 + nikaia_std::block::room(__nikaia_f0), "Check the spelling, or declare `{}` with `struct` or `enum`.", __nikaia_f0))
 }
 
 #[inline(always)]
 pub(crate) fn nothing_in_its_module(name: &str, known: &collections::BTreeSet<String>, span: &Span, out: &mut Vec<Finding>) {
     let module = before_last_segment(name);
-    if module == "meta" || !known.contains(nikaia_std::index::as_text(&(format!("{}::", module)))) { return; }
+    if module == "meta" || !known.contains(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = module] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0)))) { return; }
     #[allow(unused_mut)] let mut offered: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    let prefix = format!("{}::", module); #[allow(unused_mut, clippy::redundant_locals)] let mut offered = offered;
+    let prefix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = module] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0); #[allow(unused_mut, clippy::redundant_locals)] let mut offered = offered;
     for key in known.iter() {
         if key.starts_with(::core::convert::AsRef::<str>::as_ref(&prefix)) && (key.as_bytes().len() as i64) > prefix.as_bytes().len() as i64 {
             let rest = nikaia_std::index::or(key.strip_prefix(::core::convert::AsRef::<str>::as_ref(&prefix)), || "");
             let c: Vec<scalar> = nikaia_std::list::scalars(rest.chars());
-            if !rest.contains("::") && !c.is_empty() && *unsafe { nikaia_std::proven::read(&c, (0) as usize) } >= 'A' && *unsafe { nikaia_std::proven::read(&c, (0) as usize) } <= 'Z' { offered.push_in(format!("`{}`", rest), nikaia_std::block::place::Block); }
+            if !rest.contains("::") && !c.is_empty() && *unsafe { nikaia_std::proven::read(&c, (0) as usize) } >= 'A' && *unsafe { nikaia_std::proven::read(&c, (0) as usize) } <= 'Z' { offered.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rest] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), nikaia_std::block::place::Block); }
         }
     }
     let name_only = nikaia_std::index::or(name.strip_prefix(::core::convert::AsRef::<str>::as_ref(&prefix)), || "");
-    let note = if offered.is_empty() { format!("`std::{}` declares no type.", module) } else { format!("The types of `std::{}` are {}.", module, nikaia_std::block::Text::from(offered.join(", "))) };
-    out.push(refusal("NK1135", *span, format!("There's no type called `{}`.", name), vec![format!("`std::{}` does not declare `{}`.", module, name_only), note], String::from("Check the spelling, or use one of the module's types.")));
+    let note = if offered.is_empty() { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = module] 25 + nikaia_std::block::room(__nikaia_f0), "`std::{}` declares no type.", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = module, __nikaia_f1 = nikaia_std::block::Text::from(offered.join(", "))] 26 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "The types of `std::{}` are {}.", __nikaia_f0, __nikaia_f1) };
+    out.push(refusal("NK1135", span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 26 + nikaia_std::block::room(__nikaia_f0), "There's no type called `{}`.", __nikaia_f0), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = module, __nikaia_f1 = name_only] 28 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`std::{}` does not declare `{}`.", __nikaia_f0, __nikaia_f1), note], String::from("Check the spelling, or use one of the module's types.")));
 }
 
 pub(crate) fn nobody_knows(name: &str, own: &Ledger, library: &Ledger) -> bool {
@@ -718,7 +739,7 @@ pub(crate) fn nobody_knows(name: &str, own: &Ledger, library: &Ledger) -> bool {
     let c: Vec<scalar> = nikaia_std::list::scalars(name.chars());
     let mut last: i64 = -1;
     for at in 0..c.len() as i64 { if ((unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize) < c.len() && *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == ':' && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(at, 1)) as usize) } == ':' { last = at; } }
-    let wanted = if last < 0 { format!("::{}", name) } else { format!("{}::", slice(&c, 0, last)) };
+    let wanted = if last < 0 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = slice(&c, 0, last)] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0) };
     for ledger in [own, library] {
         for (key, _) in ledger.types.iter() { if last < 0 && key.ends_with(::core::convert::AsRef::<str>::as_ref(&wanted)) || last >= 0 && key.starts_with(::core::convert::AsRef::<str>::as_ref(&wanted)) { return false; } }
         for (key, _) in ledger.functions.iter() { if last >= 0 && key.starts_with(::core::convert::AsRef::<str>::as_ref(&wanted)) { return false; } }
@@ -727,7 +748,7 @@ pub(crate) fn nobody_knows(name: &str, own: &Ledger, library: &Ledger) -> bool {
 }
 
 pub(crate) fn std_module_of(name: &str, known: &collections::BTreeSet<String>) -> String {
-    let ending = format!("::{}", name);
+    let ending = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0);
     for key in known.iter() {
         if key.ends_with(::core::convert::AsRef::<str>::as_ref(&ending)) {
             let c: Vec<scalar> = nikaia_std::list::scalars(key.chars());

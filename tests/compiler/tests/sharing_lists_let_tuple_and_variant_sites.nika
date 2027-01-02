@@ -1,6 +1,6 @@
 // `nikaia check --sharing` names where a handle on a shared value is
 // duplicated or moved by a `let`, a tuple and a variant (ADR-312 D5,
-// #1651), and the test pins that report with `NAME.sharing` (ADR-269 D22,
+// #1651), and the test pins that report with `NAME.sharing` (ADR-testing-v1 D5,
 // #1907).
 struct Settings { name: String, retries: int }
 

@@ -1,0 +1,7 @@
+fn half(n: i64) -> i64 {
+	return n / 2
+}
+
+fn quarter(n: i64) -> i64 {
+	return half(n) / 2
+}

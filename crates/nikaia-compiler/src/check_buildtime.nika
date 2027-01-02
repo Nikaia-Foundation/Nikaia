@@ -135,6 +135,22 @@ impl CheckState {
 		))
 	}
 
+	/// **A value of a generic type whose argument nothing says**
+	/// (ADR-generic-enums-v1 D2, `NK1245`): `wanted` is the type to write.
+	fn an_argument_nothing_says(ref mut self, name: String, wanted: String, span: ref Span) sync {
+		self.findings.push(
+			check_refusal(
+				"NK1245",
+				span,
+				f"The compiler can't tell what type `{name}` is.",
+				[
+					"What is not known is not checked, so a type nothing can tell is refused rather than left to the language below.",
+				],
+				f"Write the type down where the value is made, such as `let {name}: {wanted} = …`, or pass it to a parameter that declares one.",
+			),
+		)
+	}
+
 	/// `NK1153`: an empty list whose element type nothing ever says
 	/// ([ADR-135](../../docs/specification/adr/adr-135.md) D2).
 	///
@@ -153,6 +169,11 @@ impl CheckState {
 	fn an_empty_list_with_no_element_type(ref mut self, name: String, span: ref Span) sync {
 		if self.flow.empty_nulls.contains(span.start as i64) {
 			self.a_null_with_no_type(name, span)
+			return
+		}
+		let wanted: String = self.flow.empty_arguments[span.start as i64]?.clone() ?? ""
+		if wanted != "" {
+			self.an_argument_nothing_says(name, wanted, span)
 			return
 		}
 		// **A map nothing writes into and nothing types** (ADR-285 D43).
@@ -374,7 +395,7 @@ impl CheckState {
 
 	/// `NK1144`: `let _ = expr` over a value made there that has something to
 	/// end, which ends on that line
-	/// ([ADR-291](../../docs/specification/adr/adr-291.md) D7).
+	/// ([ADR-patterns-v1](../../../docs/specification/adr/adr-patterns-v1.md) D7).
 	fn an_ignored_value_that_ends(ref mut self, ty: ref Ty, span: ref Span) sync {
 		let shown = ty.shown()
 		let mut warned: CheckFinding = check_refusal(
@@ -556,6 +577,54 @@ impl CheckState {
 			f"A field from `T::fields` has no `{member}`.",
 			["A field from `T::fields` has `.name`, its name as text, `.of(value)`, what that field holds in a value, `.default`, its default as a `T?`, `.ty`, its type, `.doc`, its documentation, and `.attribute(X)` and `.attributes(X)`, what its attributes say."],
 			"Use `.name`, `.of(value)`, `.default`, `.ty::kind`, `.ty::name`, `.doc`, `.attribute(X)` or `.attributes(X)`.",
+		))
+	}
+
+	/// `NK1101`: `field.of(…)` with none or several values (ADR-304 D2).
+	fn a_field_is_read_out_of_one_value(
+		ref mut self,
+		field: String,
+		given: i64,
+		span: ref Span,
+	) sync {
+		self.findings.push(check_refusal(
+			"NK1101",
+			span,
+			f"`{field}.of` takes 1 argument, but you passed {given}.",
+			[f"`{field}.of(value)` is what the field `{field}` holds in `value`."],
+			"Pass the one value to read the field out of.",
+		))
+	}
+
+	/// `NK1102`: `field.of(value)` with a value of another type than the one
+	/// whose fields the turn goes through (ADR-304 D2, #5885).
+	fn a_field_is_read_out_of_its_struct(
+		ref mut self,
+		field: String,
+		turn: ref CheckUnrolling,
+		held: ref Ty,
+		span: ref Span,
+	) sync {
+		let nullable = match held {
+			Ty::Nullable(inner) => inner.shown() == turn.on,
+			else => false,
+		}
+		let shown: String = match held {
+			Ty::Nullable(inner) if inner.is_unknown() => "null",
+			else => held.shown(),
+		}
+		let mut help = f"Pass a value of type `{turn.on}`."
+		if nullable {
+			help = "Handle the `null` first, with `??`, `if` or `match`, and pass the value it leaves."
+		} else if turn.walks == "$inner" {
+			help = f"Pass a value of type `{turn.on}`. To go through what another field holds, read that field first, as in `{field}.of(outer.of(value))`."
+		}
+		self.findings.push(check_refusal(
+			"NK1102",
+			span,
+			f"`{field}.of` expects a value of type `{turn.on}`, but you're passing `{shown}`.",
+			[f"`{field}` goes through the fields of `{turn.on}`, and `{field}.of(value)` reads one of them out of `value`."],
+			help,
 		))
 	}
 

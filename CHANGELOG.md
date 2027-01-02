@@ -8,6 +8,75 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1867] — 2026-12-30
+
+**Builders' changes (#6244)**
+- A value computed while the program is built no longer brings in a directory only because it holds an `extern` block, so its build-time program has no empty module for it.
+- A call that takes a value as its own while another argument is a view into that value is refused with `NK2305`, and the warning about a needless `.clone()` no longer advises removing one such a call needs.
+- `use lib::model::rows` uses a directory of a dependency by its path, then `rows::load(1)`; `as` names it where two last names are equal.
+
+## [0.0.1866] — 2026-12-30
+
+**Builders' changes (#6241)**
+- `nikaia build` now removes entries of files that no longer exist from `nikaia.lock`, and `--locked` refuses a lock that still names one.
+- A clean build of a program with several packages or directories no longer proves the same file again for each step, so it does less work; a few list accesses that rest on `pub` fields of a directory's types may now stay checked and be warned of (`NK1316`), and a type named without its directory is reported as `NK1135`.
+
+## [0.0.1865] — 2026-12-29
+
+**Builders' changes (#5591, #5681, #5682)**
+- A read-only call keeps what is proved of a `let mut` name | `is_operand` and other named properties of a `let mut` name survive a call of `std` or of a dependency that takes it without `mut` (`fs::exists(dir, root)`, `println(dir)`), also in a condition: no false NK1308 and no throw at run time. A local name bound to code no longer counts as the function it hides.
+- The bounds prover drops the index check in a function that reads one list by the elements of another, where the type that owns both never does so itself
+- The bounds prover drops the index check on a list's elements also where the list is lent `mut`, and where the program only moves the list's own values (`items[j] = w`, `swap`)
+
+## [0.0.1864] — 2026-12-29
+
+**Builders' changes (#6134, #6135, #6138, #538)**
+- A directory under `src/` that holds `.nika` files is now a package of the project: `use model` reaches the public items of `src/model/`, and `nikaia check`, `run`, `test`, `fmt` and the editor read its files.
+- A directory below another under `src/` is a package too, reached with `use model::rows` and written `rows::Row`, and a dependency with the same name as a directory package is refused (NK1442).
+- Two directories of a project may use one another, in their functions, types and build-time values, and only a cycle of the build-time values themselves is refused, with `NK1168`.
+- `[directories]` in `nikaia.toml` now reads `ignore`, `resources`, `tests` and `crate`, where `crate` builds a directory as a crate of its own, an unknown kind is refused (`NK1443`) and so is a cycle through a `crate` (`NK1444`), and a path dependency with its own Rust now builds.
+- Directories of a package now work with errors that cross a task, with names that `std` also uses and with grammars run at build time, which no longer prove the project's tests again.
+- A program that uses a package whose nested directory declares an error type now builds when that error reaches it, instead of stopping with an internal compiler error (NK1343).
+- Renaming an error in a package two levels down now updates the program's `nikaia.contracts` on the next build, without a change in the program or its direct dependency.
+
+## [0.0.1863] — 2026-12-29
+
+**Builders' changes (#5493, #5494)**
+- A method may be named like a word Rust reserves and Nikaia does not (`gen`, `try`, `move`, `loop`): a call of one was an internal compiler error (NK1343), and so was one named as a grammar fold's merge.
+- `str` written as a type is refused wherever it stands (NK1135, "Write `String`."), instead of a later message that named `String` twice; types in lambdas, `impl` targets, bounds, `comptime` annotations and grammar rules are checked like all others.
+
+## [0.0.1862] — 2026-12-28
+
+**Builders' changes (#5643, #5906, #5907, #5908, #5910, #5911, #5888, #5923, #5999)**
+- A list, set or map of plain numbers now takes its number type from how it is used, and putting in a value of another number type is reported as a clear error.
+- A `catch` no longer swallows a fatal error of a trait's method called through a bound, errors that cross a task keep the place they were raised, and several valid programs around `catch`, `throws` and code handed over compile instead of being refused or ending in an internal compiler error.
+- Where only a call's brackets can say its type, as for `make()` of `fn make[T]() -> T`, NK1245 now says to write `make[MyType](…)` instead of a type on the `let`, which did not help.
+- `nikaia fmt` breaks a long line that starts with a closing bracket, as `} else if (a || b) && c {`, before the operators outside its brackets, and indents the block of a broken head one level.
+- A stored function that no failing code reaches is called without `throws` or `catch`, and calling a published field of code of another package without `throws` is now refused with NK2605 instead of ending in an internal compiler error.
+- A type written on the running value of a `fold` or a parallel `fold`, as in `fold(0, fn(all: u64, x) { … })`, now types the start value and the result, where it was silently dropped before.
+- A range says whether it includes its end, `a..=b` or `a..<b`, also in a pattern, and a bare `a..b` is refused with `NK1434`, whose help writes both forms.
+
+## [0.0.1861] — 2026-12-28
+
+**Builders' changes (#5891, #5892, #5893, #5924, #5938, #5941, #2744, #5886)**
+- A part taken out of a `mut` place in a loop and not given back before the next turn is now refused once with `NK2108`, `w[q] = …` no longer counts as giving `w[q]` back after a call changed `q`, and `w[i + 1]` may be read while `w[i]` is out.
+- A `match` or `if` given as an argument can now hand on a value that one of its arms bound itself, such as `println(match find(3) { null => "none", d => d })`, instead of ending in an internal compiler error.
+- A wrong type for `Self`, an unmet bound inside a result and a type parameter's value in printed text are now reported by Nikaia's own checker, and a generic trait's method takes a number for its type parameter.
+- `html` and `http1` are official packages that `use html` and `use http1` take in with no `[dependencies]` entry; `std::html` is gone, and a file with a `dsl html` template writes `use html`.
+- Reading a walked field out of a value of another type, `q.of(other)`, is now refused with a message at the argument (`NK1102`), and `q.of` with no value or several with `NK1101`, instead of an internal compiler error or an ignored value.
+- A call inside walks nested in one another takes the copy made for its own turn of every walk around it, instead of another turn's copy.
+- An f-string of texts and whole numbers is made with one allocation, and one that is printed, appended to a text or written through a file writer allocates no text of its own.
+- A fixed index into a list parameter, such as `marks[1]`, needs no bounds check when every caller in the package proves the list long enough.
+- A text literal, or a list of them, handed to a generic function whose type variable is `String` through a trait bound, another argument or the receiver now builds instead of ending in an internal compiler error (#4726).
+- `nikaia build` now leaves the program at `target/nikaia/bin/<name>` also when `CARGO_TARGET_DIR` is set.
+- A constant `depth:` below 1 at a grammar call is refused, a rule can no longer declare an option named `depth`, and a valid `depth:` is reported as not supported yet.
+- A loop that only adds up a list's `i64`s takes about half the instructions or fewer on long lists on x86-64, and an overflow still ends the task at the same element with the same message.
+- A local may be given a new value by an `if`, a block or a `match` arm that hands its old value on, `v = if c { f(v) } else { g(v) }`, and is no longer refused with NK2105 when it is read afterwards.
+- `nikaia check --stack` now finds the measure of a recursion whose already-seen names are looked for in a helper function or by the caller, and reports it as D instead of "no measure found".
+- `nikaia check --stack` now finds the measure of a recursion that runs through a helper which only calls the lambda it is handed, and names in the helper's row whose code it runs.
+- A static call of a function that answers `-> Self` builds, `u8` has `max`, `min`, `clamp`, `pow` and the other integers' arithmetic names, and `cut` works on a struct's field that views a `Bytes`.
+- Parsing with a generated parser takes fewer instructions, and finding the end of a range no longer gets slower as the file grows.
+
 ## [0.0.1860] — 2026-12-28
 
 **A grammar is expanded by the compiler, and an `if` or a `match` may pick between places**

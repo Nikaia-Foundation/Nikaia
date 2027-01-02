@@ -81,15 +81,19 @@ fn emit_item_public_type(world: ref EmitWorld, wanted: String) -> bool {
 fn emit_item_trait_method(
 	world: ref EmitWorld,
 	trait_name: String,
+	trait_args: ref Vec[Type],
 	wanted: String,
 ) -> TraitMethod? {
 	for item in world.items {
 		match item.node {
-			Item::Trait { name, methods, .. } => {
+			Item::Trait { name, methods, generics, .. } => {
 				if emit_text(world, name) == trait_name {
 					for m in methods {
 						if emit_text(world, m.node.name) == wanted {
-							return m.node.clone()
+							let given: Vec[(winnow_grammar::Symbol, Type)] = generics.iter().zip(
+								trait_args.iter(),
+							).map(fn(pair) { (pair.0.name, pair.1.clone()) }).collect()
+							return emit_item_with_arguments(m.node.clone(), given)
 						}
 					}
 					return null
@@ -99,6 +103,29 @@ fn emit_item_trait_method(
 		}
 	}
 	return null
+}
+
+/// A trait's method as an `impl` with arguments has it: `put(x: T)` of `impl
+/// Store[P] for Q` takes a `P`.
+fn emit_item_with_arguments(
+	method: TraitMethod,
+	given: ref Vec[(winnow_grammar::Symbol, Type)],
+) -> TraitMethod {
+	if given.is_empty() {
+		return method
+	}
+	let mut out = method
+	for mut arg in out.args {
+		arg.ty = types_put_in(arg.ty.clone(), given)
+	}
+	for mut option in out.config {
+		option.ty = types_put_in(option.ty.clone(), given)
+	}
+	let result = out.ret_type?.clone()
+	if result != null {
+		out.ret_type = types_put_in(result ?? return out, given)
+	}
+	return out
 }
 
 /// A trait method's parameter or result that `from` names, as the view it is
@@ -123,6 +150,22 @@ fn emit_item_lent_view(world: ref EmitWorld, ty: ref Type) -> Type? {
 	}
 	let mut viewed = ty.clone()
 	viewed.is_view = true
+	return viewed
+}
+
+/// A trait method's result that `from` names, as the view it is lowered as:
+/// `emit_item_lent_view`, and a text that may be absent too, `String? from
+/// self` as `Option<&'r str>`. The signature decides it and no body does
+/// (ADR-views-v5 D14), so an impl that only hands back `null` lowers the same
+/// (`hb_trait_from`, `text_tiers.nika`).
+fn emit_item_lent_result(world: ref EmitWorld, ty: ref Type) -> Type? {
+	let mut held = ty.clone()
+	held.is_nullable = false
+	if !ty.is_nullable || ty.is_view || emit_text(world, ty.name) != "String" {
+		return emit_item_lent_view(world, ty)
+	}
+	let mut viewed = emit_item_lent_view(world, held) ?? return null
+	viewed.is_nullable = true
 	return viewed
 }
 
@@ -217,6 +260,18 @@ impl EmitState {
 		host: ref H,
 		param: ref GenericParam,
 	) -> String sync {
+		return emit_bounded_with(world, param, self.emit_item_bound_args(world, walk, host, param))
+	}
+
+	/// What stands in brackets behind each bound of a parameter, one per bound:
+	/// `<String>`, or empty.
+	fn emit_item_bound_args[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		param: ref GenericParam,
+	) -> Vec[String] sync {
 		let mut spelled: Vec[String] = []
 		for (at, bound) in param.bounds.iter().enumerate() {
 			let mut parts: Vec[String] = []
@@ -251,7 +306,7 @@ impl EmitState {
 			}
 			spelled.push(emit_angled(parts))
 		}
-		return emit_bounded_with(world, param, spelled)
+		return spelled
 	}
 
 	/// **The parameters a trait with a lifetime bounds** (#5050), by name.
@@ -491,7 +546,7 @@ impl EmitState {
 			Item::Grammar(def) => {
 				self.emit_grammar(world, walk, out, host, def, at as i64)
 			},
-			Item::Enum { name, variants, is_public, is_extern } => {
+			Item::Enum { name, generics, variants, is_public, is_extern } => {
 				out.push(test_gate)
 				out.push(self.derives(world, name))
 				// **A tagged union in C's layout** (ADR-284 D32).
@@ -507,10 +562,19 @@ impl EmitState {
 				) { "pub " } else {
 					""
 				}
-				let mut params = ""
+				let mut declared: Vec[String] = []
+				let mut applied: Vec[String] = []
 				if self.borrowing.contains(enum_name) {
-					params = "<'a>"
+					declared.push("'a")
+					applied.push("'a")
 				}
+				let own_bounds = self.emit_item_declared_bounds(world, generics)
+				for g in own_bounds {
+					declared.push(self.emit_item_bounded(world, walk, host, g))
+					applied.push(escaped_name(world.words.resolve(g.name)))
+				}
+				let params = emit_angled(declared)
+				let given = emit_angled(applied)
 				out.push(f"{vis}enum {escaped_name(enum_name)}{params} {{\n")
 				for variant in variants {
 					let owner = emit_text(world, variant.name)
@@ -554,11 +618,21 @@ impl EmitState {
 						},
 					}
 				}
+				// **A parameter no variant names is held** by a variant nobody
+				// builds (ADR-generic-enums-v1 D6): its first value has no
+				// values, so it takes no room.
+				let hidden = self.phantoms.get(enum_name)
+				if hidden != null {
+					for each in hidden {
+						out.push(f"    #[doc(hidden)]\n    #[allow(dead_code)]\n    {each.0}(::core::convert::Infallible, ::core::marker::PhantomData<fn() -> {escaped_name(each.1)}>),\n")
+					}
+				}
+				let has_hidden = hidden != null
 				out.push("}\n")
-				let leaves = emit_item_constants(world, variants)
+				let leaves = emit_item_constants(world, variants, has_hidden)
 				if leaves != "" && self.facts.constant_boxes.types.contains(enum_name) {
 					out.push(test_gate)
-					out.push(f"#[automatically_derived]\nunsafe impl{params} nikaia_std::block::Constants for {escaped_name(enum_name)}{params} {{\n    fn constant(&self) -> Option<*const Self> {{\n        match self {{ {leaves} }}\n    }}\n}}\n")
+					out.push(f"#[automatically_derived]\nunsafe impl{params} nikaia_std::block::Constants for {escaped_name(enum_name)}{given} {{\n    fn constant(&self) -> Option<*const Self> {{\n        match self {{ {leaves} }}\n    }}\n}}\n")
 				}
 				// **What it holds on the heap** (ADR-327 D9, decision (a)):
 				// each variant's fields, walked where their type has `DeepSize`.
@@ -589,8 +663,11 @@ impl EmitState {
 							},
 						}
 					}
+					if has_hidden {
+						arms.push("_ => 0")
+					}
 					out.push(test_gate)
-					out.push(f"#[automatically_derived]\nimpl{params} nikaia_std::block::DeepSize for {escaped_name(enum_name)}{params} {{\n    fn heap(&self) -> usize {{\n        match self {{ {arms.join(", ")} }}\n    }}\n}}\n")
+					out.push(f"#[automatically_derived]\nimpl{params} nikaia_std::block::DeepSize for {escaped_name(enum_name)}{given} {{\n    fn heap(&self) -> usize {{\n        match self {{ {arms.join(", ")} }}\n    }}\n}}\n")
 				}
 			},
 			Item::Struct { name, generics, fields, is_public, is_extern, .. } => {
@@ -835,7 +912,7 @@ impl EmitState {
 			// Kap 4.7: `trait Summarize { … }` becomes the same trait below, and
 			// the method is a signature with a `;` where an `impl`'s has a body
 			// (ADR-295 D6). No method here is `async` (ADR-295 D9, #253).
-			Item::Trait { name, methods, is_public, generics, types } => {
+			Item::Trait { name, methods, is_public, generics, requires, types } => {
 				let vis = if is_public || self.every_item_public { "pub " } else { "" }
 				// `trait Store[T]` is `trait Store<T>` (ADR-generic-traits-v1 D9).
 				let mut declared: Vec[String] = []
@@ -861,7 +938,20 @@ impl EmitState {
 							emit_item_holds_self(world, arg.ty, false)
 						})
 				})
-				let over = if sized { ": Sized" } else { "" }
+				// **The traits it requires are Rust's supertraits**
+				// (ADR-required-traits-v1 D7): `trait RtError: Diagnostics`.
+				let mut above: Vec[String] = []
+				for r in requires {
+					above.extend(emit_bounds_with(
+						world,
+						r,
+						self.emit_item_bound_args(world, walk, host, r),
+					))
+				}
+				if sized {
+					above.push("Sized")
+				}
+				let over = if above.len() > 0 { f": {above.join(" + ")}" } else { "" }
 				out.push(f"{vis}trait {escaped_name(emit_text(world, name))}{emit_angled(declared)}{over} {{\n")
 				// `type Slice: Eq` is `type Slice: Eq;` (ADR-associated-types-v1 D7).
 				for t in types {
@@ -1274,7 +1364,14 @@ impl EmitState {
 		let mut wider: Vec[TraitMethod?] = []
 		let mut any_wider = false
 		for method in methods {
-			let w = self.emit_declared_wider(world, has_trait, trait_text, target_name, method.node)
+			let w = self.emit_declared_wider(
+				world,
+				has_trait,
+				trait_text,
+				trait_args,
+				target_name,
+				method.node,
+			)
 			if w != null {
 				any_wider = true
 			}
@@ -1627,6 +1724,16 @@ impl EmitState {
 					&& self.emit_fn_code_at_once(key, emit_text(world, arg.name)) {
 					written = emit_fn_code_that_crosses(written)
 				}
+			} else if !arg.mutable
+				&& !arg.keep
+				&& !arg.ty.is_view
+				&& arg.ty.is_tuple
+				&& !arg.ty.is_nullable
+				&& self.emit_fn_lends(world, key, at) {
+				// **So is a tuple** (#5941): `p: (K, V)` is `&(K, V)`, which
+				// no type written as a view says.
+				reference = "&"
+				written = self.emit_item_ty(world, walk, host, arg.ty, EmitLifetimes::Elided)
 			} else if !arg.mutable && !arg.keep && !arg.ty.is_view && self.emit_fn_lends(world,
 				key,
 				at) {
@@ -1644,7 +1751,13 @@ impl EmitState {
 						EmitLifetimes::Elided,
 					))
 				} else {
-					written = self.emit_item_ty(world, walk, host, arg.ty, EmitLifetimes::Elided)
+					written = self.emit_item_ty(
+						world,
+						walk,
+						host,
+						arg.ty,
+						EmitLifetimes::Elided,
+					)
 				}
 			// **A list the method only reads is a slice**, as it is in the impl.
 			let plain_list = !foreign
@@ -1677,7 +1790,7 @@ impl EmitState {
 		if !from_names.is_empty() {
 			match method.ret_type {
 				ty => {
-					let viewed = emit_item_lent_view(world, ty) ?? ty.clone()
+					let viewed = emit_item_lent_result(world, ty) ?? ty.clone()
 					returned = a_list_read_as_a_slice(self.emit_item_ty(
 						world,
 						walk,
@@ -2029,6 +2142,7 @@ impl EmitState {
 		world: ref EmitWorld,
 		has_trait: bool,
 		trait_name: String,
+		trait_args: ref Vec[Type],
 		target: String,
 		method: ref Item,
 	) -> TraitMethod? {
@@ -2039,7 +2153,8 @@ impl EmitState {
 			Item::Fn { name, can_throw, .. } => {
 				let symbol = name ?? return null
 				let text = emit_text(world, symbol)
-				let declared = emit_item_trait_method(world, trait_name, text) ?? return null
+				let declared = emit_item_trait_method(world, trait_name, trait_args, text)
+					?? return null
 				let pauses_less = !declared.is_sync
 					&& !call_pauses(self.own_contracts, f"{target}::{text}")
 				let fails_less = declared.can_throw && !can_throw
@@ -2380,8 +2495,13 @@ fn emit_item_handed(handles: ref Vec[String], given: String) -> String {
 }
 
 /// The arms that give an enum's variants without values as constants
-/// (ADR-246 D6), `""` where it has none.
-fn emit_item_constants(world: ref EmitWorld, variants: ref Vec[EnumVariant]) -> String {
+/// (ADR-246 D6), `""` where it has none. `has_hidden`: a variant the compiler
+/// wrote stands beside them (ADR-generic-enums-v1 D6).
+fn emit_item_constants(
+	world: ref EmitWorld,
+	variants: ref Vec[EnumVariant],
+	has_hidden: bool,
+) -> String {
 	let mut arms: Vec[String] = []
 	for variant in variants {
 		match variant.fields {
@@ -2392,7 +2512,7 @@ fn emit_item_constants(world: ref EmitWorld, variants: ref Vec[EnumVariant]) -> 
 			else => {},
 		}
 	}
-	if !arms.is_empty() && arms.len() < variants.len() {
+	if !arms.is_empty() && (has_hidden || arms.len() < variants.len()) {
 		arms.push("_ => None")
 	}
 	return arms.join(", ")

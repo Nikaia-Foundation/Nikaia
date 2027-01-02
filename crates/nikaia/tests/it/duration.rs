@@ -13,7 +13,7 @@
 //! than holding it.
 //!
 //! What a span reads back as and what a wait lets run are
-//! `tests/language/src/duration.nika`; this file keeps what is refused, what is
+//! `tests/language/src/tasks/duration.nika`; this file keeps what is refused, what is
 //! lowered, and the waits that are timed.
 
 use crate::common;

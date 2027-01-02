@@ -2,9 +2,9 @@
 //
 // **The runtime configuration file's four settings, out of its text**
 // ([ADR-303](../../../../docs/specification/adr/adr-303.md) D5), written in
-// Nikaia. `src/rt/config.rs` keeps what touches the machine: where the file
-// is (`FILE`, `PATH_VAR`, `path`) and reading it (`load`), and hands the text
-// to `config_read` here; `src/rt/mod.rs` reads the fields of the `Config` it
+// Nikaia, and which file that is (`config_file`). `src/rt/config.rs` keeps
+// what touches the machine: the two variables, the executable's place and
+// reading the file (`load`), and hands the text to `config_read` here; `src/rt/mod.rs` reads the fields of the `Config` it
 // gets back and matches its `Method` (ADR-rust-boundary-1 D16, D17).
 //
 // A hand-written reader rather than a TOML library, and that is a decision:
@@ -18,6 +18,38 @@ use std::text
 use std::time
 use std::rt
 use std::mem
+
+/// The configuration file's name (ADR-303 D5).
+pub comptime CONFIG_FILE_NAME: ref String = "nikaia-runtime.toml"
+
+/// The environment variable that names the file outright, for the operator who
+/// has one binary and several deployments of it.
+pub comptime CONFIG_VAR: ref String = "NIKAIA_RUNTIME_CONFIG"
+
+/// Where the configuration is read from (`config_file`).
+pub struct ConfigFile {
+    path: fs::Path,
+    /// Whether the operator named it: one that is not there is then an error,
+    /// and anywhere else it only means the defaults.
+    named: bool,
+}
+
+/// **The file this process reads its settings from** (ADR-303 D5): the one
+/// `CONFIG_VAR` names, else the one the launcher handed over (`nikaia run` and
+/// `nikaia test`, `env.nika`'s `RUNTIME_FILE_VAR`), else the one beside `exe`,
+/// the executable as the system names it; null where it names none. Never the
+/// working directory's: whoever chooses where a program is started does not
+/// thereby change how it runs.
+pub fn config_file(named: fs::Path?, handed: fs::Path?, exe: fs::Path?) -> ConfigFile? sync {
+    if named != null {
+        return ConfigFile { path: named, named: true }
+    }
+    if handed != null {
+        return ConfigFile { path: handed, named: false }
+    }
+    let beside = exe?.parent() ?? return null
+    return ConfigFile { path: beside.join(CONFIG_FILE_NAME), named: false }
+}
 
 /// Which mechanism serves a file operation (ADR-303 D3).
 pub enum Method {
@@ -191,6 +223,23 @@ test "nothing written is the documented defaults" {
     assert(read.config.cleanup_deadline == 30.seconds())
 }
 
+test "the file is the named one, else the launcher's, else the one beside the executable" {
+    let named: fs::Path = "/etc/one.toml"
+    let beaten: fs::Path = "/work/other/nikaia-runtime.toml"
+    let handed: fs::Path = "/work/app/nikaia-runtime.toml"
+    let exe: fs::Path = "/opt/server/bin"
+    let first = config_file(named, beaten, exe)
+    assert((first?.path?.display() ?? "none") == "/etc/one.toml")
+    assert(first?.named ?? false)
+    let second = config_file(null, handed, exe)
+    assert((second?.path?.display() ?? "none") == "/work/app/nikaia-runtime.toml")
+    assert(!(second?.named ?? true))
+    let third = config_file(null, null, exe)
+    assert((third?.path?.display() ?? "none") == "/opt/server/nikaia-runtime.toml")
+    assert(!(third?.named ?? true))
+    assert(config_file(null, null, null) == null)
+}
+
 test "a duration takes seconds, thousandths and minutes" {
     assert(config_read("cleanup-deadline = \"30s\"\n").config.cleanup_deadline == 30.seconds())
     assert(config_read("cleanup-deadline = \"0\"\n").config.cleanup_deadline == 0.seconds())
@@ -274,7 +323,7 @@ test "the calling thread is never an io worker" {
 
 /// **There is one runtime, and it is already running** (ADR-037 D4; moved from
 /// `src/rt/mod.rs`, #2338): asking for the runtime a `std` call finds requests
-/// no memory, so it builds none; building one, the control, does (ADR-400 D1).
+/// no memory, so it builds none; building one, the control, does (ADR-testing-v1 D11).
 test "there is one runtime and it is already running" {
     let first = rt::handle()
     let before = mem::allocations()

@@ -1,5 +1,5 @@
 /// Another package's published contract enters the package's graph as a
-/// fixed place (ADR-prover-graph-v1 D2, ADR-269 D18, #4042): `std`'s
+/// fixed place (ADR-prover-graph-v1 D2, ADR-contracts-v1 D14, #4042): `std`'s
 /// `text::digit_value` publishes an `ensures`, so `--bounds-trace` of its
 /// call shows its result as a place holding it, read by `digit`.
 use std::env

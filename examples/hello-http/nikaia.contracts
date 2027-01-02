@@ -9,6 +9,23 @@
 # something this compiler cannot name.
 version = 4
 
+[fn."http::Answer::header"]
+pub = true
+sync = true
+panics = false
+touches = []
+views = ["name: borrowed", "<result>: borrowed"]
+signature = "(ref self, name: String) -> String? from self"
+
+[fn."http::Answer::text"]
+pub = true
+sync = true
+throws = ["io::IoError"]
+panics = false
+touches = []
+views = ["<result>: borrowed"]
+signature = "(ref self) -> String from self"
+
 [fn."http::File::content_type"]
 pub = true
 sync = "inferred"
@@ -23,6 +40,47 @@ keeps = ["root"]
 panics = false
 views = ["path: borrowed"]
 signature = "(path: String, keep root: fs::Root) -> http::File"
+
+[fn."http::Incoming::head_end"]
+throws = ["io::IoError"]
+panics = true
+reaches = ["readiness", "timers"]
+touches = ["clock read", "socket read"]
+signature = "(ref mut self, mut connection: net::Connection, at: i64) -> i64"
+
+[fn."http::Incoming::line_end"]
+throws = ["io::IoError"]
+panics = true
+reaches = ["readiness", "timers"]
+touches = ["clock read", "socket read"]
+signature = "(ref mut self, mut connection: net::Connection, at: i64) -> i64"
+
+[fn."http::Incoming::more"]
+throws = ["io::IoError"]
+panics = true
+reaches = ["readiness", "timers"]
+touches = ["clock read", "socket read"]
+signature = "(ref mut self, mut connection: net::Connection) -> bool"
+
+[fn."http::Incoming::piece"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, at: i64, end: i64) -> Bytes"
+
+[fn."http::Incoming::text"]
+sync = "inferred"
+throws = ["io::IoError"]
+panics = true
+touches = []
+signature = "(ref self, at: i64, end: i64) -> String"
+
+[fn."http::Incoming::until"]
+throws = ["io::IoError"]
+panics = true
+reaches = ["readiness", "timers"]
+touches = ["clock read", "socket read"]
+signature = "(ref mut self, mut connection: net::Connection, end: i64)"
 
 [fn."http::Request::body"]
 pub = true
@@ -144,17 +202,100 @@ panics = false
 touches = []
 signature = "() -> http::Response"
 
+[fn."http::copy_of"]
+sync = "inferred"
+keeps = ["bytes"]
+panics = false
+touches = []
+signature = "(keep bytes: ref Bytes) -> Bytes"
+
+[fn."http::count"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["value: borrowed"]
+signature = "(value: String) -> i64"
+
+[fn."http::get"]
+pub = true
+throws = ["io::IoError"]
+keeps = ["tls", "within"]
+panics = true
+reaches = ["readiness", "timers"]
+touches = ["clock read", "env read", "file read", "socket read", "socket write"]
+views = ["url: borrowed"]
+signature = "(url: String; headers: Vec[http::Header]? = None, within: time::Duration = time::Duration::new(30, 0), tls: net::Tls? = None) -> http::Answer"
+
+[fn."http::has_blank"]
+sync = "inferred"
+mixed = ["text"]
+panics = false
+touches = []
+views = ["text: borrowed"]
+signature = "(text: String) -> bool"
+
+[fn."http::has_line_break"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["text: borrowed"]
+signature = "(text: String) -> bool"
+
+[fn."http::head_cap"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 65536"]
+inferred = ["result == 65536"]
+from = ["return"]
+signature = "() -> i64"
+
 [fn."http::head_text"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "(response: http::Response, closing: bool) -> String"
 
+[fn."http::hex"]
+sync = "inferred"
+throws = ["io::IoError"]
+panics = true
+touches = []
+views = ["url: borrowed", "digits: borrowed"]
+signature = "(url: String, digits: ref String) -> i64"
+
+[fn."http::hex_digit"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(b: u8) -> i64?"
+
+[fn."http::late"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["url: borrowed"]
+signature = "(url: String, within: time::Duration) -> io::IoError"
+
+[fn."http::left"]
+sync = "inferred"
+throws = ["io::IoError"]
+panics = true
+touches = ["clock read"]
+views = ["url: borrowed"]
+signature = "(url: String, started: time::Instant, within: time::Duration) -> time::Duration"
+
 [fn."http::length_of"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "(body: http::Body) -> i64"
+
+[fn."http::line_break"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(bytes: Bytes) -> i64?"
 
 [fn."http::linger_millis"]
 sync = "inferred"
@@ -192,12 +333,52 @@ touches = ["stdout write"]
 views = ["line: borrowed"]
 signature = "(line: String)"
 
+[fn."http::place_of"]
+sync = "inferred"
+throws = ["io::IoError"]
+panics = false
+touches = []
+views = ["url: borrowed"]
+signature = "(url: String) -> http::Place"
+
+[fn."http::read_body"]
+throws = ["io::IoError"]
+panics = true
+reaches = ["readiness", "timers"]
+touches = ["clock read", "socket read"]
+views = ["url: borrowed"]
+signature = "(url: String, mut connection: net::Connection, mut incoming: http::Incoming, head: http::AnswerHead, start: i64) -> Bytes"
+
+[fn."http::read_chunks"]
+throws = ["io::IoError"]
+panics = true
+reaches = ["readiness", "timers"]
+touches = ["clock read", "socket read"]
+views = ["url: borrowed"]
+signature = "(url: String, mut connection: net::Connection, mut incoming: http::Incoming, start: i64) -> Bytes"
+
+[fn."http::read_head"]
+sync = "inferred"
+throws = ["io::IoError"]
+keeps = ["text"]
+panics = true
+touches = []
+views = ["url: borrowed"]
+signature = "(url: String, keep text: String) -> http::AnswerHead"
+
 [fn."http::refuse"]
 locks = true
 panics = false
 reaches = ["readiness", "timers"]
 views = ["why: borrowed"]
 signature = "(mut connection: net::Connection, status: i32, why: String)"
+
+[fn."http::refused"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["url: borrowed", "why: borrowed"]
+signature = "(url: String, why: String) -> io::IoError"
 
 [fn."http::render"]
 pub = true
@@ -222,6 +403,14 @@ reaches = ["readiness", "tasks", "timers"]
 provenance = "untrusted"
 signature = "(mut connection: net::Connection, mut buffer: http1::Buffer, keep handler: fn(http::Request) -> http::Response, head_timeout: time::Duration, keep idle_timeout: time::Duration; body_cap: i64 = 1048576, head_cap: i64 = 16384, body_bytes_per_second: i64 = 500) -> bool"
 
+[fn."http::request_text"]
+sync = "inferred"
+throws = ["io::IoError"]
+panics = false
+touches = []
+views = ["url: borrowed"]
+signature = "(url: String, place: http::Place, headers: Vec[http::Header]) -> String"
+
 [fn."http::send"]
 throws = ["io::IoError"]
 locks = true
@@ -245,11 +434,26 @@ panics = false
 touches = []
 signature = "(status: i32) -> String"
 
+[fn."http::text_of"]
+sync = "inferred"
+throws = ["io::IoError"]
+panics = false
+touches = []
+views = ["<result>: borrowed"]
+signature = "(bytes: Bytes) -> String from bytes"
+
 [fn."http::unsendable"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "(response: http::Response) -> String"
+
+[fn."http::value_of"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["name: borrowed"]
+signature = "(headers: Vec[http::Header], name: String) -> String?"
 
 [fn."http::write_answer"]
 throws = ["io::IoError"]
@@ -283,6 +487,20 @@ views = ["at: borrowed"]
 sharing = ["asked: word", "crashed: word", "refreshed: word"]
 signature = "(at: String, keep refreshed: SharedMut[i64], keep asked: SharedMut[i64], keep crashed: SharedMut[i64])"
 
+[type."http::Answer"]
+pub = true
+fields = ["pub status: i32", "pub headers: Vec[http::Header]", "pub body: Bytes"]
+compares = true
+equates = true
+hashes = true
+functions = ["header", "text"]
+
+[type."http::AnswerHead"]
+fields = ["status: i32", "headers: Vec[http::Header]"]
+compares = true
+equates = true
+hashes = true
+
 [type."http::Body"]
 pub = true
 variants = ["Text(String)", "Bytes(Bytes)", "File(http::File)"]
@@ -296,6 +514,17 @@ compares = true
 equates = true
 functions = ["content_type"]
 
+[type."http::Header"]
+pub = true
+fields = ["pub name: String", "pub value: String"]
+compares = true
+equates = true
+hashes = true
+
+[type."http::Incoming"]
+fields = ["url: String", "bytes: Vec[u8]", "started: time::Instant", "within: time::Duration"]
+compares = true
+
 [type."http::Method"]
 pub = true
 variants = ["Get", "Post"]
@@ -303,6 +532,12 @@ compares = true
 equates = true
 hashes = true
 copies = true
+
+[type."http::Place"]
+fields = ["secure: bool", "address: String", "host: String", "target: String"]
+compares = true
+equates = true
+hashes = true
 
 [type."http::Request"]
 pub = true

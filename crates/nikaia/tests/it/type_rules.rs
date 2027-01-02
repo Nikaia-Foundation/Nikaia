@@ -1,5 +1,5 @@
 //! **A type's rule, an `assert` after a struct's fields**
-//! ([ADR-369](../../../docs/specification/adr/adr-369.md)): checked or proved
+//! ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md)): checked or proved
 //! at every literal and at the end of every method that changes the value
 //! (D2), and a fact wherever a value of the type is read (D3).
 
@@ -99,7 +99,7 @@ fn run(purpose: &str, source: &str) -> (bool, String, String) {
     let lowered = Command::new(env!("CARGO_BIN_EXE_nikaia"))
         .current_dir(&dir)
         .args(["lower", "rules.nika", "--output", "rules.rs"])
-        // A rule not proved is checked where it must hold (ADR-380 D2).
+        // A rule not proved is checked where it must hold (ADR-contracts-v1 D30).
         .args(["--unproved-claims", "warn"])
         .args(["--checks", "proven-bounds-checks:remove"])
         .output()
@@ -196,7 +196,7 @@ fn the_rule_proves_an_index() {
 
 /// D3 holds only where every change is checked: a `with` that sets a field
 /// the rule reads outside the type's methods leaves the index checked (a
-/// field no rule reads, `used`, would not: ADR-369 D3).
+/// field no rule reads, `used`, would not: ADR-contracts-v1 D20).
 #[test]
 fn a_with_leaves_the_rule_no_fact() {
     let source = RING.replace("WIDEN", "2").replace(
@@ -231,7 +231,7 @@ fn a_rule_is_an_assert_over_the_fields() {
 }
 
 /// A method that changes `self` and fails through a call it does not catch
-/// claims the rule before that call (ADR-369 D2, D3, #3425): the value a caller
+/// claims the rule before that call (ADR-contracts-v1 D19, D20, #3425): the value a caller
 /// catches the failure with keeps its rule, so the rule is a fact at every
 /// entry, and the broken rule stops at the claim, not at a later read.
 #[test]

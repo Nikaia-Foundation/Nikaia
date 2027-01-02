@@ -3,7 +3,7 @@
 
 pub(crate) fn emit_caught_crossing() -> String { String::from("<std::boxed::Box<dyn std::error::Error> as nikaia_std::task::Crosses>") }
 
-pub(crate) fn emit_caught_from(slot: i64) -> String { if slot == 1 { String::from("__nikaia_caught") } else { format!("{}::back(__nikaia_sent)", emit_caught_crossing()) } }
+pub(crate) fn emit_caught_from(slot: i64) -> String { if slot == 1 { String::from("__nikaia_caught") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = emit_caught_crossing()] 21 + nikaia_std::block::room(__nikaia_f0), "{}::back(__nikaia_sent)", __nikaia_f0) } }
 
 pub(crate) fn emit_caught_is(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, node: &Expr) -> bool {
     match node {
@@ -236,7 +236,7 @@ impl EmitState {
             };
             let declares = matches!(stmt.node, Stmt::Let { .. } | Stmt::Comptime { .. });
             if !waits {
-                if !unread { out.push(&format!("let {} = __nikaia_caught; ", escaped_name(name))); }
+                if !unread { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = escaped_name(name)] 24 + nikaia_std::block::room(__nikaia_f0), "let {} = __nikaia_caught; ", __nikaia_f0)); }
                 held = 0;
                 after = 0;
             } else if unread {
@@ -251,16 +251,16 @@ impl EmitState {
             } else {
                 let once = (reads.len() == 1 && later.is_empty() || reads.is_empty() && later.len() == 1) && !emit_caught_repeats(block);
                 let binding = if once { "let" } else { "#[allow(unused_mut, unused_assignments)] let mut" };
-                out.push(&format!("{} __nikaia_sent = {}::sent(__nikaia_caught); ", binding, emit_caught_crossing()));
+                out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = binding, __nikaia_f1 = emit_caught_crossing()] 42 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} __nikaia_sent = {}::sent(__nikaia_caught); ", __nikaia_f0, __nikaia_f1));
                 held = if once { 3 } else { 2 };
                 after = held;
             }
         }
         if handed_back { out.push("let __nikaia_caught = "); }
-        if taken { out.push(&format!("{{ let {} = __nikaia_caught; ", escaped_name(name))); }
+        if taken { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = escaped_name(name)] 26 + nikaia_std::block::room(__nikaia_f0), "{{ let {} = __nikaia_caught; ", __nikaia_f0)); }
         let inside = EmitScope { caught_slot: held, ..scope.clone() };
         self.emit_stmt(world, walk, out, host, &stmt.node, &stmt.span, depth, &tail, flow, &inside)?;
-        if handed_back { out.push(&format!(" {} }};", escaped_name(name))); } else if taken { out.push(" }"); }
+        if handed_back { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = escaped_name(name)] 4 + nikaia_std::block::room(__nikaia_f0), " {} }};", __nikaia_f0)); } else if taken { out.push(" }"); }
         Ok(if emit_caught_is_bound_by(world, name, &stmt.node) { 0 } else { after })
     }
     pub(crate) fn emit_caught_holds_holes(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, node: &Expr, scope: &EmitScope) {
@@ -270,10 +270,10 @@ impl EmitState {
                 let own = escaped_name(name);
                 let crossing = emit_caught_crossing();
                 let from = emit_caught_from(scope.caught_slot);
-                let back = if scope.caught_slot == 2 { format!(" __nikaia_sent = {}::sent({});", crossing, own) } else { String::from("") };
+                let back = if scope.caught_slot == 2 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = crossing, __nikaia_f1 = own] 26 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), " __nikaia_sent = {}::sent({});", __nikaia_f0, __nikaia_f1) } else { String::from("") };
                 for part in parts.iter() {
                     match part {
-                        FPart::Hole { expr, .. } => { if emit_caught_is(world, name, expr) { walk.held.insert(node_key(expr), format!("{{ let {} = {}; let __nikaia_read = {}.to_string();{} __nikaia_read }}", own, from, own, back)); } },
+                        FPart::Hole { expr, .. } => { if emit_caught_is(world, name, expr) { walk.held.insert(node_key(expr), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = own, __nikaia_f1 = from, __nikaia_f2 = own, __nikaia_f3 = back] 60 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{{ let {} = {}; let __nikaia_read = {}.to_string();{} __nikaia_read }}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)); } },
                         _ => { },
                     }
                 }
@@ -297,7 +297,7 @@ impl EmitState {
         let slot = scope.caught_slot;
         if emit_caught_is_matched(world, name, node) {
             if slot == 1 { return Ok(false); }
-            out.push(&format!("{{ let __nikaia_caught = {}::back(__nikaia_sent); ", emit_caught_crossing()));
+            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = emit_caught_crossing()] 47 + nikaia_std::block::room(__nikaia_f0), "{{ let __nikaia_caught = {}::back(__nikaia_sent); ", __nikaia_f0));
             let opened = EmitScope { caught_slot: 1, ..scope.clone() };
             self.emit_expr(world, walk, out, host, node, depth, flow, &opened)?;
             out.push(" }");
@@ -330,11 +330,11 @@ impl EmitState {
         let read = escaped_name(name);
         let from = emit_caught_from(slot);
         let puts_back = slot == 2 && !moved;
-        out.push(&format!("{{ let {} = {}; ", read, from));
+        out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = read, __nikaia_f1 = from] 11 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{{ let {} = {}; ", __nikaia_f0, __nikaia_f1));
         if puts_back { out.push("let __nikaia_read = "); }
         let inside = EmitScope { caught_slot: 0, ..scope.clone() };
         self.emit_expr(world, walk, out, host, node, depth, flow, &inside)?;
-        if puts_back { out.push(&format!("; __nikaia_sent = {}::sent({}); __nikaia_read", emit_caught_crossing(), read)); }
+        if puts_back { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = emit_caught_crossing(), __nikaia_f1 = read] 41 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "; __nikaia_sent = {}::sent({}); __nikaia_read", __nikaia_f0, __nikaia_f1)); }
         out.push(" }");
         Ok(true)
     }
@@ -356,10 +356,10 @@ impl EmitState {
             pauses = pauses || self.emit_caught_block_pauses(world, block);
             if name != "error" && emit_caught_is_its_own(world, &name, block) { return None; }
         }
-        if !pauses { return Some((format!("let {} = __nikaia_caught; ", escaped_name(&name)), name, 0)); }
+        if !pauses { return Some((nikaia_std::__nikaia_sized_format!([__nikaia_f0 = escaped_name(&name)] 24 + nikaia_std::block::room(__nikaia_f0), "let {} = __nikaia_caught; ", __nikaia_f0), name, 0)); }
         Some(match &arm.body {
             Expr::Block(_, _) => (String::from(""), name, 1),
-            _ => (format!("#[allow(unused_mut, unused_assignments)] let mut __nikaia_sent = {}::sent(__nikaia_caught); ", emit_caught_crossing()), name, 2),
+            _ => (nikaia_std::__nikaia_sized_format!([__nikaia_f0 = emit_caught_crossing()] 90 + nikaia_std::block::room(__nikaia_f0), "#[allow(unused_mut, unused_assignments)] let mut __nikaia_sent = {}::sent(__nikaia_caught); ", __nikaia_f0), name, 2),
         })
     }
 }

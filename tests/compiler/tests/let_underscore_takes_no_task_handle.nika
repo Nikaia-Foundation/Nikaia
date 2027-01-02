@@ -1,4 +1,4 @@
-// `let _ = handle` reads the name and takes nothing (ADR-291 D7), so the
+// `let _ = handle` reads the name and takes nothing (ADR-patterns-v1 D7), so the
 // handle is still forgotten: `NK2109` (ADR-346 D3).
 fn starts() -> TaskHandle[i64] {
 	return async(detached) fn { 1 }

@@ -41,12 +41,12 @@ pub fn drafted(surface: &Surface, crate_word: &str, wanted: &collections::BTreeS
     for name in wanted.iter() {
         if offers_a_trait(surface, name) { continue; }
         if !answered(surface, name) {
-            unanswered.push(format!("{}::{}", crate_word, name));
+            unanswered.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = crate_word, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
             continue;
         }
         let at = match *nikaia_std::index::get(&surface.reachable, name) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let function = match *nikaia_std::index::get(&surface.functions, at) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        functions.insert(format!("{}::{}", crate_word, name), contract_of(function, crate_word, &surface.types, &mut named_types));
+        functions.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = crate_word, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), contract_of(function, crate_word, &surface.types, &mut named_types));
     }
     for name in wanted.iter() { if surface.types.contains(nikaia_std::index::as_text(&name)) { named_types.insert(nikaia_std::block::Text::from(name.to_string())); } }
     let mut notes = notes_on(surface, crate_word, wanted);
@@ -58,7 +58,7 @@ pub fn drafted(surface: &Surface, crate_word: &str, wanted: &collections::BTreeS
     for name in named_types.iter() {
         let fields = nikaia_std::index::or(*nikaia_std::index::get(&surface.fields, name), || &no_fields);
         let derives = nikaia_std::index::or(*nikaia_std::index::get(&surface.derives, name), || &no_derives);
-        types.insert(format!("{}::{}", crate_word, name), type_entry(fields, derives));
+        types.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = crate_word, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), type_entry(fields, derives));
     }
     Drafted { functions, types, unanswered, notes, traits: traited.traits, trait_params: traited.trait_params, trait_supers: traited.trait_supers, implementations: traited.implementations, trait_types: traited.trait_types, trait_rust_types: traited.trait_rust_types, impl_types: traited.impl_types }
 }
@@ -101,14 +101,14 @@ pub(crate) fn traits_of(surface: &Surface, crate_word: &str, wanted: &collection
         if drafted_at.contains(nikaia_std::index::as_text(&at)) { continue; }
         drafted_at.insert(nikaia_std::block::Text::from(at.to_string()));
         let declared = match *nikaia_std::index::get(&surface.traits, &at) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let key = format!("{}::{}", crate_word, nikaia_std::index::or(*nikaia_std::index::get(&offered_as, &at), || &at));
+        let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = crate_word, __nikaia_f1 = nikaia_std::index::or(*nikaia_std::index::get(&offered_as, &at), || &at)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
         #[allow(unused_mut)] let mut left: Vec<String> = vec![];
         let mut supers: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut left = left;
         for one in declared.supers.iter() {
             if surface.traits.contains_key(nikaia_std::index::as_text(&one)) && offered_as.contains_key(nikaia_std::index::as_text(&one)) {
-                supers.push(format!("{}::{}", crate_word, nikaia_std::index::or(*nikaia_std::index::get(&offered_as, one), || one)));
+                supers.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = crate_word, __nikaia_f1 = nikaia_std::index::or(*nikaia_std::index::get(&offered_as, one), || one)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
                 queue.push_in(nikaia_std::block::Text::from(one.to_string()), nikaia_std::block::place::Block);
-            } else { left.push(format!("supertrait `{}` is not a trait this crate offers: left out", one)); }
+            } else { left.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one] 56 + nikaia_std::block::room(__nikaia_f0), "supertrait `{}` is not a trait this crate offers: left out", __nikaia_f0)); }
         }
         let params = trait_params_written(&declared.generics);
         #[allow(unused_mut)] let mut parameters: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut left = left;
@@ -118,21 +118,21 @@ pub(crate) fn traits_of(surface: &Surface, crate_word: &str, wanted: &collection
         for written in declared.associated.iter() {
             let name = before_colon(written);
             if name.is_empty() || name.contains('<') || name.contains('=') || written.contains(" where ") {
-                left.push(format!("associated type `{}` is not drafted: a generic one, a default or a `where` is not decided (ADR-associated-types-v1 §6)", written));
+                left.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 117 + nikaia_std::block::room(__nikaia_f0), "associated type `{}` is not drafted: a generic one, a default or a `where` is not decided (ADR-associated-types-v1 §6)", __nikaia_f0));
                 continue;
             }
             types.push((nikaia_std::block::Text::from(name.to_string()), vec![]));
-            parameters.push(format!("Self.{}", name));
+            parameters.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "Self.{}", __nikaia_f0));
             let (_, bound) = nikaia_std::index::or(written.split_once(':'), || ("", ""));
             if !bound.trim().is_empty() { rust_types.push((name, nikaia_std::block::Text::from(bound.trim().to_string()))); }
         }
         let mut methods: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut left = left;
         for method in declared.methods.iter() {
             if !method.function.parameters.is_empty() {
-                left.push(format!("generic method `{}` is not drafted (ADR-rust-traits-v1 D8)", method.rust));
+                left.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method.rust] 56 + nikaia_std::block::room(__nikaia_f0), "generic method `{}` is not drafted (ADR-rust-traits-v1 D8)", __nikaia_f0));
                 continue;
             }
-            let entry_key = format!("{}::{}", key, method.name);
+            let entry_key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = method.name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
             let drafted = method_entry(method, &key, crate_word, &parameters, &surface.types, named_types);
             if !drafted.opaque.is_empty() { notes.about_a_trait.insert(nikaia_std::block::Text::from(entry_key.to_string()), drafted.opaque); }
             out.functions.insert(entry_key, drafted.entry);
@@ -150,12 +150,12 @@ pub(crate) fn traits_of(surface: &Surface, crate_word: &str, wanted: &collection
         let type_name = match *nikaia_std::index::get(&offered_as, &one.type_path) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if !surface.types.contains(nikaia_std::index::as_text(&one.type_path)) { continue; }
         let trait_name = nikaia_std::block::Text::from(match *nikaia_std::index::get(&offered_as, &one.trait_path) { Some(__nikaia_value) => __nikaia_value, None => continue }.to_string());
-        let key = format!("{}::{}", crate_word, trait_name);
+        let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = crate_word, __nikaia_f1 = trait_name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
         if !one.generics.is_empty() || !one.trait_args.is_empty() || !one.type_args.is_empty() {
             #[allow(unused_mut)] let mut said: Vec<String> = vec![];
             let none: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut said = said;
             for line in nikaia_std::index::or(*nikaia_std::index::get(&notes.about_a_trait, &key), || &none) { said.push(nikaia_std::block::Text::from(line.to_string())); }
-            said.push(format!("generic `impl` for `{}` is not drafted (ADR-rust-traits-v1 D8)", one.type_path));
+            said.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one.type_path] 60 + nikaia_std::block::room(__nikaia_f0), "generic `impl` for `{}` is not drafted (ADR-rust-traits-v1 D8)", __nikaia_f0));
             notes.about_a_trait.insert(key, said);
             continue;
         }
@@ -173,16 +173,16 @@ pub(crate) fn traits_of(surface: &Surface, crate_word: &str, wanted: &collection
                 #[allow(unused_mut)] let mut said: Vec<String> = vec![];
                 let none: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut said = said;
                 for line in nikaia_std::index::or(*nikaia_std::index::get(&notes.about_a_trait, &key), || &none) { said.push(nikaia_std::block::Text::from(line.to_string())); }
-                said.push(format!("`type {}` of the `impl` for `{}` does not translate: left out (ADR-associated-types-v1 D6)", written, one.type_path));
+                said.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = one.type_path] 86 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`type {}` of the `impl` for `{}` does not translate: left out (ADR-associated-types-v1 D6)", __nikaia_f0, __nikaia_f1));
                 notes.about_a_trait.insert(nikaia_std::block::Text::from(key.to_string()), said);
                 continue;
             }
             fixed.push((nikaia_std::block::Text::from(name.trim().to_string()), shown));
         }
-        if !fixed.is_empty() { out.impl_types.insert(format!("{} for {}::{}", key, crate_word, type_name), fixed); }
+        if !fixed.is_empty() { out.impl_types.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = crate_word, __nikaia_f2 = type_name] 7 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} for {}::{}", __nikaia_f0, __nikaia_f1, __nikaia_f2), fixed); }
         let none: collections::BTreeSet<String> = collections::BTreeSet::new();
         let mut types = nikaia_std::index::or(*nikaia_std::index::get(&out.implementations, &key), || &none).copy_owned();
-        types.insert(format!("{}::{}", crate_word, type_name));
+        types.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = crate_word, __nikaia_f1 = type_name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
         out.implementations.insert(key, types);
     }
     out
@@ -230,20 +230,20 @@ pub(crate) fn method_entry(method: &RustMethod, key: &str, crate_word: &str, par
         let (name, ty) = unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) };
         if holds_unknown(ty) {
             let arg = match method.function.args.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            opaque.push(format!("`{}: {}` does not translate: opaque, `?` (ADR-rust-traits-v1 D6)", name, arg.ty));
+            opaque.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = arg.ty] 60 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}: {}` does not translate: opaque, `?` (ADR-rust-traits-v1 D6)", __nikaia_f0, __nikaia_f1));
         }
     }
     let result_unknown = match signature.result {
         None => false,
         _ => holds_unknown(nikaia_std::index::or(signature.result.as_ref(), || &Ty::Unknown)),
     };
-    if result_unknown { opaque.push(format!("the result `{}` does not translate: opaque, `?` (ADR-rust-traits-v1 D6)", method.function.result)); }
+    if result_unknown { opaque.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method.function.result] 69 + nikaia_std::block::room(__nikaia_f0), "the result `{}` does not translate: opaque, `?` (ADR-rust-traits-v1 D6)", __nikaia_f0)); }
     let receiver = &method.receiver; #[allow(unused_mut, clippy::redundant_locals)] let mut opaque = opaque;
     if !receiver.is_empty() {
         let mut params: Vec<(String, Ty)> = vec![];
         if receiver == "&self" || receiver == "&mut self" { params.push((String::from("self"), Ty::Named { name: nikaia_std::block::Text::from(key.to_string()), args: vec![], view: true })); } else if receiver == "self" || receiver == "mut self" { params.push((String::from("self"), Ty::Named { name: nikaia_std::block::Text::from(key.to_string()), args: vec![], view: false })); } else {
             params.push((String::from("self"), Ty::Unknown));
-            opaque.push(format!("the receiver `{}` does not translate: opaque, `?` (ADR-rust-traits-v1 D6)", receiver));
+            opaque.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = receiver] 71 + nikaia_std::block::room(__nikaia_f0), "the receiver `{}` does not translate: opaque, `?` (ADR-rust-traits-v1 D6)", __nikaia_f0));
         }
         params.reserve(signature.params.iter().size_hint().0); for one in signature.params.iter() { params.push(one.clone()); }
         signature.params = params;
@@ -272,7 +272,7 @@ pub(crate) fn notes_on(surface: &Surface, crate_word: &str, wanted: &collections
         let at = match *nikaia_std::index::get(&surface.reachable, name) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let function = match *nikaia_std::index::get(&surface.functions, at) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let said = thread_lines(name, &bound_parameters(function), (reaches_a_thread(at, &calls)).as_ref().map(|__nikaia_run| &__nikaia_run[..]));
-        if !said.is_empty() { notes.about_a_function.insert(format!("{}::{}", crate_word, name), said); }
+        if !said.is_empty() { notes.about_a_function.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = crate_word, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), said); }
     }
     notes
 }
@@ -313,10 +313,10 @@ pub trait DescribeHost {
 #[allow(clippy::too_many_arguments)]
 pub fn describe_adopt_refusal(declared: &str, crate_word: &str, shipped: &std::path::Path, derived: &std::path::Path, text: &str, version: &str, ledger: &Ledger, files: &collections::BTreeMap<String, String>) -> Option<String> {
     match describe_header_version(text, crate_word) {
-        None => { return Some(format!("`{}`'s shipped {} doesn't say which crate and version it describes. Its header needs the line `# crate: {} {}`.", declared, nikaia_std::fs::path::display(&(shipped)), crate_word, version)); },
-        Some(ref said) => { if said != version { return Some(format!("`{}`'s shipped {} describes version {}, and the crate is {}. A description is reviewed for one version: review it again in the crate.", declared, nikaia_std::fs::path::display(&(shipped)), said, version)); } },
+        None => { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = declared, __nikaia_f1 = nikaia_std::fs::path::display(&(shipped)), __nikaia_f2 = crate_word, __nikaia_f3 = version] 103 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}`'s shipped {} doesn't say which crate and version it describes. Its header needs the line `# crate: {} {}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)); },
+        Some(ref said) => { if said != version { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = declared, __nikaia_f1 = nikaia_std::fs::path::display(&(shipped)), __nikaia_f2 = said, __nikaia_f3 = version] 125 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}`'s shipped {} describes version {}, and the crate is {}. A description is reviewed for one version: review it again in the crate.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)); } },
     }
-    if ledger.sources.is_empty() { return Some(format!("`{}`'s shipped {} has no `[sources]` in {} beside it, so nothing says which sources it was reviewed against.", declared, nikaia_std::fs::path::display(&(shipped)), nikaia_std::fs::path::display(&(derived)))); }
+    if ledger.sources.is_empty() { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = declared, __nikaia_f1 = nikaia_std::fs::path::display(&(shipped)), __nikaia_f2 = nikaia_std::fs::path::display(&(derived))] 102 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}`'s shipped {} has no `[sources]` in {} beside it, so nothing says which sources it was reviewed against.", __nikaia_f0, __nikaia_f1, __nikaia_f2)); }
     let now: collections::BTreeMap<String, String> = files.iter().map(|entry| { (nikaia_std::block::Text::from(entry.0.to_string()), hash::sha256_hex(entry.1.as_bytes())) }).collect();
     let all: collections::BTreeSet<String> = now.keys().chain(ledger.sources.keys()).map(|x| { nikaia_std::block::Text::from(x.to_string()) }).collect();
     let moved: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match all.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&file| { now.get(nikaia_std::index::as_text(&file)) != ledger.sources.get(nikaia_std::index::as_text(&file)) }) { continue; } 
@@ -325,9 +325,9 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |x| { nikaia_std::block::Text:
     let more = match moved.len() as i64 {
         1 => String::from(""),
         2 => String::from(" and 1 more file"),
-        _ => format!(" and {} more files", unsafe { nikaia_std::proven::sub::<i64>(moved.len() as i64, 1) }),
+        _ => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unsafe { nikaia_std::proven::sub::<i64>(moved.len() as i64, 1) }] 36, " and {} more files", __nikaia_f0),
     };
-    Some(format!("`{}` has changed since its shipped description was reviewed: `{}`{} changed since.\nA description is written by a person, so the crate's nikaia.contracts has to be reviewed again, not just regenerated.", declared, first, more))
+    Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = declared, __nikaia_f1 = first, __nikaia_f2 = more] 195 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` has changed since its shipped description was reviewed: `{}`{} changed since.\nA description is written by a person, so the crate's nikaia.contracts has to be reviewed again, not just regenerated.", __nikaia_f0, __nikaia_f1, __nikaia_f2))
 }
 
 pub fn describe_rust_dependency(manifest: &ManifestFile, crate_word: &str) -> Result<String, nikaia_std::error::Thrown<Refused>> {
@@ -335,18 +335,18 @@ pub fn describe_rust_dependency(manifest: &ManifestFile, crate_word: &str) -> Re
         if key.replace('-', "_") != crate_word { continue; }
         match declared.shape {
             DependencyShape::Rust => { return Ok(nikaia_std::block::Text::from(key.to_string())); },
-            _ => { return Err(nikaia_std::error::throwing(Refused::Because(format!("`{}` is a Nikaia package, not a Rust crate. `nikaia describe` is for `[dependencies]` entries with `type = \"rust\"`.", key)), &"describe_rust_dependency")); },
+            _ => { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 115 + nikaia_std::block::room(__nikaia_f0), "`{}` is a Nikaia package, not a Rust crate. `nikaia describe` is for `[dependencies]` entries with `type = \"rust\"`.", __nikaia_f0)), &"describe_rust_dependency")); },
         }
     }
     for (key, _) in manifest.dependencies.iter() {
         let word = nikaia_std::block::Text::from(key.replace('-', "_"));
-        if *key != word && key == crate_word { return Err(nikaia_std::error::throwing(Refused::Because(format!("`{}` is the manifest's key, not the crate's name: write `nikaia describe {}`, the name a program writes after `use`.", crate_word, word)), &"describe_rust_dependency")); }
+        if *key != word && key == crate_word { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = crate_word, __nikaia_f1 = word] 112 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is the manifest's key, not the crate's name: write `nikaia describe {}`, the name a program writes after `use`.", __nikaia_f0, __nikaia_f1)), &"describe_rust_dependency")); }
     }
-    return Err(nikaia_std::error::throwing(Refused::Because(format!("`{}` isn't in this project's `[dependencies]`. Add it to `nikaia.toml` first: only crates the project depends on can be described.", crate_word)), &"describe_rust_dependency"))
+    return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = crate_word] 128 + nikaia_std::block::room(__nikaia_f0), "`{}` isn't in this project's `[dependencies]`. Add it to `nikaia.toml` first: only crates the project depends on can be described.", __nikaia_f0)), &"describe_rust_dependency"))
 }
 
 pub fn describe_unanswered(names: &collections::BTreeSet<String>, crate_word: &str, ledger: &Ledger) -> Vec<String> {
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |name| { format!("{}::{}", crate_word, name) }); 
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |name| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = crate_word, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1) }); 
 if !__nikaia_apply(&__nikaia_item, move |name| { !ledger.functions.contains_key(nikaia_std::index::as_text(&name)) && !ledger.types.contains_key(nikaia_std::index::as_text(&name)) }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
 }
 
@@ -384,10 +384,17 @@ pub async fn describe_descriptions_digest(directory: &std::path::Path) -> String
     hash::sha256_hex(all.as_bytes())
 }
 
+pub async fn describe_descriptions_beside(roots: &[fs::Path]) -> String {
+    let digests: Vec<String> = (async { match ::core::iter::IntoIterator::into_iter(roots.iter()) { mut __nikaia_sequence => { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_out = nikaia_std::block::List::new(); loop { let __nikaia_item = match __nikaia_sequence.next() { None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }; let __nikaia_item = match __nikaia_item { Ok(__nikaia_view) => Ok(__nikaia_apply(__nikaia_view, async |root| { describe_descriptions_digest(&nikaia_std::fs::path::join(&(root), std::path::Path::new(&("contracts")))).await }).await), Err(__nikaia_error) => Err(__nikaia_error) }; let __nikaia_view = match __nikaia_item { Ok(__nikaia_view) => __nikaia_view, Err(__nikaia_error) => match __nikaia_error {} }; __nikaia_out.push(__nikaia_view); } __nikaia_out } } }).await;
+    let mut said = digests.len() as i64;
+    while said > 0 && (*unsafe { nikaia_std::proven::read(&digests, (nikaia_std::proven::sub::<i64>(said, 1)) as usize) }).is_empty() { said = unsafe { nikaia_std::proven::sub::<i64>(said, 1) }; }
+    nikaia_std::block::Text::from(digests.iter().take(nikaia_std::count::of(said)).cloned().collect::<Vec<_>>().join(","))
+}
+
 pub async fn describe_names_the_program_writes<H: DescribeHost>(root: &std::path::Path, crate_word: &str, contracts: &str, host: &H) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for qualified in describe_qualified_written(root, contracts, host).await {
-        let rest = match qualified.strip_prefix(&*format!("{}::", crate_word)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let rest = match qualified.strip_prefix(&*nikaia_std::__nikaia_sized_format!([__nikaia_f0 = crate_word] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         out.insert(nikaia_std::block::Text::from(rest.to_string()));
     }
     out
@@ -445,7 +452,7 @@ pub async fn describe_own<H: DescribeHost>(root: &std::path::Path, rust_root: &s
             Ok(value) => value,
             Err(error) => { return Err(nikaia_std::error::throwing(Refused::Because(format!("{}: {}", relative, error)), &"describe_own")) },
         };
-        let module = if relative == hand_name { String::from("src/lib.rs") } else { format!("src/{}", relative) };
+        let module = if relative == hand_name { String::from("src/lib.rs") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = relative] 4 + nikaia_std::block::room(__nikaia_f0), "src/{}", __nikaia_f0) };
         read_items(&mut surface, &module, &items);
     }
     let mut functions: collections::BTreeMap<String, FnContract> = collections::BTreeMap::new(); #[allow(clippy::redundant_locals)] let heads = heads;
@@ -532,9 +539,9 @@ impl nikaia_std::block::DeepSize for DescribeSources {
 }
 
 pub async fn describe_crate_sources<H: DescribeHost>(root: &std::path::Path, version: Option<&str>, declared: Option<&str>, crate_word: &str, key: &str, host: &H) -> Result<DescribeSources, nikaia_std::error::Thrown<Refused>> {
-    let path = match declared { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused::Because(format!("`{}` is a dependency by version, and `nikaia describe` can only read crates given by `path`. Use a `path` dependency, or write `contracts/{}.contracts` by hand.", key, crate_word)), &"describe_crate_sources")) };
+    let path = match declared { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = crate_word] 156 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is a dependency by version, and `nikaia describe` can only read crates given by `path`. Use a `path` dependency, or write `contracts/{}.contracts` by hand.", __nikaia_f0, __nikaia_f1)), &"describe_crate_sources")) };
     let crate_root = describe_without_dots(&nikaia_std::fs::path::join(&(root), std::path::Path::new(&(path))));
-    if !describe_is_dir(&crate_root) { return Err(nikaia_std::error::throwing(Refused::Because(format!("The sources of `{}` aren't at {}. (A `path` in `nikaia.toml` is relative to `nikaia.toml`.)", key, nikaia_std::fs::path::display(&(crate_root)))), &"describe_crate_sources")); }
+    if !describe_is_dir(&crate_root) { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = nikaia_std::fs::path::display(&(crate_root))] 87 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "The sources of `{}` aren't at {}. (A `path` in `nikaia.toml` is relative to `nikaia.toml`.)", __nikaia_f0, __nikaia_f1)), &"describe_crate_sources")); }
     let mut known = nikaia_std::block::Text::from(nikaia_std::index::or(version, || "?").to_string());
     if known == "?" { known = nikaia_std::block::Text::from(nikaia_std::index::or(host.cargo_version(&crate_root), || "?".into()).to_string()); }
     let src = nikaia_std::fs::path::join(&(crate_root), std::path::Path::new(&("src")));
@@ -548,7 +555,7 @@ pub async fn describe_crate_sources<H: DescribeHost>(root: &std::path::Path, ver
             },
         };
     }
-    if files.is_empty() { return Err(nikaia_std::error::throwing(Refused::Because(format!("There's no `.rs` file under {}, and `nikaia describe` reads the crate's sources.", nikaia_std::fs::path::display(&(src)))), &"describe_crate_sources")); }
+    if files.is_empty() { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::fs::path::display(&(src))] 78 + nikaia_std::block::room(__nikaia_f0), "There's no `.rs` file under {}, and `nikaia describe` reads the crate's sources.", __nikaia_f0)), &"describe_crate_sources")); }
     Ok(DescribeSources { version: known, files })
 }
 

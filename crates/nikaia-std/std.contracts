@@ -550,7 +550,7 @@ throws = ["io::IoError"]
 provenance = "untrusted"
 signature = "(path: ref fs::Path, root: ref fs::Root) -> Vec[fs::Path]"
 
-# **A test's own directory, as a root** (ADR-247 D5). `sync`: making one
+# **A test's own directory, as a root** (ADR-testing-v1 D10). `sync`: making one
 # directory is one system call, the same size of blocking as `cli::args`'s read.
 # A fresh, empty directory, as an `fs::Root::Dir`.
 #
@@ -607,7 +607,7 @@ signature = "(path: ref fs::Path, root: ref fs::Root, data: ?; append: bool = fa
 # A false claim stops the program, as `panic` does, and says the claim as it
 # was written and the value of each operand of its comparison. The condition
 # may not pause, fail, touch anything or change a value, so that the compiler
-# can later prove it and leave the check out (ADR-269).
+# can later prove it and leave the check out (ADR-contracts-v1).
 [fn."assert"]
 pub = true
 panics = false
@@ -619,7 +619,7 @@ signature = "(cond: bool; message: ref String = \"\")"
 # program rather than proved: written only inside `unsafe`, a fact from where
 # it stands. Checked as an `assert` is in a build that removes no checks, and
 # not checked at all in one that does, where a false claim is undefined
-# behaviour (ADR-376).
+# behaviour (ADR-contracts-v1).
 [fn."assume"]
 pub = true
 panics = true
@@ -820,50 +820,6 @@ sync = true
 touches = []
 signature = "[K](value: ref K) -> ref(value) Bytes?"
 
-# The same text, with the five characters HTML reads as markup written as
-# entities.
-#
-# What comes back **borrows** its argument where nothing had to change, so text
-# with no markup in it costs no allocation.
-[fn."html::escape"]
-pub = true
-panics = false
-sync = true
-touches = []
-returns = "from text"
-signature = "(text: ref String) -> ref String"
-
-# Whether `part` holds none of `&`, `<`, `>`, `"` and `'`: the precondition
-# of `html::Raw` on each part from outside the program (ADR-raw-sinks-1 D2).
-# A pure `bool` call, so a guard on it is a fact the prover reads (ADR-381).
-# Written in Nikaia, `src/runtime/raw_sinks.nika`.
-[fn."html::is_plain"]
-pub = true
-panics = false
-sync = true
-touches = []
-signature = "(part: ref String) -> bool"
-
-# **What a breached markup precondition throws** (ADR-raw-sinks-1 D7): under
-# `raw-sinks = "warn"` an unproved part from outside at an `html::Raw(...)`
-# site that is not `html::is_plain` throws `NotPlain(part)` where the value is
-# made, the part escaped as the log escapes it. Written in Nikaia,
-# `src/runtime/raw_sinks.nika`; its parts are a `String`, so it crosses and
-# compares.
-[type."html::HtmlError"]
-pub = true
-crosses = true
-compares = true
-variants = ["NotPlain(String)"]
-
-# What went wrong, in words: `Error`'s `message` (Part I 7.1).
-[fn."html::HtmlError::message"]
-pub = true
-panics = false
-sync = true
-touches = []
-signature = "(self: ref html::HtmlError) -> String"
-
 # Whether `p` is one component of a path: not empty, not `.` or `..`, no `/`
 # and no `\` (ADR-raw-sinks-1 D14). A pure `bool` call, so a guard on it is a
 # fact the prover reads (ADR-prover-refusals-v1 D7). Written in Nikaia,
@@ -958,33 +914,6 @@ panics = false
 sync = true
 touches = []
 signature = "(runner: ref String, written: ref Vec[String]) -> i64"
-
-# Promise that `markup` is already HTML: the one constructor of `html::Raw`,
-# and the one line to review, because everything downstream of it trusts this
-# call.
-[fn."html::Raw::new"]
-pub = true
-panics = false
-sync = true
-touches = []
-signature = "(markup: ?) -> ?"
-
-# `text`, escaped: the safe way to build markup out of what is not markup yet.
-# `std`'s own, for its test blocks (ADR-rust-boundary-1 D24, D26, #2304).
-[fn."html::Raw::escaped"]
-pub = false
-panics = false
-sync = true
-touches = []
-signature = "(text: ref String) -> html::Raw"
-
-# The markup, for whoever writes it out. `std`'s own (#2304).
-[fn."html::Raw::as_str"]
-pub = false
-panics = false
-sync = true
-touches = []
-signature = "(self: ref html::Raw) -> ref String"
 
 # The runtime a program starts with, and whether user code runs on a pool.
 # `std`'s own (#2304): a program finds the one runtime, never builds one.
@@ -2093,7 +2022,7 @@ signature = "(self) -> String"
 # checked where the call runs under `unproved-claims = "warn"` (Part I 2.2).
 # An integer is no `scalar` by `as`, but for a `u8`, which always is one.
 #
-# **Written here and not inferred** (ADR-269 D5): the function is Rust's
+# **Written here and not inferred** (ADR-contracts-v1 D4): the function is Rust's
 # (`num::scalar_from`), since the one Nikaia way from an integer to a `scalar`
 # is this function, and its body states the same three conditions.
 [fn."scalar::from"]
@@ -3014,6 +2943,19 @@ sync = true
 touches = []
 signature = "() -> (u64, u64)"
 
+# **A list summed a block at a time** (#5310): a platform primitive
+# (ADR-platform-layer-v1 D2, ADR-checked-sum-blocks-v1 D5), SSE2 on x86-64. The
+# sum so far and the elements at the front of the list, up to the first block
+# whose sum could leave the type, and how many that was; elsewhere none. Not
+# `std`'s surface: the compiler writes the call into a `for` that only adds a
+# list up, and the loop's own `+=` adds what is left.
+[fn."num::sum_blocks"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "(of: ref Vec[i64], before: i64) -> (i64, i64)"
+
 # ## The environment (#922)
 #
 # **`env::var(name)` is the value of an environment variable, null where it is
@@ -3105,11 +3047,22 @@ provenance = "untrusted"
 touches = ["env read"]
 signature = "() -> Vec[(Bytes, Bytes)]"
 
-# ## The calling thread's memory (ADR-400)
+# The words the program was started with, raw: bytes that are not Unicode
+# included (#2637). The one Rust primitive under `cli::args`, and `std`'s own: a
+# program reads its command line through `cli::args` and `main`'s parameters.
+[fn."env::words"]
+pub = false
+panics = false
+sync = true
+provenance = "untrusted"
+touches = ["args read"]
+signature = "() -> Vec[Bytes]"
+
+# ## The calling thread's memory (ADR-testing-v1)
 #
 # **`mem::allocations()` is how many times the calling thread has requested
 # memory since it started; `mem::usage()` is the bytes it holds now, what it
-# allocated less what it freed** (ADR-400 D1, D2). A free counts on the thread
+# allocated less what it freed** (ADR-testing-v1 D11, D12). A free counts on the thread
 # that frees, so `usage` may be negative. Both read a per-thread counter of the
 # program's allocator; neither hands out an address (D3). No `touches` line: an
 # absent one means *touches everything* (Part III 13.5), so a read keeps its
@@ -3630,6 +3583,89 @@ panics = false
 sync = true
 touches = []
 signature = "(self, u8, u8) -> (u8, u8)?"
+
+# The larger of two `u8`s.
+[fn."u8::max"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self, u8) -> u8"
+
+# The smaller of two `u8`s.
+[fn."u8::min"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self, u8) -> u8"
+
+# The number held between two bounds: `lo` below them, `hi` above them, itself
+# between. A `lo` above `hi` aborts.
+[fn."u8::clamp"]
+pub = true
+panics = true
+sync = true
+touches = []
+signature = "(self, lo: u8, hi: u8) -> u8"
+
+# The number to the power `exp`; a result that does not fit aborts, as `*` does.
+[fn."u8::pow"]
+pub = true
+panics = true
+sync = true
+touches = []
+signature = "(self, exp: u32) -> u8"
+
+# How many bits are set.
+[fn."u8::count_ones"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self) -> u32"
+
+# How many bits are clear above the highest one set.
+[fn."u8::leading_zeros"]
+pub = true
+panics = false
+sync = true
+touches = []
+ensures = ["0 <= result", "result <= 8"]
+signature = "(self) -> u32"
+
+# How many bits are clear below the lowest one set.
+[fn."u8::trailing_zeros"]
+pub = true
+panics = false
+sync = true
+touches = []
+ensures = ["0 <= result", "result <= 8"]
+signature = "(self) -> u32"
+
+# Division rounded so that the remainder is never negative; a divisor of zero aborts, as `/` does.
+[fn."u8::div_euclid"]
+pub = true
+panics = true
+sync = true
+touches = []
+signature = "(self, u8) -> u8"
+
+# The remainder that is never negative; a divisor of zero aborts, as `%` does.
+[fn."u8::rem_euclid"]
+pub = true
+panics = true
+sync = true
+touches = []
+signature = "(self, u8) -> u8"
+
+# The number written in decimal, as text.
+[fn."u8::to_string"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self) -> String"
 
 # Addition of a `u64`, wrapped, and whether it wrapped.
 [fn."u64::overflowing_add"]
@@ -4891,6 +4927,24 @@ panics = false
 sync = true
 touches = []
 signature = "[T](self: ref T, into: mut Hasher)"
+
+# **An error's `message` and long form, asked of an error whose type is not
+# known at the call** (Part I 7.1): one of several, or a caught one. The trait
+# promises that `message` never pauses (`NK1129`), so a function that asks a
+# caught error for it stays `sync`. Its body is the program's and may panic.
+[fn."Error::message"]
+pub = true
+panics = true
+sync = true
+touches = []
+signature = "[T](self: ref T) -> String"
+
+[fn."Error::full"]
+pub = true
+panics = true
+sync = true
+touches = []
+signature = "[T](self: ref T) -> String"
 
 # `Fixed` is keyed **with no module in front**, which is `Overtaken`'s and
 # `ParseError`'s shape: a program writes it in a declaration and never reaches
@@ -6265,7 +6319,7 @@ sync = true
 touches = []
 signature = "(self: ref String, suffix: ?) -> bool"
 
-# **Found by the first test to claim something about a page** (ADR-247): an
+# **Found by the first test to claim something about a page** (ADR-testing-v1): an
 # `assert` may only call what the ledger says changes nothing, and without this
 # entry `page.contains("…")` was a method nothing describes.
 # Whether this appears anywhere in the text.
@@ -6764,7 +6818,6 @@ panics = true
 sync = true
 returns = "from raw"
 locks = "?"
-keeps = ["raw"]
 mixed = ["<result>"]
 views = ["raw: borrowed", "<result>: borrowed"]
 signature = "[R: text::Decode](raw: ref String, rule: R) -> String"
@@ -7218,7 +7271,7 @@ compares = true
 # `NK1151` asked for an `else` on a `match` that had covered every variant — a
 # correct program refused, with a way out that makes *this type gaining a
 # variant* silent forever after, which is the one thing
-# [ADR-291](../../docs/specification/adr/adr-291.md) D19 exists to prevent.
+# [ADR-patterns-v1](../../docs/specification/adr/adr-patterns-v1.md) D19 exists to prevent.
 #
 # Each carries what it was about, which is
 # [ADR-280](../../docs/specification/adr/adr-280.md) D5's *the variant is the
@@ -8322,7 +8375,7 @@ signature = "(ref self, span: time::Duration)"
 # --- Message passing (ADR-149) -----------------------------------------------
 #
 # **No language construct** (D1): two values, two methods, and the tuple `let`
-# that binds them was already built (ADR-291). What this block costs is four
+# that binds them was already built (ADR-patterns-v1). What this block costs is four
 # entries.
 #
 # `-> (Sender[T], Receiver[T])` names the shape a `let` destructures. The
@@ -9177,7 +9230,8 @@ signature = "(address: ref String, within: time::Duration; tls: net::Tls? = null
 # What `tls:` takes: a server's certificate and key, or a client's trust.
 #
 # `net::listen(at; tls: net::Tls::files("cert.pem", "key.pem"))` serves TLS;
-# `net::connect(at; tls: net::Tls::trusting("cert.pem"))` speaks it.
+# `net::connect(at; tls: net::Tls::trusting("cert.pem"))` speaks it to a server
+# with a certificate of its own, `tls: net::Tls::system()` to a public host.
 [type."net::Tls"]
 pub = true
 crosses = true
@@ -9205,6 +9259,17 @@ panics = false
 touches = ["file(certificate) read"]
 throws = ["io::IoError"]
 signature = "(certificate: ref String) -> net::Tls"
+
+# A client's TLS for a public host: it trusts the system's roots and nothing
+# else, `net::connect("example.org:443"; tls: net::Tls::system())`.
+#
+# It fails where the system's root store gives no certificate.
+[fn."net::Tls::system"]
+pub = true
+panics = false
+touches = ["env read", "file read"]
+throws = ["io::IoError"]
+signature = "() -> net::Tls"
 
 # The next connection, waiting for one where there is none yet.
 #
@@ -9795,6 +9860,27 @@ sync = true
 touches = []
 signature = "(bytes: Vec[u8]) -> bytes::ByteSet"
 
+# **The first of two or of three bytes in `hay`** (#5896): platform primitives
+# (ADR-platform-layer-v1 D2), one `memchr2` or `memchr3` each, whose search at
+# the machine's width is chosen when the program runs. Not `std`'s surface: the
+# parser runtime's (`parser_runtime`, `find.nika`), whose sets are `comptime`
+# values, which a `bytes::ByteSet` cannot be; a program searches with that one.
+[fn."bytes::first_of_two"]
+pub = false
+panics = false
+sync = true
+touches = []
+ensures = ["result == null || (0 <= result && result < hay.len())"]
+signature = "(hay: ref Bytes, a: u8, b: u8) -> i64?"
+
+[fn."bytes::first_of_three"]
+pub = false
+panics = false
+sync = true
+touches = []
+ensures = ["result == null || (0 <= result && result < hay.len())"]
+signature = "(hay: ref Bytes, a: u8, b: u8, c: u8) -> i64?"
+
 # A `Bytes` made from a `Vec[u8]`, which is handed over (ADR-373 D2): the
 # vector's memory becomes the buffer and nothing is copied.
 [fn."Bytes"]
@@ -9832,7 +9918,7 @@ fields = ["pub last_uptime: time::Duration", "pub consecutive: i64", "pub since_
 pub = true
 sync = true
 # No `touches` line (ADR-touch-kinds-v2 D6): a trait method, whose implementations answer for themselves (ADR-288 D25).
-signature = "(ref self, history: supervisor::Failures) -> supervisor::Next"
+signature = "(ref mut self, history: supervisor::Failures) -> supervisor::Next"
 keeps = ["history"]
 
 # **`std`'s default policy** (ADR-328, Part II 12.8): the first failure is
@@ -9908,7 +9994,7 @@ fields = ["pub start: i64", "pub budget: i64", "pub again: time::Duration? = nul
 pub = true
 sync = true
 # No `touches` line (ADR-touch-kinds-v2 D6): a trait method, whose implementations answer for themselves (ADR-288 D25).
-signature = "(ref self, load: task::Load) -> task::Decision"
+signature = "(ref mut self, load: task::Load) -> task::Decision"
 keeps = ["load"]
 
 # **`std`'s strategy** (ADR-async-v7 D18, D51, ADR-327 D15): it delays
@@ -11106,6 +11192,7 @@ panics = false
 sync = true
 touches = []
 signature = "(ref self) -> ref(self) String"
+views_through = true
 
 # The whole text.
 [fn."text::Cursor::text"]
@@ -11114,6 +11201,7 @@ panics = false
 sync = true
 touches = []
 signature = "(ref self) -> ref(self) String"
+views_through = true
 
 # One match of a search, a view of the searched text (ADR-text-positions-v3 D2): `start` and
 # `end` are positions of that text, `end` where a scanner goes on.
@@ -11313,6 +11401,7 @@ sync = true
 panics = false
 touches = []
 signature = "(self) -> bigint::BigInt"
+keeps = ["self"]
 
 [fn."bigint::BigInt::add"]
 pub = true
@@ -11330,6 +11419,7 @@ panics = true
 touches = []
 views = ["other: borrowed"]
 signature = "(self, other: ref bigint::BigInt) -> bigint::BigInt"
+keeps = ["self"]
 
 [fn."bigint::BigInt::bits"]
 pub = true
@@ -11398,6 +11488,7 @@ sync = true
 panics = true
 touches = []
 signature = "(self) -> bigint::BigInt"
+keeps = ["self"]
 
 [fn."bigint::BigInt::of"]
 pub = true
@@ -11445,6 +11536,7 @@ panics = true
 touches = []
 views = ["other: borrowed"]
 signature = "(self, other: ref bigint::BigInt) -> bigint::BigInt"
+keeps = ["self"]
 
 [fn."bigint::BigInt::to_text"]
 pub = true

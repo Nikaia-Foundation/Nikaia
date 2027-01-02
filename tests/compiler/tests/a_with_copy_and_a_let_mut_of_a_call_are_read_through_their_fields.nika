@@ -1,4 +1,4 @@
-// A binding's type is known from what it is bound to (#3674, ADR-369 D3): a
+// A binding's type is known from what it is bound to (#3674, ADR-contracts-v1 D20): a
 // struct literal, a call's result, a `with` copy. `T`'s rule is a fact after
 // each `let` and after each call that changes the value, so every claim here
 // is proved; a copy's fields are the base's but where the copy writes them.

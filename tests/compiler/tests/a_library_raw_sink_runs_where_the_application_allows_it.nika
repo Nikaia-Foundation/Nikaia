@@ -1,0 +1,49 @@
+// ADR-raw-sinks-1 D4, D5, in a build and not only in `check`: a library's
+// `[allow]` key holds in an application where its manifest repeats it under
+// `[allow.packages.lib]`, so `nikaia run` builds and runs it at `raw-sinks =
+// "error"`; the build read the application's words as the library's own code
+// had to be allowed by the application's own `[allow]`, and refused it with
+// `NK1308`. And what a manifest allows is part of what a lowering is kept
+// under: with the key taken away the next build is refused, where it took the
+// lowering of the build before and ran.
+use std::env
+use std::fs
+use std::process
+
+// The running `nikaia` (`env::current_exe`, ADR-program-path-1 D3).
+fn toolchain() -> String throws {
+	return env::current_exe()?.display() ?? "target/fast/nikaia"
+}
+
+// `nikaia run` in `dir`: what the program printed, the exit status, and
+// whether a raw sink was named.
+fn run(nikaia: String, dir: String, label: String) throws {
+	let out = process::command(nikaia, ["run"]).dir(dir).env("RUST_BACKTRACE", "0").run()
+	println(f"-- {label}")
+	print(out.stdout)
+	println(f"exit {out.code}, a raw sink named: {out.stderr.contains("NK130")}")
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	let root = fs::scratch()
+	let tmp = root.path().display()
+	fs::create_dir("lib/src", root; recursive: true)
+	fs::create_dir("app/src", root; recursive: true)
+	fs::create_dir("one/src", root; recursive: true)
+	fs::write("lib/nikaia.toml", root, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n\n[allow]\nuntrusted-program = true\n")
+	fs::write("lib/src/main.nika", root, "use std::process\n\npub fn launch(name: String) throws {\n\tprocess::command(name, []).run()\n}\n")
+	let app = "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n\n[build]\nraw-sinks = \"error\"\n"
+	fs::write("app/src/main.nika", root, "use lib\n\nfn main() throws {\n\tlib::launch(\"true\")\n\tprintln(\"ran\")\n}\n")
+	fs::write("app/nikaia.toml", root, f"{app}\n[allow.packages.lib]\nuntrusted-program = true\n")
+	run(nikaia, f"{tmp}/app", "the application allows the library's key")
+	fs::write("app/nikaia.toml", root, app)
+	run(nikaia, f"{tmp}/app", "the application allows it no longer")
+
+	let one = "[package]\nname = \"one\"\nversion = \"0.1.0\"\n\n[build]\nraw-sinks = \"error\"\n"
+	fs::write("one/src/main.nika", root, "use std::io\nuse std::process\n\nfn main() throws {\n\tlet name = io::read_line() ?? \"true\"\n\tprocess::command(name, []).run()\n\tprintln(\"ran\")\n}\n")
+	fs::write("one/nikaia.toml", root, f"{one}\n[allow]\nuntrusted-program = true\n")
+	run(nikaia, f"{tmp}/one", "a program allows its own key")
+	fs::write("one/nikaia.toml", root, one)
+	run(nikaia, f"{tmp}/one", "the program allows it no longer")
+}

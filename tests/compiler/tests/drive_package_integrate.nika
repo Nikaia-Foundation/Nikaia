@@ -2,7 +2,8 @@
 // 2026-12-24): what `--package` marked goes to `ci/integrator` with its version
 // as the last commit. No mark, one of another kind and a HEAD beside it are
 // refused; a version step alone gets the short check, a repair or a develop
-// that moved the whole one; nothing is pushed while a run there has not ended,
+// that moved the whole one, a repair of a test alone after a green check the
+// one of scripts; nothing is pushed while a run there has not ended,
 // develop is red or pending, or `ci/integrator` stands on another commit; a
 // priority package, which may be the repair, goes to a red develop too.
 // `cargo`, `rustup` and the compiler are stubs that note what they were asked,
@@ -59,9 +60,13 @@ struct Bench {
 	cargo: String,
 }
 
-// One `--integrate-package-using` with ARGS: its lines, the steps run and what
-// `ci/integrator` has.
 fn integrate(bench: ref Bench, title: String, args: Vec[String]) throws {
+	drive(bench, title, "--integrate-package-using", args)
+}
+
+// One `--integrate-package-using` or `--package-using` (COMMAND) with ARGS: its
+// lines, the steps run and what `ci/integrator` has.
+fn drive(bench: ref Bench, title: String, command: String, args: Vec[String]) throws {
 	let work = bench.work
 	println(f"== {title}")
 	sh(work, "rm -f bin/ran")
@@ -69,7 +74,7 @@ fn integrate(bench: ref Bench, title: String, args: Vec[String]) throws {
 		"run",
 		f"{root()}/scripts/drive.nika",
 		"--",
-		"--integrate-package-using",
+		command,
 		"true",
 		"true",
 		"true",
@@ -81,7 +86,7 @@ fn integrate(bench: ref Bench, title: String, args: Vec[String]) throws {
 	).env(
 		"CARGO",
 		bench.cargo,
-	).env("NIKAIA_DRIVE_FREE_MB", "90000").run()
+	).env("NIKAIA_DRIVE_FREE_MB", "90000").env("NIKAIA_DRIVE_COLLECT_WAIT", "0").run()
 	for line in out.stdout.split("\n") {
 		if line.starts_with("PACKAGE")
 			|| line.starts_with("PREPARED")
@@ -92,7 +97,7 @@ fn integrate(bench: ref Bench, title: String, args: Vec[String]) throws {
 	}
 	sh(work, "git fetch -q --prune origin")
 	let on = sh(work, "git for-each-ref --format='%(objectname)' refs/remotes/origin/ci/integrator")
-	println(f"exit {out.code}, whole checks: {sh(work, "cat bin/ran 2> /dev/null | grep -c -e 'toolchain install' || true")}, steps: {if sh(work, "cat bin/ran 2> /dev/null || true") == "" { "none" } else { "some" }}, ci/integrator: {if on == "" { "nothing" } else { named(work, on) }}, HEAD: {sh(work, "git log -1 --format=%s")}")
+	println(f"exit {out.code}, whole checks: {sh(work, "cat bin/ran 2> /dev/null | grep -c -e 'toolchain install' || true")}, steps: {if sh(work, "cat bin/ran 2> /dev/null | grep -v -e ' --version$' || true") == "" { "none" } else { "some" }}, ci/integrator: {if on == "" { "nothing" } else { named(work, on) }}, HEAD: {sh(work, "git log -1 --format=%s")}")
 }
 
 fn main() throws {
@@ -137,6 +142,8 @@ fn main() throws {
 		),
 	)
 	fs::write("work/bin/state", tmp, "7 completed success\n")
+	// The package looks for its tools first, and this one no stub above has.
+	fs::write("work/bin/ssh-keygen", tmp, "#!/bin/sh\n")
 	sh(
 		work,
 		f"touch bin/red bin/runs; chmod +x bin/*; cp bin/nikaia target/fast/nikaia; cp bin/nikaia target/ledger-target/fast/nikaia; ln -s '{repo}/scripts/drive.nika' scripts/drive.nika; ln -s '{repo}/scripts/release.nika' scripts/release.nika; cp '{repo}/scripts/bump.py' scripts/bump.py; : > scripts/badges.py; : > scripts/self_hosting.py",
@@ -204,6 +211,13 @@ fn main() throws {
 	integrate(bench, "--no-push", ["--no-push", "24.12"])
 	integrate(bench, "develop green", ["24.12"])
 
+	// On the version, which the short check found green.
+	sh(
+		work,
+		"echo words > docs/words.md; echo x > tests/compiler/tests/kept.stdout; git add -A; git commit -q -m 'a test repaired'",
+	)
+	integrate(bench, "a repair of a test alone", ["24.12"])
+
 	sh(work, "echo repair > docs/repair; git add -A; git commit -q -m repair")
 	fs::write("work/bin/red", tmp, "unproved")
 	integrate(bench, "a repair after a red run, a step red", ["24.12"])
@@ -227,4 +241,13 @@ fn main() throws {
 	integrate(bench, "another package on ci/integrator", ["24.12"])
 	sh(work, "git push -q origin package:develop")
 	integrate(bench, "landed", ["24.12"])
+
+	// Built, checked, pushed and landed in one call.
+	sh(
+		work,
+		"git push -q -f origin origin/develop:ci/integrator; mkdir -p .github; echo x > .github/w; git add -A; git commit -q -m 'a workflow'",
+	)
+	drive(bench, "--land: a workflow changed", "--package-using", ["--land", "24.12-2"])
+	sh(work, "git reset -q --hard origin/develop; echo last > docs/repair; git commit -q -am last")
+	drive(bench, "--land", "--package-using", ["--land", "24.12-3"])
 }

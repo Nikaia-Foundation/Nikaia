@@ -166,7 +166,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         ident("WS")
     }
     pub fn step_name(&self, base: &str) -> Vec<Tok> {
-        if self.plain_steps { return ident(&format!("{}_plain", base)); }
+        if self.plain_steps { return ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = base] 6 + nikaia_std::block::room(__nikaia_f0), "{}_plain", __nikaia_f0)); }
         ident(base)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -182,8 +182,8 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
     }
     pub fn edge_copy(&self) -> bool { self.dual && self.streaming }
     pub fn inner_name(&self, rule: &str, tracked: bool) -> Vec<Tok> {
-        if tracked && self.dual { return ident(&format!("__edge_parse_{}_inner", rule)); }
-        ident(&format!("parse_{}_inner", rule))
+        if tracked && self.dual { return ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule] 19 + nikaia_std::block::room(__nikaia_f0), "__edge_parse_{}_inner", __nikaia_f0)); }
+        ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule] 12 + nikaia_std::block::room(__nikaia_f0), "parse_{}_inner", __nikaia_f0))
     }
     pub fn is_bytes(&self) -> bool {
         match self.grammar_.input {
@@ -532,7 +532,7 @@ pub(crate) fn render(out: &mut String, at: &mut Spacing, ts: &[Tok], holes: &[(S
                         found = true;
                     }
                 }
-                if !found { write_tok(out, at, &Tok::Ident(format!("__missing_hole_{}", name))); }
+                if !found { write_tok(out, at, &Tok::Ident(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 15 + nikaia_std::block::room(__nikaia_f0), "__missing_hole_{}", __nikaia_f0))); }
                 i = unsafe { nikaia_std::proven::add::<i64>(i, 2) };
                 continue;
             }
@@ -592,11 +592,11 @@ pub fn ty_toks(ts: &[Tok]) -> Vec<Tok> { spaced(ts, 1) }
 
 pub fn expr_toks(ts: &[Tok]) -> Vec<Tok> { spaced(ts, 2) }
 
-pub fn usize_lit(n: i64) -> Vec<Tok> { vec![Tok::Lit(format!("{}usize", n))] }
+pub fn usize_lit(n: i64) -> Vec<Tok> { vec![Tok::Lit(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 25, "{}usize", __nikaia_f0))] }
 
-pub fn u8_lit(n: i64) -> Vec<Tok> { vec![Tok::Lit(format!("{}u8", n))] }
+pub fn u8_lit(n: i64) -> Vec<Tok> { vec![Tok::Lit(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 22, "{}u8", __nikaia_f0))] }
 
-pub fn u64_lit(n: u64) -> Vec<Tok> { vec![Tok::Lit(format!("{}u64", n))] }
+pub fn u64_lit(n: u64) -> Vec<Tok> { vec![Tok::Lit(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 23, "{}u64", __nikaia_f0))] }
 
 pub fn bool_lit(b: bool) -> Vec<Tok> {
     if b { return ident("true"); }
@@ -776,11 +776,11 @@ pub(crate) fn munch(out: &mut Vec<Tok>, run: &[String], mode: i64, depth_in: i64
 #[inline(always)]
 pub(crate) fn op_len(run: &[String], k: i64) -> i64 {
     if ((unsafe { nikaia_std::proven::add::<i64>(k, 2) }) as usize) < run.len() {
-        let three = format!("{}{}{}", *unsafe { nikaia_std::proven::read(&run, (k) as usize) }, *unsafe { nikaia_std::proven::read(&run, (nikaia_std::proven::add::<i64>(k, 1)) as usize) }, *unsafe { nikaia_std::proven::read(&run, (nikaia_std::proven::add::<i64>(k, 2)) as usize) });
+        let three = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&run, (k) as usize) }, __nikaia_f1 = *unsafe { nikaia_std::proven::read(&run, (nikaia_std::proven::add::<i64>(k, 1)) as usize) }, __nikaia_f2 = *unsafe { nikaia_std::proven::read(&run, (nikaia_std::proven::add::<i64>(k, 2)) as usize) }] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
         for op in ["<<=", ">>=", "...", "..="] { if ::core::convert::AsRef::<str>::as_ref(&(three)) == ::core::convert::AsRef::<str>::as_ref(&(op)) { return 3; } }
     }
     if ((unsafe { nikaia_std::proven::add::<i64>(k, 1) }) as usize) < run.len() {
-        let two = format!("{}{}", *unsafe { nikaia_std::proven::read(&run, (k) as usize) }, *unsafe { nikaia_std::proven::read(&run, (nikaia_std::proven::add::<i64>(k, 1)) as usize) });
+        let two = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&run, (k) as usize) }, __nikaia_f1 = *unsafe { nikaia_std::proven::read(&run, (nikaia_std::proven::add::<i64>(k, 1)) as usize) }] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1);
         for op in ["::", "->", "=>", "==", "!=", "<=", ">=", "&&", "||", "+=", "-=", "*=", "/=", "%=", "^=", "&=", "|=", "<<", ">>", ".."] { if ::core::convert::AsRef::<str>::as_ref(&(two)) == ::core::convert::AsRef::<str>::as_ref(&(op)) { return 2; } }
     }
     1

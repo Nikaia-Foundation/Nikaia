@@ -51,6 +51,12 @@
 // a start of the brief is refused (`refused: BRIEF is still running`, exit 2)
 // rather than run a second builder beside it (#1796).
 //
+// claude runs in a process session of its own (`setsid`), and the environment
+// of all it starts carries NIKAIA_AGENT_RUN (agent_mark): once it has ended,
+// also at the time limit, what is left of that session or carries the mark in
+// whatever session is ended too, one line `LEFTOVER <pid> <program> <age>` for
+// each on standard output, which drive.nika logs (agent_leftovers, #5079).
+//
 // `effort: low|medium|high` (owner, 2026-11-01; missing: `medium`) goes to
 // claude as `--effort`, the debrief too; `low` for an easy step (one step of a
 // *To build* list, a known pattern, a bug with a probe and a known place),
@@ -63,6 +69,7 @@ use std::io
 use std::path
 use std::process
 use std::text
+use std::time
 
 fn agent_front(body: String, key: String, default: String) -> String {
 	let lines = body.split("\n").collect()
@@ -182,6 +189,100 @@ fn agent_old_env() -> Vec[(String, String)] throws {
 		env.push(("NIKAIA_OLD", process::command("realpath", [bin]).run().stdout.trim().clone()))
 	}
 	return env
+}
+
+// The mark of one run (#5079): `<lane directory>/<session id>`, which its
+// claude and all it starts carry in NIKAIA_AGENT_RUN, after the mark of the run
+// this one was started in (a builder that tests this script) and a `|`: so
+// the outer run's end finds what the inner one left, never the other way round.
+fn agent_mark(lane: String, session: String) -> String throws {
+	let outer = env::var("NIKAIA_AGENT_RUN") ?? ""
+	let own = f"{lane}/{session}"
+	if outer == "" { return own }
+	return f"{outer}|{own}"
+}
+
+// Runs claude with ARGS within LIMIT, marked with MARK in a session of its own,
+// and ends what it left running. Its standard output goes to a file: a pipe is
+// read until its last holder closes it, and one it left running may hold it.
+// `setsid --wait` stays in the caller's session until claude has ended.
+fn agent_run(
+	claude: String,
+	args: Vec[String],
+	vars: Vec[(String, String)],
+	mark: String,
+	limit: time::Duration,
+) -> process::Output throws {
+	let at = fs::scratch()
+	let own = at.path().to_text()
+	let mut line = [
+		"--wait",
+		"sh",
+		"-c",
+		"echo $$ > \"$1/sid\"; out=$1/out; run=$AGENT_CLAUDE; unset AGENT_CLAUDE; shift; exec \"$run\" \"$@\" > \"$out\" 2> /dev/null",
+		"sh",
+		own,
+	]
+	for a in args { line.push(a.clone()) }
+	let mut out = process::command("setsid", line).envs(vars).env("AGENT_CLAUDE", claude).env(
+		"NIKAIA_AGENT_RUN",
+		mark.clone(),
+	).within(limit).run()
+	if fs::exists("out", at) { out.stdout = fs::read_to_string("out", at) }
+	let sid = if fs::exists("sid", at) { fs::read_to_string("sid", at).trim().clone() } else { "" }
+	agent_leftovers(mark, sid)
+	return out
+}
+
+// The processes of the session SID and those marked with MARK, or with it and
+// an inner run's: `<pid> <program> <age>` each, none that has ended.
+fn agent_left(mark: String, sid: String) -> Vec[String] throws {
+	let mut marked: Vec[String] = []
+	let found = process::command(
+		"sh",
+		["-c", "grep -Hsz '^NIKAIA_AGENT_RUN=' /proc/[0-9]*/environ | tr '\\0' '\\n'"],
+	).run()
+	for l in found.stdout.split("\n") {
+		let (file, value) = l.split_once("/environ:NIKAIA_AGENT_RUN=") ?? ("", "")
+		if value == mark || value.starts_with(f"{mark}|") {
+			marked.push((file.strip_prefix("/proc/") ?? "").clone())
+		}
+	}
+	let mut left: Vec[String] = []
+	for l in process::command(
+		"ps",
+		["-eo", "pid=,sess=,stat=,etimes=,comm="],
+	).run().stdout.split("\n") {
+		let w = l.split_whitespace().collect()
+		if w.len() < 5 || w[2].starts_with("Z") { continue }
+		if marked.contains(w[0]) || (sid != "" && w[1] == sid) {
+			left.push(f"{w[0]} {w[4]} {w[3]} s")
+		}
+	}
+	return left
+}
+
+// Ends them, a line for each: asked to first, killed when still there after
+// 5 seconds, and whatever they start meanwhile with them.
+fn agent_leftovers(mark: String, sid: String) throws {
+	let mut said: Vec[String] = []
+	for round in 0..<100 {
+		let left = agent_left(mark, sid)
+		if left.len() == 0 { return }
+		let mut kill: Vec[String] = []
+		kill.push(if round < 25 { "-TERM" } else { "-KILL" })
+		for l in left {
+			let pid = l.split(" ").collect()[0].clone()
+			if !said.contains(pid) {
+				println(f"LEFTOVER {l}")
+				said.push(pid.clone())
+			}
+			let id = text::parse_i64(pid) ?? 0
+			if id > 1 { kill.push(f"{id}") }
+		}
+		if round == 0 || round >= 25 { process::command("kill", kill).run() }
+		process::command("sleep", ["0.2"]).run()
+	}
 }
 
 // The report of BRIEF that exists (`BRIEF.report.md`, else the stem's), or the
@@ -313,8 +414,12 @@ fn agent_commit_fields(shas: Vec[String]) -> Vec[String] throws {
 		let lines = shown.stdout.trim().split("\n").collect()
 		subject = lines[0].trim().clone()
 		for l in lines {
-			if !l.starts_with("Fixes #") { continue }
-			for w in l.replace(",", " ").split(" ") {
+			// A line `Fixes #N[, #M]`, or a subject that ends in `(Fixes #N[, #M])`.
+			let at = l.split("(Fixes #").collect()
+			let in_subject = at.len() > 1 && l.trim().ends_with(")")
+			if !l.starts_with("Fixes #") && !in_subject { continue }
+			let named = if in_subject { "#" + at[at.len() - 1] } else { l.clone() }
+			for w in named.replace(",", " ").replace(")", " ").split(" ") {
 				if w.starts_with("#") && !fixes.contains(w) { fixes.push(w.clone()) }
 			}
 		}
@@ -722,7 +827,7 @@ fn agent_commits(n: String) -> String throws {
 	]
 	let fixed = process::command(
 		"git",
-		["log", "-400", "--format=%h", "-E", f"--grep=^Fixes .*#{n}([^0-9]|$)"],
+		["log", "-400", "--format=%h", "-E", f"--grep=(^Fixes .*|[(]Fixes [^()]*)#{n}([^0-9]|$)"],
 	).run()
 	if fixed.ok && fixed.stdout.trim() != "" {
 		let shas = fixed.stdout.trim().split("\n").collect().join(", ")
@@ -798,6 +903,7 @@ fn main() throws {
 		println(f"refused: --dir {dir} is not a relative path below the working directory, or reads as an option")
 		process::exit(2)
 	}
+	let lane = process::command("realpath", ["-m", f"{cwd}/{dir}"]).run().stdout.trim().clone()
 	let abs = fs::Root::Dir(cwd).join(given).path().to_text()
 	let text = fs::read_to_string(abs, here)
 	if info {
@@ -891,10 +997,13 @@ fn main() throws {
 	run_env.push(("NIKAIA_COMMITS", commits.clone()))
 	if resumed != "" {
 		fs::write(record, here, f"{resumed} {sum} resumed\n")
-		out = process::command(
+		out = agent_run(
 			claude,
 			agent_resume_args(abs, text, resumed),
-		).envs(run_env.clone()).within(150.minutes()).run()
+			run_env.clone(),
+			agent_mark(lane, resumed),
+			150.minutes(),
+		)
 		if !out.timed_out && agent_json(out.stdout, "session_id") == "" {
 			println(f"resume of {resumed} failed at once (code {out.code}), starting fresh")
 			resumed = ""
@@ -906,7 +1015,7 @@ fn main() throws {
 		fs::write(record, here, f"{wanted} {sum}\n")
 		// The list of an earlier run of this brief: a resumed run goes on in its own.
 		if fs::exists(commits, here) { fs::remove(commits, here) }
-		out = process::command(claude, claude_args).envs(run_env).within(150.minutes()).run()
+		out = agent_run(claude, claude_args, run_env, agent_mark(lane, wanted), 150.minutes())
 	}
 	let json = out.stdout
 	fs::write(f"{abs}.run.json", here, json.clone())
@@ -967,10 +1076,13 @@ fn main() throws {
 	// The same session, resumed while its cache is warm, says what came of the
 	// run, before any escalation stops this script.
 	if !out.timed_out && session == wanted {
-		let asked = process::command(
+		let asked = agent_run(
 			claude,
 			agent_debrief_args(session.clone(), agent_front(text, "model", "sonnet"), effort),
-		).within(10.minutes()).run()
+			[],
+			agent_mark(lane, session),
+			10.minutes(),
+		)
 		let mut debrief = f"{abs}.debrief.md"
 		if stem != "" { debrief = f"{stem}.debrief.md" }
 		let answer = agent_result(asked.stdout)

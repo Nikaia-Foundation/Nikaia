@@ -14,7 +14,7 @@
 
 use std::cli
 use std::text
-use std::html
+use html
 
 pub struct Row {
     name: String,

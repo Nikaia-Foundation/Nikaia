@@ -1,0 +1,41 @@
+// #5942, Part I 4.7: the `C` of a result `Vec[C]` that no argument names is
+// what the place declares, held to its bound like the `C` of a plain `-> C`.
+
+trait Made {
+	fn made() -> Self
+}
+
+struct B { n: i64 }
+
+struct S { k: i64 }
+
+impl S {
+	fn list[C: Made](ref self) -> Vec[C] {
+		return Vec()
+	}
+}
+
+fn many[C: Made]() -> Vec[C] {
+	return Vec()
+}
+
+fn beside[C: Made](n: i64) -> (i64, C?) {
+	return (n, null)
+}
+
+fn count(bs: Vec[B]) -> i64 {
+	return bs.len()
+}
+
+fn back() -> Vec[B] {
+	return many()
+}
+
+fn main() throws {
+	let h: Vec[B] = many()
+	let m: Vec[B]? = many()
+	let p: (i64, B?) = beside(3)
+	let s = S { k: 1 }
+	let l: Vec[B] = s.list()
+	println(f"{h.len()} {(m ?? h).len()} {p.0} {l.len()} {count(many())} {back().len()}")
+}

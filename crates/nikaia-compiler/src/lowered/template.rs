@@ -89,7 +89,7 @@ pub fn illegal(segments: &[Segment]) -> Vec<(String, Position)> {
     let mut found: Vec<(String, Position)> = vec![];
     for segment in segments.iter() {
         match segment {
-            Segment::Hole { expr, at } => { if !at.escapable() { found.push((nikaia_std::block::Text::from(expr.to_string()), *at)); } },
+            Segment::Hole { expr, at } => { if !at.escapable() { found.push((nikaia_std::block::Text::from(expr.to_string()), at.clone())); } },
             Segment::For { body, .. } => { for inner in illegal(body) { found.push(inner); } },
             _ => { },
         }
@@ -102,7 +102,7 @@ pub fn illegal(segments: &[Segment]) -> Vec<(String, Position)> {
 pub fn illegal_message(expr: &str, at: &Position) -> String {
     let name = at.name();
     let why = at.why();
-    format!("`{{{}}}` is in {}, which this template cannot escape for\n     = {}\n     = every hole is escaped, every time, and a position where that is not enough is an error rather than a promise that quietly does not hold (ADR-017 D1, D3)", expr, name, why)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = expr, __nikaia_f1 = name, __nikaia_f2 = why] 220 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{{{}}}` is in {}, which this template cannot escape for\n     = {}\n     = every hole is escaped, every time, and a position where that is not enough is an error rather than a promise that quietly does not hold (ADR-017 D1, D3)", __nikaia_f0, __nikaia_f1, __nikaia_f2)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -155,7 +155,7 @@ impl Splitter {
                 while close < self.c.len() as i64 && *unsafe { nikaia_std::proven::read(&self.c, (close) as usize) } != '}' { close = unsafe { nikaia_std::proven::add::<i64>(close, 1) }; }
                 if close == self.c.len() as i64 {
                     let at = self.at;
-                    return Err(nikaia_std::error::throwing(Refused::Because(format!("unclosed `{{` in the template, at character {}", at)), &"until"));
+                    return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 63, "unclosed `{{` in the template, at character {}", __nikaia_f0)), &"until"));
                 }
                 let mut expr: String = String::from("");
                 for k in unsafe { nikaia_std::proven::add::<i64>(self.at, 1) }..close { expr.push(*unsafe { nikaia_std::proven::read(&self.c, (k) as usize) }); }
@@ -196,10 +196,10 @@ impl Splitter {
         self.at = close + 1;
         let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for word in header.split_whitespace() { words.push_in(nikaia_std::block::Text::from(word.to_string()), nikaia_std::block::place::Block); }
-        if words.len() != 3 || *unsafe { nikaia_std::proven::read(&words, (1) as usize) } != "in" { return Err(nikaia_std::error::throwing(Refused::Because(format!("a template loop is written `<for name in :collection>`, not `<for{}>`", header)), &"loop_header")); }
+        if words.len() != 3 || *unsafe { nikaia_std::proven::read(&words, (1) as usize) } != "in" { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = header] 67 + nikaia_std::block::room(__nikaia_f0), "a template loop is written `<for name in :collection>`, not `<for{}>`", __nikaia_f0)), &"loop_header")); }
         let binding = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&words, (0) as usize) }).to_string());
         let written = unsafe { nikaia_std::proven::read(&words, (2) as usize) };
-        if !written.starts_with(':') { return Err(nikaia_std::error::throwing(Refused::Because(format!("`{}` is captured from the enclosing scope, so it is written `:{}` - the colon is where the template's names end and the program's begin (ADR-grammar-build-time-v1 D11)", written, written)), &"loop_header")); }
+        if !written.starts_with(':') { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = written] 163 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is captured from the enclosing scope, so it is written `:{}` - the colon is where the template's names end and the program's begin (ADR-grammar-build-time-v1 D11)", __nikaia_f0, __nikaia_f1)), &"loop_header")); }
         let mut collection: String = String::from("");
         let mut first = true;
         for ch in written.chars() {

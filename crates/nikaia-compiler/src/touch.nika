@@ -1493,7 +1493,7 @@ fn touch_test_texts(touches: ref Vec[Touch]) -> Vec[String] {
 }
 
 /// **The per-function entry answers what the whole-package entry answers**
-/// (ADR-100 D7, ADR-403 D3): on a call chain into a body that writes standard
+/// (ADR-100 D7, ADR-testing-v1 D16): on a call chain into a body that writes standard
 /// output, a recursive pair each of which writes something, a recursive pair
 /// one of whose members reaches something unaccounted for, a caller of that
 /// pair, and a call that leaves the graph. The chain's head is derived from

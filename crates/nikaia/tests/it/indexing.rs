@@ -21,7 +21,7 @@
 //! The programs are run rather than read: whether the key type is pinned is a
 //! question only the language below can answer, and comparing the emitted
 //! string would say no more than that this compiler agrees with itself. They
-//! are `tests/language/src/indexing.nika`; this file keeps what the brackets
+//! are `tests/language/src/lists/indexing.nika`; this file keeps what the brackets
 //! lower to and the range that aborts.
 
 use crate::common;
@@ -150,7 +150,7 @@ fn a_slice_is_converted_where_the_range_is_computed() {
          \x20   let xs = [1, 2, 3, 4, 5]\n\
          \x20   let at = xs.len() - 4\n\
          \x20   println(f\"{xs[at..<at + 3].len()}\")\n\
-         \x20   println(f\"{xs[1..3].len()}\")\n\
+         \x20   println(f\"{xs[1..=3].len()}\")\n\
          }\n",
     );
     assert!(
@@ -179,7 +179,7 @@ fn a_read_at_a_number_is_still_the_element() {
 /// ([ADR-285](../../../docs/specification/adr/adr-285.md) D1,
 /// [ADR-182](../../../docs/specification/adr/adr-182.md) D3).
 ///
-/// `xs[-2..-1]` is an access out of bounds and says so — but only if it gets
+/// `xs[-2..=-1]` is an access out of bounds and says so — but only if it gets
 /// there. Handed over as written it does not: `-2` against the `usize` a slice
 /// wants is *the trait `Neg` is not implemented for `usize`*, about a type the
 /// program never named. So a negation goes back through the conversion, widened
@@ -190,7 +190,7 @@ fn a_range_that_counts_from_the_end_is_an_access_out_of_bounds() {
         "a negative range",
         "fn main() throws {\n\
          \x20   let xs: Vec[i64] = [1, 2, 3, 4]\n\
-         \x20   println(f\"{xs[-2..-1].len()}\")\n\
+         \x20   println(f\"{xs[-2..=-1].len()}\")\n\
          }\n",
     );
     assert!(

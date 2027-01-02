@@ -1,0 +1,54 @@
+// #5882, ADR-raw-sinks-1 D5: an application's own `[allow]` key stands for
+// its own code alone. A library under it that hands a path from outside to
+// `fs::Root::Anywhere` (`untrusted-paths-read`) is allowed only where the
+// manifest names the key for that package, under `[allow.packages.lib]`.
+// With the bare key alone the library's call is `NK1309`: refused at
+// `raw-sinks = "error"`, and at `warn` a warning and a check where the call
+// runs (D7), so `../x` throws `io::IoError::Outside`. The build lowered the
+// library under the application's bare words too: the key counted for the
+// library's own code, the check was left out, and the call ran unchecked
+// under the warning that said it was not allowed.
+use std::env
+use std::fs
+use std::process
+
+// The running `nikaia` (`env::current_exe`, ADR-program-path-1 D3).
+fn toolchain() -> String throws {
+	return env::current_exe()?.display() ?? "target/fast/nikaia"
+}
+
+// `nikaia ARGS` in `dir`: what the program printed, the exit status, and the
+// raw sink named.
+fn said(nikaia: String, args: Vec[String], dir: String, label: String) throws {
+	let out = process::command(nikaia, args).dir(dir).env("RUST_BACKTRACE", "0").run()
+	println(f"-- {label}")
+	for line in out.stdout.lines() {
+		if line == "Outside" || line == "false" {
+			println(line)
+		}
+	}
+	println(f"exit {out.code}, NK1309: {out.stderr.contains("NK1309")}")
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	let root = fs::scratch()
+	let tmp = root.path().display()
+	fs::create_dir("lib/src", root; recursive: true)
+	fs::create_dir("app/src", root; recursive: true)
+	fs::write("lib/nikaia.toml", root, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n\n[build]\nraw-sinks = \"error\"\n\n[allow]\nuntrusted-paths-read = true\n")
+	fs::write("lib/src/main.nika", root, "use std::cli\nuse std::fs\nuse std::io\n\npub fn there() -> String throws {\n\tlet name = cli::args().nth(1) ?? \"../x\"\n\tlet found = fs::exists(name, fs::Root::Anywhere) catch {\n\t\tmatch error {\n\t\t\tio::IoError::Outside(_) => return \"Outside\",\n\t\t\telse => return \"another error\",\n\t\t}\n\t}\n\treturn f\"{found}\"\n}\n")
+	fs::write("app/src/main.nika", root, "use lib\n\nfn main() throws {\n\tprintln(lib::there())\n}\n")
+	let app = "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n"
+	let own = "\n[allow]\nuntrusted-paths-read = true\n"
+	let theirs = "\n[allow.packages.lib]\nuntrusted-paths-read = true\n"
+	let refuse = "\n[build]\nraw-sinks = \"error\"\n"
+	fs::write("app/nikaia.toml", root, f"{app}{refuse}{own}")
+	said(nikaia, ["check"], f"{tmp}/app", "the application's own key, raw-sinks = \"error\"")
+	fs::write("app/nikaia.toml", root, f"{app}{own}")
+	said(nikaia, ["run", "--", "../x"], f"{tmp}/app", "the application's own key, raw-sinks = \"warn\"")
+	fs::write("app/nikaia.toml", root, f"{app}{own}{theirs}")
+	said(nikaia, ["run", "--", "../x"], f"{tmp}/app", "and the key for the library")
+	fs::write("app/nikaia.toml", root, f"{app}{refuse}{own}{theirs}")
+	said(nikaia, ["run", "--", "../x"], f"{tmp}/app", "and the key for the library, raw-sinks = \"error\"")
+}

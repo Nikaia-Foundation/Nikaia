@@ -10,7 +10,7 @@
 //!
 //! Not one of these programs writes `ref`, `.clone()` or anything about
 //! where text lives. What the one program that reads no file computes is
-//! `tests/language/src/text_tiers.nika`.
+//! `tests/language/src/text/tiers.nika`.
 
 use crate::common;
 #[allow(unused_imports)]
@@ -1334,7 +1334,12 @@ fn main() throws {
 "##;
     runs("struct-of-views-argument", source, "x1 own1 x1");
     let rust = lowered(source, Build::default());
-    assert!(rust.contains(".put(format!(\"own{}\", 1))"), "{rust}");
+    assert!(
+        rust.contains(
+            ".put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = 1] 23, \"own{}\", __nikaia_f0))"
+        ),
+        "{rust}"
+    );
 }
 
 /// **A struct literal bound to a name handed back is handed back**
@@ -1784,7 +1789,7 @@ fn main() throws {
 fn main() throws {
     let mut v: Vec[String] = []
     let mut m: collections::HashMap[String, String] = collections::HashMap()
-    for i in 0..2 {
+    for i in 0..=2 {
         let line = f"k{i}=v{i}"
         let (a, b) = line.split_once("=") ?? continue
         v.push(a)
@@ -1934,7 +1939,7 @@ fn an_arm_naming_text_read_later_is_a_view_of_it() {
 "##;
     let rust = lowered(moved, Build::default());
     assert!(
-        rust.contains("let c = if s.len() == 1 { s } else { format!(\"y{}\", 2) };")
+        rust.contains("let c = if s.len() == 1 { s } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = 2] 21, \"y{}\", __nikaia_f0) };")
             && !rust.contains("either"),
         "{rust}"
     );

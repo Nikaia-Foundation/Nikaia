@@ -28,6 +28,8 @@
 //   says its code alone, at the byte the finding points at:
 //   `parse_findings_coded` holds the words. The cut before it makes it the
 //   refusal, whatever another reading of the text reached.
+// * A bare range `a..b` is `a..=b` whose node keeps where its dots stand
+//   (`dots`), for the checker's warning (`NK1434`).
 // * An action cannot read a symbol's text, so a name built from parts takes
 //   them as text (`text(NAME)`) and interns the whole (D22).
 
@@ -603,7 +605,8 @@ grammar ParserGrammar {
 
 	// ---- items -------------------------------------------------------------
 
-	entry rule program -> Program = items:item* eof -> { Program { items: items, set_aside: [] } }
+	entry rule program -> Program = items:item
+		* eof -> { Program { items: items, set_aside: [], bare_ranges: [] } }
 
 	// Comments and blank lines may stand between a doc and its item; the
 	// item's span begins at its first `@` line or its keyword (ADR-307 D4,
@@ -652,7 +655,7 @@ grammar ParserGrammar {
 		| KW_IMPL -> { Expr::Variable(intern("impl"), node_id::NodeId::parsed()) }
 		| e:expr -> { e }
 
-	// `test "name" { … }` (ADR-269 D1), where a `fn` may stand.
+	// `test "name" { … }` (ADR-testing-v1 D1), where a `fn` may stand.
 	rule test_item -> Item = KW_TEST title:STRING body:block -> {
 		Item::Test { name: title, body: body }
 	}
@@ -773,7 +776,8 @@ grammar ParserGrammar {
 
 	// A trait's methods are signatures (ADR-295 D6).
 	rule trait_item -> Item =
-		vis:kw_pub? KW_TRAIT name:NAME generics:generic_list? "{" entries:trait_entry* "}" -> {
+		vis:kw_pub? KW_TRAIT name:NAME generics:generic_list? requires:generic_bound? "{" entries:trait_entry
+		* "}" -> {
 			let mut methods: Vec[Spanned[TraitMethod]] = []
 			let mut types: Vec[GenericParam] = []
 			for entry in entries.drain() {
@@ -787,6 +791,10 @@ grammar ParserGrammar {
 				methods: methods,
 				is_public: vis != null,
 				generics: generics ?? [],
+				requires: match requires {
+					null => [],
+					bounds => [pg_generic_param(name, bounds)],
+				},
 				types: types,
 			}
 		}
@@ -973,7 +981,7 @@ grammar ParserGrammar {
 			}
 		}
 
-	// The type's rule, an `assert` after the fields (ADR-369 D1). What reads as
+	// The type's rule, an `assert` after the fields (ADR-contracts-v1 D18). What reads as
 	// a field - a name before `:`, `ref` or a type's name - is not taken for
 	// one, so a field missing its `,` keeps the field's message.
 	rule struct_rule -> Spanned[Expr] = range:span(not((NAME ":")) not((NAME KW_REF)) not((NAME NAME)) e:expr ","?) -> {
@@ -983,9 +991,10 @@ grammar ParserGrammar {
 	// A name, a name with positional types, a name with named fields (Part I
 	// 4.4).
 	rule enum_item -> Item =
-		vis:kw_pub? laid_out:kw_extern? KW_ENUM name:NAME "{" variants:enum_variants "}" -> {
+		vis:kw_pub? laid_out:kw_extern? KW_ENUM name:NAME generics:generic_list? "{" variants:enum_variants "}" -> {
 			Item::Enum {
 				name: name,
+				generics: generics ?? [],
 				variants: variants,
 				is_public: vis != null,
 				is_extern: laid_out != null,
@@ -1088,7 +1097,7 @@ grammar ParserGrammar {
 	// D1), `comptime n` (ADR-333 D3), `ref stmt: T`, a C
 	// declaration's claim that the call only reads (ADR-c-boundary-v2 D20, the
 	// checker says where it belongs), `mut p: ref T`, which is `mut p: T` (Part
-	// I 6.5), `_` (ADR-291 D6), and a type alone (ADR-type-kinds-v1 D1), whose
+	// I 6.5), `_` (ADR-patterns-v1 D6), and a type alone (ADR-type-kinds-v1 D1), whose
 	// slot has the empty name no program can write. `keep` is no reserved word
 	// (D13).
 	rule fn_arg_def -> FnArg =
@@ -1791,8 +1800,8 @@ grammar ParserGrammar {
 			}
 		}
 
-	// One name, or a tuple of names nested as deep as it is written (ADR-291,
-	// ADR-356); `_` is a position of it.
+	// One name, or a tuple of names nested as deep as it is written (ADR-patterns-v1,
+	// ADR-patterns-v1); `_` is a position of it.
 	rule let_names -> (Vec[winnow_grammar::Symbol], Vec[i64], Vec[bool]) =
 		v:variant_head -> { v }
 		| p:tuple_pattern -> {
@@ -2018,8 +2027,8 @@ grammar ParserGrammar {
 	rule closure_params -> Vec[(bool, winnow_grammar::Symbol, ((Vec[winnow_grammar::Symbol], Vec[i64]), Span)?, Type?)] = head:closure_param tail:closure_param_tail
 		* -> { pg_cons(head, tail) }
 
-	// `_` is a lambda's argument (ADR-291 D6), and so is a tuple pattern
-	// (ADR-358): its parameter is named `__nikaia_tuple` and the byte it
+	// `_` is a lambda's argument (ADR-patterns-v1 D6), and so is a tuple pattern
+	// (ADR-patterns-v1): its parameter is named `__nikaia_tuple` and the byte it
 	// starts at, and `lambda` takes it apart first in the body.
 	rule closure_param -> (bool, winnow_grammar::Symbol, ((Vec[winnow_grammar::Symbol], Vec[i64]), Span)?, Type?) =
 		mutable:kw_mut? name:NAME ty:closure_param_type? -> { (mutable != null, name, null, ty) }
@@ -2049,29 +2058,31 @@ grammar ParserGrammar {
 		p
 	}
 
-	// `..` includes its end and `..<` does not (ADR-291 D12, D13); `..=` is
-	// refused in words. It binds looser than every operator below.
+	// `..=` includes its end and `..<` does not; a bare `a..b` is
+	// read as `a..=b` and warned of (`NK1434`, ADR-patterns-v1 D28, D29). The
+	// `..` of `xs[a..]` has no end behind it and is not one. A range binds looser than every operator below.
 	rule range_expr -> Expr = range:span(e:range_expr_bare) -> { pg_at(e, range) }
 
 	rule range_expr_bare -> Expr =
 		start:or_expr end:range_tail? -> {
 			match end {
 				null => start,
-				(inclusive, end) => Expr::Range {
+				(inclusive, dots, end) => Expr::Range {
 					start: start,
 					end: end,
 					inclusive: inclusive,
+					dots: dots,
 					id: node_id::NodeId::parsed(),
 				},
 			}
 		}
 
-	rule range_tail -> (bool, Expr) =
-		"..<" e:or_expr -> { (false, e) }
-		| "..=" fail("Nikaia has no `..=`. `0..n` already includes `n`; write `0..<n` for a range that stops before it.") -> {
-			(true, Expr::LitInt { value: 0, negative: false, id: node_id::NodeId::parsed() })
-		}
-		| ".." e:or_expr -> { (true, e) }
+	rule range_tail -> (bool, u32?, Expr) =
+		"..<" e:or_expr -> { (false, null, e) }
+		| "..=" e:or_expr -> { (true, null, e) }
+		| dots:bare_dots e:or_expr -> { (true, dots, e) }
+
+	rule bare_dots -> u32 = range:span("..") -> { range.start }
 
 	// **Every operator level folds a head and its steps, each step with the
 	// byte its right operand ends at** (#5042): the node the fold builds for it
@@ -2261,8 +2272,11 @@ grammar ParserGrammar {
 			Postfix::SafeMethod(name, args, config)
 		}
 		| "?." name:SEGMENT -> { Postfix::SafeField(name) }
-		| same_line "[" "..<" end:or_expr "]" -> { Postfix::Index(pg_from_zero(end, false)) }
-		| same_line "[" ".." end:or_expr "]" -> { Postfix::Index(pg_from_zero(end, true)) }
+		| same_line "[" "..<" end:or_expr "]" -> { Postfix::Index(pg_from_zero(end, false, null)) }
+		| same_line "[" "..=" end:or_expr "]" -> { Postfix::Index(pg_from_zero(end, true, null)) }
+		| same_line "[" dots:bare_dots end:or_expr "]" -> {
+			Postfix::Index(pg_from_zero(end, true, dots))
+		}
 		| same_line "[" start:or_expr ".." "]" -> { Postfix::IndexFrom(start, intern("len")) }
 		| same_line "[" index:expr "]" -> { Postfix::Index(index) }
 		| "." index:digits -> { Postfix::Field(intern(index)) }
@@ -2468,21 +2482,20 @@ grammar ParserGrammar {
 		start:head_or end:head_range_tail? -> {
 			match end {
 				null => start,
-				(inclusive, end) => Expr::Range {
+				(inclusive, dots, end) => Expr::Range {
 					start: start,
 					end: end,
 					inclusive: inclusive,
+					dots: dots,
 					id: node_id::NodeId::parsed(),
 				},
 			}
 		}
 
-	rule head_range_tail -> (bool, Expr) =
-		"..<" e:head_or -> { (false, e) }
-		| "..=" fail("Nikaia has no `..=`. `0..n` already includes `n`; write `0..<n` for a range that stops before it.") -> {
-			(true, Expr::LitInt { value: 0, negative: false, id: node_id::NodeId::parsed() })
-		}
-		| ".." e:head_or -> { (true, e) }
+	rule head_range_tail -> (bool, u32?, Expr) =
+		"..<" e:head_or -> { (false, null, e) }
+		| "..=" e:head_or -> { (true, null, e) }
+		| dots:bare_dots e:head_or -> { (true, dots, e) }
 
 	rule head_or -> Expr = range:span(e:head_or_bare) -> { pg_at(e, range) }
 
@@ -2856,7 +2869,7 @@ grammar ParserGrammar {
 			Expr::Match { value: value, arms: arms, id: node_id::NodeId::parsed() }
 		}
 
-	// One guard an arm (ADR-291 D11).
+	// One guard an arm (ADR-patterns-v1 D11).
 	rule match_arm -> MatchArm = pattern:match_pattern guard:match_guard? "=>" body:match_arm_body ","? -> {
 		MatchArm { pattern: pattern, guard: guard, body: body }
 	}
@@ -2885,23 +2898,17 @@ grammar ParserGrammar {
 
 	rule match_or_tail -> MatchPattern = "|" p:match_alternative -> { p }
 
-	// The catch-all arm is `else` (ADR-291 D16). A range before a bare literal,
-	// inclusive (D3, D4); `null` over a `T?` (ADR-352 D1); lists (ADR-355 D1);
+	// The catch-all arm is `else` (ADR-patterns-v1 D16). A range before a bare literal
+	// (ADR-patterns-v1 D28); `null` over a `T?` (D37); lists (D42);
 	// a tuple, bare or a variant's.
 	rule match_alternative -> MatchPattern =
 		KW_ELSE -> { MatchPattern::Otherwise }
 		| UNDERSCORE fail("The catch-all arm of a `match` is written `else`. Write `else => \"other\"`: `_` ignores a part of a value, like a tuple element, and isn't used for the whole arm.") -> {
 			MatchPattern::Otherwise
 		}
-		| start:pattern_lit ".." end:pattern_lit -> {
-			MatchPattern::Range { start: start, end: end }
-		}
-		| pattern_lit "..<" fail("A pattern can't use `..<`. Pattern ranges include both ends, so move the end instead: `200..299`.") -> {
-			MatchPattern::Literal(Expr::LitInt {
-				value: 0,
-				negative: false,
-				id: node_id::NodeId::parsed(),
-			})
+		| start:pattern_lit end:pattern_range_tail -> {
+			let (inclusive, dots, end) = end
+			MatchPattern::Range { start: start, end: end, inclusive: inclusive, dots: dots }
 		}
 		| KW_NULL -> {
 			MatchPattern::Literal(Expr::LitNull(node_id::NodeId::parsed()))
@@ -2924,12 +2931,17 @@ grammar ParserGrammar {
 		}
 		| path:pattern_path -> { MatchPattern::Path(path) }
 
+	rule pattern_range_tail -> (bool, u32?, Expr) =
+		"..<" e:pattern_lit -> { (false, null, e) }
+		| "..=" e:pattern_lit -> { (true, null, e) }
+		| dots:bare_dots e:pattern_lit -> { (true, dots, e) }
+
 	rule pattern_fields -> Vec[PatternField] = head:pattern_field tail:pattern_field_tail
 		* -> { pg_cons(head, tail) }
 
 	rule pattern_field_tail -> PatternField = "," f:pattern_field -> { f }
 
-	// A field takes a pattern (ADR-291 D25); a field alone is `field: field`.
+	// A field takes a pattern (ADR-patterns-v1 D25); a field alone is `field: field`.
 	rule pattern_field -> PatternField =
 		name:NAME ":" pat:match_part -> { PatternField { name: name, pat: pat } }
 		| name:NAME -> {
@@ -2945,8 +2957,8 @@ grammar ParserGrammar {
 
 	rule list_part_tail -> MatchPattern = "," p:list_part -> { p }
 
-	// `..rest` names the remaining elements (ADR-355 D2); `..` is the rest of a
-	// variant's or a tuple's values (ADR-349 D1).
+	// `..rest` names the remaining elements (ADR-patterns-v1 D43); `..` is the rest of a
+	// variant's or a tuple's values (ADR-patterns-v1 D35).
 	rule list_part -> MatchPattern =
 		".." name:NAME -> { MatchPattern::RestNamed(name) }
 		| p:tuple_part -> { p }
@@ -2955,7 +2967,7 @@ grammar ParserGrammar {
 		".." -> { MatchPattern::Rest }
 		| p:match_part -> { p }
 
-	// `_` is the ignore pattern inside a pattern (ADR-291 D17).
+	// `_` is the ignore pattern inside a pattern (ADR-patterns-v1 D17).
 	rule match_part -> MatchPattern =
 		UNDERSCORE -> { MatchPattern::Otherwise }
 		| p:match_pattern -> { p }
@@ -3692,10 +3704,11 @@ fn pg_at(e: Expr, range: text::Span) -> Expr sync {
 			arms: arms,
 			id: id.at(range.start, range.end),
 		},
-		Expr::Range { start, end, inclusive, id } => Expr::Range {
+		Expr::Range { start, end, inclusive, dots, id } => Expr::Range {
 			start: start,
 			end: end,
 			inclusive: inclusive,
+			dots: dots,
 			id: id.at(range.start, range.end),
 		},
 		Expr::Tuple(a, id) => Expr::Tuple(a, id.at(range.start, range.end)),
@@ -4077,12 +4090,13 @@ fn pg_one_binary(head: Expr, start: u32, tail: (BinaryOp, Expr, Span, u32)?) -> 
 	}
 }
 
-// `[..<b]` and `[..b]`: the range from `0` (Part I 2.6).
-fn pg_from_zero(end: Expr, inclusive: bool) -> Expr sync {
+// `[..<b]`, `[..=b]` and the bare `[..b]`: the range from `0` (Part I 2.6).
+fn pg_from_zero(end: Expr, inclusive: bool, dots: u32?) -> Expr sync {
 	return Expr::Range {
 		start: pg_int((0, false)),
 		end: end,
 		inclusive: inclusive,
+		dots: dots,
 		id: node_id::NodeId::parsed(),
 	}
 }

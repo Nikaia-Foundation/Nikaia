@@ -13,7 +13,7 @@
 //! it used to stop at this unit.
 //!
 //! What a program built this way computes is in
-//! `tests/language/src/anonymous_constructors.nika`.
+//! `tests/language/src/lists/anonymous_constructors.nika`.
 
 use nikaia::testing::contracts::STD;
 use nikaia::testing::emit::{Build, emit_program};
@@ -164,7 +164,7 @@ fn every_finding(source: &str) -> Vec<nikaia::testing::check::Finding> {
 /// `BTreeSet` as types and none of them as constructed, so each now has its
 /// `::new` entry, and `NK1190` stands where the next such gap would land.
 /// What they hold once built is in
-/// `tests/language/src/anonymous_constructors.nika`.
+/// `tests/language/src/lists/anonymous_constructors.nika`.
 #[test]
 fn the_other_three_collections_are_built() {
     // Text for the lookups: a key that is not already a view is passed by
@@ -192,7 +192,7 @@ fn the_other_three_collections_are_built() {
 }
 
 /// **An enum of several variants called by its type's name** is refused
-/// before checking (ADR-347, `NK1252`): `io::IoError` has five variants, and
+/// before checking (ADR-patterns-v1, `NK1252`): `io::IoError` has five variants, and
 /// the message names them, so `NK1190`'s "no constructor" is never reached.
 #[test]
 fn a_std_type_with_no_constructor_is_refused_here() {

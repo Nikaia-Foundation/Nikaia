@@ -1,0 +1,546 @@
+// crates/nikaia-compiler/src/directories.nika
+//
+// **`[directories]` of a manifest** (ADR-286 D40, Part III 13.3): a directory
+// under `src/` that holds `.nika` files is a package of the project (D37), and
+// this table treats one otherwise. `manifest.nika` reads the rows; here they
+// are checked against the directory the manifest is in, and answered for the
+// readers that ask what a directory is.
+use std::fs
+
+/// The four kinds, as the table writes them.
+pub fn directories_kinds() -> Vec[String] {
+	return ["ignore", "resources", "tests", "crate"]
+}
+
+/// A key as a path without a trailing `/`, so that `"src/ffi/"` and
+/// `"src/ffi"` are one directory.
+pub fn directories_key(written: String) -> String {
+	return written.trim_end_matches("/").clone()
+}
+
+/// **What the table calls a directory** (`path`, from the manifest's own
+/// directory): the kind written for it, or null.
+pub fn directories_kind_of(rows: ref Vec[(String, String)], path: String) -> String? {
+	let (_, kind) = rows.iter().find(fn((key, _)) { directories_key(key) == path }) ?? return null
+	return kind.clone()
+}
+
+/// **The row a directory comes under** (`path`, from the manifest's own
+/// directory): the key and the kind of the row that names it or a directory
+/// above it, or null. What is not read as code holds for all below it,
+/// whatever another row says; of the others the nearest counts, and `crate` is
+/// about the one directory it names.
+pub fn directories_covering(rows: ref Vec[(String, String)], path: String) -> (String, String)? {
+	let mut nearest: (String, String)? = null
+	let mut length = -1
+	for (written, kind) in rows {
+		let key = directories_key(written)
+		let within = f"{key}/"
+		if path != key && (kind == "crate" || !path.starts_with(within)) {
+			continue
+		}
+		if directories_no_code(kind) {
+			return (key, kind.clone())
+		}
+		if key.bytes.len() > length {
+			length = key.bytes.len()
+			nearest = (key, kind.clone())
+		}
+	}
+	return nearest
+}
+
+/// Whether a directory called `kind` holds no code of the project.
+fn directories_no_code(kind: String) -> bool {
+	return kind == "ignore" || kind == "resources"
+}
+
+/// **Whether a build leaves the directory `path` out**: one that holds no
+/// code, and one called `tests` where the build is not `nikaia test`'s.
+pub fn directories_left_out(
+	rows: ref Vec[(String, String)],
+	path: String,
+	tests: bool,
+) -> bool {
+	let (_, kind) = directories_covering(rows, path) ?? return false
+	return directories_no_code(kind) || (kind == "tests" && !tests)
+}
+
+/// The directory a `use` of `written` (`model::rows`) names, from the
+/// project's root.
+fn directories_of_a_use(written: String) -> String {
+	return f"src/{written.replace("::", "/")}"
+}
+
+/// **Where a file stands in the table of its project.**
+pub struct DirectoriesAround {
+	/// The rows of the project's `[directories]`.
+	pub rows: Vec[(String, String)],
+	/// The file's own directory, from the project's root.
+	pub here: String,
+}
+
+/// **The table around the file at `path`** (`rows` reads the one of a root):
+/// null where no manifest is above it, or it has no such table.
+pub fn directories_around(
+	path: ref fs::Path,
+	rows: fn(ref fs::Path) -> Vec[(String, String)] sync,
+) -> DirectoriesAround? {
+	let root = modules_project_root(path) ?? return null
+	let found = rows(root)
+	if found.is_empty() {
+		return null
+	}
+	let above = root.display()
+	let own = path.parent()?.display() ?? ""
+	let below = (own.strip_prefix(above)?.clone() ?? own).trim_start_matches("/").clone()
+	return DirectoriesAround { rows: found, here: below }
+}
+
+/// **A `use` of a directory that holds no code** (`NK1341`): which kind it is
+/// called, and where; null where no row says so.
+pub fn directories_use_refused(
+	around: ref DirectoriesAround,
+	written: String,
+	span: Span,
+) -> Finding? {
+	let at = directories_of_a_use(written)
+	let (key, kind) = directories_covering(around.rows, at) ?? return null
+	if kind == "ignore" {
+		return refusal(
+			"NK1341",
+			span,
+			f"`{written}` is no package: `{key}/` is called `ignore` in `[directories]`, so nothing in it is read.",
+			[],
+			f"Remove the row `\"{key}\" = \"ignore\"` from `nikaia.toml` to use it as a package.",
+		)
+	}
+	if kind == "resources" {
+		return refusal(
+			"NK1341",
+			span,
+			f"`{written}` is no package: `{key}/` is called `resources` in `[directories]`, so it holds files and no code.",
+			[],
+			f"Read a file of it with `asset(\"{key}/…\")`, or remove the row from `nikaia.toml` to use it as a package.",
+		)
+	}
+	return null
+}
+
+/// **A `use` of a directory its package closes to others** (`NK1341`, ADR-286
+/// D42): `path` in the dependency `package`, whose table `rows` are. What a
+/// dependency calls `tests` is for its own, also where this program's are run.
+/// Null where no row closes it.
+pub fn directories_of_a_package_refused(
+	rows: ref Vec[(String, String)],
+	package: String,
+	path: String,
+	span: Span,
+) -> Finding? {
+	let (key, kind) = directories_covering(rows, directories_of_a_use(path)) ?? return null
+	let why = match kind {
+		"ignore" => "so nothing in it is read",
+		"resources" => "so it holds files and no code",
+		"tests" => f"so only the tests of `{package}` use it",
+		else => return null,
+	}
+	return refusal(
+		"NK1341",
+		span,
+		f"`{package}::{path}` can't be used: `{package}` calls `{key}/` `{kind}` in its `[directories]`, {why}.",
+		[],
+		f"Remove the line, and use what `{package}` offers.",
+	)
+}
+
+/// Whether a `use` of `written` names a directory called `tests`.
+pub fn directories_for_tests(around: ref DirectoriesAround, written: String) -> bool {
+	return directories_are_for_tests(around.rows, written)
+}
+
+/// The same of the rows alone.
+pub fn directories_are_for_tests(rows: ref Vec[(String, String)], written: String) -> bool {
+	let (_, kind) = directories_covering(rows, directories_of_a_use(written)) ?? return false
+	return kind == "tests"
+}
+
+/// **Code outside the tests that uses a directory called `tests`** (`NK1341`):
+/// `prefix` is what the file calls the package `written`, `source` the file,
+/// and `tests` the spans of its `test` blocks. Null where only they name it,
+/// or the file is in such a directory itself.
+pub fn directories_tests_refused(
+	around: ref DirectoriesAround,
+	written: String,
+	prefix: String,
+	source: String,
+	tests: ref Vec[Span],
+) -> Finding? {
+	let (_, own) = directories_covering(around.rows, around.here) ?? ("", "")
+	if own == "tests" {
+		return null
+	}
+	let at = directories_named_at(source, prefix, tests) ?? return null
+	let (key, _) = directories_covering(around.rows, directories_of_a_use(written)) ?? return null
+	return refusal(
+		"NK1341",
+		Span { start: at as u32, end: at.saturating_add(prefix.bytes.len()) as u32 },
+		f"`{written}` is there for tests only, and this code is not in a test.",
+		[f"`{key}/` is called `tests` in `[directories]`, so only `nikaia test` builds it."],
+		f"Use it in a `test` block, or remove the row `\"{key}\" = \"tests\"` from `nikaia.toml`.",
+	)
+}
+
+/// **Where a file first writes `prefix::`** outside `skipped`, its comments
+/// and its texts; what an `f"…"` holds between braces is code.
+fn directories_named_at(source: String, prefix: String, skipped: ref Vec[Span]) -> i64? {
+	let n = source.bytes.len()
+	// How many braces are open in each hole of a text being read.
+	let mut holes: Vec[i64] = []
+	let mut in_text = false
+	let mut after_path = false
+	let mut at = 0
+	while at < n {
+		let here = at
+		let past = skipped.iter().find(fn(span) {
+			(span.start as i64) <= here && here < (span.end as i64)
+		})
+		match past {
+			null => {},
+			span => {
+				at = span.end as i64
+				continue
+			},
+		}
+		let b = walker_byte(source, at)
+		let next = walker_byte(source, at + 1)
+		if in_text {
+			if b == 92 {
+				at = if next == 117 { directories_past(source, at, 125) } else { at + 2 }
+			} else if b == 123 && next == 123 {
+				at += 2
+			} else if b == 123 {
+				holes.push(0)
+				in_text = false
+				at += 1
+			} else {
+				in_text = b != 34
+				at += 1
+			}
+			continue
+		}
+		let path = after_path
+		after_path = false
+		if b == 47 && next == 47 {
+			at = directories_past(source, at, 10)
+		} else if b == 47 && next == 42 {
+			at = walker_comment_end(source, at)
+		} else if b == 34 {
+			at = walker_text_end(source, at)
+		} else if b == 39 {
+			at = walker_quote_end(source, at)
+		} else if b == 102 && next == 34 {
+			in_text = true
+			at += 2
+		} else if walker_word_byte(b) {
+			let start = at
+			while at < n && walker_word_byte(walker_byte(source, at)) {
+				at += 1
+			}
+			let word = walker_slice(source, start, at)
+			let named = walker_byte(source, at) == 58 && walker_byte(source, at + 1) == 58
+			if word == "use" {
+				at = directories_past(source, at, 10)
+			} else if named && word == prefix && !path {
+				return start
+			}
+		} else if b == 58 && next == 58 {
+			after_path = true
+			at += 2
+		} else {
+			let open = holes.pop()
+			match open {
+				null => {},
+				open => {
+					if b == 125 && open == 0 {
+						in_text = true
+					} else if b == 125 {
+						holes.push(open.saturating_sub(1))
+					} else if b == 123 {
+						holes.push(open.saturating_add(1))
+					} else {
+						holes.push(open)
+					}
+				},
+			}
+			at += 1
+		}
+	}
+	return null
+}
+
+/// Past the next `byte` from `at`, or the end.
+fn directories_past(source: String, at: i64, byte: i64) -> i64 {
+	let n = source.bytes.len()
+	let mut k = at
+	while k < n && walker_byte(source, k) != byte {
+		k += 1
+	}
+	return k.saturating_add(1)
+}
+
+/// **The manifest a published package carries**: `toml` without the rows of
+/// directories called `ignore`, which are not published.
+pub fn directories_published(toml: String) -> String {
+	let mut out: Vec[String] = []
+	let mut inside = false
+	for line in toml.split("\n") {
+		let trimmed = line.trim()
+		if trimmed.starts_with("[") {
+			inside = directories_header(trimmed)
+		}
+		if !(inside && directories_row_kind(trimmed) == "ignore") {
+			out.push(line.clone())
+		}
+	}
+	return out.join("\n")
+}
+
+/// **The directories of the project at `root` that hold no code**, by the rows
+/// of its table, for a walk over its files.
+pub fn directories_without_code(
+	rows: ref Vec[(String, String)],
+	root: ref fs::Path,
+) -> Vec[String] {
+	return rows.iter().filter(fn((_, kind)) { directories_no_code(kind) }).map(fn((key, _)) {
+		root.join(directories_key(key)).display()
+	}).collect()
+}
+
+/// **`NK1443`**: a row of `[directories]` whose kind is none of the four, or
+/// whose key names no directory it could treat, shown at its line of the
+/// manifest at `path`, whose text is `toml`; `is_dir` says whether a path is a
+/// directory. Null where every row is good.
+pub fn directories_refused(
+	file: ref ManifestFile,
+	path: String,
+	toml: String,
+	is_dir: fn(ref fs::Path) -> bool sync,
+) -> String? {
+	for (written, kind) in file.directories {
+		let key = directories_key(written)
+		let root = file.root?.clone() ?? return null
+		let there = !key.is_empty() && is_dir(root.join(key))
+		let (message, help) = directories_row_refused(written, key, kind, there) ?? continue
+		let shown = Shown {
+			warning: false,
+			code: "NK1443",
+			message: message,
+			notes: [],
+			help: help,
+			span: directories_span(toml, written),
+			labels: [],
+			edit: null,
+		}
+		return rendered(shown, path, toml)
+	}
+	return null
+}
+
+/// What is wrong with one row, and the way out; null where nothing is. `there`
+/// is whether its key names a directory.
+fn directories_row_refused(
+	written: String,
+	key: String,
+	kind: String,
+	there: bool,
+) -> (String, String)? {
+	if !directories_kinds().contains(kind) {
+		return (
+			f"`{written}` in `[directories]` is called `{kind}`, and there is no such kind of directory.",
+			"Write one of the four kinds: `\"ignore\"` for a directory that is not read, `\"resources\"` for files `asset(…)` reads, `\"tests\"` for packages only `nikaia test` builds, or `\"crate\"` for a package built as a crate of its own.",
+		)
+	}
+	if !there {
+		return (
+			f"`{written}` in `[directories]` names no directory of the project.",
+			f"Name a directory by its path from `nikaia.toml`, as `\"src/fixtures\" = \"{kind}\"`, or remove the row.",
+		)
+	}
+	// `tests` and `crate` say how a package is built, and the packages of a
+	// project are below its `src/` (D37).
+	if (kind == "tests" || kind == "crate") && !key.starts_with("src/") {
+		return (
+			f"`{written}` in `[directories]` is called `{kind}`, and it is no package of the project: those are the directories under `src/`.",
+			"Move the directory under `src/`, or remove the row.",
+		)
+	}
+	return null
+}
+
+/// **Where a row stands** in the text of the manifest: its key, else the
+/// table's header, else the first line.
+fn directories_span(toml: String, written: String) -> Span {
+	let mut offset = 0
+	let mut inside = false
+	let mut header = 0
+	for line in toml.split("\n") {
+		let trimmed = line.trim()
+		if trimmed.starts_with("[") {
+			inside = directories_header(trimmed)
+			if inside { header = offset }
+		} else if inside && directories_row_key(trimmed) == written {
+			let indent = line.bytes.len().saturating_sub(line.trim_start().bytes.len())
+			let start = offset.saturating_add(indent)
+			let key = trimmed.split("=").next() ?? ""
+			let end = start.saturating_add(key.trim_end().bytes.len())
+			return Span { start: start as u32, end: end as u32 }
+		}
+		offset = offset.saturating_add(line.bytes.len()).saturating_add(1)
+	}
+	return Span { start: header as u32, end: header.saturating_add(13) as u32 }
+}
+
+/// Whether a trimmed line of a manifest opens `[directories]`.
+fn directories_header(line: String) -> bool {
+	let table = line.split("#").next() ?? ""
+	return table.trim() == "[directories]"
+}
+
+/// The key a trimmed line `"src/ffi" = "crate"` writes, without its quotes.
+fn directories_row_key(line: String) -> String {
+	let key = line.split("=").next() ?? ""
+	return directories_unquoted(key.trim())
+}
+
+/// The kind a trimmed line `"src/ffi" = "crate" # why` writes.
+fn directories_row_kind(line: String) -> String {
+	let value = line.split("=").nth(1) ?? ""
+	let kind = value.split("#").next() ?? ""
+	return directories_unquoted(kind.trim())
+}
+
+/// `written` without the quotes TOML puts around a text.
+fn directories_unquoted(written: String) -> String {
+	let inner = written.trim_start_matches("\"").trim_start_matches("'")
+	return inner.trim_end_matches("\"").trim_end_matches("'").clone()
+}
+
+test "a row is found at its key" {
+	let toml = "[package]\nname = \"p\"\n\n[directories] # treated otherwise\n  \"src/a\" = \"ignore\"\n"
+	let span = directories_span(toml, "src/a")
+	assert(span.start == 58)
+	assert(span.end == 65)
+}
+
+test "a trailing slash names the same directory" {
+	let rows = [("src/a/", "crate")]
+	assert((directories_kind_of(rows, "src/a") ?? "") == "crate")
+	assert(directories_kind_of(rows, "src/b") == null)
+}
+
+test "the nearest row counts, and what holds no code holds for all below it" {
+	let rows = [
+		("src/kit", "tests"),
+		("src/kit/data", "resources"),
+		("src/old", "ignore"),
+		("src/old/new", "crate"),
+		("src/ffi", "crate"),
+	]
+	assert(directories_left_out(rows, "src/kit/deep", false))
+	assert(!directories_left_out(rows, "src/kit/deep", true))
+	assert(directories_left_out(rows, "src/kit/data", true))
+	assert(directories_left_out(rows, "src/old/new", true))
+	assert(!directories_left_out(rows, "src/kitten", false))
+	assert(directories_covering(rows, "src/ffi/inner") == null)
+}
+
+test "a package's name is found in code and in no comment or text" {
+	let none: Vec[Span] = []
+	assert(directories_named_at("use kit\n// kit::a\nlet s = \"kit::a\"", "kit", none) == null)
+	assert(directories_named_at("a::kit::b() mykit::c() kit.d", "kit", none) == null)
+	assert((directories_named_at("let c = '\"' kit::a()", "kit", none) ?? -1) == 12)
+	let open = "{"
+	let text = f"f\"kit::a {open}{open} {open}g({open}b}}) + kit::a()}}\""
+	assert((directories_named_at(text, "kit", none) ?? -1) == 22)
+	assert(directories_named_at("f\"{a} kit::a\"", "kit", none) == null)
+	let block = [Span { start: 0, end: 6 }]
+	assert((directories_named_at("kit::a kit::b", "kit", block) ?? -1) == 7)
+}
+
+test "a published manifest names no ignored directory" {
+	let toml = "[directories]\n\"src/a\" = \"ignore\" # old\n\"b\" = \"resources\"\n"
+	assert(directories_published(toml) == "[directories]\n\"b\" = \"resources\"\n")
+	let rows = [("src/a/", "ignore"), ("src/kit", "tests"), ("b", "resources")]
+	assert(directories_without_code(rows, "p") == ["p/src/a", "p/b"])
+}
+
+/// Whether the row of `path` itself makes it a crate of its own; the
+/// directories below it stay packages of the project.
+pub fn directories_is_crate(rows: ref Vec[(String, String)], path: String) -> bool {
+	return (directories_kind_of(rows, path) ?? "") == "crate"
+}
+
+/// **The project whose `[directories]` makes `dir` a crate of its own**
+/// (ADR-286 D40), or null where none above it does. `rows` answers the table
+/// of the manifest in a directory; only one with `dir` below its `src/` is
+/// asked. `dir` is canonical.
+pub fn directories_crate_above(
+	dir: ref fs::Path,
+	rows: fn(ref fs::Path) -> Vec[(String, String)] sync,
+) -> fs::Path? {
+	let whole = dir.display()
+	let mut below = dir.clone()
+	while true {
+		let above = below.parent() ?? return null
+		if (below.file_name()?.text_of() ?? "") == "src" {
+			let path = (whole.strip_prefix(above.display()) ?? "").trim_start_matches("/")
+			if directories_is_crate(rows(above), path) {
+				return above
+			}
+		}
+		below = above
+	}
+	return null
+}
+
+/// **The units `nikaia.lock` names whose file is gone** (ADR-021 D2, #6241):
+/// the lock records what takes part in a build, so a build drops them and
+/// `--locked` refuses them. A unit is named from the project's directory, or
+/// from the `crate` directory (D40) it is in, where that has no manifest and
+/// so no lock of its own. `here` answers whether the project holds a file at
+/// a path from its directory; `built` is the unit at hand, never gone.
+pub fn directories_units_gone(
+	units: ref Vec[String],
+	built: String,
+	rows: ref Vec[(String, String)],
+	here: fn(String) -> bool sync,
+) -> Vec[String] {
+	let mut roots: Vec[String] = [""]
+	for (written, kind) in rows {
+		let dir = directories_key(written)
+		if kind == "crate" && !here(f"{dir}/nikaia.toml") {
+			roots.push(f"{dir}/")
+		}
+	}
+	let mut gone: Vec[String] = []
+	for unit in units {
+		if unit != built && !roots.iter().any(fn(root) { here(f"{root}{unit}") }) {
+			gone.push(unit.clone())
+		}
+	}
+	return gone
+}
+
+test "a unit of the lock is gone where no root sharing the lock holds its file" {
+	let rows = [("src/a", "crate"), ("src/own/", "crate"), ("src/kit", "tests")]
+	let files = [
+		"src/main.nika",
+		"src/a/a.nika",
+		"src/own/nikaia.toml",
+		"src/own/own.nika",
+		"src/kit/kit.nika",
+	]
+	let units = ["a.nika", "kit.nika", "linked.nika", "own.nika", "src/bits.nika", "src/main.nika"]
+	let gone = directories_units_gone(units, "linked.nika", rows, fn(path) { files.contains(path) })
+	assert(gone == ["kit.nika", "own.nika", "src/bits.nika"])
+}

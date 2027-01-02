@@ -1,4 +1,4 @@
-// ADR-369 D2, D3 (#3665): a field handed to `println` is read, not changed,
+// ADR-contracts-v1 D19, D20 (#3665): a field handed to `println` is read, not changed,
 // so the type's rule stays a fact at its methods' entries. `Table::bucket`'s
 // claim is proved from the rule though `main` prints `table.mask`.
 pub struct Table {

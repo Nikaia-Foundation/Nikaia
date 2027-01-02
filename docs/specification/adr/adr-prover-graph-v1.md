@@ -1,6 +1,6 @@
 # ADR-prover-graph-v1: The Prover Works on One Graph of the Package, Where a Place Only Narrows and Each Narrowing Wakes Its Readers
 
-**Status:** Accepted
+**Status:** Accepted; D4 amended by D4a (owner, December 27, 2026, [#5323](https://github.com/Nikaia-Foundation/Nikaia/issues/5323))
 **Date:** December 18, 2026 (the owner's direction of the same day; the rest decided by the supervisor of the prover lane as following from it)
 **Answers:** [#4012](https://github.com/Nikaia-Foundation/Nikaia/issues/4012)
 (a new way to gather the facts, to prove more and faster); the owner's
@@ -122,7 +122,7 @@ site. Each port of a fact program is joined to its place: a call joins the
 caller's argument ports to the callee's parameter places and the callee's
 result place to the caller's result port; a field write and a field read join
 to the field's place. The graph spans the package, every file in it; what
-another package publishes reaches it as fixed places (ADR-269 D18: only what
+another package publishes reaches it as fixed places (ADR-contracts-v1 D14: only what
 is written is a contract). The graph is built from the fact programs' ports,
 without walking a body.
 
@@ -157,6 +157,45 @@ candidate carries it; removing a candidate puts back on the worklist exactly
 the programs whose facts carried it. Candidates are only removed, so they
 settle; the result is read only after they have, since a candidate that stands
 mid-way may still go.
+
+### D4a — A derived precondition stays the callee's, and the caller proves or checks it; the proof runs leaves first (owner, December 27, 2026, #5323).
+
+*Amends D4 for derived preconditions. D4 removed such a candidate when a call
+did not establish it and woke again the programs that carried it, so the
+callee's proof depended on its callers and was settled from both ends.*
+
+A derived precondition (a relation over a function's parameters that its own
+sites need, such as `i < v.len()` for an index, carried back to the entry as
+ADR-contracts-v1 D4 computes one) is the **callee's**: the function is proved once,
+under it, and that proof is not taken back. The precondition moves to each
+caller, and is a claim of the program at the call, as a published one is
+(ADR-contracts-v1 D16): a call that establishes it is free; one that does not checks it
+where it stands, at run time. A later build may refuse such a call instead
+(`NK1300`, ADR-contracts-v1 D29); that is decided with the setting, not here.
+
+So no call removes the candidate and nothing is woken downwards: what a
+function's proof needs flows only up, from the callee to its callers. The
+worklist of D3 then runs over the call graph's strongly connected components,
+**leaves first** (§2: Astrée, IKOS, Infer): a component is proved once its
+callees have settled, with their found returns and their preconditions read
+as its ports' places; only within a component (a recursion) do the places
+narrow as D3 says. A function, not a file, is the unit of the work.
+
+A `pub` function's derived precondition is its contract for other packages,
+and is written down: the ledger publishes it under `requires`, with `from`
+naming the site it was carried back from (ADR-contracts-v1 D14), and a call from
+another package proves it or checks it at the call (ADR-contracts-v1 D16). The
+function stays proved under it, since a package reaches it only through such
+a call. A way in that no call of Nikaia guards (a `pub extern fn` that C
+calls, a function the Rust host calls, one taken as a value) is another kind
+of interface, published and treated apart (ADR-contracts-v1 D16: refused for now; a
+wrapper that checks the precondition before the body is a later form, not
+decided here).
+
+The relations of D4 that are not preconditions (a call's result against its
+arguments, found-facts D8 and D11) are found returns and stay as D4 says;
+they flow up as well, and are read by callers only after their component has
+settled.
 
 ### D5 — A site's question is asked once, against the settled places; the lowering reads the same answer.
 

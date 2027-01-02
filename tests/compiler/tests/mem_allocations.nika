@@ -1,4 +1,4 @@
-// ADR-400 D1: `mem::allocations()` counts the calling thread's requests for
+// ADR-testing-v1 D11: `mem::allocations()` counts the calling thread's requests for
 // memory. Each count is read before and after the operation and printed only
 // after both, since printing may allocate. Per thread, so `std`'s helper
 // threads leave it unchanged.

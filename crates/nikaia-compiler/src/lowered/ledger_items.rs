@@ -51,8 +51,31 @@ pub fn impl_head_bounds(generics: &[GenericParam], bounds: &[GenericParam]) -> V
     out
 }
 
+pub(crate) fn impl_head_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, parameters: &[String], bounded: &[GenericParam], target: &Ty) -> ImplHead {
+    let names: collections::BTreeSet<String> = parameters.iter().cloned().collect();
+    let mut declared: Vec<(String, Vec<String>)> = vec![];
+    declared.reserve(parameters.iter().size_hint().0); for name in parameters.iter() {
+        let mut wanted: Vec<String> = vec![];
+        for g in bounded.iter() { if view.text(g.name) == *name { for one in required_traits(view, g, &names) { wanted.push(required_text(&one)); } } }
+        declared.push((nikaia_std::block::Text::from(name.to_string()), wanted));
+    }
+    ImplHead { parameters: declared, target: target.clone() }
+}
+
+pub(crate) fn impl_head_recorded(ledger: &mut Ledger, trait_text: &str, target: &str, head: &ImplHead) {
+    let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_text, __nikaia_f1 = target] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} for {}", __nikaia_f0, __nikaia_f1);
+    let known = nikaia_std::index::or(match *nikaia_std::index::get(&ledger.implementations, trait_text) {
+        Some(__nikaia_it) => Some(__nikaia_it.contains(nikaia_std::index::as_text(&target))),
+        None => None,
+    }, || false);
+    let noted = ledger.impl_heads.contains_key(nikaia_std::index::as_text(&key));
+    if known && !noted { return; }
+    if !noted && !head.has_a_condition() { return; }
+    ledger.impl_heads.entry(String::from(key)).or_default().push(head.written());
+}
+
 #[inline(always)]
-pub(crate) fn ledger_items_twin_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, attributes: &[Attribute]) -> String {
+pub(crate) fn ledger_items_twin_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, attributes: &[Attribute]) -> String {
     for attribute in attributes.iter() {
         if view.text(attribute.name) == "twin_of" && attribute.args.len() == 1 {
             match unsafe { nikaia_std::proven::read(&attribute.args, (0) as usize) } {
@@ -81,7 +104,7 @@ pub fn a_literal(expr: &Expr) -> bool {
     }
 }
 
-pub(crate) fn published_constant(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: Option<&Type>, value: &Expr) -> Option<Ty> {
+pub(crate) fn published_constant(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: Option<&Type>, value: &Expr) -> Option<Ty> {
     if ty.is_some() { return Some(written_ty(view.words, view.aliases, match ty { Some(__nikaia_value) => __nikaia_value, None => return None })); }
     let fits = match value {
         Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; value <= 2147483647u64 || negative && value == 2147483648u64 },
@@ -163,7 +186,7 @@ pub(crate) fn declared_grammar(words: &winnow_grammar::InternerContext, aliases:
         options.reserve(rule.config.iter().size_hint().0); for option in rule.config.iter() { options.push(ConfigContract { name: nikaia_std::block::Text::from(words.resolve(option.name).to_string()), ty: written_ty(words, aliases, &option.ty), default: option_default_text(words, aliases, &option.default) }); }
         contract.signature = Some(Signature { type_params: vec![], bounds: vec![], mutable: vec![], reads: vec![], params, config: options, result, pos_from: vec![], comptime_params: vec![] });
         contract.interns = grammar_entry_interns(words, definition, words.resolve(rule.name));
-        out.push(DeclaredFn { key: format!("{}::{}", owner, words.resolve(rule.name)), contract });
+        out.push(DeclaredFn { key: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = words.resolve(rule.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), contract });
     }
     out
 }
@@ -277,14 +300,14 @@ pub fn literal_of(value: &BuildValue, float_text: &mut dyn ::core::ops::FnMut(f6
             if b { return Some(String::from("true")); }
             return Some(String::from("false"));
         },
-        BuildValue::Text(text) => return Some(format!("\"{}\"", as_a_literal(text))),
+        BuildValue::Text(text) => return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = as_a_literal(text)] 4 + nikaia_std::block::room(__nikaia_f0), "\"{}\"", __nikaia_f0)),
         BuildValue::Struct { name, fields } => {
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             written.reserve_in(fields.iter().size_hint().0, nikaia_std::block::place::Block); for (field, held) in fields.iter() {
                 let text = match literal_of(held, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                written.push_in(format!("{}: {}", field, text), nikaia_std::block::place::Block);
+                written.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field, __nikaia_f1 = text] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
             }
-            return Some(format!("{} {{ {} }}", name, nikaia_std::block::Text::from(written.join(", "))));
+            return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = nikaia_std::block::Text::from(written.join(", "))] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {{ {} }}", __nikaia_f0, __nikaia_f1));
         },
         BuildValue::List(items) => {
             for item in items.iter() { if !is_a_scalar_value(item) { return None; } }
@@ -293,16 +316,16 @@ pub fn literal_of(value: &BuildValue, float_text: &mut dyn ::core::ops::FnMut(f6
                 let text = match literal_of(item, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 written.push_in(text, nikaia_std::block::place::Block);
             }
-            return Some(format!("[{}]", nikaia_std::block::Text::from(written.join(", "))));
+            return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(written.join(", "))] 2 + nikaia_std::block::room(__nikaia_f0), "[{}]", __nikaia_f0));
         },
         BuildValue::Variant { ty, variant, payload } => {
-            if payload.is_empty() { return Some(format!("{}::{}", ty, variant)); }
+            if payload.is_empty() { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = variant] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)); }
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             written.reserve_in(payload.iter().size_hint().0, nikaia_std::block::place::Block); for held in payload.iter() {
                 let text = match literal_of(held, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 written.push_in(text, nikaia_std::block::place::Block);
             }
-            return Some(format!("{}::{}({})", ty, variant, nikaia_std::block::Text::from(written.join(", "))));
+            return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = variant, __nikaia_f2 = nikaia_std::block::Text::from(written.join(", "))] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}::{}({})", __nikaia_f0, __nikaia_f1, __nikaia_f2));
         },
         BuildValue::Constant { constructor, parts } => {
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -310,7 +333,7 @@ pub fn literal_of(value: &BuildValue, float_text: &mut dyn ::core::ops::FnMut(f6
                 let text = match literal_of(held, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 written.push_in(text, nikaia_std::block::place::Block);
             }
-            return Some(format!("{}({})", constructor, nikaia_std::block::Text::from(written.join(", "))));
+            return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = constructor, __nikaia_f1 = nikaia_std::block::Text::from(written.join(", "))] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}({})", __nikaia_f0, __nikaia_f1));
         },
         _ => return None,
     }
@@ -353,7 +376,7 @@ pub(crate) fn expression_ensures(item: &Item, words: &winnow_grammar::InternerCo
     let mut nodes: Vec<logic::SolverTerm> = vec![];
     let term = match lin_term(value, words, &mut |candidate| { names.contains(nikaia_std::index::as_text(&candidate)) }, &mut |name| { nothing_pinned(name) }, &mut nodes) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let text = logic::term_ledger_text(term, &mut |at| { (*(&nodes[nikaia_std::index::at(at)])).clone() });
-    let condition = format!("result == {}", text);
+    let condition = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text] 10 + nikaia_std::block::room(__nikaia_f0), "result == {}", __nikaia_f0);
     let mut readable = names;
     readable.insert(String::from("result"));
     if !reads_back(&condition, &readable) { return None; }
@@ -377,7 +400,7 @@ impl nikaia_std::block::DeepSize for ComputedAt {
     }
 }
 
-pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], borrowing: &[collections::BTreeSet<String>], elsewhere: collections::BTreeSet<String>, ledger: &mut Ledger) -> Vec<ComputedAt> {
+pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], borrowing: &[collections::BTreeSet<String>], elsewhere: collections::BTreeSet<String>, ledger: &mut Ledger) -> Vec<ComputedAt> {
     let declared: collections::BTreeSet<String> = units.iter().flat_map(|u| { types_declared_in(u.items, u.words) }).collect();
     let mut borrowing_names = elsewhere;
     for held in borrowing.iter() { borrowing_names.extend(held.iter().cloned()); }
@@ -391,58 +414,65 @@ pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, 
             match &item.node {
                 Item::Fn { .. } => {
                     let entry = match declared_function(view.words, view.aliases, &item.node, None, &collections::BTreeSet::new(), None) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    computed_defaults(&mut defaults, &entry.key, u, i, None, view, &item.node);
+                    computed_defaults(&mut defaults, &entry.key, u, i, None, &view, &item.node);
                     ledger.functions.insert(entry.key, entry.contract);
                 },
-                Item::Impl { trait_name, target, methods, trait_args, generics, types, .. } => {
+                Item::Impl { trait_name, target, methods, trait_args, generics, bounds, types, .. } => {
                     let trait_name = *trait_name;
                     let outer: collections::BTreeSet<String> = impl_declared_parameters(view.words, generics, target, &declared).iter().cloned().collect();
                     let itself = written_ty(view.words, view.aliases, target).parameterise(&outer);
                     let as_written = written_ty(view.words, view.aliases, target).shown();
+                    let written_target = target;
                     let target = view.text(target.name);
                     match trait_name {
                         None => { },
                         Some(name) => {
                             let trait_text = view.text(name);
                             if !trait_args.is_empty() {
-                                let args: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match trait_args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |a| { written_ty(view.words, view.aliases, a).shown() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+                                let args: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match trait_args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |a| { written_ty(view.words, view.aliases, a).shown() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
                                 let mut head = String::from(""); #[allow(clippy::redundant_locals)] let args = args;
                                 if !generics.is_empty() {
-                                    let own: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |g| { view.text(g.name) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-                                    head = format!("[{}] ", nikaia_std::block::Text::from(own.join(", ")));
+                                    let own: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |g| { view.text(g.name) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+                                    head = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(own.join(", "))] 3 + nikaia_std::block::room(__nikaia_f0), "[{}] ", __nikaia_f0);
                                 }
-                                ledger.impl_keys.insert(format!("{} for {}", trait_text, target), format!("{}{}[{}] for {}", head, trait_text, nikaia_std::block::Text::from(args.join(", ")), as_written));
+                                ledger.impl_keys.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_text, __nikaia_f1 = target] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} for {}", __nikaia_f0, __nikaia_f1), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head, __nikaia_f1 = trait_text, __nikaia_f2 = nikaia_std::block::Text::from(args.join(", ")), __nikaia_f3 = as_written] 7 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}{}[{}] for {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3));
                             }
                             if !types.is_empty() {
-                                let fixed: Vec<(String, String)> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match types.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |t| { (view.text(t.name), written_ty(view.words, view.aliases, &t.ty).shown()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-                                ledger.impl_types.insert(format!("{} for {}", trait_text, target), fixed);
+                                let fixed: Vec<(String, String)> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match types.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |t| { (view.text(t.name), written_ty(view.words, view.aliases, &t.ty).shown()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+                                ledger.impl_types.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_text, __nikaia_f1 = target] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} for {}", __nikaia_f0, __nikaia_f1), fixed);
                             }
+                            impl_head_recorded(ledger, &trait_text, &target, &impl_head_of(&view, &impl_declared_parameters(view.words, generics, written_target, &declared), &impl_head_bounds(generics, bounds), &itself));
                             ledger.implementations.entry(String::from(trait_text)).or_default().insert(nikaia_std::block::Text::from(target.to_string()));
                         },
                     }
                     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match methods.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (m, method) = __nikaia_item; 
                         let mut entry = match declared_function(view.words, view.aliases, &method.node, Some(&target), &outer, Some(&itself)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                        entry.contract.twin_of = ledger_items_twin_of(view, &method.attributes);
-                        computed_defaults(&mut defaults, &entry.key, u, i, Some(m), view, &method.node);
-                        if trait_name.is_none() && ledger_items_is_listed(&entry.contract) { listed.entry(nikaia_std::block::Text::from(target.to_string())).or_default().push(ledger_items_fn_name(view, &method.node)); }
+                        entry.contract.twin_of = ledger_items_twin_of(&view, &method.attributes);
+                        computed_defaults(&mut defaults, &entry.key, u, i, Some(m), &view, &method.node);
+                        if trait_name.is_none() && ledger_items_is_listed(&entry.contract) { listed.entry(nikaia_std::block::Text::from(target.to_string())).or_default().push(ledger_items_fn_name(&view, &method.node)); }
                         ledger.functions.insert(entry.key, entry.contract);
                     } } } }
                 },
                 Item::Extern { declarations, .. } => { for entry in declared_extern(view.words, view.aliases, declarations) { ledger.functions.insert(entry.key, entry.contract); } },
-                Item::Trait { name, methods, is_public, generics, types } => {
+                Item::Trait { name, methods, is_public, generics, requires, types } => {
                     let is_public = *is_public; let name = *name;
                     let own = view.text(name);
                     if !generics.is_empty() {
-                        let params: Vec<(String, Vec<String>)> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |g| {
-                            let bounds: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |b| { view.text(*b) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+                        let params: Vec<(String, Vec<String>)> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |g| {
+                            let bounds: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |b| { view.text(*b) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
                             (view.text(g.name), bounds)
                         }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
                         ledger.trait_params.insert(nikaia_std::block::Text::from(own.to_string()), params);
                     }
+                    for r in requires.iter() {
+                        let written = required_traits(&view, r, &collections::BTreeSet::new());
+                        let supers: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match written.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |one| { required_text(one) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+                        ledger.trait_supers.insert(nikaia_std::block::Text::from(own.to_string()), supers);
+                    }
                     if !types.is_empty() {
-                        let declared_types: Vec<(String, Vec<String>)> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match types.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |t| {
-                            let bounds: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match t.bounds.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |b| { view.text(*b) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+                        let declared_types: Vec<(String, Vec<String>)> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match types.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |t| {
+                            let bounds: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match t.bounds.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |b| { view.text(*b) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
                             (view.text(t.name), bounds)
                         }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
                         ledger.trait_types.insert(nikaia_std::block::Text::from(own.to_string()), declared_types);
@@ -450,41 +480,43 @@ pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, 
                     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match methods.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (m, method) = __nikaia_item; 
                         let entry = declared_trait_method(view.words, view.aliases, &own, &method.node, is_public);
-                        computed_defaults_of(&mut defaults, &entry.key, u, i, Some(m), view, &method.node.config);
+                        computed_defaults_of(&mut defaults, &entry.key, u, i, Some(m), &view, &method.node.config);
                         ledger.functions.insert(entry.key, entry.contract);
                     } } } }
-                    let names: collections::BTreeSet<String> = methods.iter().map(move |m| { view.text(m.node.name) }).collect();
+                    let names: collections::BTreeSet<String> = methods.iter().map(|m| { view.text(m.node.name) }).collect();
                     ledger.traits.insert(own, names);
                 },
-                Item::Enum { name, variants, is_public, .. } => {
+                Item::Enum { name, generics, variants, is_public, .. } => {
                     let is_public = *is_public; let name = *name;
-                    ledger.types.insert(view.text(name), declared_enum(view.words, view.aliases, variants, is_public, &borrowing_names));
+                    let mut contract = declared_enum(view.words, view.aliases, generics, variants, is_public, &borrowing_names);
+                    contract.params = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |generic| { view.text(generic.name) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+                    ledger.types.insert(view.text(name), contract);
                 },
                 Item::Struct { name, generics, fields, is_public, is_extern, rules } => {
                     let is_extern = *is_extern; let is_public = *is_public; let name = *name;
                     let key = view.text(name);
                     let mut contract = TypeContract::empty();
                     contract.public = is_public;
-                    contract.rules = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match rules.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |r| { written_expression(view.words, &r.node) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+                    contract.rules = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match rules.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |r| { written_expression(view.words, &r.node) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
                     contract.tethered = tethered_fields(view.words, fields, &borrowing_names);
                     contract.mixed = mixed_fields(view.words, fields);
                     contract.fields = declared_fields(view.words, view.aliases, generics, fields, is_extern);
-                    let declared: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |generic| { view.text(generic.name) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-                    if type_params(&contract) != declared { contract.params = declared; }
+                    let declared: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |generic| { view.text(generic.name) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+                    if type_params(&contract) != declared { contract.params = declared; } else { ::core::mem::drop(declared); }
                     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, f) = __nikaia_item; 
                         let d = match f.default.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
-                        if a_literal(&d.value) { contract.fields[nikaia_std::index::at(at)].default = default_text(&d.value); } else { defaults.push(ComputedAt { key: nikaia_std::block::Text::from(key.to_string()), at, unit: u, item: i, method: None, option: view.text(f.name), field: true }); }
+                        if a_literal(&d.value) { (*unsafe { nikaia_std::proven::slot(&mut contract.fields, (at) as usize) }).default = default_text(&d.value); } else { defaults.push(ComputedAt { key: nikaia_std::block::Text::from(key.to_string()), at, unit: u, item: i, method: None, option: view.text(f.name), field: true }); }
                     } } } }
                     let mark = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match item.attributes.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&a| { view.unaliased(&view.text(a.name)) == check_attributes_mark_name() }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } });
                     contract.mark = match mark {
                         None => String::from(""),
-                        Some(a) => check_attributes_mark_text(view, a),
+                        Some(a) => check_attributes_mark_text(&view, a),
                     };
                     ledger.types.insert(key, contract);
                 },
                 Item::Grammar(def) => {
-                    grammar_computed_defaults(&mut defaults, u, i, view, def);
+                    grammar_computed_defaults(&mut defaults, u, i, &view, def);
                     for entry in declared_grammar(view.words, view.aliases, def) {
                         entries.push_in(nikaia_std::block::Text::from(entry.key.to_string()), nikaia_std::block::place::Block);
                         ledger.functions.insert(entry.key, entry.contract);
@@ -493,7 +525,7 @@ pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, 
                 Item::Comptime { name, ty, value, public, .. } => {
                     let name = *name; let public = *public;
                     if public {
-                        let published = match published_constant(view, (ty).as_ref(), value) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                        let published = match published_constant(&view, (ty).as_ref(), value) { Some(__nikaia_value) => __nikaia_value, None => continue };
                         ledger.constants.insert(view.text(name), published);
                     }
                 },
@@ -544,13 +576,13 @@ pub fn a_stream_entry(contract: &FnContract) -> bool {
     a_sequence_type(match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false })
 }
 
-pub fn ledger_declared_functions(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], ledger: &mut Ledger) -> collections::BTreeSet<String> {
+pub fn ledger_declared_functions(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], ledger: &mut Ledger) -> collections::BTreeSet<String> {
     let borrowing: Vec<collections::BTreeSet<String>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |u| { collections::BTreeSet::new() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     declare_items(units, &borrowing, collections::BTreeSet::new(), ledger);
     ledger.functions.keys().cloned().collect()
 }
 
-pub(crate) fn computed_defaults(into: &mut Vec<ComputedAt>, key: &str, unit: i64, item: i64, method: Option<i64>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, function: &Item) {
+pub(crate) fn computed_defaults(into: &mut Vec<ComputedAt>, key: &str, unit: i64, item: i64, method: Option<i64>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, function: &Item) {
     match function {
         Item::Fn { config, .. } => { computed_defaults_of(into, key, unit, item, method, view, config); },
         _ => { },
@@ -558,7 +590,7 @@ pub(crate) fn computed_defaults(into: &mut Vec<ComputedAt>, key: &str, unit: i64
 }
 
 #[inline(always)]
-pub(crate) fn computed_defaults_of(into: &mut Vec<ComputedAt>, key: &str, unit: i64, item: i64, method: Option<i64>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, config: &[ConfigParam]) {
+pub(crate) fn computed_defaults_of(into: &mut Vec<ComputedAt>, key: &str, unit: i64, item: i64, method: Option<i64>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, config: &[ConfigParam]) {
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match config.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, option) = __nikaia_item; 
         if a_literal(&option.default) || source_is_here(view.words, view.aliases, &option.default) { continue; }
@@ -566,19 +598,19 @@ pub(crate) fn computed_defaults_of(into: &mut Vec<ComputedAt>, key: &str, unit: 
     } } } }
 }
 
-pub(crate) fn grammar_computed_defaults(into: &mut Vec<ComputedAt>, unit: i64, item: i64, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, definition: &GrammarDef) {
+pub(crate) fn grammar_computed_defaults(into: &mut Vec<ComputedAt>, unit: i64, item: i64, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, definition: &GrammarDef) {
     let owner = view.text(definition.name);
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match definition.rules.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (r, rule) = __nikaia_item; 
         if !rule.is_entry { continue; }
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match rule.config.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, option) = __nikaia_item; 
-            if !a_literal(&option.default) && !source_is_here(view.words, view.aliases, &option.default) { into.push(ComputedAt { key: format!("{}::{}", owner, view.text(rule.name)), at, unit, item, method: Some(r), option: view.text(option.name), field: false }); }
+            if !a_literal(&option.default) && !source_is_here(view.words, view.aliases, &option.default) { into.push(ComputedAt { key: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = view.text(rule.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), at, unit, item, method: Some(r), option: view.text(option.name), field: false }); }
         } } } }
     } } } }
 }
 
-pub fn attribute_values(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger, computed: &mut impl ::core::ops::FnMut(i64, &Ty, &Expr) -> Option<String>) {
+pub fn attribute_values(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger, computed: &mut impl ::core::ops::FnMut(i64, &Ty, &Expr) -> Option<String>) {
     #[allow(unused_mut)] let mut found: Vec<(String, i64, i64, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     #[allow(unused_mut)] let mut of_parameters: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut found = found;
     let mut of_functions: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut found = found; #[allow(unused_mut, clippy::redundant_locals)] let mut of_parameters = of_parameters;
@@ -592,7 +624,7 @@ pub fn attribute_values(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_,
                 },
                 Item::Impl { target, methods, .. } => {
                     for method in methods.iter() {
-                        let key = format!("{}::{}", view.text(target.name), ledger_items_fn_name(view, &method.node));
+                        let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = view.text(target.name), __nikaia_f1 = ledger_items_fn_name(view, &method.node)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
                         for text in parameter_attribute_texts(&ledger, library, view, u, &method.node, &mut *computed) { of_parameters.push_in((nikaia_std::block::Text::from(key.to_string()), text), nikaia_std::block::place::Block); }
                         for text in attribute_texts(&ledger, library, view, u, &method.attributes, &mut *computed) { of_functions.push_in((nikaia_std::block::Text::from(key.to_string()), text), nikaia_std::block::place::Block); }
                     }
@@ -633,7 +665,7 @@ pub fn attribute_values(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_,
     }
 }
 
-pub(crate) fn ledger_items_fn_name(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Item) -> String {
+pub(crate) fn ledger_items_fn_name(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Item) -> String {
     match item {
         Item::Fn { name, .. } => {
             let name = *name;
@@ -644,13 +676,13 @@ pub(crate) fn ledger_items_fn_name(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_,
     }
 }
 
-pub(crate) fn parameter_attribute_texts(ledger: &Ledger, library: &Ledger, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unit: i64, item: &Item, computed: &mut impl ::core::ops::FnMut(i64, &Ty, &Expr) -> Option<String>) -> Vec<String> {
+pub(crate) fn parameter_attribute_texts(ledger: &Ledger, library: &Ledger, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unit: i64, item: &Item, computed: &mut impl ::core::ops::FnMut(i64, &Ty, &Expr) -> Option<String>) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     match item {
         Item::Fn { args, .. } => {
             for arg in args.iter() {
                 if arg.attributes.is_empty() { continue; }
-                for text in attribute_texts(ledger, library, view, unit, &arg.attributes, &mut *computed) { out.push(format!("{}: {}", view.text(arg.name), text)); }
+                for text in attribute_texts(ledger, library, view, unit, &arg.attributes, &mut *computed) { out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = view.text(arg.name), __nikaia_f1 = text] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1)); }
             }
         },
         _ => { },
@@ -658,7 +690,7 @@ pub(crate) fn parameter_attribute_texts(ledger: &Ledger, library: &Ledger, view:
     out
 }
 
-pub(crate) fn attribute_texts(ledger: &Ledger, library: &Ledger, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unit: i64, attributes: &[Attribute], computed: &mut impl ::core::ops::FnMut(i64, &Ty, &Expr) -> Option<String>) -> Vec<String> {
+pub(crate) fn attribute_texts(ledger: &Ledger, library: &Ledger, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unit: i64, attributes: &[Attribute], computed: &mut impl ::core::ops::FnMut(i64, &Ty, &Expr) -> Option<String>) -> Vec<String> {
     attributes.iter().filter_map(|attribute| {
         let named = view.unaliased(&view.text(attribute.name));
         if named == check_attributes_mark_name() { return None; }
@@ -731,6 +763,7 @@ pub(crate) fn ledger_code_at_once(ledger: &mut Ledger, derives: &LedgerDerives) 
 pub trait LedgerInferHost {
     fn check_units(&self, ledger: &Ledger);
     fn check_units_again(&self, ledger: &Ledger, ats: &[i64]);
+    fn units_with_paused_walks(&self) -> Vec<i64>;
     fn outside_results(&self) -> collections::BTreeSet<String>;
     fn derives(&self) -> LedgerDerives;
     fn infer_sync(&self, ledger: &mut Ledger);
@@ -738,10 +771,11 @@ pub trait LedgerInferHost {
     fn infer_throws(&self, ledger: &mut Ledger);
     fn infer_touch(&self, ledger: &mut Ledger);
     fn result_package(&self, own: &Ledger) -> ResultPackage;
-    fn result_sources(&self, unit: i64, own: &Ledger, package: &ResultPackage) -> Vec<ResultSource>;
+    fn batch_units(&self) -> i64;
+    fn result_columns(&self, ats: &[i64], own: &Ledger, package: &ResultPackage) -> Vec<ResultColumns>;
     fn places_stored(&self, unit: i64, own: &Ledger, package: &ResultPackage) -> Vec<PlacesStored>;
     fn infer_keeps(&self, ledger: &mut Ledger);
-    fn infer_sharing(&self, ledger: &mut Ledger, unit: i64);
+    fn infer_sharing(&self, ledger: &mut Ledger);
     fn infer_maps(&self, ledger: &mut Ledger);
     fn infer_locks(&self, ledger: &mut Ledger);
     fn infer_tether(&self, ledger: &mut Ledger);
@@ -759,7 +793,7 @@ pub(crate) fn ledger_error_sets_named(typed: &Ledger, ledger: &Ledger) -> bool {
     typed.code_throws != ledger.code_throws
 }
 
-pub(crate) fn ledger_units_catching(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> Vec<i64> {
+pub(crate) fn ledger_units_catching(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> Vec<i64> {
     let mut catching: Vec<i64> = vec![];
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, view) = __nikaia_item; 
@@ -794,7 +828,27 @@ pub(crate) fn ledger_lands_first<H: LedgerInferHost>(ledger: &mut Ledger, units:
     }
 }
 
-pub fn ledger_infer_package<H: LedgerInferHost>(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], borrowing: &[collections::BTreeSet<String>], library: &Ledger, host: &H) {
+pub fn ledger_declared_package(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger) {
+    let elsewhere = emit_tables_lent_elsewhere(library);
+    let package = emit_tables_package_borrowing(units, &elsewhere);
+    let borrowing: Vec<collections::BTreeSet<String>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |unit| {
+        let names: collections::BTreeSet<String> = emit_tables_borrowing_structs_beside(unit.words, unit.items, &package).iter().map(|name| { unit.text(*name) }).collect();
+        names
+    }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    declare_items(units, &borrowing, elsewhere, ledger);
+    ledger_before_its_calls(ledger);
+}
+
+pub fn ledger_before_its_calls(ledger: &mut Ledger) {
+    for contract in ledger.functions.values_mut() {
+        if (*contract).sync_claim == Sync::No { (*contract).sync_claim = Sync::Inferred; }
+        (*contract).fails_with = vec![];
+        (*contract).panics = Panics::No;
+        (*contract).touches_known = true;
+    }
+}
+
+pub fn ledger_infer_package<H: LedgerInferHost>(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], borrowing: &[collections::BTreeSet<String>], library: &Ledger, host: &H) {
     let defaults = declare_items(units, borrowing, emit_tables_lent_elsewhere(library), ledger);
     host.check_units(&ledger);
     ledger_untrusted_results(ledger, &host.outside_results());
@@ -802,6 +856,8 @@ pub fn ledger_infer_package<H: LedgerInferHost>(ledger: &mut Ledger, units: &[Pa
     ledger_derives(ledger, &derives);
     ledger_code_at_once(ledger, &derives);
     host.infer_sync(ledger);
+    let walking = host.units_with_paused_walks();
+    if !walking.is_empty() { host.check_units_again(&ledger, &walking); }
     ledger_expression_ensures(ledger, units, host);
     ledger_requires(ledger, units.len() as i64, host);
     let known = ledger_evaluate_defaults(ledger, units, &defaults, host);
@@ -823,7 +879,7 @@ pub fn ledger_infer_package<H: LedgerInferHost>(ledger: &mut Ledger, units: &[Pa
         let after: Vec<Vec<String>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ledger.functions.values() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |c| { c.keeps.copy_owned() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         if after == before { break; }
     }
-    for unit in 0..units.len() as i64 { host.infer_sharing(ledger, unit); }
+    host.infer_sharing(ledger);
     host.infer_maps(ledger);
     host.infer_locks(ledger);
     host.infer_tether(ledger);
@@ -831,7 +887,7 @@ pub fn ledger_infer_package<H: LedgerInferHost>(ledger: &mut Ledger, units: &[Pa
     attribute_values(ledger, units, library, &mut |unit, ty, argument| { host.computed_literal(unit, "an attribute's argument", argument, ty, &known) });
 }
 
-pub(crate) fn ledger_result_sources<H: LedgerInferHost>(ledger: &mut Ledger, units: i64, host: &H) { write_result_sources(ledger, units, &mut |own| { host.result_package(own) }, &mut |unit, own, package| { host.result_sources(unit, own, package) }, &mut |unit, own, package| { host.places_stored(unit, own, package) }); }
+pub(crate) fn ledger_result_sources<H: LedgerInferHost>(ledger: &mut Ledger, units: i64, host: &H) { write_result_sources(ledger, units, host.batch_units(), &mut |own| { host.result_package(own) }, &mut |ats, own, package| { host.result_columns(ats, own, package) }, &mut |unit, own, package| { host.places_stored(unit, own, package) }); }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct UnitPreconditions {
@@ -885,7 +941,7 @@ pub(crate) fn ledger_requires_set(ledger: &mut Ledger, key: &str, requires: Vec<
     true
 }
 
-pub(crate) fn ledger_expression_ensures<H: LedgerInferHost>(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], host: &H) {
+pub(crate) fn ledger_expression_ensures<H: LedgerInferHost>(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], host: &H) {
     for view in units.iter() {
         for item in view.items.iter() {
             let published = match expression_ensures(&item.node, view.words, &ledger, &mut |condition, readable| { host.reads_back(condition, readable) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -896,7 +952,7 @@ pub(crate) fn ledger_expression_ensures<H: LedgerInferHost>(ledger: &mut Ledger,
     }
 }
 
-pub(crate) fn ledger_evaluate_defaults<H: LedgerInferHost>(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], defaults: &[ComputedAt], host: &H) -> Ledger {
+pub(crate) fn ledger_evaluate_defaults<H: LedgerInferHost>(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], defaults: &[ComputedAt], host: &H) -> Ledger {
     let mut known = Ledger::blank();
     let mut waiting: Vec<&ComputedAt> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match defaults.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     while !waiting.is_empty() {
@@ -925,7 +981,7 @@ pub(crate) fn ledger_default_known(known: &mut Ledger, ledger: &Ledger, computed
     known.functions.insert(named, match ledger.functions.get(nikaia_std::index::as_text(&computed.key)) { Some(__nikaia_value) => __nikaia_value, None => return }.clone());
 }
 
-pub(crate) fn ledger_computed_default<H: LedgerInferHost>(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, computed: &ComputedAt, known: &Ledger, host: &H) -> Option<String> {
+pub(crate) fn ledger_computed_default<H: LedgerInferHost>(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, computed: &ComputedAt, known: &Ledger, host: &H) -> Option<String> {
     let item = match view.items.get::<usize>(nikaia_std::count::of(computed.item)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if computed.field {
         let fields = match &item.node {
@@ -956,7 +1012,7 @@ pub(crate) fn ledger_computed_default<H: LedgerInferHost>(view: &ParsedView<'_, 
     }
 }
 
-pub(crate) fn ledger_option_default<H: LedgerInferHost>(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, computed: &ComputedAt, function: &Item, known: &Ledger, host: &H) -> Option<String> {
+pub(crate) fn ledger_option_default<H: LedgerInferHost>(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, computed: &ComputedAt, function: &Item, known: &Ledger, host: &H) -> Option<String> {
     let config = match function {
         Item::Fn { config, .. } => config,
         _ => return None,

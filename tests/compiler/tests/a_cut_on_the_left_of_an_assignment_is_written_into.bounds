@@ -15,7 +15,7 @@ bounds in tests/a_cut_on_the_left_of_an_assignment_is_written_into.nika: 26 inde
     33  xs[1..<3]          proved
     34  xs[1]              proved
     34  xs[2]              proved
-    36  xs[3..4]           proved
+    36  xs[3..=4]          proved
     37  xs[3]              proved
     37  xs[4]              proved
     39  xs[0]              proved

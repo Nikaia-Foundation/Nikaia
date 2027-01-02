@@ -11,7 +11,7 @@
 //! code: `a -= 30` on an `Account` reached `rustc` as E0368.
 //!
 //! That what keeps its operators still computes is in
-//! `tests/language/src/list_operators.nika`.
+//! `tests/language/src/lists/operators.nika`.
 
 use nikaia::testing::contracts::STD;
 use nikaia::testing::parser::parse_to_ast;

@@ -975,7 +975,7 @@ fn tether_test_fn(
 }
 
 /// **The per-function entry answers what the whole-package entry answers**
-/// (ADR-100 D7, ADR-403 D3): on a call chain `a -> b -> c` and a recursive
+/// (ADR-100 D7, ADR-testing-v1 D16): on a call chain `a -> b -> c` and a recursive
 /// pair `p <-> q`, each function's column comes from its own declaration and
 /// ledger entry alone, with no callee's column stored.
 test "the per-function tether entry gives the whole-package column" {
@@ -1004,10 +1004,12 @@ test "the per-function tether entry gives the whole-package column" {
 	let weights: collections::BTreeMap[i64, bool] = collections::BTreeMap()
 	let origin = source_nowhere()
 	let spreads: collections::BTreeMap[i64, SpreadCall] = collections::BTreeMap()
+	let bare_ranges: Vec[u32] = []
 	let units: Vec[ParsedView] = [ParsedView {
 		words: words,
 		aliases: aliases,
 		items: items,
+		bare_ranges: bare_ranges,
 		package: null,
 		spans: spans,
 		viewed_arms: arms,

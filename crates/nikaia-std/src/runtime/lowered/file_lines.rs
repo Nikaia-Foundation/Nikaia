@@ -3,7 +3,7 @@
 
 pub fn file_line_text(text: &str) -> Option<String> {
     if text.contains("\n") { return None; }
-    Some(format!("{}\n", text))
+    Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text] 2 + nikaia_std::block::room(__nikaia_f0), "{}\n", __nikaia_f0))
 }
 
 pub fn file_line_refusal() -> String { String::from("`File::line` writes one line, and its text holds a newline") }

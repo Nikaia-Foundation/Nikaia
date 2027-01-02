@@ -7,13 +7,15 @@ pub const MAIN_VAR: &str = "NIKAIA_MAIN";
 
 pub const SHOWN_VAR: &str = "NIKAIA_SHOWN";
 
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub fn launcher_var(name: &str) -> bool { name == EXE_VAR || name == MAIN_VAR || name == SHOWN_VAR }
+pub const RUNTIME_FILE_VAR: &str = "NIKAIA_RUNTIME_FILE";
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn privileged_start_line(program: &str) -> String { format!("error: `{}` was started with more rights than its caller (setuid, setgid or file capabilities), and its manifest does not declare the environment untrusted, so the caller chose every variable it would read. A program meant to start so declares `[build] environment = \"untrusted\"` in its `nikaia.toml` (ADR-397 D3, D4).", program) }
+pub fn launcher_var(name: &str) -> bool { name == EXE_VAR || name == MAIN_VAR || name == SHOWN_VAR || name == RUNTIME_FILE_VAR }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn privileged_start_line(program: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = program] 318 + nikaia_std::block::room(__nikaia_f0), "error: `{}` was started with more rights than its caller (setuid, setgid or file capabilities), and its manifest does not declare the environment untrusted, so the caller chose every variable it would read. A program meant to start so declares `[build] environment = \"untrusted\"` in its `nikaia.toml` (ADR-397 D3, D4).", __nikaia_f0) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -41,12 +43,12 @@ pub fn invalid_entries(env: &[(String, String)], env_remove: &[String]) -> Vec<S
     let mut found: Vec<String> = vec![];
     for (name, value) in env.iter() {
         let fault = name_fault(name);
-        if fault.is_some() { found.push(format!("the name {} in `env` {}", name.quoted(), fault.as_ref().unwrap())); }
-        if value.contains("\0") { found.push(format!("the value of {} in `env` holds a NUL", name.quoted())); }
+        if fault.is_some() { found.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name.quoted(), __nikaia_f1 = fault.as_ref().unwrap()] 19 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the name {} in `env` {}", __nikaia_f0, __nikaia_f1)); }
+        if value.contains("\0") { found.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name.quoted()] 34 + nikaia_std::block::room(__nikaia_f0), "the value of {} in `env` holds a NUL", __nikaia_f0)); }
     }
     for name in env_remove.iter() {
         let fault = name_fault(name);
-        if fault.is_some() { found.push(format!("the name {} in `env_remove` {}", name.quoted(), fault.as_ref().unwrap())); }
+        if fault.is_some() { found.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name.quoted(), __nikaia_f1 = fault.as_ref().unwrap()] 26 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the name {} in `env_remove` {}", __nikaia_f0, __nikaia_f1)); }
     }
     found
 }
@@ -79,7 +81,7 @@ pub fn merged(inherited: &[Bytes], clear: bool, remove: &[Bytes], set: &[Bytes],
     }
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match set.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (j, name) = __nikaia_item; 
-        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match set.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(j + 1); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |s| { same_name(name, s, windows) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { kept.push(inherited.len() as i64 + j); }
+        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match set.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(j, 1) }); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |s| { same_name(name, s, windows) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { kept.push(unsafe { nikaia_std::proven::add::<i64>(inherited.len() as i64, j) }); }
     } } } }
     kept
 }

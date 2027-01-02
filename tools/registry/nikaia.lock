@@ -8,7 +8,7 @@ version = 1
 toolchain = "rustc 1.101.0 (4fe83d837 2026-12-22)"
 
 [units."src/main.nika"]
-source = "760fee0133d9bb5252c9e60f9a2ab4e946885078c2b1eb4ed408378574624589"
+source = "8a3e6706af861848b2dc4e038ad9eb5dccc07824d51eaf4ba3a8c991f648b850"
 
 [[dependencies]]
 name = "ahash"
@@ -335,6 +335,30 @@ dependencies = [
 ]
 
 [[dependencies]]
+name = "html"
+version = "0.1.0"
+dependencies = [
+ "nikaia-std",
+]
+
+[[dependencies]]
+name = "http"
+version = "0.1.0"
+dependencies = [
+ "http1",
+ "nikaia-std",
+]
+
+[[dependencies]]
+name = "http1"
+version = "0.1.0"
+dependencies = [
+ "nikaia-std",
+ "winnow",
+ "winnow-grammar",
+]
+
+[[dependencies]]
 name = "io-uring"
 version = "0.7.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -500,6 +524,7 @@ dependencies = [
  "stack-limit",
  "stack-return",
  "stand-in",
+ "sum-blocks",
  "task-block",
  "tether",
  "text-key",
@@ -685,6 +710,8 @@ version = "0.1.0"
 name = "registry"
 version = "0.1.0"
 dependencies = [
+ "html",
+ "http",
  "json",
  "nikaia-std",
  "nkpkg",
@@ -911,6 +938,10 @@ name = "subtle"
 version = "2.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
+
+[[dependencies]]
+name = "sum-blocks"
+version = "0.1.0"
 
 [[dependencies]]
 name = "syn"

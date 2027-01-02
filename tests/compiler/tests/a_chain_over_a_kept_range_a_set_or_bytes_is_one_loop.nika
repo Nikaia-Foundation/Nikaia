@@ -15,7 +15,7 @@ fn main() throws {
 	for i in r.filter(fn(i) { i % 7 == 0 }) {
 		e += i
 	}
-	let w = 1..n
+	let w = 1..=n
 	let x = w.map(fn(i) { i * 2 }).sum()
 	let y = r.step_by(3).sum()
 	let z = r.sum()

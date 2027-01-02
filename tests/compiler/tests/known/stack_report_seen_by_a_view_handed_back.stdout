@@ -1,0 +1,6 @@
+main.nika:3: A `called`: not recursive
+main.nika:15: D `depth`: linear: each way round adds a name to `seen`, all from `told`
+main.nika:26: A `main`: not recursive
+stack: A 2 B 0 C 0 D 1 E 0 of 3 functions
+stack: of E, 0 with no measure found (0 through a function value whose targets are known), 0 through an unknown call (0 of a function value)
+Checked main.nika

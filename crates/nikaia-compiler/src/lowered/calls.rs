@@ -37,7 +37,7 @@ pub(crate) fn callee_of_call(names: &winnow_grammar::InternerContext, written: &
     let mut within = false;
     for option in config.iter() { if names.resolve(option.name) == "within" { within = true; } }
     if !within { return plain; }
-    let entry = match callee_named(names, format!("{}(within)", written), own, library, items) { Some(__nikaia_value) => __nikaia_value, None => return plain };
+    let entry = match callee_named(names, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 8 + nikaia_std::block::room(__nikaia_f0), "{}(within)", __nikaia_f0), own, library, items) { Some(__nikaia_value) => __nikaia_value, None => return plain };
     let found = matches!(entry, Callee::Own(_) | Callee::Library { .. });
     if !found { return plain; }
     let resolved = match plain { Some(__nikaia_value) => __nikaia_value, None => return Some(entry) };
@@ -54,7 +54,7 @@ pub(crate) fn callee_of_call(names: &winnow_grammar::InternerContext, written: &
 pub(crate) fn callee_named(names: &winnow_grammar::InternerContext, written: String, own: &Ledger, library: &Ledger, items: &[Spanned<Item>]) -> Option<Callee> {
     let name = if written.contains("::") { unaliased_in(&aliases_of(items, names), &written) } else { written };
     if own.functions.contains_key(nikaia_std::index::as_text(&name)) { return Some(Callee::Own(name)); }
-    let constructed = format!("{}::new", name);
+    let constructed = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0);
     if own.functions.contains_key(nikaia_std::index::as_text(&constructed)) { return Some(Callee::Own(constructed)); }
     for written in [nikaia_std::block::Text::from(name.to_string()), constructed] {
         let contract = match *nikaia_std::index::get(&library.functions, &written) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -89,14 +89,28 @@ pub(crate) fn functions_of_a_bound(names: &winnow_grammar::InternerContext, name
     found
 }
 
+pub(crate) fn bounds_with_required(own: &Ledger, library: &Ledger, named: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = named.copy_owned();
+    let mut at: i64 = 0;
+    while ((at) as usize) < out.len() {
+        let one = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&out, (at) as usize) }).to_string());
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        let required = match *nikaia_std::index::get(&own.trait_supers, &one) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&library.trait_supers, &one) { Some(__nikaia_value) => __nikaia_value, None => continue } };
+        for written in required.iter() {
+            let name = required_trait(written, &collections::BTreeSet::new()).name;
+            if !nikaia_std::list::contains(&out, &name) { out.push(name); }
+        }
+    }
+    out
+}
+
 pub(crate) fn functions_a_bound_declares(names: &winnow_grammar::InternerContext, generics: &[GenericParam], parameter: &str, member: &str, own: &Ledger, library: &Ledger, found: &mut Vec<String>) {
     for generic in generics.iter() {
         if names.resolve(generic.name) != parameter { continue; }
-        for bound in generic.bounds.iter() {
-            let bound = *bound;
-            let declared = names.resolve(bound);
-            let methods = match *nikaia_std::index::get(&own.traits, declared) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&library.traits, declared) { Some(__nikaia_value) => __nikaia_value, None => continue } };
-            let key = format!("{}::{}", declared, member);
+        let named: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generic.bounds.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |b| { nikaia_std::block::Text::from(names.resolve(*b).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+        for declared in bounds_with_required(own, library, &named) {
+            let methods = match *nikaia_std::index::get(&own.traits, &declared) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&library.traits, &declared) { Some(__nikaia_value) => __nikaia_value, None => continue } };
+            let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = declared, __nikaia_f1 = member] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
             if methods.contains(nikaia_std::index::as_text(&member)) && !nikaia_std::list::contains(&found, &key) { found.push(key); }
         }
     }
@@ -123,7 +137,7 @@ pub(crate) fn seen_through(seen: Vec<Seen>, args: &[FnArg], body: &Block, names:
                     kept.push(Seen::Call { name: called, node: if steps.contains_key(nikaia_std::index::as_text(&name)) { -1 } else { node }, wrote: match wrote {
                         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                         None => None,
-                    }, span: *span, literals: literals.copy_owned(), bindings: bindings.copy_owned(), root_dir: match root_dir {
+                    }, span: span.clone(), literals: literals.copy_owned(), bindings: bindings.copy_owned(), root_dir: match root_dir {
                         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                         None => None,
                     } });
@@ -234,9 +248,9 @@ pub(crate) fn called_name(names: &winnow_grammar::InternerContext, func: &Expr) 
 pub(crate) fn written_path(names: &winnow_grammar::InternerContext, segments: &[winnow_grammar::Symbol]) -> String {
     let mut written: String = String::from("");
     for k in 0..segments.len() as i64 {
-        if k > 0 { written = format!("{}::", written); }
+        if k > 0 { written = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0); }
         let segment = names.resolve(*unsafe { nikaia_std::proven::read(&segments, (k) as usize) });
-        written = format!("{}{}", written, segment);
+        written = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = segment] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1);
     }
     written
 }

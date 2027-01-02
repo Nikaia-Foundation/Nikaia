@@ -9,7 +9,7 @@ pub(crate) fn ld_type_named(ledger: &Ledger, library: &Ledger, name: &str) -> Op
             None => None,
         };
     }
-    let suffix = format!("::{}", name);
+    let suffix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0);
     for (key, contract) in library.types.iter() { if key == name || key.ends_with(&*suffix) { return Some(contract.clone()); } }
     None
 }
@@ -32,7 +32,7 @@ pub(crate) fn ld_argument_text(ledger: &Ledger, library: &Ledger, words: &winnow
                     let variant = ld_variant_named(ledger, library, name, &spelled);
                     if variant.is_some() {
                         let shown = nikaia_std::index::or(variant, || "".into());
-                        return Some(format!("{}::{}", name, shown));
+                        return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = shown] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
                     }
                 },
                 _ => { },
@@ -62,10 +62,10 @@ pub fn attribute_value(ledger: &Ledger, library: &Ledger, words: &winnow_grammar
             }
             if given >= 0 { value = match ld_argument_text(ledger, library, words, &field.ty, &(&attribute.config[nikaia_std::index::at(given)]).value, &mut *computed) { Some(__nikaia_value) => __nikaia_value, None => return None }; } else { value = nikaia_std::block::Text::from(field.default.to_string()); }
         }
-        written.push_in(format!("{}: {}", field.name, value), nikaia_std::block::place::Block);
+        written.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field.name, __nikaia_f1 = value] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
     } ::core::mem::drop(found);
     let joined = nikaia_std::block::Text::from(written.join(", "));
-    Some(format!("{} {{ {} }}", name, joined))
+    Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = joined] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {{ {} }}", __nikaia_f0, __nikaia_f1))
 }
 
 pub(crate) fn apply_attribute(ledger: &mut Ledger, owner: &str, kind: i64, at: i64, text: String) {
@@ -90,14 +90,48 @@ pub(crate) fn ld_columns(ledger: &Ledger) -> Vec<String> {
     out.reserve(ledger.functions.iter().size_hint().0); for (_, contract) in ledger.functions.iter() {
         let borrows = nikaia_std::block::Text::from(contract.borrows.join("\n"));
         let stores = nikaia_std::block::Text::from(contract.stores.join("\n"));
-        out.push(format!("{} | {} | {}", borrows, contract.returns, stores));
+        out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = borrows, __nikaia_f1 = contract.returns, __nikaia_f2 = stores] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} | {} | {}", __nikaia_f0, __nikaia_f1, __nikaia_f2));
     }
     out
 }
 
-pub(crate) fn write_result_sources(ledger: &mut Ledger, units: i64, package: &mut impl ::core::ops::FnMut(&Ledger) -> ResultPackage, sources: &mut impl ::core::ops::FnMut(i64, &Ledger, &ResultPackage) -> Vec<ResultSource>, stored: &mut impl ::core::ops::FnMut(i64, &Ledger, &ResultPackage) -> Vec<PlacesStored>) {
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ResultColumns {
+    pub sources: Vec<ResultSource>,
+    pub stored: Option<Vec<PlacesStored>>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ResultColumns {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.sources) + nikaia_std::__nikaia_deep_size!(self.stored)
+    }
+}
+
+pub fn ledger_batch_next(size: i64, changed: bool, whole: i64) -> i64 {
+    if changed || size >= whole { return if changed { 1 } else { size }; }
+    size.saturating_mul(2)
+}
+
+pub fn ledger_batch(at: i64, size: i64, units: i64) -> Vec<i64> { (nikaia_std::range::span(at, at.saturating_add(size).min(units))).collect::<Vec<_>>() }
+
+#[inline(always)]
+pub(crate) fn result_sources_written(ledger: &mut Ledger, sources: &[ResultSource]) -> bool {
+    let mut changed = false;
+    for source in sources.iter() {
+        let contract = match nikaia_std::index::get_mut(&mut ledger.functions, &source.key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if contract.borrows != source.borrows || contract.returns != source.returns {
+            changed = true;
+            contract.borrows = source.borrows.copy_owned();
+            contract.returns = nikaia_std::block::Text::from(source.returns.to_string());
+        }
+    }
+    changed
+}
+
+pub(crate) fn write_result_sources(ledger: &mut Ledger, units: i64, whole: i64, package: &mut impl ::core::ops::FnMut(&Ledger) -> ResultPackage, columns: &mut impl ::core::ops::FnMut(&[i64], &Ledger, &ResultPackage) -> Vec<ResultColumns>, stored: &mut impl ::core::ops::FnMut(i64, &Ledger, &ResultPackage) -> Vec<PlacesStored>) {
     let shared = package(&ledger);
     let mut before = ld_columns(&ledger);
+    let mut size: i64 = 1;
     for round in 0..8 {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         if round > 0 {
@@ -106,13 +140,17 @@ pub(crate) fn write_result_sources(ledger: &mut Ledger, units: i64, package: &mu
             before = after;
         }
         let mut fresh: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
-        for unit in 0..units {
-            for source in sources(unit, &ledger, &shared) {
-                let contract = match nikaia_std::index::get_mut(&mut ledger.functions, &source.key) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                contract.borrows = source.borrows;
-                contract.returns = source.returns;
+        let mut unit: i64 = 0;
+        while unit < units {
+            let mut changed = false;
+            for answer in columns(&ledger_batch(unit, size, units), &ledger, &shared) {
+                changed = result_sources_written(ledger, &answer.sources);
+                let asked = if changed { None } else { answer.stored };
+                for kept in nikaia_std::index::or(asked, || stored(unit, &ledger, &shared).into()) { fresh.insert(kept.key, kept.stores); }
+                unit = unit.saturating_add(1);
+                if changed { break; }
             }
-            for kept in stored(unit, &ledger, &shared) { fresh.insert(kept.key, kept.stores); }
+            size = ledger_batch_next(size, changed, whole);
         }
         let mut keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         keys.reserve_in(ledger.functions.iter().size_hint().0, nikaia_std::block::place::Block); for (key, _) in ledger.functions.iter() { keys.push_in(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::place::Block); }

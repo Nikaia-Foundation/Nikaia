@@ -1,6 +1,6 @@
 // #1828: a setting (a parameter after the `;`, ADR-option-default-v1) is a parameter of
 // the body as the positional ones are, so an `assert` on it at the top of
-// the function is a fact the bounds walk reads (ADR-269 D5). The walk took
+// the function is a fact the bounds walk reads (ADR-contracts-v1 D4). The walk took
 // only the positional parameters: a setting was a name it did not know, no
 // goal read it, and `cap * 1000` stayed checked under `assert(cap <= 1000)`.
 // `rate` is the shape of `request` in packages/http: the body read so far,

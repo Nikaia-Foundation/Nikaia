@@ -435,7 +435,7 @@ pub fn lg_verify(arena: &TermArena, facts: &[i64], goal: i64, certificate: &LgCe
     let mut verdict = LgVerdict { rejected: None, case: 0 };
     lg_follow(&indexed, &branch, certificate, &mut verdict);
     match verdict.rejected.as_ref() {
-        Some(__nikaia_it) => Some(*__nikaia_it),
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }
 }
@@ -483,7 +483,7 @@ pub fn lg_replay(indexed: &LgIndexed, branch: &LgChecking, refutation: &LgRefuta
         let bound = lg_replayed(indexed, branch, &step, &made, at, case);
         if bound.rejected.is_some() {
             return match bound.rejected.as_ref() {
-                Some(__nikaia_it) => Some(*__nikaia_it),
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             };
         }
@@ -511,19 +511,16 @@ impl nikaia_std::block::DeepSize for LgReplayed {
 
 pub(crate) fn lg_replayed(indexed: &LgIndexed, branch: &LgChecking, step: &LgStep, made: &[LgLin], at: i64, case: i64) -> LgReplayed {
     let reference = LgRejected::Reference { case, step: at };
-    match step {
+    match step.clone() {
         LgStep::Hypothesis(a) => {
-            let a = *a;
             if branch.held.contains(&a) { return LgReplayed { lin: Some((*(&indexed.atoms[nikaia_std::index::at(a)])).clone()), rejected: None }; }
             return LgReplayed { lin: None, rejected: Some(reference) };
         },
         LgStep::Tighten(from) => {
-            let from = *from;
             if from < 0 || from >= at { return LgReplayed { lin: None, rejected: Some(reference) }; }
             return LgReplayed { lin: Some(lg_tightened(unsafe { nikaia_std::proven::read(&made, (from) as usize) })), rejected: None };
         },
         LgStep::Combine { left, by_left, right, by_right } => {
-            let by_left = *by_left; let by_right = *by_right; let left = *left; let right = *right;
             if by_left <= 0 || by_right <= 0 { return LgReplayed { lin: None, rejected: Some(LgRejected::Multiplier { case, step: at }) }; }
             let overflow = LgRejected::Overflow { case, step: at };
             if left < 0 || left >= at { return LgReplayed { lin: None, rejected: Some(reference) }; }

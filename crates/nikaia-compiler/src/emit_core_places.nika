@@ -487,7 +487,7 @@ impl EmitState {
 
 	/// A tuple whose parts at the positions `sliced` marks are lent as
 	/// slices, `&(part)[..]`: a match subject whose arms put a list pattern
-	/// there (ADR-355 D5, #896).
+	/// there (ADR-patterns-v1 D46, #896).
 	fn emit_core_tuple_sliced[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -1549,6 +1549,14 @@ impl EmitState {
 		} else if boxed {
 			before = f"nikaia_std::block::Boxed::{boxed_built}{end}({around_before}"
 			after = f"{around_after})"
+		}
+		// **Into the box of a field the arm took apart** (ADR-views-v5 D36, #5019).
+		if boxed && walk.owned_tree {
+			let reused = self.facts.tree_boxes.get(field_key(node, fields, field)) ?? ""
+			if reused != "" {
+				before = f"{{ let __nikaia_fresh = {around_before}"
+				after = f"{around_after}; *{reused} = __nikaia_fresh; {reused} }}"
+			}
 		}
 		// **Into a field both kinds of text flow into, each value goes as it
 		// is** (ADR-text-representation-v2 D14): a view borrowed, text of its own moved in.

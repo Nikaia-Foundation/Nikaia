@@ -175,20 +175,66 @@ fn ld_columns(ledger: ref Ledger) -> Vec[String] {
 	return out
 }
 
+/// What one unit's functions answer for `write_result_sources`, against the
+/// ledger as it stood when they were asked.
+pub struct ResultColumns {
+	pub sources: Vec[ResultSource],
+	/// `null` where the unit was asked alone: `stored` answers after its
+	/// `sources` are written.
+	pub stored: Vec[PlacesStored]?,
+}
+
+/// **How many units the next batch asks** (#2154): one unit's answer may
+/// change what the next one reads, so a batch is asked against one ledger and
+/// taken in order up to the first unit that changed it. Rarely one does, so a
+/// batch taken whole doubles the next, and a change goes back to one.
+pub fn ledger_batch_next(size: i64, changed: bool, whole: i64) -> i64 {
+	if changed || size >= whole {
+		return if changed { 1 } else { size }
+	}
+	return size.saturating_mul(2)
+}
+
+/// The units of the batch of `size` from `at` on.
+pub fn ledger_batch(at: i64, size: i64, units: i64) -> Vec[i64] {
+	return (at..<at.saturating_add(size).min(units)).collect()
+}
+
+/// `sources` written into `ledger`; whether that changed it.
+fn result_sources_written(mut ledger: Ledger, sources: Vec[ResultSource]) -> bool {
+	let mut changed = false
+	for source in sources {
+		let mut contract = ledger.functions[source.key] ?? continue
+		if contract.borrows != source.borrows || contract.returns != source.returns {
+			changed = true
+			contract.borrows = source.borrows.clone()
+			contract.returns = source.returns.clone()
+		}
+	}
+	return changed
+}
+
 /// What each function's result points into, and what it keeps in a `mut`
 /// parameter's place (ADR-tether-v1 D25, D27, #580): rounds until a round would
-/// write what the one before read (#727, #740), at most eight. `sources` and
-/// `stored` ask the build-time directory for one unit by its place; `package` makes what
+/// write what the one before read (#727, #740), at most eight. `columns` asks
+/// the build-time directory for the units of a batch, at most `whole` at once,
+/// and `stored` for one unit by its place; `package` makes what
 /// every unit reads alike once, as the rounds write nothing it reads (#1277).
+///
+/// **Each unit reads what the ones before it wrote**: what a batch's units
+/// answered counts up to the first that changed the ledger, and the ones after
+/// it are asked again.
 fn write_result_sources(
 	mut ledger: Ledger,
 	units: i64,
+	whole: i64,
 	package: fn(ref Ledger) -> ResultPackage sync,
-	sources: fn(i64, ref Ledger, ref ResultPackage) -> Vec[ResultSource] sync,
+	columns: fn(ref Vec[i64], ref Ledger, ref ResultPackage) -> Vec[ResultColumns] sync,
 	stored: fn(i64, ref Ledger, ref ResultPackage) -> Vec[PlacesStored] sync,
 ) {
 	let shared = package(ledger)
 	let mut before = ld_columns(ledger)
+	let mut size = 1
 	for round in 0..<8 {
 		if round > 0 {
 			let after = ld_columns(ledger)
@@ -198,15 +244,21 @@ fn write_result_sources(
 			before = after
 		}
 		let mut fresh: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
-		for unit in 0..<units {
-			for source in sources(unit, ledger, shared) {
-				let mut contract = ledger.functions[source.key] ?? continue
-				contract.borrows = source.borrows
-				contract.returns = source.returns
+		let mut unit = 0
+		while unit < units {
+			let mut changed = false
+			for answer in columns(ledger_batch(unit, size, units), ledger, shared) {
+				changed = result_sources_written(ledger, answer.sources)
+				let asked = if changed { null } else { answer.stored }
+				for kept in asked ?? stored(unit, ledger, shared) {
+					fresh.insert(kept.key, kept.stores)
+				}
+				unit = unit.saturating_add(1)
+				if changed {
+					break
+				}
 			}
-			for kept in stored(unit, ledger, shared) {
-				fresh.insert(kept.key, kept.stores)
-			}
+			size = ledger_batch_next(size, changed, whole)
 		}
 		let mut keys: Vec[String] = []
 		for (key, _) in ledger.functions {

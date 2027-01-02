@@ -43,8 +43,8 @@ fn check_function_walks_the_fields_of(
 								|| member == "attribute"
 								|| member == "attributes"
 								|| member == "functions" && shape == "fields") {
-									return true
-								}
+						return true
+					}
 				}
 			},
 			else => {},
@@ -701,7 +701,7 @@ fn check_function_shrunk_leaves(
 		return
 	}
 	let mut leaving: Vec[ref Expr] = []
-	check_function_leaving_in(body, leaving)
+	check_function_leaving_in(body, words, collections::BTreeSet(), leaving)
 	for each in visited_in_block(body) {
 		match each {
 			Expr::Return(value, _) => {
@@ -747,16 +747,30 @@ fn check_function_shrunk_leaves(
 /// **The names a body keeps** (ADR-views-v5 D23, #1994): a name returned
 /// (by `return` or as the body's last value, #3958), stored into a place
 /// that is not a local, or put into a container (`push`, `insert`, ...).
+/// A `mut` parameter and `mut self` given a value whole are such a place, the
+/// caller's (#5357).
 /// Syntactic, because it is asked at the `let`, before the uses have been
 /// walked: a `let` over a part of a `mut` place that binds such a name takes
 /// the part, one that binds another views it.
 fn check_function_kept_names(
+	state: ref CheckState,
 	world: ref CheckWorld,
 	body: ref Block,
 ) -> collections::BTreeSet[String] {
 	let words = world.here.words
+	let mut lent: collections::BTreeSet[String] = collections::BTreeSet()
+	if state.changing_self {
+		lent.insert("self")
+	}
+	for frame in state.scope {
+		for local in frame {
+			if local.changing {
+				lent.insert(local.name.clone())
+			}
+		}
+	}
 	let mut leaving: Vec[ref Expr] = []
-	check_function_leaving_in(body, leaving)
+	check_function_leaving_in(body, words, lent, leaving)
 	// The body's last value is returned too (#3958).
 	if body.stmts.len() > 0 {
 		match body.stmts[body.stmts.len() - 1].node {
@@ -800,8 +814,9 @@ fn check_function_kept_names(
 	}
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
 	// A value that leaves keeps every name it is built from or views (D23):
-	// a field of a literal, an item of a list or tuple, either side of `??`,
-	// and an argument whose parameter the callee's result is `from` (D8, D16).
+	// a field of a literal, a part of a variant, an item of a list or tuple,
+	// either side of `??`, what each arm of a choice comes to, and an argument
+	// whose parameter the callee's result is `from` (D8, D16).
 	while leaving.len() > 0 {
 		let value = leaving.pop() ?? break
 		match value {
@@ -855,9 +870,30 @@ fn check_function_kept_names(
 							at += 1
 						}
 					},
+					Expr::Path(segments, _) => {
+						if a_variant_path(state, world, segments) {
+							for arg in args {
+								leaving.push(arg)
+							}
+						}
+					},
 					else => {},
 				}
 			},
+			Expr::If { then_branch, else_branch, .. } => {
+				check_function_block_tail(then_branch, leaving)
+				match else_branch {
+					null => {},
+					other => check_function_block_tail(other, leaving),
+				}
+			},
+			Expr::Match { arms, .. } => {
+				for arm in arms {
+					let comes_to = arm.body
+					leaving.push(comes_to)
+				}
+			},
+			Expr::Block(block, _) => check_function_block_tail(block, leaving),
 			else => {},
 		}
 	}
@@ -1263,9 +1299,24 @@ fn check_function_from_params(world: ref CheckWorld, key: String) -> Vec[i64] {
 	return out
 }
 
+/// The last value of a block, pushed to `out`.
+fn check_function_block_tail(block: ref Block, mut out: Vec[ref Expr]) {
+	if block.stmts.len() > 0 {
+		match block.stmts[block.stmts.len() - 1].node {
+			Stmt::Expr(value) => out.push(value),
+			else => {},
+		}
+	}
+}
+
 /// The `return`s and the stores into a place that is not a local, in a block
-/// and the blocks inside it.
-fn check_function_leaving_in(block: ref Block, mut out: Vec[ref Expr]) {
+/// and the blocks inside it. A name among `lent` is the caller's place.
+fn check_function_leaving_in(
+	block: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	lent: ref collections::BTreeSet[String],
+	mut out: Vec[ref Expr],
+) {
 	for stmt in block.stmts {
 		match stmt.node {
 			Stmt::Return(value) => {
@@ -1276,19 +1327,23 @@ fn check_function_leaving_in(block: ref Block, mut out: Vec[ref Expr]) {
 			},
 			Stmt::Assign { target, value, .. } => {
 				match target {
-					Expr::Variable(_, _) => {},
+					Expr::Variable(name, _) => {
+						if lent.contains(words.resolve(name)) {
+							out.push(value)
+						}
+					},
 					else => out.push(value),
 				}
 			},
 			else => {},
 		}
 		for inner in check_visit_stmt_blocks(stmt.node) {
-			check_function_leaving_in(inner, out)
+			check_function_leaving_in(inner, words, lent, out)
 		}
 	}
 }
 
-/// **The text a cut is cut from** (ADR-text-representation-v2 D32, #1589): `line[a..b]`
+/// **The text a cut is cut from** (ADR-text-representation-v2 D32, #1589): `line[a..<b]`
 /// of a name. A `let mut` that grows such a cut is given `line`'s text, which
 /// it then changes. A trim (`line.trim()`, `line.trim_end()`) is a cut too:
 /// its result lies inside `line` as well.
@@ -1511,14 +1566,18 @@ fn check_function_grammar[H: CheckHost](
 		for option in rule.config {
 			// **A build option's name is the compiler's** (ADR-grammar-variants-v1
 			// D5): an option of the grammar called so could not be told from
-			// it at the call; `item_cap:` bounds a stream's items (ADR-grammar-typed-read-v2 D15).
+			// it at the call; `item_cap:` bounds a stream's items (ADR-grammar-typed-read-v2 D15),
+			// `depth:` how deep the input may nest (ADR-recursion-depth-v1 D7).
 			let option_name = world.words.resolve(option.name).clone()
-			if option_name == "positions" || option_name == "words" || option_name == "item_cap" {
+			if option_name == "positions"
+				|| option_name == "words"
+				|| option_name == "item_cap"
+				|| option_name == "depth" {
 				state.findings.push(check_refusal(
 					"NK1410",
 					option.default_span,
 					f"The rule `{world.words.resolve(rule.name)}` declares an option `{option_name}`, which is the name of a build option of every entry.",
-					[f"`{option_name}:` at a call is the compiler's (ADR-grammar-variants-v1 D5, ADR-grammar-input-v1 D10, ADR-grammar-typed-read-v2 D15), so a call could not say which of the two it sets."],
+					[f"`{option_name}:` at a call is the compiler's (ADR-grammar-variants-v1 D5, ADR-grammar-input-v1 D10, ADR-grammar-typed-read-v2 D15, ADR-recursion-depth-v1 D7), so a call could not say which of the two it sets."],
 					"Give the option another name.",
 				))
 			}
@@ -2149,6 +2208,7 @@ fn check_function_tail_checks[H: CheckHost](
 					if !expected.is_a_view() {
 						state.mut_parameters_copied_out(world, value)
 						state.a_proved_base_given_back(world, value, shown)
+						state.a_lent_base_given_back(world, value, shown, span)
 					}
 				}
 				// **`s.bytes` handed back is kept beyond the text**, as at a
@@ -2421,7 +2481,8 @@ fn check_function_fn[H: CheckHost](
 		for b in g.bounds {
 			bounds.push(world.words.resolve(b).clone())
 		}
-		declared.insert(world.words.resolve(g.name).clone(), bounds)
+		// A bound is every trait it requires too (ADR-required-traits-v1 D2).
+		declared.insert(world.words.resolve(g.name).clone(), names_with_required(world, bounds))
 	}
 	let mut parameters: collections::BTreeSet[String] = collections::BTreeSet()
 	parameters.insert("Self")
@@ -2431,27 +2492,7 @@ fn check_function_fn[H: CheckHost](
 	// through it takes and hands back (ADR-generic-traits-v1 D7).
 	let outer_bound_arguments = state.bound_arguments.clone()
 	let outer_projection_fixes = state.projection_fixes.clone()
-	for g in generics {
-		let parameter = world.words.resolve(g.name).clone()
-		for fixes in g.fixes {
-			for f in fixes {
-				state.projection_fixes.insert(
-					f"{parameter}.{world.words.resolve(f.name)}",
-					host.type_of(f.ty),
-				)
-			}
-		}
-		for (at, b) in g.bounds.iter().enumerate() {
-			if at >= g.bound_args.len() || g.bound_args[at].len() == 0 {
-				continue
-			}
-			let mut written: Vec[Ty] = []
-			for t in g.bound_args[at] {
-				written.push(host.type_of(t))
-			}
-			state.bound_arguments.insert(f"{parameter} {world.words.resolve(b)}", written)
-		}
-	}
+	check_function_bounds_said(state, world, host, generics)
 	// **A small copy's `self` is lowered by value** (#3939): the body reads
 	// it as an owned copy, so nothing in it is a reference to `self`.
 	let by_value = inherent
@@ -2580,7 +2621,7 @@ fn check_function_fn[H: CheckHost](
 	let outer_grown_only = state.flow.grown_only_text.clone()
 	state.flow.grown_only_text = grown_only_text_of(world.here.words, body)
 	let outer_kept = state.flow.kept_names.clone()
-	state.flow.kept_names = check_function_kept_names(world, body)
+	state.flow.kept_names = check_function_kept_names(state, world, body)
 	let outer_homes = state.flow.homes.clone()
 	let outer_home_types = state.flow.home_types.clone()
 	check_function_homes(state, world, body, expected)
@@ -3554,4 +3595,72 @@ fn check_function_shape_reason(
 		}
 	}
 	return (f"`{parameter}` in its parameter list", 0)
+}
+
+/// **What the bounds of `generics` say**: a bound's arguments and the
+/// associated types it fixes, of its own trait and of the ones that requires
+/// (ADR-generic-traits-v1 D7, ADR-required-traits-v1 D2). For a function's
+/// brackets and an `impl`'s head alike.
+pub fn check_function_bounds_said[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	generics: ref Vec[GenericParam],
+) sync {
+	for g in generics {
+		let parameter = world.words.resolve(g.name).clone()
+		for fixes in g.fixes {
+			for f in fixes {
+				state.projection_fixes.insert(
+					f"{parameter}.{world.words.resolve(f.name)}",
+					host.type_of(f.ty),
+				)
+			}
+		}
+		for (at, b) in g.bounds.iter().enumerate() {
+			if at >= g.bound_args.len() || g.bound_args[at].len() == 0 {
+				continue
+			}
+			let mut written: Vec[Ty] = []
+			for t in g.bound_args[at] {
+				written.push(host.type_of(t))
+			}
+			state.bound_arguments.insert(f"{parameter} {world.words.resolve(b)}", written)
+		}
+		// What the bounds give the traits they require.
+		let mut bounds: Vec[RequiredTrait] = []
+		for (at, b) in g.bounds.iter().enumerate() {
+			let mut args: Vec[Ty] = []
+			match g.bound_args.get(at) {
+				null => {},
+				written => {
+					for t in written {
+						args.push(host.type_of(t))
+					}
+				},
+			}
+			let mut fixes: Vec[(String, Ty)] = []
+			match g.fixes.get(at) {
+				null => {},
+				fixed => {
+					for f in fixed {
+						fixes.push((world.words.resolve(f.name).clone(), host.type_of(f.ty)))
+					}
+				},
+			}
+			bounds.push(RequiredTrait { name: world.words.resolve(b).clone(), args, fixes })
+		}
+		for required in with_required(world, bounds) {
+			let key = f"{parameter} {required.name}"
+			if !required.args.is_empty() && !state.bound_arguments.contains_key(key) {
+				state.bound_arguments.insert(key, required.args.clone())
+			}
+			for (own, ty) in required.fixes {
+				let place = f"{parameter}.{own}"
+				if !state.projection_fixes.contains_key(place) {
+					state.projection_fixes.insert(place, ty.clone())
+				}
+			}
+		}
+	}
 }

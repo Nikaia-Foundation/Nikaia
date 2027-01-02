@@ -1,4 +1,4 @@
-// A literal of a type of a dependency is a construction (ADR-369 D2,
+// A literal of a type of a dependency is a construction (ADR-contracts-v1 D19,
 // #2766): `level::Level { v: 11 }` breaks the rule the type publishes and
 // is refused, as the package's own literal would be; `{ v: 4 }` keeps it.
 // It was built unchecked.

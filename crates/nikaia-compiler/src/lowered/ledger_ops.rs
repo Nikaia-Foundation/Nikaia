@@ -15,6 +15,8 @@ pub(crate) fn entries_where(ledger: &Ledger, kept: &mut impl ::core::ops::FnMut(
     for (key, methods) in ledger.traits.iter() { if kept(key) { out.traits.insert(nikaia_std::block::Text::from(key.to_string()), methods.copy_owned()); } }
     out.trait_params.clear();
     for (key, params) in ledger.trait_params.iter() { if kept(key) { out.trait_params.insert(nikaia_std::block::Text::from(key.to_string()), params.copy_owned()); } }
+    out.trait_supers.clear();
+    for (key, supers) in ledger.trait_supers.iter() { if kept(key) { out.trait_supers.insert(nikaia_std::block::Text::from(key.to_string()), supers.copy_owned()); } }
     out.trait_types.clear();
     for (key, types) in ledger.trait_types.iter() { if kept(key) { out.trait_types.insert(nikaia_std::block::Text::from(key.to_string()), types.copy_owned()); } }
     out.constants.clear();
@@ -51,14 +53,25 @@ pub fn absorb_into(ledger: &mut Ledger, module: Option<&str>, renames: &collecti
     for (field, holds) in other.code_locks.iter() {
         let holds = *holds;
         let (head, _) = nikaia_std::index::or(field.split_once('.'), || (field, ""));
-        if qualified && declared.contains(nikaia_std::index::as_text(&head)) { ledger.code_locks.insert(format!("{}::{}", prefix, field), holds); } else { ledger.code_locks.insert(nikaia_std::block::Text::from(field.to_string()), holds); }
+        if qualified && declared.contains(nikaia_std::index::as_text(&head)) { ledger.code_locks.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = prefix, __nikaia_f1 = field] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), holds); } else { ledger.code_locks.insert(nikaia_std::block::Text::from(field.to_string()), holds); }
     }
     for (field, set) in other.code_throws.iter() {
         let (head, _) = nikaia_std::index::or(field.split_once('.'), || (field, ""));
-        if qualified && declared.contains(nikaia_std::index::as_text(&head)) { ledger.code_throws.insert(format!("{}::{}", prefix, field), set.copy_owned()); } else { ledger.code_throws.insert(nikaia_std::block::Text::from(field.to_string()), set.copy_owned()); }
+        if qualified && declared.contains(nikaia_std::index::as_text(&head)) { ledger.code_throws.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = prefix, __nikaia_f1 = field] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), set.copy_owned()); } else { ledger.code_throws.insert(nikaia_std::block::Text::from(field.to_string()), set.copy_owned()); }
+    }
+    if qualified {
+        for (owner, contract) in other.types.iter() {
+            for field in contract.fields.iter() {
+                if !contract.public || !field.public || !check_core_stmt_holds_code(&field.ty) { continue; }
+                let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = prefix, __nikaia_f1 = owner, __nikaia_f2 = field.name] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}::{}.{}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+                if !ledger.code_throws.contains_key(nikaia_std::index::as_text(&key)) { ledger.code_throws.insert(key, vec![String::from("?")]); }
+            }
+        }
     }
     let mut kept: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for (from, to) in renames.iter() { if !qualified || *from != prefix { kept.insert(nikaia_std::block::Text::from(from.to_string()), nikaia_std::block::Text::from(to.to_string())); } }
+    let changes = qualified || !kept.is_empty();
+    let ours = if qualified { declared.copy_owned() } else { collections::BTreeSet::new() };
     for (name, contract) in other.functions.iter() {
         let mut entry = contract.clone();
         if entry.signature.is_some() {
@@ -69,11 +82,11 @@ pub fn absorb_into(ledger: &mut Ledger, module: Option<&str>, renames: &collecti
             let mut params: Vec<(String, Ty)> = vec![];
             params.reserve(signature.params.iter().size_hint().0); for (param, ty) in signature.params.iter() { params.push((nikaia_std::block::Text::from(param.to_string()), qualified_ty(ty, &prefix, qualified, &declared, &kept))); }
             signature.params = params;
-            if qualified {
+            if changes {
                 let mut bounds: Vec<(String, Vec<String>)> = vec![];
                 bounds.reserve(signature.bounds.iter().size_hint().0); for (variable, traits) in signature.bounds.iter() {
                     let mut named: Vec<String> = vec![];
-                    for name in traits.iter() { if declared.contains(nikaia_std::index::as_text(&name)) { named.push(format!("{}::{}", prefix, name)); } else { named.push(nikaia_std::block::Text::from(name.to_string())); } }
+                    named.reserve(traits.iter().size_hint().0); for name in traits.iter() { named.push(absorbed_name(name, &prefix, &ours, &kept)); }
                     bounds.push((nikaia_std::block::Text::from(variable.to_string()), named));
                 }
                 signature.bounds = bounds;
@@ -82,7 +95,7 @@ pub fn absorb_into(ledger: &mut Ledger, module: Option<&str>, renames: &collecti
             options.reserve(signature.config.iter().size_hint().0); for option in signature.config.iter() {
                 let mut changed = option.clone();
                 changed.ty = qualified_ty(&option.ty, &prefix, qualified, &declared, &kept);
-                if qualified { changed.default = qualified_default(&option.default, &prefix, &declared); }
+                if changes { changed.default = qualified_default(&option.default, &prefix, &ours, &kept); }
                 options.push(changed);
             }
             signature.config = options;
@@ -95,19 +108,19 @@ pub fn absorb_into(ledger: &mut Ledger, module: Option<&str>, renames: &collecti
             }
             entry.signature = Some(signature);
         }
-        if qualified {
+        if changes {
             let mut fails: Vec<String> = vec![];
-            for kind in contract.fails_with.iter() { if declared.contains(nikaia_std::index::as_text(&kind)) { fails.push(format!("{}::{}", prefix, kind)); } else { fails.push(nikaia_std::block::Text::from(kind.to_string())); } }
+            fails.reserve(contract.fails_with.iter().size_hint().0); for kind in contract.fails_with.iter() { fails.push(absorbed_name(kind, &prefix, &ours, &kept)); }
             fails.sort();
             entry.fails_with = fails;
             let mut attributes: Vec<String> = vec![];
             attributes.reserve(contract.parameter_attributes.iter().size_hint().0); for attribute in contract.parameter_attributes.iter() {
                 let (parameter, text) = match attribute.split_once(": ") { Some(__nikaia_value) => __nikaia_value, None => continue };
-                attributes.push(format!("{}: {}", parameter, qualified_default(text, &prefix, &declared)));
+                attributes.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter, __nikaia_f1 = qualified_default(text, &prefix, &ours, &kept)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1));
             }
             entry.parameter_attributes = attributes;
             let mut own: Vec<String> = vec![];
-            own.reserve(contract.attributes.iter().size_hint().0); for attribute in contract.attributes.iter() { own.push(qualified_default(attribute, &prefix, &declared)); }
+            own.reserve(contract.attributes.iter().size_hint().0); for attribute in contract.attributes.iter() { own.push(qualified_default(attribute, &prefix, &ours, &kept)); }
             entry.attributes = own;
         }
         if qualified { entry.rebuilds = vec![]; }
@@ -119,18 +132,18 @@ pub fn absorb_into(ledger: &mut Ledger, module: Option<&str>, renames: &collecti
         fields.reserve(contract.fields.iter().size_hint().0); for field in contract.fields.iter() {
             let mut changed = field.clone();
             changed.ty = qualified_ty(&field.ty, &prefix, qualified, &declared, &kept);
-            if qualified {
-                changed.default = qualified_default(&field.default, &prefix, &declared);
+            if changes {
+                changed.default = qualified_default(&field.default, &prefix, &ours, &kept);
                 let mut attributes: Vec<String> = vec![];
-                attributes.reserve(field.attributes.iter().size_hint().0); for attribute in field.attributes.iter() { attributes.push(qualified_default(attribute, &prefix, &declared)); }
+                attributes.reserve(field.attributes.iter().size_hint().0); for attribute in field.attributes.iter() { attributes.push(qualified_default(attribute, &prefix, &ours, &kept)); }
                 changed.attributes = attributes;
             }
             fields.push(changed);
         }
         entry.fields = fields;
-        if qualified {
+        if changes {
             let mut attributes: Vec<String> = vec![];
-            attributes.reserve(contract.attributes.iter().size_hint().0); for attribute in contract.attributes.iter() { attributes.push(qualified_default(attribute, &prefix, &declared)); }
+            attributes.reserve(contract.attributes.iter().size_hint().0); for attribute in contract.attributes.iter() { attributes.push(qualified_default(attribute, &prefix, &ours, &kept)); }
             entry.attributes = attributes;
         }
         let mut variants: Vec<VariantContract> = vec![];
@@ -140,13 +153,13 @@ pub fn absorb_into(ledger: &mut Ledger, module: Option<&str>, renames: &collecti
             holds.reserve(variant.holds.iter().size_hint().0); for held in variant.holds.iter() {
                 let mut part = held.clone();
                 part.ty = qualified_ty(&held.ty, &prefix, qualified, &declared, &kept);
-                if qualified { part.default = qualified_default(&held.default, &prefix, &declared); }
+                if changes { part.default = qualified_default(&held.default, &prefix, &ours, &kept); }
                 holds.push(part);
             }
             changed.holds = holds;
-            if qualified {
+            if changes {
                 let mut held: Vec<String> = vec![];
-                held.reserve(variant.attributes.iter().size_hint().0); for attribute in variant.attributes.iter() { held.push(qualified_default(attribute, &prefix, &declared)); }
+                held.reserve(variant.attributes.iter().size_hint().0); for attribute in variant.attributes.iter() { held.push(qualified_default(attribute, &prefix, &ours, &kept)); }
                 changed.attributes = held;
             }
             variants.push(changed);
@@ -156,26 +169,75 @@ pub fn absorb_into(ledger: &mut Ledger, module: Option<&str>, renames: &collecti
     }
     for (trait_name, types) in other.implementations.iter() {
         let mut widened = types.copy_owned();
-        if qualified { for ty in types.iter() { widened.insert(format!("{}::{}", prefix, ty)); } }
-        if qualified { widen(ledger, format!("{}::{}", prefix, trait_name), &widened); }
+        if qualified { for ty in types.iter() { widened.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = prefix, __nikaia_f1 = ty] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)); } }
+        for ty in types.iter() { widened.insert(renamed_path(ty, &kept)); }
+        if qualified { widen(ledger, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = prefix, __nikaia_f1 = trait_name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), &widened); }
         widen(ledger, nikaia_std::block::Text::from(trait_name.to_string()), &widened);
+        let read_as = renamed_path(trait_name, &kept);
+        if read_as != *trait_name { widen(ledger, read_as, &widened); }
     }
     for (name, methods) in other.traits.iter() { ledger.traits.insert(key_under(name, &prefix, qualified), methods.copy_owned()); }
     for (name, params) in other.trait_params.iter() {
         let mut named: Vec<(String, Vec<String>)> = vec![];
         named.reserve(params.iter().size_hint().0); for (param, bounds) in params.iter() {
             let mut traits: Vec<String> = vec![];
-            for bound in bounds.iter() { if qualified && declared.contains(nikaia_std::index::as_text(&bound)) { traits.push(format!("{}::{}", prefix, bound)); } else { traits.push(nikaia_std::block::Text::from(bound.to_string())); } }
+            traits.reserve(bounds.iter().size_hint().0); for bound in bounds.iter() { traits.push(absorbed_name(bound, &prefix, &ours, &kept)); }
             named.push((nikaia_std::block::Text::from(param.to_string()), traits));
         }
         ledger.trait_params.insert(key_under(name, &prefix, qualified), named);
     }
-    for (name, supers) in other.trait_supers.iter() { ledger.trait_supers.insert(key_under(name, &prefix, qualified), supers.copy_owned()); }
+    for (name, supers) in other.trait_supers.iter() {
+        let mut named: Vec<String> = vec![];
+        named.reserve(supers.iter().size_hint().0); for written in supers.iter() {
+            let mut one = required_trait(written, &collections::BTreeSet::new());
+            if qualified && declared.contains(nikaia_std::index::as_text(&one.name)) { one.name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = prefix, __nikaia_f1 = one.name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1); }
+            let mut args: Vec<Ty> = vec![];
+            args.reserve(one.args.iter().size_hint().0); for t in one.args.iter() { args.push(qualified_ty(t, &prefix, qualified, &declared, &kept)); }
+            let mut fixes: Vec<(String, Ty)> = vec![];
+            fixes.reserve(one.fixes.iter().size_hint().0); for (own, t) in one.fixes.iter() { fixes.push((nikaia_std::block::Text::from(own.to_string()), qualified_ty(t, &prefix, qualified, &declared, &kept))); }
+            named.push(required_text(&RequiredTrait { name: nikaia_std::block::Text::from(one.name.to_string()), args, fixes }));
+        }
+        ledger.trait_supers.insert(key_under(name, &prefix, qualified), named);
+    }
     for (key, written) in other.impl_keys.iter() { ledger.impl_keys.insert(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::Text::from(written.to_string())); }
     for (name, types) in other.trait_types.iter() { ledger.trait_types.insert(key_under(name, &prefix, qualified), types.copy_owned()); }
     for (key, fixed) in other.impl_types.iter() { ledger.impl_types.insert(nikaia_std::block::Text::from(key.to_string()), fixed.copy_owned()); }
+    for (key, heads) in other.impl_heads.iter() {
+        let (trait_name, ty) = match key.split_once(" for ") { Some(__nikaia_value) => __nikaia_value, None => continue };
+        #[allow(unused_mut)] let mut named: Vec<String> = vec![];
+        named.reserve(heads.iter().size_hint().0); for written in heads.iter() { named.push(qualified_head(written, &prefix, qualified, &declared, &kept)); }
+        let own_trait = qualified_name_of(trait_name, &prefix, qualified, &declared); #[allow(unused_mut, clippy::redundant_locals)] let mut named = named;
+        let own_type = qualified_name_of(ty, &prefix, qualified, &declared); #[allow(unused_mut, clippy::redundant_locals)] let mut named = named;
+        ledger.impl_heads.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = own_trait, __nikaia_f1 = own_type] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} for {}", __nikaia_f0, __nikaia_f1), named);
+    }
     for (name, bounds) in other.trait_rust_types.iter() { ledger.trait_rust_types.insert(key_under(name, &prefix, qualified), bounds.copy_owned()); }
     for (name, ty) in other.constants.iter() { ledger.constants.insert(key_under(name, &prefix, qualified), qualified_ty(ty, &prefix, qualified, &declared, &kept)); }
+}
+
+pub(crate) fn qualified_name_of(name: &str, prefix: &str, qualified: bool, declared: &collections::BTreeSet<String>) -> String {
+    if qualified && declared.contains(nikaia_std::index::as_text(&name)) { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = prefix, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1); }
+    nikaia_std::block::Text::from(name.to_string())
+}
+
+pub(crate) fn qualified_head(written: &str, prefix: &str, qualified: bool, declared: &collections::BTreeSet<String>, kept: &collections::BTreeMap<String, String>) -> String {
+    let mut head = impl_head_read(written);
+    let mut parameters: Vec<(String, Vec<String>)> = vec![];
+    parameters.reserve(head.parameters.iter().size_hint().0); for (name, bounds) in head.parameters.iter() {
+        let mut named: Vec<String> = vec![];
+        named.reserve(bounds.iter().size_hint().0); for bound in bounds.iter() {
+            let one = required_trait(bound, &collections::BTreeSet::new());
+            let mut args: Vec<Ty> = vec![];
+            args.reserve(one.args.iter().size_hint().0); for t in one.args.iter() { args.push(qualified_ty(t, prefix, qualified, declared, kept)); }
+            #[allow(unused_mut)] let mut fixes: Vec<(String, Ty)> = vec![];
+            fixes.reserve(one.fixes.iter().size_hint().0); for (own, t) in one.fixes.iter() { fixes.push((nikaia_std::block::Text::from(own.to_string()), qualified_ty(t, prefix, qualified, declared, kept))); }
+            let own_name = qualified_name_of(&one.name, prefix, qualified, declared); #[allow(unused_mut, clippy::redundant_locals)] let mut fixes = fixes;
+            named.push(required_text(&RequiredTrait { name: own_name, args, fixes }));
+        }
+        parameters.push((nikaia_std::block::Text::from(name.to_string()), named));
+    }
+    head.parameters = parameters;
+    head.target = qualified_ty(&head.target, prefix, qualified, declared, kept);
+    head.written()
 }
 
 pub fn nothing_described(descriptions: &Ledger) -> bool { descriptions.functions.is_empty() && descriptions.types.is_empty() && descriptions.traits.is_empty() && descriptions.trait_params.is_empty() && descriptions.trait_supers.is_empty() && descriptions.trait_types.is_empty() && descriptions.trait_rust_types.is_empty() && descriptions.impl_types.is_empty() && descriptions.implementations.is_empty() }
@@ -201,7 +263,7 @@ pub(crate) fn widen(ledger: &mut Ledger, name: String, types: &collections::BTre
     ledger.implementations.insert(name, all);
 }
 
-pub(crate) fn qualified_default(text: &str, prefix: &str, declared: &collections::BTreeSet<String>) -> String {
+pub(crate) fn qualified_default(text: &str, prefix: &str, declared: &collections::BTreeSet<String>, renames: &collections::BTreeMap<String, String>) -> String {
     let c: Vec<scalar> = nikaia_std::list::scalars(text.chars());
     let mut out: String = String::from("");
     let mut at: i64 = 0;
@@ -233,6 +295,13 @@ pub(crate) fn qualified_default(text: &str, prefix: &str, declared: &collections
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
             let after_path = start >= 2 && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::sub::<i64>(start, 1)) as usize) } == ':' && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::sub::<i64>(start, 2)) as usize) } == ':';
+            let before_path = ((unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize) < c.len() && *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == ':' && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(at, 1)) as usize) } == ':';
+            if before_path && !after_path && renames.contains_key(nikaia_std::index::as_text(&word)) {
+                let read_as = nikaia_std::index::or(*nikaia_std::index::get(&renames, &word), || "");
+                if read_as.is_empty() { at = unsafe { nikaia_std::proven::add::<i64>(at, 2) }; }
+                out.push_str(read_as);
+                continue;
+            }
             if !after_path && declared.contains(nikaia_std::index::as_text(&word)) {
                 out.push_str(prefix);
                 out.push_str("::");
@@ -246,8 +315,13 @@ pub(crate) fn qualified_default(text: &str, prefix: &str, declared: &collections
     out
 }
 
+pub(crate) fn absorbed_name(name: &str, prefix: &str, declared: &collections::BTreeSet<String>, renames: &collections::BTreeMap<String, String>) -> String {
+    if declared.contains(nikaia_std::index::as_text(&name)) { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = prefix, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1); }
+    renamed_path(name, renames)
+}
+
 pub(crate) fn key_under(name: &str, prefix: &str, qualified: bool) -> String {
-    if qualified { return format!("{}::{}", prefix, name); }
+    if qualified { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = prefix, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1); }
     nikaia_std::block::Text::from(name.to_string())
 }
 

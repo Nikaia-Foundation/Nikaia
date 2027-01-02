@@ -127,7 +127,7 @@ Before filing, run `nikaia run scripts/issue-check.nika -- --body - < FILE` (or
   * A promise of proof traces every fact each site (or the probe) needs, both
     sides of the goal; a fact no item builds or no form says (`ensures` reads
     only parameters and `result`; a parameter is bounded only by a precondition,
-    ADR-269 D5) is a gap (I6). Every claim of what the walk does
+    ADR-contracts-v1 D4) is a gap (I6). Every claim of what the walk does
     today carries its `--bounds` row; a solver figure is named as such.
   * A site with field rules (ADR-prover-found-facts-v1 D2, D7) has a probe reduced from the real
     code (the function, every `ref mut self` method, stubs keeping field

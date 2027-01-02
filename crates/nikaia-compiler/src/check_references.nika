@@ -420,6 +420,7 @@ impl CheckState {
 		// not, so a method's argument sits one further along.
 		let mut takes_a_receiver = false
 		let mut changes = false
+		let mut lent_as_the_traits = false
 		let mut position = at
 		let held: Signature? = contract.signature?.clone()
 		if held != null {
@@ -434,6 +435,7 @@ impl CheckState {
 			if position < signature.params.len() {
 				let name = signature.params[position].0
 				changes = signature.mutable.contains(name)
+				lent_as_the_traits = contract.lends.contains(name)
 			}
 		}
 		if changes {
@@ -459,7 +461,14 @@ impl CheckState {
 		// `NK1342`): how it goes in is not decided by its type, so the wrap
 		// below asks, as it does for a position the callee keeps.
 		if found.is_open() && check_reference_an_option(want) {
-			return false
+			// **A number no use typed yet is put in as the number**, lent
+			// inside the option (#5941): `Some(&2)` for the `T?` of a trait.
+			if !lent_as_the_traits || !self.number_shaped(world, given_expr) {
+				return false
+			}
+			self.facts.nullable_args.insert(id_of(given_expr) as i64, FactWrap::Constructor)
+			self.facts.lent_args.insert(id_of(given_expr) as i64)
+			return true
 		}
 		// **A lambda written in place for a `std` entry is handed over, not
 		// lent**: the entry's counterpart takes an `impl FnOnce` by value.

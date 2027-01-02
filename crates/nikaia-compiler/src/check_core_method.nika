@@ -19,6 +19,71 @@ fn check_core_method_named(name: String) -> Ty {
 	return Ty::Named { name: name.clone(), args: [], view: false }
 }
 
+/// **What `ty` is in the copy under way** (ADR-304 D6, D8): a walked type
+/// parameter, and a name an arm `Struct(s)` binds, is the type it stands for;
+/// `?` where no turn says it.
+fn check_core_method_in_this_copy(state: ref CheckState, ty: ref Ty) -> Ty {
+	return match ty.unseen().owned() {
+		Ty::Named { name, args, .. } if args.len() == 0 => {
+			let held: String? = state.flow.held_types.get(name)?.clone()
+			if held != null {
+				return parse(held ?? "")
+			}
+			if state.type_parameters.contains_key(name) {
+				let stands_for: String? = state.flow.walked_types.get(name)?.clone()
+				// The type of a function's result has no walked parameter.
+				if stands_for != null || state.flow.turn_bindings.contains_key(name) {
+					return parse(stands_for ?? "")
+				}
+			}
+			check_core_method_named(name)
+		},
+		Ty::Named { name, args, .. } => Ty::Named {
+			name: name.clone(),
+			args: args.iter().map(fn(a) { check_core_method_in_this_copy(state, a) }).collect(),
+			view: false,
+		},
+		Ty::Nullable(inner) => Ty::Nullable(check_core_method_in_this_copy(state, inner)),
+		else => ty.clone(),
+	}
+}
+
+/// **Whether a value of type `held` is one of the struct a turn goes
+/// through**, `on` as written, as it is or seen through (`Shared[Point]`). A
+/// type nothing is known of is let through, and an argument of a generic type
+/// too.
+fn check_core_method_is_the_walked(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	held: ref Ty,
+	on: String,
+) -> bool sync {
+	match held {
+		Ty::Unknown | Ty::Var { .. } | Ty::Never => return true,
+		Ty::Named { name, args, .. } => {
+			let walked = check_reflect_plain(parse(on))
+			let (base, given) = match walked {
+				Ty::Named { name, args, .. } => (name.clone(), args.len()),
+				else => return true,
+			}
+			if type_last_segment(name) == base {
+				return given == 0
+					|| args.len() == 0
+					|| held.holds_unknown()
+					|| check_reflect_written(held) == walked.text()
+			}
+		},
+		else => return false,
+	}
+	let through = state.seen_through(world, held) ?? return false
+	return check_core_method_is_the_walked(
+		state,
+		world,
+		check_core_method_in_this_copy(state, through),
+		on,
+	)
+}
+
 /// The last segment of a path, `ty::base`.
 fn check_core_method_base(name: String) -> String {
 	let parts: Vec[ref String] = name.split("::").collect()
@@ -163,7 +228,8 @@ fn check_core_method_an_empty_map_read(
 		|| method == "remove"
 	// **What a set is asked for types it** (ADR-285 D43, #4614): the mark
 	// stays until the argument is walked (`check_core_call_on_set_asked`).
-	let looks_up = method == "contains" || method == "remove"
+	// So does what is put into one, and what a list is asked for (ADR-135 D2).
+	let looks_up = method == "contains" || method == "remove" || method == "insert"
 	if !reads && !looks_up {
 		return -1
 	}
@@ -177,9 +243,13 @@ fn check_core_method_an_empty_map_read(
 	}
 	let local: CheckLocal = state.binding(name) ?? return -1
 	let at: i64 = local.empty_list ?? return -1
+	if state.flow.empty_arguments.contains_key(at) {
+		return -1
+	}
 	let of_a_map = reads && state.flow.empty_maps.contains(at)
 	let of_a_set = looks_up && a_set_type(state.flow.empty_types[at] ?? "")
-	if !counts && !of_a_map && !of_a_set {
+	let of_a_list = method == "contains" && check_core_call_on_a_list_let(state, at)
+	if !counts && !of_a_map && !of_a_set && !of_a_list {
 		return -1
 	}
 	let held: String = state.flow.empty_lists[at]?.0?.clone() ?? return -1
@@ -344,7 +414,7 @@ fn check_core_method_ledger_type(on: ref Ty, bytes: bool) -> String {
 /// The name of the program's own type whose method `written` is, its type
 /// arguments left off; empty for any other. **A generic type's method is
 /// one body for every instance** (#3605): its frame and its postconditions
-/// are keyed by the bare name (ADR-prover-found-facts-v1 D12, ADR-269 D17),
+/// are keyed by the bare name (ADR-prover-found-facts-v1 D12, ADR-contracts-v1 D13),
 /// so a call of a method that only lends `self` changes none of its fields.
 fn check_core_method_own_type(
 	world: ref CheckWorld,
@@ -508,10 +578,8 @@ fn check_core_method_a_listed_call[H: CheckHost](
 		return Ty::Unknown
 	}
 	let service = check_core_expr(state, world, host, args[0], span)
-	let turn: CheckUnrolling? = check_core_turn_of(
-		state,
-		check_core_local_named(world, receiver),
-	)
+	let called = check_core_local_named(world, receiver)
+	let mut turn: CheckUnrolling? = check_core_turn_of(state, called)
 	let given = match args[1] {
 		Expr::Closure { params, mutable, body, .. } if params.len() == 1 => {
 			let bound = state.lambda_parameter(
@@ -523,11 +591,34 @@ fn check_core_method_a_listed_call[H: CheckHost](
 			)
 			state.scope.push([bound])
 			let before = state.flow.turn_bindings.clone()
-			state.flow.turn_bindings.insert(world.words.resolve(params[0]).clone(), "$params")
+			let turns_before = state.flow.inner_turns.clone()
+			let loops_before = state.flow.loop_turns.clone()
+			let field = world.words.resolve(params[0]).clone()
+			// **The lambda goes through the parameters as a loop does**: of a
+			// function an inner loop stands at, it is an inner one too.
+			if (before.get(called)?.clone() ?? "") == "$inner" {
+				let on = match turn {
+					here => check_functions_params(here.on, here.field.name),
+					null => "",
+				}
+				check_core_inner_enter(state, [field.clone()], node_key(args[1]), "$params", on)
+				let param = state.flow.inner_turns.get(field)?.field?.clone()
+				match turn {
+					here => {
+						turn = here.clone() with { inner: param }
+					},
+					null => {},
+				}
+			} else {
+				state.flow.turn_bindings.insert(field.clone(), "$params")
+				check_core_loop_enter(state, field)
+			}
 			let outer = check_core_lambda_enter(state)
 			let walked = check_core_block(state, world, host, body)
 			let ty = check_core_lambda_leave(state, outer, walked, body)
 			state.flow.turn_bindings = before
+			state.flow.inner_turns = turns_before
+			state.flow.loop_turns = loops_before
 			state.scope.pop()
 			ty
 		},
@@ -793,7 +884,7 @@ fn check_core_method_changes(
 	}
 	// **An element a call changes is a place** (0.0.250, #526), and so is
 	// a part of a list (ADR-views-v5 D11, #1209): `v[2..<4].sort()` sorts
-	// `v[2..4]` itself.
+	// `v[2..=4]` itself.
 	if an_element_beneath(receiver) || check_core_method_a_part(receiver) {
 		state.facts.changed_elements.insert(id_of(receiver) as i64)
 	}
@@ -876,7 +967,8 @@ fn check_core_method_text_searched(
 /// **A list an eager `map` takes, read by its own lambda, is copied**
 /// (#2995): `xs.map(fn(x) { xs.iter()… })` hands the list over while the
 /// lambda still reads it, so the list handed over is a copy, and only where
-/// the lambda names it (`copied_receivers`).
+/// the lambda names it (`copied_receivers`). The call then keeps the copy, not
+/// the list, so the view check is told `Copied` (`handed_as`).
 fn check_core_method_copied_receiver(
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -894,6 +986,7 @@ fn check_core_method_copied_receiver(
 	for arg in args {
 		if reread_mentions(world.words, arg, named) {
 			state.facts.copied_receivers.insert(id_of(receiver) as i64)
+			state.facts.handed_as.insert(id_of(receiver) as i64, HandedAs::Copied)
 			return
 		}
 	}
@@ -1037,6 +1130,17 @@ fn check_core_method_views_of_text(on: ref Ty) -> bool {
 		},
 		else => false,
 	}
+}
+
+/// The `iter` of a list or a set, which hands each element as it is held; a
+/// map's hands pairs made of two views.
+fn check_core_method_walks_its_elements(callee: String) -> bool {
+	return callee == "Vec::iter"
+		|| callee == "Array::iter"
+		|| callee == "BTreeSet::iter"
+		|| callee == "HashSet::iter"
+		|| callee == "collections::BTreeSet::iter"
+		|| callee == "collections::HashSet::iter"
 }
 
 /// A list whose elements are options of a view, `Vec[ref T?]`.
@@ -1509,7 +1613,7 @@ fn check_core_method_called[H: CheckHost](
 	if std_type != "" {
 		state.facts.std_receivers.insert(id_of(expr) as i64, std_type)
 	} else {
-		// **And on the program's own type** (ADR-269 D17, #776): what its
+		// **And on the program's own type** (ADR-contracts-v1 D13, #776): what its
 		// method's postconditions say of the result.
 		let own_type = check_core_method_own_type(world, on, written)
 		if own_type != "" {
@@ -1627,7 +1731,8 @@ fn check_core_method_called[H: CheckHost](
 		state.facts.receiver_views.insert(id_of(expr) as i64)
 		state.holds_views_itself(receiver, on)
 	}
-	if name == "get" && check_core_method_gets_a_view(state, world, on) {
+	if (name == "get" || name == "first" || name == "last")
+		&& check_core_method_gets_a_view(state, world, on) {
 		state.facts.receiver_views.insert(id_of(expr) as i64)
 	}
 	// **A method of a seen value is the held value's** (ADR-281 D23, #2334):
@@ -1706,12 +1811,16 @@ fn check_core_method_called[H: CheckHost](
 		// Of a type said elsewhere: `fold::[u64](0, …)`, `let` or not.
 		state.open_part_asked(answer.first() ?? -1, inside, span)
 	} else if a_tuple(inside) && answer.len() > 1 {
+		// A part of a type said elsewhere asks its number for it (#6051).
+		state.open_parts_met(answer, Ty::Unknown, [], inside, span)
 		state.flow.open_answers.insert(id_of(receiver) as i64, answer)
 	}
 	if state.flow.walk_lent {
 		let lent = state.flow.lent_walks.insert(id_of(expr) as i64)
 	}
 	state.flow.walk_lent = false
+	let handed = state.flow.walk_handed
+	state.flow.walk_handed = false
 	state.flow.receiver_from_text = false
 	// **What `std` resolved is this call's own**: a method called in an
 	// argument (`m.get(parts.join("::"))`) is checked after it and took
@@ -1802,6 +1911,19 @@ fn check_core_method_called[H: CheckHost](
 		state.facts.copied_walks.insert(id_of(expr) as i64)
 		state.flow.lent_walks.remove(id_of(expr) as i64)
 	}
+	// **So does a walk over tuples of copies** (ADR-294 D9.1, #6035): the
+	// lambda compares `(i64, i64)` with another, and a `collect` keeps them.
+	if check_core_method_walks_its_elements(resolved ?? "") {
+		match walked {
+			Ty::Seq { item, .. } => {
+				if state.a_tuple_of_copies(world, item) {
+					state.facts.copied_walks.insert(id_of(expr) as i64)
+					state.flow.lent_walks.remove(id_of(expr) as i64)
+				}
+			},
+			else => {},
+		}
+	}
 	// **A `collect` of tuples a walk lends copies each out** (#2601): the
 	// language below builds no list, set or map from `&(A, B)`, and the
 	// tuple's type says no view, the walk does (`lent_walks`, #1303).
@@ -1887,6 +2009,8 @@ fn check_core_method_called[H: CheckHost](
 		check_core_method_or_default(state, world, expr, unviewed_type(value), span)
 	}
 	if key == "Seq::cloned" {
+		// **Its items are its own**, whatever the walk below it lends.
+		state.flow.lent_walks.remove(id_of(expr) as i64)
 		let lent_walk = state.flow.lent_walks.contains(id_of(receiver) as i64)
 		walked = check_core_method_cloned(state, expr, on, walked, lent_walk)
 	}
@@ -1912,6 +2036,15 @@ fn check_core_method_called[H: CheckHost](
 			// `get`'s is, and lent to a nullable view it opens nothing.
 			let ended = state.flow.list_ends.insert(id_of(expr) as i64)
 			let lent = state.facts.map_gets.insert(id_of(expr) as i64)
+		}
+	} else if handed && check_core_method_a_tuple_inside(value) {
+		// **A tuple a lending walk hands on is a view of the element too**:
+		// its type says no view, the walk does (`lent_walks`).
+		match value {
+			Ty::Nullable(inner) if state.a_tuple_of_copies(world, inner) => {},
+			else => {
+				let lent = state.flow.lent_list_reads.insert(id_of(expr) as i64)
+			},
 		}
 	} else if key == "Vec::get" || key == "Vec::first" || key == "Vec::last" || a_sets_end {
 		match value {
@@ -1966,7 +2099,7 @@ fn check_core_method_called[H: CheckHost](
 	// **`filter` is handed a reference to the item** (ADR-231 D2), and so
 	// are its kin's (`binds_hands_a_view`).
 	// An item that is an open number copies (#594), and so does a range's
-	// item, a number or a `char` (#2103): `(1..3).filter(fn(x) { x > 1 })`.
+	// item, a number or a `char` (#2103): `(1..=3).filter(fn(x) { x > 1 })`.
 	let a_range = match receiver {
 		Expr::Range { .. } => true,
 		else => false,
@@ -3104,6 +3237,16 @@ fn check_core_method_walked[H: CheckHost](
 			state.facts.sized_lengths.insert(id_of(receiver) as i64)
 		}
 	}
+	// **A walk hands out one item per element** (#5222): what
+	// `xs.iter().enumerate()` counts stays below `xs.len()`. The `for` over it
+	// records the length (`check_core_stmt_counted_walk`).
+	if args.len() == 0 && name == "iter" && check_core_method_counted(on) {
+		state.flow.counted_walks.insert(id_of(receiver) as i64)
+		check_core_places_array_length(state, id_of(receiver) as i64, on)
+		if state.elements_take_space(on) {
+			state.facts.sized_lengths.insert(id_of(receiver) as i64)
+		}
+	}
 	// **`m.get(k)` reads the map as `m[k]` does** (#297).
 	// **So does a list's**, an `Option<&T>` as well (#1609).
 	if name == "get" && (check_core_method_a_map(on) || check_core_method_a_list(on)) {
@@ -3214,11 +3357,14 @@ fn check_core_method_walked[H: CheckHost](
 				?? return Ty::Unknown
 			return check_core_method_attribute(name, read)
 		}
+		let mut given: Vec[(Ty, Span)] = []
 		for a in args {
-			check_core_expr(state, world, host, a, span)
+			let found = check_core_expr(state, world, host, a, span)
+			given.push((found, check_span_at(world, a, span)))
 		}
 		if witness >= 0 {
-			check_core_expr(state, world, host, config[witness].value, span)
+			let found = check_core_expr(state, world, host, config[witness].value, span)
+			given.push((found, check_span_at(world, config[witness].value, span)))
 		}
 		// A parameter of a function holds nothing in a value.
 		let turn: CheckUnrolling? = check_core_turn_of(
@@ -3234,7 +3380,25 @@ fn check_core_method_walked[H: CheckHost](
 			state.a_reflected_field_has_two_members(f"{name}(…)", span)
 			return Ty::Unknown
 		}
+		let field: String = check_walked_written(receiver, world.words)
+		if given.len() != 1 {
+			state.a_field_is_read_out_of_one_value(field, given.len() as i64, span)
+			return Ty::Unknown
+		}
 		let unrolling = turn ?? return Ty::Unknown
+		// A function that takes a `meta::Field` is walked at that field, and
+		// what its own type parameters stand for is not known there.
+		let handed = check_core_takes_a_field(world, state.current?.clone() ?? "")
+		for (found, at) in given {
+			if handed {
+				break
+			}
+			let held = check_core_method_in_this_copy(state, found)
+			if !check_core_method_is_the_walked(state, world, held, unrolling.on) {
+				state.a_field_is_read_out_of_its_struct(field, unrolling, held, at)
+				return Ty::Unknown
+			}
+		}
 		return unrolling.field.ty.clone()
 	}
 	let nullable = match on {
@@ -3495,6 +3659,14 @@ fn check_core_method_char_literal(c: scalar) -> String {
 fn check_core_method_a_tuple(ty: ref Ty) -> bool sync {
 	return match ty {
 		Ty::Tuple(_) => true,
+		else => false,
+	}
+}
+
+/// Whether a type is a `(A, B)?`.
+fn check_core_method_a_tuple_inside(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Nullable(inner) => check_core_method_a_tuple(inner),
 		else => false,
 	}
 }

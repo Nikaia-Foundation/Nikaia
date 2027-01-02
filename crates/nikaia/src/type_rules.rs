@@ -3,7 +3,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // crates/nikaia/src/type_rules.rs
 //
 // **A type's rule, an `assert` after a struct's fields**
-// ([ADR-369](../../../docs/specification/adr/adr-369.md)), written out right
+// ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md)), written out right
 // after parsing as the `assert`s it means. The rewrite is Nikaia
 // (`crates/nikaia-compiler/src/type_rules.nika`, ADR-294, #125, R-3): every
 // literal of the type checked where it is built (D2), a method that changes

@@ -1,7 +1,7 @@
 // A write to a `pub` field of a dependency's type through a `let mut`
 // binding or a `mut` parameter keeps the type's rule when the rule reads
 // another field the rest of the block or body never changes
-// (ADR-prover-walk-v1 D3, ADR-369 D2, #3419): `let mut p = lib::Piece {
+// (ADR-prover-walk-v1 D3, ADR-contracts-v1 D19, #3419): `let mut p = lib::Piece {
 // start: 1, end: 2 }` knows `p.end == 2` (`prover_mutable_literal`), and
 // `p.end` of `mut p: lib::Piece` is a name read from the ledger
 // (`prover_dependency_fields`). A write the rule breaks, or one where the

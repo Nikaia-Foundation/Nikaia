@@ -45,9 +45,10 @@ pub(crate) fn call_asked_name(words: &winnow_grammar::InternerContext, aliases: 
     Some(unaliased_in(aliases, &match call_written_name(words, func) { Some(__nikaia_value) => __nikaia_value, None => return None }))
 }
 
-pub(crate) fn call_pausing_key(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, through: &collections::BTreeMap<i64, String>, own: &Ledger, library: &Ledger, func: &Expr) -> Option<String> {
+pub(crate) fn call_pausing_key(code: &collections::BTreeSet<i64>, words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, through: &collections::BTreeMap<i64, String>, own: &Ledger, library: &Ledger, func: &Expr) -> Option<String> {
+    if code.contains(&node_key(func)) { return None; }
     let name = match call_asked_name(words, aliases, through, func) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let constructor = format!("{}::new", name);
+    let constructor = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0);
     if own.functions.contains_key(nikaia_std::index::as_text(&name)) { return call_pausing_when(own, &name); }
     if own.functions.contains_key(nikaia_std::index::as_text(&constructor)) { return call_pausing_when(own, &constructor); }
     call_library_pauses(library, &name)
@@ -72,9 +73,11 @@ pub(crate) fn call_fails_state(ledger: &Ledger, name: &str) -> i64 {
     2
 }
 
-pub(crate) fn call_can_fail(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, through: &collections::BTreeMap<i64, String>, own: &Ledger, library: &Ledger, described: &Ledger, func: &Expr) -> bool {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn call_can_fail(code: &collections::BTreeSet<i64>, words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, through: &collections::BTreeMap<i64, String>, own: &Ledger, library: &Ledger, described: &Ledger, func: &Expr) -> bool {
+    if code.contains(&node_key(func)) { return false; }
     let name = match call_asked_name(words, aliases, through, func) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    let constructor = format!("{}::new", name);
+    let constructor = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0);
     let mut state = call_fails_state(own, &name);
     if state == 0 { state = call_fails_state(own, &constructor); }
     if state == 0 { state = call_fails_state(library, &name); }

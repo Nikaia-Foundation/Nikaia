@@ -118,6 +118,46 @@ pub fn impl_head_bounds(
 	return out
 }
 
+// An `impl`'s head with its parameters and their bounds, as the ledger keeps
+// it (ADR-295 D20).
+fn impl_head_of(
+	view: ref ParsedView,
+	parameters: ref Vec[String],
+	bounded: ref Vec[GenericParam],
+	target: ref Ty,
+) -> ImplHead {
+	let names: collections::BTreeSet[String] = parameters.iter().cloned().collect()
+	let mut declared: Vec[(String, Vec[String])] = []
+	for name in parameters {
+		let mut wanted: Vec[String] = []
+		for g in bounded {
+			if view.text(g.name) == name {
+				for one in required_traits(view, g, names) {
+					wanted.push(required_text(one))
+				}
+			}
+		}
+		declared.push((name.clone(), wanted))
+	}
+	return ImplHead { parameters: declared, target: target.clone() }
+}
+
+// Puts a head into the ledger. One without a condition is written only beside
+// one that has some, so that the type still holds for every argument; a
+// condition beside an `impl` that holds for every argument says nothing.
+fn impl_head_recorded(mut ledger: Ledger, trait_text: String, target: String, head: ref ImplHead) {
+	let key = f"{trait_text} for {target}"
+	let known = ledger.implementations[trait_text]?.contains(target) ?? false
+	let noted = ledger.impl_heads.contains_key(key)
+	if known && !noted {
+		return
+	}
+	if !noted && !head.has_a_condition() {
+		return
+	}
+	ledger.impl_heads.entry(key).or_default().push(head.written())
+}
+
 /// **The method `@twin_of("add")` names** (ADR-text-representation-v2 D43),
 /// which the ledger carries as `twin_of = "add"`; empty where none stands.
 fn ledger_items_twin_of(view: ref ParsedView, attributes: ref Vec[Attribute]) -> String {
@@ -650,7 +690,7 @@ pub struct ComputedAt {
 /// uses. It hands back the defaults it could not write as a
 /// literal, to be computed once the entries exist (ADR-option-default-v1 D1).
 fn declare_items(
-	units: ref Vec[ParsedView],
+	units: ref Array[ParsedView],
 	borrowing: ref Vec[collections::BTreeSet[String]],
 	elsewhere: collections::BTreeSet[String],
 	mut ledger: Ledger,
@@ -689,7 +729,7 @@ fn declare_items(
 					computed_defaults(defaults, entry.key, u, i, null, view, item.node)
 					ledger.functions.insert(entry.key, entry.contract)
 				},
-				Item::Impl { trait_name, target, methods, trait_args, generics, types, .. } => {
+				Item::Impl { trait_name, target, methods, trait_args, generics, bounds, types, .. } => {
 					// `impl Stack[T]` puts `T` in scope for every method in it,
 					// so it is a name that stands for a type there too, and so
 					// does `impl[T]` (ADR-rust-traits-v1 D4).
@@ -701,6 +741,7 @@ fn declare_items(
 					).iter().cloned().collect()
 					let itself = written_ty(view.words, view.aliases, target).parameterise(outer)
 					let as_written = written_ty(view.words, view.aliases, target).shown()
+					let written_target = target
 					let target = view.text(target.name)
 					// ADR-295 D15: `impl Speaks for Dog` is the claim that a
 					// `Dog` may stand where a `Speaks` is asked for, and it
@@ -741,6 +782,24 @@ fn declare_items(
 								}).collect()
 								ledger.impl_types.insert(f"{trait_text} for {target}", fixed)
 							}
+							// **What it holds for, where that is not every
+							// argument** (ADR-295 D20).
+							impl_head_recorded(
+								ledger,
+								trait_text,
+								target,
+								impl_head_of(
+									view,
+									impl_declared_parameters(
+										view.words,
+										generics,
+										written_target,
+										declared,
+									),
+									impl_head_bounds(generics, bounds),
+									itself,
+								),
+							)
 							ledger.implementations
 								.entry(trait_text)
 								.or_default()
@@ -778,7 +837,7 @@ fn declare_items(
 				// Kap 4.7: a trait's methods are recorded under the trait's own
 				// name - `Summarize::summary` - which is what lets a bound be
 				// looked up (ADR-295 D3).
-				Item::Trait { name, methods, is_public, generics, types } => {
+				Item::Trait { name, methods, is_public, generics, requires, types } => {
 					let own = view.text(name)
 					// **A generic trait's parameters, each with its bounds**
 					// (ADR-generic-traits-v1 D8).
@@ -790,6 +849,14 @@ fn declare_items(
 							(view.text(g.name), bounds)
 						}).collect()
 						ledger.trait_params.insert(own.clone(), params)
+					}
+					// **The traits it requires** (ADR-required-traits-v1 D6).
+					for r in requires {
+						let written = required_traits(view, r, collections::BTreeSet())
+						let supers: Vec[String] = written.iter().map(fn(one) {
+							required_text(one)
+						}).collect()
+						ledger.trait_supers.insert(own.clone(), supers)
 					}
 					// **Its associated types, each with its bounds**
 					// (ADR-associated-types-v1 D5).
@@ -829,24 +896,28 @@ fn declare_items(
 				// **An `enum` is a type a consumer has to know the cases of**
 				// (Part I 3.4), so a `match` over a dependency's `enum` can be
 				// shown total.
-				Item::Enum { name, variants, is_public, .. } => {
-					ledger.types.insert(
-						view.text(name),
-						declared_enum(
-							view.words,
-							view.aliases,
-							variants,
-							is_public,
-							borrowing_names,
-						),
+				Item::Enum { name, generics, variants, is_public, .. } => {
+					let mut contract = declared_enum(
+						view.words,
+						view.aliases,
+						generics,
+						variants,
+						is_public,
+						borrowing_names,
 					)
+					// The order a consumer binds the arguments of
+					// `Outcome[i64]` in (ADR-generic-enums-v1 D5).
+					contract.params = generics.iter().map(fn(generic) {
+						view.text(generic.name)
+					}).collect()
+					ledger.types.insert(view.text(name), contract)
 				},
 				Item::Struct { name, generics, fields, is_public, is_extern, rules } => {
 					let key = view.text(name)
 					let mut contract = TypeContract::empty()
 					contract.public = is_public
-					// **A struct's written rules are its contract** (ADR-369 D2,
-					// ADR-269 D18), as written: a `pub` one's is published
+					// **A struct's written rules are its contract** (ADR-contracts-v1 D14,
+					// D19), as written: a `pub` one's is published
 					// (`ledger_text`), a private one's is kept by the package's
 					// other files.
 					contract.rules = rules.iter().map(fn(r) {
@@ -1378,6 +1449,9 @@ pub trait LedgerInferHost {
 	/// The units at `ats` checked again, against `ledger`; what the others'
 	/// check found stands.
 	fn check_units_again(ref self, ledger: ref Ledger, ats: ref Vec[i64]) sync
+	/// The units whose check met a `par_iter` lambda that pauses, as far as
+	/// it knew (`CheckFacts.paused_walks`).
+	fn units_with_paused_walks(ref self) -> Vec[i64] sync
 	/// The functions whose result comes from outside, by the ledger's key,
 	/// as the units' check found them (#1573).
 	fn outside_results(ref self) -> collections::BTreeSet[String] sync
@@ -1395,12 +1469,15 @@ pub trait LedgerInferHost {
 	fn infer_touch(ref self, mut ledger: Ledger) sync
 	/// What every unit reads alike in the rounds of `write_result_sources`.
 	fn result_package(ref self, own: ref Ledger) -> ResultPackage sync
-	fn result_sources(
+	/// How many units a batch may ask at once: one where they run on one core.
+	fn batch_units(ref self) -> i64 sync
+	/// The units `ats`, each asked against `own`, in their order.
+	fn result_columns(
 		ref self,
-		unit: i64,
+		ats: ref Vec[i64],
 		own: ref Ledger,
 		package: ref ResultPackage,
-	) -> Vec[ResultSource] sync
+	) -> Vec[ResultColumns] sync
 	fn places_stored(
 		ref self,
 		unit: i64,
@@ -1408,7 +1485,8 @@ pub trait LedgerInferHost {
 		package: ref ResultPackage,
 	) -> Vec[PlacesStored] sync
 	fn infer_keeps(ref self, mut ledger: Ledger) sync
-	fn infer_sharing(ref self, mut ledger: Ledger, unit: i64) sync
+	/// The `sharing` of each unit's functions, a unit at a time, in order.
+	fn infer_sharing(ref self, mut ledger: Ledger) sync
 	fn infer_maps(ref self, mut ledger: Ledger) sync
 	fn infer_locks(ref self, mut ledger: Ledger) sync
 	fn infer_tether(ref self, mut ledger: Ledger) sync
@@ -1416,7 +1494,7 @@ pub trait LedgerInferHost {
 	/// `ledger` with the error sets `throws` gives, which a unit proved with
 	/// its tests is checked against.
 	fn infer_panics(ref self, mut ledger: Ledger, typed: ref Ledger) sync
-	/// **The units `ats` proved against `ledger`** (ADR-269 D5, D18, #3272):
+	/// **The units `ats` proved against `ledger`** (ADR-contracts-v1 D4, D14, #3272):
 	/// for each, in `ats`' order, what it publishes and which of the other
 	/// units' contracts its calls read.
 	fn preconditions(ref self, ats: ref Vec[i64], ledger: ref Ledger) -> Vec[UnitPreconditions] sync
@@ -1491,6 +1569,45 @@ fn ledger_lands_first[H: LedgerInferHost](mut ledger: Ledger, units: i64, host: 
 	}
 }
 
+/// **What a package declares, before any body is read** (ADR-286 D39), into
+/// `ledger`, which holds the header: the ledger the inference of a cycle of
+/// packages starts from. Each derived column stands at the start of its
+/// fixpoint, not at the "nobody knows" a reader of one package is told: every
+/// function is `sync` until a body pauses, and none fails, panics or reaches
+/// a resource until a body does.
+pub fn ledger_declared_package(
+	mut ledger: Ledger,
+	units: ref Array[ParsedView],
+	library: ref Ledger,
+) {
+	let elsewhere = emit_tables_lent_elsewhere(library)
+	let package = emit_tables_package_borrowing(units, elsewhere)
+	let borrowing: Vec[collections::BTreeSet[String]] = units.iter().map(fn(unit) {
+		let names: collections::BTreeSet[String] = emit_tables_borrowing_structs_beside(
+			unit.words,
+			unit.items,
+			package,
+		).iter().map(fn(name) { unit.text(name) }).collect()
+		names
+	}).collect()
+	declare_items(units, borrowing, elsewhere, ledger)
+	ledger_before_its_calls(ledger)
+}
+
+/// **`ledger` as it stands before any call is followed**: each function doing
+/// nothing its calls would add, where the rounds over the packages of a cycle
+/// start (ADR-286 D39).
+pub fn ledger_before_its_calls(mut ledger: Ledger) {
+	for (_, mut contract) in ledger.functions {
+		if contract.sync_claim == Sync::No {
+			contract.sync_claim = Sync::Inferred
+		}
+		contract.fails_with = []
+		contract.panics = Panics::No
+		contract.touches_known = true
+	}
+}
+
 /// **A package's ledger, inferred** into `ledger`, which holds the header:
 /// the entries every declaration makes, then each derived column in the
 /// order its inputs are written. `borrowing[u]` is what holds a view in unit
@@ -1520,11 +1637,19 @@ pub fn ledger_infer_package[H: LedgerInferHost](
 	ledger_derives(ledger, derives)
 	ledger_code_at_once(ledger, derives)
 	host.infer_sync(ledger)
+	// **A walk whose lambda calls a function that earned its `sync` here**
+	// (ADR-async-v7 D28, ADR-327 D13): the check before counted the call as
+	// a pause, and `throws` reads which elements run on a budget. So those
+	// units are checked again.
+	let walking = host.units_with_paused_walks()
+	if !walking.is_empty() {
+		host.check_units_again(ledger, walking)
+	}
 	// **An expression function's `ensures`** (ADR-prover-stated-facts-v1 D3): after `sync`,
 	// which it is only given for.
 	ledger_expression_ensures(ledger, units, host)
-	// **Every function's precondition, before any unit is proved** (ADR-269
-	// D5, D18, #3272): a call into another file is held to it as a call
+	// **Every function's precondition, before any unit is proved** (ADR-contracts-v1
+	// D4, D14, #3272): a call into another file is held to it as a call
 	// in the same file is.
 	ledger_requires(ledger, units.len(), host)
 	// **Whether each function can panic** (ADR-async-v7 D35): after the
@@ -1589,9 +1714,7 @@ pub fn ledger_infer_package[H: LedgerInferHost](
 	}
 	// ADR-037 D7: which count each `Shared` class gets, after `keeps` (#532),
 	// a unit at a time against the package's ledger.
-	for unit in 0..<units.len() {
-		host.infer_sharing(ledger, unit)
-	}
+	host.infer_sharing(ledger)
 	// **The `maps` key** (ADR-010 D9, #581 step 6).
 	host.infer_maps(ledger)
 	// Beside `keeps`: it reads the checker's method answers and the entries
@@ -1620,8 +1743,9 @@ fn ledger_result_sources[H: LedgerInferHost](mut ledger: Ledger, units: i64, hos
 	write_result_sources(
 		ledger,
 		units,
+		host.batch_units(),
 		fn(own) { host.result_package(own) },
-		fn(unit, own, package) { host.result_sources(unit, own, package) },
+		fn(ats, own, package) { host.result_columns(ats, own, package) },
 		fn(unit, own, package) { host.places_stored(unit, own, package) },
 	)
 }
@@ -1634,7 +1758,7 @@ pub struct UnitPreconditions {
 	pub asked: collections::BTreeSet[String],
 }
 
-/// **Each function's `requires`, the package's whole** (ADR-269 D5, D18,
+/// **Each function's `requires`, the package's whole** (ADR-contracts-v1 D4, D14,
 /// #3272), written into its entry with the `assert` each came from: every
 /// unit proved against the ledger, then again each unit that read a
 /// contract the last round changed, until none changes. A unit's own

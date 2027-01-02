@@ -1,5 +1,0 @@
-// Known defect: The type written on a `fold`'s running value is dropped: a `u64` fold over open numbers prints a wrong value (#6051)
-fn main() throws {
-	let shares = [1]
-	println(shares.iter().fold(0, fn(all: u64, share) { all | (1 << (share * 31)) }))
-}

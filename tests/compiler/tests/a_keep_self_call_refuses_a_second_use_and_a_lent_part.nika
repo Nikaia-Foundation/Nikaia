@@ -1,0 +1,29 @@
+// a use after a `keep self` call, and such a call on a part of a lent `self`, were refused only by rustc (#1241)
+//
+// `keep self` consumes the object (Part I 6.5, ADR-views-v5 D2): the second
+// `b.take()` uses a value that is gone, and `give` only borrows its `self`, so
+// it has no part to give away. One call with no use after it runs:
+// `a_keep_self_call_with_no_use_after_it_runs`.
+struct Box { name: String }
+
+impl Box {
+	fn take(keep self) -> String {
+		return self.name
+	}
+}
+
+struct Outer { part: Box }
+
+impl Outer {
+	fn give(self) -> String {
+		return self.part.take()
+	}
+}
+
+fn main() throws {
+	let b = Box { name: "hi" }
+	println(b.take())
+	println(b.take())
+	let o = Outer { part: Box { name: "ho" } }
+	println(o.give())
+}

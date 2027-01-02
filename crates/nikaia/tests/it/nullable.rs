@@ -9,7 +9,7 @@
 //! agrees with itself.
 //!
 //! **What a program computes** with a `T?` - a reach, a fallback, a value lent
-//! or handed over - is in `tests/language/src/nullable.nika`, run by `nikaia
+//! or handed over - is in `tests/language/src/nullable/nullable.nika`, run by `nikaia
 //! test`. Here stay the refusals, the lowerings, and the one program that
 //! needs a file.
 use crate::common;
@@ -1011,7 +1011,7 @@ fn a_variant_matched_on_a_nullable_is_refused() {
 
 /// **A literal matched on a `T?` is `NK1205` too** (#704): `1` against
 /// `v.first()` reached `rustc` as *expected `Option<&i64>`, found integer*.
-/// With a `null` arm the other arms match the `T` (ADR-352 D1).
+/// With a `null` arm the other arms match the `T` (ADR-patterns-v1 D37).
 #[test]
 fn a_literal_matched_on_a_nullable_is_refused() {
     let source = |arms: &str| {
@@ -1881,7 +1881,7 @@ fn a_maybe_stays_where_nothing_proves_it() {
         "{refusal:#?}"
     );
 }
-/// **`null` is a pattern in a `match` over a `T?`** (ADR-352 D1): the other
+/// **`null` is a pattern in a `match` over a `T?`** (ADR-patterns-v1 D37): the other
 /// arms match the `T`, so a literal compares with it, a guard works on any
 /// arm, and a bare name binds the plain value.
 #[test]
@@ -1920,7 +1920,7 @@ fn main() throws {
     );
 }
 
-/// **A `null` arm and a binding arm are complete** (ADR-352 D2); a guarded
+/// **A `null` arm and a binding arm are complete** (ADR-patterns-v1 D38); a guarded
 /// `null` arm covers nothing.
 #[test]
 fn a_null_arm_and_a_name_are_a_complete_match() {
@@ -1936,7 +1936,7 @@ fn a_null_arm_and_a_name_are_a_complete_match() {
     );
 }
 
-/// **`null` over a value that is never `null` is `NK1256`** (ADR-352 D3).
+/// **`null` over a value that is never `null` is `NK1256`** (ADR-patterns-v1 D39).
 #[test]
 fn a_null_arm_on_a_plain_value_is_refused() {
     let source = "fn f(x: i64) -> i64 {\n    return match x {\n        null => 0,\n        n => n,\n    }\n}\n";

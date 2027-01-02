@@ -16,7 +16,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn bound_replacements(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, parameter: &str, bound: &str) -> collections::BTreeMap<String, Ty> {
         let mut out: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
-        let args = match *nikaia_std::index::get(&self.bound_arguments, &(format!("{} {}", parameter, bound))) { Some(__nikaia_value) => __nikaia_value, None => return out };
+        let args = match *nikaia_std::index::get(&self.bound_arguments, &(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter, __nikaia_f1 = bound] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {}", __nikaia_f0, __nikaia_f1))) { Some(__nikaia_value) => __nikaia_value, None => return out };
         for item in world.here.items.iter() {
             match &item.node {
                 Item::Trait { name, generics, .. } => {
@@ -24,7 +24,7 @@ impl CheckState {
                     if world.here.text(name) != bound { continue; }
                     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, g) = __nikaia_item; 
-                        if at < args.len() as i64 { out.insert(world.here.text(g.name), (*(&args[nikaia_std::index::at(at)])).clone()); }
+                        if at < args.len() as i64 { out.insert(world.here.text(g.name), (*unsafe { nikaia_std::proven::read(&args, (at) as usize) }).clone()); }
                     } } } }
                     return out;
                 },
@@ -35,7 +35,7 @@ impl CheckState {
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, param) = __nikaia_item; 
             let (name, _) = param;
-            if at < args.len() as i64 { out.insert(nikaia_std::block::Text::from(name.to_string()), (*(&args[nikaia_std::index::at(at)])).clone()); }
+            if at < args.len() as i64 { out.insert(nikaia_std::block::Text::from(name.to_string()), (*unsafe { nikaia_std::proven::read(&args, (at) as usize) }).clone()); }
         } } } }
         out
     }
@@ -43,7 +43,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn nothing_says_what_a_parameter_can_do(&mut self, parameter: &str, kind: &str, name: &str, span: &Span) {
         if !self.type_parameters.contains_key(nikaia_std::index::as_text(&parameter)) { return; }
-        self.findings.push(check_refusal("NK1126", span, format!("`{}` can be any type the caller picks, so you can't use a {} `{}` on it.", parameter, kind, name), vec![String::from("A type parameter with no bound can only be moved and passed on, because the body has to work for every type the caller might pick.")], Some(check_decls_bound_help(parameter, kind, name))));
+        self.findings.push(check_refusal("NK1126", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter, __nikaia_f1 = kind, __nikaia_f2 = name] 66 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` can be any type the caller picks, so you can't use a {} `{}` on it.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![String::from("A type parameter with no bound can only be moved and passed on, because the body has to work for every type the caller might pick.")], Some(check_decls_bound_help(parameter, kind, name))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -140,9 +140,9 @@ impl CheckState {
         let bits = check_decls_bits_as(name, method);
         if bits.is_some() {
             let named = nikaia_std::index::or(bits, || "".into());
-            help = format!("`{}` cuts digits, and between two types of one width none are lost: to read the same bits with the other sign, write `{}()`.", method, named);
+            help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method, __nikaia_f1 = named] 120 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` cuts digits, and between two types of one width none are lost: to read the same bits with the other sign, write `{}()`.", __nikaia_f0, __nikaia_f1);
         }
-        self.findings.push(check_refusal("NK1210", span, format!("`{}` has no method called `{}`.", name, method), vec![format!("A number's methods are the ones `std` describes, and none of them is called `{}`.", method)], Some(help)));
+        self.findings.push(check_refusal("NK1210", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = method] 27 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` has no method called `{}`.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method] 79 + nikaia_std::block::room(__nikaia_f0), "A number's methods are the ones `std` describes, and none of them is called `{}`.", __nikaia_f0)], Some(help)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -163,7 +163,7 @@ impl CheckState {
     pub(crate) fn grammar_rule(&self, owner: &str, rule: &str) -> Option<String> {
         let rules = match *nikaia_std::index::get(&self.grammars, owner) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if !rules.contains(nikaia_std::index::as_text(&rule)) { return None; }
-        Some(format!("{}::{}", owner, rule))
+        Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = rule] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -176,12 +176,12 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_grammar_reached_through_a_dot(&mut self, owner: &str, rule: &str, span: &Span) { self.findings.push(check_refusal("NK1147", span, format!("Reach a rule of `{}` with `::`, not with a dot.", owner), vec![String::from("A owner is a name like a module, and its rules are reached the same way. The dot is only for a value's fields and methods.")], Some(format!("Write `{}::{}(…)`.", owner, rule)))); }
+    pub(crate) fn a_grammar_reached_through_a_dot(&mut self, owner: &str, rule: &str, span: &Span) { self.findings.push(check_refusal("NK1147", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner] 45 + nikaia_std::block::room(__nikaia_f0), "Reach a rule of `{}` with `::`, not with a dot.", __nikaia_f0), vec![String::from("A owner is a name like a module, and its rules are reached the same way. The dot is only for a value's fields and methods.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = rule] 16 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `{}::{}(…)`.", __nikaia_f0, __nikaia_f1)))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn what_shape_it_is(&self, ty: &str) -> String {
-        if self.structs.contains_key(nikaia_std::index::as_text(&ty)) { return format!("a `struct`, so the bound it matches is `[{}: Struct]`", ty); }
-        if self.enums.contains_key(nikaia_std::index::as_text(&ty)) { return format!("an `enum`, so the bound it matches is `[{}: Enum]`", ty); }
+        if self.structs.contains_key(nikaia_std::index::as_text(&ty)) { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty] 51 + nikaia_std::block::room(__nikaia_f0), "a `struct`, so the bound it matches is `[{}: Struct]`", __nikaia_f0); }
+        if self.enums.contains_key(nikaia_std::index::as_text(&ty)) { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty] 48 + nikaia_std::block::room(__nikaia_f0), "an `enum`, so the bound it matches is `[{}: Enum]`", __nikaia_f0); }
         String::from("a built-in type, which is neither")
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -215,7 +215,7 @@ impl CheckState {
     pub(crate) fn cast_names_a_foreign_type(&mut self, into: &str, span: &Span) {
         let mut help: String = String::from("Convert to one of the types above, or leave the cast out.");
         if into == "usize" || into == "isize" || into == "u16" || into == "u32" || into == "u64" || into == "u128" || into == "i8" || into == "i16" || into == "i128" { help = String::from("Lengths and indexes are `i64`, and the compiler converts them for the machine itself, so just remove the cast. To cut a number down to a narrower type, use `truncating_i32`."); }
-        self.findings.push(check_refusal("NK1122", span, format!("You can't convert to `{}` with `as`: Nikaia has no such type.", into), vec![String::from("The number types are `i32`, `i64`, `u8`, `u32`, `u64`, `f32` and `f64`.")], Some(help)));
+        self.findings.push(check_refusal("NK1122", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = into] 59 + nikaia_std::block::room(__nikaia_f0), "You can't convert to `{}` with `as`: Nikaia has no such type.", __nikaia_f0), vec![String::from("The number types are `i32`, `i64`, `u8`, `u32`, `u64`, `f32` and `f64`.")], Some(help)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -234,14 +234,14 @@ impl CheckState {
             let contract = match *nikaia_std::index::get(&world.own.types, name) { Some(__nikaia_value) => __nikaia_value, None => return None };
             return a_nonempty(&contract.fields);
         }
-        let suffix = format!("::{}", name);
+        let suffix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0);
         for (entry_name, entry_value) in world.library.types.iter() { if entry_name == name || entry_name.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix)) { return a_nonempty(&entry_value.fields); } }
         None
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn iterates_fallibly(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
-        let suffix = format!("::{}", name);
+        let suffix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0);
         for (entry_name, entry_value) in world.own.types.iter() { if (entry_name == name || entry_name.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix))) && entry_value.iterates_fallibly { return true; } }
         for (entry_name, entry_value) in world.library.types.iter() { if (entry_name == name || entry_name.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix))) && entry_value.iterates_fallibly { return true; } }
         false
@@ -250,10 +250,10 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn function_value_key(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> String {
         let mut key = nikaia_std::block::Text::from(name.to_string());
-        if self.structs.contains_key(nikaia_std::index::as_text(&name)) || world.own.types.contains_key(nikaia_std::index::as_text(&name)) { key = format!("{}::new", name); }
+        if self.structs.contains_key(nikaia_std::index::as_text(&name)) || world.own.types.contains_key(nikaia_std::index::as_text(&name)) { key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0); }
         let direct = ledger_function(world, name).is_some();
         let __keep_22709 = nikaia_std::tether::Keep::new();
-        if !direct && (world.library.types.contains_key(nikaia_std::index::as_text(&name)) || a_part_one_type(name) || ledger_function(world, (&__keep_22709).put(format!("{}::new", name))).is_some()) { key = format!("{}::new", name); }
+        if !direct && (world.library.types.contains_key(nikaia_std::index::as_text(&name)) || a_part_one_type(name) || ledger_function(world, (&__keep_22709).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0))).is_some()) { key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0); }
         key
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -314,12 +314,12 @@ pub(crate) fn check_decls_bits_as(name: &str, method: &str) -> Option<String> {
         _ => "",
     };
     if partner == "" || into != partner { return None; }
-    Some(format!("bits_as_{}", into))
+    Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = into] 8 + nikaia_std::block::room(__nikaia_f0), "bits_as_{}", __nikaia_f0))
 }
 
 pub(crate) fn check_decls_bound_help(parameter: &str, kind: &str, name: &str) -> String {
-    if kind == "field" { return format!("Use the concrete type the value has instead of `{}`: a bound gives methods, never fields.", parameter); }
-    if name == "clone" { return format!("Write the bound `[{}: Clone]`, which gives `.clone()` on a `{}`, or use the concrete type the value has.", parameter, parameter); }
-    format!("Bound `{}` by a trait that declares `{}` (`[{}: Named]` with `trait Named {{ fn {}(…) }}`), or use the concrete type the value has instead of `{}`.", parameter, name, parameter, name, parameter)
+    if kind == "field" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter] 87 + nikaia_std::block::room(__nikaia_f0), "Use the concrete type the value has instead of `{}`: a bound gives methods, never fields.", __nikaia_f0); }
+    if name == "clone" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter, __nikaia_f1 = parameter] 100 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write the bound `[{}: Clone]`, which gives `.clone()` on a `{}`, or use the concrete type the value has.", __nikaia_f0, __nikaia_f1); }
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter, __nikaia_f1 = name, __nikaia_f2 = parameter, __nikaia_f3 = name, __nikaia_f4 = parameter] 137 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "Bound `{}` by a trait that declares `{}` (`[{}: Named]` with `trait Named {{ fn {}(…) }}`), or use the concrete type the value has instead of `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4)
 }
 

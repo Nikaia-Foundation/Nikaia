@@ -1,0 +1,43 @@
+// ADR-017 D1, D2 (#2744): every hole is written by `html::Render`, and the
+// type of what stands there chooses how. Text is escaped whichever way it is
+// held (its own, a view, an element, one or the other), `html::Raw` is not,
+// also when it was made by `html::Raw::escaped`, numbers print, and a type of
+// the program stands in a hole once it implements `html::Render`. What was
+// escaped is still there to read afterwards.
+use html
+
+struct Link {
+	to: String,
+	shown: String,
+}
+
+impl html::Render for Link {
+	fn render_into(self, mut page: String) sync {
+		page.push_str(f"<b title=\"{html::escape(self.to)}\">{html::escape(self.shown)}</b>")
+	}
+}
+
+fn boxed[T: html::Render](x: T) -> String {
+	return dsl html { <i>{x}</i> } eod
+}
+
+fn page(name: String, words: Vec[String], counts: Vec[i64], links: Vec[Link]) -> String {
+	let own = f"{name} & co"
+	let either = html::escape("no change")
+	let markup = html::Raw::escaped("a < b & c")
+	return dsl html {
+		<p>{name}|{own}|{name.trim()}|{either}|{markup}|{"x<y"}|{1 + 2}|{counts.len()}</p>
+		<for w in :words><u>{w}{w.trim()}</u></for>
+		<for n in :counts><s>{n}</s></for>
+		<for l in :links>{l}{l.to}</for>
+	} eod
+}
+
+fn main() throws {
+	let name = "<Ada> "
+	println(page(name, ["a>", " b "], [3, 4], [Link { to: "\"q\"", shown: "it's" }]))
+	println(boxed("a<b") + boxed(7) + boxed(html::Raw("<br>")) + boxed(name))
+	println(f"{html::escape(name)}{name}")
+	let twice = html::Raw(html::Raw::escaped("a < b").as_str().clone())
+	println(twice.as_str())
+}

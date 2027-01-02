@@ -1,4 +1,4 @@
-// #1385 (ADR-269 D9, D17): a function that writes only the elements of its
+// #1385 (ADR-contracts-v1 D8, D13): a function that writes only the elements of its
 // `mut` list, and hands it only to functions that keep its length, keeps it;
 // recursion is assumed to keep it, then checked. So `sort`'s `a.len()` is a
 // name the prover reads, `partition` keeps it at the call, and every claim

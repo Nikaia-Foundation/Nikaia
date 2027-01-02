@@ -121,11 +121,15 @@ pub struct Build {
     /// calls its `pub` functions, so the error sums they fail with are `pub`
     /// too (#1447).
     pub offered_to_rust: bool,
-    /// **Every item `pub`** ([ADR-403](../../docs/specification/adr/adr-403.md)
-    /// D4): the package as it is lowered for its own `tests/` programs, a
+    /// **Every item `pub`** ([ADR-testing-v1](../../docs/specification/adr/adr-testing-v1.md)
+    /// D17): the package as it is lowered for its own `tests/` programs, a
     /// build of its own, so they reach its private names. Every other build
     /// keeps the package private.
     pub every_item_public: bool,
+    /// **A unit of a directory of the project**
+    /// ([ADR-286](../../docs/specification/adr/adr-286.md) D38): its `main` is
+    /// not the program's.
+    pub in_directory: bool,
     /// **`--kani`** (#2721): the crate `cargo kani` checks, its proved
     /// functions harnessed. Off, the lowering is the plain one.
     pub kani: bool,
@@ -148,6 +152,7 @@ impl Default for Build {
             crate_root: "crate",
             offered_to_rust: false,
             every_item_public: false,
+            in_directory: false,
             kani: false,
         }
     }
@@ -175,6 +180,7 @@ impl Build {
             crate_root: "crate",
             offered_to_rust: false,
             every_item_public: false,
+            in_directory: false,
             kani: false,
         })
     }
@@ -236,7 +242,7 @@ pub struct Lowered {
     pub rust: String,
     pub map: SourceMap,
     /// What the prover publishes of each function's contract, for the ledger
-    /// ([ADR-269](../../../docs/specification/adr/adr-269.md) D18).
+    /// ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md) D14).
     pub published: std::collections::BTreeMap<String, crate::prove::Published>,
     /// What the lowering of one unit warns of (`EmitOut::warned`).
     pub warned: Vec<nikaia_compiler::emit_out::EmitWarned>,
@@ -884,6 +890,7 @@ impl<'p> Emitter<'p> {
                 offered_to_rust: build.offered_to_rust,
                 a_copy: parsed.copied_from.is_some(),
                 every_item_public: build.every_item_public,
+                in_directory: build.in_directory,
                 environment_untrusted: crate::build_state::environment_is_untrusted(),
                 kani: build.kani,
             },

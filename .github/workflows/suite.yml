@@ -176,7 +176,7 @@ jobs:
       # binaries they start are built in one cargo run, at release, and share
       # every library. Only the `cfg(test)` copies of the crates that still
       # have unit tests come on top; `std` has none (`test = false`, #2082),
-      # nor has `nikaia`, whose unit tests are `units::` of `it`,
+      # nor has `nikaia`,
       # and `--tests` builds exactly the targets with `test = true` (`--lib`
       # would build `std`'s harness all the same). Before, the unit
       # tests were built at `dev` beside it, so every library they needed was
@@ -816,7 +816,7 @@ jobs:
         sysroot::the_committed_rust_is_what_this_compiler_lowers
       HEAVY_CORPUS: >-
         sequences::the_corpus_has_no_more_unanswered_method_calls_than_it_had
-        language::the_build_time_package_passes_its_own_tests
+        language::the_language_package_passes_its_own_tests
       HEAVY_ELSEWHERE: nikaia_test::the_compiler_test_package_passes_at_both_settings
     steps:
       - name: Checkout Code

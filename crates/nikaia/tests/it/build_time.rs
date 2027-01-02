@@ -13,7 +13,7 @@
 //!
 //! What a built program reads back from its constants - the run half of the
 //! tests below whose value crosses into the program - is
-//! `tests/build-time/src/build_time.nika`; this file keeps what is refused and
+//! `tests/language/src/build_time/build_time.nika`; this file keeps what is refused and
 //! what is lowered.
 
 use nikaia::testing::contracts::STD;
@@ -203,15 +203,15 @@ fn a_for_over_a_range_is_evaluated() {
     );
 }
 
-/// **`..` and `..<` are different loops**
-/// ([ADR-291](../../../docs/specification/adr/adr-291.md) D12, D13), and the
+/// **`..=` and `..<` are different loops**
+/// ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md) D28), and the
 /// evaluator reads the end the same way the emitter does rather than assuming
 /// one.
 #[test]
 fn an_inclusive_range_counts_one_further() {
     let source = "fn total(n: i64) -> i64 {\n\
                   \x20   let mut t = 0\n\
-                  \x20   for i in 0..n { t += i }\n\
+                  \x20   for i in 0..=n { t += i }\n\
                   \x20   return t\n\
                   }\n\
                   comptime TEN = total(4)\n\

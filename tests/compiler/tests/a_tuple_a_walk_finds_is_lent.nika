@@ -1,0 +1,75 @@
+//! A tuple that `find`, `next` or `max_by_key` hands on from a walk over a
+//! lent list is a view of the element, so its text compares with other text
+//! read from that list.
+
+fn found(left: ref Vec[(String, i64)]) -> i64 {
+	let (first, _) = left.iter().find(fn((name, _)) { name == "bb" }) ?? return 0
+	return after(left, first)
+}
+
+fn next(left: ref Vec[(String, i64)]) -> i64 {
+	let (first, _) = left.iter().next() ?? return 0
+	return after(left, first)
+}
+
+fn last(left: ref Vec[(String, i64)]) -> i64 {
+	let (first, _) = left.iter().last() ?? return 0
+	return after(left, first)
+}
+
+fn largest(left: ref Vec[(String, i64)]) -> i64 {
+	let (first, _) = left.iter().max_by_key(fn((_, k)) { k }) ?? return 0
+	return after(left, first)
+}
+
+fn filtered(left: ref Vec[(String, i64)]) -> i64 {
+	let (first, _) = left.iter().filter(fn((_, k)) { k > 1 }).find(fn((_, k)) { k < 5 }) ?? return 0
+	return after(left, first)
+}
+
+fn named_first(left: ref Vec[(String, i64)]) -> i64 {
+	let pair = left.iter().find(fn((name, _)) { name == "bb" }) ?? return 0
+	let (first, _) = pair
+	return after(left, first)
+}
+
+fn in_a_loop(left: ref Vec[(String, i64)]) -> i64 {
+	let mut n = 0
+	while n < 100 {
+		let (first, _) = left.iter().find(fn((name, _)) { name == "bb" }) ?? break
+		for (name, k) in left {
+			if name == first {
+				n += 60 + k
+			}
+		}
+	}
+	return n
+}
+
+fn of_its_own(left: ref Vec[(String, i64)]) -> i64 {
+	let (first, k) = left.iter().cloned().next() ?? return 0
+	let kept: Vec[String] = [first]
+	return kept.len() * 100 + k
+}
+
+fn of_copies(pairs: ref Vec[(i64, i64)]) -> i64 {
+	let (a, b) = pairs.iter().find(fn((a, _)) { a == 3 }) ?? return 0
+	return a + b
+}
+
+fn after(left: ref Vec[(String, i64)], first: String) -> i64 {
+	let mut n = 0
+	for (name, k) in left {
+		if name == first {
+			n += 10 + k
+		}
+	}
+	return n
+}
+
+fn main() throws {
+	let all: Vec[(String, i64)] = [("a", 1), ("bb", 2)]
+	println(f"{found(all)} {next(all)} {last(all)} {largest(all)} {filtered(all)}")
+	println(f"{named_first(all)} {in_a_loop(all)} {of_its_own(all)}")
+	println(of_copies([(1, 2), (3, 4)]))
+}

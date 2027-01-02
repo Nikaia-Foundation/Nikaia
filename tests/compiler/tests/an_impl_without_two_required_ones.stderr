@@ -1,0 +1,36 @@
+error[NK1435]: `impl Report for Shelf` needs `impl Named for Shelf` and `impl Counted for Shelf`, which are missing.
+   --> tests/an_impl_without_two_required_ones.nika:28:1
+    |
+ 16 | trait Report: Named + Counted {
+    |               ----- `Report` requires `Named` here
+    |                       ------- `Report` requires `Counted` here
+    ...
+ 28 | impl Report for Shelf {
+    | ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `Report` requires `Named`.
+    = note: `Report` requires `Counted`.
+    = help: Add `impl Named for Shelf { fn name(self) -> String sync }`. Add `impl Counted for Shelf { fn count(self) -> i64 sync }`.
+error[NK1435]: `impl Marked for Shelf` needs `impl Kept for Shelf`, which is missing.
+   --> tests/an_impl_without_two_required_ones.nika:34:1
+    |
+ 20 | trait Marked: Kept {}
+    |               ---- `Marked` requires `Kept` here
+    ...
+ 34 | impl Marked for Shelf {}
+    | ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `Marked` requires `Kept`.
+    = help: Add `impl Kept for Shelf {}`.
+error[NK1435]: `impl Seal for Shelf` needs `impl Ord for Shelf`, which is missing.
+   --> tests/an_impl_without_two_required_ones.nika:36:1
+    |
+ 22 | trait Seal: Eq + Ord {}
+    |                  --- `Seal` requires `Ord` here
+    ...
+ 36 | impl Seal for Shelf {}
+    | ^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `Seal` requires `Ord`.
+    = help: Add `impl Ord for Shelf { fn compare(self, other: Shelf) -> Ordering sync }`.
+3 type errors

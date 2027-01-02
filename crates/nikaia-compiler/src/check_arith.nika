@@ -918,6 +918,20 @@ impl CheckState {
 			return
 		}
 		let shown = arith_shown(written_expression(world.words, expr))
+		// **Where only the brackets could say it, the help asks for them**
+		// (#5945): a type written on the `let` does not reach the call.
+		let unsaid = check_core_call_only_brackets_say(self, world, expr)
+		if unsaid != null {
+			let (called, parameter, bracketed) = unsaid ?? return
+			self.findings.push(check_refusal(
+				"NK1245",
+				span,
+				f"The compiler can't tell what type `{shown}` is.",
+				[f"No argument of `{called}` says what its `{parameter}` is, and the place the call stands in doesn't either: a type parameter is filled from the arguments or the brackets of the call, or from the type its place declares (Part I 4.6)."],
+				f"Write the type in brackets: `{bracketed}`.",
+			))
+			return
+		}
 		self.findings.push(check_refusal(
 			"NK1245",
 			span,
@@ -1010,13 +1024,15 @@ impl CheckState {
 
 	/// `x.of(..)` and `x.default` stand where they are lowered, unless an
 	/// unrolling is under way; and so does the `.clone()` that keeps one
-	/// (`p.default?.clone()`, #4654).
+	/// (`p.default?.clone()`, #4654). An `of` a type declares is a method like
+	/// any other (#5987).
 	fn a_standing_member(ref self, world: ref CheckWorld, expr: ref Expr) -> bool sync {
 		if self.flow.unrolling != null && !self.a_member_of_another_turn(world, expr) {
 			return false
 		}
 		return match expr {
-			Expr::MethodCall { receiver, method, args, .. } => world.words.resolve(method) == "of"
+			Expr::MethodCall { receiver, method, args, .. } => (world.words.resolve(method) == "of"
+					&& !self.facts.method_callees.contains_key(node_key(receiver)))
 				|| (args.len() == 2 && self.facts.listed_calls.contains_key(node_key(args[1])))
 				|| (world.words.resolve(method) == "clone"
 						&& self.a_standing_member(world, receiver)),

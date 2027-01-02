@@ -1,0 +1,63 @@
+error[NK1102]: `q.of` expects a value of type `In`, but you're passing `i64`.
+   --> tests/a_walked_field_takes_one_value_of_its_struct.nika:14:16
+    |
+ 14 | 		println(q.of(5))
+    |                ^
+    |
+    = note: `q` goes through the fields of `In`, and `q.of(value)` reads one of them out of `value`.
+    = note: This happened while going through `T::fields` for `In`, at the field `x`.
+    = help: Pass a value of type `In`.
+error[NK1102]: `q.of` expects a value of type `In`, but you're passing `In?`.
+   --> tests/a_walked_field_takes_one_value_of_its_struct.nika:20:16
+    |
+ 20 | 		println(q.of(maybe))
+    |                ^^^^^
+    |
+    = note: `q` goes through the fields of `In`, and `q.of(value)` reads one of them out of `value`.
+    = note: This happened while going through `T::fields` for `In`, at the field `x`.
+    = help: Handle the `null` first, with `??`, `if` or `match`, and pass the value it leaves.
+error[NK1102]: `q.of` expects a value of type `In`, but you're passing `A`.
+   --> tests/a_walked_field_takes_one_value_of_its_struct.nika:26:16
+    |
+ 26 | 		println(q.of(other))
+    |                ^^^^^
+    |
+    = note: `q` goes through the fields of `In`, and `q.of(value)` reads one of them out of `value`.
+    = note: This happened while going through `T::fields` for `In`, at the field `x`.
+    = help: Pass a value of type `In`.
+error[NK1102]: `q.of` expects a value of type `In`, but you're passing `U`.
+   --> tests/a_walked_field_takes_one_value_of_its_struct.nika:32:16
+    |
+ 32 | 		println(q.of(other))
+    |                ^^^^^
+    |
+    = note: `q` goes through the fields of `In`, and `q.of(value)` reads one of them out of `value`.
+    = note: This happened while going through `T::fields` for `In`, at the field `x`.
+    = help: Pass a value of type `In`.
+error[NK1102]: `q.of` expects a value of type `In`, but you're passing `Point`.
+   --> tests/a_walked_field_takes_one_value_of_its_struct.nika:41:19
+    |
+ 41 | 					println(q.of(value))
+    |                   ^^^^^
+    |
+    = note: `q` goes through the fields of `In`, and `q.of(value)` reads one of them out of `value`.
+    = note: This happened while going through `T::fields` for `Point`, at the field `a`.
+    = note: The loop inside it was going through the fields of `In`, at the field `x`.
+    = help: Pass a value of type `In`. To go through what another field holds, read that field first, as in `q.of(outer.of(value))`.
+error[NK1101]: `q.of` takes 1 argument, but you passed 0.
+   --> tests/a_walked_field_takes_one_value_of_its_struct.nika:51:3
+    |
+ 51 | 		println(q.of())
+    |   ^^^^^^^^^^^^^^^
+    |
+    = note: `q.of(value)` is what the field `q` holds in `value`.
+    = help: Pass the one value to read the field out of.
+error[NK1101]: `q.of` takes 1 argument, but you passed 2.
+   --> tests/a_walked_field_takes_one_value_of_its_struct.nika:57:3
+    |
+ 57 | 		println(q.of(value, value))
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `q.of(value)` is what the field `q` holds in `value`.
+    = help: Pass the one value to read the field out of.
+7 type errors

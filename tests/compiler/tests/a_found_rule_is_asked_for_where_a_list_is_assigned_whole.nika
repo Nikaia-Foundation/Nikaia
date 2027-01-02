@@ -1,5 +1,5 @@
 // A method that assigns its lists as wholes (`self.size = size`) is asked
-// where it is left whether they are of one length still (ADR-369 D4, #4737);
+// where it is left whether they are of one length still (ADR-contracts-v1 D21, #4737);
 // a rule over the elements of such a list is not found.
 
 // Renewed: both lists built alike.

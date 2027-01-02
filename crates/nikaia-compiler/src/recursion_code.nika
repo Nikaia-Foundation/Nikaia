@@ -1,0 +1,538 @@
+// crates/nikaia-compiler/src/recursion_code.nika
+//
+// **Code handed to a function that only calls it** (ADR-termination-v1 D2,
+// ADR-recursion-depth-v1 D1, #5919): `self.within(true, fn(mut w) { w.sum(x) })`
+// goes into a part of a value though a helper stands between. What such a
+// lambda calls, the function around it calls, and that is how the graph
+// (`recursion.nika`) and the parts (`recursion_parts.nika`) hold it already:
+// the helper's parameter then adds no edge of its own. Asked by `--terminates`
+// and `--stack` alone: a build's graph (`recursion.nika`) needs none of it.
+//
+// **Only calls it** means: every mention of the parameter in the helper is a
+// call of it, outside any lambda or task, or hands it on to a parameter that
+// is only called too. So the code runs above the helper that was called, and
+// no recursion of the helper with the same code lies between. A helper that
+// hands its parameter to itself is not one: how deep it stands and how often
+// the code comes round would multiply.
+
+use std::collections
+
+/// What one argument of a call is as code.
+enum CodeGiven {
+	/// A lambda written there, with the nodes of the calls in it.
+	Lambda(Vec[i64]),
+	/// A function of the package, by its name.
+	Function(String),
+	/// A parameter of the function around, by its name.
+	Parameter(String),
+	Other,
+}
+
+/// One call of a function of the package, the receiver first among `given`.
+struct CodeCall {
+	node: i64,
+	/// The function called, by its number.
+	to: i64,
+	given: Vec[CodeGiven],
+}
+
+/// What the walk of one body carries.
+struct CodeWalk {
+	params: Vec[String],
+	/// Names it binds in its body.
+	bound: collections::BTreeSet[String],
+	/// Of the calls of package functions, the function, by the call's node;
+	/// `-1` where it may be several.
+	callees: collections::BTreeMap[i64, i64],
+	calls: Vec[CodeCall],
+	/// The nodes of all calls so far.
+	nodes: Vec[i64],
+	/// The names mentioned otherwise than by calling them or handing them to
+	/// a function of the package.
+	kept: collections::BTreeSet[String],
+	/// Whether something in it is not read: a `dsl` block, `asm`, a task.
+	murky: bool,
+	lambdas: i64,
+}
+
+/// **The edges of every parameter whose code is only called**, taken out of
+/// `graph` where the function that wrote the code has them, and
+/// `graph.runs`. `bodies` are the functions as `graph` numbers them.
+fn recursion_code(
+	mut graph: RecGraph,
+	bodies: ref Vec[ref Item],
+	words: ref Vec[ref winnow_grammar::InternerContext],
+	facts: ref Vec[ref CheckFacts],
+	holes_of: fn(i64, ref Expr) -> Vec[Expr] sync,
+) {
+	let count = graph.functions.len()
+	let mut values: collections::BTreeSet[String] = collections::BTreeSet()
+	for found in facts {
+		for (key, _) in found.functions_as_values {
+			values.insert(key.clone())
+		}
+	}
+	let mut met: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut walks: Vec[CodeWalk] = []
+	for k in 0..<count {
+		let function = graph.functions[k]
+		// Two methods of one key: which is called is not known.
+		if !met.insert(function.key.clone()) || function.answers {
+			values.insert(function.key.clone())
+		}
+		let unit = function.unit
+		let known = words.get(unit) ?? return
+		let item = bodies.get(k) ?? return
+		walks.push(code_function(item, function, count, graph.index, known, values, fn(e) {
+			holes_of(unit, e)
+		}))
+	}
+	// What is handed to a parameter that is no code seen here, by who hands it.
+	let mut others: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for k in 0..<count {
+		let from = graph.functions[k]
+		let walk = walks.get(k) ?? return
+		let mut read: collections::BTreeSet[(i64, i64)] = collections::BTreeSet()
+		for call in walk.calls {
+			let callee = graph.functions.get(call.to) ?? continue
+			if callee.params.len() != call.given.len() {
+				continue
+			}
+			read.insert((call.node, call.to))
+			for (name, given) in callee.params.iter().zip(call.given.iter()) {
+				match given {
+					CodeGiven::Other => {
+						others.insert(f"{callee.key}::{name}", from.key.clone())
+					},
+					else => {},
+				}
+			}
+		}
+		for site in from.sites {
+			let to = graph.index.get(site.callee) ?? continue
+			let callee = graph.functions.get(to) ?? continue
+			if !read.contains((site.node, to)) {
+				for name in callee.params {
+					others.insert(f"{callee.key}::{name}", from.key.clone())
+				}
+			}
+		}
+	}
+	let mut only: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut more = true
+	while more {
+		more = false
+		for k in 0..<count {
+			let function = graph.functions[k]
+			let walk = walks.get(k) ?? return
+			if walk.murky || values.contains(function.key) {
+				continue
+			}
+			for (name, steady) in function.params.iter().zip(function.fixed.iter()) {
+				let place = f"{function.key}::{name}"
+				if name.is_empty()
+					|| !steady
+					|| walk.kept.contains(name)
+					|| others.contains_key(place)
+					|| only.contains(place) {
+					continue
+				}
+				let on = code_handed_on(graph, walk, name)
+				if on.iter().all(fn(next) { only.contains(next) }) {
+					only.insert(place)
+					more = true
+				}
+			}
+		}
+	}
+	let mut edges: collections::BTreeMap[String, collections::BTreeSet[i64]] = collections::BTreeMap()
+	for p in 0..<graph.places.len() {
+		let place = graph.places[p].clone()
+		if only.contains(place) {
+			graph.open.remove(place)
+			edges.insert(place, collections::BTreeSet())
+			continue
+		}
+		let at = graph.index.get(rec_owner(place)) ?? continue
+		let owner = graph.functions.get(at) ?? continue
+		if (graph.open.get(place) ?? "") != REC_NOT_FOLLOWED || values.contains(owner.key) {
+			continue
+		}
+		let from = others.get(place)
+		if from != null {
+			graph.open.insert(place, f"`{from ?? ""}` hands it code this report does not follow")
+		} else {
+			graph.open.insert(place, f"`{owner.key}` does more with it than call it")
+		}
+	}
+	let unknown = graph.edges.len() - 1
+	for k in 0..<count {
+		let from = graph.functions[k].key
+		let walk = walks.get(k) ?? return
+		for call in walk.calls {
+			let callee = graph.functions.get(call.to) ?? continue
+			for (name, given) in callee.params.iter().zip(call.given.iter()) {
+				let place = f"{callee.key}::{name}"
+				if !edges.contains_key(place) {
+					continue
+				}
+				let handed: String = match given {
+					CodeGiven::Function(named) => named.clone(),
+					CodeGiven::Parameter(named) => f"{from}::{named}",
+					else => continue,
+				}
+				let mut to: collections::BTreeSet[i64] = edges.remove(place)
+					?? collections::BTreeSet()
+				let at = graph.index.get(handed)
+				if at != null {
+					to.insert(at ?? unknown)
+				} else if !only.contains(handed) {
+					to.insert(unknown)
+					graph.open.insert(
+						place.clone(),
+						f"it is handed `{handed}`, which is not only called",
+					)
+				}
+				edges.insert(place, to)
+			}
+		}
+	}
+	for (place, to) in edges {
+		let at = graph.index.get(place) ?? continue
+		if at >= 0 && at < graph.edges.len() {
+			graph.edges[at] = to.iter().collect()
+		}
+	}
+	graph.group = rec_components(graph.edges, -1)
+	graph.known = rec_components(graph.edges, unknown)
+	graph.cycle = rec_cycles(graph.edges, graph.group)
+	graph.known_cycle = rec_cycles(graph.edges, graph.known)
+	graph.runs = code_runs(graph, walks, only)
+}
+
+/// The places the parameter `name` of the function walked is handed on to; one
+/// without a name where the call was not read.
+fn code_handed_on(graph: ref RecGraph, walk: ref CodeWalk, name: String) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for call in walk.calls {
+		let callee = graph.functions.get(call.to) ?? continue
+		let read = callee.params.len() == call.given.len()
+		for k in 0..<call.given.len() {
+			match call.given[k] {
+				CodeGiven::Parameter(named) => if named == name {
+					let param = if read { callee.params.get(k)?.clone() ?? "" } else { "" }
+					out.push(f"{callee.key}::{param}")
+				},
+				else => {},
+			}
+		}
+	}
+	return out
+}
+
+/// **Of each function, those whose recursion comes round through it**: they
+/// hand it a lambda, and what that calls comes back to them. It calls nothing
+/// of theirs, but it stands on the stack as often as they do.
+fn code_runs(
+	graph: ref RecGraph,
+	walks: ref Vec[CodeWalk],
+	only: ref collections::BTreeSet[String],
+) -> Vec[Vec[i64]] {
+	let mut out: Vec[collections::BTreeSet[i64]] = []
+	for _ in graph.functions {
+		out.push(collections::BTreeSet())
+	}
+	for k in 0..<walks.len() {
+		let mine = graph.group.get(k) ?? continue
+		if !(graph.cycle.get(mine) ?? false) {
+			continue
+		}
+		let function = graph.functions.get(k) ?? continue
+		// Its calls that may come back to it.
+		let mut back: collections::BTreeSet[i64] = collections::BTreeSet()
+		for site in function.sites {
+			let to = graph.index.get(site.callee) ?? continue
+			if (graph.group.get(to) ?? -1) == mine {
+				back.insert(site.node)
+			}
+		}
+		for call in walks[k].calls {
+			let callee = graph.functions.get(call.to) ?? continue
+			for (name, given) in callee.params.iter().zip(call.given.iter()) {
+				let comes = match given {
+					CodeGiven::Lambda(nodes) => nodes.iter().any(fn(node) { back.contains(node) }),
+					else => false,
+				}
+				let place = f"{callee.key}::{name}"
+				if !comes || !only.contains(place) {
+					continue
+				}
+				let mut todo: Vec[String] = [place]
+				let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+				while !todo.is_empty() {
+					let next = todo.pop() ?? break
+					if !seen.insert(next.clone()) {
+						continue
+					}
+					let owner = rec_owner(next)
+					let at = graph.index.get(owner) ?? continue
+					if at < 0 || at >= out.len() {
+						continue
+					}
+					out[at].insert(k)
+					let param: String = (next.strip_prefix(f"{owner}::") ?? "").clone()
+					todo.extend(code_handed_on(graph, walks.get(at) ?? continue, param))
+				}
+			}
+		}
+	}
+	let mut listed: Vec[Vec[i64]] = []
+	for from in out {
+		listed.push(from.iter().collect())
+	}
+	return listed
+}
+
+/// One function or method, its body walked; a function it names without
+/// calling it goes into `values`.
+fn code_function(
+	item: ref Item,
+	function: ref RecFunction,
+	count: i64,
+	index: ref collections::BTreeMap[String, i64],
+	words: ref winnow_grammar::InternerContext,
+	mut values: collections::BTreeSet[String],
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> CodeWalk {
+	let mut walk = CodeWalk {
+		params: function.params.clone(),
+		bound: collections::BTreeSet(),
+		callees: collections::BTreeMap(),
+		calls: [],
+		nodes: [],
+		kept: collections::BTreeSet(),
+		murky: false,
+		lambdas: 0,
+	}
+	for site in function.sites {
+		let at = index.get(site.callee) ?? -1
+		// A place of code is no function: what it is handed is not followed.
+		let to = if at < count { at } else { -1 }
+		let before = walk.callees.get(site.node) ?? to
+		walk.callees.insert(site.node, if before == to { to } else { -1 })
+	}
+	match item {
+		Item::Fn { config, body, .. } => {
+			let mut moved: collections::BTreeSet[String] = collections::BTreeSet()
+			rec_names(body, words, walk.bound, moved)
+			for option in config {
+				walk.bound.insert(words.resolve(option.name).clone())
+			}
+			code_block(walk, body, index, words, values, holes_of)
+		},
+		else => {},
+	}
+	return walk
+}
+
+fn code_block(
+	mut walk: CodeWalk,
+	block: ref Block,
+	index: ref collections::BTreeMap[String, i64],
+	words: ref winnow_grammar::InternerContext,
+	mut values: collections::BTreeSet[String],
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Let { value, .. } => code_expr(walk, value, index, words, values, holes_of),
+			Stmt::Comptime { value, .. } => code_expr(walk, value, index, words, values, holes_of),
+			Stmt::Assign { target, value, .. } => {
+				code_expr(walk, target, index, words, values, holes_of)
+				code_expr(walk, value, index, words, values, holes_of)
+			},
+			Stmt::For { iter, body, handler, .. } => {
+				code_expr(walk, iter, index, words, values, holes_of)
+				code_block(walk, body, index, words, values, holes_of)
+				if handler != null {
+					code_block(walk, handler ?? return, index, words, values, holes_of)
+				}
+			},
+			Stmt::While { cond, body } => {
+				code_expr(walk, cond, index, words, values, holes_of)
+				code_block(walk, body, index, words, values, holes_of)
+			},
+			Stmt::Return(value) => {
+				if value != null {
+					code_expr(walk, value ?? return, index, words, values, holes_of)
+				}
+			},
+			Stmt::Break => {},
+			Stmt::Continue => {},
+			Stmt::Expr(inner) => code_expr(walk, inner, index, words, values, holes_of),
+			Stmt::Emit(inner) => code_expr(walk, inner, index, words, values, holes_of),
+		}
+	}
+}
+
+fn code_expr(
+	mut walk: CodeWalk,
+	expr: ref Expr,
+	index: ref collections::BTreeMap[String, i64],
+	words: ref winnow_grammar::InternerContext,
+	mut values: collections::BTreeSet[String],
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) {
+	match expr {
+		Expr::Variable(name, _) => {
+			code_named(walk, words.resolve(name).clone(), values)
+			return
+		},
+		Expr::TypeArgument(ty, _) => {
+			code_named(walk, words.resolve(ty.name).clone(), values)
+			return
+		},
+		Expr::Path(segments, _) => {
+			values.insert(written_path(words, segments))
+			return
+		},
+		Expr::StructLit { fields, .. } => code_fields(walk, fields, words, values),
+		Expr::With { fields, .. } => code_fields(walk, fields, words, values),
+		Expr::Call { func, args, config, .. } => {
+			match func {
+				Expr::Variable(name, _) => {
+					// Called in a lambda or a task, it may be called later.
+					if walk.lambdas > 0 {
+						walk.kept.insert(words.resolve(name).clone())
+					}
+				},
+				Expr::Path(_, _) => {},
+				else => code_expr(walk, func, index, words, values, holes_of),
+			}
+			code_args(walk, node_key(expr), [], args, index, words, values, holes_of)
+			for option in config {
+				code_expr(walk, option.value, index, words, values, holes_of)
+			}
+			return
+		},
+		Expr::MethodCall { receiver, args, config, .. } => {
+			code_expr(walk, receiver, index, words, values, holes_of)
+			let on = [CodeGiven::Other]
+			code_args(walk, node_key(expr), on, args, index, words, values, holes_of)
+			for option in config {
+				code_expr(walk, option.value, index, words, values, holes_of)
+			}
+			return
+		},
+		Expr::SafeMethod { receiver, args, config, .. } => {
+			code_expr(walk, receiver, index, words, values, holes_of)
+			let on = [CodeGiven::Other]
+			code_args(walk, node_key(expr), on, args, index, words, values, holes_of)
+			for option in config {
+				code_expr(walk, option.value, index, words, values, holes_of)
+			}
+			return
+		},
+		Expr::Closure { body, .. } => {
+			walk.lambdas = walk.lambdas.saturating_add(1)
+			code_block(walk, body, index, words, values, holes_of)
+			walk.lambdas = walk.lambdas.saturating_sub(1)
+			return
+		},
+		Expr::Spawn { body, .. } => {
+			walk.murky = true
+			code_expr(walk, body, index, words, values, holes_of)
+			return
+		},
+		Expr::Async(_, _, _, _, _) => walk.murky = true,
+		Expr::AsyncGroup(_, _, _, _, _) => walk.murky = true,
+		Expr::Select(_, _, _, _, _, _) => walk.murky = true,
+		Expr::Dsl { .. } => walk.murky = true,
+		Expr::Asm { .. } => walk.murky = true,
+		else => {},
+	}
+	if check_visit_has_holes(expr) {
+		for hole in holes_of(expr) {
+			code_expr(walk, hole, index, words, values, holes_of)
+		}
+	}
+	for child in check_visit_children(expr) {
+		code_expr(walk, child, index, words, values, holes_of)
+	}
+	for block in panics_blocks(expr) {
+		code_block(walk, block, index, words, values, holes_of)
+	}
+}
+
+/// A name that is read: a parameter's code is kept there, a function is used
+/// as a value.
+fn code_named(mut walk: CodeWalk, name: String, mut values: collections::BTreeSet[String]) {
+	if walk.params.contains(name) || walk.bound.contains(name) {
+		walk.kept.insert(name)
+	} else {
+		values.insert(name)
+	}
+}
+
+/// `S { run }`: a field written by its name alone reads that name.
+fn code_fields(
+	mut walk: CodeWalk,
+	fields: ref Vec[FieldInit],
+	words: ref winnow_grammar::InternerContext,
+	mut values: collections::BTreeSet[String],
+) {
+	for field in fields {
+		if field.value == null {
+			code_named(walk, words.resolve(field.name).clone(), values)
+		}
+	}
+}
+
+/// The arguments of the call `node`, walked; `on` its receiver, where it has
+/// one.
+fn code_args(
+	mut walk: CodeWalk,
+	node: i64,
+	on: Vec[CodeGiven],
+	args: ref Vec[Expr],
+	index: ref collections::BTreeMap[String, i64],
+	words: ref winnow_grammar::InternerContext,
+	mut values: collections::BTreeSet[String],
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) {
+	walk.nodes.push(node)
+	let to = walk.callees.get(node) ?? -1
+	let mut given = on
+	for arg in args {
+		let start = walk.nodes.len()
+		let mut named: String = ""
+		let mut lambda = false
+		match arg {
+			Expr::Variable(name, _) => named = words.resolve(name).clone(),
+			Expr::Path(segments, _) => named = written_path(words, segments),
+			Expr::Closure { .. } => lambda = true,
+			else => {},
+		}
+		// A type handed alone has no name.
+		let own = !named.is_empty()
+			&& walk.params.contains(named)
+			&& !walk.bound.contains(named)
+		if own && to >= 0 && walk.lambdas == 0 {
+			given.push(CodeGiven::Parameter(named))
+			continue
+		}
+		code_expr(walk, arg, index, words, values, holes_of)
+		if lambda {
+			given.push(CodeGiven::Lambda(walk.nodes.iter().skip(start).collect()))
+		} else if own {
+			given.push(CodeGiven::Parameter(named))
+		} else if !walk.bound.contains(named) && index.contains_key(named) {
+			given.push(CodeGiven::Function(named))
+		} else {
+			given.push(CodeGiven::Other)
+		}
+	}
+	if to >= 0 {
+		walk.calls.push(CodeCall { node: node, to: to, given: given })
+	}
+}

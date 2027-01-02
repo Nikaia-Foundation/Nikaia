@@ -121,16 +121,16 @@ impl CheckState {
     pub(crate) fn a_tuple_pattern_that_does_not_fit(&mut self, found: &Ty, width: i64, site: &str, span: &Span) -> bool {
         let what: String = match self.binds_no_tuple_of(found, width) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let help: String = if site == TUPLE_ASSIGNED { String::from("Write as many positions as the tuple has parts; `_` drops one.") } else { String::from("Bind one name and read the value from it, or write as many names as the tuple has parts.") };
-        self.findings.push(check_refusal("NK1283", span, format!("{} takes {} parts apart, but the value is {}.", site, width, what), vec![String::from("A tuple pattern names one part of a tuple each, so the value has to be a tuple of exactly that many.")], Some(help)));
+        self.findings.push(check_refusal("NK1283", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = site, __nikaia_f1 = width, __nikaia_f2 = what] 59 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "{} takes {} parts apart, but the value is {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![String::from("A tuple pattern names one part of a tuple each, so the value has to be a tuple of exactly that many.")], Some(help)));
         true
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn binds_no_tuple_of(&self, found: &Ty, width: i64) -> Option<String> {
         match found {
-            Ty::Tuple(parts) => { if !parts.is_empty() && (parts.len() as i64) != width { return Some(format!("a tuple of {}", parts.len() as i64)); } },
+            Ty::Tuple(parts) => { if !parts.is_empty() && (parts.len() as i64) != width { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parts.len() as i64] 31, "a tuple of {}", __nikaia_f0)); } },
             Ty::OpenInteger => { return Some(String::from("a number")); },
-            Ty::Named { name, .. } => { if self.structs.contains_key(nikaia_std::index::as_text(&name)) || self.enums.contains_key(nikaia_std::index::as_text(&name)) || binds_a_scalar(name) { return Some(format!("a `{}`", name)); } },
+            Ty::Named { name, .. } => { if self.structs.contains_key(nikaia_std::index::as_text(&name)) || self.enums.contains_key(nikaia_std::index::as_text(&name)) || binds_a_scalar(name) { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 4 + nikaia_std::block::room(__nikaia_f0), "a `{}`", __nikaia_f0)); } },
             _ => { },
         }
         None
@@ -140,7 +140,7 @@ impl CheckState {
     pub(crate) fn nested_pattern_parts(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, top: &[Ty], shape: &[i64], count: i64, site: &str, span: &Span) -> Vec<Ty> {
         let mut out: Vec<Ty> = vec![];
         if shape.len() == 1 && *unsafe { nikaia_std::proven::read(&shape, (0) as usize) } == -1 {
-            self.findings.push(check_refusal("NK1259", span, format!("{} can't take a variant apart.", site), vec![String::from("A variant may not be the one the value holds, and a binding has no other branch to go to.")], Some(String::from("Take the value apart with a `match`, which has an arm for each case."))));
+            self.findings.push(check_refusal("NK1259", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = site] 28 + nikaia_std::block::room(__nikaia_f0), "{} can't take a variant apart.", __nikaia_f0), vec![String::from("A variant may not be the one the value holds, and a binding has no other branch to go to.")], Some(String::from("Take the value apart with a `match`, which has an arm for each case."))));
             for _ in 0..count { out.push(Ty::Unknown); }
             return out;
         }
@@ -170,11 +170,21 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn lent_walk_params(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, entry: &str, receiver: &Expr, args: &[Expr]) -> collections::BTreeSet<String> {
+    pub(crate) fn lent_walk_params(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, entry: &str, receiver: &Expr, on: &Ty, args: &[Expr]) -> collections::BTreeSet<String> {
         let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return out };
         let held = match open_walk_variable(signature) { Some(__nikaia_value) => __nikaia_value, None => return out };
-        let lends = self.flow.lent_walks.contains(&self.walk_node(world, receiver)) || binds_hands_a_view(entry);
+        let lent_walk = self.flow.lent_walks.contains(&self.walk_node(world, receiver));
+        if binds_hands_a_view(entry) && !lent_walk {
+            match on {
+                Ty::Seq { item, .. } => {
+                    let item = nikaia_std::boxed::open(item);
+                    if self.a_tuple_of_copies(world, item) { return out; }
+                },
+                _ => { },
+            }
+        }
+        let lends = lent_walk || binds_hands_a_view(entry);
         let arguments = call_arguments(signature);
         let mut at: i64 = 0;
         for arg in args.iter() {
@@ -197,6 +207,22 @@ impl CheckState {
         let held = match open_walk_variable(signature) { Some(__nikaia_value) => __nikaia_value, None => return false };
         if name != held { return false; }
         open_walk_a_view(&made) || self.flow.lent_walks.contains(&self.walk_node(world, receiver))
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_lent_walk_that_hands(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, receiver: &Expr) -> bool {
+        let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let result: Ty = match match signature.result.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let item: Ty = match result {
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner },
+            _ => return false,
+        };
+        let held = match open_walk_variable(signature) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let handed = match open_walk_named(&item) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        handed == held && self.flow.lent_walks.contains(&self.walk_node(world, receiver))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -257,7 +283,7 @@ impl CheckState {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, handed: match self.handed_over.as_ref() {
-            Some(__nikaia_it) => Some(*__nikaia_it),
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, promised: match self.inside_a_sync_function.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -282,7 +308,7 @@ impl CheckState {
             None => None,
         };
         self.handed_over = match saved.handed.as_ref() {
-            Some(__nikaia_it) => Some(*__nikaia_it),
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         };
         self.flow.loops = saved.loops;

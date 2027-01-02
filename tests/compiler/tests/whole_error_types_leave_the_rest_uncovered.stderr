@@ -1,0 +1,17 @@
+error[NK1151]: This `match` doesn't handle `else`.
+   --> tests/whole_error_types_leave_the_rest_uncovered.nika:45:19
+    |
+ 45 | 	return f() catch { Two | Num => 1 }
+    |                   ^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `match` has to handle every case, so that adding a variant to a type shows you every place that needs to know.
+    = help: Add an arm for it, or `else => …` for everything else.
+error[NK1151]: This `match` doesn't handle `Soft`.
+   --> tests/whole_error_types_leave_the_rest_uncovered.nika:49:22
+    |
+ 49 | 	let n = go(1) catch { Two | Num => 1 }
+    |                      ^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `match` has to handle every case, so that adding a variant to a type shows you every place that needs to know.
+    = help: Add an arm for it, or `else => …` for everything else.
+2 type errors

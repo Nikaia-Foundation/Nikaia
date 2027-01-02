@@ -1,0 +1,36 @@
+// #2767's other half: the bundle's library is named for `CARGO_INCREMENTAL`
+// too. Cargo's profile holds that setting, so a `std` built without
+// incremental compilation is another crate than one built with it, while the
+// dynamic library's file carries no hash. A check that ran with
+// `CARGO_INCREMENTAL=0` beside a build that left it unset overwrote its
+// library in the shared target directory, and the program compiled against the
+// other `std` failed to link (`undefined symbol`). Each setting has a library
+// and a record of its own now, and going back to the first links again.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+/// Runs a program that says `said` with `CARGO_INCREMENTAL` as given.
+fn runs(said: String, incremental: String, tmp: fs::Root) throws {
+	fs::write(f"{said}.nika", tmp, f"fn main() throws {{\n\tprintln(\"{said}\")\n}}\n")
+	let at = tmp.path().to_text()
+	let out = process::command(
+		toolchain(),
+		["run", f"{said}.nika"],
+	).dir(at).env("NIKAIA_CACHE_DIR", f"{at}/cache").env("CARGO_INCREMENTAL", incremental).run()
+	println(f"{out.stdout.trim()}, exit {out.code}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	runs("off", "0", tmp)
+	runs("on", "1", tmp)
+	runs("off_again", "0", tmp)
+	println(f"bundles {fs::read_dir("cache/run-plain-bundle", tmp).len()}")
+}

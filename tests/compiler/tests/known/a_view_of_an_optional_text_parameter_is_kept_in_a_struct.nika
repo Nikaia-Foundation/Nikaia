@@ -1,0 +1,19 @@
+// Known defect: A `String?` parameter viewed by a struct's constructor is called with the wrong type: NK1343, "mismatched types" (#6214)
+use std::text
+
+struct In {
+	t: text::Cursor,
+	n: i64,
+}
+
+impl In {
+	fn new(source: String?, n: i64) -> In {
+		return In { t: text::Cursor(source ?? "none"), n: n, }
+	}
+}
+
+fn main() throws {
+	let s = f"ab{1 + 1}"
+	let i = In(s, 3)
+	println(f"{i.t.rest()} {i.n}")
+}

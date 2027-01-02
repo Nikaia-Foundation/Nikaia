@@ -2,7 +2,7 @@
 // change: the compiler lends that result to a parameter that only reads a
 // text, with no `ref` written at the call (ADR-views-v5 D1, D4).
 
-use std::html
+use html
 
 fn counted(text: String) -> i64 {
     return text.bytes.len() as i64

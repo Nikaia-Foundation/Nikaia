@@ -1,5 +1,5 @@
 // A failure nobody catches leaves a method as a `throw` does, so a found rule is
-// asked for there (ADR-369 D4, #4802). Before, the prover took `size` to be as
+// asked for there (ADR-contracts-v1 D21, #4802). Before, the prover took `size` to be as
 // long as `start` after a call between the two pushes had failed, left the check
 // of `size[k]` out, and the program read past the list.
 

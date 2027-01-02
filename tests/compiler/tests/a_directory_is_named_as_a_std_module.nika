@@ -1,0 +1,56 @@
+// #6138: a directory `text` does not hide `std::text` in the other files, nor
+// does one named as any other module of the prelude (ADR-286 D37, D38).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+/// The modules a file of the generated crate has in scope by their names.
+fn prelude_modules() -> Vec[String] throws {
+	let lib = fs::read_to_string(f"{root()}/crates/nikaia-std/src/lib.rs", fs::Root::Anywhere)
+	let prelude = lib.split("pub mod prelude {").nth(1) ?? ""
+	let mut out: Vec[String] = []
+	for line in prelude.lines() {
+		if line == "}" { break }
+		let name = line.trim().strip_prefix("pub use crate::")?.strip_suffix(";") ?? continue
+		if !name.contains(":") && !out.contains(name) { out.push(name.clone()) }
+	}
+	return out
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = f"{tmp.path().to_text()}/std_name"
+	process::command(
+		"cp",
+		["-r", f"{root()}/tests/compiler/directory_packages/std_name", dir.clone()],
+	).run()
+	process::command("rm", ["-rf", f"{dir}/target"]).run()
+	let modules = prelude_modules()
+	println(f"the prelude is read: {modules.contains("text") && modules.len() > 20}")
+	for name in modules {
+		if name != "text" {
+			fs::create_dir(f"std_name/src/{name}", tmp)
+			fs::write(f"std_name/src/{name}/one.nika", tmp, "pub fn one() -> i64 { return 1 }\n")
+		}
+	}
+	let ran = process::command(toolchain(), ["run"]).dir(dir).run()
+	print(ran.stdout)
+	if !ran.ok { print(ran.stderr) }
+	let rust = fs::read_to_string(
+		f"{dir}/target/nikaia/gen/std_name/std_name.rs",
+		fs::Root::Anywhere,
+	)
+	for name in modules {
+		if rust.contains(f"pub mod {name} {{") { println(f"`{name}` hides the module of `std`") }
+	}
+}

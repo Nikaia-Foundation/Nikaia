@@ -42,7 +42,7 @@ pub(crate) async fn tree_of(checkout: &std::path::Path, args: Vec<String>) -> Re
     };
     if !ran.ok {
         let said = ran.stderr.trim();
-        return Err(nikaia_std::error::throwing(Refused { why: format!("reading the files of {}: `git` stopped: {}", nikaia_std::fs::path::display(&(checkout)), said) }, &"tree_of"));
+        return Err(nikaia_std::error::throwing(Refused { why: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::fs::path::display(&(checkout)), __nikaia_f1 = said] 38 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "reading the files of {}: `git` stopped: {}", __nikaia_f0, __nikaia_f1) }, &"tree_of"));
     }
     Ok(ran.stdout)
 }
@@ -54,24 +54,24 @@ pub async fn content_hash(checkout: &std::path::Path, rev: &str, subdir: &str) -
         args.push(nikaia_std::block::Text::from(subdir.to_string()));
     }
     let listed = tree_of(checkout, args).await?;
-    let prefix = if !subdir.is_empty() { format!("{}/", subdir) } else { String::from("") };
+    let prefix = if !subdir.is_empty() { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = subdir] 1 + nikaia_std::block::room(__nikaia_f0), "{}/", __nikaia_f0) } else { String::from("") };
     let mut entries: collections::BTreeMap<String, bool> = collections::BTreeMap::new();
     let mut objects: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     let mut folded: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for line in listed.split("\0") {
         if line.is_empty() { continue; }
         let parts: Vec<String> = line.splitn(2, "\t").map(|s| { nikaia_std::block::Text::from(s.to_string()) }).collect::<Vec<_>>();
-        if parts.len() != 2 { return Err(nikaia_std::error::throwing(Refused { why: format!("reading the files of {}: `git ls-tree` printed `{}`", nikaia_std::fs::path::display(&(checkout)), line) }, &"content_hash")); }
+        if parts.len() != 2 { return Err(nikaia_std::error::throwing(Refused { why: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::fs::path::display(&(checkout)), __nikaia_f1 = line] 47 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "reading the files of {}: `git ls-tree` printed `{}`", __nikaia_f0, __nikaia_f1) }, &"content_hash")); }
         let words: Vec<String> = (*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).split(' ').map(|s| { nikaia_std::block::Text::from(s.to_string()) }).collect::<Vec<_>>();
-        if words.len() != 3 { return Err(nikaia_std::error::throwing(Refused { why: format!("reading the files of {}: `git ls-tree` printed `{}`", nikaia_std::fs::path::display(&(checkout)), line) }, &"content_hash")); }
+        if words.len() != 3 { return Err(nikaia_std::error::throwing(Refused { why: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::fs::path::display(&(checkout)), __nikaia_f1 = line] 47 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "reading the files of {}: `git ls-tree` printed `{}`", __nikaia_f0, __nikaia_f1) }, &"content_hash")); }
         let mode = unsafe { nikaia_std::proven::read(&words, (0) as usize) };
         let path = unsafe { nikaia_std::proven::read(&parts, (1) as usize) };
-        let relative = match path.strip_prefix(&*prefix) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused { why: format!("`{}` lies outside `{}` in {}", path, subdir, nikaia_std::fs::path::display(&(checkout))) }, &"content_hash")) };
-        if mode == "120000" { return Err(nikaia_std::error::throwing(Refused { why: format!("`{}` in {} is a symbolic link, which a Nikaia package does not hold (ADR-registry-1 D4).", relative, nikaia_std::fs::path::display(&(checkout))) }, &"content_hash")); }
-        if mode != "100644" && mode != "100755" { return Err(nikaia_std::error::throwing(Refused { why: format!("`{}` in {} is no file (mode {}), which a Nikaia package does not hold (ADR-registry-1 D4).", relative, nikaia_std::fs::path::display(&(checkout)), mode) }, &"content_hash")); }
+        let relative = match path.strip_prefix(&*prefix) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused { why: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = subdir, __nikaia_f2 = nikaia_std::fs::path::display(&(checkout))] 22 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` lies outside `{}` in {}", __nikaia_f0, __nikaia_f1, __nikaia_f2) }, &"content_hash")) };
+        if mode == "120000" { return Err(nikaia_std::error::throwing(Refused { why: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = relative, __nikaia_f1 = nikaia_std::fs::path::display(&(checkout))] 85 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` in {} is a symbolic link, which a Nikaia package does not hold (ADR-registry-v3 D4).", __nikaia_f0, __nikaia_f1) }, &"content_hash")); }
+        if mode != "100644" && mode != "100755" { return Err(nikaia_std::error::throwing(Refused { why: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = relative, __nikaia_f1 = nikaia_std::fs::path::display(&(checkout)), __nikaia_f2 = mode] 85 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` in {} is no file (mode {}), which a Nikaia package does not hold (ADR-registry-v3 D4).", __nikaia_f0, __nikaia_f1, __nikaia_f2) }, &"content_hash")); }
         let lower = nikaia_std::block::Text::from(relative.to_lowercase());
         match folded.get(nikaia_std::index::as_text(&lower)) {
-            Some(other) => { return Err(nikaia_std::error::throwing(Refused { why: format!("`{}` and `{}` in {} differ only in case, which a case-insensitive file system makes one file (ADR-registry-1 D4).", relative, other, nikaia_std::fs::path::display(&(checkout))) }, &"content_hash")); },
+            Some(other) => { return Err(nikaia_std::error::throwing(Refused { why: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = relative, __nikaia_f1 = other, __nikaia_f2 = nikaia_std::fs::path::display(&(checkout))] 108 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` and `{}` in {} differ only in case, which a case-insensitive file system makes one file (ADR-registry-v3 D4).", __nikaia_f0, __nikaia_f1, __nikaia_f2) }, &"content_hash")); },
             None => { },
         }
         folded.insert(lower, nikaia_std::block::Text::from(relative.to_string()));
@@ -93,14 +93,14 @@ pub async fn content_hash(checkout: &std::path::Path, rev: &str, subdir: &str) -
         while at < all.len() as i64 && *(&all[nikaia_std::index::at(at)]) != 10 {
             let b = *(&all[nikaia_std::index::at(at)]);
             if b == 32 { spaces += 1; } else if spaces == 2 {
-                if b < 48 || b > 57 { return Err(nikaia_std::error::throwing(Refused { why: format!("reading `{}` in {}: `git cat-file` named no size", path, nikaia_std::fs::path::display(&(checkout))) }, &"content_hash")); }
+                if b < 48 || b > 57 { return Err(nikaia_std::error::throwing(Refused { why: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = nikaia_std::fs::path::display(&(checkout))] 44 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "reading `{}` in {}: `git cat-file` named no size", __nikaia_f0, __nikaia_f1) }, &"content_hash")); }
                 size = size * 10 + (unsafe { nikaia_std::proven::sub::<u8>(b, 48) }) as i64;
             }
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
         let end: i64 = at + 1 + size;
-        if spaces != 2 { return Err(nikaia_std::error::throwing(Refused { why: format!("reading `{}` in {}: `git cat-file` gave no object", path, nikaia_std::fs::path::display(&(checkout))) }, &"content_hash")); }
-        if end > all.len() as i64 { return Err(nikaia_std::error::throwing(Refused { why: format!("reading `{}` in {}: `git cat-file` gave no whole object", path, nikaia_std::fs::path::display(&(checkout))) }, &"content_hash")); }
+        if spaces != 2 { return Err(nikaia_std::error::throwing(Refused { why: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = nikaia_std::fs::path::display(&(checkout))] 45 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "reading `{}` in {}: `git cat-file` gave no object", __nikaia_f0, __nikaia_f1) }, &"content_hash")); }
+        if end > all.len() as i64 { return Err(nikaia_std::error::throwing(Refused { why: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = nikaia_std::fs::path::display(&(checkout))] 51 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "reading `{}` in {}: `git cat-file` gave no whole object", __nikaia_f0, __nikaia_f1) }, &"content_hash")); }
         put_u64(&mut stream, size as u64);
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match all.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(at, 1) }); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let mut __nikaia_count_2: usize = nikaia_std::count::of(size); for __nikaia_item in __nikaia_cursor {
             if __nikaia_count_2 == 0 { break; } let __nikaia_item = *__nikaia_item; __nikaia_count_2 -= 1; let b = __nikaia_item; 
@@ -108,7 +108,7 @@ pub async fn content_hash(checkout: &std::path::Path, rev: &str, subdir: &str) -
         } } } }
         at = unsafe { nikaia_std::proven::add::<i64>(end, 1) };
     }
-    Ok(format!("sha256:nkpkg1:{}", hash::sha256_hex(&stream)))
+    Ok(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = hash::sha256_hex(&stream)] 14 + nikaia_std::block::room(__nikaia_f0), "sha256:nkpkg1:{}", __nikaia_f0))
 }
 
 pub(crate) async fn objects_of(checkout: &std::path::Path, objects: &collections::BTreeMap<String, String>) -> Result<Vec<u8>, nikaia_std::error::Thrown<Refused>> {
@@ -128,7 +128,7 @@ pub(crate) async fn objects_of(checkout: &std::path::Path, objects: &collections
     };
     if !ran.ok {
         let said = ran.stderr.trim();
-        return Err(nikaia_std::error::throwing(Refused { why: format!("reading the files of {}: `git` stopped: {}", nikaia_std::fs::path::display(&(checkout)), said) }, &"objects_of"));
+        return Err(nikaia_std::error::throwing(Refused { why: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::fs::path::display(&(checkout)), __nikaia_f1 = said] 38 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "reading the files of {}: `git` stopped: {}", __nikaia_f0, __nikaia_f1) }, &"objects_of"));
     }
     let bytes = match fs::read(&into, &fs::Root::Anywhere).await {
         Ok(value) => value,
@@ -158,7 +158,7 @@ pub(crate) async fn git_quiet(dir: &std::path::Path, url: &str, args: Vec<String
     };
     if !ran.ok {
         let said = ran.stderr.trim();
-        return Err(nikaia_std::error::throwing(Refused { why: format!("fetching {}: `git` stopped: {}", url, said) }, &"git_quiet"));
+        return Err(nikaia_std::error::throwing(Refused { why: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = url, __nikaia_f1 = said] 26 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "fetching {}: `git` stopped: {}", __nikaia_f0, __nikaia_f1) }, &"git_quiet"));
     }
     Ok(ran.stdout)
 }

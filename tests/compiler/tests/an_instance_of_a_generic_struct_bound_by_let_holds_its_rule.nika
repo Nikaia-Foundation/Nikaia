@@ -1,4 +1,4 @@
-// **An instance of a generic struct holds its rule** (ADR-369 D6, D3): the
+// **An instance of a generic struct holds its rule** (ADR-contracts-v1 D23, D20): the
 // fields of `let g: T[E] = make(...)` are names of the prover, so the rule
 // given after the `let` shows `g.mask >= 0`, as it does for a `let mut`.
 struct T[E] {

@@ -1,0 +1,10 @@
+// An `extern` enum with type parameters is refused (#6212)
+// C's layout has no type parameters (NK1145).
+pub extern enum Mode[E] {
+	A,
+	B,
+}
+
+fn main() throws {
+	println("never")
+}

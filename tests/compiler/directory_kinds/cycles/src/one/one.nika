@@ -1,0 +1,5 @@
+use two
+
+pub fn first() -> i64 {
+	return two::second()
+}

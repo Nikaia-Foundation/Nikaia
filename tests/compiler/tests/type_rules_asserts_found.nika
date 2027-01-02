@@ -1,4 +1,4 @@
-// `--asserts` lists a type's rules (ADR-369 D5): the written rule of
+// `--asserts` lists a type's rules (ADR-contracts-v1 D22): the written rule of
 // `Piece` with each point where it is checked and why, and the found
 // rule `0 <= at <= c.len()` of the private `Cursor`, which proves the
 // index in `peek`.

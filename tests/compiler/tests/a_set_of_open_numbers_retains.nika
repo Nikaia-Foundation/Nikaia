@@ -1,0 +1,21 @@
+// `retain` hands its lambda the number a set of untyped numbers holds
+// (ADR-285 D43, #5645), whether an `insert` or a `contains` said it first.
+
+use std::collections
+
+fn main() throws {
+	let mut s = collections::HashSet()
+	s.insert(3)
+	s.retain(fn(x) { x > 1 })
+	println(s.len())
+	let mut t = collections::HashSet()
+	println(t.contains(3))
+	t.retain(fn(x) { x > 1 })
+	println(t.len())
+	let mut o = collections::BTreeSet()
+	let four: i64 = 4
+	o.insert(3)
+	o.insert(four)
+	o.retain(fn(x) { x > 3 })
+	println(o.len())
+}

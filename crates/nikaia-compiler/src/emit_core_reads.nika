@@ -370,11 +370,14 @@ impl EmitState {
 				flow,
 				scope,
 			)
+			// A statement written twice holds it twice (`emit_core_hold_base`).
+			let key = node_key(receiver)
+			walk.held.remove(key)
 			let name = f"__nikaia_held_{walk.held.len()}"
 			out.push(f"let {name} = ")
 			self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)
 			out.push(f";\n{"    ".repeat(depth)}")
-			walk.held.insert(node_key(receiver), name)
+			walk.held.insert(key, name)
 		}
 	}
 
@@ -476,6 +479,26 @@ impl EmitState {
 		let value = match stmt {
 			Stmt::Let { value, .. } => value,
 			Stmt::Assign { value, .. } => value,
+			// **What a `return` hands back a view of is put into the caller's
+			// keep first**; a base only the statement reads stays in its chain.
+			Stmt::Return(value) => {
+				let returned = value ?? return
+				walk.holds_kept_only = true
+				self.emit_core_hold_chain_base(
+					world,
+					walk,
+					out,
+					host,
+					returned,
+					node_key(returned),
+					false,
+					depth,
+					flow,
+					scope,
+				)
+				walk.holds_kept_only = false
+				return
+			},
 			else => return,
 		}
 		// A chain that ends in text of its own holds nothing of the receiver.
@@ -908,6 +931,9 @@ impl EmitState {
 		// **Kept past its block, it goes into the keep** (ADR-tether-v1 D24,
 		// #1922): `c = make().split(" ")` read after the block.
 		let keep = self.held_keep(walk, scope.function, flow.statement, key)
+		if keep == null && walk.holds_kept_only {
+			return
+		}
 		if keep != null {
 			out.push(f"let {name} = {emit_stmt_put_call(keep ?? KeepAt::Frame, true)}")
 			self.emit_expr(world, walk, out, host, at, depth, flow, scope)
@@ -1240,7 +1266,9 @@ impl EmitState {
 		if pauses {
 			inner.push(emit_async_pause(walk))
 		}
+		inner.push(self.emit_sure_opened(node_key(receiver)))
 		if flow.can_throw && !flow.caught && self.method_can_fail(node_key(receiver)) {
+			inner.push(self.box_into_channel(world, scope))
 			inner.push(emit_async_settle(walk))
 			self.emit_call_leaves(walk, inner, host, scope, opened, 1)
 		}

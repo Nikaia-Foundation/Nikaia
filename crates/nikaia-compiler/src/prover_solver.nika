@@ -1,6 +1,6 @@
 // crates/nikaia-compiler/src/prover_solver.nika
 //
-// **What the prover asks the solver** (ADR-269 D8, ADR-270 D3-D5), moved
+// **What the prover asks the solver** (ADR-contracts-v1 D7, ADR-270 D3-D5), moved
 // from the compiler's `prove` (ADR-294, #436 step 4). The solver itself is
 // `nikaia-logic`, reached through two callbacks that read the walk's arena:
 // `ask`, whether facts imply a goal with a checked certificate, and
@@ -21,7 +21,7 @@ pub enum SolverAnswer {
 }
 
 /// **The values that show a claim false every time it is reached**
-/// (ADR-269 D8): the solver proves, with a checked certificate, that the
+/// (ADR-contracts-v1 D7): the solver proves, with a checked certificate, that the
 /// facts rule the claim out - so it is false in every state the program
 /// reaches it in - and a model of the facts, checked by evaluating it, gives
 /// values for the claim's names. A model alone would not do: the facts are
@@ -250,7 +250,7 @@ fn facts_range(
 	}
 }
 
-/// **Values that reach a claim and make it false** (ADR-269 D8), where it
+/// **Values that reach a claim and make it false** (ADR-contracts-v1 D7), where it
 /// is not false every time: a model of the facts and the claim's negation,
 /// checked by evaluating it, read where the facts are exactly what reaches
 /// here and pin every name the claim depends on (`ProverScope::pinned_names`).

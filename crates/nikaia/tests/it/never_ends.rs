@@ -106,7 +106,7 @@ fn a_jump_that_leaves_an_inner_loop_leaves_this_one_running() {
     let source = r#"
 fn f() -> i32 {
     while true {
-        for i in 0..3 {
+        for i in 0..=3 {
             break
         }
     }

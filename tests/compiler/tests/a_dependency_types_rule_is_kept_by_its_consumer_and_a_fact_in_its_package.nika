@@ -1,4 +1,4 @@
-// #714, ADR-369 D2 and D3: a `pub` struct whose rule reads its `pub` fields
+// #714, ADR-contracts-v1 D19 and D3: a `pub` struct whose rule reads its `pub` fields
 // keeps the rule as a fact in its own package - the library indexes by it
 // with no check - because every package that uses the type keeps the rule
 // where it changes a value of it: a write to a `pub` field, a literal, a

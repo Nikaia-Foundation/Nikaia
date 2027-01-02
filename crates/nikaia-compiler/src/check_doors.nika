@@ -263,7 +263,7 @@ impl CheckState {
 		return true
 	}
 
-	/// `NK1294`: an `assume` outside an `unsafe` block (ADR-376 D1).
+	/// `NK1294`: an `assume` outside an `unsafe` block (ADR-contracts-v1 D25).
 	fn an_assume_outside_unsafe(ref mut self, span: ref Span) sync {
 		if self.inside_unsafe {
 			return

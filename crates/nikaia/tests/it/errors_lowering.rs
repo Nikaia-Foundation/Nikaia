@@ -6,7 +6,7 @@
 //! §1). A program could propagate what `std` handed it and never raise one of
 //! its own.
 //!
-//! What such programs compute is `tests/language/src/errors_lowering.nika`;
+//! What such programs compute is `tests/language/src/errors/lowering.nika`;
 //! here stay what they lower to, the ledger, and the trace `NIKAIA_TRACE`
 //! switches on.
 
@@ -141,7 +141,7 @@ fn main() { let p = cli::args().nth(1) ?? "x" }"#,
 
 /// The whole chapter in one program: an error type with a payload, raised,
 /// caught, and its message printed - lowered here, run in
-/// `tests/language/src/errors_lowering.nika`.
+/// `tests/language/src/errors/lowering.nika`.
 #[test]
 fn an_error_is_declared_raised_caught_and_printed() {
     let source = r#"
@@ -193,7 +193,7 @@ fn an_error_is_declared_raised_caught_and_printed() {
 /// was a `catch` at the call. The whole corpus uses one, which is why no test
 /// found it.
 ///
-/// Run in `tests/language/src/errors_lowering.nika`, because "the emitted Rust
+/// Run in `tests/language/src/errors/lowering.nika`, because "the emitted Rust
 /// is what `rustc` then rejects" is exactly what an assertion about the text
 /// would not have caught.
 #[test]
@@ -247,7 +247,7 @@ fn a_written_call_propagates_its_failure() {
 /// `check::Checked::fallible_methods` and the emitter looks it up, exactly as
 /// `fallible_loops` has been handed over since ADR-loop-failure-v2 D7.
 ///
-/// Run in `tests/language/src/errors_lowering.nika`, because `Ok(s.add(1))` is
+/// Run in `tests/language/src/errors/lowering.nika`, because `Ok(s.add(1))` is
 /// a `Result` inside an `Ok` and only `rustc` says so.
 #[test]
 fn a_method_call_propagates_its_failure() {
@@ -576,7 +576,7 @@ fn the_ledger_is_never_published_for_a_caller_that_does_not_say_it_can_fail() {
             // …and this build was given no allowlist, so it reads nothing
             // while it builds (ADR-310 D4).
             reads: &nikaia::testing::assets::Reads::none(),
-            // …and it is no package's own test program (ADR-403 D1).
+            // …and it is no package's own test program (ADR-testing-v1 D14).
             tested: &std::collections::BTreeSet::new(),
             // …and its facts are worked out by the check itself.
             package: None,
@@ -594,6 +594,8 @@ fn the_ledger_is_never_published_for_a_caller_that_does_not_say_it_can_fail() {
         "",
         // A program, not a library (ADR-284 D4).
         false,
+        // …and no `use` of a directory by its path (ADR-286 D42).
+        &Default::default(),
         // …so no target narrows what it exports (ADR-284 D36).
         None,
         None,

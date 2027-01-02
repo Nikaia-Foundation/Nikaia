@@ -151,6 +151,9 @@ impl CheckLocal {
 pub struct CheckPromises {
 	pub may_pause: bool,
 	pub may_fail: bool,
+	/// **What the code fails with is met where it is called** (ADR-351 D2):
+	/// the function its lambda is written in does not fail with it.
+	pub met_at_call: bool,
 }
 
 /// What a lambda's body was seen to do (ADR-277 D7), kept beside what the type
@@ -218,9 +221,89 @@ pub struct CheckTaken {
 	/// The name or the field that was read there, by its node; `-1` where it
 	/// is not known (#5075).
 	pub node: i64,
-	/// The binding of the name an element was taken by, `i` in `w[i]`
-	/// (#5552); `null` for a literal, and for what is no element.
-	pub index: i64?,
+	/// The name an element was taken by, `i` in `w[i]` (#5552); `null` for a
+	/// literal, and for what is no element.
+	pub index: CheckIndexed?,
+	/// Where in `flow.turns` it was taken, and what it stands under there
+	/// besides `choices`.
+	pub turn: i64,
+	pub beside: Vec[(i64, i64)],
+	/// Where the arms of a `match` took it (`flow.taking_in`); empty where it
+	/// was taken at `turn`.
+	pub opens: Vec[(i64, Vec[(i64, i64)])],
+}
+
+/// **A place an assignment may give back**, for what was taken out of it.
+pub struct CheckTakenPlace {
+	pub path: String,
+	pub binding: i64?,
+	/// The name in its brackets, as `CheckTaken.index`.
+	pub index: CheckIndexed?,
+	/// That name may hold another number by now: `w[i] = …` is no longer the
+	/// element that was taken.
+	pub stale: bool,
+}
+
+/// **From where on something taken is gone** (Part I 6.5): the taking itself,
+/// the start of a later turn of a loop around it, or the end of that loop.
+pub struct CheckGone {
+	/// Where in `flow.turns`, and all it stands under there.
+	pub at: i64,
+	pub under: Vec[(i64, i64)],
+	/// It is the taking itself.
+	pub direct: bool,
+	/// Only a later turn than the one that took it comes here.
+	pub later: bool,
+	pub stale: bool,
+	/// The reads and the ways out this is asked about, by where they stand in
+	/// `reads_on_paths` and `ways_out`.
+	pub reads_from: i64,
+	pub reads_to: i64,
+	pub ways_from: i64,
+	pub ways_to: i64,
+	/// The loop whose turn begins here, by where it opens; -1 for the others.
+	pub opened: i64,
+	/// No loop around the taking is still to be left.
+	pub last: bool,
+}
+
+/// **A loop that was walked** (Part I 6.5), for what is still gone in its next
+/// turn and after it; or what a `catch` guards, for what is gone in its handler.
+pub struct CheckLoopWalked {
+	/// What stands in it says so (`stands_under`).
+	pub token: (i64, i64),
+	/// Of a guarded value: the failures its `catch` has, by their place in
+	/// `ways_out`; `null` for a loop.
+	pub fails: Vec[i64]?,
+	/// Of a guarded value: what its handler stands under, and nothing else.
+	pub handler: (i64, i64),
+	pub opened: i64,
+	/// Where its body begins and ends in `flow.turns`.
+	pub begins: i64,
+	pub ends: i64,
+	/// All its body stands under.
+	pub under: Vec[(i64, i64)],
+	/// Only a `break` leads out of it.
+	pub endless: bool,
+	/// The first binding made in it: one before it outlives a turn.
+	pub names_from: i64,
+	/// What each turn reads, and where it may be left, a `while`'s condition
+	/// with it.
+	pub reads_from: i64,
+	pub reads_to: i64,
+	pub ways_from: i64,
+	pub ways_to: i64,
+}
+
+/// **The name an index reads, where it reads it**: `w[i]` and `w[i + 1]` are
+/// what `w[i]` was only while `i` holds the same number (#5891, #5893).
+pub struct CheckIndexed {
+	/// The binding of the name.
+	pub name: i64,
+	/// Where in `flow.turns` it is read.
+	pub turn: i64,
+	/// All it stands under there, as `CheckTurnEvent.under`.
+	pub under: Vec[(i64, i64)],
 }
 
 /// Where what a branch takes begins in each list of takings
@@ -243,8 +326,13 @@ pub struct CheckRead {
 	/// element as a place, `w[0]`; `""` where no element is read, as by
 	/// `w.len()`; `null` where all of `path` may be.
 	pub element: String?,
+	/// The name `element` is found by: itself, or a number other than 0 away.
+	pub index: CheckIndexed?,
 	/// The place a plain `=` writes, which reads nothing of it.
 	pub target: bool,
+	/// Where in `flow.turns` it stands, and under what besides `choices`.
+	pub turn: i64,
+	pub beside: Vec[(i64, i64)],
 }
 
 impl CheckRead {
@@ -353,6 +441,16 @@ pub struct CheckPartOut {
 	/// **Only the whole gives it back** (#5075): the arm works on the value
 	/// taken out of the place, so a part assigned there never reaches it.
 	pub whole: bool,
+	/// Where in `flow.turns` it is out from, and all it stands under there.
+	pub turn: i64,
+	pub under: Vec[(i64, i64)],
+	/// An arm of a `match` over the place bound it, and where the walk's
+	/// reads were (`read_seq`) as it was taken.
+	pub of_an_arm: bool,
+	pub seq: i64,
+	/// Where `ends` is in `flow.turns`, and all it stands under.
+	pub end_turn: i64,
+	pub end_under: Vec[(i64, i64)],
 }
 
 /// **An assignment**, where it stands: what gives a part back.
@@ -363,8 +461,9 @@ pub struct CheckGive {
 	pub binding: i64?,
 	pub at: i64,
 	pub choices: Vec[(i64, i64)],
-	/// The binding of the name in the brackets, `i` in `w[i] = …` (#5552).
-	pub index: i64?,
+	/// The name in the brackets, `i` in `w[i] = …` (#5552), read once the
+	/// value is made.
+	pub index: CheckIndexed?,
 }
 
 /// **A failing cleanup's `NK2605`, held until its block ends** (#934): the
@@ -414,6 +513,11 @@ pub struct CheckWayOut {
 	/// The lambda it stands in, by where its names begin in `scope`; -1
 	/// outside any.
 	pub lambda: i64,
+	/// Where in `flow.turns` it stands, and all it stands under.
+	pub turn: i64,
+	pub under: Vec[(i64, i64)],
+	/// A `catch` further in has it already.
+	pub caught: bool,
 }
 
 /// A `??` whose left side may be lent rather than taken.
@@ -525,6 +629,8 @@ fn choices_apart(a: ref Vec[(i64, i64)], b: ref Vec[(i64, i64)]) -> bool {
 /// A body that may run more than once, around a sequence being taken
 /// (ADR-collections-v4 D30).
 pub struct CheckRepeats {
+	/// The lambda's node, which tells it from its neighbour; -1 for a loop.
+	pub node: i64,
 	/// Where the body's own names begin in the scope: a name bound in a frame
 	/// before this is from outside it.
 	pub frame: i64,
@@ -549,6 +655,10 @@ pub struct CheckRepeats {
 	/// What the body hands over that a `break`, a `return` or a new value may
 	/// keep from being handed over again (#1366, #5890).
 	pub held: Vec[CheckHeldTaking],
+	/// As `CheckLoopWalked` has them; 0 for the others.
+	pub names_from: i64,
+	pub reads_from: i64,
+	pub ways_from: i64,
 }
 
 /// **A value handed over in a loop that may end on the same turn** (#1366)
@@ -556,6 +666,8 @@ pub struct CheckRepeats {
 /// known once the loop has been seen.
 pub struct CheckHeldTaking {
 	pub taken: CheckTaken,
+	/// The places any of which gives it back.
+	pub places: Vec[CheckTakenPlace],
 	/// What is done where a next turn finds it gone.
 	pub again: CheckAgain,
 	/// All the taking stands under, as `CheckTurnEvent.under`.
@@ -574,6 +686,9 @@ pub struct CheckHeldTaking {
 pub enum CheckAgain {
 	/// `NK2105`: it is handed over again.
 	HandedOver,
+	/// `NK2108`: a part of a `mut` place is out as the turn ends
+	/// (ADR-views-v5 D23).
+	TakenOut,
 	/// `NK2702`: a sequence is used up again.
 	UsedUp,
 	/// A text beside a `+`, by its node, is lent, not taken (#1324).
@@ -593,19 +708,34 @@ pub struct CheckTurnEvent {
 }
 
 pub enum CheckTurn {
-	/// A plain `=` gave `path` a value: the binding of its first name, and
+	/// An assignment gave `path` a value: the binding of its first name, and
 	/// that of the name in the brackets, `i` in `w[i] = …`.
 	Given(String, i64?, i64?),
-	/// `+=` changed the name of this binding, which gives nothing back.
-	Changed(i64?),
+	/// The name of this binding is changed by a `mut` parameter or a
+	/// `mut self` method, which gives nothing back.
+	Changed(i64),
 	/// A `break` or a `continue` of the loop opened there.
 	Break(i64),
-	Continue(i64),
+	Continue(i64, Span),
 	/// A `return`, a `throw`, or a branch that never comes to its end.
 	Left,
 	/// A `while true` loop ended, which only a `break` of it leads out of:
 	/// where it opened, and where its body begins in `flow.turns`.
 	Endless(i64, i64),
+	/// The lambda or the task that has this token (`a_lambda_token`) ended:
+	/// what left it goes on here.
+	Over((i64, i64)),
+}
+
+impl CheckTurnEvent {
+	/// Whether it changes the name `index`, or gives it a new value.
+	fn changes(ref self, index: i64) -> bool sync {
+		return match self.how {
+			CheckTurn::Given(_, binding, _) => (binding ?? -1) == index,
+			CheckTurn::Changed(binding) => binding == index,
+			else => false,
+		}
+	}
 }
 
 impl CheckRepeats {
@@ -617,6 +747,7 @@ impl CheckRepeats {
 		body: ref Block,
 	) -> CheckRepeats {
 		let mut found = CheckRepeats {
+			node: -1,
 			frame: frame,
 			what: "loop",
 			revived: collections::BTreeSet(),
@@ -625,13 +756,17 @@ impl CheckRepeats {
 			opened: opened,
 			begins: begins,
 			held: [],
+			names_from: 0,
+			reads_from: 0,
+			ways_from: 0,
 		}
 		what_a_loop_does(words, body, found, [])
 		return found
 	}
 
-	fn a_lambda(frame: i64) -> CheckRepeats {
+	fn a_lambda(frame: i64, node: i64) -> CheckRepeats {
 		return CheckRepeats {
+			node: node,
 			frame: frame,
 			what: "lambda",
 			revived: collections::BTreeSet(),
@@ -640,6 +775,9 @@ impl CheckRepeats {
 			opened: -1,
 			begins: -1,
 			held: [],
+			names_from: 0,
+			reads_from: 0,
+			ways_from: 0,
 		}
 	}
 
@@ -693,6 +831,10 @@ fn what_a_loop_does(
 				}
 			}
 			else => {}
+		}
+		// `?? return e` leaves the loop as the statement does.
+		if a_jump_stands_in(stmt.node, true) {
+			found.leaves = true
 		}
 		for inner in blocks_of_stmt(stmt.node) {
 			what_a_loop_does(words, inner, found, own)
@@ -805,7 +947,7 @@ fn a_jump_leaves(block: ref Block, loops: i64) -> bool {
 			else => {
 				// **A `break` written as an expression** (#3695): the
 				// fallback of `??`, a `match` arm's value.
-				if loops == 0 && a_break_stands_in(stmt.node) {
+				if loops == 0 && a_jump_stands_in(stmt.node, false) {
 					return true
 				}
 				for inner in blocks_of_stmt(stmt.node) {
@@ -821,31 +963,39 @@ fn a_jump_leaves(block: ref Block, loops: i64) -> bool {
 
 /// Whether a `break` stands among the expressions a statement holds outside
 /// its blocks (ADR-never-v1 D2): `let v = xs.first() ?? break` leaves the
-/// loop around it as a `break` statement does. A block below, a lambda's
-/// among them, is the caller's to walk.
-fn a_break_stands_in(stmt: ref Stmt) -> bool {
+/// loop around it as a `break` statement does. With `returns`, a `return` as
+/// well. A block below, a lambda's among them, is the caller's to walk.
+fn a_jump_stands_in(stmt: ref Stmt, returns: bool) -> bool {
 	return match stmt {
-		Stmt::Let { value, .. } => a_break_in_expr(value),
-		Stmt::Expr(value) => a_break_in_expr(value),
-		Stmt::Assign { target, value, .. } => a_break_in_expr(target) || a_break_in_expr(value),
-		Stmt::Return(value) => if value != null { a_break_in_expr(value ?? return false) } else {
+		Stmt::Let { value, .. } => a_jump_in_expr(value, returns),
+		Stmt::Expr(value) => a_jump_in_expr(value, returns),
+		Stmt::Assign { target, value, .. } => {
+			a_jump_in_expr(target, returns) || a_jump_in_expr(value, returns)
+		},
+		Stmt::Return(value) => if value != null {
+			a_jump_in_expr(value ?? return false, returns)
+		} else {
 			false
 		},
+		Stmt::For { iter, .. } => a_jump_in_expr(iter, returns),
+		Stmt::While { cond, .. } => a_jump_in_expr(cond, returns),
 		else => false,
 	}
 }
 
-/// Whether `expr` is a `break`, or holds one outside its blocks.
-fn a_break_in_expr(expr: ref Expr) -> bool {
+/// Whether `expr` is a `break`, or holds one outside its blocks; with
+/// `returns`, a `return` as well.
+fn a_jump_in_expr(expr: ref Expr, returns: bool) -> bool {
 	let found = match expr {
 		Expr::Break(_) => true,
+		Expr::Return(..) => returns,
 		else => false,
 	}
 	if found {
 		return true
 	}
 	for child in child_exprs_of(expr) {
-		if a_break_in_expr(child) {
+		if a_jump_in_expr(child, returns) {
 			return true
 		}
 	}

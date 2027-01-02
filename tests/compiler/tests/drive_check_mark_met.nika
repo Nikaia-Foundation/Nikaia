@@ -1,0 +1,28 @@
+// scripts/drive.nika --check DIR (#4838), on the bench of drive_check_mark:
+// both sides changing the compiler, and a conflict with develop.
+use compiler_tests
+
+fn main() throws {
+	let bench = compiler_tests::drive_check_bench()
+	let work = bench.work.clone()
+	let green = compiler_tests::drive_check_green()
+	let issue = compiler_tests::drive_check_issue()
+	let beside = compiler_tests::drive_check_beside()
+	compiler_tests::drive_check_sh(work, beside)
+	compiler_tests::drive_check_sh(work, f"{issue}; issue 1; issue 2")
+	// A first check leaves the check tree and the marks the next ones meet.
+	compiler_tests::drive_check_run(bench, "a first check", green, "5")
+	// Both sides changed the compiler: the merge builds, in the nested tree
+	// worktree, and never into the target of the check tree. A target an
+	// earlier such build left there is built anew.
+	compiler_tests::drive_check_sh(work, "cd ../other; echo theirs > crates/c.rs; git add -A; git commit -q -m 'their source'; git push -q origin develop")
+	compiler_tests::drive_check_sh(work, f"{issue}; echo ours > crates/b.rs; issue 4")
+	compiler_tests::drive_check_sh(work, "d=target/check-tree/target/fast/build/x/fingerprint; mkdir -p $d; echo ledger-tree/crates/a.rs > $d/dep-lib-x; rm -f bin/builds bin/lowered")
+	compiler_tests::drive_check_run(bench, "both sides changed the compiler", green, "5")
+	println(compiler_tests::drive_check_sh(work, "grep '/ledger-tree ' bin/builds | sed \"s|$(pwd -P)|<work>|g\" | sort -u"))
+	println(compiler_tests::drive_check_sh(work, "sort -u bin/lowered"))
+	println(f"the poisoned target: {compiler_tests::drive_check_sh(work, "[ -e target/check-tree/target/fast/build/x ] && echo kept || echo gone")}")
+	compiler_tests::drive_check_sh(work, "cd ../other; echo theirs > notes; git commit -q -am 'their notes'; git push -q origin develop")
+	compiler_tests::drive_check_sh(work, f"{issue}; echo ours > notes; issue 3")
+	compiler_tests::drive_check_run(bench, "a conflict with develop", green, "5")
+}

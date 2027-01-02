@@ -138,7 +138,7 @@ pub fn said(text: &str) -> String {
 
 pub(crate) fn headed(level: &str, code: &str) -> String {
     if code.is_empty() { return nikaia_std::block::Text::from(level.to_string()); }
-    format!("{}[{}]", level, code)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = level, __nikaia_f1 = code] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}[{}]", __nikaia_f0, __nikaia_f1)
 }
 
 pub(crate) fn word_in(line: &str, column: i64, word: &str) -> (i64, i64) {

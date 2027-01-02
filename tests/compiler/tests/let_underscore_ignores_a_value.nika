@@ -1,4 +1,4 @@
-// `let _ = expr` ignores the value (ADR-291 D7, Part I 2.1): a value the
+// `let _ = expr` ignores the value (ADR-patterns-v1 D7, Part I 2.1): a value the
 // line made is not kept, and a place on the right is read and not moved, so
 // it is there afterwards. An unread parameter written this way draws no
 // warning (the empty `.stderr`).

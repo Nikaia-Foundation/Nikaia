@@ -172,6 +172,17 @@ impl CheckState {
 		))
 	}
 
+	/// An `f"…"` whose text is only read where it stands (`short_formats`,
+	/// #4772).
+	fn a_format_only_read(ref mut self, value: ref Expr) sync {
+		match value {
+			Expr::LitInterpolated { .. } => {
+				let noted = self.facts.short_formats.insert(id_of(value) as i64)
+			},
+			else => {},
+		}
+	}
+
 	/// `NK1201`: a list, map or set in an `f"…"` hole, which has no text form.
 	/// `spec` is the hole's format spec, where it has one.
 	fn a_collection_in_a_hole(
@@ -182,6 +193,9 @@ impl CheckState {
 		spec: String?,
 		span: ref Span,
 	) sync {
+		if self.a_parameter_with_no_text(world, hole, held, span, false) {
+			return
+		}
 		if spec != null && (spec ?? "").contains("?") {
 			return
 		}
@@ -198,7 +212,55 @@ impl CheckState {
 		held: ref Ty,
 		span: ref Span,
 	) sync {
-		self.a_value_with_no_text(world, value, held, span, true)
+		if !self.a_parameter_with_no_text(world, value, held, span, true) {
+			self.a_value_with_no_text(world, value, held, span, true)
+		}
+	}
+
+	/// **`NK1126`: a value of a type parameter where its text is wanted**
+	/// (Part III C.3, #5998): a hole of an `f"…"`, its debug form too, or a
+	/// print call's argument (`printed`). No trait of the language gives a
+	/// text form, so the help names no bound; a described Rust trait may, and
+	/// is left to Rust. In an arm of a `match` on `T::kind` the value has the
+	/// arm's type (ADR-type-kinds-v1 D10), not `T`, and a copy written per type
+	/// has that type. Whether it was said.
+	fn a_parameter_with_no_text(
+		ref mut self,
+		world: ref CheckWorld,
+		hole: ref Expr,
+		held: ref Ty,
+		span: ref Span,
+		printed: bool,
+	) -> bool sync {
+		let name: String = match held.unseen() {
+			Ty::Named { name, args, .. } if args.is_empty() => name.clone(),
+			else => return false,
+		}
+		let bounds = self.type_parameters.get(name) ?? return false
+		if bounds.iter().any(fn(bound) { described_trait(world.library, bound) }) {
+			return false
+		}
+		// **A type an arm binds, and the one a function walks, are known in
+		// each copy** (ADR-type-kinds-v1 D11): `k` of `Map(K, V)` is text there.
+		let current: String = self.current?.clone() ?? ""
+		if self.walks_fields.contains_key(f"$kind {name}")
+			|| check_walk_names(self.walks_fields.get(current)?.clone() ?? "").contains(name) {
+			return false
+		}
+		let written = written_expression(world.words, hole)
+		let what = if printed { f"print `{written}`" } else {
+			f"put `{written}` in an `f\"…\"` hole"
+		}
+		self.findings.push(check_refusal(
+			"NK1126",
+			span,
+			f"`{name}` can be any type the caller picks, so you can't {what}.",
+			[
+				"Not every type has a text form, and the body has to work for every type the caller might pick. No bound gives one.",
+			],
+			f"Take the text itself as a parameter (`text: String`), match on `{name}::kind` and write the text of each kind, or use the concrete type the value has instead of `{name}`.",
+		))
+		return true
 	}
 
 	/// What a hole of an `f"…"` (`printed` false) or a print call's argument

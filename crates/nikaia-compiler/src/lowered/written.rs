@@ -3,11 +3,11 @@
 
 pub fn written_expression(names: &winnow_grammar::InternerContext, expr: &Expr) -> String {
     match expr {
-        Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; if negative && value > 0u64 { format!("-{}", value) } else { format!("{}", value) } },
+        Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; if negative && value > 0u64 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = value] 21, "-{}", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = value] 20, "{}", __nikaia_f0) } },
         Expr::LitFloat(text, _) => nikaia_std::block::Text::from(text.to_string()),
         Expr::LitBool(value, _) => { let value = *value; if value { String::from("true") } else { String::from("false") } },
-        Expr::LitChar(text, _) => format!("'{}'", text),
-        Expr::LitStr { text, .. } => format!("\"{}\"", text),
+        Expr::LitChar(text, _) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text] 2 + nikaia_std::block::room(__nikaia_f0), "'{}'", __nikaia_f0),
+        Expr::LitStr { text, .. } => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text] 4 + nikaia_std::block::room(__nikaia_f0), "\"{}\"", __nikaia_f0),
         Expr::LitInterpolated { parts, .. } => {
             let mut body: String = String::from("");
             for part in parts.iter() {
@@ -16,40 +16,41 @@ pub fn written_expression(names: &winnow_grammar::InternerContext, expr: &Expr) 
                     FPart::Hole { expr, spec, .. } => { body.push_str(&hole_written(names, expr, (spec).as_deref())); },
                 }
             }
-            format!("f\"{}\"", body)
+            nikaia_std::__nikaia_sized_format!([__nikaia_f0 = body] 5 + nikaia_std::block::room(__nikaia_f0), "f\"{}\"", __nikaia_f0)
         },
         Expr::LitNull(_) => String::from("null"),
         Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(names.resolve(name).to_string()) },
         Expr::Path(segments, _) => path_written(names, segments),
-        Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; format!("{}.{}", operand(names, base), names.resolve(name)) },
-        Expr::SafeField { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; format!("{}?.{}", operand(names, base), names.resolve(name)) },
-        Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); format!("{}[{}]", operand(names, base), written_expression(names, index)) },
-        Expr::Call { func, args, .. } if { let func = nikaia_std::boxed::peek(&func); spread_written_word(names, func) && args.len() == 1 } => { let func = nikaia_std::boxed::open(func); format!("..{}", written_expression(names, unsafe { nikaia_std::proven::read(&args, (0) as usize) })) },
-        Expr::Call { func, args, config, .. } => { let func = nikaia_std::boxed::open(func); format!("{}{}", written_expression(names, func), call_written(names, args, config)) },
-        Expr::MethodCall { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; format!("{}.{}{}", operand(names, receiver), names.resolve(method), call_written(names, args, config)) },
-        Expr::SafeMethod { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; format!("{}?.{}{}", operand(names, receiver), names.resolve(method), call_written(names, args, config)) },
-        Expr::Unary { op, expr, .. } => { let expr = nikaia_std::boxed::open(expr); format!("{}{}", unary_word(op), operand(names, expr)) },
+        Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = operand(names, base), __nikaia_f1 = names.resolve(name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1) },
+        Expr::SafeField { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = operand(names, base), __nikaia_f1 = names.resolve(name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}?.{}", __nikaia_f0, __nikaia_f1) },
+        Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); nikaia_std::__nikaia_sized_format!([__nikaia_f0 = operand(names, base), __nikaia_f1 = written_expression(names, index)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}[{}]", __nikaia_f0, __nikaia_f1) },
+        Expr::Call { func, args, .. } if { let func = nikaia_std::boxed::peek(&func); spread_written_word(names, func) && args.len() == 1 } => { let func = nikaia_std::boxed::open(func); nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written_expression(names, unsafe { nikaia_std::proven::read(&args, (0) as usize) })] 2 + nikaia_std::block::room(__nikaia_f0), "..{}", __nikaia_f0) },
+        Expr::Call { func, args, config, .. } => { let func = nikaia_std::boxed::open(func); nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written_expression(names, func), __nikaia_f1 = call_written(names, args, config)] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1) },
+        Expr::MethodCall { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = operand(names, receiver), __nikaia_f1 = names.resolve(method), __nikaia_f2 = call_written(names, args, config)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}.{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2) },
+        Expr::SafeMethod { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = operand(names, receiver), __nikaia_f1 = names.resolve(method), __nikaia_f2 = call_written(names, args, config)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}?.{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2) },
+        Expr::Unary { op, expr, .. } => { let expr = nikaia_std::boxed::open(expr); nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unary_word(op), __nikaia_f1 = operand(names, expr)] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1) },
         Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             let here = binds(op);
-            format!("{} {} {}", side(names, lhs, here, false), binary_word(op), side(names, rhs, here, true))
+            nikaia_std::__nikaia_sized_format!([__nikaia_f0 = side(names, lhs, here, false), __nikaia_f1 = binary_word(op), __nikaia_f2 = side(names, rhs, here, true)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} {} {}", __nikaia_f0, __nikaia_f1, __nikaia_f2)
         },
-        Expr::Coalesce { value, fallback, .. } => { let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback); format!("{} ?? {}", operand(names, value), operand(names, fallback)) },
-        Expr::Tuple(items, _) => format!("({})", all_written(names, items)),
-        Expr::ListLit { items, .. } => format!("[{}]", all_written(names, items)),
-        Expr::ListRepeat { value, count, .. } => { let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count); format!("[{}; {}]", written_expression(names, value), written_expression(names, count)) },
+        Expr::Cast { expr, ty, .. } => { let expr = nikaia_std::boxed::open(expr); nikaia_std::__nikaia_sized_format!([__nikaia_f0 = converted(names, expr), __nikaia_f1 = grammar_types_spelled(names, ty)] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} as {}", __nikaia_f0, __nikaia_f1) },
+        Expr::Coalesce { value, fallback, .. } => { let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback); nikaia_std::__nikaia_sized_format!([__nikaia_f0 = operand(names, value), __nikaia_f1 = operand(names, fallback)] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} ?? {}", __nikaia_f0, __nikaia_f1) },
+        Expr::Tuple(items, _) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = all_written(names, items)] 2 + nikaia_std::block::room(__nikaia_f0), "({})", __nikaia_f0),
+        Expr::ListLit { items, .. } => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = all_written(names, items)] 2 + nikaia_std::block::room(__nikaia_f0), "[{}]", __nikaia_f0),
+        Expr::ListRepeat { value, count, .. } => { let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count); nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written_expression(names, value), __nikaia_f1 = written_expression(names, count)] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "[{}; {}]", __nikaia_f0, __nikaia_f1) },
         Expr::Range { start, end, inclusive, .. } => {
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end); let inclusive = *inclusive;
-            let dots = if inclusive { ".." } else { "..<" };
-            format!("{}{}{}", operand(names, start), dots, operand(names, end))
+            let dots = if inclusive { "..=" } else { "..<" };
+            nikaia_std::__nikaia_sized_format!([__nikaia_f0 = operand(names, start), __nikaia_f1 = dots, __nikaia_f2 = operand(names, end)] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2)
         },
         _ => String::from("…"),
     }
 }
 
 pub(crate) fn hole_written(names: &winnow_grammar::InternerContext, expr: &Expr, spec: Option<&str>) -> String {
-    let format = match spec { Some(__nikaia_value) => __nikaia_value, None => return format!("{{{}}}", written_expression(names, expr)) };
-    format!("{{{}:{}}}", written_expression(names, expr), format)
+    let format = match spec { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written_expression(names, expr)] 2 + nikaia_std::block::room(__nikaia_f0), "{{{}}}", __nikaia_f0) };
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written_expression(names, expr), __nikaia_f1 = format] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{{{}:{}}}", __nikaia_f0, __nikaia_f1)
 }
 
 pub(crate) fn path_written(names: &winnow_grammar::InternerContext, segments: &[winnow_grammar::Symbol]) -> String {
@@ -68,19 +69,26 @@ pub(crate) fn all_written(names: &winnow_grammar::InternerContext, items: &[Expr
 }
 
 pub(crate) fn call_written(names: &winnow_grammar::InternerContext, args: &[Expr], config: &[ConfigArg]) -> String {
-    if config.is_empty() { return format!("({})", all_written(names, args)); }
+    if config.is_empty() { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = all_written(names, args)] 2 + nikaia_std::block::room(__nikaia_f0), "({})", __nikaia_f0); }
     let mut options: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    options.reserve_in(config.iter().size_hint().0, nikaia_std::block::place::Block); for option in config.iter() { options.push_in(format!("{}: {}", names.resolve(option.name), written_expression(names, &option.value)), nikaia_std::block::place::Block); }
-    if args.is_empty() { return format!("(; {})", nikaia_std::block::Text::from(options.join(", "))); }
-    format!("({}; {})", all_written(names, args), nikaia_std::block::Text::from(options.join(", ")))
+    options.reserve_in(config.iter().size_hint().0, nikaia_std::block::place::Block); for option in config.iter() { options.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = names.resolve(option.name), __nikaia_f1 = written_expression(names, &option.value)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); }
+    if args.is_empty() { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(options.join(", "))] 4 + nikaia_std::block::room(__nikaia_f0), "(; {})", __nikaia_f0); }
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = all_written(names, args), __nikaia_f1 = nikaia_std::block::Text::from(options.join(", "))] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "({}; {})", __nikaia_f0, __nikaia_f1)
 }
 
 pub(crate) fn operand(names: &winnow_grammar::InternerContext, expr: &Expr) -> String {
     match expr {
-        Expr::Binary { .. } => format!("({})", written_expression(names, expr)),
-        Expr::Coalesce { .. } => format!("({})", written_expression(names, expr)),
-        Expr::Cast { .. } => format!("({})", written_expression(names, expr)),
+        Expr::Binary { .. } => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written_expression(names, expr)] 2 + nikaia_std::block::room(__nikaia_f0), "({})", __nikaia_f0),
+        Expr::Coalesce { .. } => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written_expression(names, expr)] 2 + nikaia_std::block::room(__nikaia_f0), "({})", __nikaia_f0),
+        Expr::Cast { .. } => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written_expression(names, expr)] 2 + nikaia_std::block::room(__nikaia_f0), "({})", __nikaia_f0),
         _ => written_expression(names, expr),
+    }
+}
+
+pub(crate) fn converted(names: &winnow_grammar::InternerContext, expr: &Expr) -> String {
+    match expr {
+        Expr::Cast { .. } => written_expression(names, expr),
+        _ => operand(names, expr),
     }
 }
 
@@ -88,8 +96,9 @@ pub(crate) fn side(names: &winnow_grammar::InternerContext, expr: &Expr, here: i
     match expr {
         Expr::Binary { op, .. } => {
             let inner = binds(op);
-            if inner < here || right && inner == here { format!("({})", written_expression(names, expr)) } else { written_expression(names, expr) }
+            if inner < here || right && inner == here { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written_expression(names, expr)] 2 + nikaia_std::block::room(__nikaia_f0), "({})", __nikaia_f0) } else { written_expression(names, expr) }
         },
+        Expr::Cast { .. } => written_expression(names, expr),
         _ => operand(names, expr),
     }
 }
@@ -151,8 +160,8 @@ pub(crate) fn unary_word(op: &UnaryOp) -> &'static str {
 pub(crate) fn written_pattern(names: &winnow_grammar::InternerContext, pattern: &MatchPattern) -> String {
     match pattern {
         MatchPattern::Path(path) => path_written(names, path),
-        MatchPattern::Tuple { path, .. } => format!("{}(…)", path_written(names, path)),
-        MatchPattern::Named { path, .. } => format!("{} {{ … }}", path_written(names, path)),
+        MatchPattern::Tuple { path, .. } => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path_written(names, path)] 5 + nikaia_std::block::room(__nikaia_f0), "{}(…)", __nikaia_f0),
+        MatchPattern::Named { path, .. } => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path_written(names, path)] 8 + nikaia_std::block::room(__nikaia_f0), "{} {{ … }}", __nikaia_f0),
         MatchPattern::Literal(literal) => written_expression(names, literal),
         MatchPattern::Or(alternatives) => {
             let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);

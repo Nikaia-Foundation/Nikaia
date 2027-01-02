@@ -25,7 +25,7 @@
 //!
 //! **What the programs compute** - a caller's value changed through a `mut`
 //! parameter, a `mut` receiver, a `mut let` - is
-//! `tests/language/src/mut_bindings.nika`, run by `nikaia test`.
+//! `tests/language/src/views/mut_bindings.nika`, run by `nikaia test`.
 
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};

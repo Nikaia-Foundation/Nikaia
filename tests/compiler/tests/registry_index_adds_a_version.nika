@@ -1,7 +1,7 @@
 // #4609: `tools/registry -- add FILE ENTRY` prints an index file with the
 // entry's version in its place, and refuses one already there, one not above
 // the newest of its major line that is not yanked, and another owner list
-// (ADR-registry-1 D2, D5). The entry is an index file with one version.
+// (ADR-registry-v3 D2, D5). The entry is an index file with one version.
 use std::env
 use std::fs
 use std::process
@@ -24,7 +24,7 @@ fn copy_tool(repo: String, tmp: ref fs::Root) throws {
 	fs::create_dir("src", tmp)
 	let manifest = fs::read_to_string("nikaia.toml", tool)
 	fs::write("nikaia.toml", tmp, manifest.replace("\"../../packages/", f"\"{repo}/packages/"))
-	for name in ["src/main.nika", "src/index.nika", "src/publish.nika", "src/check.nika", "src/workflows.nika", "src/pages.nika", "src/search.nika"] {
+	for name in ["src/main.nika", "src/index.nika", "src/publish.nika", "src/check.nika", "src/workflows.nika", "src/pages.nika", "src/search.nika", "src/facts.nika"] {
 		fs::write(name, tmp, fs::read_to_string(name, tool))
 	}
 }

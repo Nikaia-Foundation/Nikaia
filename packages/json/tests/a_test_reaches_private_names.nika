@@ -1,4 +1,4 @@
-// A package's own test program reaches its non-`pub` names (ADR-403 D1,
+// A package's own test program reaches its non-`pub` names (ADR-testing-v1 D14,
 // #2135): `Reader`, its fields and the functions over it are private to
 // `json`, and this program in `json`'s `tests/` calls them.
 use json

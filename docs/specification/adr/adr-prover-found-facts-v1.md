@@ -16,10 +16,10 @@ numbered records now in the history, with new numbers;
 [ADR-prover-checks-v2](adr-prover-checks-v2.md) (what is done with a proof),
 [ADR-prover-refusals-v1](adr-prover-refusals-v1.md) D6 (an obligation on
 outside data is not dropped) ·
-[ADR-269](adr-269.md) D5 (a precondition is an `assert` at the top), D18 (only what is written is a contract);
+[ADR-contracts-v1](adr-contracts-v1.md) D4 (a precondition is an `assert` at the top), D18 (only what is written is a contract);
 [ADR-270](adr-270.md) D19-D22 (`nikaia.proofs`);
 [ADR-prover-loops-v1](adr-prover-loops-v1.md) D3, D4, D13 (nobody has to write an invariant; every one used is checked);
-[ADR-369](adr-369.md) D4 (found rules of a type)
+[ADR-contracts-v1](adr-contracts-v1.md) D21 (found rules of a type)
 
 ## 1. Question
 
@@ -54,7 +54,7 @@ of them are in the program already:
   ```
 
   Every caller in the package passes an `at` no larger than `arms.len()`.
-  ADR-269 D5 makes the author write `assert(at <= arms.len())` to say it.
+  ADR-contracts-v1 D4 makes the author write `assert(at <= arms.len())` to say it.
 * **A fact about one field lost at a call on `mut self`**:
 
   ```nika
@@ -139,7 +139,7 @@ for a list in a **field** and a list a function receives, and an end may be a
 **length of another list that never shrinks** while the bound holds
 (`x < values.len()` for `atoms`, when no reachable write removes from
 `values`). For a field, the bound is a found type invariant
-([ADR-369](adr-369.md)): every write to the field anywhere in the program is
+([ADR-contracts-v1](adr-contracts-v1.md)): every write to the field anywhere in the program is
 seen, as D1 sees a body's writes, and each write's value is proved within the
 bound at that write. For a parameter, it is a found precondition, proved at
 every caller from the caller's own facts (#1331). Built by #1397. A read takes the bound as
@@ -181,6 +181,14 @@ checked.
   length where it is written. Nothing between the two may name the first list or
   leave the block, so nothing reads the value while it is no position yet.
 
+*Widened (2026-12-27, #5682):* a write that only **moves the list's own
+values within it** keeps the bound of every element, for a field, a parameter
+and a local list: `xs[j] = w` where the same block binds `w` to an element of
+`xs` (`let w = xs[i]`) and binds neither name again, `xs[j] = xs[i]`, `swap`,
+`sort` and `reverse`. What is known of one position (`xs[0] < n`), and every
+rule over the order (`ascending`), ends there as before. A value from
+elsewhere has to be proved within the bound.
+
 ### D3 — Where D2's bound reaches: `pub` fields, ends in the same value, a list's own length (supervisor, 2026-11-08, #1397).
 
 Three questions D2 left open, decided by its own rule, *every write is
@@ -189,10 +197,10 @@ seen and proved within the bound*:
 * **A `pub` field** has a found bound when every file that can write it is
   in the build: its type is not visible outside its package, or the package
   is a program no other package imports. Otherwise code the compiler does not
-  see may write it ([ADR-369](adr-369.md) §5), and its values stay checked.
+  see may write it ([ADR-contracts-v1](adr-contracts-v1.md) §6), and its values stay checked.
 * **An end may be another field of the same value** (`col_atoms[k][j] <
   atoms.len()`, both fields of one `self`): a found type invariant relating
-  two fields, as ADR-369's written rules do, holding when no write shrinks
+  two fields, as ADR-contracts-v1's written rules do, holding when no write shrinks
   the end field and every write to the bounded one is proved below it.
 * **An end may be the list's own length** (union-find: `parent.push(id)`
   with `id = parent.len()`): when nothing removes from the list, a write
@@ -242,7 +250,7 @@ book's seeds. Three consequences:
 * **One opened walk per file**, read by both the report and the `NK1316`
   sites.
 * **It keeps its rule seeds in the book**, under a phase of its own and
-  keyed by its own candidates ([ADR-369](adr-369.md) D4), as the closed
+  keyed by its own candidates ([ADR-contracts-v1](adr-contracts-v1.md) D21), as the closed
   walk does. That the book then also holds what the opened walk found is
   accepted (owner, 2026-12-19: proving more and fast before stable).
 * **It walks again only what an opened field reaches.** A body that reads
@@ -306,7 +314,7 @@ D4's second bullet, widened by its own rule:
   `b.len()` is below `a.len()`.
 * **Through a returned list.** A free function that builds a list in a local
   and returns it (or a value holding it) carries the relations, and the
-  element ends of ADR-369 D4, that hold at every return to its callers, as
+  element ends of ADR-contracts-v1 D21, that hold at every return to its callers, as
   D4 carries a bound on a returned value: found, never published.
 
 Ends of an element of a list of lists (`col_atoms[c][i] < atoms.len()`) are
@@ -458,7 +466,7 @@ callee's parameter names and their lengths (`at <= arms.len()`,
 every call site proves. A claim is proposed from the shapes the walk already
 reads: a comparison between an argument and a length or a constant at the
 call site, and the facts a call site's guard gives. Each is then a fact at the
-callee's entry, as a written `assert` at the top is (ADR-269 D5), and an
+callee's entry, as a written `assert` at the top is (ADR-contracts-v1 D4), and an
 obligation at every call site, asked like any other claim (ADR-prover-loops-v1 D4). A
 function taken as a value (a lambda, a function pointer) has call sites the
 walk does not see and derives none. A derived precondition is never a
@@ -493,6 +501,10 @@ proposed claim may also be
 Each is proposed only when every call site proves it, and is a fact and an
 obligation like any other derived precondition; nothing else in D11-D14
 changes.
+
+*Widened (2026-12-27, #5682):* a claim over a list's elements is proposed for
+a parameter taken `mut` too. It holds at the function's entry; what the body
+writes afterwards ends it, or keeps it, as D2 says of any list.
 
 *Changed by [ADR-prover-refusals-v1](adr-prover-refusals-v1.md) D6:* a caller that fills a parameter with data from
 outside the program and does not prove a derived bound of an index on it is
@@ -564,6 +576,27 @@ reads (`let mut at = from - 1`). A parameter of an unsigned type proposes it
 too. At most four such claims are asked of one function. Obvious on the same
 grounds.
 
+*Widened (#5878):* a list parameter, or a list on a path of fields from one,
+read at a fixed place `k` above zero (`marks[1]`) proposes `k < marks.len()`.
+Only the largest such place of one list is proposed, and the smaller ones follow
+from it; `0 < marks.len()` is proposed beside it as before, where the body reads
+the first or the last place, so that `marks[0]` keeps its proof where a caller
+proves no more. At most four such claims are asked of one function. An
+`Array`'s length is in its type and asks nothing. Obvious on the same grounds.
+
+*Widened (#5221):* a relation of two lengths, `a.len() <= b.len()`, where an
+index into `b` is bounded by `a.len()`: `flags[k]` in `for k in
+0..<items.len()`, or under a comparison of `k` with `items.len()` or with a
+`let` of it. Each of the two is a list parameter, a list on a path of fields
+from one that is not `mut`, or a field of a method's `self`; two fields of
+one value are left to the rules of its type (D3, D4). An index `c * k + d` with
+constants `c` above one and `d` proposes the multiple of D6, `c * a.len() <=
+b.len()`, where that proves it (`flags[2 * k + 1]`). Only a pair an index asks
+for is proposed, at most four of one function. Where the body changes the length
+of either list, the claim holds up to that change. At a call, a list another
+call hands straight on (`both(items, marks(items))`) is as long as D4 finds that
+call's result, as a `let` of it would be. Obvious on the same grounds.
+
 ### D12 — What a function may change is derived from its body.
 
 For every function the walk derives its **frame**: the paths it may write
@@ -581,6 +614,12 @@ paths end at the list whose element is reached, so `h.walks[i].at = -9` names
 nowhere there, so they are not taken as holding in the package; a write of one
 element of such a field's list ends only the rules over its elements. Only the
 type of the field written loses its rule, where that type can be told.
+
+*Widened (2026-12-27, #5682):* a frame says of a list's elements whether the
+body only moves them within the list (D2). At a call, the caller then keeps
+what it knows of every element, and a type's rule over them holds on. A list
+handed as a cut (`f(self.items[0..<n])`) is written through the cut, and the
+frame is asked for the list it is a cut of.
 
 **The frame of a function in another file** (amended 2026-12-26, #5217): each
 file derives the frames of its own functions once, for every other file of
@@ -603,7 +642,7 @@ claims it asks and so the entries it uses; nothing else is searched again.
 
 A derived precondition or frame is never published in the ledger, never
 checked when the program runs, and never part of a function's contract
-(ADR-269 D18): a `pub` function's preconditions are the ones its author
+(ADR-contracts-v1 D14): a `pub` function's preconditions are the ones its author
 writes. `--asserts` and `--bounds` show a derived precondition as such, with
 the call sites that prove it, so a reader sees what carried a proof. A check
 that stays because a parameter's callers do not prove its bound names, in
@@ -720,7 +759,7 @@ checked addition. The exact truth, `d[i][j] <= i + j`, depends on the position.
 * **Rule B, written.** Where no candidate holds, the bound stays unfound. That
   costs only speed: the addition stays checked (§5). A program that wants it
   proved holds the table in a struct and writes the bound as that type's
-  invariant ([ADR-369](adr-369.md)). There is no new annotation form.
+  invariant ([ADR-contracts-v1](adr-contracts-v1.md)). There is no new annotation form.
 
 A bound that depends on the position (`d[i][j] <= i + j`, segments) is not
 decided here (§6). For the sites, the bound by the input lengths is enough:
@@ -734,7 +773,7 @@ December 7, 2026.
 ## 4. Considered and rejected
 
 **Asking the author for an `assert` at the top of every private function.**
-It is what ADR-269 D5 offers today and what the owner's direction rules out:
+It is what ADR-contracts-v1 D4 offers today and what the owner's direction rules out:
 the facts are in the callers already.
 
 **Storing the derived claims themselves in `nikaia.derived`.** That record is
@@ -760,7 +799,7 @@ a package boundary.
 
 ## 6. What this does not decide
 
-* **A type's invariant** written by the program is [ADR-369](adr-369.md)'s.
+* **A type's invariant** written by the program is [ADR-contracts-v1](adr-contracts-v1.md)'s.
 * **A bound written in the type** (option E of
   [ADR-prover-checks-v2](adr-prover-checks-v2.md) §3): not for element
   bounds, which are found (D2).

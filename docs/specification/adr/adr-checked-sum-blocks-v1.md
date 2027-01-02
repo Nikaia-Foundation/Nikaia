@@ -83,6 +83,11 @@ addition had been checked. Nothing of the program can see which way was taken.
 One comparison of the length decides it. The blocks are used from the length at
 which they are cheaper, taken from a count.
 
+Counted on 2026-12-28 with what Nikaia generates: **48 elements**, where the
+call takes 188 instructions without negative numbers and 211 with both signs,
+against 247. A shorter list pays 2 instructions
+([the counts](../../../crates/unsafe/sum-blocks/README.md#what-it-costs)).
+
 ### D4 — It holds for a loop that only adds the elements of a list.
 
 The body is `sum += element` and nothing else, the elements are `i64` lying side

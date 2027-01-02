@@ -1,0 +1,10 @@
+error[NK2105]: You're using `a.n`, but `a` was taken by its `count()`.
+   --> tests/a_keep_self_method_that_only_reads_takes_its_value.nika:35:2
+    |
+ 35 | 	println(f"{a.n}")
+    |  ^
+    |
+    = note: `a` is a `Words`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `a.clone()`.
+

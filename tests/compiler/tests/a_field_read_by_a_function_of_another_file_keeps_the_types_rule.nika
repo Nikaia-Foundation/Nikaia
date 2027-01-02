@@ -1,6 +1,6 @@
 // A field handed to a function of another file of the package is a change of it
 // only where that function takes it as `mut`: the type's rule stays a fact in
-// every file, the type's own included (ADR-369 D3). A file was the limit: one
+// every file, the type's own included (ADR-contracts-v1 D20). A file was the limit: one
 // `total(r.ks)` with `total` elsewhere took the rule away in the whole package.
 use std::env
 use std::fs

@@ -400,6 +400,34 @@ fn check_core_call_a_view_refused(
 	return true
 }
 
+/// **Whether the ledger settled that no failing code is put in the name
+/// `name` of the function walked** (Part I 7.1, ADR-351 D3). A parameter of
+/// code is filled by callers, seen or not (ADR-error-sets-1 D1).
+fn check_core_call_never_filled(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	name: String,
+) -> bool sync {
+	let current = state.current ?? return false
+	let set = world.own.code_throws[f"{current}::{name}"] ?? return false
+	return set.is_empty() && check_core_call_parameter_of(state, name) == ""
+}
+
+/// **Whether `name` is a parameter of code the function walked keeps, and no
+/// caller hands it code that fails** (ADR-error-sets-1 D2, ADR-351 D3): a kept
+/// parameter is a place, and its set is the union of what is put there. A
+/// `pub fn` is called from packages not seen here, so its set is not closed.
+fn check_core_call_kept_never_filled(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	name: String,
+) -> bool sync {
+	let current = state.current ?? return false
+	let set = world.own.code_throws[f"{current}::{name}"] ?? return false
+	let contract = world.own.functions[current] ?? return false
+	return set.is_empty() && !contract.public
+}
+
 /// **A kept function value called by name**: a `let`, or a parameter the
 /// function keeps. What its type says is what the call does.
 fn check_core_call_kept[H: CheckHost](
@@ -426,11 +454,19 @@ fn check_core_call_kept[H: CheckHost](
 		span,
 	)
 	check_core_call_lent(state, world, args, params, found, name, span)
-	state.facts.kept_calls.insert(id_of(func) as i64, (!is_sync, fails))
+	// **A name no failing code is kept in cannot fail** (Part I 7.1, ADR-351
+	// D3), though its type says `throws`.
+	let sure = fails
+		&& (check_core_call_never_filled(state, world, name)
+			|| check_core_call_kept_never_filled(state, world, name))
+	if sure {
+		state.facts.sure_calls.insert(id_of(func) as i64)
+	}
+	state.facts.kept_calls.insert(id_of(func) as i64, (!is_sync, fails && !sure))
 	// **A call through a function value that may pause pauses** (#831): the
 	// lambda around it pauses too, as it does around a named call.
 	state.a_call_that_may_pause(name, !is_sync, false, span)
-	if fails {
+	if fails && !sure {
 		state.a_failure_leaves()
 		state.the_lambda_fails()
 	}
@@ -448,6 +484,9 @@ fn check_core_call_kept[H: CheckHost](
 			let set = world.own.code_throws[key] ?? return gives.clone()
 			let mut contract = FnContract::empty()
 			contract.fails_with = set.clone()
+			if set.is_empty() && !sure {
+				contract.fails_with = [f"from({key})"]
+			}
 			state.may_fail_here(world, host, key, contract, span)
 			check_core_args_a_field_called(state, current, key)
 			check_core_args_code_said(state, current, !is_sync, false)
@@ -947,18 +986,21 @@ fn check_core_call_variant_parts[H: CheckHost](
 	name: String,
 	span: ref Span,
 ) -> Ty sync {
-	let parts: Vec[Ty] = state.variant_parts[name]?.clone() ?? []
+	let declared: Vec[Ty] = state.variant_parts[name]?.clone() ?? []
 	let found = check_core_arguments_given(
 		state,
 		world,
 		host,
 		args,
-		parts,
+		declared,
 		false,
 		null,
 		collections::BTreeMap(),
 		span,
 	)
+	let own = check_core_call_owner(name)
+	let bound = check_core_call_parts_bind(state, world, name, args, declared, found)
+	let parts: Vec[Ty] = declared.iter().map(fn(part) { substitute(part, bound) }).collect()
 	let mut i = -1
 	for arg in args {
 		i += 1
@@ -1028,7 +1070,55 @@ fn check_core_call_variant_parts[H: CheckHost](
 			fn(was, wanted) { f"`{name}` holds `{wanted}`, but you're giving it `{was}`." },
 		)
 	}
-	return check_core_call_named(check_core_call_owner(name))
+	let parameters = state.parameters_of(world, own)
+	if parameters.is_empty() {
+		return check_core_call_named(own)
+	}
+	// A parameter this variant does not name is filled from the type the place
+	// declares (ADR-generic-enums-v1 D2).
+	let filled: Vec[Ty] = parameters.iter().map(fn(p) {
+		bound.get(p)?.clone() ?? Ty::Unknown
+	}).collect()
+	return Ty::Named { name: own, args: filled, view: false }
+}
+
+/// What the values handed to a variant say of its enum's type parameters
+/// (ADR-generic-enums-v1 D2), a value at a `T?` read as the `T` it is put in
+/// for. A text literal where a bound wants a `String` is one, as at a struct's
+/// field.
+fn check_core_call_parts_bind(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	name: String,
+	args: ref Vec[Expr],
+	declared: ref Vec[Ty],
+	found: ref Vec[Ty],
+) -> collections::BTreeMap[String, Ty] sync {
+	let mut bound: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+	for ((part, value), arg) in declared.iter().zip(found.iter()).zip(args.iter()) {
+		let var = check_arguments_var_name(part)
+		if var != null
+			&& a_text_literal_expr(arg)
+			&& check_arguments_a_bound_wants_string(
+				state,
+				world,
+				f"{check_core_call_owner(name)} {{}}",
+				var ?? "",
+			) {
+				state.facts.owned_texts.insert(id_of(arg) as i64)
+				bind(part, string_ty(), bound)
+				continue
+			}
+		match part {
+			Ty::Fn { .. } => {},
+			Ty::Nullable(inner) => match value {
+				Ty::Nullable(held) => bind(inner, held, bound),
+				else => bind(inner, value, bound),
+			},
+			else => bind(part, value, bound),
+		}
+	}
+	return bound
 }
 
 /// Whether a variant's part holds a view that is no text: what it is given
@@ -1105,24 +1195,44 @@ fn check_core_call_unresolved[H: CheckHost](
 	match func {
 		Expr::Path(segments, _) => {
 			if segments.len() == 2 && !shadowed {
-				let head = world.here.unaliased(f"{world.words.resolve(segments[0])}")
 				let member: String = f"{world.words.resolve(segments[1])}"
+				// The whole path: a name alone is no alias's (`unaliased_in`).
+				let whole = world.here.unaliased(f"{world.words.resolve(segments[0])}::{member}")
+				let mut head = whole.strip_suffix(f"::{member}")?.clone() ?? ""
+				// **A name the file gives `std` that has members of its own** is
+				// the package's Rust module beside it (`NK2507`): looked up, and
+				// named, as the file writes it.
+				let written: String = f"{world.words.resolve(segments[0])}"
+				if state.std_modules.contains(head)
+					&& (mem_under(world.own.functions, f"{written}::").len() > 0
+							|| mem_under(world.library.functions, f"{written}::").len() > 0) {
+					head = written
+				}
 				state.a_member_nothing_writes_down(world, head, member, false, span)
 			}
 		}
 		else => {}
 	}
 	// A call nothing describes may start a thread of its own (ADR-303 D7).
-	state.crosses_into_an_unseen_call(
-		world,
-		name,
-		args,
-		found,
-		config,
-		passed,
-		span,
-		f"The compiler knows nothing about `{name}`, so it has to assume it might start a thread of its own.",
-	)
+	// **Not a function value** (`body(self)`, `body: fn(mut x: T) -> R`): its
+	// type describes the call, and the code behind it is a lambda or function
+	// whose own body is walked for what it starts.
+	let a_function_value = is_variable && match state.lookup(name) ?? Ty::Unknown {
+		Ty::Fn { .. } => true,
+		else => false,
+	}
+	if !a_function_value {
+		state.crosses_into_an_unseen_call(
+			world,
+			name,
+			args,
+			found,
+			config,
+			passed,
+			span,
+			f"The compiler knows nothing about `{name}`, so it has to assume it might start a thread of its own.",
+		)
+	}
 	// …and says nothing about whether it can fail (ADR-308), unless it is
 	// a name of code whose set is settled (ADR-351 D3).
 	let mut settled = false
@@ -1158,6 +1268,7 @@ fn check_core_call_unresolved[H: CheckHost](
 		let looked: Ty = state.lookup(name) ?? Ty::Unknown
 		match looked {
 			Ty::Fn { params, result, is_sync, can_throw, .. } => {
+				state.facts.run_code_calls.insert(id_of(func) as i64)
 				check_core_call_lent(state, world, args, params, found, name, span)
 				// **A parameter of code that may pause pauses where it is
 				// run** (#831, #2200): inside a lock that is `NK2202`, since
@@ -1201,7 +1312,10 @@ fn check_core_call_unresolved[H: CheckHost](
 				}
 				// **And the failure leaves through it** (Part I 7.1): the
 				// emitter writes the `?` the call owes.
-				if can_throw {
+				let sure_name = can_throw && check_core_call_never_filled(state, world, name)
+				if sure_name {
+					state.facts.sure_calls.insert(id_of(func) as i64)
+				} else if can_throw {
 					state.facts.run_code_fails.insert(id_of(func) as i64)
 					state.a_failure_leaves()
 				}
@@ -1209,11 +1323,18 @@ fn check_core_call_unresolved[H: CheckHost](
 					let set = world.own.code_throws[key] ?? return Ty::Unknown
 					let mut contract = FnContract::empty()
 					contract.fails_with = set.clone()
+					// **A function's own code parameter fails with what any
+					// caller may pass** (ADR-error-sets-1 D1, #5908), though
+					// no caller here hands it code that fails.
+					let parameter = check_core_call_parameter_of(state, name)
+					if set.is_empty() && parameter != "" {
+						contract.fails_with = [f"from({current}::{parameter})"]
+					}
 					state.may_fail_here(world, host, key, contract, span)
 				}
 				// **So does the lambda it stands in** (#5438), whoever calls
 				// the function: the call hands back a `Result` by its type.
-				if can_throw {
+				if can_throw && !sure_name {
 					state.the_lambda_fails()
 				}
 				return result?.clone() ?? Ty::Named { name: "()", args: [], view: false }
@@ -1492,7 +1613,7 @@ fn check_core_call_described[H: CheckHost](
 	// the bound's `impl` (ADR-generic-traits-v1 D5).
 	let mut bound = argument_bindings(contract, found)
 	check_arguments_owned_literals_bind(state, contract, args, bound)
-	let unmet = bindings_read_off_impls(world, key, bound)
+	let unmet = bindings_read_off_impls(state, world, key, bound)
 	if state.facts.walk.on {
 		check_steps_bound(state, bound)
 	}
@@ -2334,7 +2455,7 @@ fn check_core_call_named_call[H: CheckHost](
 	// (#5871), taken before an argument is checked.
 	let mut place: Ty? = null
 	let asks_its_place = match callee {
-		known => check_core_call_typed_by_its_place(known) != null,
+		known => check_core_call_typed_by_its_place(world, key, known).len() > 0,
 		null => false,
 	}
 	if asks_its_place {
@@ -2590,8 +2711,17 @@ fn check_core_call_named_call[H: CheckHost](
 		widened ?? Ty::Unknown
 	} else if lanes && described.is_unknown() {
 		check_simd_made(wanted, name, args)
-	} else if place != null && described.is_unknown() {
-		check_core_call_of_its_place(state, world, key, contract, place ?? Ty::Unknown, span)
+	} else if place != null {
+		check_core_call_of_its_place(
+			state,
+			world,
+			key,
+			contract,
+			place ?? Ty::Unknown,
+			filled ?? collections::BTreeMap(),
+			described,
+			span,
+		)
 	} else {
 		described
 	}
@@ -2642,7 +2772,10 @@ fn check_core_call_named_call[H: CheckHost](
 	// back a view of `x`, and a view of a number is the number (ADR-279 D8);
 	// so is a view of an open number, whose type its uses decide (#497).
 	let open = args.len() > 0 && state.flow.open_calls.contains_key(id_of(args[0]) as i64)
-	if check_core_call_hands_back_a_variable(contract) && (copies_as_a_view(made) || open) {
+	// **So is a view of a tuple whose parts are all such words or views of
+	// text** (#5907): `hand((1, "k"))` is that tuple.
+	if check_core_call_hands_back_a_variable(contract)
+		&& (copies_as_a_view(made) || open || check_core_call_a_tuple_of_copies(made)) {
 		state.facts.copied_results.insert(id_of(func) as i64)
 		return unviewed_type(made)
 	}
@@ -2709,23 +2842,37 @@ fn check_core_call_of_a_bound(
 	return (found.key.clone(), contract)
 }
 
-/// **The type parameter a function hands back that no argument names**
-/// (#5871): the `C` of `fn make[C: Made]() -> C`, which the call's place says;
-/// `null` for any other function.
-fn check_core_call_typed_by_its_place(contract: ref FnContract) -> String? sync {
-	let signature = contract.signature ?? return null
-	let result = signature.result ?? return null
-	let parameter: String = match result {
-		Ty::Var { name, view } => if view { return null } else { name.clone() },
-		else => return null,
+/// **The type parameters a function hands back that no argument names**
+/// (Part I 4.7, #5871, #5942): the `C` of `fn make[C: Made]() -> C` and of
+/// `fn many[C: Made]() -> Vec[C]`, which the call's place says; empty for any
+/// other function. A parameter in a part of a result is asked of a function a
+/// program declares: what `std` hands back, its own rules type.
+fn check_core_call_typed_by_its_place(
+	world: ref CheckWorld,
+	key: String,
+	contract: ref FnContract,
+) -> Vec[String] sync {
+	let signature = contract.signature ?? return []
+	let result = signature.result ?? return []
+	let whole = match result {
+		Ty::Var { view, .. } => if view { return [] } else { true },
+		else => false,
 	}
-	if check_core_call_param_names(signature, parameter)
-		|| signature.config.iter().any(fn(option) {
-			check_core_call_ty_names(option.ty, parameter)
-		}) {
-			return null
-		}
-	return parameter
+	if !whole && !world.own.functions.contains_key(key) {
+		return []
+	}
+	let mut named: Vec[String] = []
+	check_core_call_variables_in(result, named)
+	return named.iter().filter(fn(parameter) {
+		!check_core_call_param_names(signature, parameter)
+			// A type in the parameter list says it (ADR-type-kinds-v1 D1).
+			&& (whole || !signature.params.iter().any(fn(param) {
+				check_core_call_ty_names(param.1, parameter)
+			}))
+			&& !signature.config.iter().any(fn(option) {
+				check_core_call_ty_names(option.ty, parameter)
+			})
+	}).map(fn(parameter) { parameter.clone() }).collect()
 }
 
 /// **The type a place declares, for the value put there**: a vector's
@@ -2751,38 +2898,102 @@ fn check_core_call_asks_its_place(world: ref CheckWorld, value: ref Expr) -> boo
 	}
 	let name = check_core_call_free_callee(world, func) ?? return false
 	let found: CheckResolved = resolve_call(world, name) ?? return false
-	return check_core_call_typed_by_its_place(found.contract) != null
+	return check_core_call_typed_by_its_place(world, found.key, found.contract).len() > 0
+}
+
+/// The node a method call's place is noted under, its receiver's; `null` for
+/// any other value.
+fn check_core_call_place_node(value: ref Expr) -> i64? sync {
+	return match value {
+		Expr::MethodCall { receiver, .. } => node_key(receiver),
+		Expr::TryCatch { expr: guarded, .. } => check_core_call_place_node(guarded),
+		else => null,
+	}
+}
+
+/// **The place a method call stands in, kept until its receiver has a type**
+/// (Part I 4.7, #5988): which method it is, and whether its result is one only
+/// the place types, is known there.
+fn check_core_call_placed(mut state: CheckState, value: ref Expr, want: ref Ty?) sync {
+	let node = check_core_call_place_node(value) ?? return
+	let place = want ?? return
+	if !place.is_unknown() {
+		state.flow.placed_calls.insert(node, place.clone())
+	}
 }
 
 /// **What such a call hands back in a place of type `place`** (#5871): a
 /// value of the type declared there, inside the option where that is one
-/// (Part I 2.3), held to the parameter's bounds; nothing where the place does
-/// not say a whole type of its own.
+/// (Part I 2.3), held to the parameter's bounds; `made`, what the arguments
+/// say, where the place does not say a whole type of its own. Where the
+/// parameter stands in a part of the result, `Vec[C]`, the place's part is
+/// what is held to them (#5942). `said` is what the call says without it.
 fn check_core_call_of_its_place(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	key: String,
 	contract: ref FnContract,
 	place: ref Ty,
+	said: ref collections::BTreeMap[String, Ty],
+	made: Ty,
 	span: ref Span,
 ) -> Ty sync {
-	let parameter = check_core_call_typed_by_its_place(contract) ?? return Ty::Unknown
+	let mut asked = check_core_call_typed_by_its_place(world, key, contract)
+	asked.retain(fn(parameter) { said.get(parameter)?.is_open() ?? true })
+	let result = contract.signature?.result ?? return made
+	if asked.is_empty() {
+		return made
+	}
+	let whole = match result {
+		Ty::Var { .. } => true,
+		else => false,
+	}
+	if whole && !made.is_unknown() {
+		return made
+	}
 	let held: Ty = match place {
-		Ty::Nullable(inner) => unviewed_type(inner),
-		else => unviewed_type(place),
+		Ty::Nullable(inner) if !check_overflow_a_nullable(result) => inner.clone(),
+		else => place.clone(),
 	}
-	if !wholly_known(held) || check_arguments_names_a_var(held) {
-		return Ty::Unknown
-	}
-	match held {
-		Ty::Pointed { .. } | Ty::Fn { .. } | Ty::Seq { .. } | Ty::Never => return Ty::Unknown,
-		else => {},
-	}
+	let mut found: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+	check_core_call_place_binds(result, held, found)
 	let mut bound: collections::BTreeMap[String, Ty] = collections::BTreeMap()
-	bound.insert(parameter, held.clone())
+	for parameter in asked {
+		let ty = unviewed_type(found.get(parameter) ?? continue)
+		if !wholly_known(ty) || check_arguments_names_a_var(ty) {
+			continue
+		}
+		match ty {
+			Ty::Pointed { .. } | Ty::Fn { .. } | Ty::Seq { .. } | Ty::Never => {},
+			else => { bound.insert(parameter.clone(), ty) },
+		}
+	}
+	if bound.is_empty() {
+		return made
+	}
 	state.a_bound_the_argument_does_not_meet(world, key, bound, span)
 	check_crossings_a_standard_bound_not_met(state, world, key, bound, span)
-	return held
+	return if whole { substitute(result, bound) } else { made }
+}
+
+/// What a place's type says of a result's type parameters: as an argument
+/// binds a signature's (ADR-288), and part by part in a tuple.
+fn check_core_call_place_binds(
+	pattern: ref Ty,
+	place: ref Ty,
+	mut out: collections::BTreeMap[String, Ty],
+) sync {
+	match pattern {
+		Ty::Tuple(parts) => match place {
+			Ty::Tuple(given) => {
+				for (part, one) in parts.iter().zip(given.iter()) {
+					check_core_call_place_binds(part, one, out)
+				}
+			},
+			else => {},
+		},
+		else => bind(pattern, place, out),
+	}
 }
 
 /// **What a call whose type variable holds a view hands back** (ADR-views-v5
@@ -2797,6 +3008,20 @@ fn check_core_call_a_run_read(made: ref Ty) -> Ty {
 			made.clone()
 		},
 		else => made.clone(),
+	}
+}
+
+/// Whether `ty` is a tuple that copies: each part a number, a `bool`, a
+/// `char`, a view of text or such a tuple.
+fn check_core_call_a_tuple_of_copies(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Tuple(parts) => parts.len() > 0 && parts.iter().all(fn(part) {
+			a_copy_by_value(part)
+				|| copies_as_a_view(part)
+				|| a_plain_str_view(part)
+				|| check_core_call_a_tuple_of_copies(part)
+		}),
+		else => false,
 	}
 }
 
@@ -3616,6 +3841,60 @@ fn check_core_call_variables_in(ty: ref Ty, mut found: Vec[String]) sync {
 	}
 }
 
+/// **A call whose result is a type parameter that only its brackets could
+/// say** (Part I 4.6, ADR-type-kinds-v1 D9), `make()` of `fn make[T]() -> T`:
+/// the function as written, the parameter, and the call's form with brackets.
+/// `null` for any other expression, and where the form is not decided (a
+/// type's own function with several type parameters, D9).
+fn check_core_call_only_brackets_say(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+) -> (String, String, String)? sync {
+	let func: ref Expr = match expr {
+		Expr::Call { func, .. } => func,
+		else => return null,
+	}
+	let mut pathed = false
+	let name: String = match func {
+		Expr::Variable(word, _) => world.words.resolve(word).clone(),
+		Expr::Path(segments, _) => {
+			pathed = true
+			world.here.unaliased(check_core_call_joined(world, segments))
+		},
+		else => return null,
+	}
+	if !pathed && state.lookup(name) != null {
+		return null
+	}
+	let resolved: CheckResolved = resolve_call(world, name) ?? return null
+	if resolved.key != name {
+		return null
+	}
+	let signature: Signature = resolved.contract.signature?.clone() ?? return null
+	let result: Ty = signature.result?.clone() ?? return null
+	let unsaid: String = match result {
+		Ty::Var { name: parameter, .. } => parameter.clone(),
+		else => return null,
+	}
+	let parameters: Vec[String] = if pathed {
+		signature_type_variables(signature)
+	} else {
+		check_core_call_type_parameters(world, name)
+	}
+	if !parameters.contains(unsaid) || check_core_call_param_names(signature, unsaid) {
+		return null
+	}
+	let owner = name.rsplit_once("::")?.0 ?? ""
+	if parameters.len() > 1
+		&& (world.own.types.contains_key(owner) || world.library.types.contains_key(owner)) {
+		return null
+	}
+	let written = written_expression(world.words, func)
+	let types = if parameters.len() == 1 { "MyType" } else { parameters.join(", ") }
+	return (written.clone(), unsaid, f"{written}[{types}](…)")
+}
+
 /// Whether a value parameter's type names the type parameter `parameter`.
 fn check_core_call_param_names(signature: ref Signature, parameter: String) -> bool sync {
 	for param in signature.params {
@@ -3668,7 +3947,7 @@ fn check_core_call[H: CheckHost](
 	if check_core_call_the_prelude_claim(state, world, func, "assert") {
 		return check_core_an_assert(state, world, host, args, config, span, false)
 	}
-	// **`unsafe { assume(claim) }`** (ADR-376 D1): read as an `assert`'s
+	// **`unsafe { assume(claim) }`** (ADR-contracts-v1 D25): read as an `assert`'s
 	// claim, written only inside `unsafe`.
 	if check_core_call_the_prelude_claim(state, world, func, "assume") {
 		state.an_assume_outside_unsafe(span)
@@ -3880,7 +4159,15 @@ fn check_core_call_read_ahead(
 	if lends_mut && !key.starts_with("raw::") {
 		let own = world.own.functions.contains_key(key)
 		for i in 0..<args.len() {
-			let taken = check_core_call_taken_by(state, world, contract, i + before, own, args[i])
+			let taken = check_core_call_taken_by(
+				state,
+				world,
+				contract,
+				i + before,
+				own,
+				args[i],
+				found.get(i),
+			)
 			state.facts.handed_as.insert(id_of(args[i]) as i64, taken)
 		}
 		// **What it is called on is borrowed for the call** (ADR-views-v5
@@ -3895,6 +4182,18 @@ fn check_core_call_read_ahead(
 			}
 		}
 	}
+	if signature.mutable.len() == 0 {
+		check_core_call_kept_beside(
+			state,
+			world,
+			contract,
+			world.own.functions.contains_key(key),
+			receiver,
+			receiver_type,
+			args,
+			found,
+		)
+	}
 	match receiver {
 		null => {},
 		on => {
@@ -3906,7 +4205,61 @@ fn check_core_call_read_ahead(
 	check_core_call_copies_ahead(state, world, changed, args, found)
 }
 
-/// How a function or method takes the parameter at `at` (#5153).
+/// **A call that is given one value and lent another** (ADR-views-v5 D6, D11):
+/// `keep(f, xs)` takes `xs` as its own, so `f` is no view into it. How it takes
+/// each argument is said for the view check, and that it takes what it is
+/// called on.
+fn check_core_call_kept_beside(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	contract: ref FnContract,
+	own: bool,
+	receiver: ref Expr?,
+	receiver_type: ref Ty,
+	args: ref Vec[Expr],
+	found: ref Vec[Ty],
+) sync {
+	let signature = contract.signature ?? return
+	let before = if receiver != null && signature.takes_a_receiver() { 1 } else { 0 }
+	let subject = before == 1
+		&& args.len() > 0
+		&& vc_takes_self(contract)
+		&& !receiver_type.is_a_view()
+		&& !state.a_clone_that_copies(world, receiver_type)
+	let mut keeps = subject
+	if args.len() > 1 {
+		for i in 0..<args.len() {
+			keeps = keeps || vc_owns(contract, i + before)
+		}
+	}
+	if !keeps {
+		return
+	}
+	for i in 0..<args.len() {
+		let taken = check_core_call_taken_by(
+			state,
+			world,
+			contract,
+			i + before,
+			own,
+			args[i],
+			found.get(i),
+		)
+		state.facts.handed_as.insert(id_of(args[i]) as i64, taken)
+	}
+	if subject {
+		match receiver {
+			null => {},
+			on => {
+				state.facts.handed_as.insert(id_of(on) as i64, HandedAs::Kept)
+			},
+		}
+	}
+}
+
+/// How a function or method takes the parameter at `at` (#5153), handed
+/// `given` of type `found`. A kept value that copies by itself stays its
+/// owner's, so the call is given a copy.
 fn check_core_call_taken_by(
 	state: ref CheckState,
 	world: ref CheckWorld,
@@ -3914,6 +4267,7 @@ fn check_core_call_taken_by(
 	at: i64,
 	own: bool,
 	given: ref Expr,
+	found: ref Ty?,
 ) -> HandedAs {
 	let signature = contract.signature ?? return HandedAs::Copied
 	if at < 0 || at >= signature.params.len() {
@@ -3923,7 +4277,15 @@ fn check_core_call_taken_by(
 		return check_core_call_taken_mut(state, given)
 	}
 	if vc_owns(contract, at) {
-		return HandedAs::Kept
+		return match found {
+			null => HandedAs::Kept,
+			Ty::OpenInteger => HandedAs::Copied,
+			ty => if state.a_clone_that_copies(world, ty) {
+				HandedAs::Copied
+			} else {
+				HandedAs::Kept
+			},
+		}
 	}
 	let lends = if own { lends_in_own(contract, at, [world.library]) } else {
 		lends_in(contract, at, [world.library])

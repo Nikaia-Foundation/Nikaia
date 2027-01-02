@@ -1,0 +1,18 @@
+// **The caller's own bound fixes another associated type than the callee's**
+// (ADR-associated-types-v1 D3, #6246): `N` gives `i64` items for every type
+// the caller passes, so it is no `Source[Item = String]`.
+
+trait Source {
+	type Item
+	fn next(self) -> Self.Item sync
+}
+
+fn word[S: Source[Item = String]](s: ref S) -> String {
+	return s.next()
+}
+
+fn through[N: Source[Item = i64]](n: ref N) -> String {
+	return word(n)
+}
+
+fn main() {}

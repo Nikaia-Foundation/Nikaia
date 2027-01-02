@@ -16,7 +16,7 @@ use std::process
 
 fn status_cap(line: String) -> String throws {
     if line.bytes.len() <= 160 { return line }
-    return line.bytes[0..157].text() + "..."
+    return line.bytes[0..<157].text() + "..."
 }
 
 fn status_field(text: String, key: String) -> String {

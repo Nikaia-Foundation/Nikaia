@@ -554,6 +554,84 @@ impl EmitState {
 		}
 	}
 
+	/// **An `f"…"` every hole of which has a bound is made at its size**
+	/// (#4772, `format_rooms`): the bytes of its text, the most a number is
+	/// written in and the length of each text, one allocation where `format!`
+	/// asks for more as it writes. Each hole is bound once, in the order
+	/// written, as `format!` lends them. False, and nothing written, where a
+	/// hole has no bound or is wrapped or escaped.
+	fn emit_core_sized_format[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		key: i64,
+		parts: ref Vec[FPart],
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> bool sync throws {
+		let rooms = self.facts.format_rooms.get(key)?.clone() ?? return false
+		if rooms.iter().any(fn(room) { room == HOLE_ROOM_OPEN || room == HOLE_ROOM_NONE }) {
+			return false
+		}
+		let mut bytes = 0
+		let mut texts: String = ""
+		let mut names: String = ""
+		let mut changing = -1
+		let mut n = 0
+		for part in parts {
+			match part {
+				FPart::Text(text) => {
+					let written = text.replace(f"{{{{", f"{{").replace(f"}}}}", f"}}")
+					bytes = bytes.saturating_add(written.bytes.len())
+				},
+				FPart::Hole { expr, at, .. } => {
+					if self.escaped_holes.contains(node_key(expr))
+						|| self.hole_wraps.contains_key(at as i64) {
+						return false
+					}
+					let room = rooms.get(n) ?? return false
+					if room == HOLE_ROOM_TEXT {
+						texts.push_str(f" + nikaia_std::block::room(__nikaia_f{n})")
+					} else {
+						bytes = bytes.saturating_add(room)
+					}
+					if self.emit_leaf_calls_a_changing_method(world, expr) {
+						changing = n
+					}
+					names.push_str(f", __nikaia_f{n}")
+					n = n.saturating_add(1)
+				},
+			}
+		}
+		out.push("nikaia_std::__nikaia_sized_format!([")
+		n = 0
+		for part in parts {
+			match part {
+				FPart::Hole { expr, at, .. } => {
+					// A hole that changes what an earlier one reads (#937).
+					let copied = n < changing
+					out.push(f"{if n > 0 { ", " } else { "" }}__nikaia_f{n} = ")
+					n = n.saturating_add(1)
+					if copied {
+						out.push("::std::borrow::ToOwned::to_owned(&(")
+					}
+					self.emit_core_hole(world, walk, out, host, at as i64, expr, depth, flow, scope)
+					if copied {
+						out.push("))")
+					}
+				},
+				else => {},
+			}
+		}
+		// No `0 +` in front of texts alone.
+		let room = if bytes == 0 { texts.strip_prefix(" + ") ?? "0" } else { f"{bytes}{texts}" }
+		out.push(f"] {room}, \"{format_of(parts)}\"{names})")
+		return true
+	}
+
 	/// Whether `expr` calls a method this unit declares with `ref mut self`
 	/// (#937).
 	fn emit_leaf_calls_a_changing_method(ref self, world: ref EmitWorld, expr: ref Expr) -> bool {
@@ -624,7 +702,25 @@ impl EmitState {
 					}
 					return
 				}
-				out.push("format!(")
+				// **Only read where it stands** (#4772): on the stack where it
+				// is short.
+				if self.facts.short_formats.contains(node_key(node)) {
+					out.push("nikaia_std::__nikaia_short_format!(")
+				} else if self.emit_core_sized_format(
+					world,
+					walk,
+					out,
+					host,
+					node_key(node),
+					parts,
+					depth,
+					flow,
+					scope,
+				) {
+					return
+				} else {
+					out.push("format!(")
+				}
 				self.emit_core_format_string(world, walk, out, host, parts, depth, flow, scope)
 				out.push(")")
 			},
@@ -1339,9 +1435,13 @@ impl EmitState {
 						}
 					}
 					let parsed = self.template_holes.get((site, expr.clone())) ?? return
-					out.push(f"{pad}__html.push_str(&::nikaia_std::html::Render::render(&")
+					// **One call for every hole, and its type chooses**
+					// (ADR-017 D1, D2): `html::Render`, reached through any
+					// reference; a view of text is `escape`'s
+					// (`emit_core_template`).
+					out.push(f"{pad}(")
 					self.emit_expr(world, walk, out, host, parsed, depth, flow, scope)
-					out.push("));\n")
+					out.push(").render_into(&mut __html);\n")
 				},
 				// The loop of the language below, over the captured collection:
 				// **`.iter()` and not `&`** (ADR-views-v5 D5), for a name that may
@@ -1427,7 +1527,10 @@ impl EmitState {
 		let close = "    ".repeat(depth)
 		// The compiler knows every literal byte of this template, so it knows what
 		// the result is at least as long as (ADR-178 section 1).
-		out.push(f"{{\n{pad}let mut __html = String::with_capacity({literal_length(segments)});\n")
+		// **A view of text is escaped as text of its own is** (ADR-017 D1, D4):
+		// the package implements `Render` for `String`, which below is text of
+		// its own, so the `str` a view is goes to `escape` here.
+		out.push(f"{{\n{pad}#[allow(unused_imports)]\n{pad}use ::html::Render as _;\n{pad}#[allow(dead_code)]\n{pad}trait __HtmlView {{ fn render_into(&self, page: &mut String); }}\n{pad}impl __HtmlView for str {{ fn render_into(&self, page: &mut String) {{ page.push_str(&::html::escape(self)); }} }}\n{pad}let mut __html = String::with_capacity({literal_length(segments)});\n")
 		self.emit_core_template_segments(
 			world,
 			walk,

@@ -48,7 +48,7 @@ impl nikaia_std::block::DeepSize for MpPlaced {
 
 #[derive(Debug, Clone, Copy)]
 pub struct MpHeld<'a> {
-    pub units: &'a [ParsedView<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a>],
+    pub units: &'a [ParsedView<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a>],
 }
 impl<'a> MpHeld<'a> {
     #[allow(dead_code)]
@@ -146,9 +146,9 @@ pub(crate) fn mp_of(g: &mut MpGather, held: &MpHeld<'_>, structs: &collections::
     if !ty.is_tuple && mp_is_map(&name) {
         let seed = key(unit, ty);
         let within = mp_ordinal(g, at);
-        out.push(MpPosition { label: nikaia_std::block::Text::from(at.label.to_string()), owner: nikaia_std::block::Text::from(at.owner.to_string()), path: nikaia_std::block::Text::from(at.path.to_string()), group: format!("{}|{}|{}", at.scope, seed, nikaia_std::block::Text::from(at.path.replace("[]", ""))), within, layers: at.layers });
+        out.push(MpPosition { label: nikaia_std::block::Text::from(at.label.to_string()), owner: nikaia_std::block::Text::from(at.owner.to_string()), path: nikaia_std::block::Text::from(at.path.to_string()), group: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at.scope, __nikaia_f1 = seed, __nikaia_f2 = nikaia_std::block::Text::from(at.path.replace("[]", ""))] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}|{}|{}", __nikaia_f0, __nikaia_f1, __nikaia_f2), within, layers: at.layers });
         let before = out.len() as i64;
-        let inner = MpAt { owner: nikaia_std::block::Text::from(at.owner.to_string()), label: format!("{}[]", at.label), scope: nikaia_std::block::Text::from(at.scope.to_string()), path: format!("{}[]", at.path), within: at.within, layers: 0 };
+        let inner = MpAt { owner: nikaia_std::block::Text::from(at.owner.to_string()), label: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at.label] 2 + nikaia_std::block::room(__nikaia_f0), "{}[]", __nikaia_f0), scope: nikaia_std::block::Text::from(at.scope.to_string()), path: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at.path] 2 + nikaia_std::block::room(__nikaia_f0), "{}[]", __nikaia_f0), within: at.within, layers: 0 };
         for generic in ty.generics.iter() { mp_of(g, held, structs, &mut &mut *key, &mut &mut *arity, unit, generic, &inner, out, unsafe { nikaia_std::proven::add::<i64>(depth, 1) }); }
         if (out.len() as i64) > before { g.nested = true; }
         return;
@@ -166,7 +166,7 @@ pub(crate) fn mp_of(g: &mut MpGather, held: &MpHeld<'_>, structs: &collections::
                 within = unsafe { nikaia_std::proven::sub::<i64>(g.counters.len() as i64, 1) };
             }
             for field in st.fields.iter() {
-                let inner = MpAt { owner: nikaia_std::block::Text::from(at.owner.to_string()), label: format!("{}.{}", at.label, field.name), scope: nikaia_std::block::Text::from(scope_here.to_string()), path: format!("{}.{}", at.path, field.name), within, layers: 0 };
+                let inner = MpAt { owner: nikaia_std::block::Text::from(at.owner.to_string()), label: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at.label, __nikaia_f1 = field.name] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1), scope: nikaia_std::block::Text::from(scope_here.to_string()), path: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at.path, __nikaia_f1 = field.name] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1), within, layers: 0 };
                 mp_of(g, held, structs, &mut &mut *key, &mut &mut *arity, st.unit, &field.ty, &inner, out, unsafe { nikaia_std::proven::add::<i64>(depth, 1) });
             }
         }
@@ -298,7 +298,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
             Expr::Field { base, name, .. } => {
                 let base = nikaia_std::boxed::open(base); let name = *name;
                 let (var, path) = match self.locate(base) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                return Some((var, format!("{}.{}", path, mp_text(self.words, name))));
+                return Some((var, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = mp_text(self.words, name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1)));
             },
             Expr::Index { base, index, .. } => {
                 let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
@@ -306,7 +306,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
                 if found.is_none() { return None; }
                 self.expr(index);
                 let (var, path) = match found { Some(__nikaia_value) => __nikaia_value, None => return None };
-                let below = format!("{}[]", path);
+                let below = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path] 2 + nikaia_std::block::room(__nikaia_f0), "{}[]", __nikaia_f0);
                 for (p, _) in nikaia_std::index::or(match *nikaia_std::index::get(&self.roots, &var) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
@@ -680,7 +680,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
             Expr::StructLit { fields, .. } => {
                 for f in fields.iter() {
                     let field = mp_text(self.words, f.name);
-                    let part = format!("{}.{}", under, field);
+                    let part = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = under, __nikaia_f1 = field] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
                     if f.value.is_some() { self.flows_in(Option::as_ref(&&f.value), &part); } else {
                         let held = match *nikaia_std::index::get(&self.roots, &field) {
                             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -799,7 +799,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
     #[inline(always)]
     pub(crate) fn method_follows(&mut self, receiver: &'a Expr, method: &str, args: &'a [Expr], into: Option<&[i64]>) -> bool {
         let own = match self.roots_of(receiver) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        let suffix = format!("::{}", method);
+        let suffix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0);
         let mut chosen: Option<MpFnMaps> = None;
         let mut seen = 0;
         for (key, f) in self.callees.iter() {
@@ -818,7 +818,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
         let own = match self.roots_of(receiver) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
         let last = unsafe { nikaia_std::proven::sub::<i64>(args.len() as i64, 1) };
         let put = match self.roots_of(unsafe { nikaia_std::proven::read(&args, (last) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
-        let suffix = format!("::{}", method);
+        let suffix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0);
         if (own.len() as i64) != put.len() as i64 || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.callees.keys() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |key| { key.ends_with(&*suffix) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return -1; }
         self.join_all(&own, &put);
         last
@@ -1402,12 +1402,12 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
             Expr::Field { base, name, .. } => {
                 let base = nikaia_std::boxed::open(base); let name = *name;
                 let below = self.held_by(base);
-                return mp_below(&below, &format!(".{}", mp_text(self.words, name)));
+                return mp_below(&below, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = mp_text(self.words, name)] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0));
             },
             Expr::SafeField { base, name, .. } => {
                 let base = nikaia_std::boxed::open(base); let name = *name;
                 let below = self.held_by(base);
-                return mp_below(&below, &format!(".{}", mp_text(self.words, name)));
+                return mp_below(&below, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = mp_text(self.words, name)] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0));
             },
             Expr::Index { base, .. } => {
                 let base = nikaia_std::boxed::open(base);
@@ -1491,7 +1491,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
                     None => None,
                 }, || vec![].into()),
             };
-            for p in found { out.push(MpPlaced { path: format!(".{}{}", name, p.path), id: p.id, layers: p.layers }); }
+            for p in found { out.push(MpPlaced { path: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = p.path] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), ".{}{}", __nikaia_f0, __nikaia_f1), id: p.id, layers: p.layers }); }
         }
         out
     }
@@ -1508,7 +1508,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
     #[inline(always)]
     pub(crate) fn method_known(&self, method: &str, own: &[MpPlaced], given: i64) -> Option<MpFnMaps> {
         if own.is_empty() { return None; }
-        let suffix = format!("::{}", method);
+        let suffix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0);
         let mut chosen: Option<MpFnMaps> = None;
         for (key, f) in self.callees.iter() {
             if key.ends_with(&*suffix) && f.shape.start == own.len() as i64 && (f.counts.len() as i64) == given {
@@ -1789,8 +1789,8 @@ pub(crate) fn mp_lines(held: &MpHeld<'_>, structs: &collections::BTreeMap<String
             None => None,
         };
         let made = mp_made_of(b.all_keyed, (entry).as_ref());
-        if made.is_some() { said = format!("from({})", nikaia_std::block::Text::from(nikaia_std::index::or(made, || vec![].into()).join(", "))); }
-        out.push(format!("{}: {}", nikaia_std::block::Text::from(distinct.join(" | ")), said));
+        if made.is_some() { said = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(nikaia_std::index::or(made, || vec![].into()).join(", "))] 6 + nikaia_std::block::room(__nikaia_f0), "from({})", __nikaia_f0); }
+        out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(distinct.join(" | ")), __nikaia_f1 = said] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1));
     }
     out.sort();
     let mut adds: Vec<Option<Vec<String>>> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
@@ -1814,7 +1814,7 @@ pub(crate) fn mp_lines(held: &MpHeld<'_>, structs: &collections::BTreeMap<String
         }
     }
     #[allow(unused_mut)] let mut keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for at in 0..positions.len() as i64 { keys.push_in(format!("{}", b.find(at)), nikaia_std::block::place::Block); }
+    for at in 0..positions.len() as i64 { keys.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = b.find(at)] 20, "{}", __nikaia_f0), nikaia_std::block::place::Block); }
     let mut first: collections::BTreeMap<String, i64> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys;
     let mut conflict = false;
     for at in 0..keys.len() as i64 {
@@ -1859,7 +1859,7 @@ pub fn mp_joins(found: &[MpFnMaps]) -> collections::BTreeMap<String, Vec<(i64, i
         if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match each.counts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |n| { n < 0 }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
         let parts: Vec<&str> = each.key.split("::").collect::<Vec<_>>();
         let last = *unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) };
-        let name = if parts.len() > 1 { nikaia_std::either_text::either(format!("::{}", last)) } else { nikaia_std::either_text::either(last) }; ::core::mem::drop(parts);
+        let name = if parts.len() > 1 { nikaia_std::either_text::either(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = last] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0)) } else { nikaia_std::either_text::either(last) }; ::core::mem::drop(parts);
         let groups = &each.shape.groups;
         let mut held: Vec<Vec<i64>> = vec![];
         let mut at: i64 = 0;
@@ -1946,7 +1946,7 @@ pub(crate) fn mp_pass(held: &MpHeld<'_>, structs: &collections::BTreeMap<String,
                                 let is_public = *is_public; let name = *name;
                                 let read = is_public && trait_name.is_none();
                                 if name.is_none() || !is_public && (receiver.is_none() || arity(&target_name) < 2) { continue; }
-                                let fname = format!("{}::{}", target_name, unsafe { nikaia_std::proven::read(&held.units, (u) as usize) }.words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue }));
+                                let fname = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target_name, __nikaia_f1 = unsafe { nikaia_std::proven::read(&held.units, (u) as usize) }.words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue })] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
                                 let mut params: Vec<MpParam> = vec![];
                                 if receiver.is_some() { params.push(MpParam { name: mp_self(), ty: target.clone() }); }
                                 params.reserve(args.iter().size_hint().0); for a in args.iter() { params.push(MpParam { name: nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&held.units, (u) as usize) }.words.resolve(a.name).to_string()), ty: a.ty.clone() }); }

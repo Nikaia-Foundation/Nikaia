@@ -138,12 +138,12 @@ impl LgRejected {
     pub fn debug(&self) -> String {
         match self {
             LgRejected::NotReadable => String::from("NotReadable"),
-            LgRejected::NotOpen { disjunction } => { let disjunction = *disjunction; format!("NotOpen {{ disjunction: {} }}", disjunction) },
-            LgRejected::Cases { expected, found } => { let expected = *expected; let found = *found; format!("Cases {{ expected: {}, found: {} }}", expected, found) },
-            LgRejected::Reference { case, step } => { let case = *case; let step = *step; format!("Reference {{ case: {}, step: {} }}", case, step) },
-            LgRejected::Multiplier { case, step } => { let case = *case; let step = *step; format!("Multiplier {{ case: {}, step: {} }}", case, step) },
-            LgRejected::Overflow { case, step } => { let case = *case; let step = *step; format!("Overflow {{ case: {}, step: {} }}", case, step) },
-            LgRejected::NotAContradiction { case } => { let case = *case; format!("NotAContradiction {{ case: {} }}", case) },
+            LgRejected::NotOpen { disjunction } => { let disjunction = *disjunction; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = disjunction] 45, "NotOpen {{ disjunction: {} }}", __nikaia_f0) },
+            LgRejected::Cases { expected, found } => { let expected = *expected; let found = *found; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = expected, __nikaia_f1 = found] 69, "Cases {{ expected: {}, found: {} }}", __nikaia_f0, __nikaia_f1) },
+            LgRejected::Reference { case, step } => { let case = *case; let step = *step; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = case, __nikaia_f1 = step] 68, "Reference {{ case: {}, step: {} }}", __nikaia_f0, __nikaia_f1) },
+            LgRejected::Multiplier { case, step } => { let case = *case; let step = *step; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = case, __nikaia_f1 = step] 69, "Multiplier {{ case: {}, step: {} }}", __nikaia_f0, __nikaia_f1) },
+            LgRejected::Overflow { case, step } => { let case = *case; let step = *step; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = case, __nikaia_f1 = step] 67, "Overflow {{ case: {}, step: {} }}", __nikaia_f0, __nikaia_f1) },
+            LgRejected::NotAContradiction { case } => { let case = *case; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = case] 48, "NotAContradiction {{ case: {} }}", __nikaia_f0) },
         }
     }
 }
@@ -717,7 +717,7 @@ pub(crate) fn lg_congruent(pair: &LgReadPair, rows: &collections::BTreeMap<i64, 
     Some(LgFormula::Or(vec![LgFormula::Le(below), LgFormula::Le(above), equal]))
 }
 
-pub(crate) fn lg_read_name(id: i64) -> String { format!("read#{}", id) }
+pub(crate) fn lg_read_name(id: i64) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = id] 25, "read#{}", __nikaia_f0) }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct LgDeferred {
@@ -756,7 +756,7 @@ impl LgDeferred {
             self.indexed.ors.push(empty);
         }
         let mut at = base;
-        for atom in alone.atoms.into_iter() {
+        for atom in alone.atoms.drain(..) {
             { let __nikaia_stored = atom; (self.indexed.atoms)[nikaia_std::index::at(at)] = __nikaia_stored; }
             at += 1;
         }
@@ -830,7 +830,7 @@ pub(crate) fn lg_same_list(arena: &TermArena, a: i64, b: i64) -> bool {
     }
 }
 
-pub(crate) fn lg_quotient_name(id: i64) -> String { format!("quot#{}", id) }
+pub(crate) fn lg_quotient_name(id: i64) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = id] 25, "quot#{}", __nikaia_f0) }
 
 pub(crate) fn lg_quotient(arena: &TermArena, id: i64, why: &mut LgWhy) -> Option<LgFormula> {
     match (&arena.nodes[nikaia_std::index::at(id)]) {

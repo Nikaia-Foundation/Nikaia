@@ -1,6 +1,6 @@
 // packages/nkpkg/src/main.nika
 //
-// **The content hash of a Nikaia package** (ADR-registry-1 D4): the files Git
+// **The content hash of a Nikaia package** (ADR-registry-v3 D4): the files Git
 // holds for one commit, as the byte stream of the `nkpkg` archive, version 1,
 // under SHA-256. One implementation for the build, which pins the hash of a
 // package by `git` in `nikaia.lock` (D10), and for the registry's tools, which
@@ -56,7 +56,7 @@ fn tree_of(checkout: ref fs::Path, args: Vec[String]) -> String throws {
 }
 
 /// **The content hash of the package at `subdir` of `checkout`**: the `nkpkg`
-/// archive, version 1 (ADR-registry-1 D4), as a byte stream in memory, and
+/// archive, version 1 (ADR-registry-v3 D4), as a byte stream in memory, and
 /// SHA-256 over it, written `sha256:nkpkg1:<hex>`.
 ///
 /// The files are the ones Git tracks at `rev` under `subdir` (owner,
@@ -105,18 +105,18 @@ pub fn content_hash(checkout: ref fs::Path, rev: String, subdir: String) -> Stri
 			?? throw Refused { why: f"`{path}` lies outside `{subdir}` in {checkout.display()}" }
 		if mode == "120000" {
 			throw Refused {
-				why: f"`{relative}` in {checkout.display()} is a symbolic link, which a Nikaia package does not hold (ADR-registry-1 D4)."
+				why: f"`{relative}` in {checkout.display()} is a symbolic link, which a Nikaia package does not hold (ADR-registry-v3 D4)."
 			}
 		}
 		if mode != "100644" && mode != "100755" {
 			throw Refused {
-				why: f"`{relative}` in {checkout.display()} is no file (mode {mode}), which a Nikaia package does not hold (ADR-registry-1 D4)."
+				why: f"`{relative}` in {checkout.display()} is no file (mode {mode}), which a Nikaia package does not hold (ADR-registry-v3 D4)."
 			}
 		}
 		let lower = relative.to_lowercase()
 		match folded.get(lower) {
 			other => throw Refused {
-				why: f"`{relative}` and `{other}` in {checkout.display()} differ only in case, which a case-insensitive file system makes one file (ADR-registry-1 D4)."
+				why: f"`{relative}` and `{other}` in {checkout.display()} differ only in case, which a case-insensitive file system makes one file (ADR-registry-v3 D4)."
 			},
 			null => {},
 		}

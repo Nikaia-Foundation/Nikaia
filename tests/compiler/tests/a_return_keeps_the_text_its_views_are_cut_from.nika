@@ -1,0 +1,83 @@
+// **A `return` keeps the text its views are cut from**: the call at the base of
+// the chain goes into the caller's keep, as it does under a `let`. A result
+// that views nothing keeps nothing.
+struct Refused {
+	why: String,
+}
+
+impl Error for Refused {
+	fn message(ref self) -> String {
+		return self.why
+	}
+}
+
+struct Made {
+	out: String,
+}
+
+fn text(n: i64) -> String {
+	return f"a{n} \nb"
+}
+
+fn checked(n: i64) -> String throws {
+	if n > 9 {
+		throw Refused { why: "too large" }
+	}
+	return text(n)
+}
+
+fn made(n: i64) -> Made {
+	return Made { out: text(n) }
+}
+
+fn parts(n: i64) -> Vec[String] {
+	return text(n).split("\n").collect()
+}
+
+fn trimmed(n: i64) -> Vec[String] {
+	return text(n).trim().split("\n").collect()
+}
+
+fn cleaned(n: i64) -> Vec[String] {
+	return text(n).replace("a", "c").split("\n").collect()
+}
+
+fn joined(n: i64) -> Vec[String] {
+	return (text(n) + "\nd").split("\n").collect()
+}
+
+fn of_a_field(n: i64) -> Vec[String] {
+	return made(n).out.split("\n").collect()
+}
+
+fn early(n: i64) -> Vec[String] {
+	if n > 3 {
+		return text(n).split("\n").collect()
+	}
+	return []
+}
+
+
+fn length(n: i64) -> i64 {
+	return text(n).trim().bytes.len()
+}
+
+fn thrown(n: i64) -> Vec[String] throws {
+	for i in 0..<n {
+		if i == 2 {
+			return checked(i).split("\n").collect()
+		}
+	}
+	throw Refused { why: "too small" }
+}
+
+fn main() throws {
+	println(parts(1).join(","))
+	println(trimmed(2).join(","))
+	println(cleaned(3).join(","))
+	println(joined(4).join(","))
+	println(of_a_field(5).join(","))
+	println(early(6).join(","))
+	println(f"{early(1).len()} {length(1)}")
+	println(thrown(4).join(","))
+}

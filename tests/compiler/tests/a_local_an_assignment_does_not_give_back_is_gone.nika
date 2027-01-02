@@ -1,0 +1,91 @@
+// **What an assignment's value gave away stays gone where nothing gave it
+// back** (#5728): another local was assigned, the read stands inside the value,
+// or a way out passed the write by.
+
+struct Oops {
+	n: i64,
+}
+
+impl Error for Oops {
+	fn message(ref self) -> String {
+		return f"oops {self.n}"
+	}
+}
+
+fn grow(keep v: Vec[i64], i: i64) -> Vec[i64] {
+	let mut w = v
+	w.push(i)
+	return w
+}
+
+fn short(at_most: i64, keep v: Vec[i64]) -> Vec[i64] throws {
+	if v.len() > at_most {
+		throw Oops { n: v.len() }
+	}
+	return v
+}
+
+fn another_local() throws {
+	let v: Vec[i64] = [1]
+	let mut other: Vec[i64] = []
+	println(other.len())
+	other = if v.len() > 0 { grow(v, 2) } else { [] }
+	println(other.len())
+	println(v.len())
+}
+
+fn inside_the_value() throws {
+	let mut v: Vec[i64] = [1]
+	v = {
+		let w = grow(v, 2)
+		println(v.len())
+		w
+	}
+	println(v.len())
+}
+
+fn past_a_break() throws {
+	let mut v: Vec[i64] = [1]
+	while true {
+		v = {
+			let w = grow(v, 2)
+			if w.len() > 3 {
+				break
+			}
+			w
+		}
+	}
+	println(v.len())
+}
+
+fn on_the_next_turn() throws {
+	let mut v: Vec[i64] = [1]
+	for n in 0..<3 {
+		v = {
+			let w = grow(v, n)
+			if n == 1 {
+				continue
+			}
+			w
+		}
+		println(v.len())
+	}
+}
+
+fn in_a_handler() throws {
+	let mut v: Vec[i64] = [1]
+	{
+		v = { short(0, v) }
+		println(v.len())
+	} catch {
+		println(v.len())
+	}
+}
+
+fn main() throws {
+	another_local()
+	inside_the_value()
+	past_a_break()
+	on_the_next_turn()
+	in_a_handler()
+}

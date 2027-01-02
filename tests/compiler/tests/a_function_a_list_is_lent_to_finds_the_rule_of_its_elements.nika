@@ -1,0 +1,236 @@
+// Known defect: The bounds prover does not know a list's elements where only a function the list is lent to indexes with them (#5681)
+// A type whose own methods never index one list with the elements of another:
+// only a function its lists are lent to does, and the rule the elements keep is
+// still found (ADR-prover-found-facts-v1 D1, D2; ADR-contracts-v1 D21). One type for
+// each shape, with its own field names, so that none finds the rule of another.
+struct Watch { clause: u32, blocker: u32 }
+
+struct Whole { whole_items: Vec[u32], whole_value: Vec[u8] }
+
+impl Whole {
+	fn add(ref mut self, l: u32) {
+		if l as i64 < self.whole_value.len() {
+			self.whole_items.push(l)
+		}
+	}
+
+	fn lent(ref self) -> i64 {
+		return whole(self.whole_items, self.whole_value)
+	}
+}
+
+fn whole(items: ref Array[u32], value: ref Array[u8]) -> i64 {
+	let mut n = 0
+	for w in items {
+		if value[w as i64] == 2 { n += 1 }
+	}
+	return n
+}
+
+struct Cut { cut_items: Vec[u32], cut_value: Vec[u8] }
+
+impl Cut {
+	fn add(ref mut self, l: u32) {
+		if l as i64 < self.cut_value.len() {
+			self.cut_items.push(l)
+		}
+	}
+
+	fn lent(ref self) -> i64 {
+		return cut(
+			self.cut_items[0..<self.cut_items.len()],
+			self.cut_value[0..<self.cut_value.len()],
+		)
+	}
+}
+
+fn cut(items: ref Array[u32], value: ref Array[u8]) -> i64 {
+	let mut n = 0
+	for w in items {
+		if value[w as i64] == 2 { n += 1 }
+	}
+	return n
+}
+
+struct Turns { turns_items: Vec[u32], turns_value: Vec[u8] }
+
+impl Turns {
+	fn add(ref mut self, l: u32) {
+		if l as i64 < self.turns_value.len() {
+			self.turns_items.push(l)
+		}
+	}
+
+	fn lent(ref self) -> i64 {
+		return turns(self.turns_items, self.turns_value)
+	}
+}
+
+fn turns(items: ref Array[u32], value: ref Array[u8]) -> i64 {
+	let mut n = 0
+	let mut i = 0
+	while i < items.len() {
+		if value[items[i] as i64] == 2 { n += 1 }
+		i += 1
+	}
+	return n
+}
+
+struct Chain { chain_items: Vec[u32], chain_value: Vec[u8] }
+
+impl Chain {
+	fn add(ref mut self, l: u32) {
+		if l as i64 < self.chain_value.len() {
+			self.chain_items.push(l)
+		}
+	}
+
+	fn lent(ref self) -> i64 {
+		return outer(self.chain_items, self.chain_value)
+	}
+}
+
+fn outer(items: ref Array[u32], value: ref Array[u8]) -> i64 {
+	return inner(items, value)
+}
+
+fn inner(items: ref Array[u32], value: ref Array[u8]) -> i64 {
+	let mut n = 0
+	for w in items {
+		if value[w as i64] == 2 { n += 1 }
+	}
+	return n
+}
+
+struct Part { part_items: Vec[Watch], part_value: Vec[u8] }
+
+impl Part {
+	fn add(ref mut self, l: u32) {
+		if l as i64 < self.part_value.len() {
+			self.part_items.push(Watch { clause: 0, blocker: l })
+		}
+	}
+
+	fn lent(ref self) -> i64 {
+		return part(
+			self.part_items[0..<self.part_items.len()],
+			self.part_value[0..<self.part_value.len()],
+		)
+	}
+}
+
+fn part(items: ref Array[Watch], value: ref Array[u8]) -> i64 {
+	let mut n = 0
+	for w in items {
+		if value[w.blocker as i64] == 2 { n += 1 }
+	}
+	return n
+}
+
+struct PartTurns { partturns_items: Vec[Watch], partturns_value: Vec[u8] }
+
+impl PartTurns {
+	fn add(ref mut self, l: u32) {
+		if l as i64 < self.partturns_value.len() {
+			self.partturns_items.push(Watch { clause: 0, blocker: l })
+		}
+	}
+
+	fn lent(ref self) -> i64 {
+		return part_turns(self.partturns_items, self.partturns_value)
+	}
+}
+
+fn part_turns(items: ref Array[Watch], value: ref Array[u8]) -> i64 {
+	let mut n = 0
+	let mut i = 0
+	while i < items.len() {
+		if value[items[i].blocker as i64] == 2 { n += 1 }
+		i += 1
+	}
+	return n
+}
+
+struct Method { method_items: Vec[u32], method_value: Vec[u8] }
+
+impl Method {
+	fn add(ref mut self, l: u32) {
+		if l as i64 < self.method_value.len() {
+			self.method_items.push(l)
+		}
+	}
+
+	fn lent(ref self) -> i64 {
+		return self.method(self.method_items, self.method_value)
+	}
+
+	fn method(ref self, items: ref Array[u32], value: ref Array[u8]) -> i64 {
+		let mut n = 0
+		for w in items {
+			if value[w as i64] == 2 { n += 1 }
+		}
+		return n
+	}
+}
+
+// The cut is one shorter than the elements are known to be below: the check
+// stays.
+struct Short { short_items: Vec[u32], short_value: Vec[u8] }
+
+impl Short {
+	fn add(ref mut self, l: u32) {
+		if l as i64 < self.short_value.len() {
+			self.short_items.push(l)
+		}
+	}
+
+	fn lent(ref self) -> i64 {
+		if self.short_value.len() < 1 {
+			return 0
+		}
+		return too_short(self.short_items, self.short_value[0..<self.short_value.len() - 1])
+	}
+}
+
+fn too_short(items: ref Array[u32], value: ref Array[u8]) -> i64 {
+	let mut n = 0
+	for w in items {
+		if value[w as i64] == 2 { n += 1 }
+	}
+	return n
+}
+
+fn main() throws {
+	let mut whole = Whole { whole_items: [], whole_value: [] }
+	for i in 0..<10 { whole.whole_value.push((i % 3) as u8) }
+	for i in 0..<10 { whole.add(i as u32) }
+	println(f"Whole {whole.lent()}")
+	let mut cut = Cut { cut_items: [], cut_value: [] }
+	for i in 0..<10 { cut.cut_value.push((i % 3) as u8) }
+	for i in 0..<10 { cut.add(i as u32) }
+	println(f"Cut {cut.lent()}")
+	let mut turns = Turns { turns_items: [], turns_value: [] }
+	for i in 0..<10 { turns.turns_value.push((i % 3) as u8) }
+	for i in 0..<10 { turns.add(i as u32) }
+	println(f"Turns {turns.lent()}")
+	let mut chain = Chain { chain_items: [], chain_value: [] }
+	for i in 0..<10 { chain.chain_value.push((i % 3) as u8) }
+	for i in 0..<10 { chain.add(i as u32) }
+	println(f"Chain {chain.lent()}")
+	let mut part = Part { part_items: [], part_value: [] }
+	for i in 0..<10 { part.part_value.push((i % 3) as u8) }
+	for i in 0..<10 { part.add(i as u32) }
+	println(f"Part {part.lent()}")
+	let mut partturns = PartTurns { partturns_items: [], partturns_value: [] }
+	for i in 0..<10 { partturns.partturns_value.push((i % 3) as u8) }
+	for i in 0..<10 { partturns.add(i as u32) }
+	println(f"PartTurns {partturns.lent()}")
+	let mut method = Method { method_items: [], method_value: [] }
+	for i in 0..<10 { method.method_value.push((i % 3) as u8) }
+	for i in 0..<10 { method.add(i as u32) }
+	println(f"Method {method.lent()}")
+	let mut short = Short { short_items: [], short_value: [] }
+	for i in 0..<10 { short.short_value.push((i % 3) as u8) }
+	for i in 0..<9 { short.add(i as u32) }
+	println(f"Short {short.lent()}")
+}

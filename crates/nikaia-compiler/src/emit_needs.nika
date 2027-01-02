@@ -284,6 +284,30 @@ pub fn emit_needs_abort_table(
 	return out
 }
 
+/// **What `main` calls to register the errors of the program** (ADR-346 D5):
+/// those of this package, of its directories, whose `mod`s are at `modules`
+/// (empty for the package's own root), and of the packages `beside`, by the
+/// name it calls them. A task's error reaches its joiner as itself only where
+/// its type is registered, whichever package declares it. `met` holds the
+/// packages already asked, for two may use a third.
+pub fn emit_needs_errors(modules: ref Vec[String], beside: ref Vec[String]) -> String {
+	let mut out: String = "\n#[doc(hidden)]\npub fn __nikaia_errors(met: &mut ::std::vec::Vec<&'static str>) {\n    if met.contains(&module_path!()) { return; }\n    met.push(module_path!());\n"
+	for module in modules {
+		let mut path: String = "self"
+		if !module.is_empty() {
+			for step in module.split("::") {
+				path = f"{path}::{escaped_name(step)}"
+			}
+		}
+		out.push_str(f"    {path}::__nikaia_registers();\n")
+	}
+	for name in beside {
+		out.push_str(f"    ::{name.replace("-", "_")}::__nikaia_errors(met);\n")
+	}
+	out.push_str("}\n")
+	return out
+}
+
 /// The rows of a table, one generated line each. **A row holds no pointer**
 /// (ADR-300 D9, amended 2026-12-05): its `.nika` file is an index into
 /// `files`, which names each file once, so a position-independent program

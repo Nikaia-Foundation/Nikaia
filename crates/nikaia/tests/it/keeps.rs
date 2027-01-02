@@ -234,7 +234,7 @@ fn a_call_nothing_describes_keeps_what_it_is_given() {
 /// And which entry the call goes to is the type checker's answer
 /// ([ADR-288](../../../docs/specification/adr/adr-288.md)), so where **any**
 /// method call in a body went to an entry no ledger has, the candidate list is
-/// not the whole list and may not be believed. `crates/nikaia/tests/lambdas.rs`
+/// not the whole list and may not be believed. `crates/nikaia/tests/it/lambdas.rs`
 /// is where that was met: its `Account::access` is a Rust stand-in taking
 /// `self`, and the two `::access` entries `std` carries both take `&self`.
 #[test]

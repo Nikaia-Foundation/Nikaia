@@ -18,7 +18,7 @@
 //! **These are run rather than read.** Both defects are about what the language
 //! below accepts, and comparing the emitted string would say no more than that
 //! this compiler agrees with itself. The programs run as tests of the language,
-//! in `tests/language/src/joining.nika`; here stay the `sync` column, the
+//! in `tests/language/src/tasks/joining.nika`; here stay the `sync` column, the
 //! lowering, a failure that leaves `main`, and what `rustc` says.
 
 use crate::common;

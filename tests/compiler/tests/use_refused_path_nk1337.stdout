@@ -4,5 +4,6 @@ error[NK1337]: `use` takes a package name only, not a path into it.
  1 | use net::http
    | ^^^^^^^^^^^^^
    |
+   = note: A path names a directory of the project, and there's no `src/net/http/` with `.nika` files in it.
    = help: Write `use net`, and `net::http` where you need it.
 exit 1

@@ -602,6 +602,17 @@ mod sv_stream_lowered {
 pub use sv_stream_lowered::*;
 
 #[allow(unsafe_code)]
+mod sv_subsume_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/sv_subsume.rs");
+}
+#[allow(unused_imports)]
+pub use sv_subsume_lowered::*;
+
+#[allow(unsafe_code)]
 mod sv_sym_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -644,6 +655,17 @@ mod sv_veripb_lowered {
 }
 #[allow(unused_imports)]
 pub use sv_veripb_lowered::*;
+
+#[allow(unsafe_code)]
+mod sv_vivify_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/sv_vivify.rs");
+}
+#[allow(unused_imports)]
+pub use sv_vivify_lowered::*;
 
 #[allow(unsafe_code)]
 mod sv_walk_lowered {
@@ -864,6 +886,7 @@ pub mod sv_stream {
     #[allow(unused_imports)]
     pub use super::{SvStream, SvRich, SvInputs};
 }
+pub mod sv_subsume {}
 pub mod sv_sym {
     #[allow(unused_imports)]
     pub use super::{SvBreak, sv_sym_breaks};
@@ -876,6 +899,10 @@ pub mod sv_trim {}
 pub mod sv_veripb {
     #[allow(unused_imports)]
     pub use super::{SvVeriPb, sv_veripb};
+}
+pub mod sv_vivify {
+    #[allow(unused_imports)]
+    pub use super::{SvVivify, SvVivified, SV_VIVIFY_LEARNED, SV_VIVIFY_GIVEN};
 }
 pub mod sv_walk {
     #[allow(unused_imports)]
@@ -921,6 +948,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(sv_strategy_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_stream_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_theory_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(sv_vivify_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_walk_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_xor_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all
@@ -928,7 +956,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
 
 /// **Runs the `test` blocks whose name holds one of `filters`** (#2082), all of
 /// them with none, and prints one line each and a summary; `list` prints
-/// only the names; `more` are std's other packages' lists (ADR-403 D3), run
+/// only the names; `more` are std's other packages' lists (ADR-testing-v1 D16), run
 /// with this one. Whether every test run passed and one was run at all.
 pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)>) -> bool {
     let wanted: std::vec::Vec<_> = nikaia_tests().into_iter().chain(more).filter(|(name, _)| filters.is_empty() || filters.iter().any(|f| name.contains(f.as_str()))).collect();
@@ -963,4 +991,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "811d4744a40b4ff791e240b2122541efebf9c3e094cb04f806a8f9d7a307a4ad";
+pub const LOWERED_DIGEST: &str = "6d18e4a8f9d7c21913b12526a817151a5b98dff43e3fca91d3e3dd7689bfa1e9";

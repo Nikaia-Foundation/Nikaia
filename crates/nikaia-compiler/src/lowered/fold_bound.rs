@@ -384,7 +384,7 @@ pub(crate) fn fb_named(words: &winnow_grammar::InternerContext, expr: &Expr, nam
     }
 }
 
-pub(crate) fn fb_key(owner: &str, name: &str) -> String { format!("{}::{}", owner, name) }
+pub(crate) fn fb_key(owner: &str, name: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1) }
 
 pub(crate) fn fb_expr_blocks(expr: &Expr) -> Vec<&Block> {
     let mut out: Vec<&Block> = vec![];
@@ -817,7 +817,7 @@ impl FbWalk {
                         let held = *held;
                         let whole = match self.given.get(nikaia_std::index::as_text(&(ix.text(held)))) { Some(__nikaia_value) => __nikaia_value, None => return None };
                         return match whole.fields.get(nikaia_std::index::as_text(&(ix.text(name)))) {
-                            Some(__nikaia_it) => Some(*__nikaia_it),
+                            Some(__nikaia_it) => Some(__nikaia_it.clone()),
                             None => None,
                         };
                     },

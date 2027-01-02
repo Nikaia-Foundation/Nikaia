@@ -154,6 +154,10 @@ pub(crate) fn shape_of(args: &[FnArg], body: &Block, pinned: &collections::BTree
 }
 
 pub(crate) fn elements_key(shape: &BodyShape, expr: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(n, _) => {
             let n = *n;
@@ -162,18 +166,25 @@ pub(crate) fn elements_key(shape: &BodyShape, expr: &Expr, words: &winnow_gramma
             let key = match shape.aliases.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
             return Some(nikaia_std::block::Text::from(key.to_string()));
         },
+        Expr::Index { base, index: __nikaia_box0, .. } if matches!(nikaia_std::boxed::peek(&__nikaia_box0), Expr::Range { .. }) => { let __nikaia_box0 = nikaia_std::boxed::open(__nikaia_box0); let Expr::Range { .. } = __nikaia_box0 else { unreachable!("the guard matched it") }; let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Index { base, .. } => {
             let base = nikaia_std::boxed::open(base);
             let key = match elements_key(shape, base, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            Some(format!("{}[]", key))
+            Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 2 + nikaia_std::block::room(__nikaia_f0), "{}[]", __nikaia_f0))
         },
         Expr::Field { name, .. } => {
             let name = *name;
-            let key = format!(".{}", words.resolve(name));
+            let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(name)] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0);
             if shape.fields.contains(nikaia_std::index::as_text(&key)) { return Some(key); }
             return None;
         },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -336,7 +347,7 @@ pub(crate) fn read_seed(name: &str, mutable: bool, ty: Option<&Type>, value: &Ex
 pub(crate) fn seed_copied(value: &Expr, words: &winnow_grammar::InternerContext, seen: &ShapeSeen) -> Option<Range> {
     match value {
         Expr::Variable(n, _) => { let n = *n; match seen.shape.seeds.get(nikaia_std::index::as_text(&(words.resolve(n)))) {
-            Some(__nikaia_it) => Some(*__nikaia_it),
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } },
         _ => None,

@@ -3,7 +3,7 @@
 // region back, so a tree of boxes is not walked node by node. A value with a
 // `Drop` of its own is still dropped, each turn, and so is a turn value that
 // holds a part from outside the turn (a parameter's), which the pages would
-// otherwise keep. The thread's bytes in use (ADR-400 D2) are the same after
+// otherwise keep. The thread's bytes in use (ADR-testing-v1 D12) are the same after
 // each loop as before it.
 use std::mem
 

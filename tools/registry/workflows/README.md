@@ -4,7 +4,7 @@ One file for each package, `ba/base85n.toml` for `base85n`: who owns it, and
 for each version where its sources are, at which commit, with which hash, and
 which key signed it. The sources themselves stay in their authors'
 repositories. The format, and the reasons for it, are in
-[ADR-registry-1](https://github.com/Nikaia-Foundation/Nikaia/blob/main/docs/specification/adr/adr-registry-1.md).
+[ADR-registry-v3](https://github.com/Nikaia-Foundation/Nikaia/blob/main/docs/specification/adr/adr-registry-v3.md).
 
 ## How a version gets in
 
@@ -71,7 +71,9 @@ newest commit was checked.
 
 The workflow signs every merge with the registry's own SSH key. Its public key:
 
-<!-- FILL IN: the registry's public key, as one line of an `allowed_signers` file -->
+```
+registry@packages.nikaia-lang.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGZHz6Ttoki6ugx2QoxjWjJV1emMFkRXP1IqA1F7mMcl
+```
 
 With that line in a file `signers`, this checks the newest merge:
 

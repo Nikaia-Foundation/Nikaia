@@ -111,6 +111,18 @@ pub fn emit_needs_abort_table(rust: &str, rows: &[(i64, i64, i64)], checks: &[Em
     out
 }
 
+pub fn emit_needs_errors(modules: &[String], beside: &[String]) -> String {
+    let mut out: String = String::from("\n#[doc(hidden)]\npub fn __nikaia_errors(met: &mut ::std::vec::Vec<&'static str>) {\n    if met.contains(&module_path!()) { return; }\n    met.push(module_path!());\n");
+    for module in modules.iter() {
+        let mut path: String = String::from("self");
+        if !module.is_empty() { for step in module.split("::") { path = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = escaped_name(step)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1); } }
+        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("    {}::__nikaia_registers();\n", path)); };
+    }
+    for name in beside.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("    ::{}::__nikaia_errors(met);\n", nikaia_std::block::Text::from(name.replace('-', "_")))); }; }
+    out.push_str("}\n");
+    out
+}
+
 pub(crate) fn emit_needs_abort_rows(rust: &str, rows: &[(i64, i64, i64)], paths: &[String], sources: &[&str], files: &mut Vec<String>) -> String {
     let starts = emit_needs_line_starts(rust);
     let mut nika: Vec<Vec<i64>> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -177,7 +189,7 @@ pub(crate) fn emit_needs_proved(rust: &str, checks: &[EmitCheck]) -> String {
         joined.push_str(what);
         joined.push_str("\n");
     }
-    let mut out: String = format!("proofs: {},\nproved: &[\n", rust_string(&joined));
+    let mut out: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rust_string(&joined)] 23 + nikaia_std::block::room(__nikaia_f0), "proofs: {},\nproved: &[\n", __nikaia_f0);
     out.push_str(&rows);
     out.push_str("],\n");
     out

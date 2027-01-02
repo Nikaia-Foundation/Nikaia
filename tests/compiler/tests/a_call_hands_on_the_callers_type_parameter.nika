@@ -1,0 +1,30 @@
+// #5986, ADR-295 D1: the caller's own type parameter in a call's brackets is a
+// type like any other, so the call hands back a `T`.
+
+fn kept[T](keep xs: Vec[T]) -> T? {
+	for x in xs.drain() {
+		return x
+	}
+	return null
+}
+
+fn none[T]() -> T? { return null }
+
+fn list[T]() -> Vec[T] { return [] }
+
+fn one[T]() -> T { panic("nothing to hand back") }
+
+fn first[T](some: bool) -> T? {
+	if some {
+		return one[T]()
+	}
+	let made = list[T]()
+	return kept(made) ?? none[T]()
+}
+
+fn main() throws {
+	let a: i64? = first[i64](false)
+	println(f"{a ?? 3}")
+	let b: String? = first[String](false)
+	println(b ?? "none")
+}

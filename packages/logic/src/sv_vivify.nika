@@ -1,0 +1,984 @@
+// packages/logic/src/sv_vivify.nika
+//
+// **Vivification** (#4438), the first step of the inprocessing round
+// (`sv_inproc.nika`): a clause is held against the propagation of the others
+// and leaves out the literals it does without.
+//
+// * **The probe.** The candidate's watches are taken out, so that it implies
+//   nothing itself. Then the negations of its literals are decided one after
+//   the other, each on a level of its own, and propagated. Three things end it:
+//   a conflict, a literal of the clause that became true, or no literal left.
+// * **What it gives.** From the conflict, the true literal, or the clause
+//   itself where some of its literals were implied false, the reasons are
+//   followed back to the decisions. The literals decided there, with the true
+//   one, are a clause that follows from the others. Where it is shorter it
+//   takes the candidate's place. Where a clause met on the way has no literal
+//   but the candidate's, the candidate is deleted, and a learned clause that
+//   makes one of the query superfluous becomes one of the query. A learned
+//   clause that the others imply is deleted.
+// * **The last literal the other way.** Where nothing came of it, the last
+//   literal is decided true instead; a conflict then shows that the clause
+//   holds without it.
+// * **Which, and in what order.** Each literal has a rank, the most frequent
+//   first, and a clause is probed in the order of the ranks. The candidates
+//   are sorted by them too, so that two after each other share their first
+//   literals: a level the next candidate would decide alike is kept, not
+//   propagated again.
+// * **The clauses of the query** are tried after the learned ones, sorted by
+//   their most frequent literal alone. One the others imply is deleted only
+//   where no learned clause was needed for it: the search forgets those.
+// * **How long.** `learned` per mille of the propagations of the search since
+//   the last round, split three to three to one between the learned clauses of
+//   the first glue tier, the second and the rest (the tiers of `reduce`), and
+//   `given` per mille for the clauses of the query. What one does not use the
+//   next one has. The clauses a round did not reach come
+//   first in the next one (`armed`).
+// * **The log.** The shorter clause is a `Learn` step: the units of the
+//   level-zero literals met, the reasons in the order of the trail, then the
+//   conflict or the candidate. The old clause gets its `Delete` step after it.
+// * **XORs and constraints.** Only the clauses are propagated
+//   (`propagate_clauses`), so every literal above level zero has a clause as
+//   its reason, and the XOR rows never see a probe. A unit found here reaches
+//   the rows at the search's next propagation. A search with pseudo-Boolean
+//   constraints runs no round at all (`inproc_due`).
+// * **The search is not disturbed.** A probe's levels are undone by
+//   `vivify_back`, which saves no phase and touches no heap; a probe is no
+//   conflict and marks no clause as used, and its propagations are counted
+//   apart from the search's, by which the modes and the rounds are timed.
+//
+// Follows `src/rules/vivify` of Tactix (after kissat's `vivify.c`),
+// commit 5634f677b660829c7864f27ad19108321927e893,
+// Copyright (c) 2026 Haoze Wu, MIT licence (`packages/logic/NOTICE`). Unlike
+// it, a probe does not lower the glue of the clauses it meets: these levels
+// are not the search's.
+
+/// Vivification's knobs, its counters and what it works on.
+pub struct SvVivify {
+	/// The propagations it may make, per mille of the search's since the
+	/// last round, on learned clauses and on those of the query.
+	pub learned: i64,
+	pub given: i64,
+	/// What it did to the clauses of the query, then to the learned ones.
+	pub did: Vec[SvVivified],
+	/// Its decisions, the levels it kept from the candidate before, and its
+	/// propagations.
+	pub probes: i64,
+	pub reused: i64,
+	pub propagations: i64,
+	/// The literals by rank, and per literal its rank.
+	order: Vec[u32],
+	rank: Vec[u32],
+	/// One bit per log entry: a clause a round had to try and did not reach.
+	armed: Vec[u64],
+	/// What `vivify_deduce` found: the literals of the clause that follows;
+	/// the variables met, each marked `seen`; the reasons, `place << 32 | log
+	/// entry`; whether one of the clauses was learned; the clause that makes
+	/// the candidate superfluous, as a reason, or `-1`.
+	out: Vec[u32],
+	met: Vec[u32],
+	reasons: Vec[i64],
+	uses_learned: bool,
+	by: i64,
+}
+
+/// What vivification did to one kind of clauses: how many it tried, how many
+/// it shortened and by how many literals, how many it deleted because one
+/// other clause is a part of them, and how many because the others together
+/// imply them.
+pub struct SvVivified {
+	pub tried: i64,
+	pub shortened: i64,
+	pub literals: i64,
+	pub subsumed: i64,
+	pub implied: i64,
+}
+
+/// A learned clause to try: its place, whether a round left it, and where the
+/// ranks of its literals stand.
+struct SvVivifyKey {
+	clause: u32,
+	armed: bool,
+	from: i64,
+	to: i64,
+}
+
+/// The share of the propagations learned clauses get, and that of the clauses
+/// of the query, per mille. Off: with Tactix's 70 and 30 the search solves no
+/// file more (`docs/solver-research.md`, section 7.15).
+pub comptime SV_VIVIFY_LEARNED: i64 = 0
+pub comptime SV_VIVIFY_GIVEN: i64 = 0
+
+/// No literal.
+comptime SV_VIV_NONE: u32 = 4294967295
+
+fn sv_vivified() -> SvVivified {
+	return SvVivified { tried: 0, shortened: 0, literals: 0, subsumed: 0, implied: 0 }
+}
+
+/// Vivification with the shares it has where none is given.
+fn sv_vivify() -> SvVivify {
+	return SvVivify {
+		learned: SV_VIVIFY_LEARNED,
+		given: SV_VIVIFY_GIVEN,
+		did: [sv_vivified(), sv_vivified()],
+		probes: 0,
+		reused: 0,
+		propagations: 0,
+		order: [],
+		rank: [],
+		armed: [],
+		out: [],
+		met: [],
+		reasons: [],
+		uses_learned: false,
+		by: -1,
+	}
+}
+
+/// The literals by how many live clauses of the arena they are in, the most
+/// frequent first, then the higher literal.
+fn sv_viv_order(arena: ref Array[u32], literals: i64) -> Vec[u32] {
+	let mut keys: Vec[i64] = []
+	for l in 0..<literals {
+		keys.push(l)
+	}
+	let mut c: i64 = 0
+	while c < arena.len() {
+		let to = c + 3 + arena[c] as i64
+		if (arena[c + 1] & 2) == 0 {
+			for l in arena[c + 3..<to] {
+				keys[l as i64] += 4294967296
+			}
+		}
+		c = to
+	}
+	keys.sort()
+	return keys.iter().rev().map(fn(k) { (k % 4294967296) as u32 }).collect()
+}
+
+/// The first place from `from` on of a trail literal that is `marked`, or
+/// `-1`.
+fn sv_viv_marked(trail: ref Array[u32], marked: ref Array[bool], from: i64) -> i64 {
+	let mut i = from
+	while i < trail.len() {
+		if marked[trail[i] as i64] {
+			return i
+		}
+		i += 1
+	}
+	return -1
+}
+
+/// Whether `a` comes before `b` (negative): what a round left first, then by
+/// the ranks, a clause after one that starts it.
+fn sv_viv_before(ranks: ref Vec[u32], a: SvVivifyKey, b: SvVivifyKey) -> i64 {
+	if a.armed != b.armed {
+		return if a.armed { -1 } else { 1 }
+	}
+	let mut i = a.from
+	let mut j = b.from
+	while i < a.to && j < b.to {
+		if ranks[i] != ranks[j] {
+			return ranks[i] as i64 - ranks[j] as i64
+		}
+		i += 1
+		j += 1
+	}
+	let shorter = (a.to - a.from) - (b.to - b.from)
+	return if shorter != 0 { shorter } else { a.clause as i64 - b.clause as i64 }
+}
+
+impl SvSat {
+	/// Vivifies clauses, at level zero with the trail propagated and the watch
+	/// lists whole, while its share of the propagations lasts.
+	fn vivify(ref mut self) {
+		let base = self.stats.propagations
+		let spent = base - self.inproc.propagated
+		self.inproc_reserve(self.var_count())
+		self.inproc.vivify.order = sv_viv_order(
+			self.arena[0..<self.arena.len()],
+			2 * self.var_count(),
+		)
+		while self.inproc.vivify.rank.len() < self.inproc.vivify.order.len() {
+			self.inproc.vivify.rank.push(0)
+		}
+		for r in 0..<self.inproc.vivify.order.len() {
+			let l = self.inproc.vivify.order[r] as i64
+			self.inproc.vivify.rank[l] = r as u32
+		}
+		let from = if self.stable { sv_sat_glues() } else { 0 }
+		let tier1 = sv_glue_reaching(self.used_glue, from, 500, 2)
+		let tier2 = sv_glue_reaching(self.used_glue, from, 900, 6)
+		let share = spent * self.inproc.vivify.learned / 1000
+		if share > 0 {
+			// Where the tiers are one, it has the share of both.
+			let part = if tier1 == tier2 { 6 } else { 3 }
+			let first = self.vivify_learned(0, tier1)
+			self.vivify_each(first, base + share * part / 7)
+			let second = self.vivify_learned(tier1 + 1, tier2)
+			self.vivify_each(second, base + share * 6 / 7)
+			let third = self.vivify_learned(tier2 + 1, 4294967295)
+			self.vivify_each(third, base + share)
+		}
+		let rest = spent * self.inproc.vivify.given / 1000
+		if rest > 0 && !self.refuted {
+			let query = self.vivify_given()
+			self.vivify_each(query, base + share + rest)
+		}
+		self.vivify_back(0)
+		self.inproc.vivify.propagations += self.stats.propagations - base
+		self.stats.propagations = base
+	}
+
+	/// Tries the clauses `order` until the propagations reach `limit`.
+	fn vivify_each(ref mut self, order: ref Vec[u32], limit: i64) {
+		for at in order {
+			if self.refuted || self.stats.propagations >= limit || self.book.log.over() {
+				return
+			}
+			let c = at as i64
+			// A clause may have lost its place to one tried before it.
+			if (self.arena[c + 1] & 2) == 0 {
+				self.vivify_arm(self.clause_id(c), false)
+				self.vivify_clause(c)
+			}
+		}
+	}
+
+	/// Whether a round left the clause of log entry `id`.
+	fn vivify_armed(ref self, id: u32) -> bool {
+		let word = self.inproc.vivify.armed.get((id >> 6) as i64) ?? 0
+		return ((word >> ((id & 63) as i64)) & 1) == 1
+	}
+
+	fn vivify_arm(ref mut self, id: u32, armed: bool) {
+		let at = (id >> 6) as i64
+		while self.inproc.vivify.armed.len() <= at {
+			self.inproc.vivify.armed.push(0)
+		}
+		let bit = (1 as u64) << ((id & 63) as i64)
+		if armed {
+			self.inproc.vivify.armed[at] |= bit
+		} else {
+			self.inproc.vivify.armed[at] &= bit ^ 18446744073709551615
+		}
+	}
+
+	/// The learned clauses of three or more literals with a glue from `low` to
+	/// `high`, in the order to try them. Where no round left one of them, all
+	/// count as left.
+	fn vivify_learned(ref mut self, low: i64, high: i64) -> Vec[u32] {
+		let mut ranks: Vec[u32] = []
+		let mut keys: Vec[SvVivifyKey] = []
+		let mut left = false
+		for at in self.learnts {
+			let c = at as i64
+			let info = self.arena[c + 1]
+			let size = self.arena[c] as i64
+			let glue = sv_glue_of(info)
+			if (info & 3) != 1 || size < 3 || glue < low || glue > high {
+				continue
+			}
+			let mut own: Vec[u32] = []
+			for l in self.arena[c + 3..<c + 3 + size] {
+				own.push(self.inproc.vivify.rank[l as i64])
+			}
+			own.sort()
+			let from = ranks.len()
+			ranks.extend(own)
+			let armed = self.vivify_armed(self.clause_id(c))
+			left = left || armed
+			keys.push(SvVivifyKey { clause: at, armed: armed, from: from, to: ranks.len() })
+		}
+		if !left {
+			for k in keys {
+				self.vivify_arm(self.clause_id(k.clause as i64), true)
+			}
+		}
+		keys.sort_by(fn(a, b) { sv_viv_before(ranks, a, b).compare(0) })
+		return keys.iter().map(fn(k) { k.clause }).collect()
+	}
+
+	/// The clauses of the query of three or more literals, by the rank of
+	/// their most frequent literal, then by place. Where no round left one of
+	/// them, all count as left.
+	fn vivify_given(ref mut self) -> Vec[u32] {
+		// Each as `not left << 62 | rank << 32 | place`.
+		let fresh: i64 = 4611686018427387904
+		let mut keys: Vec[i64] = []
+		let mut left = false
+		let mut c: i64 = 0
+		while c < self.arena.len() {
+			let size = self.arena[c] as i64
+			if (self.arena[c + 1] & 3) == 0 && size > 2 {
+				let mut rank: i64 = 1073741823
+				for l in self.arena[c + 3..<c + 3 + size] {
+					let own = self.inproc.vivify.rank[l as i64] as i64
+					if own < rank {
+						rank = own
+					}
+				}
+				let armed = self.vivify_armed(self.clause_id(c))
+				left = left || armed
+				keys.push(rank * 4294967296 + c + if armed { 0 } else { fresh })
+			}
+			c += size + 3
+		}
+		if !left {
+			for k in keys {
+				self.vivify_arm(self.clause_id(k % 4294967296), true)
+			}
+		}
+		keys.sort()
+		return keys.iter().map(fn(k) { (k % 4294967296) as u32 }).collect()
+	}
+
+	/// Undoes the levels above `level`, all of them probes.
+	fn vivify_back(ref mut self, level: i64) {
+		if self.decision_level() <= level {
+			return
+		}
+		let start = self.limits[level]
+		for l in self.trail[start..<self.trail.len()] {
+			self.value[l as i64] = 1
+			self.value[(l ^ 1) as i64] = 1
+		}
+		self.trail.truncate(start)
+		self.limits.truncate(level)
+		self.head = start
+	}
+
+	/// Decides `l` on a new level and propagates it through the clauses; the
+	/// conflicting one, or `-1`.
+	fn vivify_decide(ref mut self, l: u32) -> i64 {
+		self.inproc.vivify.probes += 1
+		self.limits.push(self.trail.len())
+		self.assign(l, -1)
+		return self.propagate_clauses()
+	}
+
+	/// Takes the two watches of clause `c` out of their lists.
+	fn vivify_unwatch(ref mut self, c: i64) {
+		for k in 3..<5 {
+			let l = self.arena[c + k] as i64
+			let last = self.watches.len(l) - 1
+			for i in 0..<(last + 1) {
+				if self.watches.at(l, i).clause as i64 == c {
+					let moved = self.watches.at(l, last)
+					self.watches.set(l, i, moved)
+					self.watches.truncate(l, last)
+					break
+				}
+			}
+		}
+	}
+
+	/// How late literal `l` becomes open when levels are undone: a level, or
+	/// past every level where it is not false.
+	fn vivify_lateness(ref self, l: u32) -> i64 {
+		return if self.lit_value(l) < 0 { self.level_of(l) } else { 4294967295 }
+	}
+
+	/// Puts the two literals to watch to the front of `lits`, and undoes the
+	/// levels under which the clause would imply a literal.
+	fn vivify_pose(ref mut self, mut lits: Vec[u32]) {
+		for slot in 0..<2 {
+			let mut best = slot
+			let mut late = self.vivify_lateness(lits[slot])
+			for i in (slot + 1)..<lits.len() {
+				let other = self.vivify_lateness(lits[i])
+				if other > late {
+					best = i
+					late = other
+				}
+			}
+			let held = lits[slot]
+			lits[slot] = lits[best]
+			lits[best] = held
+		}
+		if self.lit_value(lits[1]) >= 0 {
+			return
+		}
+		let level = self.level_of(lits[1])
+		let covered = self.lit_value(lits[0]) > 0 && self.level_of(lits[0]) <= level
+		if !covered && level > 0 {
+			self.vivify_back(level - 1)
+		}
+	}
+
+	/// Watches clause `c` again.
+	fn vivify_watch(ref mut self, c: i64) {
+		let size = self.arena[c] as i64
+		let mut lits = self.arena[c + 3..<c + 3 + size].clone()
+		self.vivify_pose(lits)
+		for k in 0..<size {
+			self.arena[c + 3 + k] = lits[k]
+		}
+		self.watch(c as u32)
+	}
+
+	/// The literals of clause `c` that are open at level zero, by rank; empty
+	/// where one is true there.
+	fn vivify_literals(ref self, c: i64) -> Vec[u32] {
+		let size = self.arena[c] as i64
+		let mut ranks: Vec[u32] = []
+		for l in self.arena[c + 3..<c + 3 + size] {
+			let value = self.lit_value(l)
+			if value != 0 && self.level_of(l) == 0 {
+				if value > 0 {
+					return []
+				}
+				continue
+			}
+			ranks.push(self.inproc.vivify.rank[l as i64])
+		}
+		ranks.sort()
+		return ranks.iter().map(fn(r) { self.inproc.vivify.order[r as i64] }).collect()
+	}
+
+	/// Tries clause `c`.
+	fn vivify_clause(ref mut self, c: i64) {
+		let lits = self.vivify_literals(c)
+		if lits.len() < 3 {
+			return
+		}
+		self.inproc.vivify.did[(self.arena[c + 1] & 1) as i64].tried += 1
+		// A level of the last candidate where this one implied a literal goes.
+		for l in lits {
+			if self.lit_value(l) > 0 && self.vars[sv_sat_var(l)].reason == c {
+				self.vivify_back(self.level_of(l) - 1)
+				break
+			}
+		}
+		self.vivify_unwatch(c)
+		for l in lits {
+			self.inproc.marked[l as i64] = true
+		}
+		let mut assumed = 0
+		let mut implied = SV_VIV_NONE
+		let mut conflict: i64 = -1
+		for l in lits {
+			if self.decision_level() > assumed {
+				if self.lit_value(l) < 0 && self.level_of(l) <= assumed {
+					continue
+				}
+				if self.trail[self.limits[assumed]] == (l ^ 1) {
+					assumed += 1
+					self.inproc.vivify.reused += 1
+					continue
+				}
+				self.vivify_back(assumed)
+			}
+			let value = self.lit_value(l)
+			if value > 0 {
+				implied = l
+				break
+			}
+			if value < 0 {
+				continue
+			}
+			let before = self.trail.len()
+			conflict = self.vivify_decide(l ^ 1)
+			assumed += 1
+			if conflict >= 0 {
+				break
+			}
+			let at = sv_viv_marked(
+				self.trail[0..<self.trail.len()],
+				self.inproc.marked[0..<self.inproc.marked.len()],
+				before + 1,
+			)
+			if at >= 0 {
+				implied = self.trail[at]
+				break
+			}
+		}
+		self.vivify_back(assumed)
+		if implied != SV_VIV_NONE {
+			// The first true one has the fewest reasons.
+			for l in lits {
+				if self.lit_value(l) > 0
+					&& self.vars[sv_sat_var(l)].place < self.vars[sv_sat_var(implied)].place {
+					implied = l
+				}
+			}
+		}
+		self.vivify_deduce(c, implied, conflict)
+		for l in lits {
+			self.inproc.marked[l as i64] = false
+		}
+		self.vivify_settle(c, lits, implied, conflict, assumed)
+		self.vivify_forget()
+	}
+
+	/// What to do with the candidate `c` of the open literals `lits`, by what
+	/// `vivify_deduce` found: `implied` true or `conflict` met after `assumed`
+	/// decisions.
+	fn vivify_settle(
+		ref mut self,
+		c: i64,
+		lits: ref Vec[u32],
+		implied: u32,
+		conflict: i64,
+		assumed: i64,
+	) {
+		let given = (self.arena[c + 1] & 1) == 0
+		let met = conflict >= 0 || implied != SV_VIV_NONE
+		let last = if implied != SV_VIV_NONE { SV_VIV_NONE } else {
+			self.clause_id(if conflict >= 0 { conflict } else { c })
+		}
+		if self.inproc.vivify.by >= 0 {
+			self.vivify_subsumed(c, self.inproc.vivify.by)
+		} else if self.inproc.vivify.out.len() < lits.len() {
+			let hints = self.vivify_hints(last)
+			let out = self.inproc.vivify.out.clone()
+			if conflict >= 0 {
+				self.vivify_back(self.decision_level() - 1)
+			}
+			self.vivify_shorten(c, out, hints)
+			return
+		} else if met && (!given || !self.inproc.vivify.uses_learned)
+			&& (given || implied != SV_VIV_NONE) {
+			self.inproc.vivify.did[(self.arena[c + 1] & 1) as i64].implied += 1
+			self.vivify_drop(c)
+		} else if !met && assumed == lits.len() {
+			self.vivify_turn(c, lits)
+			return
+		}
+		if conflict >= 0 {
+			self.vivify_back(self.decision_level() - 1)
+		}
+		if (self.arena[c + 1] & 2) == 0 {
+			self.vivify_watch(c)
+		}
+	}
+
+	/// Decides the last of the literals `lits` true, on whose level alone it
+	/// was decided false, and leaves it out of clause `c` where that
+	/// conflicts.
+	fn vivify_turn(ref mut self, c: i64, lits: ref Vec[u32]) {
+		let kept = lits.len() - 1
+		let last = lits[kept]
+		self.vivify_forget()
+		self.vivify_back(kept)
+		let conflict = self.vivify_decide(last)
+		if conflict < 0 {
+			self.vivify_back(kept - 1)
+			self.vivify_watch(c)
+			return
+		}
+		// The clause makes the last literal true under the others, once the
+		// units of its literals false at level zero are there.
+		self.vivify_deduce(c, SV_VIV_NONE, conflict)
+		let end = self.clause_id(conflict)
+		for k in 0..<(self.arena[c] as i64) {
+			let l = self.arena[c + 3 + k]
+			if self.level_of(l) == 0 {
+				self.vivify_meet(l)
+			}
+		}
+		let reason = self.vars[sv_sat_var(last)].place as i64 * 4294967296
+			+ self.clause_id(c) as i64
+		self.inproc.vivify.reasons.push(reason)
+		let hints = self.vivify_hints(end)
+		self.vivify_back(kept - 1)
+		self.vivify_shorten(c, lits[0..<kept].clone(), hints)
+	}
+
+	/// Marks the variable of `l` as met by the deduction.
+	fn vivify_meet(ref mut self, l: u32) {
+		let v = sv_sat_var(l)
+		if !self.seen[v] {
+			self.seen[v] = true
+			self.inproc.vivify.met.push(l >> 1)
+		}
+	}
+
+	/// Meets the literals of clause `c`; whether each of them that is not
+	/// false at level zero is one of the candidate's.
+	fn vivify_meet_all(ref mut self, c: i64) -> bool {
+		let mut within = true
+		for k in 0..<(self.arena[c] as i64) {
+			let l = self.arena[c + 3 + k]
+			if !self.inproc.marked[l as i64] && self.level_of(l) > 0 {
+				within = false
+			}
+			self.vivify_meet(l)
+		}
+		return within
+	}
+
+	/// `vivify_meet_all` of the binary clause of `a`, met already, and `b`.
+	fn vivify_meet_two(ref mut self, a: u32, b: u32) -> bool {
+		self.vivify_meet(b)
+		return self.inproc.marked[a as i64] && self.inproc.marked[b as i64]
+	}
+
+	/// The binary clause of `a` and `b`, log entry `id`, that `propagate_clauses`
+	/// spelled out, as the reason it is to `a`.
+	fn vivify_two(ref self, a: u32, b: u32, id: u32) -> i64 {
+		let mut tag = sv_two_tag(id, false)
+		for i in 0..<self.binaries.len(a as i64) {
+			let w = self.binaries.at(a as i64, i)
+			if w.blocker == b && (w.clause >> 1) == id {
+				tag = w.clause
+			}
+		}
+		return sv_two_reason(b, tag)
+	}
+
+	/// Follows `implied`, `conflict`, or the candidate `c` where there is
+	/// neither, back to the decisions: fills `out`, `met`, `reasons`,
+	/// `uses_learned` and `by`, all of them empty before. Stops at a clause
+	/// that has no literal but the candidate's.
+	fn vivify_deduce(ref mut self, c: i64, implied: u32, conflict: i64) {
+		if implied != SV_VIV_NONE {
+			self.inproc.vivify.out.push(implied)
+			self.vivify_meet(implied)
+		} else if conflict >= 0 {
+			let within = self.vivify_meet_all(conflict)
+			let mut learned = (self.arena[conflict + 1] & 1) == 1
+			let mut name = conflict
+			if conflict == 0 {
+				let a = self.arena[3]
+				name = self.vivify_two(a, self.arena[4], self.arena[2])
+				learned = (name & 1) == 1
+			}
+			self.inproc.vivify.uses_learned = learned
+			if within {
+				self.inproc.vivify.by = name
+				return
+			}
+		} else {
+			self.vivify_meet_all(c)
+		}
+		let mut i = 0
+		while i < self.inproc.vivify.met.len() {
+			let v = self.inproc.vivify.met[i] as i64
+			i += 1
+			let how = self.vars[v]
+			if how.level == 0 {
+				continue
+			}
+			let l = self.trail[how.place as i64]
+			if how.reason < 0 {
+				self.inproc.vivify.out.push(l ^ 1)
+				continue
+			}
+			let two = how.reason >= sv_two_base()
+			let tag = if two { how.reason & 1 } else { (self.arena[how.reason + 1] & 1) as i64 }
+			if tag == 1 {
+				self.inproc.vivify.uses_learned = true
+			}
+			let within = if two { self.vivify_meet_two(l, sv_two_other(how.reason)) } else {
+				self.vivify_meet_all(how.reason)
+			}
+			if within {
+				self.inproc.vivify.by = how.reason
+				return
+			}
+			self.inproc.vivify.reasons.push(
+				how.place as i64 * 4294967296 + self.reason_id(how.reason) as i64,
+			)
+		}
+	}
+
+	/// Empties what `vivify_deduce` filled.
+	fn vivify_forget(ref mut self) {
+		for v in self.inproc.vivify.met {
+			self.seen[v as i64] = false
+		}
+		self.inproc.vivify.met.truncate(0)
+		self.inproc.vivify.out.truncate(0)
+		self.inproc.vivify.reasons.truncate(0)
+		self.inproc.vivify.uses_learned = false
+		self.inproc.vivify.by = -1
+	}
+
+	/// The hints of the clause deduced: the units met, the reasons in the
+	/// order of the trail, then log entry `last` unless it is
+	/// `SV_VIV_NONE`.
+	fn vivify_hints(ref mut self, last: u32) -> Vec[u32] {
+		let mut hints: Vec[u32] = []
+		for v in self.inproc.vivify.met {
+			if self.vars[v as i64].level == 0 {
+				hints.push(self.unit[v as i64] as u32)
+			}
+		}
+		self.inproc.vivify.reasons.sort()
+		for r in self.inproc.vivify.reasons {
+			hints.push((r % 4294967296) as u32)
+		}
+		if last != SV_VIV_NONE {
+			hints.push(last)
+		}
+		return hints
+	}
+
+	/// Deletes clause `c`, which no list watches.
+	fn vivify_drop(ref mut self, c: i64) {
+		if (self.arena[c + 1] & 1) == 0 {
+			self.inproc_retry(c)
+		}
+		self.inproc_delete(c)
+	}
+
+	/// Deletes clause `c`, which the clause that is reason `r` makes
+	/// superfluous: `r` takes its place in the query, or gets its glue where
+	/// that is lower.
+	fn vivify_subsumed(ref mut self, c: i64, r: i64) {
+		let info = self.arena[c + 1]
+		if (info & 1) == 0 {
+			self.vivify_promote(r)
+		} else if r < sv_two_base() {
+			let other = self.arena[r + 1]
+			if (other & 1) == 1 && sv_glue_of(info) < sv_glue_of(other) {
+				self.arena[r + 1] = sv_glue_bits(sv_glue_of(info)) | (other & 127)
+			}
+		}
+		self.inproc.vivify.did[(info & 1) as i64].subsumed += 1
+		self.vivify_drop(c)
+	}
+
+	/// Makes the clause that is reason `r` one of the query where it was
+	/// learned.
+	fn vivify_promote(ref mut self, r: i64) {
+		if r < sv_two_base() {
+			if (self.arena[r + 1] & 1) == 1 {
+				self.arena[r + 1] = 0
+				self.inproc.promoted += 1
+			}
+			return
+		}
+		// The lists say whether it is a learned one still: a reason made before
+		// it was promoted holds the old tag.
+		let b = sv_two_other(r)
+		let tag = sv_two_tag(sv_two_id(r), true)
+		for i in 0..<self.binaries.len(b as i64) {
+			let w = self.binaries.at(b as i64, i)
+			if w.clause == tag {
+				self.binaries.set(b as i64, i, SvWatch { clause: tag - 1, blocker: w.blocker })
+				self.vivify_retag(w.blocker, tag)
+				self.inproc.promoted += 1
+				return
+			}
+		}
+	}
+
+	/// Makes the learned binary clause tagged `tag` one of the query in the
+	/// list of literal `l`.
+	fn vivify_retag(ref mut self, l: u32, tag: u32) {
+		for i in 0..<self.binaries.len(l as i64) {
+			let w = self.binaries.at(l as i64, i)
+			if w.clause == tag {
+				self.binaries.set(l as i64, i, SvWatch { clause: tag - 1, blocker: w.blocker })
+				return
+			}
+		}
+	}
+
+	/// Puts the clause `lits`, logged with `hints`, in the place of clause `c`,
+	/// which no list watches. It is learned or not and used as `c` was.
+	fn vivify_shorten(ref mut self, c: i64, lits: Vec[u32], hints: ref Vec[u32]) {
+		let mut out = lits
+		let info = self.arena[c + 1]
+		let kind = (info & 1) as i64
+		self.inproc.vivify.did[kind].shortened += 1
+		self.inproc.vivify.did[kind].literals += self.arena[c] as i64 - out.len()
+		if out.len() < 3 {
+			self.vivify_back(0)
+		} else {
+			self.vivify_pose(out)
+		}
+		let id = self.book.log.learn(out, hints)
+		self.stats.learned += 1
+		self.vivify_drop(c)
+		if out.len() == 1 {
+			self.assign_unit(out[0], id)
+			let conflict = self.propagate_clauses()
+			if conflict >= 0 {
+				self.refute(conflict)
+			}
+			return
+		}
+		let learned = (info & 1) == 1
+		let glue = sv_glue_of(info)
+		let most = out.len() - 1
+		let own = if glue < most { glue } else { most }
+		if out.len() == 2 {
+			self.add_clause(out, id, own, learned)
+			return
+		}
+		let d = self.attach(out, id, own, learned) as i64
+		self.arena[d + 1] = sv_glue_bits(own) | (info & (sv_use_most() | 1))
+	}
+}
+
+// The solver over `clauses` of `vars` variables with the learned clause
+// `lits`, replayed by `hints`, vivified once; the literals of its learned
+// clauses then, sorted, and what vivification did to them.
+fn sv_viv_test(vars: u32, clauses: Vec[Vec[u32]], lits: Vec[u32], hints: Vec[u32]) -> String {
+	let q = sv_sat_test_query(vars, clauses)
+	let mut s = sv_sat_of(q) ?? return "no solver"
+	let id = s.book.log.learn(lits, hints)
+	s.add_clause(lits, id, 2, true)
+	s.stats.propagations = 100
+	s.inproc.vivify.learned = 1000000
+	s.inproc.vivify.given = 0
+	s.vivify()
+	let d = ref s.inproc.vivify.did[1]
+	let mut out = f"{d.shortened} {d.literals} {d.subsumed} {d.implied}:"
+	for clause in s.carried() {
+		let mut sorted = clause.clone()
+		sorted.sort()
+		out = out + f" {sorted.iter().join(",")}"
+	}
+	// The checker accepts each step; the log only does not end.
+	let v = sv_check(q, s.book.log.steps)
+	return out + f"; {s.stats.propagations} {s.decision_level()} {v.reason}"
+}
+
+test "vivification: a literal the others imply false leaves a learned clause" {
+	// x0 | x1 | x2 | x4 from the first two. Decided false, x0 makes x1 false;
+	// then x2 false makes x3 true and x4.
+	let got = sv_viv_test(7, [
+		[sv_sat_test_pos(0), sv_sat_test_pos(1), sv_sat_test_pos(2), sv_sat_test_pos(3)],
+		[sv_sat_test_pos(4), sv_sat_test_neg(3)],
+		[sv_sat_test_pos(0), sv_sat_test_neg(1)],
+		[sv_sat_test_pos(0), sv_sat_test_pos(5), sv_sat_test_pos(6)],
+	], [sv_sat_test_pos(0), sv_sat_test_pos(1), sv_sat_test_pos(2), sv_sat_test_pos(4)], [1, 0])
+	assert(got == "1 1 0 0: 0,4,8; 100 0 the log ends without the empty clause")
+}
+
+test "vivification: a learned clause that a conflict shortens to a unit" {
+	// x0 | x1 and x0 | -x1 make x0 true: decided false it conflicts.
+	let got = sv_viv_test(6, [
+		[sv_sat_test_pos(0), sv_sat_test_pos(1)],
+		[sv_sat_test_pos(0), sv_sat_test_neg(1), sv_sat_test_pos(2)],
+		[sv_sat_test_pos(0), sv_sat_test_neg(2), sv_sat_test_neg(1)],
+	], [sv_sat_test_pos(0), sv_sat_test_pos(3), sv_sat_test_pos(4)], [0, 1, 2])
+	assert(got == "1 2 0 0: 0; 100 0 the log ends without the empty clause")
+}
+
+test "vivification: a learned clause that another is part of is deleted" {
+	let got = sv_viv_test(4, [
+		[sv_sat_test_pos(0), sv_sat_test_pos(1)],
+		[sv_sat_test_pos(2), sv_sat_test_pos(3)],
+	], [sv_sat_test_pos(0), sv_sat_test_pos(1), sv_sat_test_pos(2)], [0])
+	assert(got == "0 0 1 0:; 100 0 the log ends without the empty clause")
+}
+
+test "vivification: a learned clause the others imply is deleted" {
+	let got = sv_viv_test(4, [
+		[sv_sat_test_pos(0), sv_sat_test_pos(1), sv_sat_test_pos(3)],
+		[sv_sat_test_pos(2), sv_sat_test_neg(3)],
+	], [sv_sat_test_pos(0), sv_sat_test_pos(1), sv_sat_test_pos(2)], [1, 0])
+	assert(got == "0 0 0 1:; 100 0 the log ends without the empty clause")
+}
+
+// `sv_viv_test` for the clauses of the query: what vivification did to them,
+// and the live clauses of the query of three or more literals.
+fn sv_viv_test_given(q: ref SvQuery, mut s: SvSat) -> String {
+	s.stats.propagations = 100
+	s.inproc.vivify.learned = 0
+	s.inproc.vivify.given = 1000000
+	s.vivify()
+	let d = ref s.inproc.vivify.did[0]
+	let mut out = f"{d.shortened} {d.literals} {d.subsumed} {d.implied}:"
+	let mut c: i64 = 0
+	while c < s.arena.len() {
+		let size = s.arena[c] as i64
+		if (s.arena[c + 1] & 3) == 0 {
+			let mut sorted = s.arena[c + 3..<c + 3 + size].clone()
+			sorted.sort()
+			out = out + f" {sorted.iter().join(",")}"
+		}
+		c += size + 3
+	}
+	let v = sv_check(q, s.book.log.steps)
+	return out + f"; {v.reason}"
+}
+
+test "vivification: a clause of the query leaves out its last literal" {
+	// x0 | x1 | x2 is x0 | x1: with x2 true, x3 is, and x4 true and false.
+	let q = sv_sat_test_query(6, [
+		[sv_sat_test_pos(0), sv_sat_test_pos(1), sv_sat_test_pos(2)],
+		[sv_sat_test_neg(2), sv_sat_test_pos(3)],
+		[sv_sat_test_pos(0), sv_sat_test_neg(3), sv_sat_test_pos(4)],
+		[sv_sat_test_pos(1), sv_sat_test_neg(3), sv_sat_test_neg(4)],
+	])
+	let mut s = sv_sat_of(q) ?? return
+	let got = sv_viv_test_given(q, s)
+	assert(got == "1 1 0 0: 0,7,8 2,7,9; the log ends without the empty clause")
+}
+
+test "vivification: the learned clause in the place of one of the query stays" {
+	let q = sv_sat_test_query(4, [
+		[sv_sat_test_pos(0), sv_sat_test_pos(1), sv_sat_test_pos(2)],
+		[sv_sat_test_pos(0), sv_sat_test_pos(1), sv_sat_test_pos(3)],
+		[sv_sat_test_pos(0), sv_sat_test_pos(1), sv_sat_test_neg(3)],
+	])
+	let mut s = sv_sat_of(q) ?? return
+	let id = s.book.log.learn([sv_sat_test_pos(0), sv_sat_test_pos(1)], [1, 2])
+	s.add_clause([sv_sat_test_pos(0), sv_sat_test_pos(1)], id, 1, true)
+	let got = sv_viv_test_given(q, s)
+	assert(got == "0 0 3 0:; the log ends without the empty clause")
+	assert(s.inproc.promoted == 1 && s.carried().len() == 0)
+}
+
+test "vivification: a clause of the query goes only where no learned one is needed" {
+	// x0 | x1 | x2 from the second and x2 | -x3, the latter learned or not. Where
+	// it is, it takes the place of the last two only after the first was tried.
+	for learned in [false, true] {
+		let q = sv_sat_test_query(5, [
+			[sv_sat_test_pos(0), sv_sat_test_pos(1), sv_sat_test_pos(2)],
+			[sv_sat_test_pos(0), sv_sat_test_pos(1), sv_sat_test_pos(3)],
+			[sv_sat_test_pos(2), sv_sat_test_neg(3), sv_sat_test_pos(4)],
+			[sv_sat_test_pos(2), sv_sat_test_neg(3), sv_sat_test_neg(4)],
+		])
+		let mut s = sv_sat_of(q) ?? return
+		let two = [sv_sat_test_pos(2), sv_sat_test_neg(3)]
+		let id = s.book.log.learn(two, [2, 3])
+		s.add_clause(two, id, 1, learned)
+		let got = sv_viv_test_given(q, s)
+		let want = if learned { "0 0 2 0: 0,2,4 0,2,6" } else { "0 0 2 1: 0,2,6" }
+		assert(got == want + "; the log ends without the empty clause")
+	}
+}
+
+test "vivification: random queries keep their answers" {
+	let mut sat = 0
+	let mut unsat = 0
+	let mut shortened = 0
+	let mut deleted = 0
+	for seed in 1..<41 {
+		let mut q = sv_sat_test_random3(120, 505, seed)
+		if seed % 3 == 0 {
+			q.xors.push(SvXor { vars: [3, 11, 30, 59], odd: true })
+			q.xors.push(SvXor { vars: [3, 12, 31, 60, 61], odd: false })
+		}
+		let mut s = sv_sat_xor_with(q, if seed % 2 == 0 { 300 } else { 0 }, 5) ?? return
+		s.inproc.first = 1
+		s.inproc.step = 1
+		s.inproc.elim = if seed % 5 == 0 { 0 } else { 2 }
+		s.inproc.subsume = seed % 4 != 0
+		s.inproc.vivify.learned = 1000000
+		s.inproc.vivify.given = 1000000
+		let answer = s.solve(100000)
+		for d in s.inproc.vivify.did {
+			shortened += d.shortened
+			deleted += d.subsumed + d.implied
+		}
+		if answer == SvSatAnswer::Sat {
+			sat += 1
+			assert(sv_sat_test_satisfied(q, s) == q.clauses.len())
+			assert(s.xor_model_holds(q.xors))
+		} else {
+			assert(answer == SvSatAnswer::Unsat)
+			unsat += 1
+			let v = sv_check(q, s.book.log.steps)
+			assert(v.ok)
+		}
+	}
+	assert(sat > 9 && unsat > 9 && shortened > 100 && deleted > 100)
+}

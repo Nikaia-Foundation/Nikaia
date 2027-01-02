@@ -218,6 +218,52 @@ fn check_core_places_tuple_part(
 	return parts[at].clone()
 }
 
+/// Whether the text whose `.bytes` `expr` reads is a view of a value made in
+/// this expression: `self.made().trim().bytes`, whose text ends here.
+fn check_core_places_bytes_off_a_made_text(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+) -> bool sync {
+	let text: ref Expr = match expr {
+		Expr::Field { base, .. } => base,
+		Expr::SafeField { base, .. } => base,
+		else => return false,
+	}
+	return match text {
+		Expr::MethodCall { receiver, .. } => check_core_places_made_in(state, world, receiver),
+		else => false,
+	}
+}
+
+/// Whether `value`, the receiver of a call that hands out a view, is or is
+/// read out of a value that a call in it makes: a method whose contract
+/// borrows nothing and that writes no `from` (ADR-views-v5 D8).
+fn check_core_places_made_in(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	return match value {
+		Expr::Field { base, .. } => check_core_places_made_in(state, world, base),
+		Expr::SafeField { base, .. } => check_core_places_made_in(state, world, base),
+		Expr::Index { base, .. } => check_core_places_made_in(state, world, base),
+		Expr::MethodCall { receiver, .. } => {
+			let key = state.facts.method_callees.get(id_of(receiver) as i64) ?? return true
+			let contract = world.own.functions.get(key)
+				?? world.library.functions.get(key)
+				?? return true
+			if contract.borrows.is_empty() && written_from_of(world, key).is_empty() {
+				return true
+			}
+			check_core_places_made_in(state, world, receiver)
+		},
+		Expr::Call { .. } => true,
+		Expr::LitInterpolated { .. } => true,
+		else => false,
+	}
+}
+
 /// **A field of a type, by its declaration**: a boxed field, a handle, a
 /// reflected variant or field, a parameter, and the field itself.
 fn check_core_places_a_named_field(
@@ -233,6 +279,11 @@ fn check_core_places_a_named_field(
 	// (ADR-320 D11): every read of a `Bytes` works on it (D7).
 	if (ty == "String" || ty == "str") && field == "bytes" {
 		state.facts.text_bytes.insert(id_of(expr) as i64)
+		// Read off a text that is a view itself, `self.name().bytes`, they are
+		// the bytes of what that text views (ADR-views-v5 D5, D9).
+		if on.is_a_view() && !check_core_places_bytes_off_a_made_text(state, world, expr) {
+			state.flow.lent_text_bytes.insert(id_of(expr) as i64)
+		}
 		return check_core_places_named("Bytes")
 	}
 	// **`s.scalars` walks the text's scalars, `s.graphemes` what a reader
@@ -391,6 +442,16 @@ fn check_core_places_a_named_field(
 			if a_field_of_static_text(world.here, ty, field) {
 				state.facts.static_field_reads.insert(id_of(expr) as i64)
 			}
+			// **A field that views a `Bytes` is a run with no owner to
+			// count** (ADR-views-v5 D5, D35, #3932).
+			match found.ty {
+				Ty::Named { name: held, args, view } => {
+					if view && held == "Bytes" && args.is_empty() {
+						state.facts.lent_bytes_fields.insert(id_of(expr) as i64)
+					}
+				},
+				else => {},
+			}
 			// `Pair[i64].first` is an `i64` (ADR-288, ADR-295 D2).
 			return substitute(found.ty, state.arguments_of(world, on))
 		}
@@ -411,9 +472,15 @@ fn check_core_field[H: CheckHost](
 	span: ref Span,
 ) -> Ty sync {
 	let mut read = check_core_expr(state, world, host, base, span)
-	// **A choice a field is read off is lent** (ADR-views-v5 D5, #5761).
+	// **A choice a field is read off is lent** (ADR-views-v5 D5, #5761), as
+	// reading `p.a.s` leaves `p.a` where it is (#5977). What keeps the field
+	// takes it out of the choice (`a_lent_base_taken`).
 	if !safe && is_a_choice(base) {
-		read = state.lent_choice_read(world, base, false) ?? read
+		let lent = state.lent_choice_read(world, base, true)
+		if lent != null {
+			state.flow.lent_bases.insert(node_key(base))
+			read = lent ?? read
+		}
 	}
 	let mut got = check_core_field_walked(state, world, host, expr, safe, base, read, name, span)
 	// **A path of fields a `null` test proved is read as the `T`** (ADR-382).
@@ -1328,6 +1395,7 @@ fn check_core_places_a_field_given[H: CheckHost](
 	let mut made_here = false
 	if init.value != null {
 		let made: ref Expr = init.value ?? return Ty::Unknown
+		check_core_call_placed(state, made, expected)
 		made_here = check_core_call_wanted(world, made, expected) != null
 	}
 	if check_core_places_of_the_fields_type(init.value, code_field) || made_here {
@@ -1598,21 +1666,18 @@ fn check_core_struct_literal[H: CheckHost](
 			state.fields_left_out(name, missing, span)
 		}
 	}
-	// **A variant's literal is its `enum`** and not the variant.
-	let owner = state.variant_owner.get(name)
-	if owner != null {
-		let o = owner ?? return Ty::Unknown
-		return check_core_places_named(o)
-	}
-	let parameters = state.parameters_of(world, name)
+	// **A variant's literal is a value of its `enum`** and not of the variant
+	// (ADR-generic-enums-v1 D2).
+	let of = state.variant_owner.get(name) ?? name
+	let parameters = state.parameters_of(world, of)
 	if parameters.is_empty() {
-		return check_core_places_named(name)
+		return check_core_places_named(of)
 	}
 	let mut args: Vec[Ty] = []
 	for p in parameters {
 		args.push(check_core_places_bound(bound, p))
 	}
-	return Ty::Named { name: name, args: args, view: false }
+	return Ty::Named { name: of.clone(), args: args, view: false }
 }
 
 /// **`value with { field: … }`** (ADR-118 D1): a copy of a struct with named
@@ -1701,7 +1766,7 @@ fn check_core_with[H: CheckHost](
 	// **The type, for the emitter** (ADR-grammar-lowering-v1 D2).
 	state.facts.with_types.insert(id_of(expr) as i64, name)
 	// **And for the prover, by the base's node** as a field read gives it: a
-	// copy of another package's type keeps its rule (ADR-369 D2, #714).
+	// copy of another package's type keeps its rule (ADR-contracts-v1 D19, #714).
 	state.facts.field_owners.insert(id_of(base) as i64, written)
 	return found
 }
@@ -3523,7 +3588,13 @@ fn check_core_index_of(
 	if (b == "HashMap" || b == "Map" || b == "BTreeMap") && args.len() == 2 {
 		state.facts.map_indices.insert(id_of(base) as i64)
 		state.flow.read_a_map = !writing
-		state.a_map_key(world, args[0], key, index, writing, span)
+		// **Text is no key written into a map of open numbers** (ADR-285 D43).
+		let keys = if writing {
+			check_core_call_on_open_key(state, world, base, args[0], key)
+		} else {
+			args[0].clone()
+		}
+		state.a_map_key(world, keys, key, index, writing, span)
 		// **A key read is a use of a map's open keys** (ADR-285 D43).
 		if !writing {
 			check_core_call_on_key_read(state, world, base, index, span)

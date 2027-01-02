@@ -8,9 +8,9 @@
 // markup the program built itself.
 //
 // A package: `nikaia run` in this directory runs it, and `nikaia test` checks
-// what it prints against `tests/` (ADR-269 D13).
+// what it prints against `tests/` (ADR-testing-v1 D4).
 
-use std::html
+use html
 
 pub struct Row {
     name: String,

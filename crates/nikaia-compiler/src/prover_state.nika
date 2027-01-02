@@ -1,7 +1,7 @@
 // crates/nikaia-compiler/src/prover_state.nika
 //
-// **What the prover's walk keeps from one function to the next** (ADR-269
-// D15-D18), moved from the compiler's `prove` (ADR-294, #436 step 4): the
+// **What the prover's walk keeps from one function to the next** (ADR-contracts-v1
+// D11-D14), moved from the compiler's `prove` (ADR-294, #436 step 4): the
 // preconditions and postconditions it has found, the calls between
 // functions, and which pass it is in.
 
@@ -14,7 +14,7 @@ pub struct ProverState {
 	pub foreign: collections::BTreeMap[String, Foreign?],
 	pub preconditions: collections::BTreeMap[String, Precondition],
 	/// **The preconditions of the walk before**, which the first pass reads
-	/// at a call to carry a callee's precondition back (ADR-269 D15): the
+	/// at a call to carry a callee's precondition back (ADR-contracts-v1 D11): the
 	/// pass repeats until they stop changing.
 	pub known: collections::BTreeMap[String, Precondition],
 	/// **The checks nobody writes that a body leaves open over its
@@ -47,7 +47,7 @@ pub struct ProverState {
 	/// Which function calls which, by name: a call inside a cycle is not
 	/// carried back, so that recursion cannot grow a precondition forever.
 	pub edges: collections::BTreeSet[(String, String)],
-	/// Pass 1's postconditions, before any exit is asked (ADR-269 D17).
+	/// Pass 1's postconditions, before any exit is asked (ADR-contracts-v1 D13).
 	pub candidates: collections::BTreeMap[String, Vec[PostClaim]],
 	/// The postconditions standing in this walk: callers read them.
 	pub postconditions: collections::BTreeMap[String, Vec[PostClaim]],
@@ -85,10 +85,10 @@ pub struct ProverState {
 	pub whole_lets: collections::BTreeMap[i64, String],
 	/// **A lambda bound by a `let` that writes its function type**, by the
 	/// lambda's node: the type each parameter has there, a whole number's
-	/// name or `""` (ADR-269 D4, #3274), so a guard in its body proves.
+	/// name or `""` (ADR-contracts-v1 D3, #3274), so a guard in its body proves.
 	pub typed_lambdas: collections::BTreeMap[i64, Vec[String]],
 	/// **The parameters of the function walked whose elements are unsigned
-	/// whole numbers** (ADR-269 D9, #3160): a `Vec[u8]`, an `Array[u16, N]`,
+	/// whole numbers** (ADR-contracts-v1 D8, #3160): a `Vec[u8]`, an `Array[u16, N]`,
 	/// `Bytes`, each one the body never binds again. An element read of one
 	/// is not negative, and so is a conversion of it to another whole number,
 	/// which keeps the value or stops the program (Part III A.2).
@@ -119,7 +119,7 @@ pub struct ProverState {
 	pub failures: ProveFailures,
 	/// **Whether the next step of the loop around may fail out of the
 	/// function** (ADR-loop-failure-v2 D1): what a type's rule claimed at the
-	/// end of a turn stands before (ADR-369 D2, #5254).
+	/// end of a turn stands before (ADR-contracts-v1 D19, #5254).
 	pub step_leaves: bool,
 	/// **The `std` entry each method call resolved to**, by its receiver's
 	/// node, as the checker's `method_callees` keys it (#1446).
@@ -179,6 +179,10 @@ pub struct ProverState {
 	/// (`prover_mut_params`), built when a body first needs it.
 	pub mut_params: collections::BTreeMap[String, Vec[bool]],
 	pub mut_params_built: bool,
+	/// Which parameters of each free function of `std` and of a dependency
+	/// are `mut` (`prover_lent_params`), by the path a call names it with,
+	/// for a callee not in `mut_params` (#5591).
+	pub lent_params: collections::BTreeMap[String, Vec[bool]],
 	/// Whether each method of the program's own `impl`s, by `T::m`, takes its
 	/// receiver without `mut` (`prover_lends_ready`), built when a body first
 	/// follows a path.
@@ -187,8 +191,9 @@ pub struct ProverState {
 	/// **Which parameters of each code parameter of the body walked now
 	/// are `mut`** (`fn(mut S)`, #1134), by its name: a call of
 	/// `hasher(self.mask)` changes what it is handed whole only there
-	/// (#3764). A name the body binds again is left out, and a callee not
-	/// here is asked of `mut_params`.
+	/// (#3764). Any other name the body binds to what may be code stands
+	/// with no flags, which says it may change everything (#5591), and a
+	/// callee not here is asked of `mut_params`.
 	pub code_params: collections::BTreeMap[String, Vec[bool]],
 	/// **The `std` methods a named property may call** (ADR-381 D1, D5),
 	/// by their ledger keys: `Vec::is_sorted`, `Vec::is_sorted_by_key`.
@@ -307,6 +312,7 @@ impl ProverState {
 			mut_judge_at: -1,
 			mut_params: collections::BTreeMap(),
 			mut_params_built: false,
+			lent_params: collections::BTreeMap(),
 			lends: collections::BTreeMap(),
 			lends_built: false,
 			code_params: collections::BTreeMap(),
@@ -360,7 +366,7 @@ impl ProverState {
 
 	/// **An exit of a free function**: each postcondition standing has to be
 	/// shown here, with the value handed back as `result`, or it falls
-	/// (ADR-269 D17). A parameter bound again before the exit reads something
+	/// (ADR-contracts-v1 D13). A parameter bound again before the exit reads something
 	/// else than at the entry, and that is a fall too. `counts` says the exit
 	/// is the function's own - not a lambda's, and of a free function.
 	pub fn exit(
@@ -456,7 +462,7 @@ impl ProverState {
 	}
 
 	/// **A claim shown false every time it is reached, through the loops
-	/// too** (ADR-269 D8, ADR-prover-loops-v1 D2, D3, #3611): `base` rules
+	/// too** (ADR-contracts-v1 D7, ADR-prover-loops-v1 D2, D3, #3611): `base` rules
 	/// the claim out, and so does `base` with each loop's invariant, of which
 	/// a model gives the values. Where the invariants rule out the point
 	/// itself, it is never reached, and nothing is refuted: `while j <
@@ -638,7 +644,7 @@ impl ProverState {
 		return false
 	}
 
-	/// **One `assert`** (ADR-269 D4-D8, D11, D15, D17): proved from what is
+	/// **One `assert`** (ADR-contracts-v1 D3-D7, D11, D13, ADR-testing-v1 D2): proved from what is
 	/// known before it, a precondition of the function it stands in, refused
 	/// as a claim about data from outside, or checked where it is reached -
 	/// with the values that break it, where what is known shows them. A
@@ -963,7 +969,7 @@ impl ProverState {
 		return outcome
 	}
 
-	/// **A call to a function with a precondition** (ADR-269 D5): each of
+	/// **A call to a function with a precondition** (ADR-contracts-v1 D4): each of
 	/// the callee's `claims`, with this call's arguments in place of its
 	/// `params`, is proved here, carried back to the caller's entry in the
 	/// first pass (D15), shown broken - every time, or for a state that
@@ -975,7 +981,7 @@ impl ProverState {
 	/// #1003). No `assert` of the program stands for it, so the call is the
 	/// claim: the outcome says how each condition is held there - proved,
 	/// carried back to the caller's entry, or checked at run time, which the
-	/// build refuses (`NK1300`, ADR-380 D1) as it refuses such an `assert`.
+	/// build refuses (`NK1300`, ADR-contracts-v1 D29) as it refuses such an `assert`.
 	fn precondition_call(
 		ref mut self,
 		mut arena: logic::TermArena,
@@ -1246,7 +1252,7 @@ impl ProverState {
 	/// **A call that makes a check nobody writes in its callee fail**
 	/// (ADR-prover-refusals-v1 D1, D2): each of the callee's `checks`, with this
 	/// call's arguments in place of its `params`, asked as a precondition is
-	/// at a call, but for a refutation only (ADR-269 D8) - every time, or for
+	/// at a call, but for a refutation only (ADR-contracts-v1 D7) - every time, or for
 	/// a state that reaches the call. Nothing on *unknown*, and no check moves:
 	/// the callee keeps its own.
 	fn unwritten_call(
@@ -1368,7 +1374,7 @@ impl ProverState {
 	/// is known - the guard where the value arrived - or refused, `NK1302`,
 	/// with the case the walk could not exclude, as the callee's parameters
 	/// have it. A caller of the callee's caller is not asked: data from
-	/// outside is not carried back (ADR-269 D6). An operation's check (D7)
+	/// outside is not carried back (ADR-contracts-v1 D5). An operation's check (D7)
 	/// is only recorded, proved or not: nothing is refused yet (D8).
 	fn outside_call(
 		ref self,
@@ -1468,7 +1474,7 @@ impl ProverState {
 	/// callers** (ADR-prover-refusals-v1 D1, D2), in pass 1: carried back to the
 	/// entry as an `assert`'s claim is, where that reads only the
 	/// parameters. Not where what is known proves it or rules it out - the
-	/// body says that itself - nor about data from outside (ADR-269 D6), nor
+	/// body says that itself - nor about data from outside (ADR-contracts-v1 D5), nor
 	/// in a lambda, which is not the function's entry.
 	fn an_unwritten_check(
 		ref mut self,
@@ -1582,7 +1588,7 @@ impl ProverState {
 	}
 
 	/// **A callee's precondition this function cannot show is its callers'**
-	/// (ADR-269 D15), as an `assert` of it standing at the call would be:
+	/// (ADR-contracts-v1 D11), as an `assert` of it standing at the call would be:
 	/// carried back to the entry, where that reads only the parameters.
 	/// Not where what is known rules it out - that call is warned about
 	/// (D8) - nor through a call that can come back to this function, nor in
@@ -1688,7 +1694,7 @@ fn unread_name(names: ref collections::BTreeSet[String], scope: ref ProverScope)
 }
 
 /// **What a call's postconditions say of the name its result is bound to**
-/// (ADR-269 D17): each of `posts` with the call's arguments in place of
+/// (ADR-contracts-v1 D13): each of `posts` with the call's arguments in place of
 /// `params` and `bound` in place of `result`. Computed before the name is
 /// bound, so an argument that reads the name it shadows makes none; a
 /// postcondition that reads a parameter no argument gives makes none either.
@@ -2227,7 +2233,7 @@ pub struct ProverWhere {
 	/// A free function's body, called by name: what has a result summary.
 	pub free: bool,
 	/// A free function's or a method's body, not a trait's implementation's
-	/// nor a test's: what has a postcondition (ADR-269 D17).
+	/// nor a test's: what has a postcondition (ADR-contracts-v1 D13).
 	pub posts: bool,
 	/// Inside a lambda, whose `return` is not the function's.
 	pub lambda: bool,
@@ -2405,7 +2411,7 @@ fn names_at_call(params: ref Vec[String], escape: fn(ref String) -> String sync)
 	return names
 }
 
-/// **Every precondition of `callee` over its own parameters** (ADR-269 D20,
+/// **Every precondition of `callee` over its own parameters** (ADR-contracts-v1 D16,
 /// #3254), as its body would have checked them: what a call that binds its
 /// arguments to the parameters checks.
 fn checks_over_parameters(

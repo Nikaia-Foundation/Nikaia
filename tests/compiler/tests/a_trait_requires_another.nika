@@ -1,0 +1,71 @@
+// A trait requires other traits (ADR-required-traits-v1 D1, D2, D7;
+// Part I 4.7; #6223): the bound `Greeter` alone gives `welcome` the methods
+// of `Named` too and meets `titled`'s bound; `Ranked` requires two, one of
+// them the language's `Eq`, so `==` stands in `same`; and a bound on an
+// `impl` and on a trait's own parameter gives as much as one on a function.
+
+trait Named {
+	fn name(self) -> String sync
+}
+
+trait Greeter: Named {
+	fn greeting(self) -> String sync
+}
+
+trait Ranked: Named + Eq {
+	fn rank(self) -> i64 sync
+}
+
+struct Host {
+	id: i64,
+}
+
+impl Named for Host {
+	fn name(self) -> String sync {
+		return f"host {self.id}"
+	}
+}
+
+impl Greeter for Host {
+	fn greeting(self) -> String sync {
+		return "welcome"
+	}
+}
+
+impl Ranked for Host {
+	fn rank(self) -> i64 sync {
+		return self.id * 10
+	}
+}
+
+struct Hall[G: Greeter] {
+	host: G,
+}
+
+impl[G: Greeter] Hall[G] {
+	fn sign(self) -> String sync {
+		return f"{self.host.greeting()} to the hall of {self.host.name()}"
+	}
+}
+
+fn titled[N: Named](n: ref N) -> String sync {
+	return f"the {n.name()}"
+}
+
+fn welcome[G: Greeter](g: ref G) -> String sync {
+	return f"{g.greeting()}, says {g.name()}, {titled(g)}"
+}
+
+fn same[R: Ranked](a: ref R, b: ref R) -> String sync {
+	return f"{a.name()} {a == b} {a.rank()}"
+}
+
+fn main() throws {
+	let one = Host { id: 1 }
+	let two = Host { id: 2 }
+	println(welcome(one))
+	println(same(one, two))
+	println(same(one, one))
+	let hall = Hall { host: two }
+	println(hall.sign())
+}

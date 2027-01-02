@@ -1,0 +1,11 @@
+// The `print` of `std` may be called in a `sync` function, but a code
+// parameter of that name may pause and hides it, so running it breaks the
+// promise (Part I 7.2, Part II 12.1).
+
+fn pick(print: fn(i64) -> i64, n: i64) -> i64 sync {
+	return print(n)
+}
+
+fn main() throws {
+	println(f"{pick(fn(x) { x + 1 }, 3)}")
+}

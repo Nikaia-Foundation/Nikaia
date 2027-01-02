@@ -1,0 +1,50 @@
+error[NK1102]: `Vec::push` expects `i64` here, but you're passing `String`.
+  --> tests/an_open_numbers_list_refuses_another_type.nika:7:9
+   |
+ 7 | 	v.push("a")
+   |         ^^^
+   |
+   = help: Make it an `i64`, or change the declaration to `String`.
+error[NK1102]: `Vec::insert` expects `i64` here, but you're passing `String`.
+  --> tests/an_open_numbers_list_refuses_another_type.nika:8:14
+   |
+ 8 | 	v.insert(0, "b")
+   |              ^^^
+   |
+   = help: Make it an `i64`, or change the declaration to `String`.
+error[NK1102]: `Vec::contains` expects `i64` here, but you're passing `String`.
+  --> tests/an_open_numbers_list_refuses_another_type.nika:9:21
+   |
+ 9 | 	println(v.contains("c"))
+   |                     ^^^
+   |
+   = help: Make it an `i64`, or change the declaration to `String`.
+error[NK1105]: You're assigning a view of a `String` to something that holds `i64`.
+   --> tests/an_open_numbers_list_refuses_another_type.nika:10:9
+    |
+ 10 | 	v[0] = "d"
+    |         ^^^
+    |
+    = help: Make it an `i64`.
+error[NK1102]: `Vec::push` expects `i64` here, but you're passing `bool`.
+   --> tests/an_open_numbers_list_refuses_another_type.nika:12:9
+    |
+ 12 | 	w.push(true)
+    |         ^^^^
+    |
+    = help: Make it an `i64`, or change the declaration to `bool`.
+error[NK1102]: `Vec::push` expects `i64` here, but you're passing `f64`.
+   --> tests/an_open_numbers_list_refuses_another_type.nika:13:9
+    |
+ 13 | 	w.push(1.5)
+    |         ^^^
+    |
+    = help: Convert it with `as i64`. A number goes into another type on its own only where every value it can hold fits.
+error[NK1102]: `Vec::push` expects `f64` here, but you're passing `i64`.
+   --> tests/an_open_numbers_list_refuses_another_type.nika:16:13
+    |
+ 16 | 	typed.push(n)
+    |             ^
+    |
+    = help: Convert it with `as f64`. A number goes into another type on its own only where every value it can hold fits.
+7 type errors

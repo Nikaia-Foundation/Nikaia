@@ -1,0 +1,37 @@
+// A package's `impl`s that do not hold for every argument (ADR-295 D20,
+// #6252): its ledger records what each holds for, and a caller's bound reads
+// it (`tests/a_bound_reads_what_a_packages_impl_holds_for.nika`).
+
+pub trait PackageShow {
+	fn shown_there(ref self) -> String sync
+}
+
+pub struct PackageShelf[T] {
+	pub item: T
+}
+
+pub struct PackageCrate[T] {
+	pub item: T
+}
+
+impl PackageShow for i64 {
+	fn shown_there(ref self) -> String sync {
+		return f"{self}"
+	}
+}
+
+impl PackageShow for PackageShelf[T: PackageShow] {
+	fn shown_there(ref self) -> String sync {
+		return self.item.shown_there()
+	}
+}
+
+impl PackageShow for PackageCrate[i64] {
+	fn shown_there(ref self) -> String sync {
+		return f"{self.item}"
+	}
+}
+
+pub fn package_say[S: PackageShow](s: ref S) -> String {
+	return s.shown_there()
+}

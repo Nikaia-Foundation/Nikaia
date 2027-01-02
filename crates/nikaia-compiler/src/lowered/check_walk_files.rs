@@ -202,7 +202,7 @@ impl WalkFiles {
         let place = (node, built, step.start, step.end, named, step.function);
         let next = self.places.len() as i64;
         let at = nikaia_std::index::or(match self.placed.get(&place) {
-            Some(__nikaia_it) => Some(*__nikaia_it),
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || next);
         if at == next {
@@ -316,7 +316,7 @@ impl WalkFiles {
         let mut places: Vec<u8> = vec![];
         last_start = 0;
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.places.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
-            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, (node, _, start, end, _, function)) = __nikaia_item; let node = *node;let start = *start;let end = *end;let function = *function;
+            let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, (node, _, start, end, _, function)) = __nikaia_item; 
             if node < 0 { continue; }
             let kind = nikaia_std::index::or(match self.kinds.get::<usize>(nikaia_std::count::of(at)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -422,7 +422,7 @@ pub(crate) fn check_walk_files_proofs(out: &mut Vec<u8>, pass: &CheckProving) {
 pub(crate) fn check_walk_files_once(known: &mut collections::BTreeMap<Vec<u8>, i64>, list: &mut Vec<Vec<u8>>, bytes: Vec<u8>) -> i64 {
     let next = list.len() as i64;
     let place = nikaia_std::index::or(match known.get(&bytes) {
-        Some(__nikaia_it) => Some(*__nikaia_it),
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || next);
     if place == next {

@@ -16,9 +16,9 @@ the language; its §6 left `Iterator` open),
 [ADR-010](adr-010.md) D13 (`Hash` and `Clone` beside them),
 [ADR-chain-loop-v2](adr-chain-loop-v2.md) (a chain is one loop the compiler
 writes),
-[ADR-269](adr-269.md) and [ADR-380](adr-380.md) D1 (a claim is proved, or
+[ADR-contracts-v1](adr-contracts-v1.md) D3, D29 (a claim is proved, or
 refused with `NK1300`),
-[ADR-369](adr-369.md) (a struct's rule, `assert` after its fields),
+[ADR-contracts-v1](adr-contracts-v1.md) (a struct's rule, `assert` after its fields),
 [ADR-prover-walk-v1](adr-prover-walk-v1.md) D14 (a producer states its count;
 a package's own sequences state theirs the same way),
 [ADR-loop-failure-v2](adr-loop-failure-v2.md) D8 (a `catch` at a loop's end
@@ -138,12 +138,12 @@ or `ends` without `next_back`, is `NK1130`.
 
 With `sized` the `impl` also writes `fn len(self) -> i64`, the number of
 elements still to come, which must not pause or throw. The word is three
-claims, proved like any `assert` ([ADR-269](adr-269.md)): refused with
+claims, proved like any `assert` ([ADR-contracts-v1](adr-contracts-v1.md)): refused with
 `NK1300` where the compiler cannot prove them, unless the build says
-`unproved-claims = "warn"` ([ADR-380](adr-380.md) D1), where they are checked
+`unproved-claims = "warn"` ([ADR-contracts-v1](adr-contracts-v1.md) D29), where they are checked
 where they are reached.
 
-1. `0 <= self.len()` is part of the type's rule ([ADR-369](adr-369.md)): it
+1. `0 <= self.len()` is part of the type's rule ([ADR-contracts-v1](adr-contracts-v1.md)): it
    holds after every construction and after every method that changes the
    value.
 2. A `next` that hands back an element leaves `len()` one less than it found

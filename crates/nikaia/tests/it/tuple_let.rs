@@ -1,6 +1,6 @@
 //! A `let` takes one name, or a tuple of them nested as deep as it is written
-//! ([ADR-291](../../../docs/specification/adr/adr-291.md),
-//! [ADR-356](../../../docs/specification/adr/adr-356.md)).
+//! ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md),
+//! [ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md)).
 //!
 //! Part I 8.1.2 writes `let (user, rights, prefs) = overlap { … }` and Part II
 //! 12.5 writes `let (tx, rx) = channel::bounded(100)`. Neither parsed: Part I
@@ -10,7 +10,7 @@
 //!
 //! **No variant**: a variant can fail to match, and that is `match`'s job.
 //!
-//! What the parts hold when it runs is `tests/language/src/tuple_let.nika`.
+//! What the parts hold when it runs is `tests/language/src/patterns/tuple_let.nika`.
 
 use nikaia::testing::check;
 use nikaia::testing::contracts::STD;
@@ -36,7 +36,7 @@ fn lowered(source: &str) -> String {
 }
 
 /// **The whole shape, lowered** — taken apart by position. That the parts keep
-/// their types when it runs is `tests/language/src/tuple_let.nika`.
+/// their types when it runs is `tests/language/src/patterns/tuple_let.nika`.
 #[test]
 fn a_tuple_of_names_binds_the_parts() {
     let source = r#"
@@ -107,7 +107,7 @@ fn a_tuple_let_takes_no_type() {
     assert!(found.iter().any(|f| f.code == "NK1136"), "{found:#?}");
 }
 
-/// **A tuple inside a tuple is taken apart too** (ADR-356 D1): a `let` and a
+/// **A tuple inside a tuple is taken apart too** (ADR-patterns-v1 D1): a `let` and a
 /// `for` head take one pattern, as deep as it is written, and lower to Rust's
 /// own nested tuple pattern.
 #[test]
@@ -131,7 +131,7 @@ fn a_nested_part_carries_its_type() {
 }
 
 /// **A variant in a head is refused, `NK1259`**, and the help names `match`
-/// (ADR-356 D2): it can fail to match, and a binding has no other branch.
+/// (ADR-patterns-v1 D27): it can fail to match, and a binding has no other branch.
 #[test]
 fn a_variant_in_a_head_is_refused() {
     for source in [

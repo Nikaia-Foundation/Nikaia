@@ -1,0 +1,47 @@
+// `NK1435` names every step of the way to a required trait that is missing
+// (ADR-required-traits-v1 D5; #6223): `RtError` requires `Traced`, which
+// requires `Diagnostics`. `ParseError` has `Traced` too, and that `impl` is
+// the nearer one, so the missing `Diagnostics` is reported there and once.
+// `EmptyError` has no `Traced` either: both stand in one message.
+
+trait Diagnostics {
+	fn recording(self) -> bool sync
+}
+
+trait Traced: Diagnostics {
+	fn trace(self) -> String sync
+}
+
+trait RtError: Traced {
+	fn or(keep self, keep other: Self) -> Self sync
+}
+
+struct ParseError {
+	loud: bool,
+}
+
+impl RtError for ParseError {
+	fn or(keep self, keep other: Self) -> Self sync {
+		return if self.loud { self } else { other }
+	}
+}
+
+impl Traced for ParseError {
+	fn trace(self) -> String sync {
+		return "here"
+	}
+}
+
+struct EmptyError {
+	loud: bool,
+}
+
+impl RtError for EmptyError {
+	fn or(keep self, keep other: Self) -> Self sync {
+		return if self.loud { self } else { other }
+	}
+}
+
+fn main() throws {
+	println(ParseError { loud: true }.loud)
+}

@@ -1,0 +1,23 @@
+use std::fs
+use std::io
+
+enum SettingsError { Unnamed }
+
+impl Error for SettingsError {
+	fn message(self) -> String { return "no name" }
+}
+
+fn load(path: String) -> String throws {
+	if path == "" { throw SettingsError::Unnamed }
+	return fs::read_to_string(path, fs::Root::Dir("."))
+}
+
+pub fn named(path: String) -> String {
+	return load(path) catch {
+		match error {
+			SettingsError::Unnamed => "unnamed"
+			io::IoError::NotFound(p) => "missing"
+			else => "other"
+		}
+	}
+}

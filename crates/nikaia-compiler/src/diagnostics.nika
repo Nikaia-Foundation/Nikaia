@@ -205,7 +205,7 @@ pub fn diagnostics_placed(
 			null => null,
 			written => in_this_language(written),
 		}
-		// **What to do about a name nobody reads** (ADR-291 D26) is said here:
+		// **What to do about a name nobody reads** (ADR-patterns-v1 D26) is said here:
 		// a name that starts with `_` is a name like any other, so rustc's own
 		// advice, the underscore or the field left out, is not passed on.
 		let unused = (one.code ?? "") == "unused_variables"

@@ -1,0 +1,40 @@
+// `NK1435` lists every missing trait in one message (ADR-required-traits-v1
+// D5; #6223): `Report` requires `Named` and `Counted`, and `Shelf` has
+// neither. A marker trait's `impl` has an empty body. `Seal` requires the
+// language's `Ord`, which `Shelf` doesn't have; `Eq` it has by its fields.
+
+trait Named {
+	fn name(self) -> String sync
+}
+
+trait Counted {
+	fn count(self) -> i64 sync
+}
+
+trait Kept {}
+
+trait Report: Named + Counted {
+	fn report(self) -> String sync
+}
+
+trait Marked: Kept {}
+
+trait Seal: Eq + Ord {}
+
+struct Shelf {
+	books: i64,
+}
+
+impl Report for Shelf {
+	fn report(self) -> String sync {
+		return "a shelf"
+	}
+}
+
+impl Marked for Shelf {}
+
+impl Seal for Shelf {}
+
+fn main() throws {
+	println(Shelf { books: 1 }.report())
+}

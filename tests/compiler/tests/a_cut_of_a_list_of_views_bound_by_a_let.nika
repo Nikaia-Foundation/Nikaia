@@ -1,0 +1,16 @@
+// A call that hands back a list of views of a parameter is bound for the
+// statement and goes into no keep, which takes only what borrows nothing: a cut
+// of one of its views, bound by a `let` and handed back, views the parameter.
+struct Token { name: String }
+
+fn tokens(s: ref String) -> Vec[Token] { return [Token { name: s }] }
+
+fn a_cut(s: ref String) -> String {
+	let cut = tokens(s)[0].name.trim()
+	return cut
+}
+
+fn main() throws {
+	let s = f" t{tokens("a").len()} "
+	println(f"[{a_cut(s)}]")
+}

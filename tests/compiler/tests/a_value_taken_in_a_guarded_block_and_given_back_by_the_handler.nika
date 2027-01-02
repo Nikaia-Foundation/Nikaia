@@ -1,0 +1,91 @@
+// What a guarded block takes and gives a new value, and its handler gives one
+// where the block failed, holds a value after the `catch`; where the handler
+// leaves, only the block's success goes on.
+
+struct Oops {
+	n: i64,
+}
+
+impl Error for Oops {
+	fn message(ref self) -> String {
+		return f"oops {self.n}"
+	}
+}
+
+fn short(n: i64, keep v: Vec[i64]) -> Vec[i64] throws {
+	if n == 1 {
+		throw Oops { n: n }
+	}
+	return v
+}
+
+fn given_back(n: i64) throws {
+	let mut v: Vec[i64] = [1]
+	{
+		v = short(n, v)
+	} catch {
+		v = [7, 8]
+	}
+	println(v.len())
+}
+
+fn left(n: i64) throws {
+	let mut v: Vec[i64] = [1, 2, 3]
+	{
+		v = short(n, v)
+	} catch {
+		println("left")
+		return
+	}
+	println(v.len())
+}
+
+fn with_a_value(n: i64) throws {
+	let mut v: Vec[i64] = [1]
+	let got = {
+		v = short(n, v)
+		5
+	} catch {
+		println(error.message())
+		v = [7, 8]
+		0
+	}
+	println(f"{got} {v.len()}")
+}
+
+fn leaving_the_function(n: i64) throws {
+	let mut v: Vec[i64] = [1]
+	{
+		if n < 2 {
+			println(short(n, v).len())
+			return
+		}
+	} catch {
+		v = [7, 8]
+	}
+	println(v.len())
+}
+
+fn in_a_loop() throws {
+	let mut v: Vec[i64] = [1]
+	for n in 0..<3 {
+		{
+			v = short(n, v)
+		} catch {
+			v = [7, 8, 9]
+		}
+		println(v.len())
+	}
+}
+
+fn main() throws {
+	for n in 0..<2 {
+		given_back(n)
+		left(n)
+		with_a_value(n)
+	}
+	for n in 0..<3 {
+		leaving_the_function(n)
+	}
+	in_a_loop()
+}

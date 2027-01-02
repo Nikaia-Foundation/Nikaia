@@ -514,6 +514,12 @@ impl EmitState {
 		return emit_arg_lends_own(c, at, world.library, self.described)
 	}
 
+	/// Whether the parameter is lent as the trait's is and read once (#5941).
+	fn emit_fn_lent_copy(ref self, key: String, name: String) -> bool {
+		let c = self.own_contracts.functions.get(key) ?? return false
+		return lent_and_read_first(c, name)
+	}
+
 	/// Whether the written type of the contract's parameter `at` is a view.
 	fn emit_fn_written_as_view(ref self, key: String, at: i64) -> bool {
 		let c = self.own_contracts.functions.get(key) ?? return false
@@ -1398,7 +1404,7 @@ impl EmitState {
 					}
 				}
 				// **A value holding views of several parameters at once**
-				// (ADR-352).
+				// (ADR-patterns-v1).
 				let mut several_at: Vec[i64] = []
 				// A receiver the result does not view, by value or `ref mut`,
 				// takes no part in the lifetime (#1230: `fn pick(self, a, b) ->
@@ -1749,6 +1755,8 @@ impl EmitState {
 				let on_a_cycle = code_on_a_cycle(self.code_cycle_graph, self.own_contracts, key)
 				walk.dyn_code = on_a_cycle
 				let mut either_first: Vec[String] = []
+				// The copying parameters read once, before the first statement.
+				let mut read_first: Vec[String] = []
 				// The lifetimes of the parameters changed in place that view several things.
 				let mut changed_over: Vec[String] = []
 				let mut k = 0
@@ -1776,6 +1784,7 @@ impl EmitState {
 					// (#1256): `Option<&T>`, `Option<&str>`, as `ref T?` is
 					// written, so a caller hands `Some("lit")` or `s.as_deref()`.
 					let lent_option = !changes
+						&& !handed
 						&& each.ty.is_nullable
 						&& (!each.ty.is_view || each.ty.either)
 						&& !each.ty.is_slice
@@ -1834,9 +1843,17 @@ impl EmitState {
 							reference = "&'r "
 						} else if is_source && source_kept && !through {
 							reference = "&'k "
-						} else {
-							reference = "&"
-						}
+						} else if emit_is_inner(sig.lifetimes)
+							&& !self.carries_a_view(world, ty)
+							&& self.emit_fn_result_points_into(key, pname) {
+								// **A lent parameter the `impl`'s `'a` points into**
+								// (#945, #5897): `fn new(source: String) -> Q`
+								// building a `Q<'a>` with a written view field over
+								// `source` is written `source: &'a str`.
+								reference = "&'a "
+							} else {
+								reference = "&"
+							}
 					}
 					if is_source && shared && emit_store_source(stores, pname) {
 						source_stored = true
@@ -2089,6 +2106,11 @@ impl EmitState {
 							spelled = emit_changed_param(spelled, changed_over)
 						}
 						params.push(f"{local}: {reference}{spelled}")
+						// **A copying one lent as its trait lends it** (#5941):
+						// `x: &i64` is read as the `x: i64` the source says.
+						if reference == "&" && self.emit_fn_lent_copy(key, pname) {
+							read_first.push(f"let {local} = *{local};")
+						}
 					}
 					k += 1
 				}
@@ -2229,6 +2251,8 @@ impl EmitState {
 				if !either_first.is_empty() {
 					declared.insert(0, "'e")
 				}
+				let publishes_either = !either_first.is_empty()
+				either_first.extend(read_first)
 				walk.either_prelude = either_first
 
 				// Kap 7.1: `throws` becomes a `Result` over the failure channel.
@@ -2294,7 +2318,7 @@ impl EmitState {
 								result = EmitLifetimes::Static
 							} else if !inner_views.is_empty() || self_views {
 								result = EmitLifetimes::Named
-							} else if emit_is_elided(lifetimes) && receiver == null && !walk.either_prelude.is_empty() && !lifetimes_of_args {
+							} else if emit_is_elided(lifetimes) && receiver == null && publishes_either && !lifetimes_of_args {
 								// **A published parameter's `'e` is the one
 								// lifetime there is** (ADR-text-representation-v2 D23).
 								result = EmitLifetimes::Each
@@ -2693,8 +2717,8 @@ impl EmitState {
 					},
 					null => {},
 				}
-				// **A function with a precondition has one body** (ADR-269
-				// D20, #3254): every way in proves it or is refused, and a
+				// **A function with a precondition has one body** (ADR-contracts-v1
+				// D16, #3254): every way in proves it or is refused, and a
 				// call that does not prove it checks it where it stands. A
 				// copy made per type checks at the top of its body.
 				let checks: Vec[PreconditionCheck] = self.facts.entries.get(key)?.clone() ?? []
@@ -3338,10 +3362,12 @@ pub fn emit_holds_own_text(
 	seen.insert(own.clone())
 	for item in items {
 		match item.node {
-			Item::Struct { name, fields, .. } => {
+			Item::Struct { name, generics, fields, .. } => {
 				if words.resolve(name) == own {
 					for field in fields {
-						if emit_holds_own_text(words, items, field.ty, seen) {
+						// What a type parameter stands for may own text (#5897).
+						if emit_names_param(field.ty, generics)
+							|| emit_holds_own_text(words, items, field.ty, seen) {
 							return true
 						}
 					}
@@ -3353,8 +3379,23 @@ pub fn emit_holds_own_text(
 	return false
 }
 
-/// The type of the struct of this file named `target`, without generics;
-/// `null` for any other owner (#3363).
+/// Whether a type names one of the parameters `generics` anywhere in it.
+fn emit_names_param(ty: ref Type, generics: ref Vec[GenericParam]) -> bool {
+	for param in generics {
+		if ty.name == param.name {
+			return true
+		}
+	}
+	for inner in ty.generics {
+		if emit_names_param(inner, generics) {
+			return true
+		}
+	}
+	return false
+}
+
+/// The type of the struct of this file named `target`, its own parameters
+/// not written; `null` for any other owner (#3363).
 pub fn emit_struct_named(
 	words: ref winnow_grammar::InternerContext,
 	items: ref Vec[Spanned[Item]],
@@ -3362,8 +3403,8 @@ pub fn emit_struct_named(
 ) -> Type? {
 	for item in items {
 		match item.node {
-			Item::Struct { name, generics, .. } => {
-				if words.resolve(name) == target && generics.is_empty() {
+			Item::Struct { name, .. } => {
+				if words.resolve(name) == target {
 					return Type {
 						name: name,
 						generics: [],
@@ -3399,8 +3440,9 @@ fn emit_rooted_at(
 	}
 }
 
-/// The type of such a chain, where every struct on it is one of this file
-/// without generics; `null` where it is not known.
+/// The type of such a chain, where every struct on it is one of this file;
+/// `null` where it is not known, as of a field whose type names a parameter
+/// of its struct (#5897).
 fn emit_rooted_type(
 	words: ref winnow_grammar::InternerContext,
 	items: ref Vec[Spanned[Item]],
@@ -3418,9 +3460,12 @@ fn emit_rooted_type(
 			for item in items {
 				match item.node {
 					Item::Struct { name: declared, generics, fields, .. } => {
-						if words.resolve(declared) == own && generics.is_empty() {
+						if words.resolve(declared) == own {
 							for field in fields {
 								if words.resolve(field.name) == wanted {
+									if emit_names_param(field.ty, generics) {
+										return null
+									}
 									return field.ty.clone()
 								}
 							}
@@ -4425,7 +4470,7 @@ fn emit_kani_whole(spelled: String) -> bool sync {
 /// the whole-number parameters `wholes`, the lengths and room of the lists
 /// `lists` (`xs.len()`, `xs.capacity()`), `result` where `result` is a
 /// whole number, numbers, `+ - *`, comparisons, `&& || !` and brackets,
-/// each value in `i128`, as the checks are (ADR-269 D20), so that the
+/// each value in `i128`, as the checks are (ADR-contracts-v1 D16), so that the
 /// claim itself cannot overflow. `null` for anything else.
 fn emit_kani_claim(
 	text: String,

@@ -1,0 +1,5 @@
+use model::rows
+
+pub fn go(n: i64) -> i64 throws { return rows::load(n) }
+
+pub fn first() -> i64 { return rows::row(1).n }

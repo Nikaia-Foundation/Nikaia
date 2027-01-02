@@ -136,7 +136,7 @@ Besides a full buffer and the end of a call in `Line`, the buffer is emptied:
    tasks printed before is already written by their end (6); what tasks
    still running print has no order to the child's output (D5.5).
 5. **At the end of the program**, on every end: `main` returning, a failure
-   leaving `main`, `process::exit` ([ADR-343](adr-343.md) D1). This is a step
+   leaving `main`, `process::exit` ([ADR-exit-v1](adr-exit-v1.md) D8). This is a step
    of the runtime's end path, written there, and it empties the buffer of
    `main`'s thread: every other task has ended before, and emptied at its end
    (6), since none outlives its group and `main` waits for the detached ones

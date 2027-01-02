@@ -3,11 +3,11 @@
 //!
 //! Nothing here is syntax: two values, two methods, and the tuple `let` that
 //! binds them was already built
-//! ([ADR-291](../../../docs/specification/adr/adr-291.md)). What the record had
+//! ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md)). What the record had
 //! to decide was where it lives and what it promises.
 //!
 //! What a program reads from one when it runs is
-//! `tests/language/src/channels.nika`; here are the ledger, the lowering and
+//! `tests/language/src/tasks/channels.nika`; here are the ledger, the lowering and
 //! the refusals.
 
 use nikaia::testing::contracts::contracts_arguments;

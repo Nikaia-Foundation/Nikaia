@@ -346,12 +346,13 @@ const cases = [
   },
   {
     name: "a range binds looser than its operators",
-    src: `for i in 0..n - 1 { }\nfor i in 0..=n { }\n`,
+    src: `for i in 0..<n - 1 { }\nfor i in 0..=n { }\n`,
     expect: [
       ["for", "keyword.control.loop.nika"],
       ["in", "keyword.control.loop.nika"],
       ["0", "constant.numeric.integer.nika"],
-      ["..", "keyword.operator.range.nika"],
+      ["..<", "keyword.operator.range.nika"],
+      ["..=", "keyword.operator.range.nika"],
     ],
   },
   {
@@ -360,7 +361,7 @@ const cases = [
       "`keyword.control.loop` opens a loop and these two leave one. And " +
       "neither takes a value or a label, so the word is the whole token.",
     name: "`break` and `continue` are control flow, like `return`",
-    src: `for i in 0..n {\n    if i % 2 == 0 { continue }\n    if i > 3 { break }\n}\nreturn 0\n`,
+    src: `for i in 0..<n {\n    if i % 2 == 0 { continue }\n    if i > 3 { break }\n}\nreturn 0\n`,
     // In source order: the runner walks the token stream with a cursor.
     expect: [
       ["for", "keyword.control.loop.nika"],
@@ -401,10 +402,10 @@ const cases = [
     // `@borrowed` stood here and is gone (ADR-tether-v1 D4). `@frame` is the same
     // scope on a word the language still has and a program still writes, so
     // what this holds is the rule - an attribute is coloured as one - rather
-    // than a word that left.
+    // than a word that left. In a grammar it carries `.frame` of its own.
     name: "an attribute is a modifier (ADR-grammar-parallel-v1 D1)",
     src: `grammar Log {\n    @frame(boundary: "\\n")\n    rule LINE -> i64 = n:dec[i64](digit+) -> { n }\n}\n`,
-    expect: [["@frame", "storage.modifier.attribute.nika"]],
+    expect: [["@frame", "storage.modifier.attribute.frame.nika"]],
   },
   {
     name: "a grammar's rule names say lexical from syntactic",

@@ -61,7 +61,7 @@ impl NamedStepsBound {
         while at > 0 {
             at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
             if unsafe { nikaia_std::proven::read(&self.values, (at) as usize) }.0 == name {
-                let shape = unsafe { nikaia_std::proven::read(&self.values, (at) as usize) }.1;
+                let shape = unsafe { nikaia_std::proven::read(&self.values, (at) as usize) }.1.clone();
                 return if shape.arity < 0 { None } else { Some(shape) };
             }
         }
@@ -74,11 +74,11 @@ impl NamedStepsBound {
 pub fn named_steps_expand(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, items: &mut Vec<Spanned<Item>>, spans: &collections::BTreeMap<u32, Span>) {
     let known = named_steps_known(words, &mut *intern, &items);
     for item in items.iter_mut() {
-        let span = (*item).span;
+        let span = (*item).span.clone();
         match (*item).node {
             Item::Impl { ref mut methods, .. } => {
                 for method in methods.iter_mut() {
-                    let at = (*method).span;
+                    let at = (*method).span.clone();
                     named_steps_item(words, &known, spans, &mut (*method).node, &at);
                 }
             },
@@ -111,12 +111,12 @@ pub(crate) fn named_steps_known(words: &winnow_grammar::InternerContext, intern:
                             let name = *name;
                             let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                             let given = named_steps_written((ret_type).as_ref());
-                            if receiver.is_none() && given.is_some() { known.returns.insert(format!("{}::{}", owner, words.resolve(named)), match given { Some(__nikaia_value) => __nikaia_value, None => continue }); }
+                            if receiver.is_none() && given.is_some() { known.returns.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = words.resolve(named)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), match given { Some(__nikaia_value) => __nikaia_value, None => continue }); }
                             if named_steps_changes_one(args) || nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false) { continue; }
                             let takes_self = receiver.is_some();
                             let count = if takes_self { unsafe { nikaia_std::proven::add::<i64>(args.len() as i64, 1) } } else { args.len() as i64 };
-                            known.methods.insert(format!("{}::{}", owner, words.resolve(named)), (count, takes_self));
-                            if ret_type.is_none() { known.in_place.insert(format!("{}::{}", owner, words.resolve(named))); }
+                            known.methods.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = words.resolve(named)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), (count, takes_self));
+                            if ret_type.is_none() { known.in_place.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = words.resolve(named)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)); }
                         },
                         _ => { },
                     }
@@ -169,8 +169,8 @@ pub(crate) fn named_steps_item(words: &winnow_grammar::InternerContext, known: &
 pub(crate) fn named_steps_block(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &mut NamedStepsBound, block: &mut Block, span: &Span) {
     let outside = bound.values.len() as i64;
     for stmt in block.stmts.iter_mut() {
-        let here = &(*stmt).span;
-        named_steps_stmt(words, known, spans, bound, &mut (*stmt).node, here);
+        let here = (*stmt).span.clone();
+        named_steps_stmt(words, known, spans, bound, &mut (*stmt).node, &here);
     }
     bound.values.truncate(nikaia_std::count::of(outside));
 }
@@ -187,7 +187,7 @@ pub(crate) fn named_steps_stmt(words: &winnow_grammar::InternerContext, known: &
             for name in names.iter() {
                 let name = *name;
                 bound.bind(nikaia_std::block::Text::from(words.resolve(name).to_string()), (match held.as_ref() {
-                    Some(__nikaia_it) => Some(*__nikaia_it),
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }).as_ref());
             }
@@ -453,13 +453,13 @@ pub(crate) fn named_steps_value(words: &winnow_grammar::InternerContext, known: 
                 let named = words.resolve(name);
                 if bound.names.contains(nikaia_std::index::as_text(&named)) { return None; }
                 return match known.returns.get(nikaia_std::index::as_text(&named)) {
-                    Some(__nikaia_it) => Some(*__nikaia_it),
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 };
             },
             Expr::Path(segments, _) => {
                 return match known.returns.get(nikaia_std::index::as_text(&(named_steps_joined(words, segments)))) {
-                    Some(__nikaia_it) => Some(*__nikaia_it),
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 };
             },
@@ -575,7 +575,7 @@ pub(crate) fn named_steps_lambda(words: &winnow_grammar::InternerContext, known:
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn named_steps_at(spans: &collections::BTreeMap<u32, Span>, id: u32, span: &Span) -> Span {
-    let found = match spans.get(&id) { Some(__nikaia_value) => __nikaia_value, None => return *span };
-    *found
+    let found = match spans.get(&id) { Some(__nikaia_value) => __nikaia_value, None => return span.clone() };
+    found.clone()
 }
 

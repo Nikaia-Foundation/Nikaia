@@ -1,0 +1,41 @@
+error[NK1126]: `T` can be any type the caller picks, so you can't put `self.v` in an `f"…"` hole.
+   --> tests/a_type_parameters_text_is_refused.nika:13:3
+    |
+ 13 | 		println(f"{self.v}")
+    |   ^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Not every type has a text form, and the body has to work for every type the caller might pick. No bound gives one.
+    = help: Take the text itself as a parameter (`text: String`), match on `T::kind` and write the text of each kind, or use the concrete type the value has instead of `T`.
+error[NK1126]: `S` can be any type the caller picks, so you can't put `v` in an `f"…"` hole.
+   --> tests/a_type_parameters_text_is_refused.nika:18:2
+    |
+ 18 | 	println(f"{v}")
+    |  ^^^^^^^^^^^^^^^
+    |
+    = note: Not every type has a text form, and the body has to work for every type the caller might pick. No bound gives one.
+    = help: Take the text itself as a parameter (`text: String`), match on `S::kind` and write the text of each kind, or use the concrete type the value has instead of `S`.
+error[NK1126]: `S` can be any type the caller picks, so you can't put `v` in an `f"…"` hole.
+   --> tests/a_type_parameters_text_is_refused.nika:22:2
+    |
+ 22 | 	println(f"{v:?}")
+    |  ^^^^^^^^^^^^^^^^^
+    |
+    = note: Not every type has a text form, and the body has to work for every type the caller might pick. No bound gives one.
+    = help: Take the text itself as a parameter (`text: String`), match on `S::kind` and write the text of each kind, or use the concrete type the value has instead of `S`.
+error[NK1126]: `S` can be any type the caller picks, so you can't print `v`.
+   --> tests/a_type_parameters_text_is_refused.nika:26:2
+    |
+ 26 | 	println(v)
+    |  ^^^^^^^^^^
+    |
+    = note: Not every type has a text form, and the body has to work for every type the caller might pick. No bound gives one.
+    = help: Take the text itself as a parameter (`text: String`), match on `S::kind` and write the text of each kind, or use the concrete type the value has instead of `S`.
+error[NK1126]: `T` can be any type the caller picks, so you can't put `v` in an `f"…"` hole.
+   --> tests/a_type_parameters_text_is_refused.nika:30:2
+    |
+ 30 | 	match T::kind {
+    |  ^^^^^^^^^^^^^^^
+    |
+    = note: Not every type has a text form, and the body has to work for every type the caller might pick. No bound gives one.
+    = help: Take the text itself as a parameter (`text: String`), match on `T::kind` and write the text of each kind, or use the concrete type the value has instead of `T`.
+5 type errors

@@ -1,0 +1,189 @@
+// ADR-views-v5 D36 (#5019): a tree written as a `struct` whose children are
+// options of itself is rebuilt in its own boxes too, as an `enum` is
+// (`owned_tree_reuse.nika`). Counted: each function says how many boxes it made.
+// A field read twice needs a new box, a tree read again after the call is lent,
+// and a child that is `null` on one side has a box like any other. The empty
+// `.stderr` holds that the generated functions give no warning. The functions
+// are `pub`, so each leaves its boxes outside of the task's block (ADR-327 D17).
+use std::mem
+
+pub struct Node { value: i64, left: Node?, right: Node? }
+
+pub fn build(d: i64) -> Node? {
+	if d == 0 { return null }
+	return Node { value: d, left: build(d - 1), right: build(d - 1) }
+}
+
+// A child on the left only.
+pub fn stem(d: i64) -> Node? {
+	if d == 0 { return null }
+	return Node { value: d, left: stem(d - 1), right: null }
+}
+
+pub fn inc(t: Node?) -> Node? {
+	return match t {
+		null => null,
+		n => Node { value: n.value + 1, left: inc(n.left), right: inc(n.right) },
+	}
+}
+
+// The children change places, and each is written by its name alone.
+pub fn mirrored(t: Node?) -> Node? {
+	return match t {
+		null => null,
+		n => {
+			let left = mirrored(n.right)
+			let right = mirrored(n.left)
+			Node { value: n.value, left, right }
+		},
+	}
+}
+
+pub fn size(t: Node?) -> i64 {
+	return match t {
+		null => 0,
+		n => 1 + size(n.left) + size(n.right),
+	}
+}
+
+// The left child is measured first and handed on last: its box is free then.
+pub fn sized(t: Node?) -> Node? {
+	return match t {
+		null => null,
+		n => {
+			let below = size(n.left)
+			Node { value: below, left: sized(n.left), right: sized(n.right) }
+		},
+	}
+}
+
+// Read twice in the node itself: a new box for the left child.
+pub fn twice(t: Node?) -> Node? {
+	return match t {
+		null => null,
+		n => Node { left: twice(n.left), value: size(n.left), right: twice(n.right) },
+	}
+}
+
+// The same child on both sides: one goes into the box of the other child.
+pub fn doubled(t: Node?) -> Node? {
+	return match t {
+		null => null,
+		n => Node { value: n.value, left: doubled(n.left), right: doubled(n.left) },
+	}
+}
+
+// Looked into: the box of the right child is made anew.
+pub fn looked(t: Node?) -> Node? {
+	return match t {
+		null => null,
+		n => Node { value: n.right?.value ?? 0, left: looked(n.left), right: looked(n.right) },
+	}
+}
+
+// One side is dropped, and a node more is built: its two children need boxes.
+pub fn grown(t: Node?) -> Node? {
+	return match t {
+		null => null,
+		n => if n.value == 1 { null } else {
+			Node {
+				value: n.value,
+				left: Node { value: 0, left: grown(n.left), right: null },
+				right: null,
+			}
+		},
+	}
+}
+
+pub fn shown(t: Node?) -> String {
+	return match t {
+		null => ".",
+		n => f"({shown(n.left)}{n.value}{shown(n.right)})",
+	}
+}
+
+// Text beside the children, and a function that may fail.
+pub struct Word { text: String, next: Word?, other: Word? }
+
+pub enum Refused { Long }
+
+impl Error for Refused {
+	fn message(ref self) -> String { return "too long" }
+}
+
+pub fn words(d: i64) -> Word? {
+	if d == 0 { return null }
+	return Word { text: f"w{d}", next: words(d - 1), other: null }
+}
+
+pub fn louder(w: Word?, most: i64) -> Word? throws {
+	return match w {
+		null => null,
+		n => {
+			if n.text.bytes.len() > most { throw Refused::Long }
+			Word { text: f"{n.text}!", next: louder(n.next, most), other: louder(n.other, most) }
+		},
+	}
+}
+
+pub fn said(w: Word?) -> String {
+	return match w {
+		null => "",
+		n => f"{n.text} {said(n.next)}{said(n.other)}",
+	}
+}
+
+fn main() throws {
+	let t = build(10)
+	let mut start = mem::allocations()
+	let u = inc(t)
+	println(f"inc: {mem::allocations() - start}")
+	println(f"{size(u)} {u?.value ?? 0}")
+
+	// Read again: lent, and the tree is as it was.
+	let k = build(3)
+	start = mem::allocations()
+	let v = inc(k)
+	println(f"lent: {mem::allocations() - start}")
+	println(shown(k))
+	println(shown(v))
+
+	let s = stem(4)
+	start = mem::allocations()
+	let m = mirrored(s)
+	println(f"mirrored: {mem::allocations() - start}")
+	println(shown(m))
+	let b = build(4)
+	start = mem::allocations()
+	let z = sized(b)
+	println(f"sized: {mem::allocations() - start}")
+	println(shown(z))
+
+	// 15 nodes: a box each.
+	let w = build(4)
+	start = mem::allocations()
+	let x = twice(w)
+	println(f"twice: {mem::allocations() - start}")
+	println(shown(x))
+	println(shown(doubled(build(2))))
+	let l = build(3)
+	start = mem::allocations()
+	let o = looked(l)
+	println(f"looked: {mem::allocations() - start}")
+	println(shown(o))
+	println(shown(grown(build(3))))
+
+	// Literals bound here lie in the task's block, the result outside: lent.
+	let a: Node? = Node { value: 1, left: null, right: Node { value: 2, left: null, right: null } }
+	start = mem::allocations()
+	let c = inc(a)
+	println(f"literals: {mem::allocations() - start}")
+	println(shown(c))
+	println(shown(inc(inc(build(2)))))
+
+	println(said(louder(words(3), 2)))
+	println(said(louder(words(12), 2) catch {
+		println("failed half way")
+		null
+	}))
+}

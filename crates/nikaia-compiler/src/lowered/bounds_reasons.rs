@@ -131,7 +131,7 @@ pub(crate) fn a_field_path(expr: &Expr) -> bool {
     }
 }
 
-pub(crate) fn counter_field() -> String { String::from("a field no rule of its type bounds: the walk finds `a <= b` only of two private fields a method compares (ADR-369 D4, #1681), and a count of work done has none (#1531)") }
+pub(crate) fn counter_field() -> String { String::from("a field no rule of its type bounds: the walk finds `a <= b` only of two private fields a method compares (ADR-contracts-v1 D21, #1681), and a count of work done has none (#1531)") }
 
 pub(crate) fn names_read(expr: &Expr, words: &winnow_grammar::InternerContext) -> Vec<String> {
     let mut names: Vec<String> = vec![];
@@ -179,7 +179,7 @@ pub(crate) fn binding_named(names: &[String], args: &[FnArg], body: &Block, inde
             for arg in args.iter() {
                 if words.resolve(arg.name) == name {
                     if callers { return not_proved_by_callers(name); }
-                    return format!("a parameter no precondition bounds, of {}: an `assert` at the top of the function makes it one (ADR-269 D5)", gate);
+                    return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = gate] 114 + nikaia_std::block::room(__nikaia_f0), "a parameter no precondition bounds, of {}: an `assert` at the top of the function makes it one (ADR-contracts-v1 D4)", __nikaia_f0);
                 }
             }
         }
@@ -283,13 +283,13 @@ pub(crate) fn pattern_binds(block: &Block, name: &str, words: &winnow_grammar::I
     false
 }
 
-pub(crate) fn reason_fixed() -> String { String::from("a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would") }
+pub(crate) fn reason_fixed() -> String { String::from("a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-contracts-v1 D4) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would") }
 
 pub(crate) fn reason_from_the_end() -> String { String::from("an index counted back from the list's end, with no fact that the list holds that many: a guard on its length would") }
 
-pub(crate) fn reason_field_index() -> String { String::from("an index held in a field, which no rule of its type bounds against the list's length: a found rule between two fields (ADR-369 D4) would") }
+pub(crate) fn reason_field_index() -> String { String::from("an index held in a field, which no rule of its type bounds against the list's length: a found rule between two fields (ADR-contracts-v1 D21) would") }
 
-pub(crate) fn reason_field_floor() -> String { String::from("an index held in a field, which its loop's guard bounds below the list's length and no rule of its type keeps at or above 0: a found floor of the field (ADR-369 D4) would") }
+pub(crate) fn reason_field_floor() -> String { String::from("an index held in a field, which its loop's guard bounds below the list's length and no rule of its type keeps at or above 0: a found floor of the field (ADR-contracts-v1 D21) would") }
 
 pub(crate) fn reason_call() -> String { String::from("a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)") }
 
@@ -297,15 +297,15 @@ pub(crate) fn reason_optional() -> String { String::from("a value taken out of a
 
 pub(crate) fn reason_pattern() -> String { String::from("a name a pattern binds - a `match` arm's or a tuple's part - of which the walk keeps no fact: no decision yet (#3284)") }
 
-pub(crate) fn reason_set(source: &str, at: i64) -> String { format!("a name the loop on line {} sets to a value that is not a step, for which no invariant was found (ADR-prover-loops-v1 D5)", bounds_report_line(source, at)) }
+pub(crate) fn reason_set(source: &str, at: i64) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bounds_report_line(source, at)] 138, "a name the loop on line {} sets to a value that is not a step, for which no invariant was found (ADR-prover-loops-v1 D5)", __nikaia_f0) }
 
-pub(crate) fn counter(source: &str, at: i64) -> String { format!("{} on line {} changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)", counter_words(), bounds_report_line(source, at)) }
+pub(crate) fn counter(source: &str, at: i64) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = counter_words(), __nikaia_f1 = bounds_report_line(source, at)] 125 + nikaia_std::block::room(__nikaia_f0), "{} on line {} changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)", __nikaia_f0, __nikaia_f1) }
 
-pub(crate) fn kept_exit(source: &str, at: i64) -> String { format!("the only exit with a constant count of the loop on line {}, kept so the code generator can unroll it (ADR-prover-checks-v2 D11, #4355)", bounds_report_line(source, at)) }
+pub(crate) fn kept_exit(source: &str, at: i64) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bounds_report_line(source, at)] 152, "the only exit with a constant count of the loop on line {}, kept so the code generator can unroll it (ADR-prover-checks-v2 D11, #4355)", __nikaia_f0) }
 
 pub(crate) fn counter_words() -> &'static str { "a counter the loop" }
 
-pub(crate) fn not_proved_by_callers(param: &str) -> String { format!("a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)\t{}", param) }
+pub(crate) fn not_proved_by_callers(param: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = param] 80 + nikaia_std::block::room(__nikaia_f0), "a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)\t{}", __nikaia_f0) }
 
 pub(crate) fn counter_to_parameter(block: &Block, top: &Block, name: &str, args: &[FnArg], words: &winnow_grammar::InternerContext) -> String {
     for stmt in block.stmts.iter() {
@@ -390,7 +390,7 @@ pub(crate) fn scope_of(block: &Block, name: &str, site: u32, at: i64, words: &wi
             scope.at = i;
             if walks_as(&each.node, name, words) && !in_statement_expr(&each.node, site) {
                 scope.from = i;
-                scope.to = i + 1;
+                scope.to = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
                 scope.bound = true;
                 return scope;
             }
@@ -647,7 +647,7 @@ pub(crate) fn reason_element_from(value: &Expr, top: &Block, words: &winnow_gram
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); reason_element_of(base, top, words) },
         Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; reason_element_by(receiver, words.resolve(method), top, words) },
         Expr::SafeMethod { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; reason_element_by(receiver, words.resolve(method), top, words) },
-        _ => format!("{}: another read", element()),
+        _ => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = element()] 14 + nikaia_std::block::room(__nikaia_f0), "{}: another read", __nikaia_f0),
     }
 } };
         #[allow(unused_assignments)]
@@ -657,9 +657,9 @@ pub(crate) fn reason_element_from(value: &Expr, top: &Block, words: &winnow_gram
     }
 }
 
-pub(crate) fn reason_map() -> String { format!("{}: a map's value (ADR-prover-found-facts-v1 D5)", element()) }
+pub(crate) fn reason_map() -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = element()] 46 + nikaia_std::block::room(__nikaia_f0), "{}: a map's value (ADR-prover-found-facts-v1 D5)", __nikaia_f0) }
 
-pub(crate) fn reason_called() -> String { format!("{}: an element of a call's result (ADR-prover-found-facts-v1 D5)", element()) }
+pub(crate) fn reason_called() -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = element()] 62 + nikaia_std::block::room(__nikaia_f0), "{}: an element of a call's result (ADR-prover-found-facts-v1 D5)", __nikaia_f0) }
 
 pub(crate) fn reason_element_by(receiver: &Expr, method: &str, top: &Block, words: &winnow_grammar::InternerContext) -> String {
     if method == "get" { return reason_map(); }
@@ -681,9 +681,9 @@ pub(crate) fn reason_element_of(list: &Expr, top: &Block, words: &winnow_grammar
         Expr::Call { .. } => reason_called(),
         Expr::Variable(name, _) => {
             let name = *name;
-            if reason_bound_to_call(top, words.resolve(name), words) { reason_called() } else { format!("{}: an element of a named list (ADR-prover-found-facts-v1 D1, D2)", element()) }
+            if reason_bound_to_call(top, words.resolve(name), words) { reason_called() } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = element()] 63 + nikaia_std::block::room(__nikaia_f0), "{}: an element of a named list (ADR-prover-found-facts-v1 D1, D2)", __nikaia_f0) }
         },
-        _ => { if a_path(list) { format!("{}: an element of a named list (ADR-prover-found-facts-v1 D1, D2)", element()) } else { format!("{}: another read", element()) } },
+        _ => { if a_path(list) { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = element()] 63 + nikaia_std::block::room(__nikaia_f0), "{}: an element of a named list (ADR-prover-found-facts-v1 D1, D2)", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = element()] 14 + nikaia_std::block::room(__nikaia_f0), "{}: another read", __nikaia_f0) } },
     }
 } };
         #[allow(unused_assignments)]

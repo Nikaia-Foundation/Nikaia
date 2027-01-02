@@ -1,0 +1,75 @@
+/// The place a search hands back, or `null`, indexes the list it was found in
+/// (ADR-prover-found-facts-v1 D4, #5222): past `?? return`, `?? continue` and
+/// under `!= null`, whether the search counts by `enumerate` or over a range.
+/// One that may hand back the length too leaves the index checked.
+pub fn place(names: ref Vec[String], wanted: String) -> i64? {
+	for (at, name) in names.iter().enumerate() {
+		if name == wanted {
+			return at
+		}
+	}
+	return null
+}
+
+pub fn place_in_range(names: ref Vec[String], wanted: String) -> i64? {
+	for at in 0..<names.len() {
+		if names[at] == wanted {
+			return at
+		}
+	}
+	return null
+}
+
+pub fn place_or_end(names: ref Vec[String], wanted: String) -> i64? {
+	for (at, name) in names.iter().enumerate() {
+		if name == wanted {
+			return at
+		}
+	}
+	if wanted == "end" {
+		return names.len()
+	}
+	return null
+}
+
+pub fn tell(names: ref Vec[String], wanted: String) -> String {
+	let at = place(names, wanted) ?? return "none"
+	return names[at].clone()
+}
+
+pub fn tell_in_range(names: ref Vec[String], wanted: String) -> String {
+	let at = place_in_range(names, wanted) ?? return "none"
+	return names[at].clone()
+}
+
+pub fn tell_or_end(names: ref Vec[String], wanted: String) -> String {
+	let at = place_or_end(names, wanted) ?? return "none"
+	return names[at].clone()
+}
+
+pub fn tell_each(names: ref Vec[String], wanted: ref Vec[String]) -> String {
+	let mut out: String = ""
+	for word in wanted {
+		let at = place(names, word) ?? continue
+		out = names[at].clone()
+	}
+	return out
+}
+
+pub fn tell_there(names: ref Vec[String], wanted: String) -> String {
+	let at = place(names, wanted)
+	if at != null {
+		return names[at].clone()
+	}
+	return "none"
+}
+
+fn main() throws {
+	let names = ["a", "b", "c"]
+	println(tell(names, "b"))
+	println(tell(names, "z"))
+	println(tell_in_range(names, "c"))
+	println(tell_or_end(names, "a"))
+	println(tell_each(names, ["a", "z", "b"]))
+	println(tell_there(names, "c"))
+}

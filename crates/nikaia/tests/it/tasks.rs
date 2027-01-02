@@ -9,7 +9,7 @@
 //! (step 2) and `std` suspending for real (step 3), they can — and these are
 //! the tests that say so about programs rather than about `std`'s own futures.
 //!
-//! What a program with tasks computes is in `tests/language/src/tasks.nika`;
+//! What a program with tasks computes is in `tests/language/src/tasks/tasks.nika`;
 //! what stays here needs the order of a program's output, files, a runtime
 //! configuration, a build switch, the checker or the emitted Rust.
 use crate::common;
@@ -110,7 +110,7 @@ fn a_task_nobody_joins_still_runs() {
 }
 
 /// `.join()` is an `.await` (D5); that it hands back the body's value is in
-/// `tests/language/src/tasks.nika`.
+/// `tests/language/src/tasks/tasks.nika`.
 #[test]
 fn a_join_is_an_await() {
     let source = "fn work(n: i64) -> i64 {\n\

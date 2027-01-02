@@ -1,7 +1,7 @@
 // crates/nikaia-compiler/src/prover_claims.nika
 //
-// **The claims the prover carries between functions** (ADR-269 D15, D17,
-// D18), moved from the compiler's `prove` (ADR-294, #436 step 4): a
+// **The claims the prover carries between functions** (ADR-contracts-v1 D11,
+// D13, D14), moved from the compiler's `prove` (ADR-294, #436 step 4): a
 // precondition's claims at a function's entry, a postcondition's over
 // `result`, and another package's contract read back into terms. A term is
 // a place in the walk's arena (`prover_arena.nika`).
@@ -12,7 +12,7 @@ use std::collections
 /// ADR-prover-refusals-v1 D2): an index's bound or a divisor's `d != 0` that the body
 /// leaves open, carried back to the entry as an `assert`'s claim is. Never a
 /// precondition: a call asks only whether its arguments rule it out
-/// (ADR-269 D8), and the check stays in the callee.
+/// (ADR-contracts-v1 D7), and the check stays in the callee.
 pub struct UnwrittenCheck {
 	/// The goal at the function's entry, over its parameters.
 	pub term: i64,
@@ -132,7 +132,7 @@ pub struct OutsideIndex {
 	pub by_ranges: bool,
 }
 
-/// One claim of a precondition (ADR-269 D15).
+/// One claim of a precondition (ADR-contracts-v1 D11).
 pub struct PreClaim {
 	/// The condition at the function's entry, over its parameters: the
 	/// `assert`'s claim carried back through the body - `mode == 1 → x > 1`
@@ -141,12 +141,12 @@ pub struct PreClaim {
 	/// The `assert`'s condition, written, for messages.
 	pub written: String,
 	/// The condition at the entry as a reader writes it, where it is not the
-	/// claim as written: `mode == 1 → x - 1 > 0` (ADR-269 D21).
+	/// claim as written: `mode == 1 → x - 1 > 0` (ADR-contracts-v1 D17).
 	pub computed: String?,
 	/// The `assert`'s `message:`, where it is text as written.
 	pub message: String?,
 	/// **The function the `assert` stands in**, where it is not this one:
-	/// a callee's precondition carried back through a call (ADR-269 D15).
+	/// a callee's precondition carried back through a call (ADR-contracts-v1 D11).
 	pub origin: String?,
 	/// The call it was carried back from - where it starts, the callee and
 	/// the claim's place in the callee's list - so that the second pass
@@ -156,7 +156,7 @@ pub struct PreClaim {
 
 impl PreClaim {
 	/// What a failed check of it says: the condition, and where a computed
-	/// one came from (ADR-269 D21).
+	/// one came from (ADR-contracts-v1 D17).
 	pub fn failure(ref self, function: String) -> String {
 		let computed = claim_text_of(self.computed)
 			?? return f"precondition of `{function}`: `{self.written}`"
@@ -172,7 +172,7 @@ impl PreClaim {
 	}
 }
 
-/// **The call a claim was carried back from** (ADR-269 D15): where it
+/// **The call a claim was carried back from** (ADR-contracts-v1 D11): where it
 /// starts, the callee, and the claim's place in the callee's list.
 pub struct CarriedFrom {
 	pub at: i64,
@@ -191,7 +191,7 @@ impl Precondition {
 	}
 }
 
-/// One claim of a postcondition (ADR-269 D17).
+/// One claim of a postcondition (ADR-contracts-v1 D13).
 pub struct PostClaim {
 	/// Over `result` and the function's parameters.
 	pub term: i64,
@@ -221,7 +221,7 @@ pub struct SummaryAlt {
 	pub why: String,
 }
 
-/// **Another package's function, as its ledger states it** (ADR-269 D18):
+/// **Another package's function, as its ledger states it** (ADR-contracts-v1 D14):
 /// its parameters, whether it hands back a whole number, and its contract
 /// read back into terms.
 pub struct Foreign {
@@ -241,8 +241,8 @@ fn carried_site_of(site: ref CarriedFrom?) -> CarriedFrom? {
 	return s.clone()
 }
 
-/// **What another package's function looks like to the prover** (ADR-269
-/// D18): its parameters' names, the names its conditions may read - each
+/// **What another package's function looks like to the prover** (ADR-contracts-v1
+/// D14): its parameters' names, the names its conditions may read - each
 /// whole-number parameter, each list's length and `result` - and whether it
 /// hands back a whole number.
 pub struct ForeignShape {
@@ -282,7 +282,7 @@ fn whole_result_of(result: ref Ty?) -> bool {
 	}
 }
 
-/// **Another package's contract, read back into terms** (ADR-269 D18):
+/// **Another package's contract, read back into terms** (ADR-contracts-v1 D14):
 /// `requires` and `ensures` hold, for each condition the ledger states, its
 /// term - or `-1` where it did not read back, which is left out and only
 /// ever proves less. Each claim keeps the `assert` it came from.

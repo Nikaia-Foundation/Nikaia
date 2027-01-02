@@ -463,18 +463,30 @@ pub fn sharing_analyse(
 	return sharing_analyse_program(parsed, own, library, true, null).decisions
 }
 
-/// **Give every function of one unit its `sharing`** (ADR-037 D7): the
-/// classes the analysis summed up for it.
-pub fn sharing_infer(
-	mut ledger: compiler::Ledger,
+/// The `sharing` of every function of one unit (ADR-037 D7): the classes the
+/// analysis summed up for it.
+pub fn sharing_summed(
+	own: ref compiler::Ledger,
 	parsed: ref Parsed,
 	library: ref compiler::Ledger,
-) {
-	let summaries = sharing_analyse_program(parsed, ledger, library, true, null).summaries
-	for (key, classes) in summaries {
+) -> collections::BTreeMap[String, Vec[compiler::Class]] {
+	return sharing_analyse_program(parsed, own, library, true, null).summaries
+}
+
+/// `summed` written into `ledger`; whether that changed it.
+pub fn sharing_written(
+	mut ledger: compiler::Ledger,
+	summed: collections::BTreeMap[String, Vec[compiler::Class]],
+) -> bool {
+	let mut changed = false
+	for (key, classes) in summed {
 		let mut contract = ledger.functions[key] ?? continue
-		contract.sharing = classes.clone()
+		if contract.sharing != classes {
+			changed = true
+			contract.sharing = classes.clone()
+		}
 	}
+	return changed
 }
 
 /// The `sharing` report of one unit (`nikaia explain`), with the places a
@@ -831,6 +843,7 @@ fn keep_plans_on(
 	own_methods: ref compiler::MethodIndex,
 	library_methods: ref compiler::MethodIndex,
 ) -> Vec[compiler::BufferPlan] {
+	let kept_params = compiler::kept_params_of(parsed.interner, parsed.program.items)
 	let ask = compiler::BufferAsk {
 		names: parsed.interner,
 		own: ledger,
@@ -843,6 +856,7 @@ fn keep_plans_on(
 		viewed: parsed.viewed_arms,
 		given: parsed.given_pushes,
 		grown: parsed.grown_lets,
+		kept_params: kept_params,
 	}
 	return compiler::buffer_plans(parsed.program, ask, fn(expr) {
 		return emit::literal_expressions(parsed, expr)

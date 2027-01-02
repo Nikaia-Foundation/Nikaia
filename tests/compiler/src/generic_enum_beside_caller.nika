@@ -1,0 +1,9 @@
+/// **A generic enum another file declares is matched as this file's**
+/// (#6212): the binding has the argument's type, so `why + at` is a sum.
+pub fn beside_sum(o: BesideOutcome[i64]) -> i64 {
+	return match o {
+		BesideOutcome::Back(n) => n,
+		BesideOutcome::Cut { why, at } => why + at,
+		BesideOutcome::Wait => 0,
+	}
+}

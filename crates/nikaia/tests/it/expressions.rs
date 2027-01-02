@@ -14,9 +14,9 @@ fn emit(source: &str) -> String {
         .rust
 }
 
-/// Kap 3.3: `0..<n` is what a `for` counts over, and `0..n` is the same range
-/// with its end in it ([ADR-291](../../../docs/specification/adr/adr-291.md)
-/// D3, D4).
+/// Kap 3.3: `0..<n` is what a `for` counts over, and `0..=n` is the same range
+/// with its end in it ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md)
+/// D28).
 #[test]
 fn a_range_is_an_expression() {
     let parsed = parse_to_ast("fn main() { for i in 0..<5 { } }").expect("parses");
@@ -38,20 +38,7 @@ fn a_range_is_an_expression() {
     );
 
     assert!(emit("fn main() { for i in 0..<5 { } }").contains("for i in 0..5 {"));
-    assert!(emit("fn main() { for i in 0..5 { } }").contains("for i in 0..=5 {"));
-
-    // **`..=` is withdrawn** (D5): it was the inclusive range and `..` is that
-    // range now, so keeping it would be two spellings of one meaning.
-    let refused =
-        parse_to_ast("fn main() { for i in 0..=5 { } }").expect_err("`..=` does not parse");
-    assert!(
-        refused.to_text().contains("Nikaia has no `..=`"),
-        "{refused}"
-    );
-    let help = nikaia::testing::diagnostics::refused_finding(&refused)
-        .and_then(|f| f.help.clone())
-        .unwrap_or_default();
-    assert!(help.contains("`0..n` already includes `n`"), "{help}");
+    assert!(emit("fn main() { for i in 0..=5 { } }").contains("for i in 0..=5 {"));
 }
 
 /// A range binds looser than the arithmetic in it, which is the reading a loop
@@ -632,7 +619,16 @@ fn text_made_in_place_is_lent_to_a_pattern() {
              return rest.len() + head.len() + line.split(f\"{n};\").count()\n\
          }\n",
     );
-    assert!(emitted.contains("strip_prefix(&*format!("), "{emitted}");
-    assert!(emitted.contains("strip_suffix(&*format!("), "{emitted}");
-    assert!(emitted.contains("split(&*format!("), "{emitted}");
+    assert!(
+        emitted.contains("strip_prefix(&*nikaia_std::__nikaia_sized_format!("),
+        "{emitted}"
+    );
+    assert!(
+        emitted.contains("strip_suffix(&*nikaia_std::__nikaia_sized_format!("),
+        "{emitted}"
+    );
+    assert!(
+        emitted.contains("split(&*nikaia_std::__nikaia_sized_format!("),
+        "{emitted}"
+    );
 }

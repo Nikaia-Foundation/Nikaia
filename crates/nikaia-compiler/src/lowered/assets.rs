@@ -41,17 +41,17 @@ pub fn unused_entries(allowed: &collections::BTreeSet<String>, taken: &collectio
 pub(crate) fn why_not_read(why: &Denied, path: &str) -> String {
     match why {
         Denied::NoList => String::from("A build reads no files unless it's given a list of the files it may read."),
-        Denied::NotListed { list } => format!("`{}` is the list of files this build may read, and `{}` isn't in it.", list, path),
+        Denied::NotListed { list } => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list, __nikaia_f1 = path] 64 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is the list of files this build may read, and `{}` isn't in it.", __nikaia_f0, __nikaia_f1),
         Denied::OutsideTheRoot => String::from("A build only reads files inside the project, and this path is absolute or climbs out with `..`."),
-        Denied::Unreadable { because } => format!("`{}` is in the list, but it couldn't be read: {}", path, because),
-        Denied::NotText => format!("`{}` isn't text. A file read at build time becomes a `&str`, so it has to be UTF-8.", path),
+        Denied::Unreadable { because } => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = because] 44 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is in the list, but it couldn't be read: {}", __nikaia_f0, __nikaia_f1),
+        Denied::NotText => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path] 81 + nikaia_std::block::room(__nikaia_f0), "`{}` isn't text. A file read at build time becomes a `&str`, so it has to be UTF-8.", __nikaia_f0),
     }
 }
 
 pub(crate) fn way_out_of_a_read(why: &Denied, path: &str) -> String {
     match why {
         Denied::NoList => String::from("Pass `--allow-read-from-list=<file>`, and put this path in that file."),
-        Denied::NotListed { list } => format!("Add `{}` as a line in `{}`.", path, list),
+        Denied::NotListed { list } => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = list] 23 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Add `{}` as a line in `{}`.", __nikaia_f0, __nikaia_f1),
         Denied::OutsideTheRoot => String::from("Write the path relative to the project root."),
         Denied::Unreadable { .. } => String::from("Add the file, or remove its line from the list."),
         Denied::NotText => String::from("Read a text file here. Other files can't be read at build time yet."),

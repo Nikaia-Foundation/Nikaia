@@ -1309,11 +1309,11 @@ pub async fn write(
 }
 
 /// Where `nikaia test` puts a test's own directory, for [`scratch`]
-/// ([ADR-247](../../../docs/specification/adr/adr-247.md) D5).
+/// ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md) D10).
 pub const TEST_DIR_VAR: &str = "NIKAIA_TEST_DIR";
 
 /// **A fresh, empty directory, as a [`Root`]**
-/// ([ADR-247](../../../docs/specification/adr/adr-247.md) D5): what a test
+/// ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md) D10): what a test
 /// hands a function that writes, so that what it writes is checked to stay
 /// inside a place of the test's own (ADR-108 D3).
 ///
@@ -1366,6 +1366,14 @@ impl Buffered {
     /// Add text to what the file will hold. No I/O.
     pub fn write(&mut self, data: impl AsRef<[u8]>) {
         self.held.extend_from_slice(data.as_ref());
+    }
+
+    /// [`Buffered::write`] of an `f"…"`, formatted into what is held (#4772).
+    pub fn write_fmt(&mut self, args: std::fmt::Arguments<'_>) {
+        // A `Vec` takes every write: only a `Display` could fail, and that
+        // is `format!`'s stop.
+        std::io::Write::write_fmt(&mut self.held, args)
+            .expect("a Display implementation returned an error unexpectedly");
     }
 
     /// Write what is held to the file, pausing while it is written.

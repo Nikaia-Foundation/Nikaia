@@ -12,7 +12,7 @@
 //! was built and fails while it runs*, for the same file and the same grammar.
 //!
 //! So the tests of what it computes **run programs**, and they are Nikaia
-//! tests: `tests/build-time/src/grammar_at_build_time.nika`. A test that
+//! tests: `tests/language/src/build_time/grammar_at_build_time.nika`. A test that
 //! compared the emitted `const` against a string would pass for a parser that
 //! read the file wrongly. Here stay the `const` each is written as, and the
 //! refusals.
@@ -182,7 +182,7 @@ const SHADES: &str = "enum Shade { Odd, Even, Named(ref String), Weight(f64) }\n
 /// ([ADR-311](../../../docs/specification/adr/adr-311.md) D1's set), and with
 /// one the dump is a `match` the generator writes an arm per variant of.
 ///
-/// What the program reads is `tests/build-time/src/grammar_at_build_time.nika`,
+/// What the program reads is `tests/language/src/build_time/grammar_at_build_time.nika`,
 /// which runs it: only that says the arm bound the payload the parser actually
 /// built.
 #[test]

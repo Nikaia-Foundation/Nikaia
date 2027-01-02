@@ -12,7 +12,7 @@
 //! line between the two containers is the line between arithmetic and data.
 //!
 //! What the reads answer while a program runs is
-//! `tests/language/src/map_reads.nika`; this file keeps what is refused, what
+//! `tests/language/src/lists/map_reads.nika`; this file keeps what is refused, what
 //! is lowered, and the `panic` that ends a program.
 
 use crate::common;

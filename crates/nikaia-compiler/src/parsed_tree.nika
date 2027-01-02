@@ -97,7 +97,7 @@ pub fn grown_items(
 					}
 				})
 			},
-			Item::Enum { name, variants, is_public, is_extern } => {
+			Item::Enum { name, generics, variants, is_public, is_extern } => {
 				let mut grown_variants: Vec[EnumVariant] = []
 				for variant in variants {
 					let copy = variant.clone()
@@ -107,6 +107,7 @@ pub fn grown_items(
 				out.push(copy with {
 					node: Item::Enum {
 						name: name,
+						generics: generics.clone(),
 						variants: grown_variants,
 						is_public: is_public,
 						is_extern: is_extern,

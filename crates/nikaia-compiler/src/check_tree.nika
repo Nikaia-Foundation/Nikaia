@@ -692,7 +692,7 @@ fn check_tree_item(
 			check_tree_block(walk, here, "body", body)
 			here
 		},
-		Item::Enum { name, variants, is_public, is_extern } => {
+		Item::Enum { name, generics, variants, is_public, is_extern } => {
 			let here = check_tree_named_item(
 				walk,
 				up,
@@ -705,6 +705,7 @@ fn check_tree_item(
 				]),
 				span,
 			)
+			check_tree_generics(walk, here, "generics", generics)
 			for variant in variants {
 				let at = walk.other(
 					here,
@@ -767,7 +768,7 @@ fn check_tree_item(
 			check_tree_fixed(walk, here, "types", types)
 			here
 		},
-		Item::Trait { name, methods, is_public, generics, types } => {
+		Item::Trait { name, methods, is_public, generics, requires, types } => {
 			let here = check_tree_named_item(
 				walk,
 				up,
@@ -779,6 +780,7 @@ fn check_tree_item(
 			)
 			check_tree_signatures(walk, here, "methods", methods)
 			check_tree_generics(walk, here, "generics", generics)
+			check_tree_generics(walk, here, "requires", requires)
 			check_tree_generics(walk, here, "types", types)
 			here
 		},
@@ -1295,7 +1297,7 @@ fn check_tree_expr(mut walk: CheckTreeWalk, up: ref CheckTreeParent, role: Strin
 			}
 		},
 		Expr::Range { start, end, inclusive, .. } => {
-			let dots = if inclusive { ".." } else { "..<" }
+			let dots = if inclusive { "..=" } else { "..<" }
 			let here = walk.expr(up, role, expr, "Range", dots, null, null)
 			check_tree_expr(walk, here, "start", start)
 			check_tree_expr(walk, here, "end", end)
@@ -1622,8 +1624,9 @@ fn check_tree_pattern(
 			let here = walk.pattern(up, role, "Or", null, null)
 			check_tree_patterns(walk, here, "items", parts)
 		},
-		MatchPattern::Range { start, end } => {
-			let here = walk.pattern(up, role, "Range", null, null)
+		MatchPattern::Range { start, end, inclusive, .. } => {
+			let dots = if inclusive { "..=" } else { "..<" }
+			let here = walk.pattern(up, role, "Range", dots, null)
 			check_tree_expr(walk, here, "start", start)
 			check_tree_expr(walk, here, "end", end)
 		},

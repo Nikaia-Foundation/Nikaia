@@ -1,0 +1,48 @@
+// The next turn begins with the part still out, and its first call can fail:
+// the function would be left without it (#6035).
+
+struct P {
+	s: String,
+	n: i64,
+}
+
+fn store(keep x: String, mut all: Vec[String]) {
+	all.push(x)
+}
+
+fn make(k: i64) -> String {
+	return f"k{k}"
+}
+
+struct Bad {
+	at: i64,
+}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return f"bad {self.at}"
+	}
+}
+
+fn fails(k: i64) -> i64 throws {
+	if k > 100 {
+		throw Bad { at: k }
+	}
+	return k
+}
+
+fn run(mut p: P, mut all: Vec[String]) throws {
+	for k in 0..<3 {
+		let q = fails(k * 60)
+		p.s = make(q)
+		store(p.s, all)
+	}
+	p.s = "z"
+}
+
+fn main() throws {
+	let mut all: Vec[String] = []
+	let mut p = P { s: "a", n: 1 }
+	run(p, all) catch { println("failed") }
+	println(all.join(","))
+}

@@ -5,7 +5,7 @@
 //! made from the text, and a view of one borrows it without a copy.
 //!
 //! What programs that make, compare and join names compute is
-//! `tests/language/src/file_paths.nika`; here are the lowering, the refusals
+//! `tests/language/src/files/paths.nika`; here are the lowering, the refusals
 //! and a name printed to both streams.
 
 use crate::common;
@@ -134,7 +134,9 @@ fn std_fs_takes_a_file_name_and_text_stands_there() {
     );
     assert!(
         rust.contains(
-            "fs::exists(std::path::Path::new(&(format!(\"{}/x.txt\", dir))), &fs::Root::Anywhere)"
+            "fs::exists(std::path::Path::new(&(nikaia_std::__nikaia_sized_format!(\
+             [__nikaia_f0 = dir] 6 + nikaia_std::block::room(__nikaia_f0), \
+             \"{}/x.txt\", __nikaia_f0))), &fs::Root::Anywhere)"
         ),
         "{rust}"
     );

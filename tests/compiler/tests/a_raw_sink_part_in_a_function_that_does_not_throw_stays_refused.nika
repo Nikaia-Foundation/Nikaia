@@ -3,7 +3,7 @@
 // (ADR-raw-sinks-1 D7, #2524): in `page`, which does not, nothing can leave
 // with `html::HtmlError`, so the unproved part stays `NK1308`, refused.
 use std::cli
-use std::html
+use html
 
 fn page() -> String {
     let name = cli::args().nth(1) ?? "<b>"

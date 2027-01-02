@@ -1,0 +1,25 @@
+// Known defect: A `keep self` call on a copying field of a lent parameter says the parameter is kept: NK2302 (#6216)
+struct P {
+	x: i64,
+	y: i64,
+}
+
+impl P {
+	fn sum(keep self) -> i64 {
+		return self.x + self.y
+	}
+}
+
+struct Q {
+	p: P,
+	name: String,
+}
+
+fn through(q: Q) -> i64 {
+	return q.p.sum()
+}
+
+fn main() throws {
+	let q = Q { p: P { x: 1, y: 2, }, name: "q", }
+	println(f"{through(q)} {q.name}")
+}

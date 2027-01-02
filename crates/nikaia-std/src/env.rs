@@ -36,13 +36,23 @@ pub(crate) fn pairs() -> Vec<(crate::bytes::Bytes, crate::bytes::Bytes)> {
         .collect()
 }
 
+/// **The words the program was started with, as the operating system holds
+/// them** (#2637): raw bytes, the program's own name first, bytes that are not
+/// Unicode included. The one primitive under `cli::args`, which is Nikaia
+/// (`runtime/cli.nika`, ADR-platform-layer-v1).
+pub(crate) fn words() -> crate::block::List<crate::bytes::Bytes> {
+    std::env::args_os()
+        .map(|word| crate::bytes::Bytes::from(word.into_encoded_bytes()))
+        .collect()
+}
+
 /// `env::vars(prefix)`: its Nikaia half, `runtime/env.nika` (#1601, ADR-397).
 pub use crate::runtime::vars;
 
-/// The launcher's variables a program does not see, `EXE_VAR`, `MAIN_VAR`
-/// and `SHOWN_VAR` (#2449), and the test for them, `launcher_var`
+/// The launcher's variables a program does not see, `EXE_VAR`, `MAIN_VAR`,
+/// `SHOWN_VAR` (#2449) and `RUNTIME_FILE_VAR` (#5342), and the test for them, `launcher_var`
 /// (ADR-program-path-1 D3): their Nikaia half, `runtime/env.nika` (#2034).
-pub use crate::runtime::{EXE_VAR, MAIN_VAR, SHOWN_VAR, launcher_var};
+pub use crate::runtime::{EXE_VAR, MAIN_VAR, RUNTIME_FILE_VAR, SHOWN_VAR, launcher_var};
 
 /// **A privileged start ends here** ([ADR-397](../../../docs/specification/adr/adr-397.md)
 /// D3): a program started with more rights than its caller (setuid, setgid,
@@ -68,7 +78,7 @@ pub fn stop_a_privileged_start() {
 }
 
 /// One of the launcher's variables, where it is set and not empty.
-fn handed(name: &str) -> Option<crate::fs::Path> {
+pub(crate) fn handed(name: &str) -> Option<crate::fs::Path> {
     std::env::var_os(name)
         .filter(|value| !value.is_empty())
         .map(crate::fs::Path::from)

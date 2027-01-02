@@ -11,11 +11,11 @@
 // written to a file with `fs::write`.
 //
 // A package: `nikaia run` in this directory runs it, and `nikaia test` checks
-// what it prints and the file it writes against `tests/` (ADR-247).
+// what it prints and the file it writes against `tests/` (ADR-testing-v1).
 
 use std::fs
 use std::cli
-use std::html
+use html
 
 grammar Stock {
 

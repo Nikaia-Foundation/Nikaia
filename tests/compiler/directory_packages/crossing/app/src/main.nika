@@ -1,0 +1,12 @@
+use lib
+use base
+use shop
+use shop::inner
+
+fn main() throws {
+	println(shop::go())
+	println(inner::go())
+	println(lib::go())
+	println(lib::below())
+	println(base::go())
+}

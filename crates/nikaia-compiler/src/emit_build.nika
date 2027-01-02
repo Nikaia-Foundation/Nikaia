@@ -617,3 +617,22 @@ impl OverflowChecks {
 		}
 	}
 }
+
+/// The target `name` is, or WebAssembly where `name` is refused: no test names it.
+fn emit_build_test_target(name: String) -> Target {
+	return Target::parse(name) catch { return Target::Wasm32Unknown }
+}
+
+/// Every triple Rust knows is a target (ADR-037 D9); a short name and its
+/// triple are one target; a bare-metal one is refused with what is missing.
+test "every rust triple is a target" {
+	let android = emit_build_test_target("aarch64-android")
+	assert(android == emit_build_test_target("aarch64-linux-android"))
+	assert(android.triple() == "aarch64-linux-android")
+	assert(android.has_threads() && android.unbuildable(false) == null)
+	assert(emit_build_test_target("x86_64-unknown-linux-gnu") == Target::X86_64Linux)
+	let board = emit_build_test_target("thumbv7em-none-eabihf")
+	assert(board.is_bare_metal() && !board.has_threads())
+	assert(board.unbuildable(false) != null)
+	assert(emit_build_test_target("z80-spectrum") == Target::Wasm32Unknown)
+}

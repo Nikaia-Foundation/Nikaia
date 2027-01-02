@@ -2,7 +2,7 @@
 //
 // **The calls of the emitter's core** (ADR-294, #125, #558, E9 unit U6): `call`
 // (the anonymous constructor, the attributes of a walked type, the precondition
-// checks of ADR-269 D20), `call_inner` (an `assert`, a kept function value, a
+// checks of ADR-contracts-v1 D16), `call_inner` (an `assert`, a kept function value, a
 // grammar entry, a variant with a boxed part, the `.await` and the `?` around
 // the call), `method_call` (the conversions `truncating_*` and `checked_*`, the
 // door of a stamped value, `drain`, `par_iter`, a lambda that pauses, the held
@@ -14,7 +14,7 @@
 use std::collections
 
 /// The failure text of one precondition check, written in front of a call that
-/// does not prove it (ADR-269 D20).
+/// does not prove it (ADR-contracts-v1 D16).
 fn emit_call_failed_check(check: ref PreconditionCheck) -> String {
 	let mut shown: String = "None"
 	if check.message != null {
@@ -29,7 +29,7 @@ fn emit_call_failed_check(check: ref PreconditionCheck) -> String {
 }
 
 /// **The checks of another package's type's rule at the write, literal or
-/// copy of node `key`** (ADR-369 D2, #714), over the value bound as
+/// copy of node `key`** (ADR-contracts-v1 D19, #714), over the value bound as
 /// `__nikaia_rule`; `null` where the prover proved the rule there, or did not
 /// ask.
 fn emit_rule_checks_of(facts: ref CheckFacts, key: i64) -> String? {
@@ -47,7 +47,7 @@ fn emit_rule_checks_of(facts: ref CheckFacts, key: i64) -> String? {
 }
 
 /// **The checks of the types' rules after the statement at `start`**
-/// (ADR-369 D2, #714): a `pub` list of another package's type a method of
+/// (ADR-contracts-v1 D19, #714): a `pub` list of another package's type a method of
 /// the statement may have grown or shrunk, read through its path.
 fn emit_rule_checks_after(facts: ref CheckFacts, start: i64) -> String? {
 	let reach = facts.reaches.get(prover_rule_after_key(start)) ?? return null
@@ -118,7 +118,7 @@ fn emit_call_word_scalar(c: scalar) -> bool {
 	return c == '_' || c.is_alphanumeric()
 }
 
-/// **The checks of a call that binds its arguments first** (ADR-269 D20,
+/// **The checks of a call that binds its arguments first** (ADR-contracts-v1 D16,
 /// #3254), as a block: each hoisted argument `__nikaia_arg{k}` lent to the
 /// name of its parameter, then every precondition over those names; `self`
 /// read as `receiver` where the call is a method's (the parameters' first
@@ -166,7 +166,7 @@ fn emit_call_bound_checks(
 }
 
 /// Whether a claim is held before the program runs, which costs nothing when it
-/// does (ADR-269 D4, D5).
+/// does (ADR-contracts-v1 D3, D4).
 fn emit_call_claim_held(claim: ref FactClaim) -> bool {
 	let held = claim.held ?? return false
 	return match held {
@@ -635,7 +635,7 @@ fn emit_chain_over_list(
 		// `a..b`, walked once where the chain starts (`emit_list_root`).
 		// An inclusive one stays the adapters' (D6 rule 4): the language
 		// below steps `a..=b` by `next` at twice the instructions of its
-		// own `fold` (`(r..n).map(f).sum()` 30.4 M against 16.4 M).
+		// own `fold` (`(r..=n).map(f).sum()` 30.4 M against 16.4 M).
 		Expr::Range { inclusive, .. } => if inclusive { null } else { expr.clone() },
 		// **A range kept in a name is its own cursor too** (D6 rule 3): the
 		// kept `nikaia_std::range::span` (or `through`), copied where the
@@ -1319,8 +1319,8 @@ impl EmitState {
 				let outer_name = walk.field_names.get(first)?.clone()
 				let outer_type = walk.field_types.get(first)?.clone()
 				let outer_owner = walk.field_owners.get(first)?.clone()
-				let outer_at = walk.at_field?.clone()
-				walk.field_owners.insert(first.clone(), check_functions_params(on, called))
+				let owner = check_functions_params(on, called)
+				walk.field_owners.insert(first.clone(), owner.clone())
 				let inside = if returns { flow with { value_to: at } } else { flow }
 				let mut i = 0
 				for field in list {
@@ -1342,7 +1342,7 @@ impl EmitState {
 					if returns {
 						out.push(f"'__nikaia_value_{at}: ")
 					}
-					walk.at_field = EmitPair { first: first.clone(), second: field.name.clone() }
+					walk.turns.push(f"{owner} {field.name}")
 					walk.field_names.insert(first.clone(), field.name.clone())
 					walk.field_types.insert(first.clone(), check_reflect_written(field.ty))
 					self.emit_core_block(
@@ -1356,6 +1356,7 @@ impl EmitState {
 						scope,
 						EmitTail::Value,
 					)
+					walk.turns.pop()
 					if wrapped {
 						out.push(")")
 					} else if is_text {
@@ -1387,7 +1388,6 @@ impl EmitState {
 					}
 					i += 1
 				}
-				walk.at_field = outer_at
 				walk.field_names.remove(first)
 				walk.field_types.remove(first)
 				walk.field_owners.remove(first)
@@ -1425,7 +1425,9 @@ impl EmitState {
 			out.push(self.dependency_sum_opened(world, key))
 		}
 		if leaves {
-			let held = walk.async_pausing && host.overlaps_user_code() && self.fails_in_the_box(world, key)
+			let held = walk.async_pausing
+				&& host.overlaps_user_code()
+				&& self.fails_in_the_box(world, key)
 			self.emit_expr_break_close(out, flow, held)
 		} else if fails && flow.can_throw && !flow.caught {
 			out.push(emit_async_settle(walk))
@@ -1631,7 +1633,11 @@ impl EmitState {
 		let mut lent: Vec[bool] = []
 		let mut at = 0
 		for arg in args {
-			lent.push(self.facts.mut_args.contains(node_key(arg)) || self.changes_at(callee, at))
+			lent.push(self.facts.mut_args.contains(node_key(arg)) || self.changes_at(
+				world,
+				callee,
+				at,
+			))
 			at += 1
 		}
 		let mut last = -1
@@ -1717,7 +1723,8 @@ impl EmitState {
 		let mut at = 0
 		for arg in args {
 			if made_in_the_call(arg) {
-				let lent = self.facts.mut_args.contains(node_key(arg)) || self.changes_at(name, at)
+				let lent = self.facts.mut_args.contains(node_key(arg))
+					|| self.changes_at(world, name, at)
 				let mut pointer = 0
 				if at < params.len() {
 					let ty = params[at]
@@ -1865,9 +1872,9 @@ impl EmitState {
 		// where the prover saw this call prove it; else it checks it here,
 		// with the call's arguments in place of the parameters, or with them
 		// bound to the parameters first, so that a failure names the caller
-		// (ADR-269 D20, D21, #3254). A function of this file, or one of
+		// (ADR-contracts-v1 D16, D17, #3254). A function of this file, or one of
 		// another file or package whose ledger states a precondition
-		// (ADR-269 D18).
+		// (ADR-contracts-v1 D14).
 		let callee = self.emit_call_checked_callee(world, func)
 		if callee != null {
 			let mut written: Vec[String] = []
@@ -1960,7 +1967,7 @@ impl EmitState {
 	}
 
 	/// **A call that binds its arguments to the parameters, then checks the
-	/// precondition over them** (ADR-269 D20, #3254): one an argument of
+	/// precondition over them** (ADR-contracts-v1 D16, #3254): one an argument of
 	/// which the prover doesn't read, so the check cannot be written with the
 	/// arguments in place. Each is bound once, as a hoisted argument is,
 	/// except one lent to a `mut` parameter and code.
@@ -1983,7 +1990,8 @@ impl EmitState {
 		let mut hoisted: Vec[i64] = []
 		let mut k = 0
 		for arg in args {
-			let lent = self.facts.mut_args.contains(node_key(arg)) || self.changes_at(callee, k)
+			let lent = self.facts.mut_args.contains(node_key(arg))
+				|| self.changes_at(world, callee, k)
 			if !lent && !emit_arg_is_closure(arg) {
 				hoisted.push(k)
 			}
@@ -2014,8 +2022,8 @@ impl EmitState {
 		out.push(" })")
 	}
 
-	/// **How a method call reaches a method with a precondition** (ADR-269
-	/// D20, #3254), as the prover recorded it under the key of the callee
+	/// **How a method call reaches a method with a precondition** (ADR-contracts-v1
+	/// D16, #3254), as the prover recorded it under the key of the callee
 	/// and the receiver and arguments as written; `null` where the method
 	/// has none, or the bounds walk proved the call.
 	fn emit_method_reach[H: EmitHost](
@@ -2046,7 +2054,7 @@ impl EmitState {
 		return self.facts.reaches.get((callee, written.join(", ")))?.clone()
 	}
 
-	/// The callee whose precondition a call proves or checks (ADR-269 D20):
+	/// The callee whose precondition a call proves or checks (ADR-contracts-v1 D16):
 	/// a function of this file, or one of another file or package by the
 	/// ledger's key, a bare name too (#3272, #3254).
 	fn emit_call_checked_callee(ref self, world: ref EmitWorld, func: ref Expr) -> String? {
@@ -2073,8 +2081,8 @@ impl EmitState {
 		return qualified
 	}
 
-	/// An `assert`: a claim checked here unless it was proved (ADR-269 D2, D4).
-	/// An `assume` (ADR-376 D2): checked as an `assert` is where the build
+	/// An `assert`: a claim checked here unless it was proved (ADR-contracts-v1 D1, D3).
+	/// An `assume` (ADR-contracts-v1 D26): checked as an `assert` is where the build
 	/// **`@likely(c)` and `@unlikely(c)`** (ADR-370 D3): `c`, with the
 	/// side it is said not to take calling std's empty cold function
 	/// `nikaia_std::runtime::cold_path`, which is how a stable toolchain says
@@ -2159,7 +2167,7 @@ impl EmitState {
 			failed = "assumption_failed"
 		}
 		// **A claim held before the program runs costs nothing when it does**
-		// (ADR-269 D4, D5): a precondition is checked by the calls that do not
+		// (ADR-contracts-v1 D3, D4): a precondition is checked by the calls that do not
 		// prove it, and every other claim here.
 		if !claim.assumed && emit_call_claim_held(claim) {
 			out.push("()")
@@ -2330,7 +2338,7 @@ impl EmitState {
 		out.push("))).shown()), ")
 	}
 
-	/// A call, past `call`'s precondition check (ADR-269 D20): to the one
+	/// A call, past `call`'s precondition check (ADR-contracts-v1 D16): to the one
 	/// body the function has (#3254).
 	fn emit_core_call_inner[H: EmitHost](
 		ref self,
@@ -2450,7 +2458,7 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
-		// **An `assert` is a claim checked here** (ADR-269 D2, D4) unless it was
+		// **An `assert` is a claim checked here** (ADR-contracts-v1 D1, D3) unless it was
 		// proved, and the failure is written with what only this compiler knew -
 		// the claim as written and its operands by name.
 		// **`path::f[T](…)` is the call to the path** (ADR-type-kinds-v1 D9,
@@ -2546,6 +2554,7 @@ impl EmitState {
 			return
 		}
 		let pausing = call_pausing_key(
+			self.facts.run_code_calls,
 			world.words,
 			world.aliases,
 			self.facts.bound_calls,
@@ -2587,6 +2596,7 @@ impl EmitState {
 		let fails_here = flow.can_throw && !flow.caught
 		let wraps_result = rust_result != null
 			&& (fails_here || !call_can_fail(
+				self.facts.run_code_calls,
 				world.words,
 				world.aliases,
 				self.facts.bound_calls,
@@ -2653,6 +2663,7 @@ impl EmitState {
 		}
 		if sends {
 			let sent = self.emit_call_sent_result(world, walk, host, node_key(func), call_can_fail(
+				self.facts.run_code_calls,
 				world.words,
 				world.aliases,
 				self.facts.bound_calls,
@@ -2692,6 +2703,7 @@ impl EmitState {
 				out.push(".map_err(nikaia_std::supervisor::Stopped::itself)")
 			}
 		}
+		out.push(self.emit_sure_opened(node_key(func)))
 		// ADR-023 D8: `throws` propagates on its own, so a call to something that
 		// can fail is where the failure leaves - and in the language below that
 		// is spelled `?`. Three conditions: the enclosing function must be
@@ -2706,6 +2718,7 @@ impl EmitState {
 		if flow.can_throw
 			&& !flow.caught
 			&& (code_fails || call_can_fail(
+				self.facts.run_code_calls,
 				world.words,
 				world.aliases,
 				self.facts.bound_calls,
@@ -2934,6 +2947,7 @@ impl EmitState {
 				if pauses {
 					out.push(emit_async_pause(walk))
 				}
+				out.push(self.emit_sure_opened(key))
 				if fails && flow.can_throw && !flow.caught {
 					out.push(self.box_into_channel(world, scope))
 					out.push(emit_async_settle(walk))
@@ -3644,7 +3658,7 @@ impl EmitState {
 	/// `emit_core_method_call`, its arguments bound first where they lend the
 	/// receiver's local. **A call to a method with a precondition** proves
 	/// it, or checks it with its arguments in place, or binds them to the
-	/// parameters and checks it over those (ADR-269 D20, #3254): the method
+	/// parameters and checks it over those (ADR-contracts-v1 D16, #3254): the method
 	/// has one body, with no entry that checks.
 	fn emit_core_method_call_hoisted[H: EmitHost](
 		ref self,
@@ -3909,11 +3923,11 @@ impl EmitState {
 					&& !self.facts.mut_args.contains(node_key(arg))
 					&& (self.facts.view_reads.contains(node_key(arg))
 							|| self.emit_reads_place(world, host, arg, lent)) {
-								reading.push(j)
-								if j > last {
-									last = j
-								}
-							}
+					reading.push(j)
+					if j > last {
+						last = j
+					}
+				}
 				j += 1
 			}
 		}
@@ -3931,10 +3945,9 @@ impl EmitState {
 		return hoisted
 	}
 
-	/// Whether a call is `String`'s `push_str` on a local, of an `f"…"` with
-	/// holes none of which reads that local (it is lent for the write) and
-	/// whose text is not a file's name (ADR-319 D4): formatted into the local
-	/// (#2382).
+	/// Whether a call is `String`'s `push_str`, or the `write` of an
+	/// `fs::Writer`, on a local or a field of one, of an `f"…"` that may be
+	/// formatted into it (#2382, #4772).
 	fn emit_call_formatted_into(
 		ref self,
 		world: ref EmitWorld,
@@ -3944,22 +3957,39 @@ impl EmitState {
 		name: String,
 		args: ref Vec[Expr],
 	) -> bool {
-		if name != "push_str" || args.len() != 1 || walk.hoisted_args != null {
+		if (name != "push_str" && name != "write") || args.len() != 1 || walk.hoisted_args != null {
 			return false
 		}
-		if (self.facts.method_callees[on_node]?.clone() ?? "") != "String::push_str" {
+		let callee = self.facts.method_callees[on_node] ?? ""
+		if callee != "String::push_str" && callee != "fs::Writer::write" {
 			return false
 		}
 		let on = receiver ?? return false
-		let local = match on {
-			Expr::Variable(v, _) => emit_text(world, v),
-			else => return false,
-		}
-		if !self.path_names(walk, node_key(args[0])).is_empty()
-			|| emit_mentions(world, args[0], local) {
+		return self.emit_formatted_into(world, walk, on, args[0])
+	}
+
+	/// **Whether the `f"…"` `text` may be written into the place `target`**
+	/// while that is lent for the write: a local or a field of one, which no
+	/// hole reads, by its name or through a view (`view_reads`); and `text` is
+	/// not a file's name (ADR-319 D4). Otherwise the text is made first.
+	fn emit_formatted_into(
+		ref self,
+		world: ref EmitWorld,
+		walk: ref EmitWalk,
+		target: ref Expr,
+		text: ref Expr,
+	) -> bool {
+		if !emit_call_a_field_or_name(target) {
 			return false
 		}
-		return match args[0] {
+		let root = root_of(world.words, target) ?? return false
+		let key = node_key(text)
+		if !self.path_names(walk, key).is_empty()
+			|| self.facts.view_reads.contains(key)
+			|| emit_mentions(world, text, root) {
+			return false
+		}
+		return match text {
 			Expr::LitInterpolated { parts, .. } => emit_leaf_has_holes(parts),
 			else => false,
 		}
@@ -4625,14 +4655,15 @@ impl EmitState {
 		}
 		// **Formatted text appended is formatted into the text** (#2382):
 		// `s.push_str(f"…{x}…")` writes into `s`, without the `String` a
-		// `format!` would make, copy from and drop.
+		// `format!` would make, copy from and drop; and an `fs::Writer`'s
+		// `write` into what it holds (#4772).
 		if args.len() == 1
 			&& self.emit_call_formatted_into(world, walk, receiver, on_node, name, args) {
 			let text = args[0]
 			match text {
 				Expr::LitInterpolated { parts, .. } => {
 					let grown = self.grown_place(on_node)
-					out.push(if grown != "" { "{ " } else {
+					out.push(if grown != "" || name == "write" { "{ " } else {
 						"{ use ::core::fmt::Write as _; let _ = "
 					})
 					self.emit_core_receiver(
@@ -5102,12 +5133,17 @@ impl EmitState {
 			// **A `let mut` past a jump is a mutable view of the entry**
 			// (#952), as `m[k]`'s is (#816).
 			written = "get_mut"
-		} else if (name == "first" || name == "last") && args.len() == 0 && self.facts.mut_view_gets.contains(on_node) {
+		} else if (name == "first" || name == "last")
+			&& args.len() == 0
+			&& self.facts.mut_view_gets.contains(on_node) {
 			// So is a list's first or last element (#3883).
 			written = f"{name}_mut"
 		} else if name == "set" && witness.len() > 0 {
 			written = "set_after"
-		} else if name == "join" && args.len() == 0 && limit.len() == 0 && self.facts.handed_joins.contains(on_node) {
+		} else if name == "join"
+			&& args.len() == 0
+			&& limit.len() == 0
+			&& self.facts.handed_joins.contains(on_node) {
 			// **A `join` under a `catch` takes the failure its task holds**
 			// (ADR-async-v7 D22, #2808): the handle says so before it waits.
 			written = "handing().join"
@@ -5172,7 +5208,7 @@ impl EmitState {
 		// a value below 1 panics at both.
 		if name == "par_iter"
 			&& args.len() == 0
-			&& emit_candidates(self.own_contracts, "par_iter").len() == 0 {
+			&& emit_candidates(self.own_contracts, world.own_methods, "par_iter").len() == 0 {
 			let piece = emit_call_option_named(world, config, "piece")
 			// **`limit:`, `within:` and `admission:` go with the walk to the
 			// step that ends it** (ADR-async-v7 D15, D27).
@@ -5292,7 +5328,7 @@ impl EmitState {
 		// D7); `piece:` is read at both.
 		if name == "par_pieces"
 			&& args.len() == 1
-			&& emit_candidates(self.own_contracts, "par_pieces").len() == 0 {
+			&& emit_candidates(self.own_contracts, world.own_methods, "par_pieces").len() == 0 {
 			let piece = emit_call_option_named(world, config, "piece")
 			if self.par_on_cores(host) {
 				out.push("nikaia_std::par::pieces(&")
@@ -5323,7 +5359,7 @@ impl EmitState {
 		// at each block.
 		if name == "find_all"
 			&& args.len() == 1
-			&& emit_candidates(self.own_contracts, "find_all").len() == 0 {
+			&& emit_candidates(self.own_contracts, world.own_methods, "find_all").len() == 0 {
 			let few = emit_call_few_bytes(world, args[0])
 			if few.len() > 0 {
 				self.emit_core_receiver(
@@ -5692,11 +5728,19 @@ impl EmitState {
 			if !kept_paused {
 				out.push("::<Vec<_>>")
 			}
-		} else if name == "collect" && args.len() == 0 && !own && !self.method_pauses(on_node) && failing_items {
+		} else if name == "collect"
+			&& args.len() == 0
+			&& !own
+			&& !self.method_pauses(on_node)
+			&& failing_items {
 			out.push(if declared { f"::<{self.rust_result()}<_, _>>" } else {
 				f"::<{self.rust_result()}<Vec<_>, _>>"
 			})
-		} else if name == "collect" && args.len() == 0 && !declared && !own && !self.method_pauses(on_node) {
+		} else if name == "collect"
+			&& args.len() == 0
+			&& !declared
+			&& !own
+			&& !self.method_pauses(on_node) {
 			out.push("::<Vec<_>>")
 		}
 		// **And a sequence's `sum` names what it hands back** (#1007): Rust
@@ -5755,7 +5799,12 @@ impl EmitState {
 		let copied: String? = self.emit_call_method_copy(walk, on_node)
 		if receiver != null && copied != null {
 			let callee = self.facts.method_callees[on_node] ?? ""
-			walk.comptime_skipped = emit_bound_slots_of(self.own_contracts, self.facts, callee, copied ?? "")
+			walk.comptime_skipped = emit_bound_slots_of(
+				self.own_contracts,
+				self.facts,
+				callee,
+				copied ?? "",
+			)
 		}
 		self.emit_core_args(world, walk, out, host, name, args, takes, depth, flow, scope)
 		out.push(through_suffix)
@@ -6969,6 +7018,7 @@ impl EmitState {
 		)
 		let head = emit_list_loop_head(stride)
 		out.push(head.0)
+		let begun = out.mark()
 		out.push(head.1)
 		let start = f"{head.2}{heads.buf}{checks.buf}{allowed}let {bound} = __nikaia_item; {opening}"
 		self.emit_stmt_block_opening_with(
@@ -6978,11 +7028,12 @@ impl EmitState {
 			host,
 			body,
 			depth,
-			flow.inside_a_loop(),
+			flow.inside_a_loop(node_key(iter)),
 			scope,
 			EmitTail::Statement,
 			emit_counted_turn(host.counts_steps(), start),
 		)
+		out.label_loop(begun, node_key(iter))
 		out.push(" } } }")
 		return true
 	}
@@ -7393,8 +7444,8 @@ impl EmitState {
 		if walk.hoisted_args != null
 			|| !(self.facts.fused_maps.contains(node_key(node))
 					|| self.facts.float_maps.contains(node_key(node))) {
-						return false
-					}
+			return false
+		}
 		let mut steps: Vec[Expr] = []
 		let root = emit_kept_map_chain(world, self.facts, node, true, steps)
 		if steps.len() < 2 || !self.emit_list_steps_plain(world, steps) {
@@ -8863,39 +8914,39 @@ impl EmitState {
 					body = f"{body}if let Ok(__nikaia_view) = &__nikaia_item {{ if !(self.__nikaia_step_{k})(__nikaia_view){paused} {{ continue; }} }} "
 				} else if (over == 0
 						|| pausing) && self.facts.failing_lambdas.contains(node_key(args[0])) {
-							// **Over a stream's lines too** (ADR-loop-failure-v2 D1,
-							// #2974): the lambda's channel holds the stream's error
-							// (the checker joined them), so a failed line is lifted
-							// into it, and the items from here on fail in it.
-							let lifted = if over != 0 && !failing {
-								"match __nikaia_error {}"
-							} else {
-								"Err(::core::convert::From::from(__nikaia_error))"
-							}
-							if over == 0 || failing {
-								bounds.push(f"EF{k}: ::core::convert::From<{error}>")
-							}
-							generics.push(f"EF{k}")
-							fields.push(f"__nikaia_failed_{k}: ::core::marker::PhantomData<fn() -> EF{k}>")
-							phantoms.push(f"__nikaia_failed_{k}")
-							error = f"EF{k}"
-							failing = true
-							generics.push(f"U{k}")
-							bounds.push(f"F{k}: {calling}({seen}) -> ::core::result::Result<U{k}, EF{k}>")
-							fields.push(f"__nikaia_out_{k}: ::core::marker::PhantomData<fn() -> U{k}>")
-							phantoms.push(f"__nikaia_out_{k}")
-							body = f"{body}let __nikaia_item = match __nikaia_item {{ Ok(__nikaia_view) => (self.__nikaia_step_{k})(__nikaia_view){paused}, Err(__nikaia_error) => {lifted} }}; "
-							still = false
-							item = f"U{k}"
-						} else {
-							generics.push(f"U{k}")
-							bounds.push(f"F{k}: {calling}({seen}) -> U{k}")
-							fields.push(f"__nikaia_out_{k}: ::core::marker::PhantomData<fn() -> U{k}>")
-							phantoms.push(f"__nikaia_out_{k}")
-							body = f"{body}let __nikaia_item = match __nikaia_item {{ Ok(__nikaia_view) => Ok((self.__nikaia_step_{k})(__nikaia_view){paused}), Err(__nikaia_error) => Err(__nikaia_error) }}; "
-							still = false
-							item = f"U{k}"
-						}
+					// **Over a stream's lines too** (ADR-loop-failure-v2 D1,
+					// #2974): the lambda's channel holds the stream's error
+					// (the checker joined them), so a failed line is lifted
+					// into it, and the items from here on fail in it.
+					let lifted = if over != 0 && !failing {
+						"match __nikaia_error {}"
+					} else {
+						"Err(::core::convert::From::from(__nikaia_error))"
+					}
+					if over == 0 || failing {
+						bounds.push(f"EF{k}: ::core::convert::From<{error}>")
+					}
+					generics.push(f"EF{k}")
+					fields.push(f"__nikaia_failed_{k}: ::core::marker::PhantomData<fn() -> EF{k}>")
+					phantoms.push(f"__nikaia_failed_{k}")
+					error = f"EF{k}"
+					failing = true
+					generics.push(f"U{k}")
+					bounds.push(f"F{k}: {calling}({seen}) -> ::core::result::Result<U{k}, EF{k}>")
+					fields.push(f"__nikaia_out_{k}: ::core::marker::PhantomData<fn() -> U{k}>")
+					phantoms.push(f"__nikaia_out_{k}")
+					body = f"{body}let __nikaia_item = match __nikaia_item {{ Ok(__nikaia_view) => (self.__nikaia_step_{k})(__nikaia_view){paused}, Err(__nikaia_error) => {lifted} }}; "
+					still = false
+					item = f"U{k}"
+				} else {
+					generics.push(f"U{k}")
+					bounds.push(f"F{k}: {calling}({seen}) -> U{k}")
+					fields.push(f"__nikaia_out_{k}: ::core::marker::PhantomData<fn() -> U{k}>")
+					phantoms.push(f"__nikaia_out_{k}")
+					body = f"{body}let __nikaia_item = match __nikaia_item {{ Ok(__nikaia_view) => Ok((self.__nikaia_step_{k})(__nikaia_view){paused}), Err(__nikaia_error) => Err(__nikaia_error) }}; "
+					still = false
+					item = f"U{k}"
+				}
 			}
 		}
 		let mut inits: Vec[String] = []
@@ -10087,7 +10138,9 @@ impl EmitState {
 		// language below has no `Default` for the struct.
 		if name == "cloned" && args.len() == 0 && self.facts.owned_clones.contains(node_key(node)) {
 			self.emit_core_postfix_base(world, walk, out, host, receiver, depth, flow, scope)
-		} else if name == "or_default" && args.len() == 0 && self.facts.defaulted_entries.contains_key(node_key(node)) {
+		} else if name == "or_default"
+			&& args.len() == 0
+			&& self.facts.defaulted_entries.contains_key(node_key(node)) {
 			let made = self.emit_place_all_defaults(
 				world,
 				self.facts.defaulted_entries[node_key(node)] ?? "",
@@ -10097,26 +10150,26 @@ impl EmitState {
 		} else if name == "map"
 			&& !walk.fused.contains(node_key(node))
 			&& self.emit_kept_maps(world, walk, out, host, node, depth, flow, scope) {
-				// written as one pass of the list's own `map`
-			} else {
-				if name == "map" && walk.fused.contains(node_key(node)) {
-					walk.stepping_receiver = node_key(receiver)
-				}
-				self.emit_core_method_call(
-					world,
-					walk,
-					out,
-					host,
-					receiver,
-					node_key(receiver),
-					method,
-					args,
-					config,
-					depth,
-					flow,
-					scope,
-				)
+			// written as one pass of the list's own `map`
+		} else {
+			if name == "map" && walk.fused.contains(node_key(node)) {
+				walk.stepping_receiver = node_key(receiver)
 			}
+			self.emit_core_method_call(
+				world,
+				walk,
+				out,
+				host,
+				receiver,
+				node_key(receiver),
+				method,
+				args,
+				config,
+				depth,
+				flow,
+				scope,
+			)
+		}
 		// **Views of values that copy are the values** (ADR-231 D1), copied
 		// here unless the loop walking them reads each through `*` (`dereffed_walks`).
 		if self.facts.copied_walks.contains(node_key(node))
@@ -10219,4 +10272,13 @@ fn emit_call_library_trait(world: ref EmitWorld, key: String) -> String {
 		}
 	}
 	return ""
+}
+
+/// Whether `expr` is a name or a field of one, whatever its depth.
+fn emit_call_a_field_or_name(expr: ref Expr) -> bool sync {
+	return match expr {
+		Expr::Variable(_, _) => true,
+		Expr::Field { base, .. } => emit_call_a_field_or_name(base),
+		else => false,
+	}
 }

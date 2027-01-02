@@ -1,4 +1,4 @@
-// ADR-369 D4 as amended on 2026-12-16 (#3974): the rules a type's search
+// ADR-contracts-v1 D21 as amended on 2026-12-16 (#3974): the rules a type's search
 // kept are in `nikaia.proofs`, by file, type, walk and the digest of the
 // type's candidates, and a build from that book starts from them alone: a
 // `--locked` build adopts it, and it writes the same book. packages/yaml's

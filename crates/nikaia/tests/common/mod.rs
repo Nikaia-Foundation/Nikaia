@@ -197,7 +197,7 @@ pub fn externs() -> Vec<String> {
 
 /// **The programs a corpus sweep reads in `dir`**: every `.nika` directly in
 /// it, and the one file of each package there whose `src/` holds one
-/// ([ADR-269](../../../../docs/specification/adr/adr-269.md) D13 moved most of
+/// ([ADR-testing-v1](../../../../docs/specification/adr/adr-testing-v1.md) D4 moved most of
 /// `examples/` into packages of a file each, with their output tests beside
 /// them). A package of several files is not a standalone program - one of
 /// its files names types another declares - and is left to the test that
@@ -477,6 +477,39 @@ pub fn compile(source: &Path, args: &[&str]) -> Output {
         .arg(source)
         .output()
         .expect("run rustc")
+}
+
+/// The official package `packages/html`, compiled into `dir` as the crate a
+/// `dsl html` template's program links (ADR-338 D2): what `--extern html=` is
+/// given.
+pub fn html_crate(dir: &Path) -> PathBuf {
+    let package = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/html/src/main.nika");
+    let source = std::fs::read_to_string(&package).expect("packages/html");
+    let parsed = nikaia::testing::parser::parse_to_ast(&source).expect("packages/html parses");
+    let lowered = nikaia::testing::emit::emit_program(&parsed, Default::default())
+        .expect("packages/html lowers")
+        .rust;
+    let rust = dir.join("html.rs");
+    std::fs::write(&rust, lowered).expect("write the Rust");
+    let built = dir.join("libhtml.rlib");
+    let compiled = compile(
+        &rust,
+        &[
+            "--crate-type",
+            "rlib",
+            "--crate-name",
+            "html",
+            "-O",
+            "-o",
+            built.to_str().expect("utf-8 path"),
+        ],
+    );
+    assert!(
+        compiled.status.success(),
+        "packages/html did not compile:\n{}",
+        std::string::String::from_utf8_lossy(&compiled.stderr)
+    );
+    built
 }
 
 /// **The method this repository uses to mean "no ledger describes this"**, and

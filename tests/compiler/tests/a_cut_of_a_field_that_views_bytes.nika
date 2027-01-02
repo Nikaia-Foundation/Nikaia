@@ -1,0 +1,65 @@
+// **A cut of a struct's field that is a view of a `Bytes`** (ADR-views-v5 D5,
+// D35, ADR-373 D4, #3932): the run belongs to somebody else, so there is no
+// owner to count. A cut only read is a view of it, a cut kept is a copy.
+
+struct Lines {
+	bytes: Bytes,
+}
+
+impl Lines {
+	// Read through a name.
+	fn before(self, at: i64) -> i64 {
+		let bytes = self.bytes
+		let before = bytes[0..<at]
+		return before.len()
+	}
+
+	// Read straight off the field, and a cut of the cut.
+	fn after(self, at: i64) -> i64 {
+		let after = self.bytes[at..]
+		let less = after[1..]
+		return after.len() * 10 + less.len()
+	}
+
+	// Kept: a `Bytes` of its own.
+	fn head(self, at: i64) -> Bytes {
+		return self.bytes[0..<at]
+	}
+
+	fn put(self, at: i64, mut out: Vec[Bytes]) {
+		let bytes = self.bytes
+		out.push(bytes[at..])
+	}
+}
+
+fn lines(source: Bytes) -> Lines from source {
+	return Lines { bytes: source }
+}
+
+fn measured(source: Bytes) -> i64 {
+	return Lines { bytes: source }.before(2)
+}
+
+// A field that owns its `Bytes` is cut at a count, as before.
+struct Owned {
+	bytes: Bytes,
+}
+
+impl Owned {
+	fn head(self, at: i64) -> Bytes {
+		return self.bytes[0..<at]
+	}
+}
+
+fn main() throws {
+	println(measured("abc".bytes))
+	let text = "one two"
+	let l = lines(text.bytes)
+	println(l.after(3))
+	println(l.head(3).text())
+	let mut kept: Vec[Bytes] = []
+	l.put(4, kept)
+	println(kept[0].text())
+	let owned = Owned { bytes: Bytes([104, 105, 33]) }
+	println(owned.head(2).text())
+}

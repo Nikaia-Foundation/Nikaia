@@ -26,9 +26,7 @@ fn refuse(source: &str) -> String {
 }
 
 fn template(body: &str) -> String {
-    format!(
-        "use std::html\nfn page(name: ref String) -> String {{ return dsl html {{ {body} }} eod }}"
-    )
+    format!("use html\nfn page(name: ref String) -> String {{ return dsl html {{ {body} }} eod }}")
 }
 
 /// D1: every hole goes through `html::Render`, and there is no other path.
@@ -36,7 +34,7 @@ fn template(body: &str) -> String {
 fn every_hole_is_rendered() {
     let emitted = emit(&template("<p>{name}</p>"));
     assert!(
-        emitted.contains("::nikaia_std::html::Render::render(&name)"),
+        emitted.contains("(name).render_into(&mut __html)"),
         "{emitted}"
     );
     // The literal text is written as it stands: it is markup the template
@@ -48,12 +46,12 @@ fn every_hole_is_rendered() {
 #[test]
 fn a_hole_holds_an_expression() {
     let emitted = emit(
-        "use std::html\n\
+        "use html\n\
          pub struct R { id: i32 }\n\
          fn page(r: R) -> String { return dsl html { <td>{r.id}</td> } eod }",
     );
     assert!(
-        emitted.contains("::nikaia_std::html::Render::render(&r.id)"),
+        emitted.contains("(r.id).render_into(&mut __html)"),
         "{emitted}"
     );
 }
@@ -179,7 +177,7 @@ fn another_dsl_target_says_what_it_needs() {
 #[test]
 fn a_loop_repeats_its_body() {
     let emitted = emit(
-        "use std::html\n\
+        "use html\n\
          pub struct R { n: i32 }\n\
          fn page(rows: Vec[R]) -> String {\n\
              return dsl html { <table><for r in :rows><tr><td>{r.n}</td></tr></for></table> } eod\n\
@@ -189,7 +187,7 @@ fn a_loop_repeats_its_body() {
     // since D1 a parameter the body only reads is already a view.
     assert!(emitted.contains("for r in rows.iter() {"), "{emitted}");
     assert!(
-        emitted.contains("::nikaia_std::html::Render::render(&r.n)"),
+        emitted.contains("(r.n).render_into(&mut __html)"),
         "{emitted}"
     );
     // The directive itself is not markup and is not written out.
@@ -214,7 +212,7 @@ fn a_loop_may_hold_a_loop() {
 #[test]
 fn the_position_check_runs_through_a_loop() {
     let message = refuse(
-        "use std::html\n\
+        "use html\n\
          fn page(xs: Vec[i32]) -> String {\n\
              return dsl html { <script><for x in :xs>{x}</for></script> } eod\n\
          }",
@@ -299,7 +297,7 @@ fn an_html_block_is_text_to_the_checker() {
     };
     let fine = template("<p>{name}</p>");
     assert!(findings(&fine).is_empty(), "{:#?}", findings(&fine));
-    let wrong = "use std::html\nfn page(name: ref String) -> i64 {\n    \
+    let wrong = "use html\nfn page(name: ref String) -> i64 {\n    \
          let n: i64 = dsl html { <p>{name}</p> } eod\n    return n\n}";
     let found = findings(wrong);
     assert!(
@@ -324,7 +322,7 @@ fn a_template_loop_name_has_the_element_type() {
     };
     let page = |hole: &str| {
         format!(
-            "use std::html\n\
+            "use html\n\
              struct Row {{ name: String }}\n\
              fn table(rows: Vec[Row]) -> String {{\n    \
              return dsl html {{ <for r in :rows><td>{{{hole}}}</td></for> }} eod\n}}\n"

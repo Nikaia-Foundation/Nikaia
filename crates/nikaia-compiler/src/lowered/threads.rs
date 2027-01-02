@@ -63,7 +63,7 @@ impl Crossing {
     }
     pub fn why(&self) -> Option<Refusal> {
         match self {
-            Crossing::MayNot { why, .. } => Some(*why),
+            Crossing::MayNot { why, .. } => Some(why.clone()),
             _ => None,
         }
     }
@@ -77,7 +77,7 @@ impl Crossing {
         match self {
             Crossing::May => None,
             Crossing::MayNot { part, at, why } => Some(refusal_note(part, (at).as_deref(), why)),
-            Crossing::Undecided { part } => Some(format!("Nothing says whether `{}` can move to another thread, so the compiler assumes it can't.", part)),
+            Crossing::Undecided { part } => Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = part] 85 + nikaia_std::block::room(__nikaia_f0), "Nothing says whether `{}` can move to another thread, so the compiler assumes it can't.", __nikaia_f0)),
         }
     }
 }
@@ -98,15 +98,15 @@ pub(crate) fn way_out_of(why: &Refusal) -> String {
 pub(crate) fn refusal_note(part: &str, at: Option<&str>, why: &Refusal) -> String {
     let clause = held_clause(at);
     match why {
-        Refusal::Lock => format!("`{}`{} holds a lock, and a lock can't be passed to code the compiler knows nothing about.", part, clause),
-        Refusal::Count => format!("`{}`{} is shared, and how a shared value is counted is decided per value, so code outside Nikaia can't be written to handle it.", part, clause),
-        Refusal::Said => format!("`{}`{} is described as a value that can't move to another thread.", part, clause),
+        Refusal::Lock => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = part, __nikaia_f1 = clause] 85 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}`{} holds a lock, and a lock can't be passed to code the compiler knows nothing about.", __nikaia_f0, __nikaia_f1),
+        Refusal::Count => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = part, __nikaia_f1 = clause] 123 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}`{} is shared, and how a shared value is counted is decided per value, so code outside Nikaia can't be written to handle it.", __nikaia_f0, __nikaia_f1),
+        Refusal::Said => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = part, __nikaia_f1 = clause] 61 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}`{} is described as a value that can't move to another thread.", __nikaia_f0, __nikaia_f1),
     }
 }
 
 pub(crate) fn held_clause(at: Option<&str>) -> String {
     let field = match at { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
-    format!(", which its field `{}` holds,", field)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field] 27 + nikaia_std::block::room(__nikaia_f0), ", which its field `{}` holds,", __nikaia_f0)
 }
 
 pub fn crossing(ty: &Ty, walking: &Walking<'_, '_>) -> Crossing {
@@ -227,7 +227,7 @@ pub(crate) fn field_named_at(field: &str, part: &str, at: Option<&str>, why: Ref
 }
 
 pub(crate) fn ledger_type(name: &str, own: &Ledger, library: &Ledger) -> Option<TypeContract> {
-    let suffix = format!("::{}", name);
+    let suffix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0);
     let mine = in_one_ledger(name, &suffix, own);
     if mine.is_some() { return std::convert::identity(mine); } ::core::mem::drop(mine);
     in_one_ledger(name, &suffix, library)
@@ -315,7 +315,7 @@ pub(crate) fn why_word(answer: &Crossing) -> &'static str {
 pub(crate) fn refused_as(answer: &Crossing) -> String {
     let part = match answer.refused_part() { Some(__nikaia_value) => __nikaia_value, None => return String::from("not refused") };
     let at = nikaia_std::index::or(answer.refused_at(), || "-".into());
-    format!("{} at {}", part, at)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = part, __nikaia_f1 = at] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} at {}", __nikaia_f0, __nikaia_f1)
 }
 
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {

@@ -1,0 +1,11 @@
+// Known defect: A cursor a function makes over a local text cannot be read in the same statement: NK1343, "does not live long enough" (#6213)
+use std::text
+
+fn whole(source: String) -> text::Cursor {
+	return text::Cursor(source)
+}
+
+fn main() throws {
+	let u = f"de{2 + 2}"
+	println(whole(u).rest())
+}

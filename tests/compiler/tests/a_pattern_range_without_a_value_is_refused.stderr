@@ -1,0 +1,57 @@
+error[NK1433]: The range `9..=5` holds no value, so this arm can never match.
+  --> tests/a_pattern_range_without_a_value_is_refused.nika:7:2
+   |
+ 7 | 	return match n {
+   |  ^^^^^^^^^^^^^^^^
+   |
+   = note: A range goes up from its first end, and `9` comes after `5`.
+   = help: Write the smaller end first: `5..=9`.
+error[NK1433]: The range `9..<5` holds no value, so this arm can never match.
+  --> tests/a_pattern_range_without_a_value_is_refused.nika:7:2
+   |
+ 7 | 	return match n {
+   |  ^^^^^^^^^^^^^^^^
+   |
+   = note: A range goes up from its first end, and `9` comes after `5`.
+   = help: Write the smaller end first: `5..<9`.
+error[NK1433]: The range `5..<5` holds no value, so this arm can never match.
+  --> tests/a_pattern_range_without_a_value_is_refused.nika:7:2
+   |
+ 7 | 	return match n {
+   |  ^^^^^^^^^^^^^^^^
+   |
+   = note: `..<` stops before its end, and there is no value between `5` and `5`.
+   = help: Write the value alone, `5`, or include the end: `5..=5`.
+error[NK1433]: The range `'z'..='x'` holds no value, so this arm can never match.
+   --> tests/a_pattern_range_without_a_value_is_refused.nika:16:2
+    |
+ 16 | 	return match c {
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: A range goes up from its first end, and `'z'` comes after `'x'`.
+    = help: Write the smaller end first: `'x'..='z'`.
+error[NK1433]: The range `20..=10` holds no value, so this arm can never match.
+   --> tests/a_pattern_range_without_a_value_is_refused.nika:23:2
+    |
+ 23 | 	return match p {
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: A range goes up from its first end, and `20` comes after `10`.
+    = help: Write the smaller end first: `10..=20`.
+error[NK1433]: The pattern `1..='z'` is no range: its ends aren't two numbers or two characters.
+   --> tests/a_pattern_range_without_a_value_is_refused.nika:30:2
+    |
+ 30 | 	return match n {
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: A range in a pattern goes from one number to another, or from one character to another.
+    = help: Write two numbers or two characters, or name the values one by one: `a | b`.
+error[NK1433]: The pattern `"a"..="f"` is no range: its ends aren't two numbers or two characters.
+   --> tests/a_pattern_range_without_a_value_is_refused.nika:37:2
+    |
+ 37 | 	return match s {
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: A range in a pattern goes from one number to another, or from one character to another.
+    = help: Write two numbers or two characters, or name the values one by one: `a | b`.
+7 type errors

@@ -1,0 +1,17 @@
+// Known defect: A function that hands back a variant holding a view of its parameter is refused although its result says `from` (NK1104) (#6219)
+enum Plain {
+	Cut(String),
+	Wait,
+}
+
+fn word(s: String) -> Plain from s {
+	return Plain::Cut(s.trim())
+}
+
+fn main() throws {
+	let s = f"a{1} "
+	match word(s) {
+		Plain::Cut(w) => println(f"[{w}]"),
+		Plain::Wait => println("wait"),
+	}
+}

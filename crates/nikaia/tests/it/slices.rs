@@ -8,7 +8,7 @@
 //! `&[T]` stayed unspellable. Which was fine until the length was not one
 //! number: a **field** whose run differs per value has no `Array` to be.
 //!
-//! **What the programs read is `tests/build-time/src/slices.nika`**, because
+//! **What the programs read is `tests/language/src/views/slices.nika`**, because
 //! what a view points at is not a question a string comparison answers. A
 //! `const` compared against text would pass for a lowering that wrote the right
 //! characters and pointed them at a temporary; this file keeps what the
@@ -192,7 +192,7 @@ fn an_action_that_fills_a_view_names_the_vec() {
     );
 }
 
-/// **A cut with an open end** (Part I 2.6, #527): `[..<b]` and `[..b]` start
+/// **A cut with an open end** (Part I 2.6, #527): `[..<b]` and `[..=b]` start
 /// at `0`, `[a..]` runs to the end - on a text's bytes, and on a list.
 #[test]
 fn a_cut_with_an_open_end() {
@@ -201,7 +201,7 @@ fn a_cut_with_an_open_end() {
          \x20   let sep = line.before((line.find(\";\") ?? return).start).bytes.len()\n\
          \x20   let name = line.bytes[..<sep].len()\n\
          \x20   let rest = line.bytes[sep + 1..].len()\n\
-         \x20   let head = line.bytes[..sep].len()\n\
+         \x20   let head = line.bytes[..=sep].len()\n\
          \x20   let xs = [1, 2, 3, 4]\n\
          \x20   let tail = xs[1..]\n\
          \x20   println(f\"{name} {rest} {head} {tail.len()}\")\n\

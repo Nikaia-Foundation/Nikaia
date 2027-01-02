@@ -11,7 +11,7 @@ impl CheckState {
         let letters: Vec<scalar> = nikaia_std::list::scalars(called.chars());
         let mut written = nikaia_std::block::Text::from(called.to_string());
         if !letters.is_empty() && (*unsafe { nikaia_std::proven::read(&letters, (0) as usize) }).to_ascii_lowercase() != *unsafe { nikaia_std::proven::read(&letters, (0) as usize) } { written = nikaia_std::block::Text::from(method.to_string()); }
-        self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: *span, code: String::from("NK2203"), message: format!("`{}` takes a lock, but you're already holding one here.", written), notes: vec![String::from("This block runs while a lock is held, so taking a second lock inside it can deadlock.")], help: Some(String::from("Take both locks at once with `access_all(a, b) fn(x, y) { … }`, or compute the value before the block and pass it in.")), labels: vec![CheckLabel { span: *span, word: method, text: String::from("takes a second lock"), main: true }], edit: None });
+        self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK2203"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 53 + nikaia_std::block::room(__nikaia_f0), "`{}` takes a lock, but you're already holding one here.", __nikaia_f0), notes: vec![String::from("This block runs while a lock is held, so taking a second lock inside it can deadlock.")], help: Some(String::from("Take both locks at once with `access_all(a, b) fn(x, y) { … }`, or compute the value before the block and pass it in.")), labels: vec![CheckLabel { span: span.clone(), word: method, text: String::from("takes a second lock"), main: true }], edit: None });
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -32,7 +32,7 @@ impl CheckState {
         let mut touched = false;
         for (entry_name, entry_value) in world.library.types.iter() { if a_type_base(entry_name) == base && touches_a_file(entry_value) { touched = true; } }
         if !touched { return; }
-        self.findings.push(check_refusal("NK2201", span, format!("{} reads a file, but you're holding a lock here.", capitalised(what)), vec![format!("`{}` is a file mapped into memory, so reading it can wait on the disk, and a block that holds a lock must never wait.", name), String::from("This wait doesn't show up as a pause or a second lock, which is why it gets its own message.")], Some(String::from("Read what you need before taking the lock, and pass the value in."))));
+        self.findings.push(check_refusal("NK2201", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = capitalised(what)] 46 + nikaia_std::block::room(__nikaia_f0), "{} reads a file, but you're holding a lock here.", __nikaia_f0), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 115 + nikaia_std::block::room(__nikaia_f0), "`{}` is a file mapped into memory, so reading it can wait on the disk, and a block that holds a lock must never wait.", __nikaia_f0), String::from("This wait doesn't show up as a pause or a second lock, which is why it gets its own message.")], Some(String::from("Read what you need before taking the lock, and pass the value in."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -61,17 +61,17 @@ impl CheckState {
             frame_at = unsafe { nikaia_std::proven::add::<i64>(frame_at, 1) };
         }
         if declared < 0 || declared >= depth { return; }
-        let message: String = format!("You're changing `{}` in a lambda that runs on several cores at once, and they all share `{}`.", name, name);
-        let note: String = format!("`par_iter()` splits the elements across all cores and runs the lambda on each part at the same time, so every core would write `{}` at once.", name);
-        let help: String = format!("Return a value from the lambda and combine the results afterwards, with `map` and then `collect` or `count`, or keep `{}` in a `SharedMut` and change it through `update`.", name);
+        let message: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name] 89 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "You're changing `{}` in a lambda that runs on several cores at once, and they all share `{}`.", __nikaia_f0, __nikaia_f1);
+        let note: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 138 + nikaia_std::block::room(__nikaia_f0), "`par_iter()` splits the elements across all cores and runs the lambda on each part at the same time, so every core would write `{}` at once.", __nikaia_f0);
+        let help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 168 + nikaia_std::block::room(__nikaia_f0), "Return a value from the lambda and combine the results afterwards, with `map` and then `collect` or `count`, or keep `{}` in a `SharedMut` and change it through `update`.", __nikaia_f0);
         self.findings.push(check_refusal("NK2107", span, message, vec![note], Some(help)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_task_changes_an_outer_name(&mut self, name: &str, span: &Span) {
-        let message = format!("You're changing `{}` in an `async` task, and `{}` is bound outside it.", name, name);
-        let note = format!("A task runs at the same time as everything after its start, so it would write `{}` while the rest of the program reads or writes it.", name);
-        let help = format!("Have the task produce a value, `let n = async count()`, and use it after, or keep `{}` in a `SharedMut` and change it through `update`.", name);
+        let message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name] 66 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "You're changing `{}` in an `async` task, and `{}` is bound outside it.", __nikaia_f0, __nikaia_f1);
+        let note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 130 + nikaia_std::block::room(__nikaia_f0), "A task runs at the same time as everything after its start, so it would write `{}` while the rest of the program reads or writes it.", __nikaia_f0);
+        let help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 133 + nikaia_std::block::room(__nikaia_f0), "Have the task produce a value, `let n = async count()`, and use it after, or keep `{}` in a `SharedMut` and change it through `update`.", __nikaia_f0);
         self.findings.push(check_refusal("NK2107", span, message, vec![note], Some(help)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -80,21 +80,21 @@ impl CheckState {
         let mut in_a_lambda = false;
         for around in self.repeats.iter() { if around.what == "lambda" { in_a_lambda = true; } }
         if name != "a" && name != "b" && name != "c" || !in_a_lambda { return false; }
-        self.findings.push(check_refusal("NK1117", span, format!("`{}` isn't declared anywhere.", name), vec![String::from("A lambda's arguments have to be named: `a`, `b` and `c` are no longer there automatically.")], Some(format!("Name the argument: `fn ({}) {{ … }}`, or better, a name that says what it is: `fn (user) {{ user.id }}`.", name))));
+        self.findings.push(check_refusal("NK1117", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 27 + nikaia_std::block::room(__nikaia_f0), "`{}` isn't declared anywhere.", __nikaia_f0), vec![String::from("A lambda's arguments have to be named: `a`, `b` and `c` are no longer there automatically.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 100 + nikaia_std::block::room(__nikaia_f0), "Name the argument: `fn ({}) {{ … }}`, or better, a name that says what it is: `fn (user) {{ user.id }}`.", __nikaia_f0))));
         true
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_foreign_call_outside_unsafe(&mut self, name: &str, span: &Span) {
         if self.inside_unsafe || !self.foreign_names.contains(nikaia_std::index::as_text(&name)) { return; }
-        self.findings.push(check_refusal("NK1143", span, format!("`{}` is a C function, so calling it has to happen inside an `unsafe` block.", name), vec![String::from("C isn't memory-safe, so every call into it is marked where it happens."), String::from("Everything inside the block is still checked as usual.")], Some(format!("Write `unsafe {{ {}(…) }}`.", name))));
+        self.findings.push(check_refusal("NK1143", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 73 + nikaia_std::block::room(__nikaia_f0), "`{}` is a C function, so calling it has to happen inside an `unsafe` block.", __nikaia_f0), vec![String::from("C isn't memory-safe, so every call into it is marked where it happens."), String::from("Everything inside the block is still checked as usual.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 25 + nikaia_std::block::room(__nikaia_f0), "Write `unsafe {{ {}(…) }}`.", __nikaia_f0))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_pointer_operation_outside_unsafe(&mut self, what: &str, span: &Span) {
-        self.facts.pointer_operations.insert(span.start as i64, PointerOperation { what: nikaia_std::block::Text::from(what.to_string()), span: *span });
+        self.facts.pointer_operations.insert(span.start as i64, PointerOperation { what: nikaia_std::block::Text::from(what.to_string()), span: span.clone() });
         if self.inside_unsafe { return; }
-        self.findings.push(check_refusal("NK1143", span, format!("`{}` is an operation on a raw pointer, so it has to happen inside an `unsafe` block.", what), vec![String::from("Nothing checks where a raw pointer points, so every operation on one is marked where it happens."), String::from("Holding, storing and handing on a pointer is not an operation; taking, reading, writing, moving and casting one, and making and freeing raw memory, are.")], Some(format!("Write `unsafe {{ … }}` around the `{}`.", what))));
+        self.findings.push(check_refusal("NK1143", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what] 82 + nikaia_std::block::room(__nikaia_f0), "`{}` is an operation on a raw pointer, so it has to happen inside an `unsafe` block.", __nikaia_f0), vec![String::from("Nothing checks where a raw pointer points, so every operation on one is marked where it happens."), String::from("Holding, storing and handing on a pointer is not an operation; taking, reading, writing, moving and casting one, and making and freeing raw memory, are.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what] 37 + nikaia_std::block::room(__nikaia_f0), "Write `unsafe {{ … }}` around the `{}`.", __nikaia_f0))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -102,7 +102,7 @@ impl CheckState {
         let kind: String = match check_core_places_through_a_pointer(self, world, place) { Some(__nikaia_value) => __nikaia_value, None => return false };
         if kind != "raw::Pointer" { return false; }
         let shown = written_expression(world.words, place);
-        self.findings.push(check_refusal("NK1139", span, format!("You're changing `{}`, but it is reached through a `raw::Pointer`, which only reads.", shown), vec![String::from("Through a `raw::Pointer[T]` the value it points at is read only, as a `let` without `mut` is; a `raw::PointerMut[T]` reads and changes it.")], Some(String::from("Change it through a `raw::PointerMut[T]`, such as the one this pointer was taken from with `reading()`."))));
+        self.findings.push(check_refusal("NK1139", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 81 + nikaia_std::block::room(__nikaia_f0), "You're changing `{}`, but it is reached through a `raw::Pointer`, which only reads.", __nikaia_f0), vec![String::from("Through a `raw::Pointer[T]` the value it points at is read only, as a `let` without `mut` is; a `raw::PointerMut[T]` reads and changes it.")], Some(String::from("Change it through a `raw::PointerMut[T]`, such as the one this pointer was taken from with `reading()`."))));
         true
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -121,7 +121,7 @@ impl CheckState {
         };
         if !is_a_hull(&held) { return; }
         let container = nikaia_std::index::or(self.set_receiver.as_deref(), || "this lock");
-        self.findings.push(check_refusal("NK2208", span, format!("`{}` has no `set_after`. Write `set(…; after: …)` instead.", container), vec![String::from("`set` with `after:` compares and stores while holding the lock once."), String::from("Written like this, a failure would be silently dropped.")], Some(format!("Write `{}.set(neu; after: seen)`, where `seen` is the value you read from the lock.", container))));
+        self.findings.push(check_refusal("NK2208", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = container] 60 + nikaia_std::block::room(__nikaia_f0), "`{}` has no `set_after`. Write `set(…; after: …)` instead.", __nikaia_f0), vec![String::from("`set` with `after:` compares and stores while holding the lock once."), String::from("Written like this, a failure would be silently dropped.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = container] 81 + nikaia_std::block::room(__nikaia_f0), "Write `{}.set(neu; after: seen)`, where `seen` is the value you read from the lock.", __nikaia_f0))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -136,10 +136,10 @@ impl CheckState {
         let mut stale = false;
         for ty in found.iter() { if ty.is_seen() { stale = true; } }
         if stale {
-            self.findings.push(check_refusal("NK2205", span, format!("This `set` into `{}` stores a value that was read from a lock earlier.", container), vec![String::from("A value read from a lock is out of date as soon as the lock is released: anything can change between the read and the store."), String::from("This is found wherever the value was read: on the line above, in another function, or in another request.")], Some(format!("Write `{}.update fn(mut v) {{ … }}`, which reads and changes the value while holding the lock; a value from another lock goes in with `update_all(other, {}) fn(mut x, mut v) {{ … }}`, which holds both.", container, container))));
+            self.findings.push(check_refusal("NK2205", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = container] 68 + nikaia_std::block::room(__nikaia_f0), "This `set` into `{}` stores a value that was read from a lock earlier.", __nikaia_f0), vec![String::from("A value read from a lock is out of date as soon as the lock is released: anything can change between the read and the store."), String::from("This is found wherever the value was read: on the line above, in another function, or in another request.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = container, __nikaia_f1 = container] 197 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `{}.update fn(mut v) {{ … }}`, which reads and changes the value while holding the lock; a value from another lock goes in with `update_all(other, {}) fn(mut x, mut v) {{ … }}`, which holds both.", __nikaia_f0, __nikaia_f1))));
             return;
         }
-        if self.stamped_condition.is_some() { self.findings.push(check_refusal("NK2205", span, format!("This `set` depends on a condition read from `{}` earlier, so the lock is taken twice.", container), vec![String::from("What the lock held may have changed before this line runs.")], Some(format!("Write `{}.update fn(mut v) {{ … }}` and make the decision inside the lock.", container)))); }
+        if self.stamped_condition.is_some() { self.findings.push(check_refusal("NK2205", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = container] 83 + nikaia_std::block::room(__nikaia_f0), "This `set` depends on a condition read from `{}` earlier, so the lock is taken twice.", __nikaia_f0), vec![String::from("What the lock held may have changed before this line runs.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = container] 72 + nikaia_std::block::room(__nikaia_f0), "Write `{}.update fn(mut v) {{ … }}` and make the decision inside the lock.", __nikaia_f0)))); }
     }
 }
 

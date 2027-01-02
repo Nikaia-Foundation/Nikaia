@@ -219,6 +219,18 @@ impl EmitState {
 				emit_around(self.facts.wrapped.get(at))
 			} else if self.facts.some_tails.contains(at) {
 				emit_two(self.some_tail_opens(at), ")")
+			} else if self.facts.lent_arm_leaves.contains_key(at) {
+				// An arm of a choice lent whole (#894) keeps its wrap too.
+				emit_two(
+					if self.facts.lent_arm_leaves.get(at) ?? false {
+						"nikaia_std::arm::Arm::Own("
+					} else {
+						"nikaia_std::arm::Arm::View("
+					},
+					")",
+				)
+			} else if !(self.facts.mixed_leaves.get(at) ?? true) {
+				emit_two("nikaia_std::either_text::either(", ")")
 			} else {
 				emit_two("", "")
 			}
@@ -664,7 +676,7 @@ impl EmitState {
 		out.push("{ let __part = ::std::string::ToString::to_string(&(")
 		self.emit_expr_as_written_open(world, walk, out, host, node, depth, flow, scope)
 		if markup {
-			out.push(")); if nikaia_std::html::is_plain(&__part) { Ok(__part) } else { Err(nikaia_std::html::HtmlError::NotPlain(::std::convert::Into::into(nikaia_std::text::escape_control(&__part)))) } }")
+			out.push(")); if ::html::is_plain(&__part) { Ok(__part) } else { Err(::html::HtmlError::NotPlain(::std::convert::Into::into(nikaia_std::text::escape_control(&__part)))) } }")
 		} else {
 			out.push(")); if db::is_identifier(&__part) { Ok(__part) } else { Err(db::NotIdentifier { part: ::std::convert::Into::into(nikaia_std::text::escape_control(&__part)) }) } }")
 		}
@@ -803,7 +815,7 @@ impl EmitState {
 		// **An arm's own value beside places that are lent** (ADR-views-v5 D5,
 		// #5761) is a temporary as long-lived as what the choice is bound to.
 		if self.facts.moved_reads.contains(key) {
-			out.push("&{ ")
+			out.push(if self.facts.mut_arm_reads.contains(key) { "&mut { " } else { "&{ " })
 			self.emit_expr_written(world, walk, out, host, node, depth, flow, scope)
 			out.push(" }")
 			return
@@ -949,7 +961,7 @@ impl EmitState {
 		}
 		// A `let mut` over a choice of places changes the one it comes to
 		// (ADR-views-v5 D18, #5761).
-		let changed = self.facts.mut_arm_reads.contains(at)
+		let changed = self.facts.mut_arm_reads.contains(at) && !self.facts.moved_reads.contains(at)
 		if changed {
 			out.push("&mut ")
 		}
@@ -1350,7 +1362,7 @@ impl EmitState {
 				EmitTail::Value,
 			),
 			// **Rust's own `unsafe`** (ADR-c-boundary-v2 D3); **a block of nothing but
-			// `assume`s, checked** (ADR-376 D2), holds nothing Rust calls
+			// `assume`s, checked** (ADR-contracts-v1 D26), holds nothing Rust calls
 			// unsafe, so it is written as a plain block.
 			Expr::Unsafe(block, _) => {
 				let only_checked_assumes = !self.unchecked_assumes
@@ -1649,7 +1661,7 @@ impl EmitState {
 			),
 			Expr::StructLit { name, fields, .. } => {
 				// **A literal or a copy of another package's type its rule is
-				// not proved of is checked as it is made** (ADR-369 D2, #714).
+				// not proved of is checked as it is made** (ADR-contracts-v1 D19, #714).
 				let checks = emit_rule_checks_of(self.facts, at)
 				if checks != null {
 					out.push("{ let __nikaia_rule = ")

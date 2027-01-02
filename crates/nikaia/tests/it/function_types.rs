@@ -13,7 +13,7 @@
 //! type — which is why it needs no words of its own.
 //!
 //! What the programs compute when they run is
-//! `tests/language/src/function_types.nika`; this file keeps how the types
+//! `tests/language/src/functions/types.nika`; this file keeps how the types
 //! parse, read back, fit, lower and are refused.
 
 use nikaia::testing::ast::Item;
@@ -339,9 +339,9 @@ fn a_pausing_lambda_handed_to_a_sync_type_is_refused() {
 /// And it is the **whole** message: the function *around* the lambda is not the
 /// one that has to answer for a failure the type refuses, so `NK2605` — *this
 /// function can fail because …* — does not stand beside it. Where the type
-/// **does** say `throws`, the failure travels to the caller by
-/// [ADR-288](../../../docs/specification/adr/adr-288.md) D15 and `NK2605` is
-/// right again.
+/// **does** say `throws`, handing the code over fails with nothing
+/// ([ADR-351](../../../docs/specification/adr/adr-351.md) D2, #5911), and a
+/// call that runs it fails with it: `NK2605` is right there.
 #[test]
 fn a_failing_lambda_handed_to_a_type_without_throws_is_refused() {
     const ERROR: &str = "enum E { Bad }\n\
@@ -362,8 +362,17 @@ fn a_failing_lambda_handed_to_a_type_without_throws_is_refused() {
     ));
     assert!(!allowed.iter().any(|f| f.code == "NK2606"), "{allowed:#?}");
     assert!(
-        allowed.iter().any(|f| f.code == "NK2605"),
-        "the failure does reach `main` here: {allowed:#?}"
+        !allowed.iter().any(|f| f.code == "NK2605"),
+        "nothing runs the code here: {allowed:#?}"
+    );
+
+    let run = findings(&format!(
+        "{ERROR}fn attempt(step: fn() throws) throws {{ step() }}\nfn main() {{ attempt(fn() {{ risky() }}) }}\n"
+    ));
+    assert_eq!(
+        run.iter().filter(|f| f.code == "NK2605").count(),
+        1,
+        "the failure reaches `main` through the call: {run:#?}"
     );
 }
 

@@ -2,9 +2,8 @@
 // `error[NK1343]: internal compiler error` at the `.nika` line, for `nikaia
 // run` and `nikaia check --rustc` alike, and `nikaia test` counts it as a
 // failure that `--bless` never blesses. The program below is refused by rustc
-// today (`contains(true)` on a list of numbers: std method arguments are
-// not checked against bound types, #1462 closed the number case only); when
-// that defect is fixed, put another one here.
+// today (`[null]`, whose element type nothing says, where NK1342 should refuse
+// it, #5412); when that defect is fixed, put another one here.
 use std::env
 use std::fs
 use std::process
@@ -28,7 +27,7 @@ fn shown(nikaia: String, tmp: ref fs::Root, label: String, args: Vec[String]) th
 fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
-    let refused = "fn main() throws {\n    let v = [1, 2, 3]\n    println(v.contains(true))\n}\n"
+    let refused = "fn main() throws {\n    let a = [null]\n    println(a.len())\n}\n"
     process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src", f"{tmp.path().to_text()}/tests"]).run()
     fs::write("nikaia.toml", tmp, "[package]\nname = \"refused\"\nversion = \"0.1.0\"\n")
     fs::write("src/main.nika", tmp, "fn main() {}\n")

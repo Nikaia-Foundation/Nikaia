@@ -1,6 +1,6 @@
 // #4611: `tools/registry -- publish` pushes the version's entry on a branch
 // `<name>-<version>` of the author's fork of the index and names the page the
-// pull request is opened at (ADR-registry-1 D1, D2). `--dry-run` prints the
+// pull request is opened at (ADR-registry-v3 D1, D2). `--dry-run` prints the
 // same entry and leaves neither tag nor branch. The version is refused once
 // the index holds it.
 use std::env
@@ -25,7 +25,7 @@ fn copy_tool(repo: String, tmp: ref fs::Root) throws {
 	fs::create_dir("tool/src", tmp; recursive: true)
 	let manifest = fs::read_to_string("nikaia.toml", tool)
 	fs::write("tool/nikaia.toml", tmp, manifest.replace("\"../../packages/", f"\"{repo}/packages/"))
-	for name in ["src/main.nika", "src/index.nika", "src/publish.nika", "src/check.nika", "src/workflows.nika", "src/pages.nika", "src/search.nika"] {
+	for name in ["src/main.nika", "src/index.nika", "src/publish.nika", "src/check.nika", "src/workflows.nika", "src/pages.nika", "src/search.nika", "src/facts.nika"] {
 		fs::write(f"tool/{name}", tmp, fs::read_to_string(name, tool))
 	}
 }

@@ -1,0 +1,51 @@
+// `nikaia check` of an app whose dependency was never built, so no
+// `nikaia.contracts` lies beside it: a `use` of the dependency's own directory
+// is read, by its last segment and by an `as` (ADR-286 D42). `run` says the
+// same afterwards.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn copied(tmp: String) -> String throws {
+	let dir = f"{tmp}/dependency_paths"
+	process::command(
+		"cp",
+		["-r", f"{root()}/tests/compiler/directory_packages/dependency_paths", dir.clone()],
+	).run()
+	return dir
+}
+
+/// What `nikaia COMMAND` says of the app, whose dependency's file is `source`.
+fn said(tmp: String, dir: String, command: String, source: String) throws {
+	fs::write(f"{dir}/lib/src/lib.nika", fs::Root::Anywhere, source)
+	let ran = process::command(toolchain(), [command]).dir(f"{dir}/app").run()
+	print(ran.stdout)
+	if !ran.ok { print(ran.stderr.replace(tmp, "TMP")) }
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	let dir = copied(at)
+	fs::write(
+		f"{dir}/app/src/main.nika",
+		fs::Root::Anywhere,
+		"use lib\n\nfn main() throws {\n\tprintln(lib::go(1))\n}\n",
+	)
+	let plain = "use model::rows\n\npub fn go(n: i64) -> i64 throws {\n\treturn rows::load(n)\n}\n"
+	let named = "use model::rows as r\n\npub fn go(n: i64) -> i64 throws {\n\treturn r::load(n)\n}\n"
+	said(at, dir, "check", plain)
+	said(at, dir, "check", named)
+	said(at, dir, "run", plain)
+	said(at, dir, "run", named)
+}

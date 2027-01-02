@@ -421,6 +421,9 @@ enum Seek {
 	Rebound(String),
 	/// The same without an assignment, which leaves the name its type (#5663).
 	BoundAnew(String),
+	/// The name bound by a `match` arm's pattern or a `select`'s, or the
+	/// `error` of a `catch`: with `Rebound`, every way to bind it again.
+	Patterned(String),
 	/// The same for any of these names: one walk where each name would take one.
 	ReboundAny(collections::BTreeSet[String]),
 	/// A `let mut` whose value is this name or a cut of it (#4360).
@@ -473,6 +476,17 @@ fn rebinds_in_statement(
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	return seek_statement(stmt, Seek::Rebound(name.clone()), words)
+}
+
+/// Whether `stmt`, or anything inside it, binds `name` again, a pattern's
+/// binding and a `catch`'s `error` counted.
+fn binds_in_statement(
+	stmt: ref Stmt,
+	name: String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	return rebinds_in_statement(stmt, name, words)
+		|| seek_statement(stmt, Seek::Patterned(name.clone()), words)
 }
 
 /// **Whether `body` may read a value of the list `name`** (#1587): `false`
@@ -537,6 +551,139 @@ fn uncut(expr: ref Expr) -> ref Expr {
 	}
 }
 
+/// **The items a write through all of `list` may change** (#5682), as
+/// `list|at|.fields` names them among what a block changes: each element of
+/// the list a cut is cut from (`xs|*|` of `xs[a..<b]`), of an inner list any
+/// it holds (`xs|[]|` of `xs[c]`), else every element under the path it goes
+/// through; nothing where it is no part of a name.
+fn items_place(list: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
+	let whole = uncut(list)
+	let path = path_of(whole, words)
+	if path != null {
+		return f"{path ?? ""}|*|"
+	}
+	match whole {
+		Expr::Index { base, .. } => {
+			let outer = path_of(uncut(base), words)
+			if outer != null {
+				return f"{outer ?? ""}|[]|"
+			}
+		},
+		else => {},
+	}
+	let under = written_place(whole, words) ?? return null
+	return f"{under}||"
+}
+
+/// The items a method that moves or overwrites them (`sort`, `fill`) changes
+/// of its receiver, a list or a cut of one ([`items_place`]); marked
+/// `xs|=|` where it puts no new value in (`sort`, `swap`), so what holds of
+/// every value of `xs` still does (#5682).
+fn items_moved(
+	receiver: ref Expr,
+	method: String,
+	words: ref winnow_grammar::InternerContext,
+) -> String? {
+	if keeps_items(method) || !keeps_length(method) {
+		return null
+	}
+	if method != "fill" {
+		let list = path_of(uncut(receiver), words)
+		if list != null {
+			return f"{list ?? ""}|=|"
+		}
+	}
+	return items_place(receiver, words)
+}
+
+/// **The items a `let mut` may write through the cuts `value` is or holds**
+/// (#5682), onto `out` ([`items_place`]): `let mut c = xs[a..<b]` is a view
+/// into `xs`, and `c[0] = v` writes `xs`. While `c` is still used `xs` is not
+/// read (NK2305), so what the `let` forgets is not known again before the
+/// last write through `c`.
+fn items_lent(
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	match value {
+		Expr::Index { index: Expr::Range { .. }, .. } => {
+			let place = items_place(value, words)
+			if place != null {
+				out.insert(place ?? "")
+			}
+		},
+		Expr::Tuple(parts, _) => items_lent_all(parts, words, out),
+		Expr::ListLit { items, .. } => items_lent_all(items, words, out),
+		Expr::ListRepeat { value: each, .. } => items_lent(each, words, out),
+		Expr::StructLit { fields, .. } => {
+			for field in fields {
+				items_lent(field.value ?? continue, words, out)
+			}
+		},
+		Expr::If { then_branch, else_branch, .. } => {
+			items_lent_tail(then_branch, words, out)
+			items_lent_tail(else_branch ?? return, words, out)
+		},
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				items_lent(arm.body, words, out)
+			}
+		},
+		Expr::Coalesce { value: held, fallback, .. } => {
+			items_lent(held, words, out)
+			items_lent(fallback, words, out)
+		},
+		Expr::TryCatch { expr, handler, .. } => {
+			items_lent(expr, words, out)
+			items_lent_tail(handler, words, out)
+		},
+		Expr::Try(inner, _) => items_lent(inner, words, out),
+		Expr::Block(block, _) => items_lent_tail(block, words, out),
+		Expr::Unsafe(block, _) => items_lent_tail(block, words, out),
+		else => {},
+	}
+}
+
+/// Whether `value` holds a cut through which a `let mut` may write the items
+/// of `list` ([`items_lent`]).
+fn lends_items(
+	value: ref Expr,
+	list: String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	let mut places: collections::BTreeSet[String] = collections::BTreeSet()
+	items_lent(value, words, places)
+	for place in places {
+		if path_within(list, place.split("|").next() ?? "") {
+			return true
+		}
+	}
+	return false
+}
+
+fn items_lent_all(
+	values: ref Vec[Expr],
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	for value in values {
+		items_lent(value, words, out)
+	}
+}
+
+fn items_lent_tail(
+	block: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	let last = block.stmts.last() ?? return
+	match last.node {
+		Stmt::Expr(value) => items_lent(value, words, out),
+		else => {},
+	}
+}
+
 /// The name a path starts at: `t` of `t.slots`, of `t.slots.len()`.
 fn path_root(path: String) -> String {
 	// Cut where the first field starts: no list of the parts is made (#4297).
@@ -552,6 +699,31 @@ fn path_within(path: String, within: String) -> bool {
 	// name of its own: no change after it moves it.
 	return path == within
 		|| (!path.contains("@") && (path.strip_prefix(within)?.starts_with(".") ?? false))
+}
+
+/// The `xs` of `xs.iter().enumerate()`, whose items are its elements, each
+/// beside its position; nothing for any other walk.
+pub fn enumerated_list(
+	walk: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+) -> ref Expr? {
+	return match walk {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			if !args.is_empty() || words.resolve(method) != "enumerate" {
+				return null
+			}
+			match receiver {
+				Expr::MethodCall { receiver: list, method: step, args: given, .. } => {
+					if !given.is_empty() || words.resolve(step) != "iter" {
+						return null
+					}
+					list
+				},
+				else => null,
+			}
+		},
+		else => null,
+	}
 }
 
 /// Whether `expr` is a path that `list` is, or is a part of: a change there
@@ -572,6 +744,21 @@ fn any_holds_path(
 ) -> bool {
 	for e in exprs {
 		if holds_path(e, list, words) {
+			return true
+		}
+	}
+	return false
+}
+
+/// As [`any_holds_path`], a cut asked as the list it is cut from (#5682): a
+/// `mut` parameter handed `xs[a..<b]` writes the items of `xs`.
+fn any_lends_path(
+	exprs: ref Vec[Expr],
+	list: String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	for e in exprs {
+		if holds_path(uncut(e), list, words) {
 			return true
 		}
 	}
@@ -615,14 +802,15 @@ fn keeps_items(method: String) -> bool {
 }
 
 /// **A method that may change an element of `list`**: one `keeps_items`
-/// does not know on the list itself, any method on a value it is a field of.
+/// does not know on the list itself or a cut of it, any method on a value it
+/// is a field of.
 fn changes_items_through(
 	receiver: ref Expr,
 	method: String,
 	list: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
-	let path = path_of(receiver, words) ?? return false
+	let path = path_of(uncut(receiver), words) ?? return false
 	if path == list {
 		return !keeps_items(method)
 	}
@@ -684,8 +872,21 @@ fn statement_says(
 				list,
 				written_place(target, words) ?? return false,
 			),
-			Stmt::Let { names, .. } => any_symbol(names, path_root(list), words),
-			Stmt::For { bindings, .. } => any_symbol(bindings, path_root(list), words),
+			// A `let mut` of a cut writes the list's items, and so does
+			// `for mut x in list` (#5682).
+			Stmt::Let { names, value, mutable, mut_names, .. } => any_symbol(
+				names,
+				path_root(list),
+				words,
+			)
+				|| ((mutable || mut_names.contains(true)) && lends_items(value, list, words)),
+			Stmt::For { bindings, iter, mutable, mut_names, .. } => any_symbol(
+				bindings,
+				path_root(list),
+				words,
+			)
+				|| ((mutable || mut_names.contains(true))
+						&& path_within(list, written_place(iter, words) ?? return false)),
 			else => false,
 		},
 		Seek::Rebound(wanted) => match stmt {
@@ -694,6 +895,10 @@ fn statement_says(
 			Stmt::For { bindings, caught, .. } => any_symbol(bindings, wanted, words)
 				|| any_symbol(caught_names(caught), wanted, words),
 			Stmt::Assign { target, .. } => is_variable(target, wanted, words),
+			else => false,
+		},
+		Seek::Patterned(name) => match stmt {
+			Stmt::For { handler, .. } => handler != null && name == "error",
 			else => false,
 		},
 		Seek::BoundAnew(wanted) => match stmt {
@@ -775,21 +980,40 @@ fn expression_says(
 				list,
 				words,
 			)
-				|| any_holds_path(args, list, words),
+				|| any_lends_path(args, list, words),
 			Expr::SafeMethod { receiver, method, args, .. } => changes_items_through(
 				receiver,
 				words.resolve(method),
 				list,
 				words,
 			)
-				|| any_holds_path(args, list, words),
-			Expr::Call { args, .. } => any_holds_path(args, list, words),
+				|| any_lends_path(args, list, words),
+			Expr::Call { args, .. } => any_lends_path(args, list, words),
 			Expr::Closure { body, .. } => seek_block(body, Seek::Mentioned(path_root(list)), words),
 			Expr::Spawn { body, .. } => seek_expr(body, Seek::Mentioned(path_root(list)), words),
 			else => false,
 		},
 		Seek::Rebound(name) | Seek::BoundAnew(name) => match expr {
 			Expr::Closure { params, .. } => any_symbol(params, name, words),
+			else => false,
+		},
+		Seek::Patterned(name) => match expr {
+			Expr::Match { arms, .. } => {
+				let mut named: Vec[String] = []
+				for arm in arms {
+					frame_pattern_names(arm.pattern, words, named)
+				}
+				named.contains(name)
+			},
+			Expr::Select(arms, _, _, _, _, _) => {
+				for arm in arms {
+					if words.resolve(arm.binding ?? continue) == name {
+						return true
+					}
+				}
+				false
+			},
+			Expr::TryCatch { .. } => name == "error",
 			else => false,
 		},
 		Seek::ReboundAny(names) => match expr {

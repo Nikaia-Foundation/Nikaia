@@ -66,6 +66,11 @@
 //! **And `map_clone`**: `.map(fn(x) { x.clone() })` lowers as written, the
 //! house style of `tools/*.nika` (P5d's `project_check_check`).
 //!
+//! **And `dropping_references`**: `match table { null => {}, table => … }`
+//! gives the arm's `table` the name of the one matched on, and the early free
+//! of the outer one is written there, on the arm's view (`modules.nika`'s
+//! `modules_uses`). It frees nothing; the value goes at the end of its scope.
+//!
 //! **And `needless_as_bytes`**: `text.bytes.len()` lowers as
 //! `text.as_bytes().len()` (`sysroot_package.nika`, S1).
 //!
@@ -130,6 +135,7 @@
 #![deny(unsafe_code)]
 #![allow(
     unused_unsafe,
+    dropping_references,
     clippy::if_same_then_else,
     clippy::needless_bool,
     clippy::match_single_binding,
@@ -140,6 +146,7 @@
     clippy::eq_op,
     clippy::op_ref,
     clippy::collapsible_if,
+    clippy::possible_missing_else,
     clippy::map_identity,
     clippy::manual_is_multiple_of,
     clippy::manual_clear,

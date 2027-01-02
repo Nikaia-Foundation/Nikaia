@@ -78,11 +78,11 @@ pub fn choice_names(intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar
     let mut handed: Vec<winnow_grammar::Symbol> = vec![];
     let mut before: Vec<winnow_grammar::Symbol> = vec![];
     for i in 0..names {
-        handed.push(intern(&format!("__handed{}_{}", at, i)));
-        before.push(intern(&format!("__before{}_{}", at, i)));
+        handed.push(intern(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at, __nikaia_f1 = i] 49, "__handed{}_{}", __nikaia_f0, __nikaia_f1)));
+        before.push(intern(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at, __nikaia_f1 = i] 49, "__before{}_{}", __nikaia_f0, __nikaia_f1)));
     }
     let arms = width.wrapping_neg();
-    ChoiceNames { key: intern(&format!("__chosen{}_{}", at, arms)), handed, before }
+    ChoiceNames { key: intern(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at, __nikaia_f1 = arms] 49, "__chosen{}_{}", __nikaia_f0, __nikaia_f1)), handed, before }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -487,7 +487,7 @@ pub(crate) fn choice_written(names: &ChoiceNames, choice: Expr, inside: bool) ->
         key = body;
         let mut arms: Vec<MatchArm> = vec![];
         let last = (writing.bodies.len() as i64).saturating_sub(1);
-        for (at, block) in writing.bodies.into_iter().enumerate().map(|(at, item)| (at as i64, item)) { arms.push(MatchArm { pattern: if at == last { MatchPattern::Otherwise } else { MatchPattern::Literal(choice_number(at, read)) }, guard: None, body: Expr::Block(block, node_id::NodeId::parsed().at(read.0, read.1)) }); }
+        for (at, block) in writing.bodies.drain(..).enumerate().map(|(at, item)| (at as i64, item)) { arms.push(MatchArm { pattern: if at == last { MatchPattern::Otherwise } else { MatchPattern::Literal(choice_number(at, read)) }, guard: None, body: Expr::Block(block, node_id::NodeId::parsed().at(read.0, read.1)) }); }
         body = Expr::Match { value: nikaia_std::block::Boxed::new(Expr::Variable(names.key, node_id::NodeId::parsed().at(read.0, read.1))), arms, id: node_id::NodeId::parsed().at(read.0, read.1) };
     }
     let lambda = Expr::Closure { params, types: taken.types, mutable: taken.mutable, body: Block { stmts: vec![choice_statement(body, read)] }, id: node_id::NodeId::parsed().at(read.0, read.1) };

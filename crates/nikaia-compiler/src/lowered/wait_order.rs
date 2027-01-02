@@ -176,7 +176,7 @@ pub(crate) fn wait_order_check(state: &mut CheckState, world: &CheckWorld<'_, '_
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn wait_order_function(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, body: &Block, span: &Span) {
-    let mut walk = WaitOrderWalk { ends: vec![], events: vec![], tasks: vec![WaitOrderTask { name: format!("`{}`", name), node: String::from(""), span: *span }], names: vec![], floor: 0, assigned: wait_order_assigned(world, body), task: 0, race: -1, arm: -1, from: -1, races: vec![], calls: vec![nikaia_std::block::Text::from(name.to_string())], groups: 0, grouped: vec![], at: *span };
+    let mut walk = WaitOrderWalk { ends: vec![], events: vec![], tasks: vec![WaitOrderTask { name: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), node: String::from(""), span: span.clone() }], names: vec![], floor: 0, assigned: wait_order_assigned(world, body), task: 0, race: -1, arm: -1, from: -1, races: vec![], calls: vec![nikaia_std::block::Text::from(name.to_string())], groups: 0, grouped: vec![], at: span.clone() };
     wait_order_block(&mut walk, world, body);
     if walk.ends.is_empty() && walk.tasks.len() == 1 { return; }
     let edges = wait_order_edges(&walk);
@@ -255,9 +255,9 @@ pub(crate) fn wait_order_assigned_expr(world: &CheckWorld<'_, '_, '_, '_, '_, '_
 // this was written - see `contracts::sync`.
 pub(crate) fn wait_order_block(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block) {
     let mark = walk.names.len() as i64;
-    let around = walk.at;
+    let around = walk.at.clone();
     for stmt in block.stmts.iter() {
-        walk.at = stmt.span;
+        walk.at = stmt.span.clone();
         wait_order_stmt(walk, world, &stmt.node);
     }
     walk.at = around;
@@ -281,8 +281,8 @@ pub(crate) fn wait_order_stmt(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '
             if id >= 0 {
                 match (&walk.ends[nikaia_std::index::at(id)]).kind {
                     WaitOrderKind::Receiver => {
-                        let node = format!("data:{}", unsafe { nikaia_std::proven::read(&walk.ends, (id) as usize) }.site);
-                        let label = format!("`{}`", unsafe { nikaia_std::proven::read(&walk.ends, (id) as usize) }.name);
+                        let node = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unsafe { nikaia_std::proven::read(&walk.ends, (id) as usize) }.site] 5 + nikaia_std::block::room(__nikaia_f0), "data:{}", __nikaia_f0);
+                        let label = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unsafe { nikaia_std::proven::read(&walk.ends, (id) as usize) }.name] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0);
                         wait_order_event(walk, WaitOrderStep::Wait, id, &node, &label);
                     },
                     _ => { },
@@ -320,7 +320,7 @@ pub(crate) fn wait_order_let(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_
         let name = *name;
         words.push_in(nikaia_std::block::Text::from(world.words.resolve(name).to_string()), nikaia_std::block::place::Block);
     }
-    let site = format!("c{}", walk.at.start); #[allow(unused_mut, clippy::redundant_locals)] let mut words = words;
+    let site = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = walk.at.start] 21, "c{}", __nikaia_f0); #[allow(unused_mut, clippy::redundant_locals)] let mut words = words;
     if words.len() == 2 && wait_order_made_by(world, value, "bounded") {
         wait_order_expr(walk, world, value);
         let sender = wait_order_new_end(walk, WaitOrderKind::Sender, &nikaia_std::block::Text::from(site.to_string()), &nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&words, (0) as usize) }).to_string()));
@@ -370,7 +370,7 @@ pub(crate) fn wait_order_let(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 let cloned = wait_order_variable(&walk, world, receiver);
                 if cloned >= 0 && world.words.resolve(method) == "clone" {
-                    let kind = (&walk.ends[nikaia_std::index::at(cloned)]).kind;
+                    let kind = (&walk.ends[nikaia_std::index::at(cloned)]).kind.clone();
                     let site = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&walk.ends, (cloned) as usize) }.site.to_string());
                     let copy = wait_order_new_end(walk, kind, &site, &nikaia_std::block::Text::from(name.to_string()));
                     wait_order_bind(walk, name, copy);
@@ -460,12 +460,12 @@ pub(crate) fn wait_order_bind(walk: &mut WaitOrderWalk, name: String, id: i64) {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn wait_order_event(walk: &mut WaitOrderWalk, step: WaitOrderStep, end: i64, node: &str, label: &str) { walk.events.push(WaitOrderEvent { task: walk.task, step, end, node: nikaia_std::block::Text::from(node.to_string()), label: nikaia_std::block::Text::from(label.to_string()), span: walk.at, race: walk.race, arm: walk.arm, from: walk.from }); }
+pub(crate) fn wait_order_event(walk: &mut WaitOrderWalk, step: WaitOrderStep, end: i64, node: &str, label: &str) { walk.events.push(WaitOrderEvent { task: walk.task, step, end, node: nikaia_std::block::Text::from(node.to_string()), label: nikaia_std::block::Text::from(label.to_string()), span: walk.at.clone(), race: walk.race, arm: walk.arm, from: walk.from }); }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn wait_order_wait(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, end: i64, node: &str, label: &str) {
-    let at = walk.at;
+    let at = walk.at.clone();
     walk.at = wait_order_span(world, expr, &at);
     wait_order_event(walk, WaitOrderStep::Wait, end, node, label);
     walk.at = at;
@@ -494,7 +494,7 @@ pub(crate) fn wait_order_expr(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '
             match (&walk.ends[nikaia_std::index::at(id)]).kind {
                 WaitOrderKind::Future => {
                     let node = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&walk.ends, (id) as usize) }.site.to_string());
-                    let label = format!("the end of `{}`", unsafe { nikaia_std::proven::read(&walk.ends, (id) as usize) }.name);
+                    let label = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unsafe { nikaia_std::proven::read(&walk.ends, (id) as usize) }.name] 13 + nikaia_std::block::room(__nikaia_f0), "the end of `{}`", __nikaia_f0);
                     wait_order_wait(walk, world, expr, id, &node, &label);
                 },
                 _ => { },
@@ -522,7 +522,7 @@ pub(crate) fn wait_order_expr(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '
             walk.groups -= 1;
             while (walk.grouped.len() as i64) > mark {
                 let task = match walk.grouped.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
-                let label = format!("the end of {}", task.name);
+                let label = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = task.name] 11 + nikaia_std::block::room(__nikaia_f0), "the end of {}", __nikaia_f0);
                 wait_order_wait(walk, world, expr, -1, &task.node, &label);
             }
         },
@@ -532,7 +532,7 @@ pub(crate) fn wait_order_expr(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '
                 let outer = nikaia_std::block::List::from_array_in([walk.race, walk.arm, walk.from], nikaia_std::block::place::Block);
                 walk.race = walk.races.len() as i64;
                 walk.from = walk.events.len() as i64;
-                let at = walk.at;
+                let at = walk.at.clone();
                 walk.races.push(WaitOrderRace { span: wait_order_span(world, expr, &at), arms: arms.len() as i64 });
                 let mut k: i64 = 0;
                 for arm in arms.iter() {
@@ -672,10 +672,10 @@ pub(crate) fn wait_order_method(walk: &mut WaitOrderWalk, world: &CheckWorld<'_,
     let site = nikaia_std::block::Text::from((&walk.ends[(id) as usize]).site.to_string());
     let name = &unsafe { nikaia_std::proven::read(&walk.ends, (id) as usize) }.name;
     match unsafe { nikaia_std::proven::read(&walk.ends, (id) as usize) }.kind {
-        WaitOrderKind::Receiver => { if method == "recv" { ({ let __nikaia_arg4 = &format!("data:{}", site); let __nikaia_arg5 = &format!("`{}`", name); wait_order_wait(walk, world, expr, id, __nikaia_arg4, __nikaia_arg5) }); } },
-        WaitOrderKind::Sender => { if method == "send" { ({ let __nikaia_arg4 = &format!("space:{}", site); let __nikaia_arg5 = &format!("room in `{}`", name); wait_order_wait(walk, world, expr, id, __nikaia_arg4, __nikaia_arg5) }); } },
-        WaitOrderKind::Handle => { if method == "join" { ({ let __nikaia_arg5 = &format!("the end of `{}`", name); wait_order_wait(walk, world, expr, id, &site, __nikaia_arg5) }); } },
-        WaitOrderKind::Answer => { if method == "wait" { ({ let __nikaia_arg4 = &format!("reply:{}", site); let __nikaia_arg5 = &format!("the answer `{}`", name); wait_order_wait(walk, world, expr, id, __nikaia_arg4, __nikaia_arg5) }); } },
+        WaitOrderKind::Receiver => { if method == "recv" { ({ let __nikaia_arg4 = &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = site] 5 + nikaia_std::block::room(__nikaia_f0), "data:{}", __nikaia_f0); let __nikaia_arg5 = &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0); wait_order_wait(walk, world, expr, id, __nikaia_arg4, __nikaia_arg5) }); } },
+        WaitOrderKind::Sender => { if method == "send" { ({ let __nikaia_arg4 = &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = site] 6 + nikaia_std::block::room(__nikaia_f0), "space:{}", __nikaia_f0); let __nikaia_arg5 = &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 10 + nikaia_std::block::room(__nikaia_f0), "room in `{}`", __nikaia_f0); wait_order_wait(walk, world, expr, id, __nikaia_arg4, __nikaia_arg5) }); } },
+        WaitOrderKind::Handle => { if method == "join" { ({ let __nikaia_arg5 = &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 13 + nikaia_std::block::room(__nikaia_f0), "the end of `{}`", __nikaia_f0); wait_order_wait(walk, world, expr, id, &site, __nikaia_arg5) }); } },
+        WaitOrderKind::Answer => { if method == "wait" { ({ let __nikaia_arg4 = &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = site] 6 + nikaia_std::block::room(__nikaia_f0), "reply:{}", __nikaia_f0); let __nikaia_arg5 = &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 13 + nikaia_std::block::room(__nikaia_f0), "the answer `{}`", __nikaia_f0); wait_order_wait(walk, world, expr, id, __nikaia_arg4, __nikaia_arg5) }); } },
         _ => { },
     }
 }
@@ -728,9 +728,9 @@ pub(crate) fn wait_order_call(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn wait_order_task(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, name: &str) -> String {
-    let shown = if name == "" { String::from("a task") } else { format!("task `{}`", name) };
+    let shown = if name == "" { String::from("a task") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 7 + nikaia_std::block::room(__nikaia_f0), "task `{}`", __nikaia_f0) };
     let task = walk.tasks.len() as i64;
-    let started = WaitOrderTask { name: shown, node: format!("end:t{}", id_of(expr)), span: wait_order_span(world, expr, &walk.at) };
+    let started = WaitOrderTask { name: shown, node: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = id_of(expr)] 25, "end:t{}", __nikaia_f0), span: wait_order_span(world, expr, &walk.at.clone()) };
     walk.tasks.push(started.clone());
     let parent = walk.task;
     let outer = nikaia_std::block::List::from_array_in([walk.race, walk.arm, walk.from], nikaia_std::block::place::Block);
@@ -815,9 +815,9 @@ pub(crate) fn wait_order_edges(walk: &WaitOrderWalk) -> Vec<WaitOrderEdge> {
 // this was written - see `contracts::sync`.
 pub(crate) fn wait_order_owed(end: &WaitOrderEnd) -> String {
     match end.kind {
-        WaitOrderKind::Sender => format!("data:{}", end.site),
-        WaitOrderKind::Receiver => format!("space:{}", end.site),
-        WaitOrderKind::Slot => format!("reply:{}", end.site),
+        WaitOrderKind::Sender => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = end.site] 5 + nikaia_std::block::room(__nikaia_f0), "data:{}", __nikaia_f0),
+        WaitOrderKind::Receiver => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = end.site] 6 + nikaia_std::block::room(__nikaia_f0), "space:{}", __nikaia_f0),
+        WaitOrderKind::Slot => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = end.site] 6 + nikaia_std::block::room(__nikaia_f0), "reply:{}", __nikaia_f0),
         _ => String::from(""),
     }
 }
@@ -944,8 +944,8 @@ pub(crate) fn wait_order_index(nodes: &[String], node: &str) -> i64 {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn wait_order_step(edge: &WaitOrderEdge) -> String {
-    if edge.held == "" { return format!("{} waits on {} before it ends", edge.who, edge.label); }
-    format!("{} waits on {} while it holds `{}`", edge.who, edge.label, edge.held)
+    if edge.held == "" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = edge.who, __nikaia_f1 = edge.label] 25 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} waits on {} before it ends", __nikaia_f0, __nikaia_f1); }
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = edge.who, __nikaia_f1 = edge.label, __nikaia_f2 = edge.held] 28 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} waits on {} while it holds `{}`", __nikaia_f0, __nikaia_f1, __nikaia_f2)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -971,7 +971,7 @@ pub(crate) fn wait_order_report_cycle(state: &mut CheckState, cycle: &[WaitOrder
     }
     let drop: String = String::from("drop the end before the wait (move the wait after its last use)"); #[allow(unused_mut, clippy::redundant_locals)] let mut steps = steps; #[allow(unused_mut, clippy::redundant_locals)] let mut sites = sites;
     if sites.len() == 1 && !many && wait_order_all_on_channels(cycle) {
-        state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: unsafe { nikaia_std::proven::read(&cycle, (0) as usize) }.span, code: String::from("NK2720"), message: format!("These tasks can wait on each other in a circle: {}.", nikaia_std::block::Text::from(steps.join("; "))), notes: vec![String::from("A task may wait only on what nothing it still holds is owed to (ADR-wait-order-v1 D1, D2): every end it holds is owed above the wait, and these waits leave no order."), String::from("A task that sends on the channel it waits on owes that channel its data: once the channel is empty it waits for a send only it could make, with `send` or `try_send` (ADR-wait-order-v1 D5).")], help: Some(format!("Ways out: keep the frontier in a local list instead of a channel; have workers send what they find to one collector task that holds the channel's only sender and drops it when nothing is left; {}.", drop)), labels, edit: None });
+        state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: unsafe { nikaia_std::proven::read(&cycle, (0) as usize) }.span, code: String::from("NK2720"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(steps.join("; "))] 49 + nikaia_std::block::room(__nikaia_f0), "These tasks can wait on each other in a circle: {}.", __nikaia_f0), notes: vec![String::from("A task may wait only on what nothing it still holds is owed to (ADR-wait-order-v1 D1, D2): every end it holds is owed above the wait, and these waits leave no order."), String::from("A task that sends on the channel it waits on owes that channel its data: once the channel is empty it waits for a send only it could make, with `send` or `try_send` (ADR-wait-order-v1 D5).")], help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = drop] 194 + nikaia_std::block::room(__nikaia_f0), "Ways out: keep the frontier in a local list instead of a channel; have workers send what they find to one collector task that holds the channel's only sender and drops it when nothing is left; {}.", __nikaia_f0)), labels, edit: None });
         return;
     }
     #[allow(unused_mut)] let mut ways: Vec<String> = nikaia_std::block::List::from_array_in([drop], nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut steps = steps; #[allow(unused_mut, clippy::redundant_locals)] let mut sites = sites;
@@ -986,7 +986,7 @@ pub(crate) fn wait_order_report_cycle(state: &mut CheckState, cycle: &[WaitOrder
     if once { ways.push_in(own, nikaia_std::block::place::Block); } else { rest.push_in(own, nikaia_std::block::place::Block); }
     ways.reserve_in(rest.iter().size_hint().0, nikaia_std::block::place::Block); for way in rest.iter() { ways.push_in(nikaia_std::block::Text::from(way.to_string()), nikaia_std::block::place::Block); }
     let at = unsafe { nikaia_std::proven::read(&cycle, (0) as usize) }.span;
-    state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: at, code: String::from("NK2720"), message: format!("These tasks can wait on each other in a circle: {}.", nikaia_std::block::Text::from(steps.join("; "))), notes: vec![String::from("A task may wait only on what nothing it still holds is owed to (ADR-wait-order-v1 D1, D2): every end it holds is owed above the wait, and these waits leave no order.")], help: Some(format!("Ways out: {}.", nikaia_std::block::Text::from(ways.join("; ")))), labels, edit: None });
+    state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: at, code: String::from("NK2720"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(steps.join("; "))] 49 + nikaia_std::block::room(__nikaia_f0), "These tasks can wait on each other in a circle: {}.", __nikaia_f0), notes: vec![String::from("A task may wait only on what nothing it still holds is owed to (ADR-wait-order-v1 D1, D2): every end it holds is owed above the wait, and these waits leave no order.")], help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(ways.join("; "))] 11 + nikaia_std::block::room(__nikaia_f0), "Ways out: {}.", __nikaia_f0)), labels, edit: None });
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1005,7 +1005,7 @@ pub(crate) fn wait_order_report_race(state: &mut CheckState, edges: &[WaitOrderE
     for edge in edges.iter() {
         if edge.race == race && !seen.contains(&edge.wait) {
             seen.push_in(edge.wait, nikaia_std::block::place::Block);
-            labels.push(CheckLabel { span: edge.span, word: String::from(""), text: format!("waits on {}", edge.label), main: false });
+            labels.push(CheckLabel { span: edge.span, word: String::from(""), text: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = edge.label] 9 + nikaia_std::block::room(__nikaia_f0), "waits on {}", __nikaia_f0), main: false });
         }
     }
     labels.push(CheckLabel { span: at, word: String::from(""), text: String::from("no arm has an order"), main: true });

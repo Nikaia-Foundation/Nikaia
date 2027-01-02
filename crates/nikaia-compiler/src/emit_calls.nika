@@ -54,7 +54,10 @@ fn call_asked_name(
 /// name is the one that answers.** A program with its own `fn read` has a name
 /// `std` also has, and falling through once the local entry says *this does not
 /// pause* would put an `.await` on a call to a function that is not a future.
+/// A call in `code` runs a parameter or a local (`run_code_calls`), which hides
+/// a function of its name: `null`.
 fn call_pausing_key(
+	code: ref collections::BTreeSet[i64],
 	words: ref winnow_grammar::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	through: ref collections::BTreeMap[i64, String],
@@ -62,6 +65,9 @@ fn call_pausing_key(
 	library: ref Ledger,
 	func: ref Expr,
 ) -> String? {
+	if code.contains(node_key(func)) {
+		return null
+	}
 	let name = call_asked_name(words, aliases, through, func) ?? return null
 	let constructor = f"{name}::new"
 	if own.functions.contains_key(name) {
@@ -107,7 +113,10 @@ fn call_fails_state(ledger: ref Ledger, name: String) -> i64 {
 /// (ADR-rust-boundary-1 D20) - the first that has one answers.
 /// The name is unaliased first (ADR-286 D12, #2612): `p::exit` after `use
 /// std::process as p` owes the `?` that `process::exit` does.
+/// A call in `code` runs a parameter or a local, whose type says whether it
+/// fails (`run_code_fails`): no.
 fn call_can_fail(
+	code: ref collections::BTreeSet[i64],
 	words: ref winnow_grammar::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	through: ref collections::BTreeMap[i64, String],
@@ -116,6 +125,9 @@ fn call_can_fail(
 	described: ref Ledger,
 	func: ref Expr,
 ) -> bool {
+	if code.contains(node_key(func)) {
+		return false
+	}
 	let name = call_asked_name(words, aliases, through, func) ?? return false
 	let constructor = f"{name}::new"
 	let mut state = call_fails_state(own, name)

@@ -44,21 +44,134 @@ pub fn prover_mut_param_in(params: &collections::BTreeMap<String, Vec<bool>>, ca
     true
 }
 
-pub fn prover_code_params(args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, Vec<bool>> {
+pub fn prover_code_params(args: &[FnArg], body: &Block, own: &Ledger, library: &Ledger, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, Vec<bool>> {
+    let bound = prover_code_names(body, own, library, words);
     let mut code: collections::BTreeMap<String, Vec<bool>> = collections::BTreeMap::new();
     for arg in args.iter() {
-        if (*arg.ty.code).is_none() || arg.ty.is_nullable { continue; }
         let named = nikaia_std::block::Text::from(words.resolve(arg.name).to_string());
-        if rebinds(body, &named, words) { continue; }
         let mut flags: Vec<bool> = vec![];
-        flags.reserve(arg.ty.generics.iter().size_hint().0); for part in arg.ty.generics.iter() { flags.push(part.is_mut); }
+        if (*arg.ty.code).is_some() && !arg.ty.is_nullable && !bound.contains(nikaia_std::index::as_text(&named)) && !rebinds(body, &named, words) { flags.reserve(arg.ty.generics.iter().size_hint().0); for part in arg.ty.generics.iter() { flags.push(part.is_mut); } }
         code.insert(named, flags);
     }
+    for name in bound.iter() { code.insert(nikaia_std::block::Text::from(name.to_string()), vec![]); }
     code
 }
 
-pub fn prover_arg_may_change(params: &collections::BTreeMap<String, Vec<bool>>, code: &collections::BTreeMap<String, Vec<bool>>, callee: &str, index: i64) -> bool {
-    let flags = match code.get(nikaia_std::index::as_text(&callee)) { Some(__nikaia_value) => __nikaia_value, None => return prover_mut_param_in(params, callee, index) };
+pub(crate) fn prover_code_names(body: &Block, own: &Ledger, library: &Ledger, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+    let mut bound: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut made: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut blocks: Vec<&Block> = vec![body];
+    let mut nodes: Vec<&Expr> = vec![];
+    while !blocks.is_empty() {
+        let next = match blocks.pop() { Some(__nikaia_value) => __nikaia_value, None => return bound };
+        for stmt in next.stmts.iter() {
+            match &stmt.node {
+                Stmt::Let { names, value, .. } => {
+                    if names.len() > 1 || prover_code_value(value, own, library, words) {
+                        for name in names.iter() {
+                            let name = *name;
+                            bound.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                        }
+                    } else {
+                        match value {
+                            Expr::Call { func, .. } => {
+                                let func = nikaia_std::boxed::open(func);
+                                made.reserve_in(names.iter().size_hint().0, nikaia_std::block::place::Block); for name in names.iter() {
+                                    let name = *name;
+                                    made.push_in((nikaia_std::block::Text::from(words.resolve(name).to_string()), nikaia_std::index::or(outside_source_named(func, words), || "".into())), nikaia_std::block::place::Block);
+                                }
+                            },
+                            _ => { },
+                        }
+                    }
+                },
+                Stmt::Comptime { name, value, .. } => {
+                    let name = *name;
+                    if prover_code_value(value, own, library, words) { bound.insert(nikaia_std::block::Text::from(words.resolve(name).to_string())); }
+                },
+                Stmt::For { bindings, .. } => {
+                    for name in bindings.iter() {
+                        let name = *name;
+                        bound.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                    }
+                },
+                _ => { },
+            }
+            nodes.clear();
+            check_visit_stmt_into(&stmt.node, &mut nodes);
+            for expr in nodes.iter() {
+                let expr = *expr;
+                match expr {
+                    Expr::Closure { params, .. } => {
+                        for name in params.iter() {
+                            let name = *name;
+                            bound.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                        }
+                    },
+                    Expr::Match { arms, .. } => { for arm in arms.iter() { prover_pattern_names(&arm.pattern, words, &mut bound); } },
+                    _ => { },
+                }
+            }
+            check_visit_stmt_blocks_of(&stmt.node, &nodes, &mut blocks);
+        }
+    }
+    let mut grown = true;
+    while grown {
+        grown = false;
+        for (name, maker) in made.iter() {
+            if bound.contains(nikaia_std::index::as_text(&maker)) && !bound.contains(nikaia_std::index::as_text(&name)) {
+                bound.insert(nikaia_std::block::Text::from(name.to_string()));
+                grown = true;
+            }
+        }
+    }
+    bound
+}
+
+pub(crate) fn prover_code_value(value: &Expr, own: &Ledger, library: &Ledger, words: &winnow_grammar::InternerContext) -> bool {
+    match value {
+        Expr::LitInt { .. } => false,
+        Expr::LitFloat(_, _) => false,
+        Expr::LitStr { .. } => false,
+        Expr::LitInterpolated { .. } => false,
+        Expr::LitChar(_, _) => false,
+        Expr::LitBool(_, _) => false,
+        Expr::ListLit { .. } => false,
+        Expr::StructLit { .. } => false,
+        Expr::Unary { .. } => false,
+        Expr::Binary { .. } => false,
+        Expr::Call { func, .. } => {
+            let func = nikaia_std::boxed::open(func);
+            let callee = match outside_source_named(func, words) { Some(__nikaia_value) => __nikaia_value, None => return true };
+            let contract = match own.functions.get(nikaia_std::index::as_text(&callee)) { Some(__nikaia_value) => __nikaia_value, None => match library.functions.get(nikaia_std::index::as_text(&callee)) { Some(__nikaia_value) => __nikaia_value, None => return true } };
+            let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return true };
+            let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+            prover_code_type(result)
+        },
+        _ => true,
+    }
+}
+
+pub(crate) fn prover_code_type(ty: &Ty) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
+    match ty {
+        Ty::Named { .. } => false,
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        _ => true,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
+    }
+}
+
+pub fn prover_arg_may_change(state: &ProverState, callee: &str, index: i64) -> bool {
+    let flags = match state.code_params.get(nikaia_std::index::as_text(&callee)) { Some(__nikaia_value) => __nikaia_value, None => match state.mut_params.get(nikaia_std::index::as_text(&callee)) { Some(__nikaia_value) => __nikaia_value, None => return prover_mut_param_in(&state.lent_params, callee, index) } };
     if index < flags.len() as i64 { return *(&flags[nikaia_std::index::at(index)]); }
     true
 }
@@ -632,7 +745,7 @@ pub(crate) fn outside_fills_stmt<'a>(stmt: &'a Stmt, tainted: &mut collections::
 
 pub(crate) fn outside_field(base: &Expr, name: winnow_grammar::Symbol, words: &winnow_grammar::InternerContext, state: &ProverState) -> Option<String> {
     let owner = match state.field_owners.get(&(id_of(base) as i64)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let key = format!("{}.{}", owner, words.resolve(name));
+    let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = words.resolve(name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
     match *nikaia_std::index::get(&state.outside.fields, &key) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -740,7 +853,7 @@ pub(crate) fn prover_outside_function<'a>(found: &mut ProverOutside, item: &'a S
             let name = *name;
             let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => return };
             let plain = words.resolve(symbol);
-            let key = if owner.is_some() { format!("{}::{}", nikaia_std::index::or(owner, || ""), plain) } else { nikaia_std::block::Text::from(plain.to_string()) };
+            let key = if owner.is_some() { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(owner, || ""), __nikaia_f1 = plain] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1) } else { nikaia_std::block::Text::from(plain.to_string()) };
             let mut tainted: collections::BTreeSet<String> = collections::BTreeSet::new();
             let mut sources: collections::BTreeMap<String, String> = collections::BTreeMap::new();
             if ret_type.is_some() { found.returning.insert(nikaia_std::block::Text::from(key.to_string())); }
@@ -1212,7 +1325,7 @@ impl OutsideProof {
     }
     pub(crate) fn forget(&mut self, name: &str) {
         let at = match *nikaia_std::index::get(&self.params, name) {
-            Some(__nikaia_it) => Some(*__nikaia_it),
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         };
         if at.is_some() {
@@ -1822,7 +1935,7 @@ pub(crate) fn prover_outside_expr(found: &mut ProverOutside, expr: &Expr, key: &
             let owner = words.resolve(name);
             for field in fields.iter() {
                 let named = words.resolve(field.name);
-                let at = format!("{}.{}", owner, named);
+                let at = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = named] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
                 if found.fields.contains_key(nikaia_std::index::as_text(&at)) { continue; }
                 match &field.value {
                     None => {

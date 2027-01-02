@@ -1,0 +1,58 @@
+// ADR-tail-calls-v1 D2 and ADR-views-v5 D36 together (#5019): the owned version
+// of a function that rebuilds a list of structs is a loop, and each turn puts its
+// cell into the box it took the next one out of. Two million cells need no deep
+// stack and no allocation. A list read again is lent and stays as it was. The
+// empty `.stderr` holds that the generated loops give no warning.
+use std::mem
+
+struct Link { value: i64, next: Link? }
+
+fn made(n: i64) -> Link? {
+	if n == 0 { return null }
+	return Link { value: n, next: made(n - 1) }
+}
+
+fn total(l: Link?, sum: i64) -> i64 {
+	return match l {
+		null => sum,
+		n => total(n.next, sum + n.value),
+	}
+}
+
+fn grown(l: Link?) -> Link? {
+	return match l {
+		null => null,
+		n => Link { value: n.value + 1, next: grown(n.next) },
+	}
+}
+
+fn even(l: Link?) -> Link? {
+	return match l {
+		null => null,
+		n => if n.value % 2 == 1 { even(n.next) } else {
+			Link { value: n.value, next: even(n.next) }
+		},
+	}
+}
+
+// A cell more for each: the box it has holds the new one.
+fn doubled(l: Link?) -> Link? {
+	return match l {
+		null => null,
+		n => Link { value: n.value, next: Link { value: 0, next: doubled(n.next) } },
+	}
+}
+
+fn main() throws {
+	let list = made(2000000)
+	let before = mem::allocations()
+	let more = grown(list)
+	println(f"grown, allocations: {mem::allocations() - before}")
+	println(total(more, 0))
+	let some = even(more)
+	println(total(some, 0))
+	println(total(doubled(made(9)), 0))
+	let kept = made(4)
+	println(total(grown(kept), 0))
+	println(total(kept, 0))
+}

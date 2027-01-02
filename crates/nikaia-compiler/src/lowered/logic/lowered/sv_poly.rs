@@ -237,7 +237,7 @@ pub fn sv_poly_text(p: &SvPoly) -> String {
         let mut atoms: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         atoms.reserve_in((*unsafe { nikaia_std::proven::read(&p.monos, (i) as usize) }).iter().size_hint().0, nikaia_std::block::place::Block); for a in (*unsafe { nikaia_std::proven::read(&p.monos, (i) as usize) }).iter() {
             let a = *a;
-            atoms.push_in(format!("{}", a), nikaia_std::block::place::Block);
+            atoms.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a] 20, "{}", __nikaia_f0), nikaia_std::block::place::Block);
         }
         words.push_in(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus((*(&p.coefs[(i) as usize])).to_text(), ":")), nikaia_std::block::Text::from(atoms.join(".")))), nikaia_std::block::place::Block);
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };

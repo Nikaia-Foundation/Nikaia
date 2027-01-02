@@ -180,7 +180,7 @@ pub(crate) fn sv_features(cnf: &SvCnf) -> SvFeatures {
     f
 }
 
-pub(crate) fn sv_features_shown(f: &SvFeatures) -> String { format!("columns {} reals {} atoms {} clauses {} disjunctions {} nonzeros {} interval {}‰ difference {}‰ coefficient {} constant {} boolean {} two-valued {} zero-one {} rows {} pseudo-Boolean {} widest {}", f.columns, f.reals, f.atoms, f.clauses, f.disjunctions, f.nonzeros, f.interval, f.difference, f.max_coefficient, f.max_constant, f.boolean, f.bounded.two_valued, f.bounded.zero_one, f.bounded.rows, f.bounded.pseudo_boolean, f.bounded.widest) }
+pub(crate) fn sv_features_shown(f: &SvFeatures) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = f.columns, __nikaia_f1 = f.reals, __nikaia_f2 = f.atoms, __nikaia_f3 = f.clauses, __nikaia_f4 = f.disjunctions, __nikaia_f5 = f.nonzeros, __nikaia_f6 = f.interval, __nikaia_f7 = f.difference, __nikaia_f8 = f.max_coefficient, __nikaia_f9 = f.max_constant, __nikaia_f10 = f.boolean, __nikaia_f11 = f.bounded.two_valued, __nikaia_f12 = f.bounded.zero_one, __nikaia_f13 = f.bounded.rows, __nikaia_f14 = f.bounded.pseudo_boolean, __nikaia_f15 = f.bounded.widest] 487, "columns {} reals {} atoms {} clauses {} disjunctions {} nonzeros {} interval {}‰ difference {}‰ coefficient {} constant {} boolean {} two-valued {} zero-one {} rows {} pseudo-Boolean {} widest {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6, __nikaia_f7, __nikaia_f8, __nikaia_f9, __nikaia_f10, __nikaia_f11, __nikaia_f12, __nikaia_f13, __nikaia_f14, __nikaia_f15) }
 
 pub(crate) fn sv_features_class(f: &SvFeatures, base: &SvParams) -> String {
     if f.reals > 0 { return String::from("real"); }
@@ -189,7 +189,7 @@ pub(crate) fn sv_features_class(f: &SvFeatures, base: &SvParams) -> String {
     let size = if f.max_coefficient >= base.lattice_coefficient { "big" } else { "small" };
     let wide = f.atoms > 0 && f.nonzeros >= f.atoms * base.dense_width && f.interval + f.difference <= base.dense_share;
     let shape = if wide { "dense" } else { "sparse" };
-    format!("{}-{}-{}-{}", joined, rows, size, shape)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = joined, __nikaia_f1 = rows, __nikaia_f2 = size, __nikaia_f3 = shape] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}-{}-{}-{}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)
 }
 
 pub(crate) fn sv_class_line(source: &str) -> String {
@@ -207,7 +207,7 @@ pub(crate) fn sv_class_line(source: &str) -> String {
     let mut why = lg_why();
     let read = sv_cnf_sorted(&arena, &script.assertions, goal, &reals, &mut why);
     let cnf = match read { Some(__nikaia_value) => __nikaia_value, None => return String::from("class none") };
-    format!("class {}", sv_features_class(&sv_features(&cnf), &sv_params()))
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_features_class(&sv_features(&cnf), &sv_params())] 6 + nikaia_std::block::room(__nikaia_f0), "class {}", __nikaia_f0)
 }
 
 pub(crate) fn sv_strategy_table_row(table: &str, class: &str) -> String {
@@ -215,7 +215,7 @@ pub(crate) fn sv_strategy_table_row(table: &str, class: &str) -> String {
         let row = line.trim();
         if row.starts_with('#') { continue; }
         let (key, pipeline) = match row.split_once(' ') { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if ::core::convert::AsRef::<str>::as_ref(&(key)) == ::core::convert::AsRef::<str>::as_ref(&(class)) { return format!("{}", pipeline.trim()); }
+        if ::core::convert::AsRef::<str>::as_ref(&(key)) == ::core::convert::AsRef::<str>::as_ref(&(class)) { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pipeline.trim()] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0); }
     }
     String::from("")
 }
@@ -249,7 +249,7 @@ pub(crate) fn sv_params_shown(p: &SvParams) -> String {
     let encode = if p.encode { "encode, " } else { "" };
     let first = if p.pipeline == "walk-first" { "walk-first, " } else { "" };
     let after = if p.walk_after { "+walk" } else { "" };
-    format!("{}{}search/{}{}", encode, first, p.theory, after)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = encode, __nikaia_f1 = first, __nikaia_f2 = p.theory, __nikaia_f3 = after] 7 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}{}search/{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -300,7 +300,7 @@ pub(crate) fn sv_stage_read(text: &str) -> Option<SvStage> {
         Some(at) => {
             share = match text::parse_i64(text.after(at.end)) { Some(__nikaia_value) => __nikaia_value, None => return None };
             if share < 1 || share > 1000 { return None; }
-            head = format!("{}", text.before(at.start));
+            head = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text.before(at.start)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
         },
     }
     let mut name: String = nikaia_std::block::Text::from(head.to_string());
@@ -309,10 +309,10 @@ pub(crate) fn sv_stage_read(text: &str) -> Option<SvStage> {
         None => { },
         Some(open) => {
             let inner = match head.after(open.end).strip_suffix(']') { Some(__nikaia_value) => __nikaia_value, None => return None };
-            name = format!("{}", head.before(open.start));
+            name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head.before(open.start)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
             for part in inner.split(';') {
                 if !part.contains('=') { return None; }
-                settings.push(format!("{}", part));
+                settings.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = part] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0));
             }
         },
     }
@@ -327,7 +327,7 @@ pub(crate) fn sv_pipeline_read(text: &str) -> Option<SvPipeline> {
     let mut stages: Vec<SvStage> = vec![];
     let mut runs = false;
     for part in text.split('>') {
-        let stage = match sv_stage_read(&format!("{}", part)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let stage = match sv_stage_read(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = part] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if sv_stage_runs(&stage.name) { runs = true; }
         stages.push(stage);
     }
@@ -338,9 +338,9 @@ pub(crate) fn sv_pipeline_read(text: &str) -> Option<SvPipeline> {
 pub(crate) fn sv_pipeline_shown(pipeline: &SvPipeline) -> String {
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     parts.reserve_in(pipeline.stages.iter().size_hint().0, nikaia_std::block::place::Block); for stage in pipeline.stages.iter() {
-        let settings = if !stage.settings.is_empty() { format!("[{}]", nikaia_std::block::Text::from(stage.settings.join(";"))) } else { String::from("") };
-        let share = if stage.share > 0 { format!("@{}", stage.share) } else { String::from("") };
-        parts.push_in(format!("{}{}{}", stage.name, settings, share), nikaia_std::block::place::Block);
+        let settings = if !stage.settings.is_empty() { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(stage.settings.join(";"))] 2 + nikaia_std::block::room(__nikaia_f0), "[{}]", __nikaia_f0) } else { String::from("") };
+        let share = if stage.share > 0 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = stage.share] 21, "@{}", __nikaia_f0) } else { String::from("") };
+        parts.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = stage.name, __nikaia_f1 = settings, __nikaia_f2 = share] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(parts.join(">"))
 }
@@ -378,7 +378,7 @@ pub(crate) fn sv_strategy_simplex(names: Vec<String>, p: &SvParams) -> SvSimplex
 pub(crate) fn sv_strategy_path(path: &str, label: &str) -> String {
     if path == "" { return nikaia_std::block::Text::from(label.to_string()); }
     if label == "" { return nikaia_std::block::Text::from(path.to_string()); }
-    format!("{}+{}", path, label)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = label] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}+{}", __nikaia_f0, __nikaia_f1)
 }
 
 #[inline(always)]
@@ -761,7 +761,7 @@ pub(crate) fn sv_lineality_project(cnf: &SvCnf) -> Option<SvProjected> {
     let mut out = cnf.clone();
     out.query.columns = rank;
     out.names = vec![];
-    for j in 0..piv { out.names.push(format!("lineality.{}", j)); }
+    for j in 0..piv { out.names.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = j] 30, "lineality.{}", __nikaia_f0)); }
     r = 0;
     while r < m {
         let mut row = SvRow { cols: vec![], ks: vec![], constant: unsafe { nikaia_std::proven::read(&cnf.query.atoms, (r) as usize) }.row.constant };
@@ -1058,18 +1058,18 @@ pub(crate) fn sv_strategy_test_each(name: &str, source: &str) -> String {
             reals = sorts.reals.copy_owned();
             s.clone()
         },
-        _ => { return format!("{}: unreadable\n", name); },
+        _ => { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 14 + nikaia_std::block::room(__nikaia_f0), "{}: unreadable\n", __nikaia_f0); },
     };
     let mut arena = script.arena.clone();
     let goal = arena.boolean(false);
     let mut why = lg_why();
     let line = sv_line(source, "new");
     let read = sv_cnf_sorted(&arena, &script.assertions, goal, &reals, &mut why);
-    if read.is_none() { return format!("{}: no query; {}\n", name, line); }
+    if read.is_none() { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = line] 14 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: no query; {}\n", __nikaia_f0, __nikaia_f1); }
     let cnf = match read { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
     let features = sv_features(&cnf);
     let picked = sv_strategy_pick(&features, &sv_params());
-    format!("{}: {}\n  picks {}; {}\n", name, sv_features_shown(&features), sv_params_shown(&picked), line)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = sv_features_shown(&features), __nikaia_f2 = sv_params_shown(&picked), __nikaia_f3 = line] 16 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}: {}\n  picks {}; {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
@@ -1077,7 +1077,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     let mut out: String = String::from("");
     for (name, text) in files.iter() {
         let name = *name;
-        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_strategy_test_each(&format!("{}.smt2", name), text)));
+        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_strategy_test_each(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}.smt2", __nikaia_f0), text)));
     }
     let expected = vec!["problem__003.smt2: columns 10 reals 0 atoms 20 clauses 20 disjunctions 0 nonzeros 134 interval 0‰ difference 0‰ coefficient 66 constant 39 boolean 20 two-valued 0 zero-one 0 rows 20 pseudo-Boolean 0 widest 0", "  picks walk-first, search/both+walk; refuted 2/walk", "choice.smt2: columns 2 reals 0 atoms 3 clauses 2 disjunctions 1 nonzeros 4 interval 666‰ difference 333‰ coefficient 1 constant 10 boolean 3 two-valued 0 zero-one 0 rows 1 pseudo-Boolean 0 widest 0", "  picks search/both+walk; refuted 5", "real.smt2: columns 2 reals 2 atoms 4 clauses 4 disjunctions 0 nonzeros 6 interval 500‰ difference 0‰ coefficient 1 constant 2 boolean 4 two-valued 0 zero-one 0 rows 2 pseudo-Boolean 0 widest 0", "  picks search/simplex; refuted 6"];
     match (&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))), ) { (__nikaia_right, ) => if !(out == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
@@ -1087,10 +1087,10 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut out: String = String::from("");
     let mut p = sv_params();
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("parameters {}\n", p.version)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = p.version] 13 + nikaia_std::block::room(__nikaia_f0), "parameters {}\n", __nikaia_f0)));
     for setting in ["noise=50,walk_first=500", "noise=2000", "speed=3"] {
         let took = sv_params_set_all(&mut p, setting);
-        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  {}: {}, noise {}, walk_first {}\n", setting, took, p.walk.noise, p.walk_first)));
+        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = setting, __nikaia_f1 = took, __nikaia_f2 = p.walk.noise, __nikaia_f3 = p.walk_first] 72 + nikaia_std::block::room(__nikaia_f0), "  {}: {}, noise {}, walk_first {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)));
     }
     let expected = vec!["parameters sv-params-12", "  noise=50,walk_first=500: true, noise 50, walk_first 500", "  noise=2000: false, noise 50, walk_first 500", "  speed=3: false, noise 50, walk_first 500"];
     match (&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))), ) { (__nikaia_right, ) => if !(out == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
@@ -1104,15 +1104,15 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
             None => String::from("refused"),
             Some(ref read) => sv_pipeline_shown(&read),
         };
-        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("{}: {}\n", text, shown)));
+        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text, __nikaia_f1 = shown] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}\n", __nikaia_f0, __nikaia_f1)));
     }
     let mut p = sv_params();
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("default: {}\n", sv_pipeline_shown(&sv_strategy_pipeline(&p)))));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_pipeline_shown(&sv_strategy_pipeline(&p))] 11 + nikaia_std::block::room(__nikaia_f0), "default: {}\n", __nikaia_f0)));
     p.pipeline = String::from("walk-first");
     p.walk_after = false;
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("walk-first: {}\n", sv_pipeline_shown(&sv_strategy_pipeline(&p)))));
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("set: {} {}\n", sv_params_set(&mut p, "stages", "cube>search"), sv_pipeline_shown(&sv_strategy_pipeline(&p)))));
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("set none: {} {}\n", sv_params_set(&mut p, "stages", "cube"), p.stages)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_pipeline_shown(&sv_strategy_pipeline(&p))] 14 + nikaia_std::block::room(__nikaia_f0), "walk-first: {}\n", __nikaia_f0)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_params_set(&mut p, "stages", "cube>search"), __nikaia_f1 = sv_pipeline_shown(&sv_strategy_pipeline(&p))] 13 + nikaia_std::block::room(__nikaia_f1), "set: {} {}\n", __nikaia_f0, __nikaia_f1)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_params_set(&mut p, "stages", "cube"), __nikaia_f1 = p.stages] 18 + nikaia_std::block::room(__nikaia_f1), "set none: {} {}\n", __nikaia_f0, __nikaia_f1)));
     let expected = vec!["walk@250>lineality>search>walk: walk@250>lineality>search>walk", "encode[pb=cuts]>cube>search[theory=simplex;cut_rounds=2]@500>hermite>search: encode[pb=cuts]>cube>search[theory=simplex;cut_rounds=2]@500>hermite>search", "fly: refused", "walk@0: refused", "walk@1001: refused", "cube>lattice: refused", "search[noise=2000]: refused", "search[stages=search]: refused", "search[theory]: refused", "default: lineality>search>walk", "walk-first: walk@250>lineality>search", "set: true cube>search", "set none: false cube>search"];
     match (&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))), ) { (__nikaia_right, ) => if !(out == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
@@ -1123,17 +1123,17 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
     let choice = sv_walk_test_smt("sat", "Int", &vec!["x", "y"], "(assert (or (< x 0) (> x 10)))\n(assert (<= (- x y) 2))\n");
     let unsat = sv_walk_test_smt("unsat", "Int", &vec!["x", "y"], "(assert (< (+ x y) 0))\n(assert (> (+ x y) 0))\n");
     let mut out: String = String::from("");
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("choice under steps: {}\n", sv_line(&choice, "new:steps=300000"))));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_line(&choice, "new:steps=300000")] 22 + nikaia_std::block::room(__nikaia_f0), "choice under steps: {}\n", __nikaia_f0)));
     for (name, text) in [("dense", nikaia_std::block::Text::from(dense.to_string())), ("choice", choice), ("unsat", nikaia_std::block::Text::from(unsat.to_string()))] {
         let picked = sv_line(&text, "new");
         let staged = sv_line(&text, "new:stages=walk@250>lineality>search>walk");
         let plain = sv_line(&text, "new:stages=lineality>search>walk");
-        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("{}: {}; {}; {}\n", name, picked, staged, plain)));
+        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = picked, __nikaia_f2 = staged, __nikaia_f3 = plain] 8 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}: {}; {}; {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)));
     }
     for stages in ["walk", "search", "walk@500>search", "search@1>walk", "cube>gomory>search"] {
-        let a = sv_line(&dense, &format!("new:stages={}", stages));
-        let b = sv_line(&unsat, &format!("new:stages={}", stages));
-        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("{}: {}; {}\n", stages, a, b)));
+        let a = sv_line(&dense, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = stages] 11 + nikaia_std::block::room(__nikaia_f0), "new:stages={}", __nikaia_f0));
+        let b = sv_line(&unsat, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = stages] 11 + nikaia_std::block::room(__nikaia_f0), "new:stages={}", __nikaia_f0));
+        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = stages, __nikaia_f1 = a, __nikaia_f2 = b] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}: {}; {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2)));
     }
     let expected = vec!["choice under steps: refuted 1/walk", "dense: refuted 2/walk; refuted 2/walk; unknown (cases) 1024", "choice: refuted 5; refuted 1/walk; refuted 5", "unsat: proved 1/pre; proved 257/walk+pre; proved 1/pre", "walk: refuted 2/walk; unknown (cases) 1024/walk", "search: unknown (cases) 1024; proved 0/pre", "walk@500>search: refuted 2/walk; proved 512/walk+pre", "search@1>walk: refuted 5/walk; proved 0/pre", "cube>gomory>search: unknown (cases) 1024; proved 0/pre"];
     match (&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))), ) { (__nikaia_right, ) => if !(out == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
@@ -1146,7 +1146,7 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
     let real = sv_line(&sv_walk_test_smt("sat", "Real", &vec!["x"], "(assert (< x 0))\n"), "class");
     let table: String = String::from("# a comment\nc-lin-big-dense walk@100>search\nd-lin-small-sparse  search@500 \n");
     let rows = nikaia_std::block::List::from_array_in([sv_strategy_table_row(&table, "c-lin-big-dense"), sv_strategy_table_row(&table, "d-lin-small-sparse"), sv_strategy_table_row(&table, "real")], nikaia_std::block::place::Block);
-    let out = format!("{}; {}; {}; {}", dense, choice, real, nikaia_std::block::Text::from(rows.join("|")));
+    let out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = dense, __nikaia_f1 = choice, __nikaia_f2 = real, __nikaia_f3 = nikaia_std::block::Text::from(rows.join("|"))] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}; {}; {}; {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3);
     if !(out == "class c-lin-big-dense; class d-lin-small-sparse; class real; walk@100>search|search@500|") { nikaia_std::abort::assertion_failed("assert(out == \"class c-lin-big-dense; class d-lin-small-sparse; class real; walk@100>search|search@500|\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ]) };
     Ok(())
 }
@@ -1169,7 +1169,7 @@ pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Er
     if !(lines.len() == 3) { nikaia_std::abort::assertion_failed("assert(lines.len() == 3)", None, &[("lines.len()", (&&nikaia_std::abort::Operand(&(lines.len() as i64))).shown()), ]) };
     let log = nikaia_std::index::or((*(&lines[2])).strip_prefix("hints: "), || "");
     if !(log != "") { nikaia_std::abort::assertion_failed("assert(log != \"\")", None, &[("log", (&&nikaia_std::abort::Operand(&(log))).shown()), ]) };
-    let replayed = sv_line_stats(&text, &format!("new:stages=walk@100>search,table=false,log=true,hints={}", log), true);
+    let replayed = sv_line_stats(&text, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = log] 54 + nikaia_std::block::room(__nikaia_f0), "new:stages=walk@100>search,table=false,log=true,hints={}", __nikaia_f0), true);
     let again = replayed.split("\n").collect::<Vec<_>>();
     if !(again.len() == 3) { nikaia_std::abort::assertion_failed("assert(again.len() == 3)", None, &[("again.len()", (&&nikaia_std::abort::Operand(&(again.len() as i64))).shown()), ]) };
     if !((*(&lines[0])).starts_with("proved ")) { nikaia_std::abort::assertion_failed("assert(lines[0].starts_with(\"proved \"))", None, &[]) };
