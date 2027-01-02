@@ -1,0 +1,1562 @@
+// benches/columns/src/main.nika
+//
+// **What a table costs in the stores of `packages/columns`, beside the plain
+// form and beside columns made by hand** (ADR-body-table-v1 D3, #6404,
+// #6406). It is a made-up table: the parser writes no rows of a program yet.
+//
+// The table has 100,000 rows and ten columns. Of 100 rows, a number is in
+// 72, another in 38 and a third in 25, one of five states in 28, a `bool` in
+// 54, two more `bool` in the same 13, a list of one or two numbers in 21 and
+// in 8, and one more number in 2. Which rows a column fills comes from a
+// counter (`has`), and so does each value. Every fill names the rule of its
+// column.
+//
+// * **The plain form** is a copy of what `RowsColumn[T]` keeps today
+//   (`rows_cells.nika` at ed4a995e): a column is `Vec[Filled[T]?]`, a value
+//   and the number of its rule behind the mark for "open", for every row up
+//   to the last filled one, and a cell that is a list owns a `Vec[i64]`.
+// * **The stores**, each column in the store the record names for it: the
+//   three numbers (32 bits a row) and the state (a byte a row) in a `Full`,
+//   the three `bool` (two bits a row) in a `Flags`, the list of 21 in 100
+//   rows in a full `Runs`, that of 8 in 100 in a marked one, and the number
+//   that 2 of 100 rows have in a `Marked`.
+// * **By hand**: the same columns as lists and words of bits, with the index
+//   written out where a cell is read. It is the yardstick for what the stores
+//   themselves cost. It keeps no rule, refuses nothing, and all its columns,
+//   the two rare ones too, are full and go up to the last row.
+//
+// **What is asked**, each in all three forms, which find the same every time
+// (`sizes` prints it, and the `test` block asks it):
+//
+// * `read`: every cell by its row, a column at a time.
+// * `pass`: the rows in order, every cell of a row and then the next row,
+//   where the stores read the marked column and those of lists through a
+//   reader that goes along (`read_along`).
+// * `number`, `state`, `flag`: one column by its row, the number in 72 of 100
+//   rows, the state, the first `bool`; `three`: those three of the same row.
+// * `any`: for every stretch of 100 rows whether the first `bool` holds yes
+//   in it.
+// * `both`: the rows that hold yes in the first and in the second `bool`.
+// * `only`: the rows that hold yes in the first and in neither of the others.
+// * `moves`: the rows whose state is `Move` and that hold yes in the first
+//   `bool`.
+//
+// The last four are questions about many rows. The plain form asks them row by
+// row, the stores 64 rows at a time (`any`, `Matches`).
+//
+// **The figures** (2 January 2027, x86-64, callgrind of valgrind 3.22 with
+// `--cache-sim=yes`; counts, never seconds). The stores are counted in two
+// places: as the dependency they are, a Rust crate of its own, and in the
+// program's own crate, the way a package of the toolchain lands in the
+// compiler's (`own/` beside this directory, a project whose `src/main.nika`
+// is a link to this file and whose `src/columns` is a link to the package's
+// files, which makes them a package of that project, Part I 9.1).
+//
+// Instructions. The plain form and the one made by hand are in the program
+// itself, so both places build them alike; they differ by less than ten.
+//
+// |          | plain form | stores, a dependency | stores, own crate |    by hand |
+// | :------- | ---------: | -------------------: | ----------------: | ---------: |
+// | `fill`   | 22,090,934 |           15,156,298 |        15,070,898 | 12,231,187 |
+// | `read`   | 10,367,724 |           13,107,327 |        13,107,327 | 11,390,179 |
+// | `pass`   |  9,381,096 |           11,015,523 |        11,015,523 |  9,209,847 |
+// | `number` |  1,088,793 |            1,160,801 |         1,160,801 |  1,160,793 |
+// | `state`  |  1,012,741 |              996,750 |           996,750 |    968,762 |
+// | `flag`   |  1,224,755 |            1,578,761 |         1,578,761 |  1,524,759 |
+// | `three`  |  2,570,788 |            3,080,800 |         3,080,800 |  2,844,812 |
+// | `any`    |     17,758 |               17,759 |            17,765 |     18,964 |
+// | `both`   |    920,760 |               68,664 |            68,664 |     58,731 |
+// | `only`   |  1,363,468 |              277,494 |           277,494 |    299,381 |
+// | `moves`  |    827,420 |              288,653 |           288,653 |    266,316 |
+//
+// Data misses of the first and of the last level in the own crate; as a
+// dependency no figure differs by more than 44:
+//
+// |          | plain: first |    last | stores: first |   last | by hand: first |   last |
+// | :------- | -----------: | ------: | ------------: | -----: | -------------: | -----: |
+// | `fill`   |      586,080 | 325,655 |       120,801 | 49,782 |        126,808 | 51,271 |
+// | `read`   |      364,504 | 114,686 |        33,613 | 18,432 |         43,010 | 24,576 |
+// | `pass`   |      364,493 | 114,686 |        33,387 | 18,432 |         42,995 | 24,576 |
+// | `number` |       37,537 |   6,150 |         6,343 |  4,100 |          6,283 |  4,103 |
+// | `state`  |       25,037 |  16,391 |         1,653 |      4 |          1,589 |      5 |
+// | `flag`   |       25,036 |  16,389 |           417 |      5 |            401 |      6 |
+// | `three`  |       87,540 |  38,917 |         8,299 |  4,099 |          8,233 |  4,100 |
+// | `any`    |        1,035 |     661 |           211 |      3 |            205 |      6 |
+// | `both`   |       41,036 |  26,875 |           417 |      6 |            402 |      7 |
+// | `only`   |       56,366 |  36,923 |           627 |      5 |            597 |      6 |
+// | `moves`  |       28,701 |  18,789 |         1,865 |     13 |          1,786 |      4 |
+//
+// All three together, in thousands, own crate: an instruction as 1, a miss of
+// the first level as 10 and one of the last as 100, the way callgrind
+// estimates cycles. An estimate, not a time: a processor that fetches ahead
+// hides a part of the misses.
+//
+// |          | plain form | stores | by hand |
+// | :------- | ---------: | -----: | ------: |
+// | `fill`   |     60,517 | 21,257 |  18,626 |
+// | `read`   |     25,481 | 15,287 |  14,278 |
+// | `pass`   |     24,495 | 13,193 |  12,097 |
+// | `number` |      2,079 |  1,634 |   1,634 |
+// | `state`  |      2,902 |  1,014 |     985 |
+// | `flag`   |      3,114 |  1,583 |   1,529 |
+// | `three`  |      7,338 |  3,574 |   3,337 |
+// | `any`    |         94 |     20 |      22 |
+// | `both`   |      4,019 |     73 |      63 |
+// | `only`   |      5,619 |    284 |     306 |
+// | `moves`  |      2,993 |    309 |     285 |
+//
+// * **Memory**: 302.88 bytes a row in the plain form, 21.43 in the stores and
+//   27.49 by hand. The bytes of the plain form are what the allocator holds
+//   for it (`mem::usage`), 30,288,128; those of the stores what `bytes()`
+//   says, 2,142,767; those of the hand form what its lists hold, 2,749,324.
+//   The allocator holds 2,809,856 for the stores, 28.10 a row, and 3,571,712
+//   for the hand form: a list that grows keeps room beyond its end.
+// * Filling is 274,000 cells, and the count includes handing the table back
+//   at the end of the run. `read` and `pass` are 1,000,000 cells, 274,000 of
+//   them filled. Every question prints one line, which is in its count.
+// * **Against the plain form**: filling takes fewer instructions. Reading
+//   cell by cell takes more, a state by its row apart, and every read takes
+//   less once the misses are added. `both` takes 7.5 % of its instructions.
+// * **`any` says little here**: the first row of every stretch of this table
+//   holds yes, so the plain form stops after one look and a word of 64 rows
+//   saves nothing. By itself it costs the stores as much as the plain form.
+//   Where yes is rare it is what a pass asks of a body, whether any row fails:
+//   with the first `bool` true in one row of 1,000 (`row % 1000 == 999` for
+//   its value in `made_flags`) the same question takes 659,752 instructions in
+//   the plain form, 35,553 in the stores (5.4 %) and 41,658 by hand.
+// * `only` and `moves` lie at 20 % and 35 %. `only` holds for 22,668 rows,
+//   and each of them is stepped to, in every form; for `moves` a word of
+//   states is 64 bytes to compare.
+// * **Against the form made by hand** the stores are held to 2 instructions a
+//   cell where a cell is read by its row, and to one and a half times its
+//   instructions where a question goes over many rows:
+//
+//   | by the row, more a cell |      | many rows, times as many |      |
+//   | :---------------------- | ---: | :----------------------- | ---: |
+//   | `number`                | 0.00 | `any`                    | 0.94 |
+//   | `state`                 | 0.28 | `both`                   | 1.17 |
+//   | `flag`                  | 0.54 | `only`                   | 0.93 |
+//   | `three`                 | 0.79 | `moves`                  | 1.08 |
+//   | `read`                  | 1.72 |                          |      |
+//
+//   `pass` is 1.81 a cell above it. Of the 1.72 of `read`, 1.57 lie in the two
+//   marked columns, which the hand form keeps as full ones: a filled cell of
+//   theirs counts the bits before it. Filling takes the stores 1.23 times as
+//   many: they keep the rule and refuse a second fill, a row of no column and
+//   a value that does not fit.
+// * **What a read of a cell costs** (read off the machine code of the loops,
+//   own crate): `number`, `state` and `flag` by the row, `pass` in order. A
+//   cell of a `Full` is one element of a list: a bound, the element and the
+//   test for 0. A cell of `Flags` is a bit in each of two lists: the row makes
+//   the word and the bit there, one question holds for both bounds, and a
+//   filled cell takes the word of the second list too.
+//
+//   |                           | by the row, open | filled | in order, open | filled |
+//   | :------------------------ | ---------------: | -----: | -------------: | -----: |
+//   | a number, plain form      |                8 |     12 |              6 |     12 |
+//   | a number, stores          |                8 |     13 |              6 |     11 |
+//   | a number, by hand         |                8 |     13 |              6 |     11 |
+//   | a state, plain form       |                9 |     13 |              8 |     12 |
+//   | a state, stores           |                8 |     15 |              6 |     14 |
+//   | a state, by hand          |                8 |     14 |              6 |     12 |
+//   | a `bool`, plain form      |                9 | 14, 16 |              8 | 12, 14 |
+//   | a `bool`, stores          |               12 | 18, 20 |              8 | 14, 16 |
+//   | a `bool`, by hand         |               12 | 17, 19 |              8 | 13, 15 |
+//
+//   By the row the step to the next row and its bound are three of them. A
+//   `bool` has two counts, for false and for true. In order, the first of
+//   the three `bool` of a row costs the stores and the hand form two more,
+//   which make the word the other two use as well. A filled state of the
+//   stores goes through the `match` of `State::of`.
+//
+// **After each item of #6406** (instructions, this table; where two stand,
+// the first is the dependency's and the second the own crate's). Before item
+// 8 the stores had no question about many rows: it was asked by `read(row)`.
+//
+// | after item |                    fill |     `read` |     `pass` |           `any` |  `both` | bytes a row |
+// | :--------- | ----------------------: | ---------: | ---------: | --------------: | ------: | ----------: |
+// | 5          | 17,534,719 / 17,344,799 | 18,216,204 | 16,722,690 |               - |       - |       16.80 |
+// | 6          | 17,893,264 / 17,703,324 | 14,886,166 | 12,659,639 |          18,632 | 850,639 |       19.54 |
+// | 7          | 17,046,327 / 16,908,373 | 12,930,222 | 11,231,722 |          18,632 | 850,639 |       23.68 |
+// | 8 and 9    | 15,601,589 / 15,487,212 | 14,370,239 | 11,951,755 |          18,624 |  69,528 |       21.43 |
+// | 10         | 15,184,392 / 15,070,002 | 13,712,221 | 11,295,729 |          18,624 |  69,528 |       21.43 |
+// | 11         | 15,184,396 / 15,070,000 | 13,712,221 | 11,295,729 | 18,624 / 18,630 |  69,803 |       21.43 |
+// | 12         | 15,156,298 / 15,070,898 | 13,107,327 | 11,015,523 | 17,759 / 17,765 |  68,664 |       21.43 |
+//
+// * Item 5 took the rare paths out of a read and a fill: before it, with the
+//   columns in the stores of item 4, filling took 17,424,454 and 18,166,460,
+//   reading by the row 22,605,845 and 23,991,731, in order 26,529,226 and
+//   26,529,213.
+// * Item 6 made a full cell one element of a list, where cells of 2, 4 and 32
+//   bits stood side by side in words of 64. Item 7 put the length of a list
+//   in front of it, and the places of the list in 21 of 100 rows in a full
+//   column: 399,996 bytes where the marked one took 102,756. Item 8 put the
+//   three `bool` in bits, a quarter of the memory of a byte a row, a cheaper
+//   fill and the question 64 rows at a time, for more instructions a cell.
+//   Item 10 made what a full cell takes a part of the column's type: before
+//   it a column held a list of bytes and one of 32 bits, and a cell of 32
+//   bits asked the bound of the empty one first. With item 12 a `Flags` asks
+//   one question for both its bounds, and a `Runs` which kind it is before a
+//   loop over the rows and not at every row.
+// * Before item 4 the table had nine columns, all in a `Marked`: the stores
+//   filled it in 32,631,659 and 39,732,313 and read it by the row in
+//   51,357,342 and 53,837,685, where the plain form took 21,465,043 and
+//   9,559,770. The program is linked as one piece (`lto = true`): before any
+//   function of the package carried `@inline` (99c6a167) the two places
+//   filled in 34,807,932 and 35,108,846 and read in 53,866,681 both, so the
+//   border between the crates cost nothing then, and costs nothing now.
+//
+// **How they are counted** (docs/measuring.md). The argument says what runs:
+// nothing or `sizes` prints the bytes a row of each form and whether all
+// three find the same; `inputs` only makes the table up; `FORM-fill` also
+// fills one form from it, `plain`, `stores` or `hand`; and `FORM-WAY`, with
+// one of the names above, fills it and asks it that. A run that asks prints
+// what it found, the same for all three forms.
+//
+//     cd benches/columns && nikaia build --release
+//     NIKAIA_RUNTIME_CONFIG=F valgrind --tool=callgrind --cache-sim=yes \
+//         --callgrind-out-file=/dev/null target/nikaia/bin/columns-bench MODE
+//
+// and the same in `benches/columns/own`, whose program is
+// `columns-bench-own`. F holds the line `io-method = "blocking"`. Filling is
+// the count of `FORM-fill` less that of `inputs`, and a question that of its
+// mode less that of `FORM-fill`. The counts themselves:
+//
+// | mode            | a dependency |  own crate |
+// | :-------------- | -----------: | ---------: |
+// | `inputs`        |   25,834,937 | 25,834,448 |
+// | `plain-fill`    |   47,925,867 | 47,925,382 |
+// | `plain-read`    |   58,293,591 | 58,293,106 |
+// | `plain-pass`    |   57,306,963 | 57,306,478 |
+// | `plain-number`  |   49,014,666 | 49,014,175 |
+// | `plain-state`   |   48,938,614 | 48,938,123 |
+// | `plain-flag`    |   49,150,622 | 49,150,137 |
+// | `plain-three`   |   50,496,661 | 50,496,170 |
+// | `plain-any`     |   47,943,625 | 47,943,140 |
+// | `plain-both`    |   48,846,627 | 48,846,142 |
+// | `plain-only`    |   49,289,335 | 49,288,850 |
+// | `plain-moves`   |   48,753,293 | 48,752,802 |
+// | `stores-fill`   |   40,991,235 | 40,905,346 |
+// | `stores-read`   |   54,098,562 | 54,012,673 |
+// | `stores-pass`   |   52,006,758 | 51,920,869 |
+// | `stores-number` |   42,152,036 | 42,066,147 |
+// | `stores-state`  |   41,987,985 | 41,902,096 |
+// | `stores-flag`   |   42,569,996 | 42,484,107 |
+// | `stores-three`  |   44,072,035 | 43,986,146 |
+// | `stores-any`    |   41,008,994 | 40,923,111 |
+// | `stores-both`   |   41,059,899 | 40,974,010 |
+// | `stores-only`   |   41,268,729 | 41,182,840 |
+// | `stores-moves`  |   41,279,888 | 41,193,999 |
+// | `hand-fill`     |   38,066,120 | 38,065,635 |
+// | `hand-read`     |   49,456,299 | 49,455,814 |
+// | `hand-pass`     |   47,275,967 | 47,275,482 |
+// | `hand-number`   |   39,226,919 | 39,226,428 |
+// | `hand-state`    |   39,034,882 | 39,034,397 |
+// | `hand-flag`     |   39,590,879 | 39,590,394 |
+// | `hand-three`    |   40,910,932 | 40,910,447 |
+// | `hand-any`      |   38,085,084 | 38,084,599 |
+// | `hand-both`     |   38,124,851 | 38,124,366 |
+// | `hand-only`     |   38,365,501 | 38,365,016 |
+// | `hand-moves`    |   38,332,436 | 38,331,951 |
+//
+// A count moves by a few hundred with the length of the program's path; the
+// differences move by a few.
+
+use columns
+use std::cli
+use std::mem
+
+comptime ROWS: i64 = 100000
+
+/// One of five states, as a column of the compiler's table has them.
+enum State {
+	Read,
+	Copy,
+	Move,
+	Look,
+	Change,
+}
+
+impl columns::Coded for State {
+	fn code(self) -> u64 sync {
+		return match self {
+			State::Read => 0,
+			State::Copy => 1,
+			State::Move => 2,
+			State::Look => 3,
+			State::Change => 4,
+		}
+	}
+
+	fn of(code: u64) -> State sync {
+		return match code {
+			0 => State::Read,
+			1 => State::Copy,
+			2 => State::Move,
+			3 => State::Look,
+			else => State::Change,
+		}
+	}
+}
+
+// --- the made-up table ------------------------------------------------------
+
+/// Whether a column that `share` of 100 rows fill has row `row`: a counter
+/// that goes round 100 in steps of `step`, which shares no divisor with 100.
+fn has(row: i64, share: i64, step: i64) -> bool sync {
+	return (row * step) % 100 < share
+}
+
+/// The fills of one column as a pass works them out: the rows in rising
+/// order, and a value for each.
+struct Fills[T] {
+	rows: Vec[i64],
+	values: Vec[T],
+}
+
+/// The fills of a column of lists: the list of `rows[at]` is
+/// `items[starts[at]..<starts[at + 1]]`.
+struct ListFills {
+	rows: Vec[i64],
+	starts: Vec[i64],
+	items: Vec[u32],
+}
+
+/// Everything the two forms are filled from.
+struct Made {
+	number72: Fills[i64],
+	number38: Fills[i64],
+	number25: Fills[i64],
+	state28: Fills[State],
+	flag54: Fills[bool],
+	pair13_a: Fills[bool],
+	pair13_b: Fills[bool],
+	list21: ListFills,
+	list8: ListFills,
+	number2: Fills[i64],
+}
+
+/// A number in `share` of 100 rows: the number of a row, a place or a type,
+/// below 100,000.
+fn made_numbers(share: i64, step: i64) -> Fills[i64] sync {
+	let mut rows: Vec[i64] = []
+	let mut values: Vec[i64] = []
+	for row in 0..<ROWS {
+		if has(row, share, step) {
+			rows.push(row)
+			values.push((row * 7919 + share) % ROWS)
+		}
+	}
+	return Fills { rows: rows, values: values }
+}
+
+fn made_states(share: i64, step: i64) -> Fills[State] sync {
+	let mut rows: Vec[i64] = []
+	let mut values: Vec[State] = []
+	for row in 0..<ROWS {
+		if has(row, share, step) {
+			rows.push(row)
+			values.push(State::of(((row / 3) % 5).bits_as_u64()))
+		}
+	}
+	return Fills { rows: rows, values: values }
+}
+
+/// A `bool` in `share` of 100 rows, true where the row's number divided by
+/// `by` is even.
+fn made_flags(share: i64, step: i64, by: i64) -> Fills[bool] sync {
+	let mut rows: Vec[i64] = []
+	let mut values: Vec[bool] = []
+	for row in 0..<ROWS {
+		if has(row, share, step) {
+			rows.push(row)
+			values.push((row / by) % 2 == 0)
+		}
+	}
+	return Fills { rows: rows, values: values }
+}
+
+/// A list of one or two numbers in `share` of 100 rows.
+fn made_lists(share: i64, step: i64) -> ListFills sync {
+	let mut rows: Vec[i64] = []
+	let mut starts: Vec[i64] = [0]
+	let mut items: Vec[u32] = []
+	for row in 0..<ROWS {
+		if has(row, share, step) {
+			rows.push(row)
+			items.push(((row * 31) % ROWS) as u32)
+			if (row / 7) % 2 == 0 { items.push(((row * 17 + 5) % ROWS) as u32) }
+			starts.push(items.len())
+		}
+	}
+	return ListFills { rows: rows, starts: starts, items: items }
+}
+
+fn made() -> Made sync {
+	return Made {
+		number72: made_numbers(72, 37),
+		number38: made_numbers(38, 53),
+		number25: made_numbers(25, 71),
+		state28: made_states(28, 13),
+		flag54: made_flags(54, 91, 2),
+		// The same rows for both.
+		pair13_a: made_flags(13, 29, 3),
+		pair13_b: made_flags(13, 29, 5),
+		list21: made_lists(21, 47),
+		list8: made_lists(8, 59),
+		number2: made_numbers(2, 67),
+	}
+}
+
+/// How many cells the made-up table fills.
+fn made_cells(made: ref Made) -> i64 sync {
+	return made.number72.rows.len()
+		+ made.number38.rows.len()
+		+ made.number25.rows.len()
+		+ made.state28.rows.len()
+		+ made.flag54.rows.len()
+		+ made.pair13_a.rows.len()
+		+ made.pair13_b.rows.len()
+		+ made.list21.rows.len()
+		+ made.list8.rows.len()
+		+ made.number2.rows.len()
+}
+
+/// What a form read: how many cells were filled, and the sum of what they
+/// held, a `bool` as 0 or 1, a state as its number and a list as its items.
+struct Read {
+	cells: i64,
+	sum: i64,
+}
+
+// --- the plain form ---------------------------------------------------------
+
+/// One filled cell: its value, and the number of the rule it follows from.
+struct Filled[T] {
+	value: T,
+	rule: i64,
+}
+
+/// A column of the plain form, `RowsColumn[T]` without its passes.
+struct Plain[T] {
+	/// One cell a row, up to the last row that was filled.
+	cells: Vec[Filled[T]?],
+}
+
+impl[T] Plain[T] {
+	fn new() -> Plain[T] sync {
+		return Plain { cells: [] }
+	}
+
+	fn fill(mut self, row: i64, value: T, rule: i64) sync throws {
+		if row < 0 { throw columns::ColumnFault::NoSuchRow { row: row } }
+		while self.cells.len() <= row {
+			self.cells.push(null)
+		}
+		if self.cells[row] != null { throw columns::ColumnFault::FilledTwice { row: row } }
+		self.cells[row] = Filled { value: value, rule: rule }
+	}
+}
+
+struct PlainTable {
+	number72: Plain[i64],
+	number38: Plain[i64],
+	number25: Plain[i64],
+	state28: Plain[State],
+	flag54: Plain[bool],
+	pair13_a: Plain[bool],
+	pair13_b: Plain[bool],
+	list21: Plain[Vec[i64]],
+	list8: Plain[Vec[i64]],
+	number2: Plain[i64],
+}
+
+fn plain_values[T: Clone](fills: ref Fills[T]) -> Plain[T] sync throws {
+	let mut column: Plain[T] = Plain()
+	for at in 0..<fills.rows.len() {
+		column.fill(fills.rows[at], fills.values[at].clone(), 0)
+	}
+	return column
+}
+
+/// A cell that is a list owns one: it is made here, as a pass makes it.
+fn plain_lists(fills: ref ListFills) -> Plain[Vec[i64]] sync throws {
+	let mut column: Plain[Vec[i64]] = Plain()
+	for at in 0..<fills.rows.len() {
+		let mut list: Vec[i64] = []
+		for item in fills.items[fills.starts[at]..<fills.starts[at + 1]] {
+			list.push(item as i64)
+		}
+		column.fill(fills.rows[at], list, 0)
+	}
+	return column
+}
+
+fn plain_filled(made: ref Made) -> PlainTable sync throws {
+	return PlainTable {
+		number72: plain_values(made.number72),
+		number38: plain_values(made.number38),
+		number25: plain_values(made.number25),
+		state28: plain_values(made.state28),
+		flag54: plain_values(made.flag54),
+		pair13_a: plain_values(made.pair13_a),
+		pair13_b: plain_values(made.pair13_b),
+		list21: plain_lists(made.list21),
+		list8: plain_lists(made.list8),
+		number2: plain_values(made.number2),
+	}
+}
+
+/// Reads the cell of `row` of a column of numbers.
+@inline
+fn plain_number(column: ref Plain[i64], row: i64, mut read: Read) sync {
+	let cell = column.cells.get(row)
+	if cell != null {
+		read.cells = read.cells + 1
+		read.sum = read.sum + cell.value
+	}
+}
+
+@inline
+fn plain_state(column: ref Plain[State], row: i64, mut read: Read) sync {
+	let cell = column.cells.get(row)
+	if cell != null {
+		read.cells = read.cells + 1
+		read.sum = read.sum + (cell.value.code() as i64)
+	}
+}
+
+@inline
+fn plain_flag(column: ref Plain[bool], row: i64, mut read: Read) sync {
+	let cell = column.cells.get(row)
+	if cell != null {
+		read.cells = read.cells + 1
+		if cell.value == true { read.sum = read.sum + 1 }
+	}
+}
+
+@inline
+fn plain_list(column: ref Plain[Vec[i64]], row: i64, mut read: Read) sync {
+	let cell = column.cells.get(row)
+	if cell != null {
+		read.cells = read.cells + 1
+		for item in cell.value {
+			read.sum = read.sum + item
+		}
+	}
+}
+
+fn plain_read_numbers(column: ref Plain[i64], mut read: Read) sync {
+	for row in 0..<ROWS {
+		plain_number(column, row, read)
+	}
+}
+
+fn plain_read_states(column: ref Plain[State], mut read: Read) sync {
+	for row in 0..<ROWS {
+		plain_state(column, row, read)
+	}
+}
+
+fn plain_read_flags(column: ref Plain[bool], mut read: Read) sync {
+	for row in 0..<ROWS {
+		plain_flag(column, row, read)
+	}
+}
+
+fn plain_read_lists(column: ref Plain[Vec[i64]], mut read: Read) sync {
+	for row in 0..<ROWS {
+		plain_list(column, row, read)
+	}
+}
+
+/// Every cell by its row, a column at a time.
+fn plain_read(table: ref PlainTable) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	plain_read_numbers(table.number72, read)
+	plain_read_numbers(table.number38, read)
+	plain_read_numbers(table.number25, read)
+	plain_read_states(table.state28, read)
+	plain_read_flags(table.flag54, read)
+	plain_read_flags(table.pair13_a, read)
+	plain_read_flags(table.pair13_b, read)
+	plain_read_lists(table.list21, read)
+	plain_read_lists(table.list8, read)
+	plain_read_numbers(table.number2, read)
+	return read
+}
+
+/// The rows in order, as a pass goes through them: every cell of a row, then
+/// the next row.
+fn plain_pass(table: ref PlainTable) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	for row in 0..<ROWS {
+		plain_number(table.number72, row, read)
+		plain_number(table.number38, row, read)
+		plain_number(table.number25, row, read)
+		plain_state(table.state28, row, read)
+		plain_flag(table.flag54, row, read)
+		plain_flag(table.pair13_a, row, read)
+		plain_flag(table.pair13_b, row, read)
+		plain_list(table.list21, row, read)
+		plain_list(table.list8, row, read)
+		plain_number(table.number2, row, read)
+	}
+	return read
+}
+
+/// A number, a state and a `bool` of a row, then those of the next one.
+fn plain_three(table: ref PlainTable) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	for row in 0..<ROWS {
+		plain_number(table.number72, row, read)
+		plain_state(table.state28, row, read)
+		plain_flag(table.flag54, row, read)
+	}
+	return read
+}
+
+/// Whether any row from `from` on, `to` not among them, holds yes: the rows
+/// one after the other, up to the first that does.
+fn plain_any(column: ref Plain[bool], from: i64, to: i64) -> bool sync {
+	for row in from..<to {
+		let cell = column.cells.get(row)
+		if cell != null && cell.value == true { return true }
+	}
+	return false
+}
+
+/// For every stretch of 100 rows whether the first `bool` holds yes in it:
+/// how many do, and the sum of the rows they begin at.
+fn plain_stretches(table: ref PlainTable) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	for stretch in 0..<ROWS / 100 {
+		if plain_any(table.flag54, stretch * 100, stretch * 100 + 100) {
+			read.cells = read.cells + 1
+			read.sum = read.sum + stretch * 100
+		}
+	}
+	return read
+}
+
+/// The rows that hold yes in the first and in the second `bool`: how many
+/// there are, and the sum of their numbers.
+fn plain_both(table: ref PlainTable) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	for row in 0..<ROWS {
+		let first = table.flag54.cells.get(row)
+		if first != null && first.value == true {
+			let second = table.pair13_a.cells.get(row)
+			if second != null && second.value == true {
+				read.cells = read.cells + 1
+				read.sum = read.sum + row
+			}
+		}
+	}
+	return read
+}
+
+/// The rows that hold yes in the first `bool` and in neither of the two others.
+fn plain_only(table: ref PlainTable) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	for row in 0..<ROWS {
+		let first = table.flag54.cells.get(row)
+		if first == null || first.value != true { continue }
+		let second = table.pair13_a.cells.get(row)
+		if second != null && second.value == true { continue }
+		let third = table.pair13_b.cells.get(row)
+		if third != null && third.value == true { continue }
+		read.cells = read.cells + 1
+		read.sum = read.sum + row
+	}
+	return read
+}
+
+/// The rows whose state is `Move` and that hold yes in the first `bool`.
+fn plain_moves(table: ref PlainTable) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	for row in 0..<ROWS {
+		let state = table.state28.cells.get(row)
+		if state != null && state.value == State::Move {
+			let first = table.flag54.cells.get(row)
+			if first != null && first.value == true {
+				read.cells = read.cells + 1
+				read.sum = read.sum + row
+			}
+		}
+	}
+	return read
+}
+
+// --- the stores -------------------------------------------------------------
+
+struct StoresTable {
+	number72: columns::Full[i64, u32],
+	number38: columns::Full[i64, u32],
+	number25: columns::Full[i64, u32],
+	state28: columns::Full[State, u8],
+	flag54: columns::Flags,
+	pair13_a: columns::Flags,
+	pair13_b: columns::Flags,
+	list21: columns::Runs,
+	list8: columns::Runs,
+	number2: columns::Marked[i64],
+}
+
+/// A full column, filled from `fills` and settled as a pass settles it at its
+/// end.
+fn stores_full[T: columns::Coded + Clone, C: columns::FullCell](
+	fills: ref Fills[T],
+) -> columns::Full[T, C] sync throws {
+	let mut column: columns::Full[T, C] = columns::Full(0)
+	for at in 0..<fills.rows.len() {
+		column.fill(fills.rows[at], fills.values[at].clone(), 0)
+	}
+	column.settle()
+	return column
+}
+
+/// A column of yes or no, filled and settled the same way.
+fn stores_flags(fills: ref Fills[bool]) -> columns::Flags sync throws {
+	let mut column = columns::Flags(0)
+	for at in 0..<fills.rows.len() {
+		column.fill(fills.rows[at], fills.values[at], 0)
+	}
+	column.settle()
+	return column
+}
+
+/// A marked column `width` bits wide, filled and settled the same way.
+fn stores_marked[T: columns::Coded + Clone](
+	width: i64,
+	fills: ref Fills[T],
+) -> columns::Marked[T] sync throws {
+	assert(width >= 1 && width <= 64)
+	let mut column: columns::Marked[T] = columns::Marked(width, 0)
+	for at in 0..<fills.rows.len() {
+		column.fill(fills.rows[at], fills.values[at].clone(), 0)
+	}
+	column.settle()
+	return column
+}
+
+/// A column of lists, full where it is `read_by_row` at any place and marked
+/// otherwise. A list is handed over as a part of the list the pass has it in.
+fn stores_lists(read_by_row: bool, fills: ref ListFills) -> columns::Runs sync throws {
+	let mut column = if read_by_row { columns::Runs::full(0) } else { columns::Runs::marked(0) }
+	for at in 0..<fills.rows.len() {
+		column.fill(fills.rows[at], fills.items[fills.starts[at]..<fills.starts[at + 1]], 0)
+	}
+	column.settle()
+	return column
+}
+
+fn stores_filled(made: ref Made) -> StoresTable sync throws {
+	return StoresTable {
+		number72: stores_full(made.number72),
+		number38: stores_full(made.number38),
+		number25: stores_full(made.number25),
+		state28: stores_full(made.state28),
+		flag54: stores_flags(made.flag54),
+		pair13_a: stores_flags(made.pair13_a),
+		pair13_b: stores_flags(made.pair13_b),
+		list21: stores_lists(true, made.list21),
+		list8: stores_lists(false, made.list8),
+		number2: stores_marked(32, made.number2),
+	}
+}
+
+fn stores_bytes(table: ref StoresTable) -> i64 sync {
+	return table.number72.bytes()
+		+ table.number38.bytes()
+		+ table.number25.bytes()
+		+ table.state28.bytes()
+		+ table.flag54.bytes()
+		+ table.pair13_a.bytes()
+		+ table.pair13_b.bytes()
+		+ table.list21.bytes()
+		+ table.list8.bytes()
+		+ table.number2.bytes()
+}
+
+/// Reads the cell of `row` of a full column of numbers.
+@inline
+fn stores_number(column: ref columns::Full[i64, u32], row: i64, mut read: Read) sync {
+	let value = column.read(row)
+	if value != null {
+		read.cells = read.cells + 1
+		read.sum = read.sum + value
+	}
+}
+
+@inline
+fn stores_state(column: ref columns::Full[State, u8], row: i64, mut read: Read) sync {
+	let value = column.read(row)
+	if value != null {
+		read.cells = read.cells + 1
+		read.sum = read.sum + (value.code() as i64)
+	}
+}
+
+@inline
+fn stores_flag(column: ref columns::Flags, row: i64, mut read: Read) sync {
+	let value = column.read(row)
+	if value != null {
+		read.cells = read.cells + 1
+		if value == true { read.sum = read.sum + 1 }
+	}
+}
+
+/// What a column of lists gave for a row.
+@inline
+fn stores_listed(list: ref Array[u32]?, mut read: Read) sync {
+	if list != null {
+		read.cells = read.cells + 1
+		for item in list {
+			read.sum = read.sum + (item as i64)
+		}
+	}
+}
+
+/// What the marked column gave for a row.
+@inline
+fn stores_marked_number(value: i64?, mut read: Read) sync {
+	if value != null {
+		read.cells = read.cells + 1
+		read.sum = read.sum + value
+	}
+}
+
+fn stores_read_numbers(column: ref columns::Full[i64, u32], mut read: Read) sync {
+	for row in 0..<ROWS {
+		stores_number(column, row, read)
+	}
+}
+
+fn stores_read_states(column: ref columns::Full[State, u8], mut read: Read) sync {
+	for row in 0..<ROWS {
+		stores_state(column, row, read)
+	}
+}
+
+fn stores_read_flags(column: ref columns::Flags, mut read: Read) sync {
+	for row in 0..<ROWS {
+		stores_flag(column, row, read)
+	}
+}
+
+fn stores_read_lists(column: ref columns::Runs, mut read: Read) sync {
+	for row in 0..<ROWS {
+		stores_listed(column.read(row), read)
+	}
+}
+
+fn stores_read_marked(column: ref columns::Marked[i64], mut read: Read) sync {
+	for row in 0..<ROWS {
+		stores_marked_number(column.read(row), read)
+	}
+}
+
+/// Every cell by its row, a column at a time.
+fn stores_read(table: ref StoresTable) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	stores_read_numbers(table.number72, read)
+	stores_read_numbers(table.number38, read)
+	stores_read_numbers(table.number25, read)
+	stores_read_states(table.state28, read)
+	stores_read_flags(table.flag54, read)
+	stores_read_flags(table.pair13_a, read)
+	stores_read_flags(table.pair13_b, read)
+	stores_read_lists(table.list21, read)
+	stores_read_lists(table.list8, read)
+	stores_read_marked(table.number2, read)
+	return read
+}
+
+/// The rows in order, as a pass goes through them: every cell of a row, then
+/// the next row. The marked column and the two of lists are read through a
+/// reader that goes along.
+fn stores_pass(table: ref StoresTable) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	let mut list21 = table.list21.along()
+	let mut list8 = table.list8.along()
+	let mut number2 = table.number2.along()
+	for row in 0..<ROWS {
+		stores_number(table.number72, row, read)
+		stores_number(table.number38, row, read)
+		stores_number(table.number25, row, read)
+		stores_state(table.state28, row, read)
+		stores_flag(table.flag54, row, read)
+		stores_flag(table.pair13_a, row, read)
+		stores_flag(table.pair13_b, row, read)
+		stores_listed(table.list21.read_along(list21, row), read)
+		stores_listed(table.list8.read_along(list8, row), read)
+		stores_marked_number(table.number2.read_along(number2, row), read)
+	}
+	return read
+}
+
+/// A number, a state and a `bool` of a row, then those of the next one.
+fn stores_three(table: ref StoresTable) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	for row in 0..<ROWS {
+		stores_number(table.number72, row, read)
+		stores_state(table.state28, row, read)
+		stores_flag(table.flag54, row, read)
+	}
+	return read
+}
+
+/// For every stretch of 100 rows whether the first `bool` holds yes in it, a
+/// question a stretch.
+fn stores_stretches(table: ref StoresTable) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	for stretch in 0..<ROWS / 100 {
+		if table.flag54.any(stretch * 100, stretch * 100 + 100) {
+			read.cells = read.cells + 1
+			read.sum = read.sum + stretch * 100
+		}
+	}
+	return read
+}
+
+/// The rows that hold yes in the first and in the second `bool`, one question
+/// over both.
+fn stores_both(table: ref StoresTable) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	let first = table.flag54.yes()
+	let second = table.pair13_a.yes()
+	let mut rows = columns::Matches()
+	while true {
+		let row = rows.next(ROWS, fn(word) { first.word(word) & second.word(word) })
+		if row == null { break }
+		read.cells = read.cells + 1
+		read.sum = read.sum + row
+	}
+	return read
+}
+
+/// The rows that hold yes in the first `bool` and in neither of the two
+/// others, one question over the three.
+fn stores_only(table: ref StoresTable) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	let first = table.flag54.yes()
+	let second = table.pair13_a.yes()
+	let third = table.pair13_b.yes()
+	let mut rows = columns::Matches()
+	while true {
+		let row = rows.next(ROWS, fn(word) {
+			first.word(word) & !second.word(word) & !third.word(word)
+		})
+		if row == null { break }
+		read.cells = read.cells + 1
+		read.sum = read.sum + row
+	}
+	return read
+}
+
+/// The rows whose state is `Move` and that hold yes in the first `bool`, one
+/// question over both.
+fn stores_moves(table: ref StoresTable) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	let states = table.state28
+	let first = table.flag54.yes()
+	let mut rows = columns::Matches()
+	while true {
+		let row = rows.next(ROWS, fn(word) { states.word(word, State::Move) & first.word(word) })
+		if row == null { break }
+		read.cells = read.cells + 1
+		read.sum = read.sum + row
+	}
+	return read
+}
+
+// --- made by hand -----------------------------------------------------------
+
+/// A column of yes or no: a word of bits for 64 rows, which of them are
+/// filled, and one, which of them hold yes.
+struct HandFlags {
+	filled: Vec[u64],
+	yes: Vec[u64],
+}
+
+/// A column of lists, one behind the other: the list of row `n` is
+/// `items[starts[n]..<starts[n + 1]]`. No list of the table is empty, so an
+/// empty one says "open".
+struct HandLists {
+	starts: Vec[u32],
+	items: Vec[u32],
+}
+
+/// The ten columns as a program that knows them lays them out: a number or a
+/// state is one element of a list, 0 where the cell is open and otherwise the
+/// number and one. Every column goes up to the last row, so one bound can
+/// stand for several. No rule is kept, and nothing is refused.
+struct HandTable {
+	number72: Vec[u32],
+	number38: Vec[u32],
+	number25: Vec[u32],
+	state28: Vec[u8],
+	flag54: HandFlags,
+	pair13_a: HandFlags,
+	pair13_b: HandFlags,
+	list21: HandLists,
+	list8: HandLists,
+	number2: Vec[u32],
+}
+
+fn hand_numbers(fills: ref Fills[i64]) -> Vec[u32] sync {
+	let mut cells: Vec[u32] = []
+	for at in 0..<fills.rows.len() {
+		let row = fills.rows[at]
+		while cells.len() <= row {
+			cells.push(0)
+		}
+		cells[row] = (fills.values[at] + 1).truncating_u32()
+	}
+	while cells.len() < ROWS {
+		cells.push(0)
+	}
+	return cells
+}
+
+fn hand_states(fills: ref Fills[State]) -> Vec[u8] sync {
+	let mut cells: Vec[u8] = []
+	for at in 0..<fills.rows.len() {
+		let row = fills.rows[at]
+		while cells.len() <= row {
+			cells.push(0)
+		}
+		cells[row] = (fills.values[at].code() + 1).truncating_u8()
+	}
+	while cells.len() < ROWS {
+		cells.push(0)
+	}
+	return cells
+}
+
+fn hand_flags(fills: ref Fills[bool]) -> HandFlags sync {
+	let mut filled: Vec[u64] = []
+	let mut yes: Vec[u64] = []
+	for at in 0..<fills.rows.len() {
+		let row = fills.rows[at]
+		while filled.len() <= (row >> 6) {
+			filled.push(0)
+			yes.push(0)
+		}
+		let one: u64 = 1
+		let bit = one << (row & 63)
+		filled[row >> 6] = filled[row >> 6] | bit
+		if fills.values[at] { yes[row >> 6] = yes[row >> 6] | bit }
+	}
+	while filled.len() < ((ROWS + 63) >> 6) {
+		filled.push(0)
+		yes.push(0)
+	}
+	return HandFlags { filled: filled, yes: yes }
+}
+
+fn hand_lists(fills: ref ListFills) -> HandLists sync {
+	let mut starts: Vec[u32] = []
+	let mut items: Vec[u32] = []
+	for at in 0..<fills.rows.len() {
+		while starts.len() <= fills.rows[at] {
+			starts.push(items.len().truncating_u32())
+		}
+		for item in fills.items[fills.starts[at]..<fills.starts[at + 1]] {
+			items.push(item)
+		}
+	}
+	while starts.len() <= ROWS {
+		starts.push(items.len().truncating_u32())
+	}
+	return HandLists { starts: starts, items: items }
+}
+
+fn hand_filled(made: ref Made) -> HandTable sync {
+	return HandTable {
+		number72: hand_numbers(made.number72),
+		number38: hand_numbers(made.number38),
+		number25: hand_numbers(made.number25),
+		state28: hand_states(made.state28),
+		flag54: hand_flags(made.flag54),
+		pair13_a: hand_flags(made.pair13_a),
+		pair13_b: hand_flags(made.pair13_b),
+		list21: hand_lists(made.list21),
+		list8: hand_lists(made.list8),
+		number2: hand_numbers(made.number2),
+	}
+}
+
+fn hand_flags_bytes(column: ref HandFlags) -> i64 sync {
+	return (column.filled.len() + column.yes.len()) * 8
+}
+
+fn hand_lists_bytes(column: ref HandLists) -> i64 sync {
+	return (column.starts.len() + column.items.len()) * 4
+}
+
+fn hand_bytes(table: ref HandTable) -> i64 sync {
+	let numbers = table.number72.len()
+		+ table.number38.len()
+		+ table.number25.len()
+		+ table.number2.len()
+	return numbers * 4
+		+ table.state28.len()
+		+ hand_flags_bytes(table.flag54)
+		+ hand_flags_bytes(table.pair13_a)
+		+ hand_flags_bytes(table.pair13_b)
+		+ hand_lists_bytes(table.list21)
+		+ hand_lists_bytes(table.list8)
+}
+
+@inline
+fn hand_number(cells: ref Vec[u32], row: i64, mut read: Read) sync {
+	if row < cells.len() {
+		let kept = cells[row]
+		if kept != 0 {
+			read.cells = read.cells + 1
+			read.sum = read.sum + (kept - 1) as i64
+		}
+	}
+}
+
+@inline
+fn hand_state(cells: ref Vec[u8], row: i64, mut read: Read) sync {
+	if row < cells.len() {
+		let kept = cells[row]
+		if kept != 0 {
+			read.cells = read.cells + 1
+			read.sum = read.sum + (kept - 1) as i64
+		}
+	}
+}
+
+@inline
+fn hand_flag(column: ref HandFlags, row: i64, mut read: Read) sync {
+	let word = row >> 6
+	if word < column.filled.len() && word < column.yes.len() {
+		if ((column.filled[word] >> (row & 63)) & 1) == 1 {
+			read.cells = read.cells + 1
+			if ((column.yes[word] >> (row & 63)) & 1) == 1 { read.sum = read.sum + 1 }
+		}
+	}
+}
+
+@inline
+fn hand_list(column: ref HandLists, row: i64, mut read: Read) sync {
+	if row + 1 < column.starts.len() {
+		let from = column.starts[row] as i64
+		let to = column.starts[row + 1] as i64
+		if from < to && to <= column.items.len() {
+			read.cells = read.cells + 1
+			for item in column.items[from..<to] {
+				read.sum = read.sum + (item as i64)
+			}
+		}
+	}
+}
+
+fn hand_read_numbers(cells: ref Vec[u32], mut read: Read) sync {
+	for row in 0..<ROWS {
+		hand_number(cells, row, read)
+	}
+}
+
+fn hand_read_states(cells: ref Vec[u8], mut read: Read) sync {
+	for row in 0..<ROWS {
+		hand_state(cells, row, read)
+	}
+}
+
+fn hand_read_flags(column: ref HandFlags, mut read: Read) sync {
+	for row in 0..<ROWS {
+		hand_flag(column, row, read)
+	}
+}
+
+fn hand_read_lists(column: ref HandLists, mut read: Read) sync {
+	for row in 0..<ROWS {
+		hand_list(column, row, read)
+	}
+}
+
+/// Every cell by its row, a column at a time.
+fn hand_read(table: ref HandTable) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	hand_read_numbers(table.number72, read)
+	hand_read_numbers(table.number38, read)
+	hand_read_numbers(table.number25, read)
+	hand_read_states(table.state28, read)
+	hand_read_flags(table.flag54, read)
+	hand_read_flags(table.pair13_a, read)
+	hand_read_flags(table.pair13_b, read)
+	hand_read_lists(table.list21, read)
+	hand_read_lists(table.list8, read)
+	hand_read_numbers(table.number2, read)
+	return read
+}
+
+/// The rows in order, as a pass goes through them: every cell of a row, then
+/// the next row.
+fn hand_pass(table: ref HandTable) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	for row in 0..<ROWS {
+		hand_number(table.number72, row, read)
+		hand_number(table.number38, row, read)
+		hand_number(table.number25, row, read)
+		hand_state(table.state28, row, read)
+		hand_flag(table.flag54, row, read)
+		hand_flag(table.pair13_a, row, read)
+		hand_flag(table.pair13_b, row, read)
+		hand_list(table.list21, row, read)
+		hand_list(table.list8, row, read)
+		hand_number(table.number2, row, read)
+	}
+	return read
+}
+
+/// A number, a state and a `bool` of a row, then those of the next one. All
+/// bounds are asked at once.
+fn hand_three(table: ref HandTable) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	let numbers = table.number72
+	let states = table.state28
+	let filled = table.flag54.filled
+	let yes = table.flag54.yes
+	for row in 0..<ROWS {
+		let word = row >> 6
+		if row < numbers.len() && row < states.len() && word < filled.len() && word < yes.len() {
+			let number = numbers[row]
+			if number != 0 {
+				read.cells = read.cells + 1
+				read.sum = read.sum + (number - 1) as i64
+			}
+			let state = states[row]
+			if state != 0 {
+				read.cells = read.cells + 1
+				read.sum = read.sum + (state - 1) as i64
+			}
+			if ((filled[word] >> (row & 63)) & 1) == 1 {
+				read.cells = read.cells + 1
+				if ((yes[word] >> (row & 63)) & 1) == 1 { read.sum = read.sum + 1 }
+			}
+		}
+	}
+	return read
+}
+
+/// Whether any row from `from` on, `to` not among them, holds yes: a word at
+/// a time, and the lowest bit of the first that holds one says it.
+fn hand_any(yes: ref Vec[u64], from: i64, to: i64) -> bool sync {
+	let mut word = from >> 6
+	if word >= yes.len() { return false }
+	let left = yes[word] >> (from & 63)
+	if left != 0 { return left.trailing_zeros() < to - from }
+	word = word + 1
+	while (word << 6) < to && word < yes.len() {
+		if yes[word] != 0 { return (word << 6) + yes[word].trailing_zeros() < to }
+		word = word + 1
+	}
+	return false
+}
+
+/// For every stretch of 100 rows whether the first `bool` holds yes in it.
+fn hand_stretches(table: ref HandTable) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	for stretch in 0..<ROWS / 100 {
+		if hand_any(table.flag54.yes, stretch * 100, stretch * 100 + 100) {
+			read.cells = read.cells + 1
+			read.sum = read.sum + stretch * 100
+		}
+	}
+	return read
+}
+
+/// The rows that hold yes in the first and in the second `bool`: both words
+/// at once, and then the rows that are left, one after the other.
+fn hand_both(table: ref HandTable) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	let first = table.flag54.yes
+	let second = table.pair13_a.yes
+	for word in 0..<first.len() {
+		if word < second.len() {
+			let mut left = first[word] & second[word]
+			while left != 0 {
+				read.cells = read.cells + 1
+				read.sum = read.sum + word * 64 + left.trailing_zeros()
+				left = left & left.wrapping_sub(1)
+			}
+		}
+	}
+	return read
+}
+
+/// The rows that hold yes in the first `bool` and in neither of the two
+/// others, the same way. The three columns are as long as each other.
+fn hand_only(table: ref HandTable) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	let first = table.flag54.yes
+	let second = table.pair13_a.yes
+	let third = table.pair13_b.yes
+	for word in 0..<first.len() {
+		if word < second.len() && word < third.len() {
+			let mut left = first[word] & !second[word] & !third[word]
+			while left != 0 {
+				read.cells = read.cells + 1
+				read.sum = read.sum + word * 64 + left.trailing_zeros()
+				left = left & left.wrapping_sub(1)
+			}
+		}
+	}
+	return read
+}
+
+/// The rows whose state is `Move` and that hold yes in the first `bool`: each
+/// row that holds yes, and its state. 3 is the number of `Move` and one.
+fn hand_moves(table: ref HandTable) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	let states = table.state28
+	let first = table.flag54.yes
+	for word in 0..<first.len() {
+		let mut left = first[word]
+		while left != 0 {
+			let row = word * 64 + left.trailing_zeros()
+			if row < states.len() && states[row] == 3 {
+				read.cells = read.cells + 1
+				read.sum = read.sum + row
+			}
+			left = left & left.wrapping_sub(1)
+		}
+	}
+	return read
+}
+
+// --- what runs --------------------------------------------------------------
+
+/// `bytes` a row, to two places.
+fn a_row(bytes: i64) -> String {
+	let hundredths = (bytes * 100 + ROWS / 2) / ROWS
+	let whole = hundredths / 100
+	let rest = hundredths % 100
+	if rest < 10 { return f"{whole}.0{rest}" }
+	return f"{whole}.{rest}"
+}
+
+/// What a form is asked: the word behind its name in the argument.
+enum Way {
+	/// Nothing: the form is only filled.
+	Fill,
+	/// Every cell by its row, a column at a time.
+	Read,
+	/// The rows in order, every cell of a row and then the next row.
+	Pass,
+	/// The number that 72 of 100 rows have, by its row.
+	Number,
+	/// The state, by its row.
+	State,
+	/// The first `bool`, by its row.
+	Flag,
+	/// These three cells of a row, then those of the next one.
+	Three,
+	/// Each stretch of 100 rows in which the first `bool` holds yes.
+	Any,
+	/// The rows that hold yes in the first and the second `bool`.
+	Both,
+	/// The rows that hold yes in the first `bool` and not in the two others.
+	Only,
+	/// The rows whose state is `Move` and that hold yes in the first `bool`.
+	Moves,
+}
+
+/// Every way a filled form is read.
+fn all_ways() -> Vec[Way] {
+	return [
+		Way::Read,
+		Way::Pass,
+		Way::Number,
+		Way::State,
+		Way::Flag,
+		Way::Three,
+		Way::Any,
+		Way::Both,
+		Way::Only,
+		Way::Moves,
+	]
+}
+
+fn way_word(way: Way) -> String {
+	return match way {
+		Way::Fill => "fill",
+		Way::Read => "read",
+		Way::Pass => "pass",
+		Way::Number => "number",
+		Way::State => "state",
+		Way::Flag => "flag",
+		Way::Three => "three",
+		Way::Any => "any",
+		Way::Both => "both",
+		Way::Only => "only",
+		Way::Moves => "moves",
+	}
+}
+
+fn way_of(word: String) -> Way? {
+	return match word {
+		"fill" => Way::Fill,
+		"read" => Way::Read,
+		"pass" => Way::Pass,
+		"number" => Way::Number,
+		"state" => Way::State,
+		"flag" => Way::Flag,
+		"three" => Way::Three,
+		"any" => Way::Any,
+		"both" => Way::Both,
+		"only" => Way::Only,
+		"moves" => Way::Moves,
+		else => null,
+	}
+}
+
+fn plain_way(way: Way, table: ref PlainTable) -> Read {
+	let mut read = Read { cells: 0, sum: 0 }
+	match way {
+		Way::Fill => {}
+		Way::Read => { read = plain_read(table) }
+		Way::Pass => { read = plain_pass(table) }
+		Way::Number => plain_read_numbers(table.number72, read),
+		Way::State => plain_read_states(table.state28, read),
+		Way::Flag => plain_read_flags(table.flag54, read),
+		Way::Three => { read = plain_three(table) }
+		Way::Any => { read = plain_stretches(table) }
+		Way::Both => { read = plain_both(table) }
+		Way::Only => { read = plain_only(table) }
+		Way::Moves => { read = plain_moves(table) },
+	}
+	return read
+}
+
+fn stores_way(way: Way, table: ref StoresTable) -> Read {
+	let mut read = Read { cells: 0, sum: 0 }
+	match way {
+		Way::Fill => {}
+		Way::Read => { read = stores_read(table) }
+		Way::Pass => { read = stores_pass(table) }
+		Way::Number => stores_read_numbers(table.number72, read),
+		Way::State => stores_read_states(table.state28, read),
+		Way::Flag => stores_read_flags(table.flag54, read),
+		Way::Three => { read = stores_three(table) }
+		Way::Any => { read = stores_stretches(table) }
+		Way::Both => { read = stores_both(table) }
+		Way::Only => { read = stores_only(table) }
+		Way::Moves => { read = stores_moves(table) },
+	}
+	return read
+}
+
+fn hand_way(way: Way, table: ref HandTable) -> Read {
+	let mut read = Read { cells: 0, sum: 0 }
+	match way {
+		Way::Fill => {}
+		Way::Read => { read = hand_read(table) }
+		Way::Pass => { read = hand_pass(table) }
+		Way::Number => hand_read_numbers(table.number72, read),
+		Way::State => hand_read_states(table.state28, read),
+		Way::Flag => hand_read_flags(table.flag54, read),
+		Way::Three => { read = hand_three(table) }
+		Way::Any => { read = hand_stretches(table) }
+		Way::Both => { read = hand_both(table) }
+		Way::Only => { read = hand_only(table) }
+		Way::Moves => { read = hand_moves(table) },
+	}
+	return read
+}
+
+/// Whether two forms found the same.
+fn same(one: ref Read, other: ref Read) -> bool sync {
+	return one.cells == other.cells && one.sum == other.sum
+}
+
+/// Prints what a form found.
+fn found(way: Way, read: Read) throws {
+	println(f"{way_word(way)}: {read.cells}, sum {read.sum}")
+}
+
+fn main() throws {
+	let mut mode: String = "sizes"
+	let mut seen = 0
+	for arg in cli::args() {
+		if seen == 1 { mode = arg }
+		seen = seen + 1
+	}
+	let made = made()
+	println(f"{ROWS} rows, {made_cells(made)} filled cells")
+	if mode == "inputs" { return }
+
+	// A run fills one form, and asks it at most one thing.
+	let words: Vec[String] = mode.split("-").collect()
+	let way = if words.len() == 2 { way_of(words[1]) } else { null }
+	if way != null {
+		let form = words[0]
+		if form == "plain" {
+			let table = plain_filled(made)
+			if way != Way::Fill { found(way, plain_way(way, table)) }
+			return
+		}
+		if form == "stores" {
+			let table = stores_filled(made)
+			if way != Way::Fill { found(way, stores_way(way, table)) }
+			return
+		}
+		if form == "hand" {
+			let table = hand_filled(made)
+			if way != Way::Fill { found(way, hand_way(way, table)) }
+			return
+		}
+	}
+	if mode != "sizes" {
+		println("usage: columns-bench [sizes | inputs | FORM-WAY]")
+		println("FORM: plain, stores or hand")
+		println("WAY: fill, read, pass, number, state, flag, three, any, both, only or moves")
+		return
+	}
+
+	// The plain form by what the allocator holds for it, the two others by
+	// what their lists take, and by the allocator too: a list that grows keeps
+	// room beyond its end.
+	let before_plain = mem::usage()
+	let plain = plain_filled(made)
+	let plain_held = mem::usage() - before_plain
+	let before_stores = mem::usage()
+	let stores = stores_filled(made)
+	let stores_held = mem::usage() - before_stores
+	let before_hand = mem::usage()
+	let hand = hand_filled(made)
+	let hand_held = mem::usage() - before_hand
+	let stores_say = stores_bytes(stores)
+	let hand_say = hand_bytes(hand)
+	println(f"plain:  {a_row(plain_held)} bytes a row ({plain_held} bytes held)")
+	println(f"stores: {a_row(stores_say)} bytes a row ({stores_say} bytes by bytes(), {stores_held} held)")
+	println(f"hand:   {a_row(hand_say)} bytes a row ({hand_say} bytes in its lists, {hand_held} held)")
+	for way in all_ways() {
+		let read = plain_way(way, plain)
+		let all_same = same(read, stores_way(way, stores)) && same(read, hand_way(way, hand))
+		println(f"{way_word(way)}: {read.cells}, sum {read.sum}, the same in all three forms: {all_same}")
+	}
+}
+
+test "the three forms give the same in every way they are read, and the pass the same as the rows" {
+	let made = made()
+	let plain = plain_filled(made)
+	let stores = stores_filled(made)
+	let hand = hand_filled(made)
+	for way in all_ways() {
+		let read = plain_way(way, plain)
+		let of_stores = stores_way(way, stores)
+		let by_hand = hand_way(way, hand)
+		assert(read.cells > 0 && same(read, of_stores) && same(read, by_hand))
+	}
+	let by_row = plain_way(Way::Read, plain)
+	let in_order = plain_way(Way::Pass, plain)
+	assert(same(by_row, in_order) && by_row.cells == made_cells(made))
+}

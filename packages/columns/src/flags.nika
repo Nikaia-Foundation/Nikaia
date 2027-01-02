@@ -1,0 +1,274 @@
+// packages/columns/src/flags.nika
+//
+// **A column of yes or no** (ADR-body-table-v1 D3, D4): two bits a row, kept
+// as two rows of bits, the rows that are filled and the rows that hold yes.
+// The place of a row is its word, `row >> 6`, and its bit there, `row & 63`:
+// both are written here, so nothing is looked up to find them.
+//
+//     let mut fails = Flags(0)
+//     fails.fill(3, true, 0)
+//     fails.read(3)        // true
+//     fails.read(4)        // null: the cell of row 4 is open
+//
+// It answers the calls of the other stores, so a column changes its store
+// where it is declared and nowhere else. A fill lands in its place in whatever
+// order it comes, as in a `Full`.
+//
+// **A question about many rows is one call and not a loop over them.** It is
+// answered a word of 64 rows at a time, and a word with no yes in it is
+// stepped over:
+//
+//     fails.any(from, to)         // is there a yes from `from` up to `to`
+//     fails.first_yes(from)       // the first row with one
+//     fails.yes()                 // the rows with one, a word of them at a time
+//
+// `Matches` (`matches.nika`) asks a question over the words of several columns.
+//
+// An open cell is not yes. A reader that must tell the two apart asks
+// `first_open` first.
+
+/// A column of yes or no: two bits a row.
+pub struct Flags {
+	/// The rule a cell follows from where its fill names no other.
+	rule: i64,
+	/// The rows whose cell is filled.
+	filled: Bits,
+	/// The rows that hold yes, each of them filled. As many words as `filled`.
+	yes: Bits,
+	/// The rules of the cells that follow from another, as `Marked[T]` keeps
+	/// them.
+	rules: Cells,
+}
+
+impl Flags {
+	/// A column whose cells follow from `rule`.
+	pub fn new(rule: i64) -> Flags sync {
+		return Flags { rule: rule, filled: Bits(), yes: Bits(), rules: Cells(RULE_WIDTH) }
+	}
+
+	/// Fills the cell of `row`, once. A row of no column, one below 0 or one
+	/// 32 bits do not hold, is refused too. A `rule` that is the column's
+	/// stores nothing more.
+	@inline
+	pub fn fill(mut self, row: i64, value: bool, rule: i64) sync throws {
+		if row < 0 || row > LAST_ROW { throw ColumnFault::NoSuchRow { row: row } }
+		let word = row >> 6
+		while self.filled.words.len() <= word {
+			self.filled.words.push(0)
+			self.yes.words.push(0)
+		}
+		let one: u64 = 1
+		let bit = one << (row & 63)
+		if (self.filled.words[word] & bit) != 0 { throw ColumnFault::FilledTwice { row: row } }
+		self.filled.words[word] = self.filled.words[word] | bit
+		if value { self.yes.words[word] = self.yes.words[word] | bit }
+		if rule != self.rule { self.other_rule(row, rule) }
+	}
+
+	/// Keeps the rule of `row`, which is not the column's. It is rare, and
+	/// not copied into a fill.
+	@cold
+	fn other_rule(mut self, row: i64, rule: i64) sync throws {
+		self.rules.fill(row, rule.bits_as_u64())
+	}
+
+	/// The value of `row`, `null` where its cell is open.
+	@inline(always)
+	pub fn read(self, row: i64) -> bool? sync {
+		let word = row >> 6
+		// One question for both rows of bits, which have as many words.
+		if row < 0 || word >= self.filled.words.len() || word >= self.yes.words.len() {
+			return null
+		}
+		if ((self.filled.words[word] >> (row & 63)) & 1) == 0 { return null }
+		return ((self.yes.words[word] >> (row & 63)) & 1) == 1
+	}
+
+	@inline
+	pub fn open(self, row: i64) -> bool sync {
+		return !self.filled.has(row)
+	}
+
+	/// The rule the cell of `row` follows from, `null` where it is open.
+	pub fn rule(self, row: i64) -> i64? sync {
+		if !self.filled.has(row) { return null }
+		let other = self.rules.code(row)
+		if other == null { return self.rule }
+		return other.bits_as_i64()
+	}
+
+	/// The first row of `must` whose cell is open.
+	pub fn first_open(self, must: ref Bits) -> i64? sync {
+		return must.first_not_in(self.filled)
+	}
+
+	/// Whether any row from `from` on, `to` not among them, holds yes.
+	@inline
+	pub fn any(self, from: i64, to: i64) -> bool sync {
+		return self.yes.any(from, to)
+	}
+
+	/// The first row at or after `from` that holds yes.
+	@inline
+	pub fn first_yes(self, from: i64) -> i64? sync {
+		return self.yes.first(from)
+	}
+
+	/// The rows that hold yes, to be asked together with those of another
+	/// column or with a set of rows.
+	@inline
+	pub fn yes(self) -> Bits from self sync {
+		return self.yes
+	}
+
+	/// Puts the rules that came out of order in their places; the values are
+	/// in theirs. At the end of a pass, as for `Marked[T]`.
+	pub fn settle(mut self) sync {
+		self.rules.settle()
+	}
+
+	/// The bytes the column takes, the rules that differ included.
+	pub fn bytes(self) -> i64 sync {
+		return self.filled.bytes() + self.yes.bytes() + self.rules.bytes()
+	}
+}
+
+/// Fills the rows of `marked_rows` with `values` and reads rows 0 to 100,099.
+/// The first row that reads wrongly, a filled one that does not give its value
+/// or another that is not open, or -1.
+fn flags_first_wrong(values: ref Array[bool]) -> i64 throws {
+	let rows = marked_rows()
+	let mut column = Flags(0)
+	let mut filled = 0
+	for value in values {
+		column.fill(rows[filled], value, 0)
+		filled = filled + 1
+	}
+	let mut next = 0
+	for row in 0..<100100 {
+		let got = column.read(row)
+		if next < rows.len() && rows[next] == row {
+			if got == null || column.open(row) { return row }
+			if (got ?? false) != values[next] { return row }
+			next = next + 1
+		} else if got != null || !column.open(row) {
+			return row
+		}
+	}
+	return -1
+}
+
+/// What a fill of `row` is refused with, "" where it is taken.
+fn flags_refusal(mut column: Flags, row: i64) -> String {
+	column.fill(row, true, 0) catch { return f"{error}" }
+	return ""
+}
+
+/// A column whose rows of `yes` hold yes and whose rows of `no` hold no.
+fn flags_of(yes: ref Array[i64], no: ref Array[i64]) -> Flags throws {
+	let mut column = Flags(0)
+	for row in yes {
+		column.fill(row, true, 0)
+	}
+	for row in no {
+		column.fill(row, false, 0)
+	}
+	return column
+}
+
+test "a column of yes or no reads back rows 0, 63, 64, 65 and 100,000, and every other row is open" {
+	let wrong = flags_first_wrong([true, false, true, true, false])
+	let other_way = flags_first_wrong([false, true, false, false, true])
+	assert(wrong == -1 && other_way == -1)
+}
+
+test "a column of yes or no takes two bits a row" {
+	let mut column = Flags(0)
+	assert(column.bytes() == 0 && column.open(0) && column.read(0) == null)
+	column.fill(639, false, 0)
+	// 640 rows are ten words of 64, for the filled and for the yes.
+	assert(column.bytes() == 160)
+	column.fill(640, true, 0)
+	assert(column.bytes() == 176)
+}
+
+test "a column of yes or no refuses a second fill and a row of no column" {
+	let mut column = flags_of([64], [7])
+	let twice = flags_refusal(column, 64)
+	let no_twice = flags_refusal(column, 7)
+	let below = flags_refusal(column, -1)
+	let beyond = flags_refusal(column, 4294967296)
+	assert(twice == "the cell of row 64 is filled already")
+	assert(no_twice == "the cell of row 7 is filled already")
+	assert(below == "a column has no row -1")
+	assert(beyond == "a column has no row 4294967296")
+	// A refused fill changes nothing: row 7 still holds no.
+	assert((column.read(64) ?? false) && !(column.read(7) ?? true))
+	assert(column.bytes() == 32 && column.read(-1) == null && column.open(4294967296))
+	let taken = flags_refusal(column, 8)
+	assert(taken == "" && (column.read(8) ?? false))
+}
+
+test "the first open row of those that must be filled in a column of yes or no" {
+	// From the last row down: a fill lands in its place in whatever order.
+	let column = flags_of([200, 5], [64, 3])
+	let none = column.first_open(bits_of([3, 5, 64, 200]))
+	let far = column.first_open(bits_of([3, 5, 64, 200, 5000]))
+	let near = column.first_open(bits_of([3, 5, 63, 200]))
+	let nothing = column.first_open(Bits())
+	assert(none == null && nothing == null)
+	assert((far ?? -1) == 5000 && (near ?? -1) == 63)
+}
+
+test "a column of yes or no keeps a rule that is not its own beside the values" {
+	let mut column = Flags(4)
+	column.fill(2, true, 4)
+	column.fill(300, false, 9)
+	// One more, out of order for the column of rules and too wide for it.
+	column.fill(100, true, -1)
+	let rules: Vec[i64?] = [4, -1, 9]
+	let before = [column.rule(2), column.rule(100), column.rule(300)]
+	column.settle()
+	let after = [column.rule(2), column.rule(100), column.rule(300)]
+	assert(before == rules && after == rules)
+	assert(column.rule(3) == null && column.rule(301) == null && column.rule(-1) == null)
+	assert((column.read(100) ?? false) && !(column.read(300) ?? true))
+}
+
+test "whether any row of a range holds yes: inside a word, on its border, beyond the last row, and none" {
+	// Rows 10, 63, 127 and 128 hold no, and the rows between them are open:
+	// neither is yes.
+	let column = flags_of([12, 64, 300], [10, 63, 127, 128])
+	assert(column.any(11, 13) && column.any(12, 13) && !column.any(10, 12) && !column.any(13, 60))
+	// A range that ends on a word's border, one that begins there, one across.
+	assert(!column.any(13, 64) && column.any(64, 128) && column.any(64, 65) && column.any(13, 65))
+	assert(!column.any(65, 128) && !column.any(65, 129) && !column.any(128, 192))
+	// Beyond the last row, and from before it.
+	assert(column.any(129, 100000) && column.any(300, 100000) && !column.any(301, 100000))
+	assert(!column.any(5000, 6000))
+	// Empty ranges, on a row that holds yes too.
+	assert(!column.any(12, 12) && !column.any(64, 64) && !column.any(300, 12))
+	assert(!Flags(0).any(0, 100))
+}
+
+test "the first row from a place on that holds yes" {
+	let column = flags_of([12, 64, 300], [10, 63, 127, 128])
+	assert((column.first_yes(0) ?? -1) == 12 && (column.first_yes(12) ?? -1) == 12)
+	assert((column.first_yes(13) ?? -1) == 64 && (column.first_yes(64) ?? -1) == 64)
+	assert((column.first_yes(65) ?? -1) == 300)
+	assert(column.first_yes(301) == null && column.first_yes(5000) == null)
+	assert(Flags(0).first_yes(0) == null)
+}
+
+test "the rows that hold yes in two columns of different length, and in a column and a set" {
+	let short = flags_of([0, 64, 65], [1, 63])
+	let long = flags_of([1, 63, 65, 1000], [0, 64, 70])
+	let both = rows_found(1001, fn(word) { short.yes().word(word) & long.yes().word(word) })
+	let swapped = rows_found(1001, fn(word) { long.yes().word(word) & short.yes().word(word) })
+	assert(both == [65] && swapped == [65])
+	// Row 1000 lies beyond the shorter column, and is in the set.
+	let set = bits_of([2, 63, 1000])
+	let kept = rows_found(1001, fn(word) { long.yes().word(word) & set.word(word) })
+	assert(kept == [63, 1000])
+	assert(long.yes().count() == 4 && short.yes().has(64) && !short.yes().has(63))
+}

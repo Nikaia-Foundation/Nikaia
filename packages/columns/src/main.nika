@@ -1,0 +1,151 @@
+// packages/columns/src/main.nika
+//
+// **The stores of a table's columns** (ADR-body-table-v1 D1, D3 to D6). A
+// column is flat runs of numbers and holds no memory a cell owns. Each store
+// answers the same calls, so a reader asks by the row and does not see how the
+// column is stored. The package knows nothing of rows.
+//
+// * `Marked[T]` (`marked.nika`): a cell some rows have. A bit and a half a
+//   row, and the width for each filled row.
+// * `Full[T, C]` (`full.nika`): a cell nearly every row has, and every cell
+//   of a few states. A `C` a row, a byte (`u8`) or 32 bits (`u32`), one value
+//   of which says "open". The rows that hold one value are found 64 at a time.
+// * `Flags` (`flags.nika`): a cell that is yes or no. Two bits a row, and a
+//   question about many rows is answered 64 at a time.
+// * `Runs` (`runs.nika`): a cell that is a list of numbers. A full or a
+//   marked column of where each list begins in the one list of them all.
+// * `Bits` (`bits.nika`): a row of bits, which says which rows of a column are
+//   filled and is also a set of places (D5).
+// * `Matches` (`matches.nika`): the rows a question over several columns holds for,
+//   asked 64 rows at a time.
+//
+// Two parts the stores share are the package's own: the numbers side by side,
+// a few bits each (`packed.nika`), and the list of the values that do not fit
+// their column (`aside.nika`).
+//
+// A value that stands in a column says its number and is made from one
+// (`Coded`). For an enum both are a `match` written by hand: no rule gives a
+// variant its number (#6403).
+
+/// A value that can stand in a column: it says its number, and is made from
+/// one. `of(code())` is the value again. Neither pauses, so a store's `fill`
+/// and `read` do not either.
+pub trait Coded {
+	fn code(self) -> u64 sync
+	fn of(code: u64) -> Self sync
+}
+
+impl Coded for bool {
+	fn code(self) -> u64 sync {
+		if self == true { return 1 }
+		return 0
+	}
+
+	fn of(code: u64) -> bool sync {
+		return code != 0
+	}
+}
+
+impl Coded for u8 {
+	fn code(self) -> u64 sync {
+		return self as u64
+	}
+
+	fn of(code: u64) -> u8 sync {
+		return code.truncating_u8()
+	}
+}
+
+impl Coded for u32 {
+	fn code(self) -> u64 sync {
+		return self as u64
+	}
+
+	fn of(code: u64) -> u32 sync {
+		return code.truncating_u32()
+	}
+}
+
+impl Coded for u64 {
+	fn code(self) -> u64 sync {
+		return self
+	}
+
+	fn of(code: u64) -> u64 sync {
+		return code
+	}
+}
+
+/// The number of an `i64` is its 64 bits as they are: a negative one does not
+/// fit a column narrower than 64 bits, and stands aside there.
+impl Coded for i64 {
+	fn code(self) -> u64 sync {
+		return self.bits_as_u64()
+	}
+
+	fn of(code: u64) -> i64 sync {
+		return code.bits_as_i64()
+	}
+}
+
+/// What a store refuses.
+pub enum ColumnFault {
+	/// The cell of `row` is filled already.
+	FilledTwice { row: i64 },
+	/// No column has a row of this number: one below 0, or one that 32 bits
+	/// do not hold.
+	NoSuchRow { row: i64 },
+	/// The value handed for `row` has a number the cell of its column does
+	/// not hold: a full column has no list aside.
+	TooWide { row: i64 },
+}
+
+impl Error for ColumnFault {
+	fn message(self) -> String {
+		return match self {
+			ColumnFault::FilledTwice { row } => f"the cell of row {row} is filled already",
+			ColumnFault::NoSuchRow { row } => f"a column has no row {row}",
+			ColumnFault::TooWide { row } => f"the value of row {row} does not fit its column",
+		}
+	}
+}
+
+/// `value` through its number and back, the way a store takes it.
+fn coded_back[T: Coded](value: T) -> T sync {
+	return T::of(value.code())
+}
+
+test "a value is made again from the number it says" {
+	assert(true.code() == 1 && false.code() == 0)
+	let yes = coded_back(true)
+	let no = coded_back(false)
+	assert(yes && !no)
+
+	let small: u8 = 255
+	let small_back = coded_back(small)
+	assert(small.code() == 255 && small_back == small)
+
+	let row: u32 = 4294967295
+	let row_back = coded_back(row)
+	assert(row.code() == 4294967295 && row_back == row)
+
+	let all: u64 = !0
+	let all_back = coded_back(all)
+	assert(all.code() == all && all_back == all)
+
+	// A negative number has all 64 bits.
+	let below: i64 = -2
+	let below_back = coded_back(below)
+	assert(below.code() == all - 1 && below_back == below)
+	let above: i64 = 1000000
+	let above_back = coded_back(above)
+	assert(above.code() == 1000000 && above_back == above)
+}
+
+test "a fault names its row" {
+	assert(ColumnFault::FilledTwice { row: 7 }.message() == "the cell of row 7 is filled already")
+	assert(ColumnFault::NoSuchRow { row: -1 }.message() == "a column has no row -1")
+	assert(ColumnFault::TooWide {
+		row: 9
+	}.message() == "the value of row 9 does not fit its column")
+}

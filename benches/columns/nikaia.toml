@@ -1,0 +1,18 @@
+# What a table costs in the stores of `packages/columns`, beside the plain
+# form (#6404): the program of `src/main.nika`, whose head holds the method
+# and the figures. Built in place, by hand.
+[package]
+name = "columns-bench"
+version = "0.1.0"
+
+[dependencies]
+columns = { path = "../../packages/columns" }
+
+# The settings of the repository's benches (docs/measuring.md): optimised, and
+# linked as one piece, so that a call into the package is inlined as a call
+# within the program is.
+[build.x86_64-linux]
+opt-level = 3
+lto = true
+codegen-units = 1
+incremental = false

@@ -1,0 +1,19 @@
+// Known defect: A trait method called as `bool::of(...)` is refused: `bool` is taken for a module of `std` (NK1117) (#6409)
+
+pub trait Coded {
+	fn of(code: u64) -> Self sync
+}
+
+impl Coded for u8 {
+	fn of(code: u64) -> u8 sync { return code as u8 }
+}
+
+impl Coded for bool {
+	fn of(code: u64) -> bool sync { return code == 1 }
+}
+
+fn main() throws {
+	let a = u8::of(7)
+	let b = bool::of(1)
+	print(f"{a} {b}\n")
+}
