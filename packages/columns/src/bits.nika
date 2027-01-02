@@ -16,12 +16,14 @@ impl Bits {
 	}
 
 	/// Whether bit `at` is set. One below 0 or beyond the end is not.
+	@inline
 	pub fn has(self, at: i64) -> bool sync {
 		if at < 0 || (at >> 6) >= self.words.len() { return false }
 		return ((self.words[at >> 6] >> (at & 63)) & 1) == 1
 	}
 
 	/// Sets bit `at`, which is 0 or above.
+	@inline
 	pub fn set(mut self, at: i64) sync {
 		let word = at >> 6
 		while self.words.len() <= word {

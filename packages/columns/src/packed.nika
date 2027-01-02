@@ -19,6 +19,7 @@ impl Packed {
 	}
 
 	/// The number at place `at`, 0 where nothing was put.
+	@inline
 	fn get(self, at: i64) -> u64 sync {
 		let bit = at * self.width
 		let word = bit >> 6
@@ -33,6 +34,7 @@ impl Packed {
 
 	/// Puts `code`, which the width holds, at place `at`, where nothing was
 	/// put before. The places before it that nothing was put at read as 0.
+	@inline
 	fn put(mut self, at: i64, code: u64) sync {
 		let bit = at * self.width
 		let word = bit >> 6

@@ -58,6 +58,7 @@ impl Cells {
 	}
 
 	/// Whether the cell of `row` is filled, in place or out of order.
+	@inline
 	fn has(self, row: i64) -> bool sync {
 		if self.filled.has(row) { return true }
 		return !self.late.is_empty() && self.late.contains_key(row)
@@ -66,6 +67,7 @@ impl Cells {
 	/// Where the number of `row` stands among those filled in place, `null`
 	/// where its cell is not: the count before its 64 rows, and the bits
 	/// before it in their word.
+	@inline
 	fn place(self, row: i64) -> i64? sync {
 		let word = row >> 6
 		if row < 0 || word >= self.before.len() { return null }
@@ -76,6 +78,7 @@ impl Cells {
 	}
 
 	/// The number of `row`, which stands at place `at`.
+	@inline
 	fn at(self, at: i64, row: i64) -> u64 sync {
 		let kept = self.values.get(at)
 		if kept == self.mark && !self.wide.is_empty() { return self.wide.get(row) ?? kept }
@@ -83,6 +86,7 @@ impl Cells {
 	}
 
 	/// The number of `row`, `null` where its cell is open.
+	@inline
 	fn code(self, row: i64) -> u64? sync {
 		let at = self.place(row)
 		if at == null {
@@ -93,6 +97,7 @@ impl Cells {
 	}
 
 	/// Appends the number of `row`, which is above every row filled in place.
+	@inline
 	fn append(mut self, row: i64, code: u64) sync {
 		let word = row >> 6
 		while self.before.len() <= word {
@@ -109,6 +114,7 @@ impl Cells {
 		self.last = row
 	}
 
+	@inline
 	fn fill(mut self, row: i64, code: u64) sync throws {
 		if row < 0 || row > LAST_ROW { throw ColumnFault::NoSuchRow { row: row } }
 		if row > self.last {
@@ -190,18 +196,21 @@ impl[T: Coded] Marked[T] {
 	/// Fills the cell of `row`, once. A row of no column, one below 0 or one
 	/// 32 bits do not hold, is refused too. A `rule` that is the column's
 	/// stores nothing more.
+	@inline
 	pub fn fill(mut self, row: i64, value: T, rule: i64) sync throws {
 		self.cells.fill(row, value.code())
 		if rule != self.rule { self.rules.fill(row, rule.bits_as_u64()) }
 	}
 
 	/// The value of `row`, `null` where its cell is open.
+	@inline
 	pub fn read(self, row: i64) -> T? sync {
 		let code = self.cells.code(row)
 		if code == null { return null }
 		return T::of(code)
 	}
 
+	@inline
 	pub fn open(self, row: i64) -> bool sync {
 		return !self.cells.has(row)
 	}

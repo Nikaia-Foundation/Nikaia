@@ -45,6 +45,7 @@ impl Runs {
 
 	/// Fills the cell of `row` with `items`, once; a list of no items fills
 	/// it too. A row of no column is refused as `Marked[T]` refuses it.
+	@inline
 	pub fn fill(mut self, row: i64, items: ref Array[u32], rule: i64) sync throws {
 		if row > self.starts.cells.last || row < 0 {
 			self.starts.fill(row, self.items.len() as u32, rule)
@@ -62,6 +63,7 @@ impl Runs {
 	}
 
 	/// The list of `row`, `null` where its cell is open.
+	@inline
 	pub fn read(self, row: i64) -> Array[u32]? from self sync {
 		let at = self.starts.cells.place(row)
 		if at == null {
@@ -76,6 +78,7 @@ impl Runs {
 		return self.items[start..<(self.starts.cells.values.get(at + 1) as i64)]
 	}
 
+	@inline
 	pub fn open(self, row: i64) -> bool sync {
 		if !self.starts.open(row) { return false }
 		return self.late.is_empty() || !self.late.contains_key(row)
