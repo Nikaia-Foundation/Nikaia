@@ -2011,6 +2011,7 @@ signature = "(ref self, n: i64, order: ref Vec[i64]) -> Vec[i64]"
 
 [fn."logic::SvMiter::compared"]
 sync = "inferred"
+returns = []
 panics = true
 places = true
 touches = []
@@ -2019,6 +2020,7 @@ signature = "(ref mut self, clauses: ref logic::SvClauses, n: i64) -> ref String
 
 [fn."logic::SvMiter::factors"]
 sync = "inferred"
+returns = []
 panics = true
 places = true
 touches = []
@@ -4732,10 +4734,9 @@ signature = "(ref mut self, c: i64)"
 
 [fn."logic::SvSat::yield_note"]
 sync = "inferred"
-keeps = ["before"]
 panics = true
 touches = []
-signature = "(ref mut self, pass: i64, keep before: logic::SvYieldRound)"
+signature = "(ref mut self, pass: i64, before: logic::SvYieldRound)"
 
 [fn."logic::SvSat::yield_so_far"]
 sync = "inferred"
@@ -9015,11 +9016,10 @@ signature = "(x: ref logic::SvBigRow, mx: ref bigint::BigInt, y: ref logic::SvBi
 
 [fn."logic::sv_big_delta_add"]
 sync = "inferred"
-keeps = ["b"]
 panics = true
 touches = []
 views = ["a: borrowed", "b: borrowed"]
-signature = "(a: ref logic::SvBigDelta, keep b: ref logic::SvBigDelta) -> logic::SvBigDelta"
+signature = "(a: ref logic::SvBigDelta, b: ref logic::SvBigDelta) -> logic::SvBigDelta"
 
 [fn."logic::sv_big_delta_cmp"]
 sync = "inferred"
@@ -9106,11 +9106,10 @@ signature = "(keep n: bigint::BigInt, d: bigint::BigInt) -> logic::SvBigRat"
 
 [fn."logic::sv_big_rat_add"]
 sync = "inferred"
-keeps = ["b"]
 panics = true
 touches = []
 views = ["a: borrowed", "b: borrowed"]
-signature = "(a: ref logic::SvBigRat, keep b: ref logic::SvBigRat) -> logic::SvBigRat"
+signature = "(a: ref logic::SvBigRat, b: ref logic::SvBigRat) -> logic::SvBigRat"
 
 [fn."logic::sv_big_rat_cmp"]
 sync = "inferred"
@@ -12358,6 +12357,7 @@ signature = "() -> logic::SvOwned"
 
 [fn."logic::sv_owner_names"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "() -> Vec[ref String]"

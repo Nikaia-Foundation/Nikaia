@@ -443,6 +443,7 @@ panics = true
 touches = []
 views = ["<result>: borrowed"]
 signature = "(b: Bytes, n: i64) -> String from b"
+
 [fn."cast_ruled_at"]
 pub = true
 sync = "inferred"
@@ -1455,6 +1456,7 @@ equates = true
 hashes = true
 functions = ["bytes_beside_cut", "bytes_beside_copied"]
 tethered = ["source"]
+
 [type."CastRuled"]
 pub = true
 fields = ["pub text: String", "pub at: i32"]
