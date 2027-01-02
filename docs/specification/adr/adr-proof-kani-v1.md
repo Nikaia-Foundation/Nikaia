@@ -511,8 +511,9 @@ is the last run in which every shard ran to its end.
    check the walk proved runs and one that fails names the proof
    (ADR-prover-checks-v2 D14). ADR-002 D5 stands: no run turns debug
    assertions on.
-2. **Kani**, once a week, on Saturday (`.github/workflows/kani.yml`): all the
-   tests' emitted crates in the Kani mode, checked with
+2. **Kani**, once a week, in the night to Monday at one (owner,
+   2027-01-02; `.github/workflows/kani.yml`): all the tests' emitted crates in
+   the Kani mode, checked with
    `cargo kani -Z function-contracts -Z loop-contracts` on a pinned Kani
    release of at least 0.68.
 
