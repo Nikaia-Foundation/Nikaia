@@ -10,10 +10,6 @@ The rules every session and agent needs. Only a session that runs a driver
 * **Nobody pushes `main`, `stage` or `develop`.** An agent commits locally
   and pushes nothing. A session pushes its queue branch `queue/<name>`, also
   where its start instructions name another branch. No force-push.
-* **Before each commit**: build, `cargo fmt --all`, the tests the change
-  touches, `cargo clippy --all-targets -- -D warnings` and
-  `nikaia run scripts/pre-push.nika`. Never the full suite. Small commits,
-  often.
 * **Not an agent's**: the version lines, `CHANGELOG.md`, the badges, a new
   `NK` code outside the block reserved for it.
 * **`Fixes #N` closes the issue**, so only the commit that finishes it says

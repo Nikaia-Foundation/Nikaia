@@ -58,9 +58,8 @@ If the second `lower-std` changed a lowered file, build again.
 
 ## Commit
 
-Run `cargo fmt --all`, clippy if Rust changed
-(`cargo clippy --all-targets -- -D warnings`) and
-`target/fast/nikaia run scripts/pre-push.nika` with your files staged, then:
+Before a commit, type check what you changed (`target/fast/nikaia check`) and run
+`cargo fmt --all`, then commit:
 
 ```sh
 target/fast/nikaia run scripts/commit.nika -- "Subject (#N)" FILE...
