@@ -370,7 +370,8 @@ form that works on many elements at once is chosen for the whole call.
 * **How a variant gives its number and a number its variant.** No rule of the
   language says either: an `as` to a variant's type is refused (`NK1122`), and
   a reflected variant has no value (`NK1180`). So D4's `code` and `of` are a
-  `match` written by hand.
+  `match` written by hand
+  ([#6403](https://github.com/Nikaia-Foundation/Nikaia/issues/6403)).
 * **Vectors over a list of numbers.** `simd::load` reads a `Bytes`. A walk over
   the words of a column is a chain, and the backend makes vector code of it.
 * **Whether a stored table is read in place from a mapping** or copied into
