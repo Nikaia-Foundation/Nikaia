@@ -7,7 +7,7 @@ hand it out by reference afterwards (Rust's `OnceLock<T>` with
 `get_or_init`)? Met moving `Parsed` into Nikaia (Block move B0 (#4182)):
 `Parsed::bounds_beside(&self) -> &BoundsBeside` is computed on first use.
 **Supersedes / Related:**
-* [ADR-389](adr-389.md): `immutable` is item-level (D4) and answers a value
+* [ADR-mutability-v1](adr-mutability-v1.md): an item-level `let` (D10) answers a value
   for the whole program; this record answers a value per record.
 * [ADR-351](adr-351.md) D8: no global state. `Once[T]` is a field, not a
   global, so D8 is not touched.

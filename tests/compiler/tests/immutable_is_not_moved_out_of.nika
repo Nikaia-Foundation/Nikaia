@@ -1,4 +1,4 @@
-// Nothing is moved out of an `immutable` (ADR-389 D2).
+// Nothing is moved out of an `immutable` (ADR-mutability-v1 D2).
 
 struct Names { all: Vec[String] }
 

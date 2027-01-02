@@ -6,6 +6,6 @@ error[NK1331]: You're changing `items`, but it is `immutable`: nothing reachable
  5 | 	items.push(3)
    |  ^^^^^ changed here, by `push`
    |
-   = note: An `immutable` binding is read through views only, so neither the name nor any part of its value is changed (ADR-389).
+   = note: An `immutable` binding is read through views only, so neither the name nor any part of its value is changed (ADR-mutability-v1).
    = help: Change a copy: `let mut items_own = items.clone()`, or bind it with `let mut` if it is meant to change.
 1 type error

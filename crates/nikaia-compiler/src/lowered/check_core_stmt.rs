@@ -2879,7 +2879,7 @@ pub(crate) fn check_core_stmt_an_immutable_that_changes(state: &mut CheckState, 
     let at = check_span_at(world, value, span);
     let mut message: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = found] 84 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is `immutable`, but its value can change: `{}` is changeable through another owner.", __nikaia_f0, __nikaia_f1);
     if captured { message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = found] 98 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is `immutable`, but the lambda it holds captures `{}`, which is changeable through another owner.", __nikaia_f0, __nikaia_f1); }
-    let note: String = String::from("`immutable` promises that nothing reachable from the value ever changes (ADR-389). A `SharedMut`, a `Locked` and a channel end are changed through every other owner of the same storage.");
+    let note: String = String::from("`immutable` promises that nothing reachable from the value ever changes (ADR-mutability-v1). A `SharedMut`, a `Locked` and a channel end are changed through every other owner of the same storage.");
     let help: String = String::from("Bind it with `let`, or hold a value that can't change: a copy, or a `Shared[T]` of a `T` that can't change.");
     let label = CheckLabel { span: at, word: String::from(""), text: String::from("can change through another owner"), main: true };
     state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: at, code: String::from("NK1331"), message, notes: vec![note], help: Some(help), labels: vec![label], edit: None });

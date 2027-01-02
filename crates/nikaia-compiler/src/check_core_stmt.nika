@@ -4873,7 +4873,7 @@ fn check_core_stmt_a_read_only_place(
 	)
 }
 
-/// **`NK1331`: an `immutable` whose value can change** (ADR-389 D2): the
+/// **`NK1331`: an `immutable` whose value can change** (ADR-mutability-v1 D2): the
 /// first part its type reaches, through fields, elements, variants or the
 /// captures of the lambda it is bound to, that is changeable through another
 /// owner. Labelled at the initializer and named by its path
@@ -4903,7 +4903,7 @@ fn check_core_stmt_an_immutable_that_changes(
 	if captured {
 		message = f"`{name}` is `immutable`, but the lambda it holds captures `{found}`, which is changeable through another owner."
 	}
-	let note: String = "`immutable` promises that nothing reachable from the value ever changes (ADR-389). A `SharedMut`, a `Locked` and a channel end are changed through every other owner of the same storage."
+	let note: String = "`immutable` promises that nothing reachable from the value ever changes (ADR-mutability-v1). A `SharedMut`, a `Locked` and a channel end are changed through every other owner of the same storage."
 	let help: String = "Bind it with `let`, or hold a value that can't change: a copy, or a `Shared[T]` of a `T` that can't change."
 	let label = CheckLabel {
 		span: at,

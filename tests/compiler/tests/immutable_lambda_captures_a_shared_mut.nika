@@ -1,4 +1,4 @@
-// An `immutable` lambda that captures a `SharedMut` is refused (ADR-389 D2).
+// An `immutable` lambda that captures a `SharedMut` is refused (ADR-mutability-v1 D2).
 
 fn main() throws {
 	let hits: SharedMut[i64] = SharedMut(0)

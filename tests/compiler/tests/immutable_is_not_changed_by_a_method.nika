@@ -1,4 +1,4 @@
-// A `ref mut self` call on an `immutable` is refused (ADR-389 D2).
+// A `ref mut self` call on an `immutable` is refused (ADR-mutability-v1 D2).
 
 fn main() throws {
 	immutable items: Vec[i64] = [1, 2]

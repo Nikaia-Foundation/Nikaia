@@ -1687,7 +1687,7 @@ grammar ParserGrammar {
 			}
 		}
 
-	// `immutable x = e` (ADR-389 D1, D2): one name and no tuple. Where an item
+	// `immutable x = e` (ADR-mutability-v1 D10, D2): one name and no tuple. Where an item
 	// stands it is refused (D4).
 	rule immutable_stmt -> Stmt =
 		KW_IMMUTABLE KW_MUT fail("`immutable mut` doesn't exist: `immutable` promises that nothing reachable from the value ever changes. Write `let mut` for a binding that changes.") -> {

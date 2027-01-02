@@ -4,6 +4,6 @@ error[NK1331]: `names` is stored in `Names.all` here, but `names` is `immutable`
  7 | 	let kept = Names { all: names }
    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
-   = note: An `immutable` binding is read through views only: a move would leave the name without its value, and the value changes owner (ADR-389).
+   = note: An `immutable` binding is read through views only: a move would leave the name without its value, and the value changes owner (ADR-mutability-v1).
    = help: Hand over a view, or a copy: `names.clone()`.
 1 type error

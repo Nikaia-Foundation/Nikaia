@@ -26,7 +26,7 @@ pub enum CheckKind {
 	Parameter,
 	Let,
 	Loop,
-	/// **An `immutable`** (ADR-389 D2): a change to it, a `ref mut self` call
+	/// **An `immutable`** (ADR-mutability-v1 D2): a change to it, a `ref mut self` call
 	/// on it and a move out of it are `NK1331`.
 	Immutable,
 	/// **A `comptime`** (ADR-287 D7, #3707): a value, not a place,

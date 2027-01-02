@@ -1,5 +1,5 @@
 // An `immutable` whose type reaches a `SharedMut` through a field is
-// refused, named by its path (ADR-389 D2).
+// refused, named by its path (ADR-mutability-v1 D2).
 
 use std::collections
 

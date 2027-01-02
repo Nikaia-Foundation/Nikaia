@@ -158,7 +158,7 @@ impl CheckState {
         if without_mut.kind == CheckKind::Immutable {
             code = String::from("NK1331");
             message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 82 + nikaia_std::block::room(__nikaia_f0), "You're changing `{}`, but it is `immutable`: nothing reachable from it ever changes.", __nikaia_f0);
-            notes = vec![String::from("An `immutable` binding is read through views only, so neither the name nor any part of its value is changed (ADR-389).")];
+            notes = vec![String::from("An `immutable` binding is read through views only, so neither the name nor any part of its value is changed (ADR-mutability-v1).")];
             help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name] 93 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Change a copy: `let mut {}_own = {}.clone()`, or bind it with `let mut` if it is meant to change.", __nikaia_f0, __nikaia_f1);
             declared_text = String::from("declared `immutable` here");
         }

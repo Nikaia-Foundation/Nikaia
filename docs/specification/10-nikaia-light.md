@@ -178,7 +178,7 @@ y = 20     // This is allowed
 **Deep immutability: `immutable`**
 `let` promises that the name is not assigned again; a `SharedMut` it holds can
 still change through another owner. `immutable` promises more: neither the name
-nor anything reachable from its value ever changes ([ADR-389](adr/adr-389.md)).
+nor anything reachable from its value ever changes ([ADR-mutability-v1](adr/adr-mutability-v1.md)).
 A value whose type reaches, through fields, elements, variants or captures, a
 `SharedMut`, a `Locked`, a channel end or another handle to storage changeable
 through another owner is refused (`NK1331`). Nothing is moved out of it and no

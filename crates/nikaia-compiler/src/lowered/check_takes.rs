@@ -1337,7 +1337,7 @@ impl CheckState {
         let mut how: String = nikaia_std::block::Text::from(to.to_string());
         if how == "" { how = String::from("handed over"); }
         let ty = nikaia_std::index::or(self.lookup(path), || Ty::Unknown);
-        let mut notes: Vec<String> = vec![String::from("An `immutable` binding is read through views only: a move would leave the name without its value, and the value changes owner (ADR-389).")];
+        let mut notes: Vec<String> = vec![String::from("An `immutable` binding is read through views only: a move would leave the name without its value, and the value changes owner (ADR-mutability-v1).")];
         if self.never_copies(world, &ty) { notes.push(nikaia_std::block::Text::from(NO_COPY_NOTE.to_string())); }
         self.findings.push(check_refusal("NK1331", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = how, __nikaia_f2 = root] 66 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is {} here, but `{}` is `immutable`, so nothing is moved out of it.", __nikaia_f0, __nikaia_f1, __nikaia_f2), notes, Some(self.a_copy_or(world, "Hand over a view, or a copy", path, &ty, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root] 79 + nikaia_std::block::room(__nikaia_f0), "Hand over a view, or bind `{}` with `let` inside the function that hands it over.", __nikaia_f0)))));
     }

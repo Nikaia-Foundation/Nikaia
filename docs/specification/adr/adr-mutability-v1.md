@@ -1,16 +1,19 @@
 # ADR-mutability-v1: Without `mut`, Nothing Changes, Not Even Inside
 
-**Status:** Open
-**Date:** 2027-01-02 (proposed)
+**Status:** Accepted
+**Date:** January 2, 2027 (owner)
 **Answers:** Is deep immutability the default of a binding, and does one word,
 `mut`, cover every way a value can change? And how does a function ask for a
 value nobody changes while it runs?
 **Supersedes / Related:**
-* [ADR-389](adr-389.md): `immutable`, deep but
-  opt-in. It holds until this record is accepted, which then replaces it: its
-  deep rule becomes the rule of `let` (D1), its item-level rules move to D10.
-* [ADR-views-v5](adr-views-v5.md) D2, D17: a parameter is lent unless it says `keep`; a lent code
-  parameter takes a lambda that changes what it captures. Kept as they are.
+* The record it replaces, now in [`docs/history/adr/`](../../history/adr/README.md):
+  a deep `immutable` at a binding, which only who knew the word wrote.
+* [ADR-views-v5](adr-views-v5.md) D2, D17: a parameter is lent unless it
+  says `keep`; a lent code parameter takes a lambda that changes what it
+  captures. Kept as they are. D24's `mut` on one name of a pattern reaches a
+  `match` arm (D4).
+* [ADR-async-v7](adr-async-v7.md): a child task borrows what was bound outside
+  its group, a free task takes what it uses. Kept as it is (D12).
 * [ADR-once-field-v1](adr-once-field-v1.md): `Once[T]`, set once and never changed after.
 * [ADR-351](adr-351.md) D8: no global state.
 * [ADR-contracts-v1](adr-contracts-v1.md) D15: `NK1208`, a contract changed in the breaking direction.
@@ -121,6 +124,14 @@ binding holds it. A value that *can change inside* (D2) is bound with
 
 Giving a value away is not a change: `let s = build(); return s` stands.
 
+The promise is the binding's that **holds** the value. A `let` whose right side
+is a place, `let s = servers[0]`, looks into a value something else holds; it
+promises what a parameter promises (D4).
+
+What lies outside the program - a file, the clock, a database - is not inside
+a value. Code in `unsafe` that changes a fixed value through a raw pointer
+breaks the promise, and its author answers for it.
+
 ### D2 — "Can change inside" is a property of the type with two answers
 
 The answer is *fixed*, or *changeable, at this path*. There is no third.
@@ -132,6 +143,7 @@ The answer is *fixed*, or *changeable, at this path*. There is no third.
 | a type that holds itself | as its other parts say |
 | `SharedMut[T]`, `Locked[T]`, a channel end | changeable |
 | `Once[T]` | as `T` (D3) |
+| `Seen[T]` | as `T`: what was read through a door is a value of its own |
 | a type parameter `T` | as `T`, answered where `T` is concrete (D7) |
 | a stored function | as its type says (D6) |
 | an opaque C type, a raw pointer | changeable, by definition |
@@ -149,7 +161,9 @@ author of the description answers for it, in writing.
 ### D3 — A value computed once is fixed
 
 A `Once[T]` field does not change after it is set, so it asks for no `mut`. A
-cache that forgets, a counter and a pool of connections do.
+cache that forgets, a counter and a pool of connections do. `peek` says whether
+the value has been computed yet; its answer is stamped `Seen`, as one read
+through a door is, since it may differ a moment later.
 
 ### D4 — A parameter says one of three things
 
@@ -169,10 +183,16 @@ task, or a lambda the caller passed in, may change what lies behind a door.
 * A function that only reads through a door does not: `fn total(self) -> i64`.
 * What the function reads without a door cannot change during the call. Code
   that would change it while it is lent is refused.
-* What was read through a door carries the stamp `Seen`.
+* What was read through a door carries the stamp `Seen`, also as the result of a
+  function that writes `-> i64`: the compiler infers the stamp, and the ledger
+  states it for every result. So `server.hits.set(server.total() + 1)` is refused.
 
-The same holds for every name that looks into a value somebody else holds: a
-name bound by `for`, by a `match` arm, or a lambda's parameter.
+The first two rows hold for every name that looks into a value something else
+holds: a `let` over a place, a name bound by `for` or by a `match` arm, a
+lambda's parameter. Such a name says `mut` where something is changed through
+it, through a door too: `for mut server in servers { server.visit() }`. In a
+`match` arm the `mut` stands before the name, `Job::Run(mut server)`, as it does
+in a `let`'s pattern.
 
 The stricter reading, "without `mut` it stays the same", was refused as the
 default: a function that only reads a counter would have to write `mut`, and
@@ -185,6 +205,12 @@ call. One that is changed only through doors may be lent to several tasks at
 once. Which it is, is inferred and published in the ledger for each `mut`
 parameter. A `pub` function whose parameter moves from *through doors* to
 *alone* changes its contract (`NK1208`).
+
+The answer has two values here too. A call to a trait's method that says
+`mut self`, and a `mut` parameter handed to a C function, count as *alone*,
+because their declaration admits a direct change. A call of a stored `mut fn()`
+counts as *through doors*: a stored lambda changes nothing directly (Part I
+5.4 C). Functions that call each other are answered together.
 
 ### D6 — A stored function says in its type whether calling it may change something
 
@@ -208,20 +234,22 @@ from a lambda takes its answer from the captures.
 
 Inside `fn pass[T](keep x: T) -> T`, `let y = x` is allowed: the body knows no
 door of `T`, and a trait method that changes its receiver says `mut self`, which
-asks for `let mut y`. Where `T` is concrete, D1 asks the binding.
+asks for `let mut y`. Such a `let` promises what a parameter promises (D4).
+Where `T` is concrete, D1 asks the binding. A body that needs more writes
+`immutable x: T` (D11).
 
 ### D8 — A lent function is the caller's
 
 A code parameter the body only calls or lends on is written `fn()` whether or
 not the lambda changes what it captures (ADR-views-v5 D17). The caller's
 bindings keep their promise, since a lambda can change only what is `mut` where
-it is written. Inside the function the parameter counts as changeable, because
-its type admits both: `let g = f` is refused, `let mut g = f` stands. Storing it
-asks for `keep`, and then D6 applies.
+it is written. `let g = f` is a second name for what the caller holds and
+promises no more than `f` does (D1, D4). Storing it asks for `keep`, and then D6
+applies.
 
 ### D9 — The ledger says it for every type, and a change is reported
 
-Every type's entry has the line, also when it is empty (key name provisional):
+Every type's entry has the line, also when it is empty:
 
 ```text
 changes_inside = []
@@ -262,7 +290,17 @@ function that relied on there being none. For a type parameter,
 
 A fixed value that is lent has no door to change it through, and a direct
 change while it is lent is refused (D4), so nothing in it changes during the
-call. `immutable mut` does not exist.
+call.
+
+* **Where it stands.** Before a parameter or before `self`. Not with `mut`, and
+  not with `keep`: a function that keeps a value holds it, and its own
+  `let own = books` asks for the same (D1).
+* **In a trait.** A method that says `immutable self` is implemented only by
+  fixed types. An `impl` may add the word where the trait does not have it,
+  since a caller owes nothing for a concrete type.
+* **In the ledger.** The signature shows the word. On a type parameter of a
+  `pub` function, adding it asks more of the callers and is a contract change
+  (`NK1208`).
 
 Data that is shared is handed over under one lock around the whole, or as a
 copy; what the function sees is then fixed:
@@ -277,6 +315,94 @@ let later = balance(copy)
 
 The promise is about one value. Two values read one after the other may not
 belong together; two shared ones are held at once with `access_all`.
+
+### D12 — `mut` says nothing about how long a value lives
+
+A fixed value is free to be read by many; who keeps it alive is another
+question, and this record leaves its answer as it is.
+
+* **A child task** borrows a `let` bound outside its group: no copy, no count.
+* **A free task**, `async(detached)`, may outlive the function and takes what it
+  uses, a fixed `let` too; a use afterwards is `NK2101`.
+* **A value that both go on reading** is written `let limits = Shared(load())`.
+  It is fixed (D2), nothing in it is copied, and its one owner count is visible.
+* **A value of the whole program** is an item-level `let` (D10), which no task
+  takes.
+
+Where the value a free task took is fixed, `NK2101`'s help names `Shared(…)`
+before `.clone()`.
+
+**Rejected:** the compiler shares a fixed value with a free task by itself.
+`Shared` is written in the source because a second owner moves the moment a
+value is cleaned up; a field with a cleanup, added far away, would then turn an
+accepted program into a refused one. **Rejected:** the function waits for the
+task; then it is not a free task.
+
+### D13 — A `mut` nothing needs is a warning, except where it is a promise
+
+| Written | Warned where |
+| :--- | :--- |
+| `let mut`, `for mut`, `mut` in a pattern | the value is fixed, or looked into (D1), and nothing is changed through the name |
+| a `mut` parameter of a function that is not `pub` | the body changes nothing through it, and no trait or function type asks for the `mut` |
+| a `mut` parameter of a `pub` function | never: to drop it is free, to add it later breaks callers, so the author may keep it |
+| `mut fn()` | never: it says what may be stored, not what is |
+
+A `let mut` that holds a changeable value is never warned about, changed here or
+not: D1 asks for it.
+
+### D14 — One code says "this can change inside"
+
+| Code | Said where |
+| :--- | :--- |
+| `NK1331` | a fixed value is asked for and the type can change inside: a `let`, an item-level `let`, an `immutable` parameter, a type argument for one, a lambda stored as plain `fn()` |
+| `NK1138` | a parameter without `mut` is changed, through a door too |
+| `NK1139` | any other name without `mut` is changed, through a door too |
+| `NK1208` | a `pub` type can change inside now and could not; a `mut` parameter needs the value alone now; `immutable` came to a type parameter |
+
+`immutable x = e` is refused by the parser, without a code. Every `NK1331` names
+the path to the part, says in one sentence what may change it, and its help is
+the line to write:
+
+```text
+error[NK1331]: `server` is bound with `let`, but it can change inside.
+   |
+ 8 |     let server = make_server()
+   |                  ^^^^^^^^^^^^^ `server.hits` is a `SharedMut[i64]`
+   |
+   = note: A `let` holds a value nothing in which changes. A `SharedMut` is changed by everyone who holds it.
+   = help: Write `let mut server = make_server()`.
+```
+
+```text
+error[NK1331]: `balance` asks for a `books` nobody changes, but `Books` can change inside.
+   |
+ 5 | fn balance(immutable books: Books) -> i64 {
+   |            ^^^^^^^^^^^^^^^ `books.assets` is a `SharedMut[i64]`
+   |
+   = note: Another task may change `books.assets` between two reads, so what is computed from `books` may not belong together.
+   = help: Put one lock around the whole `Books` and call `balance` inside `books.access fn(b) { … }`, or hand over a copy.
+```
+
+### D15 — Programs are moved by `nikaia migrate mutability`, in one step
+
+Every place that needs a word is a place the compiler finds, so it writes them:
+
+1. `let` becomes `let mut` where D1 asks for it, and `for` and a pattern's name
+   where D4 does.
+2. A parameter and `self` get `mut` where the body changes them through a door,
+   repeated until nothing is added. A trait's method gets it where one `impl`
+   needs it, and then every `impl` of it.
+3. A stored function type becomes `mut fn()` where a lambda that captures
+   something changeable reaches it.
+4. `immutable x = e` becomes `let x = e`.
+
+It never writes `immutable` at a parameter: which function depends on it only
+its author knows; the migration's report says so. A package is moved after the
+packages it uses, whose ledgers then state D5 and D9.
+
+The change that makes the rule hold moves the compiler, `std`, the packages,
+the tests and the examples with it. There is no switch and no time in which both
+rules hold.
 
 ## 5. Consequences
 
@@ -293,13 +419,7 @@ belong together; two shared ones are held at once with `access_all`.
   caller decides.
 * No speed is promised. The deep answer is known for every binding, so a later
   optimization can use it without a word in the source.
-* D4 leans on `Seen`. A function declared `-> i64` that returns what it read
-  through a door loses the stamp today; the specification says it never comes off.
-
-## 6. What this does not decide
-
-* **How long a value lives that a free task reads** (`async(detached)`), and so
-  whether a task may read a fixed `let` without taking it.
-* **How a program moves over**: whether `nikaia migrate` writes the `mut`s.
-* **Whether a `mut` nothing needs is a warning.**
-* **The codes and the words of the refusals.**
+* A value a free task and its starter both read is written `Shared(…)`, also
+  where nothing in it changes.
+* The type grammar gains `mut` before `fn`, the pattern grammar `mut` before a
+  name of a `match` arm, and a parameter `immutable`.

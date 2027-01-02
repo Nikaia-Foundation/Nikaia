@@ -1,4 +1,4 @@
-// `immutable` is a reserved word (ADR-389 D1).
+// `immutable` is a reserved word (ADR-mutability-v1 D10).
 
 fn main() throws {
     let immutable = 1

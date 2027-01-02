@@ -1,5 +1,5 @@
 // `immutable` binds a value nothing reachable from ever changes, with and
-// without a type, and a `Shared[T]` passes where `T` does (ADR-389 D1, D2).
+// without a type, and a `Shared[T]` passes where `T` does (ADR-mutability-v1 D10, D2).
 
 struct Point { x: i64, y: i64 }
 

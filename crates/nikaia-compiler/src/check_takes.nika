@@ -2527,14 +2527,14 @@ impl CheckState {
 		}
 	}
 
-	/// Whether `name` is bound by an `immutable` (ADR-389 D2).
+	/// Whether `name` is bound by an `immutable` (ADR-mutability-v1 D2).
 	fn an_immutable_binding(ref self, name: String) -> bool sync {
 		let local = self.binding(name) ?? return false
 		let how = local.without_mut ?? return false
 		return how.kind == CheckKind::Immutable
 	}
 
-	/// **`NK1331`: a move out of an `immutable`** (ADR-389 D2): it is read
+	/// **`NK1331`: a move out of an `immutable`** (ADR-mutability-v1 D2): it is read
 	/// through views, so nothing is handed over out of it.
 	fn a_move_out_of_an_immutable(
 		ref mut self,
@@ -2549,7 +2549,7 @@ impl CheckState {
 			how = "handed over"
 		}
 		let ty = self.lookup(path) ?? Ty::Unknown
-		let mut notes: Vec[String] = ["An `immutable` binding is read through views only: a move would leave the name without its value, and the value changes owner (ADR-389)."]
+		let mut notes: Vec[String] = ["An `immutable` binding is read through views only: a move would leave the name without its value, and the value changes owner (ADR-mutability-v1)."]
 		if self.never_copies(world, ty) {
 			notes.push(NO_COPY_NOTE.clone())
 		}

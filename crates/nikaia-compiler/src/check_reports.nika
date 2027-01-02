@@ -286,7 +286,7 @@ impl CheckState {
 		if without_mut.kind == CheckKind::Immutable {
 			code = "NK1331"
 			message = f"You're changing `{name}`, but it is `immutable`: nothing reachable from it ever changes."
-			notes = ["An `immutable` binding is read through views only, so neither the name nor any part of its value is changed (ADR-389)."]
+			notes = ["An `immutable` binding is read through views only, so neither the name nor any part of its value is changed (ADR-mutability-v1)."]
 			help = f"Change a copy: `let mut {name}_own = {name}.clone()`, or bind it with `let mut` if it is meant to change."
 			declared_text = "declared `immutable` here"
 		}

@@ -5,8 +5,8 @@
 **Answers:** how a cycle of counted handles is freed, which ADR-312 left
 open (#1626)
 **Supersedes / Related:** [ADR-312](adr-312.md) (a handle is duplicated,
-never moved; a plain or an atomic count); [ADR-389](adr-389.md) D2
-(`immutable` reaches no `SharedMut`, `Locked` or channel end, `NK1331`);
+never moved; a plain or an atomic count); [ADR-mutability-v1](adr-mutability-v1.md) D2
+(a fixed value reaches no `SharedMut`, `Locked` or channel end, `NK1331`);
 [ADR-327](adr-327.md) (the budget and `SharedMut::supervised`);
 [ADR-258](adr-258.md) (the four weights); Part I 6.2
 
@@ -33,7 +33,7 @@ its handle is made and can only point at values that existed before; Nikaia
 has no recursive construction. Only two things write into a value behind a
 handle: a door of `SharedMut[T]`, and a `Locked[T]` field inside a `Shared`
 (Part I 6.2). So a type that reaches no `SharedMut` and no `Locked` is never
-part of a cycle, and an `immutable` value never is (ADR-389 D2 excludes both).
+part of a cycle, and a fixed value never is (ADR-mutability-v1 D2 excludes both).
 Only a type that reaches *itself* through a `SharedMut` or `Locked` path, a
 **self-reaching type**, can be.
 
@@ -109,8 +109,8 @@ detection.
 ### D1 - What is free of cycles, by proof
 
 A value whose type reaches no `SharedMut[T]` and no `Locked[T]`, through
-fields, elements, variants or captures, is never part of a cycle; an
-`immutable` value never is (ADR-389 D2). The checker computes the
+fields, elements, variants or captures, is never part of a cycle; a
+fixed value never is (ADR-mutability-v1 D2). The checker computes the
 self-reaching types: the strongly connected components of the type graph
 whose edges pass through a `SharedMut` or a `Locked`. D2 to D4 apply only to
 them; every other type pays nothing, at compile time or at run time.
@@ -182,7 +182,7 @@ refusal.
 on the user, and a forgotten link leaks silently. D makes every program pay.
 G is a runtime part that cannot be withdrawn once relied on (D6 keeps it for
 later). H: regions live much longer than their values, by the ML Kit's own
-experience. I: an `immutable` value cannot hold a cycle, so a cyclic structure
+experience. I: a fixed value cannot hold a cycle, so a cyclic structure
 cannot be frozen.
 
 ## 5. Consequences
@@ -194,8 +194,8 @@ cannot be frozen.
   doubly linked lists and observer pairs are refused and written with indices.
   This cost is accepted; how many stores in our own code it refuses is
   measured as the rule is built (#1626, section 9).
-* `immutable` gains a property: no cycle handling applies to an `immutable`
-  value (ADR-389).
+* A fixed value gains a property: no cycle handling applies to it
+  (ADR-mutability-v1 D2).
 * The lowering gains a non-owning link (F1, a plain reference the proof makes
   safe) and a weak one (F2, `std::rc::Weak` or `std::sync::Weak` beside the
   handle's count, by ADR-312's plain or atomic count).

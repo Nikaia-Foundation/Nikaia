@@ -24,7 +24,7 @@ When may two calls of a method be one value?
 ## 2. What was ruled out, and why
 
 A rule from the signature (`ref self`, no `mut` argument, `touches = []`, a
-receiver whose type passes ADR-389 D2's depth rule) was proposed and refused
+receiver whose type passes ADR-mutability-v1 D2's depth rule) was proposed and refused
 (owner, 2026-12-20). It names the ways a call can differ, and so misses the
 ones nobody named: a method that starts two tasks on a channel it makes itself
 and returns who came first, a race on a `SharedMut` or a `try_lock` of its

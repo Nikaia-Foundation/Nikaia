@@ -1,4 +1,4 @@
-// An `immutable` of a channel end is refused (ADR-389 D2).
+// An `immutable` of a channel end is refused (ADR-mutability-v1 D2).
 
 use std::channel
 

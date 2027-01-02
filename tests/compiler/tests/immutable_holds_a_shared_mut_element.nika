@@ -1,4 +1,4 @@
-// An `immutable` whose elements are `SharedMut` is refused (ADR-389 D2).
+// An `immutable` whose elements are `SharedMut` is refused (ADR-mutability-v1 D2).
 
 fn main() throws {
 	let a: SharedMut[i64] = SharedMut(1)

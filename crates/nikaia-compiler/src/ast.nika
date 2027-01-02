@@ -365,8 +365,8 @@ pub enum Stmt {
 		/// `let (a, mut b) = …` is `let mut` on `b` alone. A reader that asks
 		/// for the whole head reads `mutable`, which is true when any name is.
 		mut_names: Vec[bool],
-		/// **`immutable x = e`** ([ADR-389](../../../docs/specification/adr/adr-389.md)
-		/// D1, D2): one name, no `mut`, and nothing reachable from the value
+		/// **`immutable x = e`** ([ADR-mutability-v1](../../../docs/specification/adr/adr-mutability-v1.md)
+		/// D10, D2): one name, no `mut`, and nothing reachable from the value
 		/// ever changes (`NK1331`). Lowered as a plain `let`.
 		deep: bool,
 		ty: Type?, // Type Inference macht dies optional

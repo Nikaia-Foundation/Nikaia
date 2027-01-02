@@ -68,7 +68,7 @@ error[NK1331]: `f` is passed to `push`, which keeps it here, but `f` is `immutab
  64 | 	all.push(f)
     |  ^^^^^^^^^^^
     |
-    = note: An `immutable` binding is read through views only: a move would leave the name without its value, and the value changes owner (ADR-389).
+    = note: An `immutable` binding is read through views only: a move would leave the name without its value, and the value changes owner (ADR-mutability-v1).
     = note: A task's handle, a lock, a socket, a file, a child process, a byte stream and a channel's receiving end have no copy, and neither has a value that holds one of them or a channel's sender.
     = help: Hand over a view, or bind `f` with `let` inside the function that hands it over.
 error[NK2101]: You're using `f` after a detached task took it.

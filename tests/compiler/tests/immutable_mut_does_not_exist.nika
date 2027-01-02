@@ -1,4 +1,4 @@
-// `immutable mut` is a syntax error (ADR-389 D1).
+// `immutable mut` is a syntax error (ADR-mutability-v1 D10).
 
 fn main() throws {
     immutable mut n = 1
