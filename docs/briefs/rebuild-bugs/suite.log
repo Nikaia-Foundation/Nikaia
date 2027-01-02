@@ -1,0 +1,402 @@
+Gate: red short-checks
+nikaia test of the changed tests, scripts and areas
+- PACKAGE DAY-3 <Merge checked/three into develop>: the scripts check
+- PACKAGE <Merge checked/three into develop> green, the scripts check
+- PACKAGE-PUSHED DAY-3 <Merge checked/three into develop>: queue/DAY-3, checked/DAY-3 and checked-at/DAY-3
+- PACKAGE DAY-3 <0.0.9: three>: the short check
+- PACKAGE <0.0.9: three> green, the short check
+- PACKAGE-PUSHED DAY-3 <0.0.9: three>: ci/integrator, in the place of the red <0.0.9: Builders' changes>, which queue/DAY-2 keeps
+- INTEGRATOR follows DAY-3 <0.0.9: three>
+- INTEGRATOR-LANDED DAY-3 <0.0.9: three>
+- INTEGRATOR-DONE landed DAY-3 <0.0.9: three>; the repair of alpha in target/package/repair/<0.0.9: Builders' changes> runs, for it four was taken out
+- exit 0, ci/integrator: 0.0.9: three, develop: 0.0.9: three, stage: 0.0.9: three
+  == the lane waits for its repair
++ PACKAGE-REFUSED DAY: missing here: ssh-keygen (package openssh-client)
++ WAKE PACKAGE read=- do=repair or merge by hand what the lines above name and commit it, then start the integrator again: the package DAY was not built (exit 2)
++ exit 1, ci/integrator: nothing, develop: base, stage: base
+- PACKAGE-WAITS: 0 marked, not enough for a package yet: ; left out last time, not marked anew: four
+- exit 3, ci/integrator: 0.0.9: three, develop: 0.0.9: three, stage: 0.0.9: three
+  == the lane comes back with it
++ PACKAGE-REFUSED DAY: missing here: ssh-keygen (package openssh-client)
++ WAKE PACKAGE read=- do=repair or merge by hand what the lines above name and commit it, then start the integrator again: the package DAY was not built (exit 2)
++ exit 1, ci/integrator: nothing, develop: base, stage: base
+- PACKAGE-COLLECT DAY-4: four@checked
+- PACKAGE-REPAIR DAY-4: 1 commits of target/package/repair/<0.0.9: Builders' changes>
+- PACKAGE DAY-4 <the repair>: the whole check
+- PACKAGE <the repair> green, the whole check
+- PACKAGE-PUSHED DAY-4 <the repair>: queue/DAY-4, checked/DAY-4 and checked-at/DAY-4
+- PACKAGE DAY-4 <0.0.10: four>: the short check
+- PACKAGE <0.0.10: four> green, the short check
+- PACKAGE-PUSHED DAY-4 <0.0.10: four>: ci/integrator
+- INTEGRATOR follows DAY-4 <0.0.10: four>
+- INTEGRATOR-LANDED DAY-4 <0.0.10: four>
+- INTEGRATOR-DONE landed DAY-4 <0.0.10: four>
+- exit 0, ci/integrator: 0.0.10: four, develop: 0.0.10: four, stage: 0.0.10: four
+  == no clear cause
++ PACKAGE-REFUSED DAY: missing here: ssh-keygen (package openssh-client)
++ WAKE PACKAGE read=- do=repair or merge by hand what the lines above name and commit it, then start the integrator again: the package DAY was not built (exit 2)
++ exit 1, ci/integrator: nothing, develop: base, stage: base
+- PACKAGE-COLLECT DAY-5: five@checked six@checked
+- PACKAGE DAY-5 <Merge checked/six into develop>: the scripts check
+- PACKAGE <Merge checked/six into develop> green, the scripts check
+- PACKAGE-PUSHED DAY-5 <Merge checked/six into develop>: queue/DAY-5, checked/DAY-5 and checked-at/DAY-5
+- PACKAGE DAY-5 <0.0.11: Builders' changes>: the short check
+- PACKAGE <0.0.11: Builders' changes> green, the short check
+- PACKAGE-PUSHED DAY-5 <0.0.11: Builders' changes>: ci/integrator
+- INTEGRATOR follows DAY-5 <0.0.11: Builders' changes>
+- INTEGRATOR-RED DAY-5 <0.0.11: Builders' changes>: suite (beta); no clear cause: no lane reaches beta; the repair in target/package/repair/<0.0.11: Builders' changes> has 1 minutes
+- WAKE RED read=target/package/red-<0.0.11: Builders' changes>.txt do=repair it on top of HEAD (the attempt is in target/package/repair/<0.0.11: Builders' changes>/tree), then start the integrator again: DAY-5 <0.0.11: Builders' changes>: suite (beta); no clear cause: no lane reaches beta; the repair ended without a commit
+- exit 1, ci/integrator: 0.0.11: Builders' changes, develop: 0.0.10: four, stage: 0.0.10: four
+  == --integrate-package never writes over
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
++ exit 2, ci/integrator: red, develop: base, stage: base
+- PACKAGE-PARKED 24.12: ci/integrator stands at <red>, which HEAD does not hold; nothing is forced, the integrator decides
+- exit 4, ci/integrator: red, develop: base, stage: base
+  == the run has not ended
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
++ WAKE PACKAGE read=- do=repair what the lines above name and commit it on top, then start the integrator again: the package 24.12 did not go to ci/integrator (exit 2)
+- PACKAGE 24.12 <0.0.8: small>: the short check
+- PACKAGE <0.0.8: small> green, the short check
+- PACKAGE-WAITS 24.12: ci/integrator is not written over: the run 5 has not ended
+- WAKE PACKAGE read=- do=repair what the lines above name and commit it on top, then start the integrator again: the package 24.12 did not go to ci/integrator (exit 3)
+  exit 1, ci/integrator: red, develop: base, stage: base
+  == GitHub does not answer
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
++ WAKE PACKAGE read=- do=repair what the lines above name and commit it on top, then start the integrator again: the package 24.12 did not go to ci/integrator (exit 2)
+- PACKAGE <0.0.8: small> was found green before: not checked again
+- PACKAGE-WAITS 24.12: ci/integrator is not written over: GitHub does not say how the run 5 ended
+- WAKE PACKAGE read=- do=repair what the lines above name and commit it on top, then start the integrator again: the package 24.12 did not go to ci/integrator (exit 3)
+  exit 1, ci/integrator: red, develop: base, stage: base
+  == the run is not red
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
+- PACKAGE <0.0.8: small> was found green before: not checked again
+- PACKAGE-REFUSED 24.12: ci/integrator is not written over: the run 5 is not a red one of <red>: success <red>
+  WAKE PACKAGE read=- do=repair what the lines above name and commit it on top, then start the integrator again: the package 24.12 did not go to ci/integrator (exit 2)
+  exit 1, ci/integrator: red, develop: base, stage: base
+  == the branch moved on
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
+- PACKAGE <0.0.8: small> was found green before: not checked again
+- PACKAGE-REFUSED 24.12: ci/integrator is not written over: it does not stand on <red> any more
+  WAKE PACKAGE read=- do=repair what the lines above name and commit it on top, then start the integrator again: the package 24.12 did not go to ci/integrator (exit 2)
++ exit 1, ci/integrator: red, develop: base, stage: base
+- exit 1, ci/integrator: newer, develop: base, stage: base
+  == develop holds it
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
+- PACKAGE <0.0.8: small> was found green before: not checked again
+- PACKAGE-REFUSED 24.12: ci/integrator is not written over: develop holds <red>
+  WAKE PACKAGE read=- do=repair what the lines above name and commit it on top, then start the integrator again: the package 24.12 did not go to ci/integrator (exit 2)
++ exit 1, ci/integrator: red, develop: base, stage: base
+- exit 1, ci/integrator: red, develop: red, stage: base
+  == no other branch keeps it
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
+- PACKAGE <0.0.8: small> was found green before: not checked again
+- PACKAGE-REFUSED 24.12: ci/integrator is not written over: no other branch holds <red>
+  WAKE PACKAGE read=- do=repair what the lines above name and commit it on top, then start the integrator again: the package 24.12 did not go to ci/integrator (exit 2)
+  exit 1, ci/integrator: red, develop: base, stage: base
+  == all of them hold
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
++ WAKE PACKAGE read=- do=repair what the lines above name and commit it on top, then start the integrator again: the package 24.12 did not go to ci/integrator (exit 2)
++ exit 1, ci/integrator: red, develop: base, stage: base
+- PACKAGE <0.0.8: small> was found green before: not checked again
+- PACKAGE-PUSHED 24.12 <0.0.8: small>: ci/integrator, in the place of the red <red>, which queue/old keeps
+- INTEGRATOR follows 24.12 <0.0.8: small>
+- INTEGRATOR-LANDED 24.12 <0.0.8: small>
+- INTEGRATOR-DONE landed 24.12 <0.0.8: small>
+- exit 0, ci/integrator: 0.0.8: small, develop: 0.0.8: small, stage: 0.0.8: small
+  == nothing left of the smaller package
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
++ WAKE PACKAGE read=- do=repair or merge by hand what the lines above name and commit it, then start the integrator again: the package 24.12 was not built (exit 2)
++ exit 1, ci/integrator: red, develop: one, stage: one
+- PACKAGE-EMPTY 24.12: every lane was left out
+- PACKAGE-WAITS: 0 marked, not enough for a package yet: 
+- exit 3, ci/integrator: red, develop: one, stage: one
+  == a lane held back
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
++ WAKE PACKAGE read=- do=repair or merge by hand what the lines above name and commit it, then start the integrator again: the package 24.12 was not built (exit 2)
++ exit 1, ci/integrator: red, develop: one, stage: one
+- PACKAGE-WAITS: 0 marked, not enough for a package yet: ; held back: three
+- exit 3, ci/integrator: red, develop: one, stage: one
+  == the next lane in its place
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
++ WAKE PACKAGE read=- do=repair or merge by hand what the lines above name and commit it, then start the integrator again: the package 24.12 was not built (exit 2)
++ exit 1, ci/integrator: red, develop: one, stage: one
+- PACKAGE-COLLECT DAY: two@checked
+- PACKAGE-COLLECT held back, not taken: three
+- PACKAGE DAY <Merge checked/two into develop>: the whole check
+- PACKAGE <Merge checked/two into develop> green, the whole check
+- PACKAGE-PUSHED DAY <Merge checked/two into develop>: queue/DAY, checked/DAY and checked-at/DAY
+- PACKAGE DAY <0.0.8: two>: the short check
+- PACKAGE <0.0.8: two> green, the short check
+- PACKAGE-PUSHED DAY <0.0.8: two>: ci/integrator, in the place of the red <red>, which queue/old keeps
+- INTEGRATOR follows DAY <0.0.8: two>
+- INTEGRATOR-LANDED DAY <0.0.8: two>
+- INTEGRATOR-DONE landed DAY <0.0.8: two>
+- exit 0, ci/integrator: 0.0.8: two, develop: 0.0.8: two, stage: 0.0.8: two
+  == the lane held back no more
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
++ WAKE PACKAGE read=- do=repair or merge by hand what the lines above name and commit it, then start the integrator again: the package 24.12 was not built (exit 2)
++ exit 1, ci/integrator: red, develop: one, stage: one
+- PACKAGE-COLLECT DAY-2: three@checked
+- PACKAGE DAY-2 <Merge checked/three into develop>: the whole check
+- PACKAGE <Merge checked/three into develop> green, the whole check
+- PACKAGE-PUSHED DAY-2 <Merge checked/three into develop>: queue/DAY-2, checked/DAY-2 and checked-at/DAY-2
+- PACKAGE DAY-2 <0.0.9: three>: the short check
+- PACKAGE <0.0.9: three> green, the short check
+- PACKAGE-PUSHED DAY-2 <0.0.9: three>: ci/integrator
+- INTEGRATOR follows DAY-2 <0.0.9: three>
+- INTEGRATOR-LANDED DAY-2 <0.0.9: three>
+- INTEGRATOR-DONE landed DAY-2 <0.0.9: three>
+- exit 0, ci/integrator: 0.0.9: three, develop: 0.0.9: three, stage: 0.0.9: three
+  == stage is red beside a package
+  INTEGRATOR-CI stage <base> is red: its failed jobs run again URL/901
+  PACKAGE-COLLECT DAY: one@checked
++ PACKAGE-REFUSED DAY: missing here: ssh-keygen (package openssh-client)
++ WAKE PACKAGE read=- do=repair or merge by hand what the lines above name and commit it, then start the integrator again: the package DAY was not built (exit 2)
++ exit 1, ci/integrator: nothing, develop: base, stage: base
++ setup failed: sed -n '/^The CI run/,/^$/p' bin/brief
++ sed: can't read bin/brief: No such file or directory
++ 
++ 
++ == its repair goes first
+  INTEGRATOR-CI stage <base> is red (suite): the repair in target/package/repair/<base> goes in before every lane URL/901
++ PACKAGE-REFUSED DAY: missing here: ssh-keygen (package openssh-client)
++ WAKE PACKAGE read=- do=repair or merge by hand what the lines above name and commit it, then start the integrator again: the package DAY was not built (exit 2)
++ exit 1, ci/integrator: nothing, develop: base, stage: base
+- PACKAGE DAY <Merge checked/one into develop>: the whole check
+- PACKAGE <Merge checked/one into develop> green, the whole check
+- PACKAGE-PUSHED DAY <Merge checked/one into develop>: queue/DAY, checked/DAY and checked-at/DAY
+- PACKAGE DAY <0.0.8: one>: the short check
+- PACKAGE <0.0.8: one> green, the short check
+- PACKAGE-PUSHED DAY <0.0.8: one>: ci/integrator
+- INTEGRATOR follows DAY <0.0.8: one>
+- INTEGRATOR-LANDED DAY <0.0.8: one>
+- INTEGRATOR-DONE landed DAY <0.0.8: one>; the repair of beta in target/package/repair/<base> runs
+- exit 0, ci/integrator: 0.0.8: one, develop: 0.0.8: one, stage: 0.0.8: one
+- The CI run of `.github/workflows/stage.yml` on `stage`, commit
+- <base>, is red, its failed jobs twice: the test `beta`. This is
+- yours, although it is a red CI run: the integrator started you for it, in a
+- worktree of your own on the newest `develop`. There are no unpushed commits and
+- no reports to read.
+- == its repair goes first
+- INTEGRATOR-CI the repair of beta in target/package/repair/<base> is done, for the next package: DAY.priority.stage goes first
+- PACKAGE-REPAIR DAY.priority.stage: 1 commits of target/package/repair/<base>
+- PACKAGE DAY.priority.stage <the repair>: the whole check
+- PACKAGE <the repair> green, the whole check
+- PACKAGE-PUSHED DAY.priority.stage <the repair>: queue/DAY.priority.stage, checked/DAY.priority.stage and checked-at/DAY.priority.stage
+- PACKAGE <the repair> was found green before: not checked again
+- PACKAGE-PUSHED DAY.priority.stage <the repair>: ci/integrator
+- INTEGRATOR follows DAY.priority.stage <the repair>
+- INTEGRATOR-LANDED DAY.priority.stage <the repair>
+- INTEGRATOR-CI stage: develop holds the repair
+- INTEGRATOR-DONE landed DAY.priority.stage <the repair>
+- exit 0, ci/integrator: the repair, develop: the repair, stage: the repair
+  == then the lane
++ PACKAGE-REFUSED DAY: missing here: ssh-keygen (package openssh-client)
++ WAKE PACKAGE read=- do=repair or merge by hand what the lines above name and commit it, then start the integrator again: the package DAY was not built (exit 2)
++ exit 1, ci/integrator: nothing, develop: base, stage: base
+- PACKAGE-COLLECT DAY-2: two@checked
+- PACKAGE DAY-2 <Merge checked/two into develop>: the whole check
+- PACKAGE <Merge checked/two into develop> green, the whole check
+- PACKAGE-PUSHED DAY-2 <Merge checked/two into develop>: queue/DAY-2, checked/DAY-2 and checked-at/DAY-2
+- PACKAGE DAY-2 <0.0.9: two>: the short check
+- PACKAGE <0.0.9: two> green, the short check
+- PACKAGE-PUSHED DAY-2 <0.0.9: two>: ci/integrator
+- INTEGRATOR follows DAY-2 <0.0.9: two>
+- INTEGRATOR-LANDED DAY-2 <0.0.9: two>
+- INTEGRATOR-DONE landed DAY-2 <0.0.9: two>
+- exit 0, ci/integrator: 0.0.9: two, develop: 0.0.9: two, stage: 0.0.9: two
+  == a nightly run that cannot run again
++ INTEGRATOR-CI z3 <base> is red (suite): the repair in target/package/repair/<base>-2 goes in before every lane URL/902
++ PACKAGE-REFUSED DAY: missing here: ssh-keygen (package openssh-client)
++ WAKE PACKAGE read=- do=repair or merge by hand what the lines above name and commit it, then start the integrator again: the package DAY was not built (exit 2)
++ exit 1, ci/integrator: nothing, develop: base, stage: base
+- INTEGRATOR-CI z3 <0.0.9: two> is red (suite): the repair in target/package/repair/<0.0.9: two> goes in before every lane URL/902
+- PACKAGE-WAITS: 0 marked, not enough for a package yet: 
+- exit 3, ci/integrator: 0.0.9: two, develop: 0.0.9: two, stage: 0.0.9: two
+  == its repair found no cause
++ WAKE RED read=target/package/repair/<base>-2/agent.out do=commit the repair in target/package/repair/<base>-2/tree or leave it, then start the integrator again: the watched run z3: the repair of beta in target/package/repair/<base>-2 ended without a commit
++ exit 1, ci/integrator: nothing, develop: base, stage: base
+- WAKE RED read=target/package/repair/<0.0.9: two>/agent.out do=commit the repair in target/package/repair/<0.0.9: two>/tree or leave it, then start the integrator again: the watched run z3: the repair of beta in target/package/repair/<0.0.9: two> ended without a commit
+- exit 1, ci/integrator: 0.0.9: two, develop: 0.0.9: two, stage: 0.0.9: two
+  == it is asked once
++ PACKAGE-REFUSED DAY: missing here: ssh-keygen (package openssh-client)
++ WAKE PACKAGE read=- do=repair or merge by hand what the lines above name and commit it, then start the integrator again: the package DAY was not built (exit 2)
++ exit 1, ci/integrator: nothing, develop: base, stage: base
+- PACKAGE-WAITS: 0 marked, not enough for a package yet: 
+- exit 3, ci/integrator: 0.0.9: two, develop: 0.0.9: two, stage: 0.0.9: two
+  == another one
++ INTEGRATOR-CI kani <base> is red (suite): the repair in target/package/repair/<base>-2 goes in before every lane URL/903
++ PACKAGE-REFUSED DAY: missing here: ssh-keygen (package openssh-client)
++ WAKE PACKAGE read=- do=repair or merge by hand what the lines above name and commit it, then start the integrator again: the package DAY was not built (exit 2)
++ exit 1, ci/integrator: nothing, develop: base, stage: base
+- INTEGRATOR-CI kani <0.0.9: two> is red (suite): the repair in target/package/repair/<0.0.9: two> goes in before every lane URL/903
+- PACKAGE-WAITS: 0 marked, not enough for a package yet: 
+- exit 3, ci/integrator: 0.0.9: two, develop: 0.0.9: two, stage: 0.0.9: two
+  == develop held its repair
+  INTEGRATOR-CI kani: develop holds the repair already
++ PACKAGE-REFUSED DAY: missing here: ssh-keygen (package openssh-client)
++ WAKE PACKAGE read=- do=repair or merge by hand what the lines above name and commit it, then start the integrator again: the package DAY was not built (exit 2)
++ exit 1, ci/integrator: nothing, develop: base, stage: base
++ repairs left: 1
+- PACKAGE-WAITS: 0 marked, not enough for a package yet: 
+- exit 3, ci/integrator: 0.0.9: two, develop: 0.0.9: two, stage: 0.0.9: two
+- repairs left: 0
+
+--- program "drive_package_integrate" (tests/drive_package_integrate.nika)
+standard output (- expected, + printed):
+  …
+  exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: one
+  == a name with the hour, no mark
++ PACKAGE-REFUSED 24.12-11h: missing here: ssh-keygen (package openssh-client)
+- PACKAGE-REFUSED 24.12-11h: no mark: checked/24.12-11h not fetched: fatal: couldn't find remote ref refs/heads/checked/24.12-11h
+  exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: one
+  == no mark
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
+- PACKAGE-REFUSED 24.12: no mark: checked/24.12 not fetched: fatal: couldn't find remote ref refs/heads/checked/24.12
+  exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: one
+  == a lane's mark
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
+- PACKAGE-REFUSED 24.12: checked/24.12 is a mark of the kind lane, not package
+  exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: one
+  == HEAD beside the mark
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
+- PACKAGE-REFUSED 24.12: HEAD <aside> does not continue checked/24.12 <one>: start at that commit, repairs on top of it
+  exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: aside
+  == a run in progress on ci/integrator
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
++ exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: one
+- PACKAGE-WAITS 24.12: a run on ci/integrator has not ended: 9 in_progress
+- exit 3, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: one
+  == a version step alone, develop pending
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
++ exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: one
+- PREPARED 0.0.8 <0.0.8: one>: 1 entries
+- PACKAGE 24.12 <0.0.8: one>: the short check
+- PACKAGE <0.0.8: one> green, the short check
+- PACKAGE-WAITS 24.12 <0.0.8: one>: develop is pending at <base>; not pushed, call this again when it is green
+- exit 3, whole checks: 0, steps: some, ci/integrator: nothing, HEAD: 0.0.8: one
+  # Changelog
+  
++ ## [0.0.7] — 2026-01-01
+- ## [0.0.8] — today
+  
++ **old**
++ - old
++ docs/notes
+- **one**
+- - one changed
+- 
+- ## [0.0.7] — 2026-01-01
+- CHANGELOG.md
+- docs/specification/10-nikaia-light.md
+- docs/specification/20-nikaia-advance.md
+- docs/specification/30-nikaia-tooling.md
+  == develop red
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
++ exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: one
+- PREPARED already: 0.0.8 <0.0.8: one>
+- PACKAGE <0.0.8: one> was found green before: not checked again
+- PACKAGE-WAITS 24.12 <0.0.8: one>: develop is red at <base>; not pushed, call this again when it is green
+- exit 3, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: 0.0.8: one
+  == --no-push
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
++ exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: one
+- PREPARED already: 0.0.8 <0.0.8: one>
+- PACKAGE <0.0.8: one> was found green before: not checked again
+- PACKAGE-GREEN 24.12 <0.0.8: one>: not pushed (--no-push)
+- exit 0, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: 0.0.8: one
+  == develop green
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
++ exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: one
+- PREPARED already: 0.0.8 <0.0.8: one>
+- PACKAGE <0.0.8: one> was found green before: not checked again
+- PACKAGE-PUSHED 24.12 <0.0.8: one>: ci/integrator
+- exit 0, whole checks: 0, steps: none, ci/integrator: <0.0.8: one>, HEAD: 0.0.8: one
+  == a repair of a test alone
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
++ exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: a test repaired
+- PREPARED already: 0.0.8 <0.0.8: one>, commits after it: 1
+- PACKAGE 24.12 <a test repaired>: the scripts check, <0.0.8: one> was found green
+- PACKAGE <a test repaired> green, the scripts check
+- PACKAGE-PUSHED 24.12 <a test repaired>: ci/integrator
+- exit 0, whole checks: 0, steps: some, ci/integrator: <a test repaired>, HEAD: a test repaired
+  == a repair after a red run, a step red
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
++ exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: repair
+- PREPARED already: 0.0.8 <0.0.8: one>, commits after it: 2
+- PACKAGE 24.12 <repair>: the whole check
+- LOCAL RED nikaia run scripts/unproved.nika -- --check
+- PACKAGE-RED 24.12 <repair>: nikaia run scripts/unproved.nika -- --check
+- exit 1, whole checks: 1, steps: some, ci/integrator: <a test repaired>, HEAD: repair
+  == the repair green
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
++ exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: repair
+- PREPARED already: 0.0.8 <0.0.8: one>, commits after it: 2
+- PACKAGE 24.12 <repair>: the whole check
+- PACKAGE <repair> green, the whole check
+- PACKAGE-PUSHED 24.12 <repair>: ci/integrator
+- exit 0, whole checks: 1, steps: some, ci/integrator: <repair>, HEAD: repair
+  == develop moved
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
++ exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: repair
+- PACKAGE merged develop <beside 1>
+- PREPARED already: 0.0.8 <0.0.8: one>, commits after it: 4
+- PACKAGE 24.12 <Merge develop into the package>: the whole check
+- PACKAGE <Merge develop into the package> green, the whole check
+- PACKAGE-PUSHED 24.12 <Merge develop into the package>: ci/integrator
+- exit 0, whole checks: 1, steps: some, ci/integrator: <Merge develop into the package>, HEAD: Merge develop into the package
+  == a priority package, develop pending
++ PACKAGE-REFUSED 24.12.priority.fix: missing here: ssh-keygen (package openssh-client)
++ exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: mended
+- PREPARED already: 0.0.8 <0.0.8: one>, commits after it: 5
+- PACKAGE <mended> was found green before: not checked again
+- PACKAGE-WAITS 24.12.priority.fix <mended>: develop is pending at <beside 1>; not pushed, call this again when it is green
+- exit 3, whole checks: 0, steps: none, ci/integrator: <Merge develop into the package>, HEAD: mended
+  == a priority package, develop red
++ PACKAGE-REFUSED 24.12.priority.fix: missing here: ssh-keygen (package openssh-client)
++ exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: mended
+- PREPARED already: 0.0.8 <0.0.8: one>, commits after it: 5
+- PACKAGE <mended> was found green before: not checked again
+- PACKAGE-PUSHED 24.12.priority.fix <mended>: ci/integrator
+- exit 0, whole checks: 0, steps: none, ci/integrator: <mended>, HEAD: mended
+  == another package on ci/integrator
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
++ exit 2, whole checks: 0, steps: none, ci/integrator: <aside>, HEAD: a second repair
++ setup failed: git push -q origin package:develop
++ To /root/.cache/nikaia/test-places/7dc92ecbc6408721/0-drive_package_integrate/nikaia-scratch-17135-0-651372351/origin.git
++  ! [rejected]        package -> develop (non-fast-forward)
++ error: failed to push some refs to '/root/.cache/nikaia/test-places/7dc92ecbc6408721/0-drive_package_integrate/nikaia-scratch-17135-0-651372351/origin.git'
++ hint: Updates were rejected because a pushed branch tip is behind its remote
++ hint: counterpart. If you want to integrate the remote changes, use 'git pull'
++ hint: before pushing again.
++ hint: See the 'Note about fast-forwards' in 'git push --help' for details.
++ 
+- PACKAGE-PARKED 24.12: ci/integrator stands at <aside>, which HEAD does not hold; nothing is forced, the integrator decides
+- exit 4, whole checks: 0, steps: none, ci/integrator: <aside>, HEAD: a second repair
+  == landed
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
+- PACKAGE-REFUSED 24.12: develop holds <one> already
+  exit 2, whole checks: 0, steps: none, ci/integrator: <aside>, HEAD: a second repair
+  == --land: a workflow changed
++ PACKAGE-REFUSED 24.12-2: missing here: ssh-keygen (package openssh-client)
++ exit 2, whole checks: 0, steps: none, ci/integrator: <beside 1>, HEAD: a workflow
++ setup failed: git reset -q --hard origin/develop; echo last > docs/repair; git commit -q -am last
++ 
+- PACKAGE 24.12-2 <a workflow>: the whole check
+- PACKAGE <a workflow> green, the whole check
+- PACKAGE-PUSHED 24.12-2 <a workflow>: queue/24.12-2, checked/24.12-2 and checked-at/24.12-2
+- PACKAGE-LOOK 24.12-2: .github/w changed
+- PACKAGE-REFUSED 24.12-2: pushed and marked, not landed: look at the lines above, then --integrate-package 24.12-2
+- exit 2, whole checks: 1, steps: some, ci/integrator: <a second repair>, HEAD: a workflow
+  == --land
++ PACKAGE-REFUSED 24.12-3: missing here: ssh-keygen (package openssh-client)
++ exit 2, whole checks: 0, steps: none, ci/integrator: <beside 1>, HEAD: beside 1
+- PACKAGE 24.12-3 <last>: the whole check
+- PACKAGE <last> green, the whole check
+- PACKAGE-PUSHED 24.12-3 <last>: queue/24.12-3, checked/24.12-3 and checked-at/24.12-3
+- NO BUMP: no changelog line
+- PACKAGE <last> was found green before: not checked again
+- PACKAGE-PUSHED 24.12-3 <last>: ci/integrator
+- exit 0, whole checks: 1, steps: some, ci/integrator: <last>, HEAD: last
+
+test result: FAILED. 66 passed; 2 failed

@@ -1,0 +1,2 @@
+Fact: Grammar | The order in which a pattern's names are bound is decided in four places that must agree: `bindings_of` and `grammar_values` (`check_grammar.nika`), `bind_grammar_pattern` (`text_tiers.nika`) and `emit_last_bound` (`emit_grammar.nika`) (2027-01-02, 20037124).
+Fact: Probes | `scripts/probe.nika -- --file` refuses an absolute path such as the scratchpad's; run such a probe with `target/fast/nikaia run FILE` (2027-01-02, c24d561245).

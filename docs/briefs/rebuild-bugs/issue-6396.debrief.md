@@ -1,0 +1,3 @@
+Fact: Lowering and lower-std | `lower-std` can accept code in `packages/parser-generator/src` that the package's own check refuses (NK2105, 2027-01-02, seen while building #6396), so run `nikaia test --project tests/compiler --filter a_sync_function_expands_a_grammar_with_the_parser_generator` after the first build
+Fact: Grammar | Below a repeat or a choice a `text(..)` stays the generator's own form, which drops the names inside, unless `emit_reads_inside_a_text` (`emit_pattern.nika`) finds a later part of the sequence that reads one (2027-01-02, #6396)
+Fact: Core | `pre-push.nika` with compiler sources staged runs 1617 expectation tests and went past the 600 s foreground limit (2027-01-02, at 75c2fdb872), so start it in the background
