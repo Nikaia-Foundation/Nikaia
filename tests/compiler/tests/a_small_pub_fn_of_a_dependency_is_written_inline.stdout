@@ -1,0 +1,14 @@
+3 7 16 2 <6>
+3 1 1 8
+rows new: inline
+rows append: inline
+rows kind: inline
+rows small: inline
+rows private: no hint
+rows large: no hint
+rows summed: no hint
+rows shown: no hint
+rows kept_out: inline(never)
+rows rare: no hint
+rows always: inline(always)
+app of_the_program: no hint

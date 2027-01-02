@@ -207,6 +207,41 @@ fn visited_in_expr_into(expr: ref Expr, mut out: Vec[ref Expr]) {
 	}
 }
 
+/// **The most expressions a small body holds** (#6401, ADR-370 D2's fourth
+/// case, which has the counts it was chosen from).
+comptime EMIT_WALK_SMALL: i64 = 32
+
+/// **Whether a body is small enough to be copied into a caller in another
+/// crate** (ADR-370 D2's fourth case): at most `EMIT_WALK_SMALL` expressions,
+/// no loop, whose turns cost more than the call, and no text put together and
+/// no `dsl` block, which are one expression here and much code below.
+pub fn emit_walk_small(block: ref Block) -> bool sync {
+	if emit_walk_loops(block) {
+		return false
+	}
+	let met = visited_in_block(block)
+	return met.len() <= EMIT_WALK_SMALL && !met.iter().any(fn(each) {
+		match each {
+			Expr::LitInterpolated { .. } => true,
+			Expr::Dsl { .. } => true,
+			else => false,
+		}
+	})
+}
+
+/// Whether a loop stands in this block or in a block inside it.
+fn emit_walk_loops(block: ref Block) -> bool sync {
+	return block.stmts.iter().any(fn(stmt) {
+		match stmt.node {
+			Stmt::For { .. } => true,
+			Stmt::While { .. } => true,
+			else => check_visit_stmt_blocks(stmt.node).iter().any(fn(inner) {
+				emit_walk_loops(inner)
+			}),
+		}
+	})
+}
+
 /// Every hole of a template's segments with the loop bindings in force at it:
 /// the hole's text, and each `for` it stands in as the binding and the
 /// collection the binding walks.

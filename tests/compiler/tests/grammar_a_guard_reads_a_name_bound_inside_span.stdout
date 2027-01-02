@@ -1,0 +1,14 @@
+4 [4]
+refused
+4 [<4>]
+refused
+4 3 [<4>]
+refused
+xxx [3]
+refused
+1 2 [1,2] [(1,2)]
+refused
+b 1 b=1 [<b=1>]
+refused
+4 0..3
+refused

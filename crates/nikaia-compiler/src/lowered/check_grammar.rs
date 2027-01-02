@@ -749,6 +749,7 @@ impl CheckState {
                         self.grammar_until_bound(world, host, called, config, &scope, &pat.span);
                         for arg in args.iter() { out = self.grammar_values(world, host, gram, arg, rules, out); }
                     },
+                    Pattern::Ref { args, .. } if grammar_a_span_call(world, &pat.node, rules) => { for arg in args.iter() { out = self.grammar_values(world, host, gram, arg, rules, out); } },
                     _ => { self.grammar_values(world, host, gram, pat, rules, scope.copy_owned()); },
                 }
                 let label = nikaia_std::block::Text::from(world.words.resolve(&name).to_string());

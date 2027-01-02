@@ -1,0 +1,68 @@
+// #6401: a small `pub fn` of a dependency is written `#[inline]` (ADR-370 D2's
+// fourth case), so that rustc copies it into a caller in another crate. None
+// is written before a large one, one with a loop, one that puts a text
+// together, a private one, and where `@inline(never)` or `@cold` stands; nor
+// before a `pub fn` of the program's own package, whose body rustc sees.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn package(name: String, needs: String, source: String, tmp: ref fs::Root) throws {
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/{name}/src"]).run()
+	fs::write(
+		f"{name}/nikaia.toml",
+		tmp,
+		f"[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n{needs}",
+	)
+	fs::write(f"{name}/src/main.nika", tmp, source)
+}
+
+comptime ROWS: String = "pub struct RowId {\n\tn: i64,\n}\n\npub struct Rows {\n\tkinds: Vec[i64],\n}\n\nimpl Rows {\n\tpub fn() -> Rows sync {\n\t\treturn Rows { kinds: [] }\n\t}\n\n\tpub fn append(mut self, kind: i64) -> RowId sync {\n\t\tself.kinds.push(kind)\n\t\treturn RowId { n: self.kinds.len() - 1 }\n\t}\n\n\tpub fn kind(self, row: RowId) -> i64 sync {\n\t\treturn self.kinds.get(row.n) ?? 0\n\t}\n\n\tpub fn summed(self) -> i64 sync {\n\t\tlet mut sum = 0\n\t\tfor kind in self.kinds {\n\t\t\tsum += kind\n\t\t}\n\t\treturn sum\n\t}\n}\n\npub fn small(a: i64) -> i64 sync {\n\treturn private(a) & 255\n}\n\nfn private(a: i64) -> i64 sync {\n\treturn a ^ 21\n}\n\npub fn large(a: i64, b: i64) -> i64 sync {\n\tlet c = (a & 255) ^ (b & 255)\n\tlet d = (c & 127) ^ (a & 15)\n\tlet e = (d & 63) ^ (b & 31)\n\tlet f = (e & 31) ^ (c & 63)\n\tlet g = (f & 15) ^ (d & 127)\n\tlet h = (g & 7) ^ (e & 255)\n\tif h > 9 {\n\t\treturn h ^ g\n\t}\n\treturn (h & a) ^ (g & b) ^ (f & c)\n}\n\npub fn shown(a: i64) -> String sync {\n\treturn f\"<{a}>\"\n}\n\n@inline(never)\npub fn kept_out(a: i64) -> i64 sync {\n\treturn a & 3\n}\n\n@cold\npub fn rare(a: i64) -> i64 sync {\n\treturn a & 7\n}\n\n@inline(always)\npub fn always(a: i64) -> i64 sync {\n\treturn a & 1\n}\n"
+
+comptime APP: String = "use rows\n\npub fn of_the_program(a: i64) -> i64 sync {\n\treturn a & 31\n}\n\nfn main() throws {\n\tlet mut all = rows::Rows()\n\tlet first = all.append(3)\n\tall.append(4)\n\tprintln(f\"{all.kind(first)} {all.summed()} {rows::small(5)} {rows::large(1, 2)} {rows::shown(6)}\")\n\tprintln(f\"{rows::kept_out(7)} {rows::rare(9)} {rows::always(3)} {of_the_program(40)}\")\n}\n"
+
+fn main() throws {
+	let tmp = fs::scratch()
+	package("rows", "", ROWS, tmp)
+	package("app", "\n[dependencies]\nrows = { path = \"../rows\" }\n", APP, tmp)
+	let dir = f"{tmp.path().to_text()}/app"
+	let built = process::command("sh", ["-c", f"{toolchain()} build 2>&1"]).dir(dir).run()
+	if built.code != 0 {
+		println(built.stdout)
+	}
+	print(process::command(f"{dir}/target/nikaia/bin/app", []).run().stdout)
+	let gen = f"{dir}/target/nikaia/gen"
+	let asked = [
+		("rows", "new"),
+		("rows", "append"),
+		("rows", "kind"),
+		("rows", "small"),
+		("rows", "private"),
+		("rows", "large"),
+		("rows", "summed"),
+		("rows", "shown"),
+		("rows", "kept_out"),
+		("rows", "rare"),
+		("rows", "always"),
+		("app", "of_the_program"),
+	]
+	for (package, name) in asked {
+		let hint = process::command(
+			"sh",
+			[
+				"-c",
+				f"grep -B1 'fn {name}(' {gen}/{package}/{package}.rs | grep -o 'inline.*' | tr -d ']'",
+			],
+		).run().stdout
+		let said = if hint.trim().is_empty() { "no hint" } else { hint.trim().clone() }
+		println(f"{package} {name}: {said}")
+	}
+}

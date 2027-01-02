@@ -1103,7 +1103,8 @@ impl CheckState {
 	/// and what an alternative, a group or a repetition binds stays inside.
 	/// What the pattern inside a `text(..)`, bound or not, binds is handed on
 	/// as well (#1013, #1039): a guard after `s:text(d:P+)` or `text(d:P+)`
-	/// reads `d`, as the action does.
+	/// reads `d`, as the action does, and so does one after a bound
+	/// `s:span(d:P)` (#6398).
 	fn grammar_values[H: CheckHost](
 		ref mut self,
 		world: ref CheckWorld,
@@ -1131,6 +1132,13 @@ impl CheckState {
 						..
 					} if grammar_a_text_call(world, pat.node, rules) => {
 						self.grammar_until_bound(world, host, called, config, scope, pat.span)
+						for arg in args {
+							out = self.grammar_values(world, host, gram, arg, rules, out)
+						}
+					},
+					// a bound `span(p)` is `p` with the range it covered
+					// (ADR-grammar-syntax-v1 D16, #6398)
+					Pattern::Ref { args, .. } if grammar_a_span_call(world, pat.node, rules) => {
 						for arg in args {
 							out = self.grammar_values(world, host, gram, arg, rules, out)
 						}

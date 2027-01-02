@@ -2947,6 +2947,8 @@ cold path; it stands once, and not before a trait's method, which has no body. N
 itself is never inlined into itself. Where the compiler sees a hot call the
 backend would leave out of line - what a `fold`'s or `par_fold`'s step calls
 (Part II 10.7) - it adds the hint itself; a written `@inline(never)` wins.
+So it does before a small `pub fn` of a dependency, which the backend would
+otherwise leave a call; a written `@inline(never)` or `@cold` wins there too.
 
 ```nika
 @inline

@@ -1304,6 +1304,7 @@ impl EmitState {
                 };
                 if hint.is_none() && self.fold_callees.contains(nikaia_std::index::as_text(&own_name)) { hint = Some(String::from("#[inline(always)]")); }
                 if hint.is_none() && !is_public && pausing == "" && self.loop_callees.contains(nikaia_std::index::as_text(&own_name)) { hint = Some(String::from("#[inline(always)]")); }
+                if hint.is_none() && is_public && pausing == "" && !host.counts_heap() && !host.counts_steps() && !check_attributes_cold_written(world.words, &written.attributes) && emit_walk_small(body) { hint = Some(String::from("#[inline]")); }
                 match hint {
                     Some(ref text) => {
                         out.push(text);
