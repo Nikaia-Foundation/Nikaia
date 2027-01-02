@@ -222,10 +222,21 @@ pub(crate) fn row_callee<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, n:
 
 pub(crate) fn row_place<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, place: i64) -> Result<String, nikaia_std::error::Thrown<RowsFault>> {
     if place < 0 { return Ok(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = -1 ^ place] 21, "r{}", __nikaia_f0)); }
-    let name = body.texts.text(place)?;
-    let first = nikaia_std::index::or(name.chars().next(), || '0'.into());
-    if first.is_ascii_digit() { return Ok(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = place] 21, "p{}", __nikaia_f0)); }
+    let name = match row_place_name(body, place)? { Some(__nikaia_value) => __nikaia_value, None => return Ok(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = place] 21, "p{}", __nikaia_f0)) };
     Ok(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = place] 21 + nikaia_std::block::room(__nikaia_f0), "{}_{}", __nikaia_f0, __nikaia_f1))
+}
+
+#[inline(always)]
+pub(crate) fn row_place_name<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, place: i64) -> Result<Option<String>, nikaia_std::error::Thrown<RowsFault>> {
+    for n in 0..body.rows.len() as i64 {
+        let (means, _) = match body.cells.name.at(n) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if means != RowMeans::Place(place) { continue; }
+        let row = body.rows.row(n)?;
+        if row.kind != RowKind::Set && row.kind != RowKind::Use { continue; }
+        let text = match row.text { Some(__nikaia_value) => __nikaia_value, None => continue };
+        return Ok(Some(nikaia_std::block::Text::from(body.texts.text(text as i64)?.to_string())));
+    }
+    Ok(None)
 }
 
 #[inline(always)]

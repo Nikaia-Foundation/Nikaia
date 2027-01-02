@@ -96,6 +96,18 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut body = rows_written::<nikaia_std::hash::Keyed>("make/number t=7\nset t=n p=1\nblock p=1\n--")?;
+    let other = body.texts.text(0)?;
+    if !(other == "7") { nikaia_std::abort::assertion_failed("assert(other == \"7\")", None, &[("other", (&&nikaia_std::abort::Operand(&(other))).shown()), ]) };
+    body.cells.name.fill(1, RowMeans::Place(0), 0)?;
+    let got = row_place(&body, 0)?;
+    if !(got == "n_0") { nikaia_std::abort::assertion_failed("assert(got == \"n_0\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    let got = row_place(&body, 1)?;
+    if !(got == "p1") { nikaia_std::abort::assertion_failed("assert(got == \"p1\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let looked = emit_line("
 		make/text t=hi own=yes
 		set x=a p=1
@@ -127,7 +139,7 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let told = emit_line("
 		make/number t=0
 		set x=i p=1
@@ -151,7 +163,7 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let told = emit_line("
 		make/text t=in
 		set x=c p=1
@@ -179,7 +191,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let told = emit_told("
 		make/text t=hi own=yes
 		call fn=say p=1 fails=open
@@ -200,7 +212,7 @@ pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let pattern = emit_told("
 		make/text t=hi
 		set/pattern x=v p=1
@@ -235,7 +247,7 @@ pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_9() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let told = emit_line("
 		make/text t=x
 		set/part t=a p=1
@@ -261,11 +273,12 @@ pub(crate) fn rows_emit_tests_nikaia_tests() -> Vec<(&'static str, fn() -> Resul
         ("rows_emit_tests::row_forms_every_kind_of_row_has_a_form_and_every_hole_is_known", __nikaia_test_0),
         ("rows_emit_tests::rows_emit_a_function_that_adds_two_numbers_wholly_from_the_table", __nikaia_test_1),
         ("rows_emit_tests::rows_emit_each_statement_knows_the_place_of_its_row", __nikaia_test_2),
-        ("rows_emit_tests::rows_emit_how_a_value_is_taken", __nikaia_test_3),
-        ("rows_emit_tests::rows_emit_a_loop_with_a_value_and_the_way_out_of_it", __nikaia_test_4),
-        ("rows_emit_tests::rows_emit_an_error_goes_to_its_catch_after_what_ends_on_the_way", __nikaia_test_5),
-        ("rows_emit_tests::rows_emit_a_row_that_no_form_has_is_refused_with_its_cells", __nikaia_test_6),
-        ("rows_emit_tests::rows_emit_what_has_no_form_yet", __nikaia_test_7),
-        ("rows_emit_tests::rows_emit_what_is_left_of_a_value_ends_part_by_part", __nikaia_test_8),
+        ("rows_emit_tests::rows_emit_a_place_has_its_own_name_not_the_text_with_its_number", __nikaia_test_3),
+        ("rows_emit_tests::rows_emit_how_a_value_is_taken", __nikaia_test_4),
+        ("rows_emit_tests::rows_emit_a_loop_with_a_value_and_the_way_out_of_it", __nikaia_test_5),
+        ("rows_emit_tests::rows_emit_an_error_goes_to_its_catch_after_what_ends_on_the_way", __nikaia_test_6),
+        ("rows_emit_tests::rows_emit_a_row_that_no_form_has_is_refused_with_its_cells", __nikaia_test_7),
+        ("rows_emit_tests::rows_emit_what_has_no_form_yet", __nikaia_test_8),
+        ("rows_emit_tests::rows_emit_what_is_left_of_a_value_ends_part_by_part", __nikaia_test_9),
     ]
 }

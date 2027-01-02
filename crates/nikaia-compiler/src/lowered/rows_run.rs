@@ -2233,7 +2233,7 @@ pub(crate) fn rows_written_before<__S0: nikaia_std::hash::Seed>(text: &str, late
             continue;
         }
         let (kind, form) = nikaia_std::index::or(first.split_once('/'), || (::core::convert::AsRef::<str>::as_ref(&*first), "plain"));
-        if ::core::convert::AsRef::<str>::as_ref(&(kind)) == ::core::convert::AsRef::<str>::as_ref(&("use")) { name = nikaia_std::index::or_maybe(name, || named); }
+        if ::core::convert::AsRef::<str>::as_ref(&(kind)) == ::core::convert::AsRef::<str>::as_ref(&("use")) || ::core::convert::AsRef::<str>::as_ref(&(kind)) == ::core::convert::AsRef::<str>::as_ref(&("set")) && ::core::convert::AsRef::<str>::as_ref(&(form)) != ::core::convert::AsRef::<str>::as_ref(&("part")) { name = nikaia_std::index::or_maybe(name, || named); }
         body.rows.append(Row { kind: rows_kind_of(kind)?, form: rows_form_of(form)?, construct: 0u32, parts: u32::try_from(parts).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), text: name, at });
     }
     Ok(body)

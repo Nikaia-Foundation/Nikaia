@@ -2551,7 +2551,7 @@ fn rows_written_before(text: String, later: Vec[RowCell]) -> RowsBody sync throw
 			continue
 		}
 		let (kind, form) = first.split_once("/") ?? (first, "plain")
-		if kind == "use" { name = name ?? named }
+		if kind == "use" || (kind == "set" && form != "part") { name = name ?? named }
 		body.rows.append(Row {
 			kind: rows_kind_of(kind),
 			form: rows_form_of(form),

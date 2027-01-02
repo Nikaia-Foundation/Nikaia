@@ -244,10 +244,22 @@ fn row_callee(body: ref RowsBody, n: i64) -> String? throws {
 /// for the value of row 7.
 fn row_place(body: ref RowsBody, place: i64) -> String throws {
 	if place < 0 { return f"r{-1 ^ place}" }
-	let name = body.texts.text(place)
-	let first = name.scalars.next() ?? '0'
-	if first.is_ascii_digit() { return f"p{place}" }
+	let name = row_place_name(body, place) ?? return f"p{place}"
 	return f"{name}_{place}"
+}
+
+/// The name the program gives `place`: the text of a row that sets or uses it.
+/// The number of a place is not that of a text.
+fn row_place_name(body: ref RowsBody, place: i64) -> String? throws {
+	for n in 0..<body.rows.len() {
+		let (means, _) = body.cells.name.at(n) ?? continue
+		if means != RowMeans::Place(place) { continue }
+		let row = body.rows.row(n)
+		if row.kind != RowKind::Set && row.kind != RowKind::Use { continue }
+		let text = row.text ?? continue
+		return body.texts.text(text as i64).clone()
+	}
+	return null
 }
 
 /// The entry `shape` with the holes of row `n` filled.
@@ -469,7 +481,9 @@ fn row_ends(
 		// A part that is left ends as one: the cell lists each of them.
 		for step in end.path {
 			let field = body.texts.text(step)
-			if field.contains("::") { throw RowsUnwritten::VariantEnds { row: n, place: end.place } }
+			if field.contains("::") {
+				throw RowsUnwritten::VariantEnds { row: n, place: end.place }
+			}
 			spot = f"{spot}.{field}"
 		}
 		ends.push(row_ended().replace("$place", spot))
