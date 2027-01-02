@@ -7,6 +7,8 @@
 //
 // * `Marked[T]` (`marked.nika`): a cell some rows have. A bit and a half a
 //   row, and the width for each filled row.
+// * `Full[T]` (`full.nika`): a cell nearly every row has. The width and a bit
+//   a row.
 // * `Bits` (`bits.nika`): a row of bits, which says which rows of a column are
 //   filled and is also a set of places (D5).
 //

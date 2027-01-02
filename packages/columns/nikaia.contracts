@@ -196,6 +196,68 @@ panics = false
 touches = []
 signature = "(ref self) -> String"
 
+[fn."Full::bytes"]
+pub = true
+sync = true
+panics = true
+touches = []
+signature = "[T](self: ref Full[T]) -> i64"
+
+[fn."Full::fill"]
+pub = true
+sync = true
+throws = ["ColumnFault"]
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "[T](mut self: ref Full[T], row: i64, value: T, rule: i64)"
+
+[fn."Full::first_open"]
+pub = true
+sync = true
+panics = true
+touches = []
+views = ["must: borrowed"]
+signature = "[T](self: ref Full[T], must: ref Bits) -> i64?"
+
+[fn."Full::new"]
+pub = true
+sync = true
+panics = false
+touches = []
+requires = ["width >= 1 && width <= 64"]
+from = ["assert(width >= 1 && width <= 64)"]
+signature = "[T](width: i64, rule: i64) -> Full[T]"
+
+[fn."Full::open"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "[T](self: ref Full[T], row: i64) -> bool"
+
+[fn."Full::read"]
+pub = true
+sync = true
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "[T](self: ref Full[T], row: i64) -> T?"
+
+[fn."Full::rule"]
+pub = true
+sync = true
+panics = true
+touches = []
+signature = "[T](self: ref Full[T], row: i64) -> i64?"
+
+[fn."Full::settle"]
+pub = true
+sync = true
+panics = true
+touches = []
+signature = "[T](mut self: ref Full[T])"
+
 [fn."Marked::bytes"]
 pub = true
 sync = true
@@ -312,6 +374,31 @@ sync = true
 locks = "?"
 reaches = ["readiness", "tasks", "timers"]
 signature = "[T: Coded](value: T) -> T"
+
+[fn."full_first_wrong"]
+sync = "inferred"
+throws = ["ColumnFault"]
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+requires = ["width >= 1 && width <= 64"]
+from = ["assert(width >= 1 && width <= 64)"]
+signature = "[T: Coded](width: i64, values: Vec[T]) -> i64"
+
+[fn."full_reads"]
+sync = "inferred"
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+views = ["column: borrowed"]
+signature = "(column: ref Full[u64], rows: Vec[i64]) -> Vec[i64]"
+
+[fn."full_refusal"]
+sync = "inferred"
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "(mut column: Full[u32], row: i64) -> String"
 
 [fn."i64::code"]
 sync = true
@@ -446,6 +533,15 @@ compares = true
 equates = true
 hashes = true
 copies = true
+
+[type."Full"]
+pub = true
+params = ["T"]
+fields = ["rule: i64", "filled: Bits", "values: Packed", "mark: u64", "wide: Aside", "rules: Cells"]
+compares = true
+equates = true
+hashes = true
+functions = ["fill", "read", "open", "rule", "first_open", "settle", "bytes"]
 
 [type."Marked"]
 pub = true
