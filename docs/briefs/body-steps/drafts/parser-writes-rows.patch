@@ -1,0 +1,1505 @@
+diff --git a/crates/nikaia-compiler/src/parser_grammar.nika b/crates/nikaia-compiler/src/parser_grammar.nika
+index ff99a17a0c..1a27e5868e 100644
+--- a/crates/nikaia-compiler/src/parser_grammar.nika
++++ b/crates/nikaia-compiler/src/parser_grammar.nika
+@@ -33,6 +33,7 @@ use std::text
+ use std::parsing
+ 
+ grammar ParserGrammar {
++	output Row
+ 
+ 	// ---- trivia (ADR-135 D3, ADR-307, ADR-grammar-syntax-v1 D19) -----------------------
+ 
+@@ -493,8 +494,13 @@ grammar ParserGrammar {
+ 
+ 	// ---- items -------------------------------------------------------------
+ 
+-	entry rule program -> Program = items:item
+-		* eof -> { Program { items: items, set_aside: [], bare_ranges: [] } }
++	entry rule program -> Program = output(items:item*) eof -> {
++		Program { items: items, set_aside: [], bare_ranges: [] }
++	}
++
++	// The same file as the rows its bodies write (ADR-body-steps-v1 D1, D4):
++	// one list, which `rows_bodies` takes apart into bodies.
++	entry rule program_rows -> Vec[Row] = rows:output(item*) eof -> { rows }
+ 
+ 	// Comments and blank lines may stand between a doc and its item; the
+ 	// item's span begins at its first `@` line or its keyword (ADR-307 D4,
+@@ -833,11 +839,13 @@ grammar ParserGrammar {
+ 		b:bool_lit -> { b }
+ 		| s:str_lit -> { s }
+ 		| c:char_lit -> { c }
+-		| "-" f:float_lit -> {
++		| range:span("-" f:float_lit) -> {
++			append(pg_open(ROW_UNARY, range))
+ 			Expr::Unary { op: UnaryOp::Neg, expr: f, id: node_id::NodeId::parsed() }
+ 		}
+ 		| f:float_lit -> { f }
+-		| "-" i:int_lit -> {
++		| range:span("-" i:int_lit) -> {
++			append(pg_open(ROW_UNARY, range))
+ 			Expr::Unary { op: UnaryOp::Neg, expr: i, id: node_id::NodeId::parsed() }
+ 		}
+ 		| i:int_lit -> { i }
+@@ -1605,7 +1613,10 @@ grammar ParserGrammar {
+ 
+ 	// ---- statements and blocks ---------------------------------------------
+ 
+-	rule block -> Block = "{" stmts:stmt_list "}" -> { Block { stmts: stmts } }
++	rule block -> Block = range:span("{" stmts:stmt_list "}") -> {
++		append(pg_open(ROW_BLOCK, range))
++		Block { stmts: stmts }
++	}
+ 
+ 	rule semi = ";" -> { }
+ 
+@@ -1630,18 +1641,54 @@ grammar ParserGrammar {
+ 	// beside it, for the `if` it is spans the `;` too.
+ 	rule stmt -> ((Stmt, Expr?), Span) # "statement" =
+ 		async_before_stmt -> { ((Stmt::Break, null), Span::nowhere()) }
+-		| range:span(s:comptime_stmt) -> { ((s, null), pg_span(range)) }
+-		| range:span(s:let_stmt) -> { ((s, null), pg_span(range)) }
+-		| range:span(s:immutable_stmt) -> { ((s, null), pg_span(range)) }
+-		| range:span(j:return_stmt) -> { (j, pg_span(range)) }
+-		| range:span(j:throw_stmt) -> { (j, pg_span(range)) }
+-		| range:span(s:while_stmt) -> { ((s, null), pg_span(range)) }
+-		| range:span(s:for_stmt) -> { ((s, null), pg_span(range)) }
+-		| range:span(s:emit_stmt) -> { ((s, null), pg_span(range)) }
+-		| range:span(s:assign_stmt) -> { ((s, null), pg_span(range)) }
+-		| range:span(j:expr_stmt) -> { (j, pg_span(range)) }
+-		| range:span(s:break_stmt) -> { ((s, null), pg_span(range)) }
+-		| range:span(s:continue_stmt) -> { ((s, null), pg_span(range)) }
++		| range:span(s:comptime_stmt) -> {
++			append(pg_open(ROW_STMT_COMPTIME, range))
++			((s, null), pg_span(range))
++		}
++		| range:span(s:let_stmt) -> {
++			append(pg_open(ROW_STMT_LET, range))
++			((s, null), pg_span(range))
++		}
++		| range:span(s:immutable_stmt) -> {
++			append(pg_open(ROW_STMT_LET, range))
++			((s, null), pg_span(range))
++		}
++		| range:span(j:return_stmt) -> {
++			append(pg_open(ROW_STMT_RETURN, range))
++			(j, pg_span(range))
++		}
++		| range:span(j:throw_stmt) -> {
++			append(pg_open(ROW_STMT_EXPR, range))
++			(j, pg_span(range))
++		}
++		| range:span(s:while_stmt) -> {
++			append(pg_open(ROW_STMT_WHILE, range))
++			((s, null), pg_span(range))
++		}
++		| range:span(s:for_stmt) -> {
++			append(pg_open(ROW_STMT_FOR, range))
++			((s, null), pg_span(range))
++		}
++		| range:span(s:emit_stmt) -> {
++			append(pg_open(ROW_STMT_EMIT, range))
++			((s, null), pg_span(range))
++		}
++		| range:span(s:assign_stmt) -> {
++			append(pg_open(ROW_STMT_ASSIGN, range))
++			((s, null), pg_span(range))
++		}
++		| range:span(j:expr_stmt) -> {
++			append(pg_open(ROW_STMT_EXPR, range))
++			(j, pg_span(range))
++		}
++		| range:span(s:break_stmt) -> {
++			append(pg_open(ROW_STMT_BREAK, range))
++			((s, null), pg_span(range))
++		}
++		| range:span(s:continue_stmt) -> {
++			append(pg_open(ROW_STMT_CONTINUE, range))
++			((s, null), pg_span(range))
++		}
+ 
+ 	// The bare `return if done` first, and only where no block follows the
+ 	// condition: `return if c { a } else { b }` returns an `if` (ADR-276 D2).
+@@ -1663,8 +1710,12 @@ grammar ParserGrammar {
+ 	}
+ 
+ 	rule throw_stmt -> (Stmt, Expr?) =
+-		KW_THROW value:expr cond:exit_guard? -> {
+-			(Stmt::Expr(Expr::Throw(value, node_id::NodeId::parsed())), cond)
++		value:throw_expr cond:exit_guard? -> { (Stmt::Expr(value), cond) }
++
++	rule throw_expr -> Expr =
++		range:span(KW_THROW value:expr) -> {
++			append(pg_open(ROW_THROW, range))
++			Expr::Throw(value, node_id::NodeId::parsed())
+ 		}
+ 
+ 	// `comptime(steps: 50G) LIMIT: i64 = 4 * 1024` (Part II 10.2, ADR-287 D7,
+@@ -1799,6 +1850,9 @@ grammar ParserGrammar {
+ 	// (ADR-catch-1 D1): no statement begins with `pattern =>` (D2).
+ 	rule catch_arms -> Block =
+ 		range:span("{" arms:match_arm+ "}") -> {
++			append(pg_open(ROW_MATCH, range))
++			append(pg_open(ROW_STMT_EXPR, range))
++			append(pg_open(ROW_BLOCK, range))
+ 			let value = pg_at(Expr::Variable(intern("error"), node_id::NodeId::parsed()), range)
+ 			let matched = pg_at(
+ 				Expr::Match { value: value, arms: arms, id: node_id::NodeId::parsed() },
+@@ -1821,7 +1875,8 @@ grammar ParserGrammar {
+ 	// position is a place, `_` or a tuple of these. The numbering pass writes
+ 	// the assignments out (`tuple_assign.nika`).
+ 	rule target_tuple -> Expr =
+-		"(" head:target_part tail:target_tail+ ","? ")" -> {
++		range:span("(" head:target_part tail:target_tail+ ","? ")") -> {
++			append(pg_open(ROW_TUPLE, range))
+ 			let parts = pg_cons(head, tail)
+ 			Expr::Tuple(parts, node_id::NodeId::parsed())
+ 		}
+@@ -1831,7 +1886,10 @@ grammar ParserGrammar {
+ 
+ 	rule target_part -> Expr =
+ 		t:target_tuple -> { t }
+-		| UNDERSCORE -> { Expr::Variable(intern("_"), node_id::NodeId::parsed()) }
++		| range:span(UNDERSCORE) -> {
++			append(pg_open(ROW_VARIABLE, range))
++			Expr::Variable(intern("_"), node_id::NodeId::parsed())
++		}
+ 		| range:span(e:expr) -> {
+ 			let name = intern(tuple_part_name(range.start as i64))
+ 			tuple_part(name, pg_at(e, range))
+@@ -1870,9 +1928,9 @@ grammar ParserGrammar {
+ 
+ 	// The expression in a hole of an `f"…"`, and the byte up to which the text
+ 	// is read: what stands after it isn't part of the expression.
+-	entry rule hole -> (Expr, u32) = e:expr at:here -> { (e, at) }
++	entry rule hole -> (Expr, u32) = output(e:expr) at:here -> { (e, at) }
+ 
+-	entry rule expr -> Expr # "expression" = range:span(e:expr_bare) -> { pg_at(e, range) }
++	rule expr -> Expr # "expression" = range:span(e:expr_bare) -> { pg_at(e, range) }
+ 
+ 	rule expr_bare -> Expr =
+ 		c:closure_expr -> { c }
+@@ -1893,8 +1951,14 @@ grammar ParserGrammar {
+ 		}
+ 
+ 	rule catch_tail -> Block =
+-		KW_CATCH b:catch_arms -> { b }
+-		| KW_CATCH b:block -> { b }
++		range:span(KW_CATCH b:catch_arms) -> {
++			append(pg_after(ROW_TRY_CATCH, range))
++			b
++		}
++		| range:span(KW_CATCH b:block) -> {
++			append(pg_after(ROW_TRY_CATCH, range))
++			b
++		}
+ 
+ 	// `value ?? fallback` (Part I 3.5), right-associative (ADR-278 D15). A
+ 	// fallback is one value, or it is bracketed (ADR-279 D1), so it takes a
+@@ -1915,7 +1979,10 @@ grammar ParserGrammar {
+ 		}
+ 
+ 	rule coalesce_tail -> Expr =
+-		"??" e:coalesce_fallback -> { e }
++		range:span("??" e:coalesce_fallback) -> {
++			append(pg_after(ROW_COALESCE, range))
++			e
++		}
+ 		| "??" fail("`??` needs a fallback after it. Write `a ?? b` for a default value, `a ?? throw NotFound` or `a ?? return r` to leave, or `a ?? panic(\"...\")` if the value must be there.") e:coalesce_fallback -> {
+ 			e
+ 		}
+@@ -1941,8 +2008,12 @@ grammar ParserGrammar {
+ 
+ 	// A lambda, its arguments named; `fn { … }` takes none (ADR-277).
+ 	rule closure_expr -> Expr =
+-		KW_FN "(" params:closure_params? ")" body:block -> { lambda(params ?? [], body) }
+-		| KW_FN body:block -> {
++		range:span(KW_FN "(" params:closure_params? ")" body:block) -> {
++			append(pg_open(ROW_CLOSURE, range))
++			lambda(params ?? [], body)
++		}
++		| range:span(KW_FN body:block) -> {
++			append(pg_open(ROW_CLOSURE, range))
+ 			Expr::Closure {
+ 				params: [],
+ 				types: [],
+@@ -2006,9 +2077,18 @@ grammar ParserGrammar {
+ 		}
+ 
+ 	rule range_tail -> (bool, u32?, Expr) =
+-		"..<" e:or_expr -> { (false, null, e) }
+-		| "..=" e:or_expr -> { (true, null, e) }
+-		| dots:bare_dots e:or_expr -> { (true, dots, e) }
++		range:span("..<" e:or_expr) -> {
++			append(pg_after(ROW_RANGE, range))
++			(false, null, e)
++		}
++		| range:span("..=" e:or_expr) -> {
++			append(pg_after(ROW_RANGE, range))
++			(true, null, e)
++		}
++		| range:span(dots:bare_dots e:or_expr) -> {
++			append(pg_after(ROW_RANGE, range))
++			(true, dots, e)
++		}
+ 
+ 	rule bare_dots -> u32 = range:span("..") -> { range.start }
+ 
+@@ -2023,6 +2103,7 @@ grammar ParserGrammar {
+ 	}
+ 
+ 	rule or_tail -> (BinaryOp, Expr, Span, u32) = range:span("||" e:and_expr) -> {
++		append(pg_after(ROW_BINARY, range))
+ 		(BinaryOp::Or, e, pg_span(range), range.end)
+ 	}
+ 
+@@ -2033,6 +2114,7 @@ grammar ParserGrammar {
+ 	}
+ 
+ 	rule and_tail -> (BinaryOp, Expr, Span, u32) = range:span("&&" e:cmp_expr) -> {
++		append(pg_after(ROW_BINARY, range))
+ 		(BinaryOp::And, e, pg_span(range), range.end)
+ 	}
+ 
+@@ -2043,6 +2125,7 @@ grammar ParserGrammar {
+ 	}
+ 
+ 	rule cmp_tail -> (BinaryOp, Expr, Span, u32) = range:span(op:cmp_op e:bit_or_expr) -> {
++		append(pg_after(ROW_BINARY, range))
+ 		(op, e, pg_span(range), range.end)
+ 	}
+ 
+@@ -2055,6 +2138,7 @@ grammar ParserGrammar {
+ 	}
+ 
+ 	rule bit_or_tail -> (BinaryOp, Expr, Span, u32) = range:span("|" not("|") not("=") e:bit_xor_expr) -> {
++		append(pg_after(ROW_BINARY, range))
+ 		(BinaryOp::BitOr, e, pg_span(range), range.end)
+ 	}
+ 
+@@ -2065,6 +2149,7 @@ grammar ParserGrammar {
+ 	}
+ 
+ 	rule bit_xor_tail -> (BinaryOp, Expr, Span, u32) = range:span("^" not("=") e:bit_and_expr) -> {
++		append(pg_after(ROW_BINARY, range))
+ 		(BinaryOp::BitXor, e, pg_span(range), range.end)
+ 	}
+ 
+@@ -2075,6 +2160,7 @@ grammar ParserGrammar {
+ 	}
+ 
+ 	rule bit_and_tail -> (BinaryOp, Expr, Span, u32) = range:span("&" not("&") not("=") e:shift_expr) -> {
++		append(pg_after(ROW_BINARY, range))
+ 		(BinaryOp::BitAnd, e, pg_span(range), range.end)
+ 	}
+ 
+@@ -2085,6 +2171,7 @@ grammar ParserGrammar {
+ 	}
+ 
+ 	rule shift_tail -> (BinaryOp, Expr, Span, u32) = range:span(op:shift_op e:add_expr) -> {
++		append(pg_after(ROW_BINARY, range))
+ 		(op, e, pg_span(range), range.end)
+ 	}
+ 
+@@ -2107,6 +2194,7 @@ grammar ParserGrammar {
+ 	}
+ 
+ 	rule add_tail -> (BinaryOp, Expr, Span, u32) = range:span(op:add_op e:mul_expr) -> {
++		append(pg_after(ROW_BINARY, range))
+ 		(op, e, pg_span(range), range.end)
+ 	}
+ 
+@@ -2124,6 +2212,7 @@ grammar ParserGrammar {
+ 	}
+ 
+ 	rule mul_tail -> (BinaryOp, Expr, Span, u32) = range:span(op:mul_op e:cast_expr) -> {
++		append(pg_after(ROW_BINARY, range))
+ 		(op, e, pg_span(range), range.end)
+ 	}
+ 
+@@ -2133,7 +2222,10 @@ grammar ParserGrammar {
+ 		fold_casts(head, range.start, casts)
+ 	}
+ 
+-	rule cast_tail -> (Type, u32) = range:span(KW_AS ty:type_ref) -> { (ty, range.end) }
++	rule cast_tail -> (Type, u32) = range:span(KW_AS ty:type_ref) -> {
++		append(pg_after(ROW_CAST, range))
++		(ty, range.end)
++	}
+ 
+ 	rule mul_op -> BinaryOp =
+ 		"*" -> { BinaryOp::Mul }
+@@ -2145,8 +2237,12 @@ grammar ParserGrammar {
+ 	// A `-` written against the digits is part of the number: as a negation
+ 	// `-9223372036854775808`'s digits do not fit the type it belongs to.
+ 	rule unary_expr_bare -> Expr =
+-		n:negative_number_lit -> { pg_int(n) }
+-		| op:unary_op e:unary_expr -> {
++		range:span(n:negative_number_lit) -> {
++			append(pg_open(ROW_LIT_INT, range))
++			pg_int(n)
++		}
++		| range:span(op:unary_op e:unary_expr) -> {
++			append(pg_open(ROW_UNARY, range))
+ 			Expr::Unary { op: op, expr: e, id: node_id::NodeId::parsed() }
+ 		}
+ 		| e:postfix_expr -> { e }
+@@ -2172,47 +2268,82 @@ grammar ParserGrammar {
+ 	// (ADR-135 D3); `[..<b]` and `[..b]` start at `0`, `[a..]` runs to the
+ 	// end (Part I 2.6).
+ 	rule postfix_step -> Postfix =
+-		"." name:SEGMENT args:called lambda:trailing_lambda -> {
++		range:span("." name:SEGMENT args:called lambda:trailing_lambda) -> {
++			append(pg_after(ROW_METHOD_CALL, range))
+ 			let (positional, config) = args
+ 			Postfix::Method(name, pg_and(positional, lambda), config)
+ 		}
+-		| "." name:SEGMENT lambda:trailing_lambda -> { Postfix::Method(name, [lambda], []) }
+-		| "." name:SEGMENT same_line "[" types:type_refs "]" args:called lambda:trailing_lambda? -> {
++		| range:span("." name:SEGMENT lambda:trailing_lambda) -> {
++			append(pg_after(ROW_METHOD_CALL, range))
++			Postfix::Method(name, [lambda], [])
++		}
++		| range:span("." name:SEGMENT same_line "[" types:type_refs "]" args:called lambda:trailing_lambda?) -> {
++			append(pg_after(ROW_METHOD_CALL, range))
+ 			let (positional, config) = args
+ 			Postfix::TypedMethod(name, types, pg_and(positional, lambda), config)
+ 		}
+-		| "." name:text(SEGMENT) "::" member:text(SEGMENT) not("(") -> {
++		| range:span("." name:text(SEGMENT) "::" member:text(SEGMENT) not("(")) -> {
++			append(pg_after(ROW_FIELD, range))
+ 			Postfix::Field(intern(f"{name}::{member}"))
+ 		}
+-		| "." name:SEGMENT args:called? -> {
++		| range:span("." name:SEGMENT args:called?) -> {
++			append(pg_after(if args == null { ROW_FIELD } else { ROW_METHOD_CALL }, range))
+ 			match args {
+ 				null => Postfix::Field(name),
+ 				(args, config) => Postfix::Method(name, args, config),
+ 			}
+ 		}
+-		| "?." name:SEGMENT args:called lambda:trailing_lambda -> {
++		| range:span("?." name:SEGMENT args:called lambda:trailing_lambda) -> {
++			append(pg_after(ROW_SAFE_METHOD, range))
+ 			let (positional, config) = args
+ 			Postfix::SafeMethod(name, pg_and(positional, lambda), config)
+ 		}
+-		| "?." name:SEGMENT lambda:trailing_lambda -> { Postfix::SafeMethod(name, [lambda], []) }
+-		| "?." name:SEGMENT args:called -> {
++		| range:span("?." name:SEGMENT lambda:trailing_lambda) -> {
++			append(pg_after(ROW_SAFE_METHOD, range))
++			Postfix::SafeMethod(name, [lambda], [])
++		}
++		| range:span("?." name:SEGMENT args:called) -> {
++			append(pg_after(ROW_SAFE_METHOD, range))
+ 			let (args, config) = args
+ 			Postfix::SafeMethod(name, args, config)
+ 		}
+-		| "?." name:SEGMENT -> { Postfix::SafeField(name) }
+-		| same_line "[" "..<" end:or_expr "]" -> { Postfix::Index(pg_from_zero(end, false, null)) }
+-		| same_line "[" "..=" end:or_expr "]" -> { Postfix::Index(pg_from_zero(end, true, null)) }
+-		| same_line "[" dots:bare_dots end:or_expr "]" -> {
++		| range:span("?." name:SEGMENT) -> {
++			append(pg_after(ROW_SAFE_FIELD, range))
++			Postfix::SafeField(name)
++		}
++		| range:span(same_line "[" "..<" end:or_expr "]") -> {
++			append(pg_after(ROW_INDEX, range))
++			Postfix::Index(pg_from_zero(end, false, null))
++		}
++		| range:span(same_line "[" "..=" end:or_expr "]") -> {
++			append(pg_after(ROW_INDEX, range))
++			Postfix::Index(pg_from_zero(end, true, null))
++		}
++		| range:span(same_line "[" dots:bare_dots end:or_expr "]") -> {
++			append(pg_after(ROW_INDEX, range))
+ 			Postfix::Index(pg_from_zero(end, true, dots))
+ 		}
+-		| same_line "[" start:or_expr ".." "]" -> { Postfix::IndexFrom(start, intern("len")) }
+-		| same_line "[" index:expr "]" -> { Postfix::Index(index) }
+-		| "." index:digits -> { Postfix::Field(intern(index)) }
+-		| "?." index:digits -> { Postfix::SafeField(intern(index)) }
++		| range:span(same_line "[" start:or_expr ".." "]") -> {
++			append(pg_after(ROW_INDEX, range))
++			Postfix::IndexFrom(start, intern("len"))
++		}
++		| range:span(same_line "[" index:expr "]") -> {
++			append(pg_after(ROW_INDEX, range))
++			Postfix::Index(index)
++		}
++		| range:span("." index:digits) -> {
++			append(pg_after(ROW_FIELD, range))
++			Postfix::Field(intern(index))
++		}
++		| range:span("?." index:digits) -> {
++			append(pg_after(ROW_SAFE_FIELD, range))
++			Postfix::SafeField(intern(index))
++		}
+ 		| t:with_tail -> { t }
+ 
+ 	rule with_tail -> Postfix =
+ 		range:span(KW_WITH "{" fields:field_inits? "}") -> {
++			append(pg_after(ROW_WITH, range))
+ 			Postfix::With(fields ?? [], range.start)
+ 		}
+ 
+@@ -2221,8 +2352,12 @@ grammar ParserGrammar {
+ 	rule trailing_lambda -> Expr = range:span(e:trailing_lambda_bare) -> { pg_at(e, range) }
+ 
+ 	rule trailing_lambda_bare -> Expr =
+-		KW_FN "(" params:closure_params? ")" body:block -> { lambda(params ?? [], body) }
+-		| KW_FN body:block -> {
++		range:span(KW_FN "(" params:closure_params? ")" body:block) -> {
++			append(pg_open(ROW_CLOSURE, range))
++			lambda(params ?? [], body)
++		}
++		| range:span(KW_FN body:block) -> {
++			append(pg_open(ROW_CLOSURE, range))
+ 			Expr::Closure {
+ 				params: [],
+ 				types: [],
+@@ -2269,6 +2404,7 @@ grammar ParserGrammar {
+ 		| e:expr -> { e }
+ 
+ 	rule call_spread -> Expr = range:span(".." e:expr) -> {
++		append(pg_open(ROW_CALL, range))
+ 		pg_at(Expr::Call {
+ 			func: Expr::Variable(intern("@spread"), node_id::NodeId::parsed()),
+ 			args: [e],
+@@ -2319,7 +2455,8 @@ grammar ParserGrammar {
+ 	// `@likely(c)`, `@unlikely(c)` (ADR-370 D3), read as a call of the name the
+ 	// word is.
+ 	rule weight_expr -> Expr =
+-		"@likely" "(" e:expr ")" -> {
++		range:span("@likely" "(" e:expr ")") -> {
++			append(pg_open(ROW_CALL, range))
+ 			Expr::Call {
+ 				func: Expr::Variable(intern("@likely"), node_id::NodeId::parsed()),
+ 				args: [e],
+@@ -2327,7 +2464,8 @@ grammar ParserGrammar {
+ 				id: node_id::NodeId::parsed(),
+ 			}
+ 		}
+-		| "@unlikely" "(" e:expr ")" -> {
++		| range:span("@unlikely" "(" e:expr ")") -> {
++			append(pg_open(ROW_CALL, range))
+ 			Expr::Call {
+ 				func: Expr::Variable(intern("@unlikely"), node_id::NodeId::parsed()),
+ 				args: [e],
+@@ -2337,16 +2475,28 @@ grammar ParserGrammar {
+ 		}
+ 
+ 	rule jump_expr -> Expr =
+-		KW_THROW e:expr -> { Expr::Throw(e, node_id::NodeId::parsed()) }
+-		| KW_RETURN e:returned? -> { Expr::Return(e, node_id::NodeId::parsed()) }
+-		| KW_BREAK -> { Expr::Break(node_id::NodeId::parsed()) }
+-		| KW_CONTINUE -> { Expr::Continue(node_id::NodeId::parsed()) }
++		e:throw_expr -> { e }
++		| range:span(KW_RETURN e:returned?) -> {
++			append(pg_open(ROW_RETURN, range))
++			Expr::Return(e, node_id::NodeId::parsed())
++		}
++		| range:span(KW_BREAK) -> {
++			append(pg_open(ROW_BREAK, range))
++			Expr::Break(node_id::NodeId::parsed())
++		}
++		| range:span(KW_CONTINUE) -> {
++			append(pg_open(ROW_CONTINUE, range))
++			Expr::Continue(node_id::NodeId::parsed())
++		}
+ 
+ 	// What a `return` inside an expression hands back stands on its line
+ 	// (ADR-135 D3).
+ 	rule returned -> Expr = same_line e:expr -> { e }
+ 
+-	rule float_lit -> Expr = f:FLOAT -> { Expr::LitFloat(f, node_id::NodeId::parsed()) }
++	rule float_lit -> Expr = range:span(f:FLOAT) -> {
++		append(pg_open(ROW_LIT_FLOAT, range))
++		Expr::LitFloat(f, node_id::NodeId::parsed())
++	}
+ 
+ 	// ---- the head of `if`, `while`, `for`, `match` -------------------------
+ 
+@@ -2383,7 +2533,10 @@ grammar ParserGrammar {
+ 		}
+ 
+ 	rule head_coalesce_tail -> Expr =
+-		"??" e:head_coalesce_fallback -> { e }
++		range:span("??" e:head_coalesce_fallback) -> {
++			append(pg_after(ROW_COALESCE, range))
++			e
++		}
+ 		| "??" fail("`??` needs a fallback after it. Write `a ?? b` for a default value, `a ?? throw NotFound` or `a ?? return r` to leave, or `a ?? panic(\"...\")` if the value must be there.") e:head_coalesce_fallback -> {
+ 			e
+ 		}
+@@ -2421,9 +2574,18 @@ grammar ParserGrammar {
+ 		}
+ 
+ 	rule head_range_tail -> (bool, u32?, Expr) =
+-		"..<" e:head_or -> { (false, null, e) }
+-		| "..=" e:head_or -> { (true, null, e) }
+-		| dots:bare_dots e:head_or -> { (true, dots, e) }
++		range:span("..<" e:head_or) -> {
++			append(pg_after(ROW_RANGE, range))
++			(false, null, e)
++		}
++		| range:span("..=" e:head_or) -> {
++			append(pg_after(ROW_RANGE, range))
++			(true, null, e)
++		}
++		| range:span(dots:bare_dots e:head_or) -> {
++			append(pg_after(ROW_RANGE, range))
++			(true, dots, e)
++		}
+ 
+ 	rule head_or -> Expr = range:span(e:head_or_bare) -> { pg_at(e, range) }
+ 
+@@ -2432,6 +2594,7 @@ grammar ParserGrammar {
+ 	}
+ 
+ 	rule head_or_tail -> (BinaryOp, Expr, Span, u32) = range:span("||" e:head_and) -> {
++		append(pg_after(ROW_BINARY, range))
+ 		(BinaryOp::Or, e, pg_span(range), range.end)
+ 	}
+ 
+@@ -2442,6 +2605,7 @@ grammar ParserGrammar {
+ 	}
+ 
+ 	rule head_and_tail -> (BinaryOp, Expr, Span, u32) = range:span("&&" e:head_cmp) -> {
++		append(pg_after(ROW_BINARY, range))
+ 		(BinaryOp::And, e, pg_span(range), range.end)
+ 	}
+ 
+@@ -2452,6 +2616,7 @@ grammar ParserGrammar {
+ 	}
+ 
+ 	rule cmp_head_tail -> (BinaryOp, Expr, Span, u32) = range:span(op:cmp_op e:head_bit_or) -> {
++		append(pg_after(ROW_BINARY, range))
+ 		(op, e, pg_span(range), range.end)
+ 	}
+ 
+@@ -2462,6 +2627,7 @@ grammar ParserGrammar {
+ 	}
+ 
+ 	rule head_bit_or_tail -> (BinaryOp, Expr, Span, u32) = range:span("|" not("|") not("=") e:head_bit_xor) -> {
++		append(pg_after(ROW_BINARY, range))
+ 		(BinaryOp::BitOr, e, pg_span(range), range.end)
+ 	}
+ 
+@@ -2472,6 +2638,7 @@ grammar ParserGrammar {
+ 	}
+ 
+ 	rule head_bit_xor_tail -> (BinaryOp, Expr, Span, u32) = range:span("^" not("=") e:head_bit_and) -> {
++		append(pg_after(ROW_BINARY, range))
+ 		(BinaryOp::BitXor, e, pg_span(range), range.end)
+ 	}
+ 
+@@ -2482,6 +2649,7 @@ grammar ParserGrammar {
+ 	}
+ 
+ 	rule head_bit_and_tail -> (BinaryOp, Expr, Span, u32) = range:span("&" not("&") not("=") e:head_shift) -> {
++		append(pg_after(ROW_BINARY, range))
+ 		(BinaryOp::BitAnd, e, pg_span(range), range.end)
+ 	}
+ 
+@@ -2492,6 +2660,7 @@ grammar ParserGrammar {
+ 	}
+ 
+ 	rule head_shift_tail -> (BinaryOp, Expr, Span, u32) = range:span(op:shift_op e:head_add) -> {
++		append(pg_after(ROW_BINARY, range))
+ 		(op, e, pg_span(range), range.end)
+ 	}
+ 
+@@ -2502,6 +2671,7 @@ grammar ParserGrammar {
+ 	}
+ 
+ 	rule head_add_tail -> (BinaryOp, Expr, Span, u32) = range:span(op:add_op e:head_mul) -> {
++		append(pg_after(ROW_BINARY, range))
+ 		(op, e, pg_span(range), range.end)
+ 	}
+ 
+@@ -2512,6 +2682,7 @@ grammar ParserGrammar {
+ 	}
+ 
+ 	rule head_mul_tail -> (BinaryOp, Expr, Span, u32) = range:span(op:mul_op e:head_cast) -> {
++		append(pg_after(ROW_BINARY, range))
+ 		(op, e, pg_span(range), range.end)
+ 	}
+ 
+@@ -2524,7 +2695,8 @@ grammar ParserGrammar {
+ 	rule head_unary -> Expr = range:span(e:head_unary_bare) -> { pg_at(e, range) }
+ 
+ 	rule head_unary_bare -> Expr =
+-		op:unary_op e:head_unary -> {
++		range:span(op:unary_op e:head_unary) -> {
++			append(pg_open(ROW_UNARY, range))
+ 			Expr::Unary { op: op, expr: e, id: node_id::NodeId::parsed() }
+ 		}
+ 		| e:head_postfix -> { e }
+@@ -2556,7 +2728,8 @@ grammar ParserGrammar {
+ 	// ---- lists, tuples and tasks -------------------------------------------
+ 
+ 	rule tuple_expr -> Expr =
+-		"(" head:expr tail:call_args_tail+ ","? ")" -> {
++		range:span("(" head:expr tail:call_args_tail+ ","? ")") -> {
++			append(pg_open(ROW_TUPLE, range))
+ 			let parts = pg_cons(head, tail)
+ 			Expr::Tuple(parts, node_id::NodeId::parsed())
+ 		}
+@@ -2571,7 +2744,8 @@ grammar ParserGrammar {
+ 	// once, and what follows it says which of the two it is: read twice, a
+ 	// list nested `d` deep would be read `2^d` times.
+ 	rule list_lit -> Expr =
+-		"[" head:expr rest:list_rest "]" -> {
++		range:span("[" head:expr rest:list_rest "]") -> {
++			append(pg_open(pg_list_row(rest), range))
+ 			match rest {
+ 				PgListRest::Count(count) => Expr::ListRepeat {
+ 					value: head,
+@@ -2584,7 +2758,10 @@ grammar ParserGrammar {
+ 				},
+ 			}
+ 		}
+-		| "[" "]" -> { Expr::ListLit { items: [], id: node_id::NodeId::parsed() } }
++		| range:span("[" "]") -> {
++			append(pg_open(ROW_LIST_LIT, range))
++			Expr::ListLit { items: [], id: node_id::NodeId::parsed() }
++		}
+ 
+ 	rule list_rest -> PgListRest =
+ 		";" count:expr -> { PgListRest::Count(count) }
+@@ -2596,25 +2773,31 @@ grammar ParserGrammar {
+ 	// arm stops. The task of `async e` is a unary operand, so
+ 	// `async a() + async b()` is two tasks.
+ 	rule async_expr -> Expr =
+-		KW_ASYNC "(" h:async_task_head
+-		* OPT_DETACHED "," m:async_task_head
+-		* OPT_DEFERRED t:async_task_tail
+-		* ")" body:trailing_lambda -> {
+-			pg_spawn(body, false, true, pg_all(pg_all(h, m), t))
+-		}
+-		| KW_ASYNC "(" h:async_task_head* OPT_DEFERRED "," m:async_task_head* OPT_DETACHED t:async_task_tail* ")" body:trailing_lambda -> {
++		range:span(KW_ASYNC "(" h:async_task_head
++				* OPT_DETACHED "," m:async_task_head
++				* OPT_DEFERRED t:async_task_tail
++				* ")" body:trailing_lambda) -> {
++					append(pg_open(ROW_SPAWN, range))
++					pg_spawn(body, false, true, pg_all(pg_all(h, m), t))
++				}
++		| range:span(KW_ASYNC "(" h:async_task_head* OPT_DEFERRED "," m:async_task_head* OPT_DETACHED t:async_task_tail* ")" body:trailing_lambda) -> {
++			append(pg_open(ROW_SPAWN, range))
+ 			pg_spawn(body, false, true, pg_all(pg_all(h, m), t))
+ 		}
+-		| KW_ASYNC "(" h:async_task_head* OPT_DEFERRED t:async_task_tail* ")" body:trailing_lambda -> {
++		| range:span(KW_ASYNC "(" h:async_task_head* OPT_DEFERRED t:async_task_tail* ")" body:trailing_lambda) -> {
++			append(pg_open(ROW_SPAWN, range))
+ 			pg_spawn(body, true, true, pg_all(h, t))
+ 		}
+-		| KW_ASYNC "(" h:async_task_head* OPT_DETACHED t:async_task_tail* ")" body:trailing_lambda -> {
++		| range:span(KW_ASYNC "(" h:async_task_head* OPT_DETACHED t:async_task_tail* ")" body:trailing_lambda) -> {
++			append(pg_open(ROW_SPAWN, range))
+ 			pg_spawn(body, false, false, pg_all(h, t))
+ 		}
+-		| KW_ASYNC "(" h:async_task_head* OPT_HANDLE t:async_task_tail* ")" body:trailing_lambda -> {
++		| range:span(KW_ASYNC "(" h:async_task_head* OPT_HANDLE t:async_task_tail* ")" body:trailing_lambda) -> {
++			append(pg_open(ROW_SPAWN, range))
+ 			pg_spawn(body, true, false, pg_all(h, t))
+ 		}
+-		| KW_ASYNC "(" h:async_race_head* race:async_race_word t:async_race_tail* ")" peek("{") b:block -> {
++		| range:span(KW_ASYNC "(" h:async_race_head* race:async_race_word t:async_race_tail* ")" peek("{") b:block) -> {
++			append(pg_open(ROW_SELECT, range))
+ 			let options = pg_options(pg_all(h, t))
+ 			Expr::Select(
+ 				pg_race_arms(b),
+@@ -2625,7 +2808,8 @@ grammar ParserGrammar {
+ 				true,
+ 			)
+ 		}
+-		| KW_ASYNC "(" head:async_group_option tail:async_group_option_tail* ")" peek("{") b:block -> {
++		| range:span(KW_ASYNC "(" head:async_group_option tail:async_group_option_tail* ")" peek("{") b:block) -> {
++			append(pg_open(ROW_ASYNC_GROUP, range))
+ 			let options = pg_options(pg_cons(head, tail))
+ 			Expr::AsyncGroup(
+ 				b,
+@@ -2636,13 +2820,16 @@ grammar ParserGrammar {
+ 			)
+ 		}
+ 		| KW_ASYNC "(" async_built_options l:async_one_task_limit -> { l }
+-		| KW_ASYNC "(" head:async_one_option t:async_one_tail* ")" not(KW_FN) not(KW_LET) not(KW_FOR) not(KW_WHILE) not("(") not("{") e:unary_expr -> {
++		| range:span(KW_ASYNC "(" head:async_one_option t:async_one_tail* ")" not(KW_FN) not(KW_LET) not(KW_FOR) not(KW_WHILE) not("(") not("{") e:unary_expr) -> {
++			append(pg_open(ROW_ASYNC, range))
+ 			pg_async(e, pg_cons(head, t))
+ 		}
+-		| KW_ASYNC "(" head:async_one_option t:async_one_tail* ")" peek(KW_FN) l:trailing_lambda -> {
++		| range:span(KW_ASYNC "(" head:async_one_option t:async_one_tail* ")" peek(KW_FN) l:trailing_lambda) -> {
++			append(pg_open(ROW_ASYNC, range))
+ 			pg_async(l, pg_cons(head, t))
+ 		}
+-		| KW_ASYNC "(" head:async_one_option t:async_one_tail* ")" peek("{") l:async_block_task -> {
++		| range:span(KW_ASYNC "(" head:async_one_option t:async_one_tail* ")" peek("{") l:async_block_task) -> {
++			append(pg_open(ROW_ASYNC, range))
+ 			pg_async(l, pg_cons(head, t))
+ 		}
+ 		| KW_ASYNC "(" OPT_HANDLE ")" fail("`async(handle)` takes a lambda. Write `async(handle) fn { … }`.") -> {
+@@ -2655,19 +2842,23 @@ grammar ParserGrammar {
+ 		| KW_ASYNC "(" async_built_options fail("An `async` option is `handle`, `deferred`, `detached`, `race`, `limit:`, `within:`, `admission:` or `on:`.") -> {
+ 			Expr::ListLit { items: [], id: node_id::NodeId::parsed() }
+ 		}
+-		| KW_ASYNC peek("{") b:block -> {
++		| range:span(KW_ASYNC peek("{") b:block) -> {
++			append(pg_open(ROW_ASYNC_GROUP, range))
+ 			Expr::AsyncGroup(b, node_id::NodeId::parsed(), null, null, null)
+ 		}
+-		| KW_ASYNC not(KW_FN) not(KW_LET) not(KW_FOR) not(KW_WHILE) not("(") e:unary_expr -> {
++		| range:span(KW_ASYNC not(KW_FN) not(KW_LET) not(KW_FOR) not(KW_WHILE) not("(") e:unary_expr) -> {
++			append(pg_open(ROW_ASYNC, range))
+ 			Expr::Async(e, node_id::NodeId::parsed(), null, null, null)
+ 		}
+-		| KW_ASYNC peek(KW_FN) not(async_named_fn) l:trailing_lambda -> {
++		| range:span(KW_ASYNC peek(KW_FN) not(async_named_fn) l:trailing_lambda) -> {
++			append(pg_open(ROW_ASYNC, range))
+ 			Expr::Async(l, node_id::NodeId::parsed(), null, null, null)
+ 		}
+ 
+ 	// The block of `async(on: s) { … }` as the lambda `fn { … }` would be,
+ 	// standing where the block does.
+ 	rule async_block_task -> Expr = range:span(body:block) -> {
++		append(pg_open(ROW_CLOSURE, range))
+ 		pg_at(
+ 			Expr::Closure {
+ 				params: [],
+@@ -2766,7 +2957,8 @@ grammar ParserGrammar {
+ 	// D21); `A::B` is read as `package::Grammar`, and the checker, which knows
+ 	// the grammars, tells `Grammar::entry` from it.
+ 	rule dsl_block_expr -> Expr =
+-		KW_DSL first:NAME second:dsl_segment? third:dsl_segment? "{" body:until("} eod") "} eod" -> {
++		range:span(KW_DSL first:NAME second:dsl_segment? third:dsl_segment? "{" body:until("} eod") "} eod") -> {
++			append(pg_open(ROW_DSL, range))
+ 			let (package, target) = match second {
+ 				null => (null, first),
+ 				named => (first, named),
+@@ -2793,7 +2985,8 @@ grammar ParserGrammar {
+ 	// The value is a `head_expr`: `match value {` would otherwise read a struct
+ 	// literal.
+ 	rule match_expr -> Expr =
+-		KW_MATCH value:head_expr "{" arms:match_arm+ "}" -> {
++		range:span(KW_MATCH value:head_expr "{" arms:match_arm+ "}") -> {
++			append(pg_open(ROW_MATCH, range))
+ 			Expr::Match { value: value, arms: arms, id: node_id::NodeId::parsed() }
+ 		}
+ 
+@@ -2814,6 +3007,8 @@ grammar ParserGrammar {
+ 
+ 	rule assigned_arm -> Expr =
+ 		range:span(a:assign_stmt semi?) -> {
++			append(pg_open(ROW_STMT_ASSIGN, range))
++			append(pg_open(ROW_BLOCK, range))
+ 			Expr::Block(Block { stmts: [Spanned(a, pg_span(range))] }, node_id::NodeId::parsed())
+ 		}
+ 
+@@ -2941,7 +3136,8 @@ grammar ParserGrammar {
+ 
+ 	// `else if` is an `else` whose block holds one `if` (ADR-132 D1).
+ 	rule if_expr -> Expr =
+-		KW_IF cond:head_expr then_branch:block otherwise:else_branch? -> {
++		range:span(KW_IF cond:head_expr then_branch:block otherwise:else_branch?) -> {
++			append(pg_open(ROW_IF, range))
+ 			Expr::If {
+ 				cond: cond,
+ 				then_branch: then_branch,
+@@ -2953,6 +3149,8 @@ grammar ParserGrammar {
+ 	rule else_branch -> Block =
+ 		KW_ELSE b:block -> { b }
+ 		| range:span(KW_ELSE i:if_expr) -> {
++			append(pg_open(ROW_STMT_EXPR, range))
++			append(pg_open(ROW_BLOCK, range))
+ 			Block { stmts: [Spanned(Stmt::Expr(i), pg_span(range))] }
+ 		}
+ 
+@@ -2960,7 +3158,8 @@ grammar ParserGrammar {
+ 
+ 	// `select { … }` (ADR-292 D1): an arm binds a name and then runs a block.
+ 	rule select_expr -> Expr =
+-		KW_SELECT "{" arms:select_arm+ "}" -> {
++		range:span(KW_SELECT "{" arms:select_arm+ "}") -> {
++			append(pg_open(ROW_SELECT, range))
+ 			Expr::Select(arms, node_id::NodeId::parsed(), null, null, null, false)
+ 		}
+ 
+@@ -2980,15 +3179,20 @@ grammar ParserGrammar {
+ 		| n:NAME -> { n }
+ 
+ 	// `unsafe { … }` (ADR-c-boundary-v2 D3).
+-	rule unsafe_expr -> Expr = KW_UNSAFE b:block -> { Expr::Unsafe(b, node_id::NodeId::parsed()) }
++	rule unsafe_expr -> Expr = range:span(KW_UNSAFE b:block) -> {
++		append(pg_open(ROW_UNSAFE, range))
++		Expr::Unsafe(b, node_id::NodeId::parsed())
++	}
+ 
+ 	// `S {}` is a struct literal too (#726), its braces on the line of its
+ 	// name.
+ 	rule struct_lit -> Expr =
+-		name:type_name "{" fields:field_inits "}" -> {
++		range:span(name:type_name "{" fields:field_inits "}") -> {
++			append(pg_open(ROW_STRUCT_LIT, range))
+ 			Expr::StructLit { name: name, fields: fields, id: node_id::NodeId::parsed() }
+ 		}
+-		| name:type_name same_line "{" "}" -> {
++		| range:span(name:type_name same_line "{" "}") -> {
++			append(pg_open(ROW_STRUCT_LIT, range))
+ 			Expr::StructLit { name: name, fields: [], id: node_id::NodeId::parsed() }
+ 		}
+ 
+@@ -3007,7 +3211,8 @@ grammar ParserGrammar {
+ 	// `[…]` is read only where a `(` follows it, and kept as the index of the
+ 	// name it follows, so the checker tells type arguments from an index.
+ 	rule path_expr -> Expr =
+-		path:pattern_path types:type_arguments? args:called? lambda:trailing_lambda? -> {
++		range:span(path:pattern_path types:type_arguments? args:called? lambda:trailing_lambda?) -> {
++			append(pg_open(pg_path_row(path, types != null, args != null || lambda != null), range))
+ 			pg_path(path, types, args, lambda)
+ 		}
+ 
+@@ -3030,6 +3235,7 @@ grammar ParserGrammar {
+ 		| "]" -> { }
+ 	rule typed_part -> Expr # "expression" =
+ 		range:span(t:part_with_parts) -> {
++			append(pg_open(ROW_TYPE_ARGUMENT, range))
+ 			pg_at(Expr::TypeArgument(t, node_id::NodeId::parsed()), range)
+ 		}
+ 		| "(" t:typed_part ")" -> { t }
+@@ -3048,15 +3254,25 @@ grammar ParserGrammar {
+ 	rule spelled_type_tail -> Type = "," t:spelled_type -> { t }
+ 
+ 	rule bool_lit -> Expr =
+-		KW_TRUE -> { Expr::LitBool(true, node_id::NodeId::parsed()) }
+-		| KW_FALSE -> { Expr::LitBool(false, node_id::NodeId::parsed()) }
++		range:span(KW_TRUE) -> {
++			append(pg_open(ROW_LIT_BOOL, range))
++			Expr::LitBool(true, node_id::NodeId::parsed())
++		}
++		| range:span(KW_FALSE) -> {
++			append(pg_open(ROW_LIT_BOOL, range))
++			Expr::LitBool(false, node_id::NodeId::parsed())
++		}
+ 
+-	rule null_lit -> Expr = KW_NULL -> { Expr::LitNull(node_id::NodeId::parsed()) }
++	rule null_lit -> Expr = range:span(KW_NULL) -> {
++		append(pg_open(ROW_LIT_NULL, range))
++		Expr::LitNull(node_id::NodeId::parsed())
++	}
+ 
+ 	// The `f` and the quote are one token (Part I 2.5, ADR-309): a hole's
+ 	// expression is the ordinary `expr`.
+ 	rule F_STRING -> Expr =
+-		"f\"" parts:F_PART* "\"" -> {
++		range:span("f\"" parts:F_PART* "\"") -> {
++			append(pg_open(ROW_LIT_INTERPOLATED, range))
+ 			Expr::LitInterpolated { parts: parts, id: node_id::NodeId::parsed() }
+ 		}
+ 
+@@ -3083,13 +3299,22 @@ grammar ParserGrammar {
+ 			FPart::Text(String())
+ 		}
+ 
+-	rule str_lit -> Expr = s:STRING -> { Expr::LitStr { text: s, id: node_id::NodeId::parsed() } }
++	rule str_lit -> Expr = range:span(s:STRING) -> {
++		append(pg_open(ROW_LIT_STR, range))
++		Expr::LitStr { text: s, id: node_id::NodeId::parsed() }
++	}
+ 
+ 	rule f_str_lit -> Expr = s:F_STRING -> { s }
+ 
+-	rule char_lit -> Expr = c:CHAR -> { Expr::LitChar(c, node_id::NodeId::parsed()) }
++	rule char_lit -> Expr = range:span(c:CHAR) -> {
++		append(pg_open(ROW_LIT_CHAR, range))
++		Expr::LitChar(c, node_id::NodeId::parsed())
++	}
+ 
+-	rule int_lit -> Expr = n:number_lit -> { pg_int(n) }
++	rule int_lit -> Expr = range:span(n:number_lit) -> {
++		append(pg_open(ROW_LIT_INT, range))
++		pg_int(n)
++	}
+ 
+ 	rule digits -> String = d:DIGIT_RUN -> { d }
+ }
+@@ -3942,3 +4167,42 @@ fn pg_path(
+ 		id: node_id::NodeId::parsed(),
+ 	}
+ }
++
++// ---- the rows an action writes ---------------------------------------------
++
++/// The row of a construct that is not covered yet, over `range`: a block of all
++/// that was written in there.
++fn pg_open(writes: ref ConstructWrites, range: ref text::Span) -> Row sync {
++	return pg_row(writes, range, ROW_PARTS_OPEN)
++}
++
++/// The same for what stands after an expression, an operator or a `.name`, whose
++/// `range` begins after it: the value before it is a part too.
++fn pg_after(writes: ref ConstructWrites, range: ref text::Span) -> Row sync {
++	return pg_row(writes, range, ROW_PARTS_OPEN + 1)
++}
++
++fn pg_row(writes: ref ConstructWrites, range: ref text::Span, parts: u32) -> Row sync {
++	return Row {
++		kind: writes.kind,
++		form: writes.form,
++		construct: writes.construct,
++		parts: parts,
++		text: null,
++		at: pg_span(range),
++	}
++}
++
++fn pg_list_row(rest: ref PgListRest) -> ConstructWrites sync {
++	return match rest {
++		PgListRest::Count(_) => ROW_LIST_REPEAT,
++		PgListRest::Items(_) => ROW_LIST_LIT,
++	}
++}
++
++/// What `pg_path` makes of the same parts.
++fn pg_path_row(path: ref Vec[parsing::Symbol], typed: bool, called: bool) -> ConstructWrites sync {
++	if called { return ROW_CALL }
++	if typed { return ROW_INDEX }
++	return if path.len() == 1 { ROW_VARIABLE } else { ROW_PATH }
++}
+diff --git a/crates/nikaia-compiler/src/parser_rows.nika b/crates/nikaia-compiler/src/parser_rows.nika
+new file mode 100644
+index 0000000000..69bf1b951a
+--- /dev/null
++++ b/crates/nikaia-compiler/src/parser_rows.nika
+@@ -0,0 +1,59 @@
++// crates/nikaia-compiler/src/parser_rows.nika
++//
++// **The rows the parser's actions write** (ADR-body-steps-v1 D4): one constant
++// per construct, read from its entry in the table of constructs while the
++// compiler is built. An action names the constant, so a construct without an
++// entry stops the build, with the construct's name, and no action says itself
++// what its row is.
++
++pub comptime ROW_ASYNC: ConstructWrites = construct_row("Expr::Async", 0)
++pub comptime ROW_ASYNC_GROUP: ConstructWrites = construct_row("Expr::AsyncGroup", 0)
++pub comptime ROW_BINARY: ConstructWrites = construct_row("Expr::Binary", 0)
++pub comptime ROW_BLOCK: ConstructWrites = construct_row("Expr::Block", 0)
++pub comptime ROW_BREAK: ConstructWrites = construct_row("Expr::Break", 0)
++pub comptime ROW_CALL: ConstructWrites = construct_row("Expr::Call", 0)
++pub comptime ROW_CAST: ConstructWrites = construct_row("Expr::Cast", 0)
++pub comptime ROW_CLOSURE: ConstructWrites = construct_row("Expr::Closure", 0)
++pub comptime ROW_COALESCE: ConstructWrites = construct_row("Expr::Coalesce", 0)
++pub comptime ROW_CONTINUE: ConstructWrites = construct_row("Expr::Continue", 0)
++pub comptime ROW_DSL: ConstructWrites = construct_row("Expr::Dsl", 0)
++pub comptime ROW_FIELD: ConstructWrites = construct_row("Expr::Field", 0)
++pub comptime ROW_IF: ConstructWrites = construct_row("Expr::If", 0)
++pub comptime ROW_INDEX: ConstructWrites = construct_row("Expr::Index", 0)
++pub comptime ROW_LIST_LIT: ConstructWrites = construct_row("Expr::ListLit", 0)
++pub comptime ROW_LIST_REPEAT: ConstructWrites = construct_row("Expr::ListRepeat", 0)
++pub comptime ROW_LIT_BOOL: ConstructWrites = construct_row("Expr::LitBool", 0)
++pub comptime ROW_LIT_CHAR: ConstructWrites = construct_row("Expr::LitChar", 0)
++pub comptime ROW_LIT_FLOAT: ConstructWrites = construct_row("Expr::LitFloat", 0)
++pub comptime ROW_LIT_INT: ConstructWrites = construct_row("Expr::LitInt", 0)
++pub comptime ROW_LIT_INTERPOLATED: ConstructWrites = construct_row("Expr::LitInterpolated", 0)
++pub comptime ROW_LIT_NULL: ConstructWrites = construct_row("Expr::LitNull", 0)
++pub comptime ROW_LIT_STR: ConstructWrites = construct_row("Expr::LitStr", 0)
++pub comptime ROW_MATCH: ConstructWrites = construct_row("Expr::Match", 0)
++pub comptime ROW_METHOD_CALL: ConstructWrites = construct_row("Expr::MethodCall", 0)
++pub comptime ROW_PATH: ConstructWrites = construct_row("Expr::Path", 0)
++pub comptime ROW_RANGE: ConstructWrites = construct_row("Expr::Range", 0)
++pub comptime ROW_RETURN: ConstructWrites = construct_row("Expr::Return", 0)
++pub comptime ROW_SAFE_FIELD: ConstructWrites = construct_row("Expr::SafeField", 0)
++pub comptime ROW_SAFE_METHOD: ConstructWrites = construct_row("Expr::SafeMethod", 0)
++pub comptime ROW_SELECT: ConstructWrites = construct_row("Expr::Select", 0)
++pub comptime ROW_SPAWN: ConstructWrites = construct_row("Expr::Spawn", 0)
++pub comptime ROW_STRUCT_LIT: ConstructWrites = construct_row("Expr::StructLit", 0)
++pub comptime ROW_THROW: ConstructWrites = construct_row("Expr::Throw", 0)
++pub comptime ROW_TRY_CATCH: ConstructWrites = construct_row("Expr::TryCatch", 0)
++pub comptime ROW_TUPLE: ConstructWrites = construct_row("Expr::Tuple", 0)
++pub comptime ROW_TYPE_ARGUMENT: ConstructWrites = construct_row("Expr::TypeArgument", 0)
++pub comptime ROW_UNARY: ConstructWrites = construct_row("Expr::Unary", 0)
++pub comptime ROW_UNSAFE: ConstructWrites = construct_row("Expr::Unsafe", 0)
++pub comptime ROW_VARIABLE: ConstructWrites = construct_row("Expr::Variable", 0)
++pub comptime ROW_WITH: ConstructWrites = construct_row("Expr::With", 0)
++pub comptime ROW_STMT_ASSIGN: ConstructWrites = construct_row("Stmt::Assign", 0)
++pub comptime ROW_STMT_BREAK: ConstructWrites = construct_row("Stmt::Break", 0)
++pub comptime ROW_STMT_COMPTIME: ConstructWrites = construct_row("Stmt::Comptime", 0)
++pub comptime ROW_STMT_CONTINUE: ConstructWrites = construct_row("Stmt::Continue", 0)
++pub comptime ROW_STMT_EMIT: ConstructWrites = construct_row("Stmt::Emit", 0)
++pub comptime ROW_STMT_EXPR: ConstructWrites = construct_row("Stmt::Expr", 0)
++pub comptime ROW_STMT_FOR: ConstructWrites = construct_row("Stmt::For", 0)
++pub comptime ROW_STMT_LET: ConstructWrites = construct_row("Stmt::Let", 0)
++pub comptime ROW_STMT_RETURN: ConstructWrites = construct_row("Stmt::Return", 0)
++pub comptime ROW_STMT_WHILE: ConstructWrites = construct_row("Stmt::While", 0)
+diff --git a/crates/nikaia-compiler/src/project_check.nika b/crates/nikaia-compiler/src/project_check.nika
+index 3a5d96978a..15ad0a71aa 100644
+--- a/crates/nikaia-compiler/src/project_check.nika
++++ b/crates/nikaia-compiler/src/project_check.nika
+@@ -1046,7 +1046,7 @@ pub trait ProjectCheckExplainHost {
+ 	/// with no file read at build time.
+ 	fn unrolling_facts(ref self, at: i64) -> CheckFacts sync
+ 	/// The report `kind` (`overlaps`, `sharing`, `tethers`, `asserts`,
+-	/// `bounds`, `trust`, `order-free`, `constructs`, `terminates`, `stack`, `races`) of unit `at`; `races` is
++	/// `bounds`, `trust`, `order-free`, `constructs`, `rows`, `terminates`, `stack`, `races`) of unit `at`; `races` is
+ 	/// the rows of `CheckFacts::races_rows`.
+ 	fn explain_report(ref self, kind: String, at: i64) -> String sync
+ }
+@@ -1186,7 +1186,7 @@ fn project_check_json(text: String) -> String {
+ 
+ /// **The per-unit reports a run asked for** (`Explain`'s switches), in the
+ /// order they are printed in: overlaps, sharing, tethers, asserts, bounds,
+-/// trust, order-free, constructs (#3666), reuse (#4762), terminates and stack
++/// trust, order-free, constructs (#3666), rows (#6161), reuse (#4762), terminates and stack
+ /// (ADR-termination-v1), and the races last (`races`:
+ /// what `--races` keeps, `null` where it is not asked).
+ pub fn project_check_explain_kinds(
+@@ -1198,6 +1198,7 @@ pub fn project_check_explain_kinds(
+ 	trust: bool,
+ 	order_free: bool,
+ 	constructs: bool,
++	rows: bool,
+ 	reuse: bool,
+ 	terminates: bool,
+ 	stack: bool,
+@@ -1212,6 +1213,7 @@ pub fn project_check_explain_kinds(
+ 		("trust", trust),
+ 		("order-free", order_free),
+ 		("constructs", constructs),
++		("rows", rows),
+ 		("reuse", reuse),
+ 		("terminates", terminates),
+ 		("stack", stack),
+diff --git a/crates/nikaia-compiler/src/rows_bodies.nika b/crates/nikaia-compiler/src/rows_bodies.nika
+new file mode 100644
+index 0000000000..a95b7b3e79
+--- /dev/null
++++ b/crates/nikaia-compiler/src/rows_bodies.nika
+@@ -0,0 +1,112 @@
++// crates/nikaia-compiler/src/rows_bodies.nika
++//
++// **From the one list a file's parse writes to its bodies** (ADR-body-steps-v1
++// D1, D4). The grammar's output is one list for the whole file: each body, and
++// each expression outside one, ends in a row that is a part of no other. Here
++// the list is taken apart at those rows, and each part is settled on its own.
++//
++// **A construct that is not covered yet says no number of parts.** Its action
++// writes what stands in its place as one block, whatever that was, so its row
++// carries `ROW_PARTS_OPEN` and the number is counted here, from the places: the
++// parts are the rows before it that begin no earlier than it does. When the
++// last construct has its entry, no row carries the mark and the count goes.
++
++/// The mark of a row whose parts are counted by their places. What is added to
++/// it is the number of parts that stand before the row's own place: one for an
++/// operator, whose place begins after its left side.
++pub comptime ROW_PARTS_OPEN: u32 = 2147483648
++
++/// The rows of each body in `rows`, in the order of the file, settled.
++pub fn rows_bodies(rows: ref Vec[Row]) -> Vec[Rows] sync throws {
++	let mut roots: Vec[i64] = []
++	let mut parts: Vec[u32] = []
++	for n in 0..<rows.len() {
++		let row = rows.get(n) ?? throw RowsFault::NoSuchRow { row: n }
++		let count = rows_parts_of(rows, roots, row)
++		let has = roots.len()
++		if count > has { throw RowsFault::TooFewParts { row: n, has: has, wants: count } }
++		let mut first = n
++		for part in 0..<count { first = roots.pop() ?? first }
++		roots.push(first)
++		parts.push(count as u32)
++	}
++	let mut bodies: Vec[Rows] = []
++	for at in 0..<roots.len() {
++		let from = roots.get(at) ?? 0
++		let to = roots.get(at + 1) ?? rows.len()
++		let mut body = Rows()
++		for n in from..<to {
++			let row = rows.get(n) ?? throw RowsFault::NoSuchRow { row: n }
++			body.append(Row {
++				kind: row.kind,
++				form: row.form,
++				construct: row.construct,
++				parts: parts.get(n) ?? 0,
++				text: row.text,
++				at: row.at,
++			})
++		}
++		body.settle()
++		bodies.push(body)
++	}
++	return bodies
++}
++
++/// How many of the blocks that begin at `roots` are parts of `row`.
++///
++/// A block begins where its first row does: rows stand in the order of the text.
++fn rows_parts_of(rows: ref Vec[Row], roots: ref Vec[i64], row: ref Row) -> i64 sync {
++	if row.parts < ROW_PARTS_OPEN { return row.parts as i64 }
++	let mut inside = 0
++	let mut at = roots.len()
++	while at > 0 {
++		let first = roots.get(at - 1) ?? 0
++		let begins = rows.get(first) ?? return inside
++		if begins.at.start < row.at.start { break }
++		inside += 1
++		at -= 1
++	}
++	return inside + (row.parts - ROW_PARTS_OPEN) as i64
++}
++
++fn rows_bodies_try(parts: u32, start: u32) -> Row {
++	return Row {
++		kind: RowKind::Block,
++		form: RowForm::Plain,
++		construct: 0,
++		parts: parts,
++		text: null,
++		at: Span { start: start, end: start + 1 },
++	}
++}
++
++test "rows that count their parts by place come apart into bodies" {
++	// `{ a + b * c }` and after it `{ }` and `{ -d }`
++	let rows = [
++		rows_bodies_try(0, 2),
++		rows_bodies_try(0, 6),
++		rows_bodies_try(0, 10),
++		rows_bodies_try(ROW_PARTS_OPEN + 1, 8),
++		rows_bodies_try(ROW_PARTS_OPEN + 1, 4),
++		rows_bodies_try(ROW_PARTS_OPEN, 0),
++		rows_bodies_try(ROW_PARTS_OPEN, 20),
++		rows_bodies_try(0, 33),
++		rows_bodies_try(ROW_PARTS_OPEN, 32),
++		rows_bodies_try(ROW_PARTS_OPEN, 30),
++	]
++	let bodies = rows_bodies(rows)
++	assert(bodies.len() == 3)
++	let first = bodies.get(0) ?? panic("the first body")
++	assert(first.parts(3) == [1, 2])
++	assert(first.parts(4) == [0, 3])
++	assert(first.parts(5) == [4])
++	let second = bodies.get(1) ?? panic("the second body")
++	assert(second.len() == 1)
++	let third = bodies.get(2) ?? panic("the third body")
++	assert(third.parts(2) == [1])
++}
++
++test "an operator without a left side is refused" {
++	let said = rows_said(fn() { rows_bodies([rows_bodies_try(ROW_PARTS_OPEN + 1, 4)]) })
++	assert(said == "row 0 says it has 1 parts, and only 0 stand before it")
++}
+diff --git a/crates/nikaia-compiler/src/rows_file.nika b/crates/nikaia-compiler/src/rows_file.nika
+new file mode 100644
+index 0000000000..021efb7642
+--- /dev/null
++++ b/crates/nikaia-compiler/src/rows_file.nika
+@@ -0,0 +1,65 @@
++// crates/nikaia-compiler/src/rows_file.nika
++//
++// **`nikaia check --rows FILE`** (#6161): the rows the parser writes for each
++// body of a file, as text or as JSON. It reads the file again and prints only;
++// the check itself goes on as without it.
++
++/// The rows of every body of `source`. `asked` is what the command line said:
++/// `text` or `json`, and after a `\u{1f}` the one column to show, or nothing
++/// for all filled ones.
++pub fn rows_report(source: String, asked: String) -> String {
++	let (form, column) = asked.split_once("\u{1f}") ?? (asked, "")
++	let only = rows_column_named(column)
++	if only == null && column != "" {
++		return f"There is no column `{column}`. The columns are {rows_columns_said()}.\n"
++	}
++	return rows_of_file(source, only, form == "json") catch {
++		return f"The rows do not fit together: {error.message()}.\n"
++	}
++}
++
++fn rows_columns_said() -> String sync {
++	let mut words: Vec[String] = []
++	for cell in rows_columns() { words.push(f"`{cell.word()}`") }
++	return words.join(", ")
++}
++
++fn rows_of_file(source: String, only: RowCell?, json: bool) -> String throws {
++	let words = parsing::InternerContext()
++	let written = ParserGrammar::program_rows(Bytes(source.bytes().collect()); words: words)
++	let cells = RowsCells()
++	let texts = RowsTexts()
++	let types = RowsTypes()
++	let mut out = ""
++	let mut bodies: Vec[String] = []
++	for body in rows_bodies(written) {
++		let shown = rows_named(body, rows_shown(body, cells, texts, types, only))
++		if json {
++			bodies.push(rows_json(shown))
++			continue
++		}
++		let last = body.row(body.len() - 1)
++		out.push_str(f"body at {last.at.start}..{last.at.end}\n")
++		out.push_str(rows_text(shown))
++	}
++	if json { return f"[{bodies.join(", ")}]\n" }
++	return out
++}
++
++/// The same rows, each with the construct it comes from where the table of
++/// constructs does not say yet what that one writes.
++fn rows_named(body: ref Rows, shown: Vec[RowShown]) -> Vec[RowShown] sync throws {
++	let entries = constructs_of_a_body()
++	let mut named: Vec[RowShown] = []
++	for row in shown {
++		let number = body.row(row.number).construct
++		let entry = entries.get(number as i64) ?? throw RowsFault::NoSuchRow { row: row.number }
++		let construct = match entry.says {
++			ConstructSays::Later { step, .. } => f"{entry.construct} is not covered, step {step}",
++			ConstructSays::Step(step) => f"{entry.construct} is not covered, step {step}",
++			else => null,
++		}
++		named.push(row with { construct: construct })
++	}
++	return named
++}
+diff --git a/crates/nikaia-compiler/src/rows_print.nika b/crates/nikaia-compiler/src/rows_print.nika
+index 27f8fa7f60..759b9323a3 100644
+--- a/crates/nikaia-compiler/src/rows_print.nika
++++ b/crates/nikaia-compiler/src/rows_print.nika
+@@ -16,6 +16,8 @@ pub struct RowShown {
+ 	depth: i64,
+ 	parts: Vec[i64],
+ 	text: String?,
++	/// The construct and its step, where it is not covered yet.
++	construct: String?,
+ 	start: i64,
+ 	end: i64,
+ 	cells: Vec[RowCellShown],
+@@ -89,6 +91,7 @@ pub fn rows_shown(
+ 			depth: depth,
+ 			parts: rows.parts(n),
+ 			text: text,
++			construct: null,
+ 			start: row.at.start as i64,
+ 			end: row.at.end as i64,
+ 			cells: held,
+@@ -268,6 +271,10 @@ pub fn rows_text(shown: ref Vec[RowShown]) -> String sync {
+ 			null => {}
+ 			text => out.push_str(f" {project_check_json(text)}")
+ 		}
++		match row.construct {
++			null => {}
++			said => out.push_str(f" {said}")
++		}
+ 		out.push_str(f" at {row.start}..{row.end}")
+ 		for held in row.cells {
+ 			match held.filled {
+@@ -296,8 +303,12 @@ pub fn rows_json(shown: ref Vec[RowShown]) -> String sync {
+ 			null => "null"
+ 			text => project_check_json(text)
+ 		}
++		let construct = match row.construct {
++			null => "null"
++			said => project_check_json(said)
++		}
+ 		rows.push(
+-			f"{{\"row\": {row.number}, \"kind\": \"{row.kind}\", \"depth\": {row.depth}, \"parts\": [{row.parts.iter().join(", ")}], \"text\": {text}, \"start\": {row.start}, \"end\": {row.end}, \"cells\": {{{cells.iter().join(", ")}}}}}",
++			f"{{\"row\": {row.number}, \"kind\": \"{row.kind}\", \"depth\": {row.depth}, \"parts\": [{row.parts.iter().join(", ")}], \"text\": {text}, \"construct\": {construct}, \"start\": {row.start}, \"end\": {row.end}, \"cells\": {{{cells.iter().join(", ")}}}}}",
+ 		)
+ 	}
+ 	return f"[{rows.iter().join(",\n ")}]\n"
+@@ -386,7 +397,7 @@ test "what ends prints as a place or as the part of one" {
+ 
+ test "the rows as JSON" {
+ 	let got = rows_json(rows_try_shown(rows_column_named("name")))
+-	assert(got.starts_with("[{\"row\": 0, \"kind\": \"use\", \"depth\": 1, \"parts\": [], \"text\": \"a\", \"start\": 3, \"end\": 4, \"cells\": {\"name\": {\"value\": \"place 0\", \"rule\": \"lookup\"}}},\n {\"row\": 1,"))
++	assert(got.starts_with("[{\"row\": 0, \"kind\": \"use\", \"depth\": 1, \"parts\": [], \"text\": \"a\", \"construct\": null, \"start\": 3, \"end\": 4, \"cells\": {\"name\": {\"value\": \"place 0\", \"rule\": \"lookup\"}}},\n {\"row\": 1,"))
+ 	assert(got.contains("\"cells\": {\"name\": null}}"))
+ }
+ 
+diff --git a/crates/nikaia/src/main.rs b/crates/nikaia/src/main.rs
+index 25495f28c6..ddceb2cd50 100644
+--- a/crates/nikaia/src/main.rs
++++ b/crates/nikaia/src/main.rs
+@@ -238,6 +238,12 @@ pub struct Cli {
+     #[arg(long, global = true)]
+     pub bounds: bool,
+ 
++    /// Print the rows the parser writes for each body of the file
++    /// (ADR-body-steps-v1 D1). `--rows=COLUMN` shows that one cell of every
++    /// row, open or filled; with `--json` the rows are written for tools.
++    #[arg(long, global = true, num_args = 0..=1, require_equals = true, default_missing_value = "", value_name = "COLUMN")]
++    pub rows: Option<std::string::String>,
++
+     /// Print each syntax construct the file uses, as the parser read it:
+     /// one line `Kind::Variant LINE` per use of a variant of `Item`, `Stmt`,
+     /// `Expr` and `MatchPattern`, sorted by line (#3666, for the
+@@ -770,6 +776,7 @@ fn explanations(args: &Cli) -> project::Explain {
+         bounds: args.bounds,
+         order_free: args.order_free,
+         constructs: args.constructs,
++        rows: rows_asked(args),
+         reuse: args.reuse,
+         terminates: args.terminates,
+         stack: args.stack,
+@@ -856,6 +863,7 @@ fn reports_named(args: &Cli) -> Vec<String> {
+         ("--bounds", args.bounds),
+         ("--order-free", args.order_free),
+         ("--constructs", args.constructs),
++        ("--rows", args.rows.is_some()),
+         ("--terminates", args.terminates),
+         ("--stack", args.stack),
+         ("--races", args.races.is_some()),
+@@ -1208,6 +1216,19 @@ fn races_asked(args: &Cli) -> bool {
+     true
+ }
+ 
++/// What `--rows` shows, handed to the report as `rows_report` reads it: the
++/// format and the column, split by `\u{1f}`; `false` where it is not asked.
++fn rows_asked(args: &Cli) -> bool {
++    let Some(column) = &args.rows else {
++        return false;
++    };
++    let _ = project::ROWS_ASKED.set(std::format!(
++        "{}\u{1f}{column}",
++        if args.json { "json" } else { "text" },
++    ));
++    true
++}
++
+ /// The reports the command line asked a build for.
+ fn reports_asked(args: &Cli) -> project::Explain {
+     project::Explain {
+@@ -1220,6 +1241,7 @@ fn reports_asked(args: &Cli) -> project::Explain {
+         bounds: args.bounds,
+         order_free: args.order_free,
+         constructs: args.constructs,
++        rows: rows_asked(args),
+         reuse: args.reuse,
+         terminates: args.terminates,
+         stack: args.stack,
+diff --git a/crates/nikaia/src/project.rs b/crates/nikaia/src/project.rs
+index bf267894f9..f559a4ba67 100644
+--- a/crates/nikaia/src/project.rs
++++ b/crates/nikaia/src/project.rs
+@@ -3569,6 +3569,9 @@ pub struct Explain {
+     /// ADR-races-v1 D6's `--races`: every place tasks meet; what it keeps
+     /// is [`RACES_ASKED`].
+     pub races: bool,
++    /// #6161's `check --rows`: the rows of each body; what it shows is
++    /// [`ROWS_ASKED`].
++    pub rows: bool,
+     /// #3666's report: each syntax construct a file uses, with its line.
+     pub constructs: bool,
+     /// #4762's report: where a function works in the memory of the value it
+@@ -3592,6 +3595,10 @@ pub struct Explain {
+ /// command line, which `Explain` cannot hold and stay `Copy`.
+ pub static RACES_ASKED: std::sync::OnceLock<std::string::String> = std::sync::OnceLock::new();
+ 
++/// The format and the column of `--rows`, as `rows_report` reads them: set as
++/// [`RACES_ASKED`] is.
++pub static ROWS_ASKED: std::sync::OnceLock<std::string::String> = std::sync::OnceLock::new();
++
+ /// The folder `check --walk` writes into: set once by the command line, as
+ /// [`RACES_ASKED`] is.
+ pub static WALK_FOLDER: std::sync::OnceLock<std::string::String> = std::sync::OnceLock::new();
+@@ -3631,6 +3638,7 @@ impl Explain {
+             self.trust,
+             self.order_free,
+             self.constructs,
++            self.rows,
+             self.reuse,
+             self.terminates,
+             self.stack,
+@@ -3908,6 +3916,11 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
+                 &unit.parsed.expr_spans,
+                 &unit.source,
+             ),
++            // The rows the parser writes (#6161).
++            "rows" => nikaia_compiler::rows_report(
++                &unit.source,
++                ROWS_ASKED.get().map_or("text", |asked| asked.as_str()),
++            ),
+             // What the check's walk recorded, handed through as it is
+             // (ADR-views-v5 D39, ADR-platform-layer-v1).
+             "reuse" => nikaia_compiler::reuse_report(
+diff --git a/tests/compiler/tests/check_rows_json.nika b/tests/compiler/tests/check_rows_json.nika
+new file mode 100644
+index 0000000000..f937ffecaa
+--- /dev/null
++++ b/tests/compiler/tests/check_rows_json.nika
+@@ -0,0 +1,29 @@
++// #6161: `nikaia check --rows FILE --json` writes the rows of each body as JSON
++// for tools, and `--rows=COLUMN` shows that one cell of every row, open until
++// a pass fills it. A column there is none of is said, with the ones there are.
++use std::env
++use std::fs
++use std::process
++
++fn toolchain() -> String throws {
++	let exe = env::current_exe()?.display() ?? ""
++	if !exe.is_empty() {
++		return exe
++	}
++	return "target/fast/nikaia"
++}
++
++fn shown(tmp: String, args: Vec[String]) throws {
++	let out = process::command(toolchain(), args).dir(tmp.clone()).run()
++	print(out.stdout)
++	print(out.stderr.replace(tmp, "TMP"))
++}
++
++fn main() throws {
++	let tmp = fs::scratch()
++	fs::write("a.nika", tmp, "fn two() -> i64 {\n\treturn 1 + 1\n}\n")
++	shown(tmp.path().to_text(), ["check", "--rows", "--json", "a.nika"])
++	shown(tmp.path().to_text(), ["check", "--rows=type", "--json", "a.nika"])
++	shown(tmp.path().to_text(), ["check", "--rows=type", "a.nika"])
++	shown(tmp.path().to_text(), ["check", "--rows=colour", "a.nika"])
++}
+diff --git a/tests/compiler/tests/check_rows_not_covered.nika b/tests/compiler/tests/check_rows_not_covered.nika
+new file mode 100644
+index 0000000000..04e96a218c
+--- /dev/null
++++ b/tests/compiler/tests/check_rows_not_covered.nika
+@@ -0,0 +1,41 @@
++// #6163: a construct the table marks as not covered writes one row, a block of
++// what was written for its parts, and the file is parsed to its end. An
++// operator takes its left side from before its own place, a rule that was tried
++// and failed (`x = 1` is first read as an expression) leaves no row, and each
++// body and each expression outside one is a list of its own.
++use std::env
++use std::fs
++use std::process
++
++fn toolchain() -> String throws {
++	let exe = env::current_exe()?.display() ?? ""
++	if !exe.is_empty() {
++		return exe
++	}
++	return "target/fast/nikaia"
++}
++
++fn shown(tmp: String, args: Vec[String]) throws {
++	let out = process::command(toolchain(), args).dir(tmp.clone()).run()
++	print(out.stdout)
++	print(out.stderr.replace(tmp, "TMP"))
++}
++
++fn main() throws {
++	let tmp = fs::scratch()
++	let source = [
++		"struct Point { x: i64 = 1 + 2, y: i64 }",
++		"",
++		"fn area(a: i64, b: i64) -> i64 {",
++		"\tlet mut x = a * b + 1",
++		"\tx = -x",
++		"\tif x > 3 { return x } else { x += f(a, b)[0] }",
++		"\treturn match x { 1 => 2, else => x.max(3) }",
++		"}",
++		"",
++		"fn empty() {",
++		"}",
++	].join("\n")
++	fs::write("a.nika", tmp, f"{source}\n")
++	shown(tmp.path().to_text(), ["check", "--rows", "a.nika"])
++}
