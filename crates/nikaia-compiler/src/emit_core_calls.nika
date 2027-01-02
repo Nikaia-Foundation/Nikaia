@@ -1619,9 +1619,11 @@ impl EmitState {
 	/// after an argument lent to a `mut` parameter is made in the call and
 	/// uses the local that argument is rooted in, or a view of it
 	/// (`view_reads`, #4925), or one made in the call
-	/// names the parameter of code called. Then every argument up to
-	/// the last such one that is made in the call, is not code and is not
-	/// itself lent to a `mut` parameter.
+	/// names the parameter of code called, or one changes the local an earlier
+	/// argument lends to a `ref` parameter (`emit_changed_after`). Then every
+	/// argument up to the last such one that is made in the call, or reads a
+	/// value one of those changes (`emit_read_ahead_of_a_change`), is not code
+	/// and is not itself lent to a `mut` parameter.
 	fn emit_call_hoisted(
 		ref self,
 		world: ref EmitWorld,
@@ -1663,6 +1665,11 @@ impl EmitState {
 						j += 1
 					}
 				}
+			} else {
+				let changed = self.emit_changed_after(world, args, i)
+				if changed > last {
+					last = changed
+				}
 			}
 			i += 1
 		}
@@ -1690,7 +1697,9 @@ impl EmitState {
 		let mut k = 0
 		for arg in args {
 			if k <= last
-				&& (made_in_the_call(arg) || self.facts.view_reads.contains(node_key(arg)))
+				&& (made_in_the_call(arg)
+						|| self.facts.view_reads.contains(node_key(arg))
+						|| self.emit_read_ahead_of_a_change(world, args, k, last))
 				&& !emit_arg_is_closure(arg)
 				&& !lent[k] {
 				hoisted.push(k)
@@ -3862,6 +3871,11 @@ impl EmitState {
 	/// argument, so `w[0].push(w[1][1])` is `({ let a = w[1][1];
 	/// w[0].push(a) })`. So is one that reads it through a view, `x[0]` with
 	/// `let x = w[1]` (`view_reads`, #4925).
+	///
+	/// An argument lent to a `ref` parameter and one read by value are as at
+	/// a function (`emit_changed_after`, `emit_read_ahead_of_a_change`). A
+	/// number the method is called on is read before its arguments, as Rust
+	/// does: `w.k.max(grow(w))` binds nothing (#6390).
 	fn emit_method_hoisted[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -3880,9 +3894,11 @@ impl EmitState {
 					return []
 				}
 				let name = root_of(world.words, on) ?? ""
+				let by_value = emit_on_a_number(world, self.facts.method_callees[node_key(on)] ?? "")
 				let mut j = 0
 				for later in args {
 					if name != ""
+						&& !by_value
 						&& made_in_the_call(later)
 						&& !emit_arg_is_closure(later)
 						&& self.emit_lends_mut(world, later, name) {
@@ -3912,6 +3928,11 @@ impl EmitState {
 						j += 1
 					}
 				}
+			} else {
+				let changed = self.emit_changed_after(world, args, i)
+				if changed > last {
+					last = changed
+				}
 			}
 			i += 1
 		}
@@ -3935,7 +3956,9 @@ impl EmitState {
 		let mut k = 0
 		for arg in args {
 			if k <= last
-				&& (made_in_the_call(arg) || reading.contains(k))
+				&& (made_in_the_call(arg)
+						|| reading.contains(k)
+						|| self.emit_read_ahead_of_a_change(world, args, k, last))
 				&& !emit_arg_is_closure(arg)
 				&& !self.facts.mut_args.contains(node_key(arg)) {
 				hoisted.push(k)
@@ -3943,6 +3966,88 @@ impl EmitState {
 			k += 1
 		}
 		return hoisted
+	}
+
+	/// **The last argument that changes what the argument at `i` lends to a
+	/// `ref` parameter**, or `-1` (#6388): Rust holds the `&` from the
+	/// first argument to the call, so `look(w, grow(w))` with `grow` taking
+	/// `mut w` is `({ let a = grow(&mut w); look(&w, a) })`. Only a local or
+	/// a field of one is lent again after the change; an element may be gone
+	/// by then, and the checker refuses it.
+	fn emit_changed_after(ref self, world: ref EmitWorld, args: ref Vec[Expr], i: i64) -> i64 {
+		if !self.facts.lent_args.contains(node_key(args[i]))
+			|| !emit_call_a_field_or_name(args[i]) {
+			return -1
+		}
+		let name = root_of(world.words, args[i]) ?? return -1
+		return self.emit_last_changing(world, args, i, args.len() - 1, name)
+	}
+
+	/// **Whether the argument at `k` is a place read by value that an argument
+	/// bound ahead after it, up to `last`, changes** (#6389): it is bound
+	/// before that one, as arguments are read left to right
+	/// (ADR-collections-v4 D41). `w.put(w.k, grow(w))` hands the `k` of
+	/// before `grow`.
+	fn emit_read_ahead_of_a_change(
+		ref self,
+		world: ref EmitWorld,
+		args: ref Vec[Expr],
+		k: i64,
+		last: i64,
+	) -> bool {
+		let key = node_key(args[k])
+		let read = match args[k] {
+			Expr::Variable(_, _) => true,
+			Expr::Field { .. } => true,
+			Expr::SafeField { .. } => true,
+			Expr::Index { index: Expr::Range { .. }, .. } => false,
+			Expr::Index { .. } => true,
+			else => false,
+		}
+		if !read
+			|| self.facts.lent_args.contains(key)
+			|| self.facts.mut_args.contains(key)
+			|| self.facts.relent_args.contains(key) {
+			return false
+		}
+		for each in visited_in_expr(args[k]) {
+			match each {
+				Expr::Variable(name, _) => if self.emit_last_changing(
+					world,
+					args,
+					k,
+					last,
+					emit_text(world, name),
+				) >= 0 {
+					return true
+				},
+				else => {},
+			}
+		}
+		return false
+	}
+
+	/// The last argument after `i` and up to `to` that is made in the call
+	/// and changes the local `name`, or `-1`. A lambda changes it when it
+	/// runs, not where it is written.
+	fn emit_last_changing(
+		ref self,
+		world: ref EmitWorld,
+		args: ref Vec[Expr],
+		i: i64,
+		to: i64,
+		name: String,
+	) -> i64 {
+		let mut j = to
+		while j > i {
+			if made_in_the_call(args[j])
+				&& !emit_arg_is_closure(args[j])
+				&& self.emit_lends_mut(world, args[j], name) {
+				return j
+			}
+			j -= 1
+		}
+		return -1
 	}
 
 	/// Whether a call is `String`'s `push_str`, or the `write` of an
@@ -10281,4 +10386,12 @@ fn emit_call_a_field_or_name(expr: ref Expr) -> bool sync {
 		Expr::Field { base, .. } => emit_call_a_field_or_name(base),
 		else => false,
 	}
+}
+
+/// Whether the method `callee` is one of `std`'s on a number, `i64::max`:
+/// each takes the number by value. One of the program's own may take it
+/// `ref self`.
+fn emit_on_a_number(world: ref EmitWorld, callee: String) -> bool {
+	let (owner, _) = callee.split_once("::") ?? return false
+	return kind_a_number_name(owner) && world.library.functions.contains_key(callee)
 }
