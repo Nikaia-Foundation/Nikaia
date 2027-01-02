@@ -64,7 +64,8 @@ impl[T: Coded] Full[T] {
 			rule: rule,
 			width: bits,
 			mark: mark,
-			top: mark - 1,
+			// The mark less one: its lowest bit cleared.
+			top: mark ^ 1,
 			words: [],
 			wide: Aside(),
 			rules: Cells(RULE_WIDTH),

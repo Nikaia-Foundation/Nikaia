@@ -38,9 +38,9 @@
 // |                               | plain form | stores, a dependency | stores, own crate |
 // | :---------------------------- | ---------: | -------------------: | ----------------: |
 // | bytes a row                   |     302.88 |                16.80 |             16.80 |
-// | instructions to fill it       | 22,090,647 |           17,424,454 |        18,166,460 |
-// | to read every cell by its row | 10,367,585 |           22,605,845 |        23,991,731 |
-// | to read the rows in order     |  9,380,973 |           26,529,226 |        26,529,213 |
+// | instructions to fill it       | 22,090,646 |           17,534,719 |        17,344,799 |
+// | to read every cell by its row | 10,367,585 |           18,216,204 |        18,216,204 |
+// | to read the rows in order     |  9,380,973 |           16,722,690 |        16,722,690 |
 //
 // * The bytes of the plain form are what the allocator holds for it
 //   (`mem::usage`), 30,288,128; those of the stores what `bytes()` says,
@@ -49,16 +49,35 @@
 // * Filling is 274,000 cells, and the count includes handing the table back
 //   at the end of the run. Reading is 1,000,000 cells, 274,000 of them
 //   filled.
-// * **Before the columns stood in their stores** (#6406, items 1 to 3), with
-//   all nine columns of that table in a `Marked`, the stores filled in
-//   32,631,659 as a dependency and 39,732,313 in the own crate, and read by
-//   the row in 51,357,342 and 53,837,685, where the plain form took
-//   21,465,043 and 9,559,770. The program is linked as one piece
-//   (`lto = true`): before any function of the package carried `@inline`
-//   (99c6a167) the two places filled in 34,807,932 and 35,108,846 and read in
-//   53,866,681 both, so the border between the crates cost nothing.
-// * A count of bits is about 20 instructions on the least x86-64, which has
-//   no instruction for it.
+// * **Filling is below the plain form; reading is above it**, by the row and
+//   in order, in both places (#6406). The larger part is the `Full`. A cell
+//   of a number read by its row costs 13 instructions where it is open and
+//   20 where it is filled, and a cell of the plain form 8 and 12 (read off
+//   the machine code of the two loops). Both step the row on, compare it
+//   with the length, ask for "open" and add the value up. The `Full` also
+//   steps on by the width, shifts to the word, loads it, shifts and masks
+//   it, asks for "aside" and takes one off. By the row, the seven full
+//   columns and the marked one take 12,517,939 (`stores_read`) and the two
+//   of lists 5,697,628 (`stores_read_lists`), where the plain form reads all
+//   ten in 10,366,948 (`plain_read`). A filled cell of a list read by its
+//   row counts the bits before it, about 20 instructions on the least
+//   x86-64, which has no instruction for it, and reads two starts.
+// * **What was taken out of the stores** (item 5): before it they filled in
+//   17,424,454 as a dependency and 18,166,460 in the own crate, read by the
+//   row in 22,605,845 and 23,991,731, and in order in 26,529,226 and
+//   26,529,213. The rare paths, a fill out of order, a value aside and a
+//   rule that is not the column's, are functions of their own and no longer
+//   part of a read or a fill; a read and the reader's step are copied into
+//   every caller; a bound is asked once; and a fill in rising order asks
+//   only whether its row is above the last one.
+// * **Before the columns stood in their stores** (items 1 to 3), with all
+//   nine columns of that table in a `Marked`, the stores filled in
+//   32,631,659 and 39,732,313, and read by the row in 51,357,342 and
+//   53,837,685, where the plain form took 21,465,043 and 9,559,770. The
+//   program is linked as one piece (`lto = true`): before any function of
+//   the package carried `@inline` (99c6a167) the two places filled in
+//   34,807,932 and 35,108,846 and read in 53,866,681 both, so the border
+//   between the crates cost nothing then, and costs nothing now.
 //
 // **How they are counted** (docs/measuring.md). The argument says what runs:
 // nothing or `sizes` prints the bytes a row of each form and whether both
@@ -78,10 +97,10 @@
 // `plain-read` or `plain-pass` less that of `plain-fill`, and the same for
 // the stores. The seven counts, in the order `inputs`, `plain-fill`,
 // `plain-read`, `plain-pass`, `stores-fill`, `stores-read`, `stores-pass`,
-// were 25,834,326, 47,924,973, 58,292,558, 57,305,946,
-// 43,258,780, 65,864,625 and 69,788,006 as a dependency, and 25,833,717,
-// 47,924,364, 58,291,949, 57,305,337, 44,000,177, 67,991,908 and
-// 70,529,390 in the own crate. A count moves by a few hundred with the
+// were 25,834,173, 47,924,819, 58,292,404, 57,305,792,
+// 43,368,892, 61,585,096 and 60,091,582 as a dependency, and 25,833,522,
+// 47,924,168, 58,291,753, 57,305,141, 43,178,321, 61,394,525 and
+// 59,901,011 in the own crate. A count moves by a few hundred with the
 // length of the program's path; the differences do not.
 
 use columns

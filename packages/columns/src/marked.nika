@@ -88,10 +88,12 @@ impl Cells {
 	/// Where the number of `row` stands among those filled in place, `null`
 	/// where its cell is not: the count before its 64 rows, and the bits
 	/// before it in their word.
-	@inline
+	@inline(always)
 	fn place(self, row: i64) -> i64? sync {
 		let word = row >> 6
-		if row < 0 || word >= self.before.len() { return null }
+		// One bound for an open cell: that of the bits. The counts are as
+		// many, and are asked only for a filled one.
+		if word < 0 || word >= self.filled.words.len() { return null }
 		let bits = self.filled.words[word]
 		let shift = row & 63
 		if ((bits >> shift) & 1) == 0 { return null }
@@ -101,24 +103,32 @@ impl Cells {
 	/// `place` through a reader that goes along. The row it waits for costs no
 	/// count; a later row moves it on first (`skip`); a row before it is found
 	/// by the row, as `place` finds it, and leaves the reader where it is.
-	@inline
+	@inline(always)
 	fn place_along(self, mut along: Along, row: i64) -> i64? sync {
 		if row != along.next {
-			if row < along.next { return self.place(row) }
+			if row < along.next { return self.place_behind(row) }
 			self.skip(along, row)
 		}
 		along.next = row + 1
 		let word = row >> 6
-		if word >= self.before.len() { return null }
+		if word < 0 || word >= self.filled.words.len() { return null }
 		if ((self.filled.words[word] >> (row & 63)) & 1) == 0 { return null }
 		let at = along.before
 		along.before = at + 1
 		return at
 	}
 
+	/// `place` for a row before the one a reader waits for: not the way a
+	/// reader is used, and so not copied into it.
+	@cold
+	fn place_behind(self, row: i64) -> i64? sync {
+		return self.place(row)
+	}
+
 	/// Moves `along` on to `row`, a later row than the one it waits for. It
 	/// counts the bits between the two where they lie in one word of 64 rows,
 	/// and takes the count kept for the word of `row` otherwise.
+	@inline(never)
 	fn skip(self, mut along: Along, row: i64) sync {
 		let word = row >> 6
 		if word >= self.before.len() {
@@ -134,31 +144,45 @@ impl Cells {
 	}
 
 	/// The number of `row`, which stands at place `at`.
-	@inline
+	@inline(always)
 	fn at(self, at: i64, row: i64) -> u64 sync {
 		let kept = self.values.get(at)
-		if kept == self.mark && !self.wide.is_empty() { return self.wide.get(row) ?? kept }
+		if kept == self.mark && !self.wide.is_empty() { return self.aside(row, kept) }
 		return kept
 	}
 
+	/// The number of `row`, whose cell holds the mark: what stands aside for
+	/// it, or the mark's own number. It is rare, and not copied into a read.
+	@cold
+	fn aside(self, row: i64, kept: u64) -> u64 sync {
+		return self.wide.get(row) ?? kept
+	}
+
+	/// The number of `row` where it was filled out of order and waits for
+	/// `settle`, `null` where its cell is open.
+	@cold
+	fn waiting(self, row: i64) -> u64? sync {
+		return self.late.get(row)
+	}
+
 	/// The number of `row`, `null` where its cell is open.
-	@inline
+	@inline(always)
 	fn code(self, row: i64) -> u64? sync {
 		let at = self.place(row)
 		if at == null {
 			if self.late.is_empty() { return null }
-			return self.late.get(row)
+			return self.waiting(row)
 		}
 		return self.at(at, row)
 	}
 
 	/// `code` through a reader that goes along.
-	@inline
+	@inline(always)
 	fn code_along(self, mut along: Along, row: i64) -> u64? sync {
 		let at = self.place_along(along, row)
 		if at == null {
 			if self.late.is_empty() { return null }
-			return self.late.get(row)
+			return self.waiting(row)
 		}
 		return self.at(at, row)
 	}
@@ -167,13 +191,16 @@ impl Cells {
 	@inline
 	fn append(mut self, row: i64, code: u64) sync {
 		let word = row >> 6
+		// A word of bits and a count for every 64 rows up to this one.
 		while self.before.len() <= word {
 			self.before.push(self.count as u32)
+			self.filled.words.push(0)
 		}
-		self.filled.set(row)
+		let one: u64 = 1
+		self.filled.words[word] = self.filled.words[word] | (one << (row & 63))
 		if code > self.mark {
 			self.values.put(self.count, self.mark)
-			self.wide.put(row, code)
+			self.put_aside(row, code)
 		} else {
 			self.values.put(self.count, code)
 		}
@@ -181,13 +208,28 @@ impl Cells {
 		self.last = row
 	}
 
+	/// Keeps aside the number of `row`, which the width does not hold: rare.
+	@cold
+	fn put_aside(mut self, row: i64, code: u64) sync {
+		self.wide.put(row, code)
+	}
+
+	/// A fill in rising order of rows is appended, and asks nothing else: a
+	/// row above the last one is not below 0 and was not filled.
 	@inline
 	fn fill(mut self, row: i64, code: u64) sync throws {
-		if row < 0 || row > LAST_ROW { throw ColumnFault::NoSuchRow { row: row } }
-		if row > self.last {
+		if row > self.last && row <= LAST_ROW {
 			self.append(row, code)
 			return
 		}
+		self.fill_late(row, code)
+	}
+
+	/// A fill that is not above the last row filled in place: it is refused
+	/// or kept aside until `settle`.
+	@cold
+	fn fill_late(mut self, row: i64, code: u64) sync throws {
+		if row < 0 || row > LAST_ROW { throw ColumnFault::NoSuchRow { row: row } }
 		if self.has(row) { throw ColumnFault::FilledTwice { row: row } }
 		self.late.insert(row, code)
 	}
@@ -266,11 +308,18 @@ impl[T: Coded] Marked[T] {
 	@inline
 	pub fn fill(mut self, row: i64, value: T, rule: i64) sync throws {
 		self.cells.fill(row, value.code())
-		if rule != self.rule { self.rules.fill(row, rule.bits_as_u64()) }
+		if rule != self.rule { self.other_rule(row, rule) }
+	}
+
+	/// Keeps the rule of `row`, which is not the column's. It is rare, and
+	/// not copied into a fill.
+	@cold
+	fn other_rule(mut self, row: i64, rule: i64) sync throws {
+		self.rules.fill(row, rule.bits_as_u64())
 	}
 
 	/// The value of `row`, `null` where its cell is open.
-	@inline
+	@inline(always)
 	pub fn read(self, row: i64) -> T? sync {
 		let code = self.cells.code(row)
 		if code == null { return null }
@@ -285,7 +334,7 @@ impl[T: Coded] Marked[T] {
 	/// The value of `row`, as `read` gives it, through a reader this column
 	/// handed out. Rows asked in rising order cost no count of bits; a row
 	/// before the one last asked for is read by the row.
-	@inline
+	@inline(always)
 	pub fn read_along(self, mut along: Along, row: i64) -> T? sync {
 		let code = self.cells.code_along(along, row)
 		if code == null { return null }

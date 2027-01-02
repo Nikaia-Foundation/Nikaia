@@ -10,26 +10,40 @@
 /// the word it begins in goes on at the start of the next.
 struct Packed {
 	width: i64,
+	/// The `width` lowest bits set.
+	mask: u64,
+	/// Whether a word holds a whole number of them, so that none spans two.
+	whole: bool,
 	words: Vec[u64],
 }
 
 impl Packed {
 	fn new(width: i64) -> Packed sync {
-		return Packed { width: width, words: [] }
+		// The widths that divide 64: a number of such a width ends in the word
+		// it begins in.
+		let whole = width == 1
+			|| width == 2
+			|| width == 4
+			|| width == 8
+			|| width == 16
+			|| width == 32
+			|| width == 64
+		return Packed { width: width, mask: packed_highest(width), whole: whole, words: [] }
 	}
 
 	/// The number at place `at`, 0 where nothing was put.
-	@inline
+	@inline(always)
 	fn get(self, at: i64) -> u64 sync {
-		let bit = at * self.width
+		// A place 32 bits count, times at most 64.
+		let bit = at.wrapping_mul(self.width)
 		let word = bit >> 6
-		if word >= self.words.len() { return 0 }
+		if word < 0 || word >= self.words.len() { return 0 }
 		let shift = bit & 63
 		let low = self.words[word] >> shift
-		if shift + self.width <= 64 || word + 1 == self.words.len() {
-			return low.low_bits(self.width)
+		if self.whole || shift + self.width <= 64 || word + 1 == self.words.len() {
+			return low & self.mask
 		}
-		return (low | (self.words[word + 1] << (64 - shift))).low_bits(self.width)
+		return (low | (self.words[word + 1] << (64 - shift))) & self.mask
 	}
 
 	/// Puts `code`, which the width holds, at place `at`, where nothing was

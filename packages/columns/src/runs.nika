@@ -63,10 +63,13 @@ impl Runs {
 	}
 
 	/// The list of `row`, `null` where its cell is open.
-	@inline
+	@inline(always)
 	pub fn read(self, row: i64) -> Array[u32]? from self sync {
 		let at = self.starts.cells.place(row)
-		if at == null { return self.waiting(row) }
+		if at == null {
+			if self.late.is_empty() { return null }
+			return self.waiting(row)
+		}
 		return self.stretch(at)
 	}
 
@@ -78,26 +81,31 @@ impl Runs {
 	/// The list of `row`, as `read` gives it, through a reader this column
 	/// handed out. Rows asked in rising order cost no count of bits; a row
 	/// before the one last asked for is read by the row.
-	@inline
+	@inline(always)
 	pub fn read_along(self, mut along: Along, row: i64) -> Array[u32]? from self sync {
 		let at = self.starts.cells.place_along(along, row)
-		if at == null { return self.waiting(row) }
+		if at == null {
+			if self.late.is_empty() { return null }
+			return self.waiting(row)
+		}
 		return self.stretch(at)
 	}
 
 	/// The list of the row whose start stands at place `at`: its stretch ends
 	/// where that of the next filled row begins.
-	@inline
+	@inline(always)
 	fn stretch(self, at: i64) -> Array[u32] from self sync {
-		let start = self.starts.cells.values.get(at) as i64
+		// A start is a number of 32 bits.
+		let start = self.starts.cells.values.get(at).bits_as_i64()
 		if at + 1 == self.starts.cells.count { return self.items[start..<self.items.len()] }
-		return self.items[start..<(self.starts.cells.values.get(at + 1) as i64)]
+		return self.items[start..<self.starts.cells.values.get(at + 1).bits_as_i64()]
 	}
 
 	/// The list of `row` where it was filled out of order and waits for
-	/// `settle`, `null` where its cell is open.
+	/// `settle`, `null` where its cell is open. Asked only while a fill
+	/// waits, and not copied into a read.
+	@cold
 	fn waiting(self, row: i64) -> Array[u32]? from self sync {
-		if self.late.is_empty() { return null }
 		let late = self.late.get(row)
 		if late == null { return null }
 		return self.late_items[late.start..<late.end]

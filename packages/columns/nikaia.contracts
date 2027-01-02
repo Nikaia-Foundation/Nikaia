@@ -124,6 +124,12 @@ panics = true
 touches = []
 signature = "(ref mut self, row: i64, code: u64)"
 
+[fn."Cells::aside"]
+sync = true
+panics = true
+touches = []
+signature = "(ref self, row: i64, kept: u64) -> u64"
+
 [fn."Cells::at"]
 sync = true
 panics = true
@@ -152,6 +158,13 @@ signature = "(ref self, mut along: Along, row: i64) -> u64?"
 sync = true
 throws = ["ColumnFault"]
 panics = true
+touches = []
+signature = "(ref mut self, row: i64, code: u64)"
+
+[fn."Cells::fill_late"]
+sync = true
+throws = ["ColumnFault"]
+panics = false
 touches = []
 signature = "(ref mut self, row: i64, code: u64)"
 
@@ -186,6 +199,18 @@ panics = true
 touches = []
 signature = "(ref self, mut along: Along, row: i64) -> i64?"
 
+[fn."Cells::place_behind"]
+sync = true
+panics = true
+touches = []
+signature = "(ref self, row: i64) -> i64?"
+
+[fn."Cells::put_aside"]
+sync = true
+panics = true
+touches = []
+signature = "(ref mut self, row: i64, code: u64)"
+
 [fn."Cells::settle"]
 sync = true
 panics = true
@@ -197,6 +222,12 @@ sync = true
 panics = true
 touches = []
 signature = "(ref self, mut along: Along, row: i64)"
+
+[fn."Cells::waiting"]
+sync = true
+panics = false
+touches = []
+signature = "(ref self, row: i64) -> u64?"
 
 [fn."Coded::code"]
 pub = true
@@ -253,7 +284,7 @@ signature = "[T](self: ref Full[T], row: i64) -> u64"
 [fn."Full::new"]
 pub = true
 sync = true
-panics = true
+panics = false
 touches = []
 requires = ["width >= 1 && width <= 32"]
 from = ["assert(width >= 1 && width <= 32)"]
@@ -359,6 +390,13 @@ sync = true
 panics = false
 touches = []
 signature = "[T](self: ref Marked[T], row: i64) -> bool"
+
+[fn."Marked::other_rule"]
+sync = true
+throws = ["ColumnFault"]
+panics = true
+touches = []
+signature = "[T](mut self: ref Marked[T], row: i64, rule: i64)"
 
 [fn."Marked::read"]
 pub = true
@@ -811,7 +849,7 @@ hashes = true
 functions = ["fill", "read", "along", "read_along", "open", "rule", "first_open", "settle", "bytes"]
 
 [type."Packed"]
-fields = ["width: i64", "words: Vec[u64]"]
+fields = ["width: i64", "mask: u64", "whole: bool", "words: Vec[u64]"]
 compares = true
 equates = true
 hashes = true
