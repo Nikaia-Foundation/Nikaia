@@ -1,0 +1,23 @@
+// Known defect: A `comptime` whose type has type arguments is refused (#6411)
+//
+// No field of `Cell` names `T`: it only says what a value of the cell is.
+
+struct Cell[T] { at: i64, width: i64 }
+
+fn first(width: i64) -> Cell[i64] sync {
+	return Cell { at: 0, width: width }
+}
+
+fn after[U](before: Cell[U], width: i64) -> Cell[bool] sync {
+	return Cell { at: before.at + before.width, width: width }
+}
+
+comptime WRITTEN: Cell[bool] = Cell { at: 1, width: 2 }
+comptime HOW: Cell[i64] = first(3)
+comptime FAILS: Cell[bool] = after(HOW, 2)
+comptime WAITS: Cell[bool] = after(FAILS, 2)
+
+fn main() throws {
+	println(f"{WRITTEN.at} {WRITTEN.width}")
+	println(f"{HOW.at} {FAILS.at} {WAITS.at}")
+}

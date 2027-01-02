@@ -1,0 +1,29 @@
+// Known defect: `if self` in an `impl` for `bool` is refused as a view of a `bool` (#6412)
+//
+// A `bool` is copied at a read (ADR-279 D8), `self` too.
+
+trait Coded {
+	fn code(self, other: bool) -> i64 sync
+}
+
+impl Coded for bool {
+	fn code(self, other: bool) -> i64 sync {
+		if self && other {
+			return 1
+		}
+		while self {
+			return 2
+		}
+		let told = if self { 3 } else { 4 }
+		return match other {
+			true if self => 5,
+			else => told,
+		}
+	}
+}
+
+fn main() throws {
+	println(true.code(true))
+	println(true.code(false))
+	println(false.code(true))
+}

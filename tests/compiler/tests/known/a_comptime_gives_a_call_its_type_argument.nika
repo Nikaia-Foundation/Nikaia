@@ -1,0 +1,21 @@
+// Known defect: A `comptime` whose type has type arguments is refused (#6411)
+//
+// Only the written type says what the type parameter of the call is.
+
+struct Pair[T] { a: T?, b: i64 }
+
+fn empty[T]() -> Vec[T] sync {
+	return []
+}
+
+fn none[T](n: i64) -> Pair[T] sync {
+	return Pair { a: null, b: n }
+}
+
+comptime EMPTY: Vec[i64] = empty()
+comptime NONE: Pair[bool] = none(4)
+
+fn main() throws {
+	println(EMPTY.len())
+	println(f"{NONE.a ?? true} {NONE.b}")
+}

@@ -1,0 +1,51 @@
+// Known defect: A `comptime` whose type has type arguments is refused (#6411)
+//
+// The fields of a struct and the variants of an enum are walked with the type
+// arguments in the place of the parameters, one level in and in a list too.
+
+struct Pair[T] { a: T, b: i64 }
+
+struct Both[T, U] { left: Pair[T], right: U }
+
+enum Kept[T] { One(T), Two(i64) }
+
+fn pair(n: i64) -> Pair[i64] sync {
+	return Pair { a: n, b: n + 1 }
+}
+
+fn pairs(n: i64) -> Vec[Pair[bool]] sync {
+	return [Pair { a: true, b: n }, Pair { a: false, b: n + 1 }]
+}
+
+fn both(n: i64) -> Both[i64, bool] sync {
+	return Both { left: pair(n), right: true }
+}
+
+fn kept(n: i64) -> Kept[i64] sync {
+	return Kept::One(n)
+}
+
+comptime WRITTEN: Pair[i64] = Pair { a: 1, b: 2 }
+comptime CALLED: Pair[i64] = pair(3)
+comptime LISTED: Vec[Pair[bool]] = pairs(5)
+comptime INSIDE: Both[i64, bool] = both(7)
+comptime ONE: Kept[i64] = Kept::One(9)
+comptime KEPT: Kept[i64] = kept(10)
+
+fn told(one: Kept[i64]) -> String {
+	return match one {
+		Kept::One(n) => f"one {n}",
+		Kept::Two(n) => f"two {n}",
+	}
+}
+
+fn main() throws {
+	println(f"{WRITTEN.a} {WRITTEN.b}")
+	println(f"{CALLED.a} {CALLED.b}")
+	for one in LISTED {
+		println(f"{one.a} {one.b}")
+	}
+	println(f"{INSIDE.left.a} {INSIDE.left.b} {INSIDE.right}")
+	println(told(ONE))
+	println(told(KEPT))
+}
