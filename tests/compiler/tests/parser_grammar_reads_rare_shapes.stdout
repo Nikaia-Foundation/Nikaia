@@ -269,8 +269,14 @@ let b = xs /* a comment */ [0] => fn f() {
 rule d = par_fold(a, b, c, d; e: 1) => grammar G {
 	rule d = par_fold(a, b, c, d; e: 1)
 }
-rule e = match T::kind { A => x -> { 1 } | y B(q) => refuse("n") else => z -> { 2 } } => refused: case.nika: not formatted: NK1310: A `match` in a rule's pattern chooses while the program is built, and `T::kind` isn't known then.
-rule m = members[S](k, v[_], ","; null: a) if(a > 1, "w") => until(x; max: 3) raw_ident [ q ] paren( r ) -> { 1 } => refused: case.nika: not formatted: NK1164: `members[S]` builds a struct, and `S` isn't one this package declares.
+rule e = match T::kind { A => x -> { 1 } | y B(q) => refuse("n") else => z -> { 2 } } => grammar G {
+	rule e = match T::kind { A => x -> { 1 } | y B(q) => refuse("n") else => z -> { 2 } }
+}
+rule m = members[S](k, v[_], ","; null: a) if(a > 1, "w") => until(x; max: 3) raw_ident [ q ] paren( r ) -> { 1 } => grammar G {
+	rule m = members[S](k, v[_], ","; null: a) if(a > 1, "w") => until(x; max: 3) raw_ident [ q ] paren( r ) -> {
+		1
+	}
+}
 pub rule a = b -> { 1 } => refused: case.nika: not formatted: A rule isn't `pub` on its own. (line 2, column 11)
 rule a = b { 1 } => refused: case.nika: not formatted: This rule's body ends without an action: write `pattern -> { action }`. (line 3, column 1)
 fn a(ref s: Stmt, @grown ref n: i64) -> ref Array[u8]? of s len b(s, n) + 1 => extern "C" {
