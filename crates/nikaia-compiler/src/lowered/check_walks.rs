@@ -366,7 +366,7 @@ pub(crate) fn check_walks_values_operations(state: &CheckState, stmts: &mut Vec<
         let opened = check_walks_note_handle(&stmt, handles, words, walking);
         if opened.is_some() {
             let found = match opened { Some(__nikaia_value) => __nikaia_value, None => return None };
-            out.push(found.operation.clone());
+            out.push(found.operation);
             continue;
         }
         match check_walks_handle_door(state, &value, &handles, words, walking) {
@@ -1091,7 +1091,7 @@ impl CheckState {
     pub(crate) fn binding_type_if(&self, name: &str, bound: i64) -> Option<Ty> {
         let local = match self.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if local.id != bound { return None; }
-        Some(local.ty.clone())
+        Some(local.ty)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

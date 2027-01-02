@@ -1974,7 +1974,7 @@ pub(crate) fn prover_own_method_callee(receiver: &Expr, method: parsing::Symbol,
 pub(crate) fn prover_sum_exit(walk: &mut ProverWalk, value: &Expr, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &parsing::InternerContext, own: &Ledger, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) {
     if walk.state.unsummed { return; }
     let made = prover_summary_exits(walk, value, scope, at, program, words, own, &mut *unaliased, &mut *condition, &mut *written_of);
-    for exit in nikaia_std::index::or(made, || vec![].into()) { walk.state.summing.push(exit.clone()); }
+    for exit in nikaia_std::index::or(made, || vec![].into()) { walk.state.summing.push(exit); }
 }
 
 #[allow(clippy::too_many_arguments)]

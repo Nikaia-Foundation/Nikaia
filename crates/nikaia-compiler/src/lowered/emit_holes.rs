@@ -58,7 +58,7 @@ pub fn emit_holes_literal_bound<H: EmitHolesHost>(host: &H, words: &parsing::Int
     match literal {
         Expr::LitInterpolated { parts, .. } => {
             let none: Vec<(String, String)> = vec![];
-            for hole in emit_holes_interpolated(host, parts) { out.push((hole.clone(), none.copy_owned())); }
+            for hole in emit_holes_interpolated(host, parts) { out.push((hole, none.copy_owned())); }
         },
         _ => {
             let site = id_of(literal);
@@ -77,7 +77,7 @@ pub fn emit_holes_literal_bound<H: EmitHolesHost>(host: &H, words: &parsing::Int
 // this was written - see `contracts::sync`.
 pub fn emit_holes_literal<H: EmitHolesHost>(host: &H, words: &parsing::InternerContext, literal: &Expr) -> Vec<Expr> {
     let mut out: Vec<Expr> = vec![];
-    for (hole, _) in emit_holes_literal_bound(host, words, literal) { out.push(hole.clone()); }
+    for (hole, _) in emit_holes_literal_bound(host, words, literal) { out.push(hole); }
     out
 }
 

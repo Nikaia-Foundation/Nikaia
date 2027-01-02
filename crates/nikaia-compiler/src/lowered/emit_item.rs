@@ -246,7 +246,7 @@ impl EmitState {
     pub(crate) fn emit_item_method<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, method: &Spanned<Item>, lifetimes: EmitLifetimes, target: &str, declared_by: Option<&str>, bridged: Option<bool>) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         if walk.value_copy.is_none() {
             for (copy, names) in self.emit_item_method_copies(world, method, target) {
-                walk.value_copy = Some(copy.clone());
+                walk.value_copy = Some(copy);
                 walk.value_bound = names.copy_owned();
                 self.emit_item_method(world, walk, out, host, method, lifetimes, target, (match declared_by {
                     Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
@@ -1315,8 +1315,8 @@ impl EmitRustTexts {
 #[inline(always)]
 pub(crate) fn emit_rust_texts(contract: &FnContract, option: &str) -> Option<EmitRustTexts> {
     if !contract.rust_signature.contains("String") { return None; }
-    let __keep_86931 = nikaia_std::tether::Keep::new();
-    let read = match nikaia_std::grammar::parse(&**(&__keep_86931).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = contract.rust_signature] 20 + nikaia_std::block::room(__nikaia_f0), "pub trait Read {{ {}; }}", __nikaia_f0)), Rust::parse_file()) {
+    let __keep_86923 = nikaia_std::tether::Keep::new();
+    let read = match nikaia_std::grammar::parse(&**(&__keep_86923).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = contract.rust_signature] 20 + nikaia_std::block::room(__nikaia_f0), "pub trait Read {{ {}; }}", __nikaia_f0)), Rust::parse_file()) {
         Ok(value) => value,
         Err(_error) => { return None; },
     };

@@ -238,7 +238,7 @@ pub fn cx_export(
 		let mut types: Vec[Type] = entry.arg_types.clone()
 		let ret = entry.ret_type?.clone()
 		if ret != null {
-			types.push((ret ?? continue).clone())
+			types.push(ret ?? continue)
 		}
 		for ty in types {
 			let at = cx_handle_of(words, handles, ty)

@@ -215,7 +215,7 @@ fn check_core_comptime_value_below(
 			let mut each: Vec[String] = []
 			let mut at = 0
 			for part in parts {
-				let part_found: Ty = (nth_type(declared, at) ?? Ty::Unknown).clone()
+				let part_found: Ty = nth_type(declared, at) ?? Ty::Unknown
 				let one: BuildValue? = part.clone()
 				let held = check_core_comptime_value_below(world, part_found, one) ?? return null
 				each.push(held)

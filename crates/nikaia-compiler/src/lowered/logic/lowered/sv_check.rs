@@ -412,7 +412,7 @@ impl SvReplay {
             { let __nikaia_stored = v; unsafe { nikaia_std::proven::write(&mut value, (a) as usize, __nikaia_stored) }; }
         }
         let rest = sv_poly_put(&p, &value);
-        let mut g = m.clone();
+        let mut g = m;
         let mut c = bigint::BigInt::of(0);
         let mut i: i64 = 0;
         while ((i) as usize) < rest.monos.len() {

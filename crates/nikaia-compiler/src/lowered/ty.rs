@@ -2083,7 +2083,7 @@ pub(crate) fn substituted(name: &str, view: bool, bound: &collections::BTreeMap<
             _ => { },
         }
     }
-    found.clone()
+    found
 }
 
 pub(crate) fn views_text_slots(ty: &Ty, bound: &collections::BTreeMap<String, Ty>, owned: bool) -> bool {

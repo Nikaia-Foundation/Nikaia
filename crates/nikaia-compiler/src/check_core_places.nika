@@ -2320,7 +2320,7 @@ fn check_pos_text_of(
 				let held: CheckPosText = check_pos_text_named(state, world, receiver) ?? return null
 				return CheckPosText {
 					key: held.key.clone(),
-					text: held.text.clone(),
+					text: held.text,
 					chosen: false,
 					cursor: true,
 					inline: false,
@@ -2787,7 +2787,7 @@ fn check_pos_parameters(
 			if at >= 0 {
 				let text = check_pos_parameter_text(world, frame, args, at)
 				state.facts.pos_texts.insert(local.id, text.clone())
-				viewing.push((local.name.clone(), text.text.clone()))
+				viewing.push((local.name.clone(), text.text))
 			} else if texts.len() > 1 && args[i].from_param == null {
 				check_pos_undecided(state, world, local, texts, args[i].span)
 				// Refused once, at the parameter: its moves and cuts follow
@@ -3472,7 +3472,7 @@ fn check_core_places_declared_ty(
 		Expr::Variable(name, _) => {
 			let named: String = f"{world.words.resolve(name)}"
 			let local: CheckLocal = state.binding(named) ?? return null
-			return local.ty.clone()
+			return local.ty
 		},
 		Expr::Field { base, name, .. } => {
 			let held: Ty = check_core_places_declared_ty(state, world, base) ?? return null

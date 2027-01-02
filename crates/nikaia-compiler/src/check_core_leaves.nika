@@ -364,7 +364,7 @@ fn check_core_a_kept_element_handed_back(
 		) {
 			continue
 		}
-		let ty = (state.arm_type_of(leaf) ?? found.clone()).unseen().clone()
+		let ty = (state.arm_type_of(leaf) ?? found.clone()).unseen()
 		let held: Ty = match ty {
 			Ty::Nullable(inner) => inner.clone(),
 			else => ty.clone(),
@@ -1435,7 +1435,7 @@ fn check_core_code_as_kept(
 				spelled: spelled.clone(),
 			}
 		},
-		else => ty.clone(),
+		else => ty,
 	}
 }
 
@@ -2183,7 +2183,7 @@ fn check_core_holes[H: CheckHost](
 			held = state.lent_choice_read(world, hole, true) ?? held
 		}
 		if printed_element.0 >= 0 {
-			state.flow.empty_lists.insert(printed_element.0, printed_element.1.clone())
+			state.flow.empty_lists.insert(printed_element.0, printed_element.1)
 		}
 		match hole {
 			Expr::Variable(name, _) => {
@@ -2559,7 +2559,7 @@ fn check_core_lambda_leave(
 	}
 	state.flow.views_wanted = null
 	if !asked.is_unknown() {
-		state.flow.views_wanted = asked.clone()
+		state.flow.views_wanted = asked
 	}
 	let mut tail: Ty = walked.clone()
 	if state.flow.lambda_lent_tail {

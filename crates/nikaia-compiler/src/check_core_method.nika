@@ -661,7 +661,7 @@ fn check_core_method_a_listed_call[H: CheckHost](
 		} else if optional && !already && !given.is_unknown() {
 			state.facts.listed_wrapped.insert(f"{at} {key} {param.name}")
 		}
-		return here.field.ty.clone()
+		return here.field.ty
 	}
 	let held = match service {
 		// The copy's own type parameter stands for the struct it lists.
@@ -671,12 +671,12 @@ fn check_core_method_a_listed_call[H: CheckHost](
 	}
 	if held != on && !service.is_unknown() {
 		state.a_listed_call_on_another_type(key, on, service, span)
-		return here.field.ty.clone()
+		return here.field.ty
 	}
 	let why = check_functions_not_called(contract)
 	if why != "" {
 		state.a_listed_function_is_not_called(key, why, span)
-		return here.field.ty.clone()
+		return here.field.ty
 	}
 	check_core_call_on_reached(state, key.clone())
 	state.may_fail_here(world, host, key, contract, span)
@@ -688,7 +688,7 @@ fn check_core_method_a_listed_call[H: CheckHost](
 		ledger_level_without_pause(contract) ?? "",
 		span,
 	)
-	return here.field.ty.clone()
+	return here.field.ty
 }
 
 /// What `field.attribute(X)` and `attributes(X)` answer (ADR-331 D6).

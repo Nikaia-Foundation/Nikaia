@@ -2884,7 +2884,7 @@ fn check_core_call_named_call[H: CheckHost](
 	}
 	for mark in printed {
 		if mark.0 >= 0 {
-			state.flow.empty_lists.insert(mark.0, mark.1.clone())
+			state.flow.empty_lists.insert(mark.0, mark.1)
 		}
 	}
 	// **A grammar of another file of the package, entered** (#4977): what it

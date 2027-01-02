@@ -1219,7 +1219,7 @@ fn proofs_cheap(
 	book.cheap.insert(key.clone(), proofs_kept(found.asked, found.entry))
 	return match found.asked {
 		ProofsAsked::Unknown => null,
-		else => found.asked.clone(),
+		else => found.asked,
 	}
 }
 

@@ -1731,7 +1731,7 @@ impl CheckState {
 						}
 					}
 					for local in self.bindings_of(world, element.node, rules) {
-						bound.push((local.name.clone(), local.ty.clone()))
+						bound.push((local.name.clone(), local.ty))
 					}
 				}
 			}

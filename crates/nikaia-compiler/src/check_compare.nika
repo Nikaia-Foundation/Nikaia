@@ -566,7 +566,7 @@ impl CheckComparable {
 			let mut next: Ty? = null
 			for part in self.hash_parts(at) {
 				if !self.hashes(part) {
-					next = part.clone()
+					next = part
 					break
 				}
 			}

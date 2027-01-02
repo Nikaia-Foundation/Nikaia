@@ -1574,7 +1574,7 @@ pub(crate) fn derived_tally_expr(expr: &Expr, tally: DerivedTally, list: &str, f
                 let other = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return None };
                 b = match derived_tally(other, next.at.clone(), list, fixed, counts, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
             }
-            let mut joined = DerivedTally { through: a.through || b.through, at: derived_none(), out: next.out.clone() };
+            let mut joined = DerivedTally { through: a.through || b.through, at: derived_none(), out: next.out };
             joined.out = match derived_count_max(&joined.out, &a.out) { Some(__nikaia_value) => __nikaia_value, None => return None };
             joined.out = match derived_count_max(&joined.out, &b.out) { Some(__nikaia_value) => __nikaia_value, None => return None };
             if a.through { joined.at = match derived_count_max(&joined.at, &a.at) { Some(__nikaia_value) => __nikaia_value, None => return None }; }

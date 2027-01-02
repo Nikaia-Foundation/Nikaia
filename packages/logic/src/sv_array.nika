@@ -199,7 +199,7 @@ impl SvSmtReader {
 		let v = self.array_arg_column(args[2]) ?? return SvGot::Failed(SvReadWhy::Overflow(shown))
 		let s = self.array_app(sv_arr_store(), [array, index.clone(), v.clone()], true)
 		if !self.arrays.contains_key(s) {
-			self.arrays.insert(s.clone(), sort.clone())
+			self.arrays.insert(s.clone(), sort)
 			let hit = self.array_app(sv_arr_select(), [s.clone(), index], declared)
 			let d = sv_lin_sub(sv_lin_var(hit), sv_lin_var(v)) ?? return SvGot::Failed(SvReadWhy::Overflow(shown))
 			let fact = sv_lin_atom(self.arena, "=", d) ?? return SvGot::Failed(SvReadWhy::Overflow(shown))

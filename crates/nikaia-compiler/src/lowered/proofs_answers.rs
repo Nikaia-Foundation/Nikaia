@@ -791,7 +791,7 @@ pub(crate) fn proofs_cheap(t: &mut ProofsThread, normal: &logic::LgNormal, key: 
     book.cheap.insert(nikaia_std::block::Text::from(key.to_string()), proofs_kept(&found.asked, (found.entry).as_ref()));
     match found.asked {
         ProofsAsked::Unknown => None,
-        _ => Some(found.asked.clone()),
+        _ => Some(found.asked),
     }
 }
 

@@ -311,7 +311,7 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
             let mut next: Option<Ty> = None;
             for part in self.hash_parts(&at) {
                 if !self.hashes(&part) {
-                    next = Some(part.clone());
+                    next = Some(part);
                     break;
                 }
             }

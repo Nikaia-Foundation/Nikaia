@@ -219,12 +219,12 @@ pub(crate) fn sv_lattice_equalities(query: &SvQuery) -> Vec<SvRow> {
         if sv_row_real(&atom.row, &query.reals) { continue; }
         let b = match sv_lit_bound(atom, *unsafe { nikaia_std::proven::read(&clause, (0) as usize) }, false) { Some(__nikaia_value) => __nikaia_value, None => continue };
         match b.rel {
-            SvRel::Eq => { rows.push(b.row.clone()); },
+            SvRel::Eq => { rows.push(b.row); },
             SvRel::Le => {
                 let key = sv_row_text(&b.row);
                 if !asserted.contains(nikaia_std::index::as_text(&key)) {
                     asserted.insert(key);
-                    les.push_in(b.row.clone(), nikaia_std::block::place::Block);
+                    les.push_in(b.row, nikaia_std::block::place::Block);
                 }
             },
             SvRel::Lt => { },
@@ -412,7 +412,7 @@ pub(crate) fn sv_lattice_test_run(atoms: &[SvAtom], n: i64, cases: i64, lattice:
                     changed = true;
                 } else { steps.push(step.clone()); }
             },
-            _ => { steps.push(step.clone()); },
+            _ => { steps.push(step); },
         }
     }
     let v = sv_check(&query, &sv_steps_of(&steps));

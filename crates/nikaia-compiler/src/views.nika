@@ -6841,7 +6841,7 @@ fn rsrc_way_type(
 			let wanted = asked.names.resolve(name)
 			for (field, ty) in fields_of_type(unit, asked, rsrc_past_handle(asked, of)) {
 				if field == wanted {
-					return ty.clone()
+					return ty
 				}
 			}
 			return null

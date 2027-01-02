@@ -261,7 +261,7 @@ pub(crate) fn check_narrow_proved(state: &CheckState, name: &str, here: i64) -> 
         }
     }
     for repeats in state.repeats.iter() { if repeats.what == "loop" && repeats.frame > narrow.frame { for revived in repeats.revived.iter() { if check_narrow_ends(name, revived) { return CheckProved::Lost(CheckLost { name: nikaia_std::block::Text::from(name.to_string()), at: -1, written: nikaia_std::block::Text::from(revived.to_string()), handed: false }); } } } }
-    CheckProved::Yes(narrow.inner.clone())
+    CheckProved::Yes(narrow.inner)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

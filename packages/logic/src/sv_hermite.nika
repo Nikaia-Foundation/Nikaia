@@ -307,7 +307,7 @@ fn sv_hermite_test_run(atoms: Vec[SvAtom], family: String, cases: i64, broken: b
 				}
 			},
 			else => {
-				steps.push(step.clone())
+				steps.push(step)
 			},
 		}
 	}

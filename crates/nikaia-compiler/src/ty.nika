@@ -3580,7 +3580,7 @@ fn substituted(name: String, view: bool, bound: ref collections::BTreeMap[String
 			else => {}
 		}
 	}
-	return found.clone()
+	return found
 }
 
 /// Whether a signature's `ref $V`, bound to text, is what `ty` hands back,

@@ -542,7 +542,7 @@ fn check_walks_values_operations(
 		let opened = check_walks_note_handle(stmt, handles, words, walking)
 		if opened != null {
 			let found = opened ?? return null
-			out.push(found.operation.clone())
+			out.push(found.operation)
 			continue
 		}
 		match check_walks_handle_door(state, value, handles, words, walking) {
@@ -1859,7 +1859,7 @@ impl CheckState {
 		if local.id != bound {
 			return null
 		}
-		return local.ty.clone()
+		return local.ty
 	}
 
 	/// **The tasks of one `async` group meet on nothing** (ADR-async-v7 D7):

@@ -104,7 +104,7 @@ impl CheckState {
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => continue };
             if !was && refusal.span == *span {
-                let mut moved = refusal.clone();
+                let mut moved = refusal;
                 moved.span = *at;
                 (*unsafe { nikaia_std::proven::slot(&mut slots, (index) as usize) }).refusal = Some(moved);
             }

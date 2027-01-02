@@ -4247,7 +4247,7 @@ fn prover_sum_exit(
 		written_of,
 	)
 	for exit in made ?? [] {
-		walk.state.summing.push(exit.clone())
+		walk.state.summing.push(exit)
 	}
 }
 

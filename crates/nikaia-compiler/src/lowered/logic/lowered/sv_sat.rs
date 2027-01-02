@@ -1989,7 +1989,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
                     SvStep::Learn(lits.copy_owned(), vec![*(&hints[0])])
                 } else { step.clone() }
             },
-            _ => step.clone(),
+            _ => step,
         };
         cut.push(taken);
     }

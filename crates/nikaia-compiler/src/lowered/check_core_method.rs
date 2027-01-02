@@ -449,7 +449,7 @@ pub(crate) fn check_core_method_a_listed_call<H: CheckHost>(state: &mut CheckSta
         let already = matches!(given, Ty::Nullable(_));
         let literal = lambda_a_text_view(&given) && check_core_method_gives_literals(state, world, &wanted, unsafe { nikaia_std::proven::read(&args, (1) as usize) });
         if !literal && !given.fits(&wanted) { state.a_listed_call_gives_another_type(&key, &param.name, &wanted, &given, span); } else if optional && !already && !given.is_unknown() { state.facts.listed_wrapped.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at, __nikaia_f1 = key, __nikaia_f2 = param.name] 22 + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} {} {}", __nikaia_f0, __nikaia_f1, __nikaia_f2)); }
-        return here.field.ty.clone();
+        return here.field.ty;
     }
     let held = match service {
         Ty::Named { ref name, .. } if ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(name)), ::core::convert::AsRef::<str>::as_ref(&(here.walks)), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() + "::functions".len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::functions")).is_some() }) => nikaia_std::block::Text::from(on.to_string()),
@@ -458,17 +458,17 @@ pub(crate) fn check_core_method_a_listed_call<H: CheckHost>(state: &mut CheckSta
     };
     if held != on && !service.is_unknown() {
         state.a_listed_call_on_another_type(&key, &on, &service, span);
-        return here.field.ty.clone();
+        return here.field.ty;
     }
     let why = check_functions_not_called(&contract);
     if why != "" {
         state.a_listed_function_is_not_called(&key, &why, span);
-        return here.field.ty.clone();
+        return here.field.ty;
     }
     check_core_call_on_reached(state, Some(&nikaia_std::block::Text::from(key.to_string())));
     state.may_fail_here(world, host, &key, &contract, span);
     state.a_call_that_may_pause_on(&key, !contract.sync_claim.is_sync(), contract.sync_claim.is_unpromised(), &contract.pauses_here, &nikaia_std::index::or(ledger_level_without_pause(&contract), || "".into()), span);
-    here.field.ty.clone()
+    here.field.ty
 }
 
 pub(crate) fn check_core_method_attribute(named: &str, read: &str) -> Ty {

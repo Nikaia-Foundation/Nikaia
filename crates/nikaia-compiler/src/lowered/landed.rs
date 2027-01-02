@@ -396,7 +396,7 @@ pub(crate) fn check_landed_push(state: &mut CheckState, world: &CheckWorld<'_, '
     if last > at { let added = state.facts.landed_onto.insert((nikaia_std::block::Text::from(list.to_string()), nikaia_std::block::Text::from(name.to_string()))); }
     let until = match block.stmts.get::<usize>(nikaia_std::count::of(last)) { Some(__nikaia_value) => __nikaia_value, None => return };
     let closing = match block.stmts.last() { Some(__nikaia_value) => __nikaia_value, None => return };
-    state.flow.landings.push(Landing { from, end: stmt.span.end as i64, name, binding: Some(bound.id), ty: element, list: nikaia_std::block::Text::from(list.to_string()), place: place.clone(), onto: Some(onto.id), lent: onto.changing, within: state.frame_of(&list) == unsafe { nikaia_std::proven::sub::<i64>(state.scope.len() as i64, 1) }, until: until.span.end as i64, block_end: closing.span.end as i64 });
+    state.flow.landings.push(Landing { from, end: stmt.span.end as i64, name, binding: Some(bound.id), ty: element, list: nikaia_std::block::Text::from(list.to_string()), place, onto: Some(onto.id), lent: onto.changing, within: state.frame_of(&list) == unsafe { nikaia_std::proven::sub::<i64>(state.scope.len() as i64, 1) }, until: until.span.end as i64, block_end: closing.span.end as i64 });
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

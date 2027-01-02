@@ -145,7 +145,7 @@ pub(crate) fn check_functions_turns(state: &CheckState, walker: &str, on: &str) 
             None => None,
         }, || vec![].into()) {
             let mut at = turn.clone();
-            at.inner = Some(param.clone());
+            at.inner = Some(param);
             out.push(at);
         }
     }
@@ -671,7 +671,7 @@ pub(crate) fn check_fn_result_turns(state: &CheckState, words: &parsing::Interne
     for field in nikaia_std::index::or(match state.facts.type_fields.get(nikaia_std::index::as_text(&result)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, || vec![].into()) { out.push(CheckUnrolling { walks: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = walker] 8 + nikaia_std::block::room(__nikaia_f0), "{}::result", __nikaia_f0), on: nikaia_std::block::Text::from(result.to_string()), field: field.clone(), inner: None }); }
+    }, || vec![].into()) { out.push(CheckUnrolling { walks: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = walker] 8 + nikaia_std::block::room(__nikaia_f0), "{}::result", __nikaia_f0), on: nikaia_std::block::Text::from(result.to_string()), field, inner: None }); }
     out
 }
 

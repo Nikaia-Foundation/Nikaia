@@ -167,7 +167,7 @@ pub fn facts_with(entry: &str, reads: Vec<FactsRead>, answer: String) -> String 
     let mut out: Vec<FactsAnswer> = vec![FactsAnswer { reads, answer }];
     for held in facts_of_text(entry) {
         let same = (held.reads.len() as i64) == count && facts_same(&held.reads, &told);
-        if !same && (out.len() as i64) < FACTS_HELD { out.push(held.clone()); }
+        if !same && (out.len() as i64) < FACTS_HELD { out.push(held); }
     }
     facts_text(&out)
 }

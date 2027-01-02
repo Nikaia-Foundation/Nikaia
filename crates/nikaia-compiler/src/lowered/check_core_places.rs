@@ -1422,7 +1422,7 @@ pub(crate) fn check_pos_text_of(state: &CheckState, world: &CheckWorld<'_, '_, '
                 let made: Option<CheckPosText> = check_pos_text_of(state, world, receiver);
                 if made.is_some() { return std::convert::identity(made); } ::core::mem::drop(made);
                 let held: CheckPosText = match check_pos_text_named(state, world, receiver) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                return Some(CheckPosText { key: nikaia_std::block::Text::from(held.key.to_string()), text: held.text.clone(), chosen: false, cursor: true, inline: false });
+                return Some(CheckPosText { key: nikaia_std::block::Text::from(held.key.to_string()), text: held.text, chosen: false, cursor: true, inline: false });
             }
             return None;
         },
@@ -1785,7 +1785,7 @@ pub(crate) fn check_pos_parameters(state: &mut CheckState, world: &CheckWorld<'_
             if at >= 0 {
                 let text = check_pos_parameter_text(world, frame, args, at);
                 state.facts.pos_texts.insert(local.id, text.clone());
-                viewing.push((nikaia_std::block::Text::from(local.name.to_string()), text.text.clone()));
+                viewing.push((nikaia_std::block::Text::from(local.name.to_string()), text.text));
             } else if texts.len() > 1 && unsafe { nikaia_std::proven::read(&args, (i) as usize) }.from_param.is_none() {
                 check_pos_undecided(state, world, local, &texts, &unsafe { nikaia_std::proven::read(&args, (i) as usize) }.span);
                 let first = check_pos_param_named(&params, unsafe { nikaia_std::proven::read(&texts, (0) as usize) });
@@ -2154,7 +2154,7 @@ pub(crate) fn check_core_places_declared_ty(state: &CheckState, world: &CheckWor
             let name = *name;
             let named: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(&name)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
             let local: CheckLocal = match state.binding(&named) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            return Some(local.ty.clone());
+            return Some(local.ty);
         },
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;

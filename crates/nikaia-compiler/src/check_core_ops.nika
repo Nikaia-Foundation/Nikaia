@@ -1138,7 +1138,7 @@ fn check_core_ops_binary[H: CheckHost](
 		}
 	}
 	if untyped_null.0 >= 0 {
-		state.flow.empty_lists.insert(untyped_null.0, untyped_null.1.clone())
+		state.flow.empty_lists.insert(untyped_null.0, untyped_null.1)
 	}
 	// **A `'…'` beside a byte is a byte** (ADR-320, Part I 2.6).
 	let byte = check_core_ops_named("u8")
@@ -1421,7 +1421,7 @@ fn check_core_ops_place_type(
 	return match place {
 		Expr::Variable(name, _) => {
 			let local: CheckLocal = state.binding(world.words.resolve(name)) ?? return null
-			local.ty.clone()
+			local.ty
 		},
 		Expr::Field { base, name, .. } => {
 			let on = check_core_ops_place_type(state, world, base) ?? return null

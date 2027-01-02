@@ -18,7 +18,7 @@ pub(crate) fn call_arguments(signature: &Signature) -> Vec<(String, Ty)> {
 pub(crate) fn expected_arguments(contract: &FnContract) -> Vec<Ty> {
     let mut out: Vec<Ty> = vec![];
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return out };
-    for (_, ty) in call_arguments(signature) { out.push(ty.clone()); }
+    for (_, ty) in call_arguments(signature) { out.push(ty); }
     out
 }
 

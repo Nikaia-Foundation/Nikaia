@@ -1393,7 +1393,7 @@ impl CheckState {
         }
         let read = (&self.reads_on_paths[nikaia_std::index::at(nikaia_std::index::or(found, || 0))]);
         let taken = self.taken(nikaia_std::block::Text::from(read.path.to_string()), ty.clone(), read.seq, "", span);
-        self.held_in_a_loop(bound, &taken.clone(), &CheckAgain::Beside(node));
+        self.held_in_a_loop(bound, &taken, &CheckAgain::Beside(node));
         self.flow.pending_concatenations.push(CheckPendingConcat { node, taken });
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1410,7 +1410,7 @@ impl CheckState {
         if bound < 0 { return; }
         let node = node_key(value);
         let taken = self.taken(String::from("error"), ty.clone(), self.read_seq, "", span);
-        self.held_in_a_loop(bound, &taken.clone(), &CheckAgain::Matched(node));
+        self.held_in_a_loop(bound, &taken, &CheckAgain::Matched(node));
         self.flow.pending_errors.push(CheckPendingError { node, taken });
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1480,7 +1480,7 @@ impl CheckState {
             if unsafe { nikaia_std::proven::read(&self.repeats, (at) as usize) }.frame <= bound { break; }
             if !(*unsafe { nikaia_std::proven::read(&self.repeats, (at) as usize) }).revives(name) { return; }
         }
-        self.held_in_a_loop(bound, &taken.clone(), &CheckAgain::Handle(node, nikaia_std::block::Text::from(field.to_string())));
+        self.held_in_a_loop(bound, &taken, &CheckAgain::Handle(node, nikaia_std::block::Text::from(field.to_string())));
         self.flow.pending_handles.push(CheckPendingHandle { node, field: nikaia_std::block::Text::from(field.to_string()), task, taken, text });
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

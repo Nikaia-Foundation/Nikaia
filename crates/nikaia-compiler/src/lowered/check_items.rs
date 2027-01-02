@@ -814,7 +814,7 @@ pub(crate) fn item_contain_themselves(files: &[ParsedView<'_, '_, '_, '_, '_, '_
                         let mut names: Vec<String> = vec![];
                         names.reserve(params.iter().size_hint().0); for p in params.iter() { names.push(file.text(p.name)); }
                         let mut members: Vec<Type> = vec![];
-                        for held in item_members_of(file, &item.node) { members.push(held.ty.clone()); }
+                        for held in item_members_of(file, &item.node) { members.push(held.ty); }
                         generics.insert(file.text(name), ItemGeneric { file: file.clone(), params: names, members });
                     }
                 },

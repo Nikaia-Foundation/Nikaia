@@ -441,7 +441,7 @@ impl nikaia_std::block::DeepSize for LgParsed {
 // this was written - see `contracts::sync`.
 pub fn lg_certificate_of(text: &str) -> Option<LgCertificate> {
     let parsed = match lg_certificate_from(text) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    if parsed.rest.is_empty() { return Some(parsed.certificate.clone()); }
+    if parsed.rest.is_empty() { return Some(parsed.certificate); }
     None
 }
 

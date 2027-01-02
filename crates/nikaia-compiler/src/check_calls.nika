@@ -27,7 +27,7 @@ fn expected_arguments(contract: ref FnContract) -> Vec[Ty] {
 	let mut out: Vec[Ty] = []
 	let signature = contract.signature ?? return out
 	for (_, ty) in call_arguments(signature) {
-		out.push(ty.clone())
+		out.push(ty)
 	}
 	return out
 }

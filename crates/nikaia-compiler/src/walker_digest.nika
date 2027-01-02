@@ -643,7 +643,7 @@ fn walker_rust(files: Vec[WalkerFile]) -> WalkerRust {
 				// A module written in place: what it holds, as a file's.
 				stems.insert(item.name.clone())
 				for held in walker_held(file, item) {
-					let mut one = held.clone()
+					let mut one = held
 					one.stem = item.name.clone()
 					every.push(one)
 				}
@@ -688,7 +688,7 @@ fn walker_rust(files: Vec[WalkerFile]) -> WalkerRust {
 					continue
 				}
 				for found in walker_held(file, item) {
-					let mut method = found.clone()
+					let mut method = found
 					method.owner = owner.clone()
 					for owner in owner.iter() {
 						methods.entry(method.name.clone()).or_default().push((

@@ -152,7 +152,7 @@ pub fn cx_export(words: &parsing::InternerContext, items: &[Spanned<Item>], foun
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         };
-        if ret.is_some() { types.push(match ret { Some(__nikaia_value) => __nikaia_value, None => continue }.clone()); }
+        if ret.is_some() { types.push(match ret { Some(__nikaia_value) => __nikaia_value, None => continue }); }
         for ty in types.iter() {
             let at = cx_handle_of(words, &handles, ty);
             if at.is_some() { { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut held, (nikaia_std::index::or(at, || 0)) as usize, __nikaia_stored) }; } }

@@ -308,7 +308,7 @@ pub(crate) fn measures_loop<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash
                 let invariant = match found { Some(__nikaia_value) => __nikaia_value, None => return };
                 if invariant.settled {
                     held = invariant.guesses.copy_owned();
-                    reached = invariant.entry.clone();
+                    reached = invariant.entry;
                 }
             }
             let mut assumed = held.copy_owned();

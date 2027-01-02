@@ -1183,7 +1183,7 @@ pub(crate) fn check_core_flow_names_in_views(state: &CheckState, world: &CheckWo
         _ => { ::core::mem::drop(parts); return names },
     };
     if !path.is_empty() || (parts.len() as i64) != types.len() as i64 { ::core::mem::drop(parts); ::core::mem::drop(types); return names; }
-    for (part, ty) in parts.iter().zip(types.iter()) { if ty.is_a_view() && check_core_flow_takes_apart(part) { for (name, inner) in check_core_flow_arm_pattern_parts(state, world, part, ty, body) { names.insert(nikaia_std::block::Text::from(name.to_string()), inner.clone()); } } else if !ty.is_a_view() { for (name, inner) in check_core_flow_names_in_views(state, world, part, ty, body) { names.insert(nikaia_std::block::Text::from(name.to_string()), inner.clone()); } } } ::core::mem::drop(parts);
+    for (part, ty) in parts.iter().zip(types.iter()) { if ty.is_a_view() && check_core_flow_takes_apart(part) { for (name, inner) in check_core_flow_arm_pattern_parts(state, world, part, ty, body) { names.insert(nikaia_std::block::Text::from(name.to_string()), inner); } } else if !ty.is_a_view() { for (name, inner) in check_core_flow_names_in_views(state, world, part, ty, body) { names.insert(nikaia_std::block::Text::from(name.to_string()), inner); } } } ::core::mem::drop(parts);
     names
 }
 
@@ -1448,7 +1448,7 @@ pub(crate) fn check_core_flow_arm_names_compared(state: &mut CheckState, arm: i6
     let mut kept: Vec<(i64, String, i64, String, bool, bool)> = vec![];
     for each in pending {
         if each.0 != arm {
-            kept.push(each.clone());
+            kept.push(each);
             continue;
         }
         if !lent.contains(nikaia_std::index::as_text(&each.1)) { continue; }
@@ -1964,7 +1964,7 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     let mut on = check_core_expr(state, world, host, value, span);
     if is_a_choice(value) { on = nikaia_std::index::or(state.lent_choice_read(world, value, false), || on.into()); }
     if untyped_null.0 >= 0 { state.flow.empty_lists.insert(untyped_null.0, untyped_null.1.clone()); }
-    if open_argument.0 >= 0 { state.flow.empty_lists.insert(open_argument.0, open_argument.1.clone()); }
+    if open_argument.0 >= 0 { state.flow.empty_lists.insert(open_argument.0, open_argument.1); }
     state.flow.read_a_map = outer_read || state.flow.read_a_map;
     let subject = check_core_flow_variable(world, value);
     if subject != "" {

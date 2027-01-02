@@ -447,7 +447,7 @@ pub(crate) fn walker_rust(files: Vec<WalkerFile>) -> WalkerRust {
             if item.kind == "mod" && walker_opens(file, &item) < item.to {
                 stems.insert(nikaia_std::block::Text::from(item.name.to_string()));
                 for held in walker_held(file, &item) {
-                    let mut one = held.clone();
+                    let mut one = held;
                     one.stem = nikaia_std::block::Text::from(item.name.to_string());
                     every.push(one);
                 }
@@ -482,7 +482,7 @@ pub(crate) fn walker_rust(files: Vec<WalkerFile>) -> WalkerRust {
                     continue;
                 }
                 for found in walker_held(file, &item) {
-                    let mut method = found.clone();
+                    let mut method = found;
                     method.owner = owner.copy_owned();
                     for owner in owner.iter() { methods.entry(nikaia_std::block::Text::from(method.name.to_string())).or_default().push((nikaia_std::block::Text::from(owner.to_string()), items.len() as i64)); }
                     items.push(method);

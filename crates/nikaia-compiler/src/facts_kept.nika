@@ -194,7 +194,7 @@ pub fn facts_with(entry: String, reads: Vec[FactsRead], answer: String) -> Strin
 	for held in facts_of_text(entry) {
 		let same = held.reads.len() == count && facts_same(held.reads, told)
 		if !same && out.len() as i64 < FACTS_HELD {
-			out.push(held.clone())
+			out.push(held)
 		}
 	}
 	return facts_text(out)

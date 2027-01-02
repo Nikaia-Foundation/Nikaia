@@ -610,10 +610,10 @@ fn sv_bv_eval_words(op: String, words: ref Vec[SvWord]) -> SvWv? {
 			}
 		} else {
 			let (m, _) = s.abs().div_rem(t.abs()) ?? return null
-			let q = if s.sign() * t.sign() < 0 { m.neg() } else { m.clone() }
+			let q = if s.sign() * t.sign() < 0 { m.neg() } else { m }
 			let r = s.sub(t.mul(q))
 			if op == "bvsdiv" {
-				q.clone()
+				q
 			} else if op == "bvsrem" || r.sign() == 0 || r.sign() == t.sign() {
 				r
 			} else {
@@ -1015,7 +1015,7 @@ test "a model the words refuse is refused, and an unknown term leaves it uncheck
 	bad.insert("|sv!|p:x#0", 1)
 	assert(!(sv_bv_model_holds(kept, bad) ?? true))
 	assert(sv_bv_verdict(kept, bad) == "wrong (word model rejected)")
-	let mut odd = kept.clone()
+	let mut odd = kept
 	odd.assertions.push(LgSexp::List([LgSexp::Atom("bvfoo"), LgSexp::Atom("x")]))
 	assert(sv_bv_verdict(odd, good) == "unknown (word model unchecked)")
 }

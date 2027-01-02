@@ -115,7 +115,7 @@ impl SvSmtReader {
         let v = match self.array_arg_column(unsafe { nikaia_std::proven::read(&args, (2) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return SvGot::Failed(SvReadWhy::Overflow(shown)) };
         let s = self.array_app(sv_arr_store(), vec![array, nikaia_std::block::Text::from(index.to_string()), nikaia_std::block::Text::from(v.to_string())], true);
         if !self.arrays.contains_key(nikaia_std::index::as_text(&s)) {
-            self.arrays.insert(nikaia_std::block::Text::from(s.to_string()), sort.clone());
+            self.arrays.insert(nikaia_std::block::Text::from(s.to_string()), sort);
             let hit = self.array_app(sv_arr_select(), vec![nikaia_std::block::Text::from(s.to_string()), index], declared);
             let d = match sv_lin_sub(&sv_lin_var(&hit), &sv_lin_var(&v)) { Some(__nikaia_value) => __nikaia_value, None => return SvGot::Failed(SvReadWhy::Overflow(shown)) };
             let fact = match sv_lin_atom(&mut self.arena, "=", &d) { Some(__nikaia_value) => __nikaia_value, None => return SvGot::Failed(SvReadWhy::Overflow(shown)) };

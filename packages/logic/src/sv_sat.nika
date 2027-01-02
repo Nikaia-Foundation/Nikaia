@@ -3181,7 +3181,7 @@ test "a log with one learned clause's hints cut to one is rejected" {
 					step.clone()
 				}
 			},
-			else => step.clone(),
+			else => step,
 		}
 		cut.push(taken)
 	}

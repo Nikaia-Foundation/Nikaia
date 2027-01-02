@@ -429,7 +429,7 @@ impl CheckState {
             if is_a_handle(&local.ty) { continue; }
             inner.push(nikaia_std::block::Text::from(name.to_string()));
             if !self.takes_away(world, &local.ty) { continue; }
-            let taken = self.taken(nikaia_std::block::Text::from(name.to_string()), local.ty.clone(), self.read_seq, "taken by a task, which runs on to its group's end, past the block that declared it", span);
+            let taken = self.taken(nikaia_std::block::Text::from(name.to_string()), local.ty, self.read_seq, "taken by a task, which runs on to its group's end, past the block that declared it", span);
             self.handed.push(taken);
         }
         if names_inner { self.facts.task_takes.insert(id, inner); }

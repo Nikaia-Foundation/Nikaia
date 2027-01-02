@@ -228,7 +228,7 @@ pub(crate) fn sv_hermite_test_run(atoms: &[SvAtom], family: String, cases: i64, 
                     changed = true;
                 } else { steps.push(step.clone()); }
             },
-            _ => { steps.push(step.clone()); },
+            _ => { steps.push(step); },
         }
     }
     let v = sv_check(&query, &sv_steps_of(&steps));

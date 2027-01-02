@@ -373,7 +373,7 @@ test "a unit's whole proof reads back as it was written" {
 	whole.proved.reaches.insert(("main", "f(2)"), CallReach::Checked([told.clone()]))
 	whole.proved.reaches.insert(
 		("main", "g(3)"),
-		CallReach::Through(["self", "n"], [bare.clone(), told.clone()]),
+		CallReach::Through(["self", "n"], [bare, told]),
 	)
 	whole.proved.std_claims.insert((8, 9), "not empty")
 	whole.proved.outside.insert((4, "month"), OutsideIndex {

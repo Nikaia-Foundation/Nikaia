@@ -738,7 +738,7 @@ fn check_core_call_on_replaced(ty: ref Ty, replaced: ref collections::BTreeMap[S
 						args: inner.clone(),
 						view: view || seen,
 					},
-					else => put.clone(),
+					else => put,
 				}
 			}
 			Ty::Named {

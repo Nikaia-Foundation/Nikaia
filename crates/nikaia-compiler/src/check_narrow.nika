@@ -423,7 +423,7 @@ fn check_narrow_proved(state: ref CheckState, name: String, here: i64) -> CheckP
 			}
 		}
 	}
-	return CheckProved::Yes(narrow.inner.clone())
+	return CheckProved::Yes(narrow.inner)
 }
 
 /// A read `expr` asks about the `T?` itself where it is a name.

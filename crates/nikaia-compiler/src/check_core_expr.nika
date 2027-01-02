@@ -748,7 +748,7 @@ fn check_core_value_of[H: CheckHost](
 			let other_part = check_core_expr_another_part(state, world, base, name)
 			let read = check_core_field(state, world, host, expr, false, base, name, span)
 			if other_part.0 >= 0 {
-				state.flow.empty_lists.insert(other_part.0, other_part.1.clone())
+				state.flow.empty_lists.insert(other_part.0, other_part.1)
 			}
 			check_core_expr_kept_copy(state, world, expr, read)
 			if state.flow.owned_place_reads.contains(node_key(check_peeled(base)))

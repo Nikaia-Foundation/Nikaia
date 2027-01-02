@@ -290,12 +290,12 @@ fn sv_lattice_equalities(query: ref SvQuery) -> Vec[SvRow] {
 		}
 		let b = sv_lit_bound(atom, clause[0], false) ?? continue
 		match b.rel {
-			SvRel::Eq => rows.push(b.row.clone()),
+			SvRel::Eq => rows.push(b.row),
 			SvRel::Le => {
 				let key = sv_row_text(b.row)
 				if !asserted.contains(key) {
 					asserted.insert(key)
-					les.push(b.row.clone())
+					les.push(b.row)
 				}
 			},
 			SvRel::Lt => {},
@@ -541,7 +541,7 @@ fn sv_lattice_test_run(
 				}
 			},
 			else => {
-				steps.push(step.clone())
+				steps.push(step)
 			},
 		}
 	}

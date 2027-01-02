@@ -4099,7 +4099,7 @@ pub(crate) fn rsrc_way_type(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &H
             let base = nikaia_std::boxed::open(base); let name = *name;
             let of = match rsrc_way_type(unit, asked, here, flow, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let wanted = asked.names.resolve(&name);
-            for (field, ty) in fields_of_type(unit, asked, Some(&rsrc_past_handle(asked, &of))) { if field == wanted { return Some(ty.clone()); } }
+            for (field, ty) in fields_of_type(unit, asked, Some(&rsrc_past_handle(asked, &of))) { if field == wanted { return Some(ty); } }
             return None;
         },
         Expr::Index { base, .. } => {

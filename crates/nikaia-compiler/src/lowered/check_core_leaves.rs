@@ -158,7 +158,7 @@ pub(crate) fn check_core_a_kept_element_handed_back(state: &mut CheckState, worl
             _ => whole,
         };
         if !check_core_a_kept_element(&state, element) || state.a_place_of_a_lent_parameter(world, element) { continue; }
-        let ty = nikaia_std::index::or(state.arm_type_of(leaf), || found.clone().into()).unseen().clone();
+        let ty = nikaia_std::index::or(state.arm_type_of(leaf), || found.clone().into()).unseen();
         let held: Ty = match ty {
             Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
             _ => ty.clone(),
@@ -799,7 +799,7 @@ pub(crate) fn check_core_code_as_kept(state: &CheckState, world: &CheckWorld<'_,
                 None => None,
             }), is_sync, can_throw, spelled: spelled.clone() }
         },
-        _ => ty.clone(),
+        _ => ty,
     }
 } };
         #[allow(unused_assignments)]
@@ -1349,7 +1349,7 @@ pub(crate) fn check_core_holes<H: CheckHost>(state: &mut CheckState, world: &Che
         let printed_element = check_core_holes_an_empty_element(&state, world, hole);
         let mut held = check_core_expr(state, world, host, hole, span);
         if is_a_choice(hole) { held = nikaia_std::index::or(state.lent_choice_read(world, hole, true), || held.into()); }
-        if printed_element.0 >= 0 { state.flow.empty_lists.insert(printed_element.0, printed_element.1.clone()); }
+        if printed_element.0 >= 0 { state.flow.empty_lists.insert(printed_element.0, printed_element.1); }
         match hole {
             Expr::Variable(name, _) => {
                 let name = *name;
@@ -1613,7 +1613,7 @@ pub(crate) fn check_core_lambda_leave(state: &mut CheckState, outer: Option<&Ty>
     let frame = nikaia_std::index::or(state.flow.lambda_frames.pop(), || -1);
     if !body.stmts.is_empty() { state.a_lambda_ends(frame, unsafe { nikaia_std::proven::read(&body.stmts, (nikaia_std::proven::sub::<i64>(body.stmts.len() as i64, 1)) as usize) }.span.end as i64); }
     state.flow.views_wanted = None;
-    if !asked.is_unknown() { state.flow.views_wanted = Some(asked.clone()); }
+    if !asked.is_unknown() { state.flow.views_wanted = Some(asked); }
     let mut tail: Ty = walked.clone();
     if state.flow.lambda_lent_tail { tail = check_core_lambda_lent(walked); }
     state.flow.lambda_lent_tail = false;

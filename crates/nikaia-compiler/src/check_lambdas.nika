@@ -644,7 +644,7 @@ impl CheckState {
 			}
 			let taken = self.taken(
 				name.clone(),
-				local.ty.clone(),
+				local.ty,
 				self.read_seq,
 				"taken by a task, which runs on to its group's end, past the block that declared it",
 				span,

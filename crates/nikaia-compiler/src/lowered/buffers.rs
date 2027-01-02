@@ -4254,7 +4254,7 @@ pub(crate) fn escape(origin: (i64, String), escaping: Escape, walk: &mut BufferW
     let mut only: collections::BTreeSet<(i64, String)> = collections::BTreeSet::new();
     only.insert(origin.clone());
     note_viewed(&only, walk);
-    note_stream_keep(&origin.clone(), &escaping, walk);
+    note_stream_keep(&origin, &escaping, walk);
     for (known, way) in walk.escapes.iter() { if known.0 == origin.0 && known.1 == origin.1 && same_escape(way, &escaping) { return; } }
     walk.escapes.push((origin, escaping));
 }

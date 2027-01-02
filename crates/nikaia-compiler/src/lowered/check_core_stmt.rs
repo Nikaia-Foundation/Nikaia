@@ -1514,7 +1514,7 @@ pub(crate) fn check_core_stmt_path_field(state: &CheckState, world: &CheckWorld<
         let __nikaia_next: &Ty = '__nikaia_again: { return {
     match on {
         Ty::Named { name, args, .. } => {
-            for field in nikaia_std::index::or(state.fields_of(world, name), || vec![].into()) { if field.name == member { return Some(field.ty.clone()); } }
+            for field in nikaia_std::index::or(state.fields_of(world, name), || vec![].into()) { if field.name == member { return Some(field.ty); } }
             for arg in args.iter() {
                 let inside = check_core_stmt_path_field(state, world, arg, member);
                 if inside.is_some() { return std::convert::identity(inside); }
@@ -3453,7 +3453,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     let untyped_null = if op.is_none() && check_core_stmt_only_null(&state, world, value) { check_core_stmt_an_untyped_null(&state, world, target) } else { (-1, (String::new(), Span { start: 0u32, end: 0u32 })) };
     let mut into = check_core_expr(state, world, host, target, span);
     if op.is_none() { state.a_target_written(target, span); }
-    if untyped_null.0 >= 0 { state.flow.empty_lists.insert(untyped_null.0, untyped_null.1.clone()); }
+    if untyped_null.0 >= 0 { state.flow.empty_lists.insert(untyped_null.0, untyped_null.1); }
     state.facts.kept_fn_copies.remove(&(id_of(target) as i64));
     state.narrowing.target = saved_target;
     if op.is_some() && check_core_stmt_a_name(target) {

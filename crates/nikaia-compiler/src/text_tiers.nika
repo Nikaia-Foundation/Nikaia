@@ -5533,7 +5533,7 @@ fn drained_list(chain: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Declar
 			if !plain_string(ask.names, ty.generics[0]) {
 				return null
 			}
-			return Declaring { owner: found.owner.clone(), ty: ty.generics[0].clone() }
+			return Declaring { owner: found.owner, ty: ty.generics[0].clone() }
 		},
 		else => {},
 	}
@@ -10443,7 +10443,7 @@ fn late_held_view(name: String, value: ref Expr, ask: ref TierAsk, mut late: Tie
 			late,
 		)
 		if !late.moved.contains_key(node) {
-			late.moved.insert(node, position.clone())
+			late.moved.insert(node, position)
 			late.held_moves.insert(node)
 		}
 	}
@@ -10677,7 +10677,7 @@ fn late_choice_closed(leaf: bool, held: Vec[TierLateArm], mut late: TierLate) {
 		if late.loops > arm.loops {
 			late.found.insert(arm.at)
 		} else {
-			late_defer(arm.clone(), late)
+			late_defer(arm, late)
 		}
 	}
 }

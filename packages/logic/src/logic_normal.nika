@@ -460,7 +460,7 @@ struct LgParsed {
 pub fn lg_certificate_of(text: String) -> LgCertificate? sync {
     let parsed = lg_certificate_from(text) ?? return null
     if parsed.rest.is_empty() {
-        return parsed.certificate.clone()
+        return parsed.certificate
     }
     return null
 }

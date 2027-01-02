@@ -848,8 +848,8 @@ pub(crate) fn lg_quotient_of(arena: &TermArena, id: i64, a: i64, k: i64, why: &m
     let not_negative = match lg_overflowed(lg_scale(&e, -1), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let below = match lg_overflowed(lg_add_constant_checked(&e_minus_kq, 1 - k), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let above = match lg_overflowed(lg_add_constant_checked(&kq_minus_e, 1 - k), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let upwards = LgFormula::Or(vec![LgFormula::Le(negative), LgFormula::And(vec![LgFormula::Le(kq_minus_e.clone()), LgFormula::Le(below)])]);
-    let downwards = LgFormula::Or(vec![LgFormula::Le(not_negative), LgFormula::And(vec![LgFormula::Le(e_minus_kq.clone()), LgFormula::Le(above)])]);
+    let upwards = LgFormula::Or(vec![LgFormula::Le(negative), LgFormula::And(vec![LgFormula::Le(kq_minus_e), LgFormula::Le(below)])]);
+    let downwards = LgFormula::Or(vec![LgFormula::Le(not_negative), LgFormula::And(vec![LgFormula::Le(e_minus_kq), LgFormula::Le(above)])]);
     Some(LgFormula::And(vec![upwards, downwards]))
 }
 

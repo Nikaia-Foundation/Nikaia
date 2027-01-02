@@ -2847,7 +2847,7 @@ fn derived_tally_expr(
 			let mut joined = DerivedTally {
 				through: a.through || b.through,
 				at: derived_none(),
-				out: next.out.clone(),
+				out: next.out,
 			}
 			joined.out = derived_count_max(joined.out, a.out) ?? return null
 			joined.out = derived_count_max(joined.out, b.out) ?? return null

@@ -239,7 +239,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     whole.proved.entries.insert(String::from("g"), vec![]);
     whole.proved.reaches.insert((String::from("main"), String::from("f(1)")), CallReach::Proved);
     whole.proved.reaches.insert((String::from("main"), String::from("f(2)")), CallReach::Checked(vec![told.clone()]));
-    whole.proved.reaches.insert((String::from("main"), String::from("g(3)")), CallReach::Through(vec![String::from("self"), String::from("n")], vec![bare.clone(), told.clone()]));
+    whole.proved.reaches.insert((String::from("main"), String::from("g(3)")), CallReach::Through(vec![String::from("self"), String::from("n")], vec![bare, told]));
     whole.proved.std_claims.insert((8, 9), String::from("not empty"));
     whole.proved.outside.insert((4, String::from("month")), OutsideIndex { at: 4, written: String::from("names[month]"), name: String::from("month"), source: String::from("io::read_to_string"), proved: true, guard_at: -1, guard: String::from(""), operation: false, stated: true, within: String::from("0..2^62"), site: -1, base: 31, by_ranges: false });
     whole.proved.raw_paths.insert(6, RawPathCheck { root: 0, helps: vec![String::from("a b"), String::from("")] });

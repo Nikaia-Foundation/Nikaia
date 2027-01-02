@@ -145,7 +145,7 @@ pub(crate) fn check_core_comptime_value_below(world: &CheckWorld<'_, '_, '_, '_,
             let mut each: Vec<String> = vec![];
             let mut at: i64 = 0;
             each.reserve(parts.iter().size_hint().0); for part in parts.iter() {
-                let part_found: Ty = nikaia_std::index::or(nth_type(&declared, at), || Ty::Unknown).clone();
+                let part_found: Ty = nikaia_std::index::or(nth_type(&declared, at), || Ty::Unknown);
                 let one: Option<BuildValue> = Some(part.clone());
                 let held = match check_core_comptime_value_below(world, &part_found, (one).as_ref()) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 each.push(held); ::core::mem::drop(part_found);
@@ -379,8 +379,8 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
             let context = *context; let entry = *entry; let package = *package; let target = *target;
             let written = nikaia_std::block::Text::from(world.words.resolve(&target).to_string());
             if context.is_none() && !is_deferred(&written, content) {
-                let __keep_17890 = nikaia_std::tether::Keep::new();
-                let over = check_core_dsl_named(world, target, package, entry, &__keep_17890);
+                let __keep_17880 = nikaia_std::tether::Keep::new();
+                let over = check_core_dsl_named(world, target, package, entry, &__keep_17880);
                 if over.is_some() {
                     let named = match over { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
                     let runs: Option<String> = named.runs();

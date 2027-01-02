@@ -96,7 +96,7 @@ pub fn emit_holes_literal_bound[H: EmitHolesHost](
 		Expr::LitInterpolated { parts, .. } => {
 			let none: Vec[(String, String)] = []
 			for hole in emit_holes_interpolated(host, parts) {
-				out.push((hole.clone(), none.clone()))
+				out.push((hole, none.clone()))
 			}
 		},
 		else => {
@@ -121,7 +121,7 @@ pub fn emit_holes_literal[H: EmitHolesHost](
 ) -> Vec[Expr] sync {
 	let mut out: Vec[Expr] = []
 	for (hole, _) in emit_holes_literal_bound(host, words, literal) {
-		out.push(hole.clone())
+		out.push(hole)
 	}
 	return out
 }

@@ -3657,7 +3657,7 @@ pub(crate) fn drained_list(chain: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '
             let ty = found.ty.clone();
             if !a_container(ask.names, &ty) || a_map(ask.names, &ty) || ty.generics.is_empty() { return None; }
             if !plain_string(ask.names, unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }) { return None; }
-            return Some(Declaring { owner: found.owner.clone(), ty: (*unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }).clone() });
+            return Some(Declaring { owner: found.owner, ty: (*unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }).clone() });
         },
         _ => { },
     }
@@ -6873,7 +6873,7 @@ pub(crate) fn late_held_view(name: &str, value: &Expr, ask: &TierAsk<'_, '_, '_,
     for (node, position) in held {
         late_defer(TierLateArm { at: node, name: nikaia_std::block::Text::from(name.to_string()), serial, loops: late.loops, argument: false }, late);
         if !late.moved.contains_key(&node) {
-            late.moved.insert(node, position.clone());
+            late.moved.insert(node, position);
             late.held_moves.insert(node);
         }
     }
@@ -7024,7 +7024,7 @@ pub(crate) fn late_choice_closed(leaf: bool, held: Vec<TierLateArm>, late: &mut 
     if late.leaving > 0 { return; }
     for arm in arms {
         if arm.serial > late.params_from && arm.serial <= late.params_upto { late.params.insert(arm.at); }
-        if late.loops > arm.loops { late.found.insert(arm.at); } else { late_defer(arm.clone(), late); }
+        if late.loops > arm.loops { late.found.insert(arm.at); } else { late_defer(arm, late); }
     }
 }
 

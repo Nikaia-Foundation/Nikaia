@@ -626,7 +626,7 @@ pub(crate) fn check_core_ops_binary<H: CheckHost>(state: &mut CheckState, world:
         if made_right { state.flow.lambda_expected = None; }
         if is_a_choice(rhs) { walked_right = nikaia_std::index::or(state.lent_choice_read(world, rhs, !arithmetic), || walked_right.into()); }
     }
-    if untyped_null.0 >= 0 { state.flow.empty_lists.insert(untyped_null.0, untyped_null.1.clone()); }
+    if untyped_null.0 >= 0 { state.flow.empty_lists.insert(untyped_null.0, untyped_null.1); }
     let byte = check_core_ops_named("u8");
     let mut left: Ty = walked_left;
     if value_of_a_copy(&walked_right.unseen()) == byte && state.text_literal(world, &byte, lhs, false).is_some() { left = byte.clone(); }
@@ -805,7 +805,7 @@ pub(crate) fn check_core_ops_place_type(state: &CheckState, world: &CheckWorld<'
         Expr::Variable(name, _) => {
             let name = *name;
             let local: CheckLocal = match state.binding(world.words.resolve(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            Some(local.ty.clone())
+            Some(local.ty)
         },
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;

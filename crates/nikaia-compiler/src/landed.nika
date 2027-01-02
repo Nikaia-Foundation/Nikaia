@@ -542,7 +542,7 @@ fn check_landed_push(
 		binding: bound.id,
 		ty: element,
 		list: list.clone(),
-		place: place.clone(),
+		place: place,
 		onto: onto.id,
 		lent: onto.changing,
 		within: state.frame_of(list) == state.scope.len() as i64 - 1,

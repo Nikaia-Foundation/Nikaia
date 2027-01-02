@@ -1323,7 +1323,7 @@ fn item_contain_themselves(
 						}
 						let mut members: Vec[Type] = []
 						for held in item_members_of(file, item.node) {
-							members.push(held.ty.clone())
+							members.push(held.ty)
 						}
 						generics.insert(
 							file.text(name),

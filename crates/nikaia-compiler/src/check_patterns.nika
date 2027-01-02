@@ -262,17 +262,17 @@ impl CheckState {
 			}
 			MatchPattern::Tuple { .. } => {
 				for (entry_name, entry_value) in self.pattern_parts(world, part, ty) {
-					out.insert(entry_name.clone(), entry_value.clone())
+					out.insert(entry_name.clone(), entry_value)
 				}
 			}
 			MatchPattern::Named { .. } => {
 				for (entry_name, entry_value) in self.pattern_parts(world, part, ty) {
-					out.insert(entry_name.clone(), entry_value.clone())
+					out.insert(entry_name.clone(), entry_value)
 				}
 			}
 			MatchPattern::List(_) => {
 				for (entry_name, entry_value) in self.pattern_parts(world, part, ty) {
-					out.insert(entry_name.clone(), entry_value.clone())
+					out.insert(entry_name.clone(), entry_value)
 				}
 			}
 			else => {}

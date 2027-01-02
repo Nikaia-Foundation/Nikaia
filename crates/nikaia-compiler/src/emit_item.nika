@@ -454,7 +454,7 @@ impl EmitState {
 		// which only its copies have.
 		if walk.value_copy == null {
 			for (copy, names) in self.emit_item_method_copies(world, method, target) {
-				walk.value_copy = copy.clone()
+				walk.value_copy = copy
 				walk.value_bound = names.clone()
 				self.emit_item_method(
 					world,

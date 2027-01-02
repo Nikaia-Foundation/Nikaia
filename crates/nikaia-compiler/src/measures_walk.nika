@@ -580,7 +580,7 @@ fn measures_loop(
 				let invariant = found ?? return
 				if invariant.settled {
 					held = invariant.guesses.clone()
-					reached = invariant.entry.clone()
+					reached = invariant.entry
 				}
 			}
 			let mut assumed = held.clone()

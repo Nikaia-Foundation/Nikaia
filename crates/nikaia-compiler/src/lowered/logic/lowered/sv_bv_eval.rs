@@ -407,9 +407,9 @@ pub(crate) fn sv_bv_eval_words(op: &str, words: &[SvWord]) -> Option<SvWv> {
         let t = sv_bv_eval_signed(unsafe { nikaia_std::proven::read(&words, (1) as usize) });
         let exact = if t.sign() == 0 { if op != "bvsdiv" { s } else if s.sign() < 0 { bigint::BigInt::of(1) } else { bigint::BigInt::of(-1) } } else {
             let (m, _) = match s.abs().div_rem(&t.abs()) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            let q = if s.sign() * t.sign() < 0 { m.neg() } else { m.clone() };
+            let q = if s.sign() * t.sign() < 0 { m.neg() } else { m };
             let r = s.sub_own(&t.mul(&q));
-            if op == "bvsdiv" { q.clone() } else if op == "bvsrem" || r.sign() == 0 || r.sign() == t.sign() { r } else { r.add_own(&t) }
+            if op == "bvsdiv" { q } else if op == "bvsrem" || r.sign() == 0 || r.sign() == t.sign() { r } else { r.add_own(&t) }
         };
         let (_, low) = match exact.add(&modulus).div_rem(&modulus) { Some(__nikaia_value) => __nikaia_value, None => return None };
         return Some(SvWv::Word(SvWord { width: w, value: low }));
@@ -663,7 +663,7 @@ pub(crate) fn __nikaia_test_9() -> Result<(), std::boxed::Box<dyn std::error::Er
     bad.insert(String::from("|sv!|p:x#0"), 1);
     if !(!nikaia_std::index::or(sv_bv_model_holds(&kept, &bad), || true)) { nikaia_std::abort::assertion_failed("assert(!(sv_bv_model_holds(kept, bad) ?? true))", None, &[]) };
     match (&(sv_bv_verdict(&kept, &bad)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "wrong (word model rejected)") { nikaia_std::abort::assertion_failed("assert(sv_bv_verdict(kept, bad) == \"wrong (word model rejected)\")", None, &[("sv_bv_verdict(kept, bad)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
-    let mut odd = kept.clone();
+    let mut odd = kept;
     odd.assertions.push(LgSexp::List(vec![LgSexp::Atom(String::from("bvfoo")), LgSexp::Atom(String::from("x"))]));
     match (&(sv_bv_verdict(&odd, &good)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "unknown (word model unchecked)") { nikaia_std::abort::assertion_failed("assert(sv_bv_verdict(odd, good) == \"unknown (word model unchecked)\")", None, &[("sv_bv_verdict(odd, good)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())

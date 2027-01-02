@@ -550,7 +550,7 @@ impl SvReplay {
 			value[a] = v
 		}
 		let rest = sv_poly_put(p, value)
-		let mut g = m.clone()
+		let mut g = m
 		let mut c = bigint::BigInt::of(0)
 		let mut i = 0
 		while i < rest.monos.len() {

@@ -193,7 +193,7 @@ fn check_functions_turns(
 		for param in state.facts.type_fields.get(check_functions_params(on, function.name))?.clone()
 			?? [] {
 			let mut at = turn.clone()
-			at.inner = param.clone()
+			at.inner = param
 			out.push(at)
 		}
 	}
@@ -920,7 +920,7 @@ fn check_fn_result_turns(
 		out.push(CheckUnrolling {
 			walks: f"{walker}::result",
 			on: result.clone(),
-			field: field.clone(),
+			field: field,
 			inner: null,
 		})
 	}

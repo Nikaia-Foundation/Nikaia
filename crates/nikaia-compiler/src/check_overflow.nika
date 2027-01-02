@@ -176,7 +176,7 @@ impl CheckState {
 			let was = index < waiting.len() && waiting[index]
 			let refusal = slots[index].refusal?.clone() ?? continue
 			if !was && refusal.span == span {
-				let mut moved = refusal.clone()
+				let mut moved = refusal
 				moved.span = at
 				slots[index].refusal = moved
 			}
