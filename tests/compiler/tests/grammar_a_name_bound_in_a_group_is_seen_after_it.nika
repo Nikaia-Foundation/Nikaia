@@ -1,4 +1,4 @@
-// Known defect: A name bound in a plain group of a grammar is seen after the group (#6399)
+// A name bound in a plain group of a grammar is seen after the group (#6399).
 // What a plain group `( p )` binds is in scope for what follows it, a guard, a
 // rule's value and a bound, as the action reads it (Part II 10.8).
 
@@ -15,7 +15,7 @@ grammar G {
 	entry rule bound -> String = (d:N) "x"{d} eof -> { f"{d}" }
 	entry rule value -> String = (d:N) Times(d) eof -> { f"{d}" }
 	entry rule labelled -> String = (s:text(d:N) "-") if(d < 5 && s != "3") eof -> { f"{d} {s}" }
-	entry rule later -> String = d:W "," (d:N) if(d < 5) eof -> { f"{d}" }
+	entry rule later -> String = d:W if(d != "") "," (d:N) if(d < 5) eof -> { f"{d}" }
 	entry rule cut -> String = (d:N => "x") if(d < 5) eof -> { f"{d}" }
 
 	// below a repeat, a choice and a `text(..)` too
@@ -38,7 +38,7 @@ grammar B {
 }
 
 fn bytes_of(s: String) -> Bytes {
-	return Bytes(s.bytes.collect())
+	return Bytes(s.bytes().collect())
 }
 
 fn main() throws {

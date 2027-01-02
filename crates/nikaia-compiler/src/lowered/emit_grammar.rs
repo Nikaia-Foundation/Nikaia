@@ -431,7 +431,10 @@ impl EmitState {
         }
         walk.grammar_bytes = bytes;
         walk.grammar_name = emit_text(world, def.name);
-        self.emit_grammar_body(world, walk, out, host, def, name, bytes, opened, at)?;
+        match emit_open_groups(world, def) {
+            Some(ref open) => { self.emit_grammar_body(world, walk, out, host, open, name, bytes, opened, at)?; },
+            None => { self.emit_grammar_body(world, walk, out, host, def, name, bytes, opened, at)?; },
+        }
         walk.grammar_bytes = false;
         Ok(())
     }

@@ -142,6 +142,16 @@ pub(crate) fn grammar_a_sequence(pattern: &Pattern) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub fn grammar_group_commits(pattern: &Pattern) -> bool {
+    match pattern {
+        Pattern::Seq(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { matches!(part.node, Pattern::Cut) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Pattern::Cut => true,
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn grammar_labels_inside(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &Pattern, rules: &collections::BTreeSet<String>, out: &mut Vec<String>) {
     let mut pattern = pattern;
     loop {
@@ -733,6 +743,15 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn grammar_values_below<H: CheckHost>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, gram: &GrammarDef, pattern: &Spanned<Pattern>, rules: &collections::BTreeSet<String>, scope: Vec<CheckLocal>) -> Vec<CheckLocal> {
+        let below = self.grammar_below;
+        self.grammar_below = true;
+        let out = self.grammar_values(world, host, gram, pattern, rules, scope);
+        self.grammar_below = below;
+        out
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn grammar_values<H: CheckHost>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, gram: &GrammarDef, pattern: &Spanned<Pattern>, rules: &collections::BTreeSet<String>, scope: Vec<CheckLocal>) -> Vec<CheckLocal> {
         match &pattern.node {
             Pattern::Seq(parts) => {
@@ -743,13 +762,14 @@ impl CheckState {
             Pattern::Bind { name, pat } => {
                 let pat = nikaia_std::boxed::open(pat); let name = *name;
                 let mut out = scope.copy_owned();
-                match &pat.node {
-                    Pattern::Ref { name: called, args, config, .. } if grammar_a_text_call(world, &pat.node, rules) => {
+                let labelled = grammar_ungrouped(&pat.node);
+                match labelled {
+                    Pattern::Ref { name: called, args, config, .. } if grammar_a_text_call(world, labelled, rules) => {
                         let called = *called;
                         self.grammar_until_bound(world, host, called, config, &scope, &pat.span);
-                        for arg in args.iter() { out = self.grammar_values(world, host, gram, arg, rules, out); }
+                        for arg in args.iter() { out = self.grammar_values_below(world, host, gram, arg, rules, out); }
                     },
-                    Pattern::Ref { args, .. } if grammar_a_span_call(world, &pat.node, rules) => { for arg in args.iter() { out = self.grammar_values(world, host, gram, arg, rules, out); } },
+                    Pattern::Ref { args, .. } if grammar_a_span_call(world, labelled, rules) => { for arg in args.iter() { out = self.grammar_values_below(world, host, gram, arg, rules, out); } },
                     _ => { self.grammar_values(world, host, gram, pat, rules, scope.copy_owned()); },
                 }
                 let label = nikaia_std::block::Text::from(world.words.resolve(&name).to_string());
@@ -765,29 +785,33 @@ impl CheckState {
                 return out;
             },
             Pattern::Choice(parts) => {
+                let below = self.grammar_below;
+                self.grammar_below = true;
                 for part in parts.iter() { self.grammar_values(world, host, gram, part, rules, scope.copy_owned()); }
+                self.grammar_below = below;
                 return scope;
             },
             Pattern::Group(inner) => {
                 let inner = nikaia_std::boxed::open(inner);
-                self.grammar_values(world, host, gram, inner, rules, scope.copy_owned());
-                return scope;
+                let out = self.grammar_values(world, host, gram, inner, rules, scope.copy_owned());
+                if self.grammar_below && grammar_group_commits(&inner.node) { ::core::mem::drop(out); return scope; }
+                return out;
             },
             Pattern::Repeat { pat, .. } => {
                 let pat = nikaia_std::boxed::open(pat);
-                self.grammar_values(world, host, gram, pat, rules, scope.copy_owned());
+                self.grammar_values_below(world, host, gram, pat, rules, scope.copy_owned());
                 return scope;
             },
             Pattern::Ref { name, args, config, .. } if grammar_a_text_call(world, &pattern.node, rules) => {
                 let name = *name;
                 self.grammar_until_bound(world, host, name, config, &scope, &pattern.span);
                 let mut out = scope;
-                for arg in args.iter() { out = self.grammar_values(world, host, gram, arg, rules, out); }
+                for arg in args.iter() { out = self.grammar_values_below(world, host, gram, arg, rules, out); }
                 return out;
             },
             Pattern::Ref { name, generics, args, config } => {
                 let name = *name;
-                for arg in args.iter() { self.grammar_values(world, host, gram, arg, rules, scope.copy_owned()); }
+                for arg in args.iter() { self.grammar_values_below(world, host, gram, arg, rules, scope.copy_owned()); }
                 self.grammar_until_bound(world, host, name, config, &scope, &pattern.span);
                 let called = nikaia_std::block::Text::from(world.words.resolve(&name).to_string());
                 if called == "output" && !rules.contains(nikaia_std::index::as_text(&called)) { self.grammar_output_element(world, gram, args.len() as i64, &pattern.span); }
@@ -815,7 +839,7 @@ impl CheckState {
             },
             Pattern::Counted { pat, low, high, .. } => {
                 let pat = nikaia_std::boxed::open(pat);
-                self.grammar_values(world, host, gram, pat, rules, scope.copy_owned());
+                self.grammar_values_below(world, host, gram, pat, rules, scope.copy_owned());
                 let whole = pattern_named("i64", false);
                 self.grammar_fixed(world, host, low, &whole.clone(), &scope, &pattern.span, "A bound", "A bound counts repetitions: write an `i64`, such as `n` or `n - 1`.");
                 match high {
@@ -827,12 +851,12 @@ impl CheckState {
             Pattern::Choose { .. } => { return scope; },
             Pattern::Members { key, value, sep, on_null, on_unknown, fields, .. } => {
                 let key = nikaia_std::boxed::open(key); let value = nikaia_std::boxed::open(value); let sep = nikaia_std::boxed::open(sep); let on_null = nikaia_std::boxed::open(on_null); let on_unknown = nikaia_std::boxed::open(on_unknown);
-                self.grammar_values(world, host, gram, key, rules, scope.copy_owned());
+                self.grammar_values_below(world, host, gram, key, rules, scope.copy_owned());
                 self.grammar_members_value(world, host, gram, value, fields, rules, &scope);
-                self.grammar_values(world, host, gram, sep, rules, scope.copy_owned());
+                self.grammar_values_below(world, host, gram, sep, rules, scope.copy_owned());
                 for one in [on_null, on_unknown] {
                     let rule = match one { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    self.grammar_values(world, host, gram, rule, rules, scope.copy_owned());
+                    self.grammar_values_below(world, host, gram, rule, rules, scope.copy_owned());
                 }
                 self.grammar_member_names(world, host, pattern);
                 return scope;

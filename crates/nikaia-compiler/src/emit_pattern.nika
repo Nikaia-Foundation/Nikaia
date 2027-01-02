@@ -1071,6 +1071,171 @@ fn emit_reads_inside_a_text(
 	return false
 }
 
+/// **A grammar whose plain groups hand on what they bind** (Part II 10.8,
+/// #6399), or `null` where none has to be opened for it. The backend binds the
+/// names of a group at the top of an alternative beside it, but not those of
+/// one with several elements below a repeat or a choice, nor of one inside a
+/// `text(..)`, `bytes(..)` or `span(..)`. Where a later part reads such a name,
+/// the group's elements are written where the group stands.
+fn emit_open_groups(world: ref EmitWorld, def: ref GrammarDef) -> GrammarDef? {
+	let mut opened: collections::BTreeSet[i64] = collections::BTreeSet()
+	let mut rules: Vec[GrammarRule] = []
+	let none: collections::BTreeSet[String] = collections::BTreeSet()
+	for rule in def.rules {
+		let mut copy = rule.clone()
+		let mut alts: Vec[GrammarAlt] = []
+		for alt in rule.alts {
+			let mut one = alt.clone()
+			one.pattern = emit_opened(world, alt.pattern, false, none, opened)
+			alts.push(one)
+		}
+		copy.alts = alts
+		rules.push(copy)
+	}
+	if opened.is_empty() {
+		return null
+	}
+	let mut out = def.clone()
+	out.rules = rules
+	return out
+}
+
+/// One pattern of `emit_open_groups`: `below` a repeat, a choice or a built-in,
+/// `read` the names bound in it that something after it reads. `opened` gets
+/// where each opened group starts.
+fn emit_opened(
+	world: ref EmitWorld,
+	pattern: ref Spanned[Pattern],
+	below: bool,
+	read: ref collections::BTreeSet[String],
+	mut opened: collections::BTreeSet[i64],
+) -> Spanned[Pattern] {
+	let none: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut out = pattern.clone()
+	match pattern.node {
+		Pattern::Seq(parts) => {
+			let mut written: Vec[Spanned[Pattern]] = []
+			for (at, part) in parts.iter().enumerate() {
+				let mut names: Vec[String] = []
+				emit_label_names(world, part.node, names)
+				let mut wanted: collections::BTreeSet[String] = collections::BTreeSet()
+				for name in names {
+					if read.contains(name) || parts.iter().skip(at + 1).any(fn(later) {
+						emit_guard_reads(world, later.node, name)
+					}) {
+						wanted.insert(name)
+					}
+				}
+				let one = emit_opened(world, part, below, wanted, opened)
+				if below {
+					emit_opened_into(world, one, wanted, written, opened)
+				} else {
+					written.push(one)
+				}
+			}
+			out.node = Pattern::Seq(written)
+		},
+		Pattern::Group(inner) => {
+			out.node = Pattern::Group(emit_opened(world, inner, below, read, opened))
+		},
+		Pattern::Bind { name, pat } => {
+			out.node = Pattern::Bind {
+				name: name,
+				pat: emit_opened(world, pat, below, read, opened),
+			}
+		},
+		Pattern::Choice(parts) => {
+			let mut written: Vec[Spanned[Pattern]] = []
+			for part in parts {
+				written.push(emit_opened(world, part, true, none, opened))
+			}
+			out.node = Pattern::Choice(written)
+		},
+		Pattern::Repeat { pat, rep } => {
+			out.node = Pattern::Repeat {
+				pat: emit_opened(world, pat, true, none, opened),
+				rep: rep.clone(),
+			}
+		},
+		Pattern::Counted { pat, low, high, comma } => {
+			out.node = Pattern::Counted {
+				pat: emit_opened(world, pat, true, none, opened),
+				low: low.clone(),
+				high: high?.clone(),
+				comma: comma,
+			}
+		},
+		Pattern::Ref { name, generics, args, config } => {
+			let called = emit_text(world, name)
+			let covers = called == "text" || called == "bytes" || called == "span"
+			let mut written: Vec[Spanned[Pattern]] = []
+			for arg in args {
+				if covers {
+					let one = emit_opened(world, arg, true, read, opened)
+					emit_opened_into(world, one, read, written, opened)
+				} else {
+					written.push(emit_opened(world, arg, true, none, opened))
+				}
+			}
+			// one argument stays one: what a group held is its sequence
+			if args.len() == 1 && written.len() > 1 {
+				let mut whole = pattern.clone()
+				whole.node = Pattern::Seq(written)
+				written = [whole]
+			}
+			out.node = Pattern::Ref {
+				name: name,
+				generics: generics.clone(),
+				args: written,
+				config: config.clone(),
+			}
+		},
+		else => {},
+	}
+	return out
+}
+
+/// `part` as the elements of the sequence it stands in: those of a plain group
+/// that binds a name of `read`, the part itself otherwise. A group with a `=>`
+/// of its own stays, for the commit ends with it; the check lets nothing after
+/// it read its names (`grammar_group_commits`).
+fn emit_opened_into(
+	world: ref EmitWorld,
+	part: ref Spanned[Pattern],
+	read: ref collections::BTreeSet[String],
+	mut out: Vec[Spanned[Pattern]],
+	mut opened: collections::BTreeSet[i64],
+) {
+	match part.node {
+		Pattern::Group(inner) => {
+			let mut names: Vec[String] = []
+			emit_label_names(world, inner.node, names)
+			if !grammar_group_commits(inner.node) && names.iter().any(fn(name) {
+				read.contains(name)
+			}) {
+				match inner.node {
+					Pattern::Seq(parts) => {
+						opened.insert(part.span.start as i64)
+						for one in parts {
+							emit_opened_into(world, one, read, out, opened)
+						}
+						return
+					},
+					// a choice keeps its names, and its parentheses
+					Pattern::Choice(_) => {},
+					else => {
+						opened.insert(part.span.start as i64)
+						emit_opened_into(world, inner, read, out, opened)
+						return
+					},
+				}
+			}
+			out.push(part.clone())
+		},
+		else => out.push(part.clone()),
+	}
+}
+
 /// **Whether a sequence anywhere in a pattern is written out for a later part
 /// of it** (`emit_reads_inside_a_text`) and reads the text, or with `bytes`
 /// the bytes, by the covered rule: below a repeat or a choice

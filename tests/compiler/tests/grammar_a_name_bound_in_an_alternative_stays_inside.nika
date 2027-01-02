@@ -1,0 +1,16 @@
+// What an alternative or a repetition binds stays inside it, in a plain group
+// too: only what the group itself binds is seen after it (Part II 10.8, #6399).
+// A group with a `=>` in it, below a repetition, keeps its names as well.
+
+grammar G {
+	rule WS = "" -> { }
+	rule N -> i64 = d:i64 -> { d }
+	entry rule one -> String = (d:N | "b" d:N) if(d < 5) -> { "k" }
+	entry rule two -> String = (e:N ("," | f:N)) if(f < 5) -> { "k" }
+	entry rule three -> String = ((g:N ";")+) if(g < 5) -> { "k" }
+	entry rule four -> String = ((h:N => "-") if(h < 5) ";")+ -> { "k" }
+}
+
+fn main() throws {
+	println(G::one("4") catch { "refused" })
+}

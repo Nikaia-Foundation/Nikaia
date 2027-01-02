@@ -646,6 +646,128 @@ pub(crate) fn emit_reads_inside_a_text(world: &EmitWorld<'_, '_, '_, '_, '_, '_,
     false
 }
 
+pub(crate) fn emit_open_groups(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, def: &GrammarDef) -> Option<GrammarDef> {
+    let mut opened: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    let mut rules: Vec<GrammarRule> = vec![];
+    let none: collections::BTreeSet<String> = collections::BTreeSet::new();
+    rules.reserve(def.rules.iter().size_hint().0); for rule in def.rules.iter() {
+        let mut copy = rule.clone();
+        let mut alts: Vec<GrammarAlt> = vec![];
+        alts.reserve(rule.alts.iter().size_hint().0); for alt in rule.alts.iter() {
+            let mut one = alt.clone();
+            one.pattern = emit_opened(world, &alt.pattern, false, &none, &mut opened);
+            alts.push(one);
+        }
+        copy.alts = alts;
+        rules.push(copy);
+    }
+    if opened.is_empty() { return None; }
+    let mut out = def.clone();
+    out.rules = rules;
+    Some(out)
+}
+
+pub(crate) fn emit_opened(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &Spanned<Pattern>, below: bool, read: &collections::BTreeSet<String>, opened: &mut collections::BTreeSet<i64>) -> Spanned<Pattern> {
+    let none: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut out = pattern.clone();
+    match &pattern.node {
+        Pattern::Seq(parts) => {
+            let mut written: Vec<Spanned<Pattern>> = vec![];
+            { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, part) = __nikaia_item; 
+                let mut names: Vec<String> = vec![];
+                emit_label_names(world, &part.node, &mut names);
+                let mut wanted: collections::BTreeSet<String> = collections::BTreeSet::new();
+                for name in names { if read.contains(nikaia_std::index::as_text(&name)) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(at, 1) }); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |later| { emit_guard_reads(world, &later.node, &name) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { wanted.insert(name); } }
+                let one = emit_opened(world, part, below, &wanted, opened);
+                if below { emit_opened_into(world, &one, &wanted, &mut written, opened); } else { written.push(one); }
+            } } } }
+            out.node = Pattern::Seq(written);
+        },
+        Pattern::Group(inner) => {
+            let inner = nikaia_std::boxed::open(inner);
+            out.node = Pattern::Group(nikaia_std::block::Boxed::new(emit_opened(world, inner, below, read, opened)));
+        },
+        Pattern::Bind { name, pat } => {
+            let pat = nikaia_std::boxed::open(pat); let name = *name;
+            out.node = Pattern::Bind { name, pat: nikaia_std::block::Boxed::new(emit_opened(world, pat, below, read, opened)) };
+        },
+        Pattern::Choice(parts) => {
+            let mut written: Vec<Spanned<Pattern>> = vec![];
+            written.reserve(parts.iter().size_hint().0); for part in parts.iter() { written.push(emit_opened(world, part, true, &none, opened)); }
+            out.node = Pattern::Choice(written);
+        },
+        Pattern::Repeat { pat, rep } => {
+            let pat = nikaia_std::boxed::open(pat);
+            out.node = Pattern::Repeat { pat: nikaia_std::block::Boxed::new(emit_opened(world, pat, true, &none, opened)), rep: rep.clone() };
+        },
+        Pattern::Counted { pat, low, high, comma } => {
+            let pat = nikaia_std::boxed::open(pat); let comma = *comma;
+            out.node = Pattern::Counted { pat: nikaia_std::block::Boxed::new(emit_opened(world, pat, true, &none, opened)), low: low.clone(), high: match high {
+                Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+                None => None,
+            }, comma };
+        },
+        Pattern::Ref { name, generics, args, config } => {
+            let name = *name;
+            let called = emit_text(world, name);
+            let covers = called == "text" || called == "bytes" || called == "span";
+            let mut written: Vec<Spanned<Pattern>> = vec![];
+            for arg in args.iter() {
+                if covers {
+                    let one = emit_opened(world, arg, true, read, opened);
+                    emit_opened_into(world, &one, read, &mut written, opened);
+                } else { written.push(emit_opened(world, arg, true, &none, opened)); }
+            }
+            if args.len() == 1 && written.len() > 1 {
+                let mut whole = pattern.clone();
+                whole.node = Pattern::Seq(written);
+                written = vec![whole];
+            }
+            out.node = Pattern::Ref { name, generics: generics.copy_owned(), args: written, config: config.copy_owned() };
+        },
+        _ => { },
+    }
+    out
+}
+
+pub(crate) fn emit_opened_into(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, part: &Spanned<Pattern>, read: &collections::BTreeSet<String>, out: &mut Vec<Spanned<Pattern>>, opened: &mut collections::BTreeSet<i64>) {
+    let mut part = part;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Spanned<Pattern> = '__nikaia_again: { return {
+    match &part.node {
+        Pattern::Group(inner) => {
+            let inner = nikaia_std::boxed::open(inner);
+            let mut names: Vec<String> = vec![];
+            emit_label_names(world, &inner.node, &mut names);
+            if !grammar_group_commits(&inner.node) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { read.contains(nikaia_std::index::as_text(&name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+                match &inner.node {
+                    Pattern::Seq(parts) => {
+                        opened.insert(part.span.start as i64);
+                        for one in parts.iter() { emit_opened_into(world, one, read, out, opened); }
+                        return;
+                    },
+                    Pattern::Choice(_) => { },
+                    _ => {
+                        opened.insert(part.span.start as i64);
+                        break '__nikaia_again inner;
+                        return;
+                    },
+                }
+            }
+            out.push(part.clone());
+        },
+        _ => { out.push(part.clone()); },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            part = __nikaia_next;
+        }
+    }
+}
+
 pub(crate) fn emit_reads_covered_below(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, pattern: &Spanned<Pattern>, bytes: bool) -> bool {
     let mut pattern = pattern;
     loop {

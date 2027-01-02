@@ -1,0 +1,33 @@
+error[NK1117]: `d` isn't declared anywhere.
+  --> tests/grammar_a_name_bound_in_an_alternative_stays_inside.nika:8:45
+   |
+ 8 | 	entry rule one -> String = (d:N | "b" d:N) if(d < 5) -> { "k" }
+   |                                             ^^^^^^^^^
+   |
+   = note: A word the language doesn't know is read as a name, and a name has to be declared before it's used.
+   = help: If `d` is meant to be a value, declare it with `let`. If you meant a keyword, Nikaia doesn't have one called `d`.
+error[NK1117]: `f` isn't declared anywhere.
+  --> tests/grammar_a_name_bound_in_an_alternative_stays_inside.nika:9:47
+   |
+ 9 | 	entry rule two -> String = (e:N ("," | f:N)) if(f < 5) -> { "k" }
+   |                                               ^^^^^^^^^
+   |
+   = note: A word the language doesn't know is read as a name, and a name has to be declared before it's used.
+   = help: If `f` is meant to be a value, declare it with `let`. If you meant a keyword, Nikaia doesn't have one called `f`.
+error[NK1117]: `g` isn't declared anywhere.
+   --> tests/grammar_a_name_bound_in_an_alternative_stays_inside.nika:10:44
+    |
+ 10 | 	entry rule three -> String = ((g:N ";")+) if(g < 5) -> { "k" }
+    |                                            ^^^^^^^^^
+    |
+    = note: A word the language doesn't know is read as a name, and a name has to be declared before it's used.
+    = help: If `g` is meant to be a value, declare it with `let`. If you meant a keyword, Nikaia doesn't have one called `g`.
+error[NK1117]: `h` isn't declared anywhere.
+   --> tests/grammar_a_name_bound_in_an_alternative_stays_inside.nika:11:44
+    |
+ 11 | 	entry rule four -> String = ((h:N => "-") if(h < 5) ";")+ -> { "k" }
+    |                                            ^^^^^^^^^
+    |
+    = note: A word the language doesn't know is read as a name, and a name has to be declared before it's used.
+    = help: If `h` is meant to be a value, declare it with `let`. If you meant a keyword, Nikaia doesn't have one called `h`.
+4 type errors

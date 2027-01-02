@@ -4285,7 +4285,10 @@ pub mod check_glue {
     #[allow(unused_imports)]
     pub use super::{check_char_literal, check_accepted_dump_name};
 }
-pub mod check_grammar {}
+pub mod check_grammar {
+    #[allow(unused_imports)]
+    pub use super::{grammar_group_commits};
+}
 pub mod check_handed {}
 pub mod check_host {
     #[allow(unused_imports)]
@@ -5328,4 +5331,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "8a221971ee8d061274d23faea5f48be699a7897627d690c5dc867de7af0be5ac";
+pub const LOWERED_DIGEST: &str = "853c53be2e3f86c0fe65f2f82d2992d965d3c78a174b421805a4e7f186785f01";

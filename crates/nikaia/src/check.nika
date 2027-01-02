@@ -448,6 +448,7 @@ fn hollow(computes: bool, harvesting: bool) -> compiler::CheckState sync {
 		inside_an_action: null,
 		emitting: null,
 		grammar_output: null,
+		grammar_below: false,
 		appending: null,
 		appends: [],
 		inside_a_drop: false,

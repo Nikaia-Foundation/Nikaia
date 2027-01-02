@@ -180,6 +180,21 @@ fn grammar_a_sequence(pattern: ref Pattern) -> bool sync {
 	}
 }
 
+/// Whether what stands in a group commits, a `=>` of its own sequence: what
+/// comes after the `=>` is committed up to the group's end and no further.
+pub fn grammar_group_commits(pattern: ref Pattern) -> bool sync {
+	return match pattern {
+		Pattern::Seq(parts) => parts.iter().any(fn(part) {
+			match part.node {
+				Pattern::Cut => true,
+				else => false,
+			}
+		}),
+		Pattern::Cut => true,
+		else => false,
+	}
+}
+
 /// **The labels inside a sequence the action reads**, in the order they
 /// stand: through groups, labels and `text(..)`, as `bindings_of` hands them
 /// on; below a repeat, a choice or another built-in a name stays there.
@@ -1095,12 +1110,31 @@ impl CheckState {
 		return out
 	}
 
+	/// `grammar_values` of a pattern below a repeat or a built-in, where the
+	/// names are not the alternative's own (`grammar_below`).
+	fn grammar_values_below[H: CheckHost](
+		ref mut self,
+		world: ref CheckWorld,
+		host: ref H,
+		gram: ref GrammarDef,
+		pattern: ref Spanned[Pattern],
+		rules: ref collections::BTreeSet[String],
+		scope: Vec[CheckLocal],
+	) -> Vec[CheckLocal] sync {
+		let below = self.grammar_below
+		self.grammar_below = true
+		let out = self.grammar_values(world, host, gram, pattern, rules, scope)
+		self.grammar_below = below
+		return out
+	}
+
 	/// **What a pattern computes, checked where it stands** (ADR-grammar-syntax-v1
 	/// D12-D14): a rule's arguments against its values, a bound as an `i64`, a
 	/// guard as a `bool`, each over what is in scope there - the rule's own
 	/// values and the bindings written before it in its sequence. Hands back
-	/// what is in scope after it: a sequence's bindings are its followers',
-	/// and what an alternative, a group or a repetition binds stays inside.
+	/// what is in scope after it: a sequence's bindings and a plain group's are
+	/// their followers', and what an alternative or a repetition binds stays
+	/// inside (#6399).
 	/// What the pattern inside a `text(..)`, bound or not, binds is handed on
 	/// as well (#1013, #1039): a guard after `s:text(d:P+)` or `text(d:P+)`
 	/// reads `d`, as the action does, and so does one after a bound
@@ -1124,23 +1158,25 @@ impl CheckState {
 			},
 			Pattern::Bind { name, pat } => {
 				let mut out = scope.clone()
-				match pat.node {
+				// a label on a group around one element is one on the element
+				let labelled = grammar_ungrouped(pat.node)
+				match labelled {
 					Pattern::Ref {
 						name: called,
 						args,
 						config,
 						..
-					} if grammar_a_text_call(world, pat.node, rules) => {
+					} if grammar_a_text_call(world, labelled, rules) => {
 						self.grammar_until_bound(world, host, called, config, scope, pat.span)
 						for arg in args {
-							out = self.grammar_values(world, host, gram, arg, rules, out)
+							out = self.grammar_values_below(world, host, gram, arg, rules, out)
 						}
 					},
 					// a bound `span(p)` is `p` with the range it covered
 					// (ADR-grammar-syntax-v1 D16, #6398)
-					Pattern::Ref { args, .. } if grammar_a_span_call(world, pat.node, rules) => {
+					Pattern::Ref { args, .. } if grammar_a_span_call(world, labelled, rules) => {
 						for arg in args {
-							out = self.grammar_values(world, host, gram, arg, rules, out)
+							out = self.grammar_values_below(world, host, gram, arg, rules, out)
 						}
 					},
 					else => {
@@ -1173,17 +1209,28 @@ impl CheckState {
 				return out
 			},
 			Pattern::Choice(parts) => {
+				let below = self.grammar_below
+				self.grammar_below = true
 				for part in parts {
 					self.grammar_values(world, host, gram, part, rules, scope.clone())
 				}
+				self.grammar_below = below
 				return scope
 			},
+			// **A plain group hands on what it binds** (#6399). One with a
+			// `=>` of its own does so only where the alternative's names are
+			// bound: below a repeat, a choice or a built-in its elements
+			// cannot be written out beside what follows, for the commit
+			// would reach over them (`emit_open_groups`).
 			Pattern::Group(inner) => {
-				self.grammar_values(world, host, gram, inner, rules, scope.clone())
-				return scope
+				let out = self.grammar_values(world, host, gram, inner, rules, scope.clone())
+				if self.grammar_below && grammar_group_commits(inner.node) {
+					return scope
+				}
+				return out
 			},
 			Pattern::Repeat { pat, .. } => {
-				self.grammar_values(world, host, gram, pat, rules, scope.clone())
+				self.grammar_values_below(world, host, gram, pat, rules, scope.clone())
 				return scope
 			},
 			// an unbound `text(..)` hands on what its pattern binds, as a
@@ -1197,13 +1244,13 @@ impl CheckState {
 				self.grammar_until_bound(world, host, name, config, scope, pattern.span)
 				let mut out = scope
 				for arg in args {
-					out = self.grammar_values(world, host, gram, arg, rules, out)
+					out = self.grammar_values_below(world, host, gram, arg, rules, out)
 				}
 				return out
 			},
 			Pattern::Ref { name, generics, args, config } => {
 				for arg in args {
-					self.grammar_values(world, host, gram, arg, rules, scope.clone())
+					self.grammar_values_below(world, host, gram, arg, rules, scope.clone())
 				}
 				self.grammar_until_bound(world, host, name, config, scope, pattern.span)
 				// **A rule that takes values is called with them**: `Block`
@@ -1257,7 +1304,7 @@ impl CheckState {
 				return scope
 			},
 			Pattern::Counted { pat, low, high, .. } => {
-				self.grammar_values(world, host, gram, pat, rules, scope.clone())
+				self.grammar_values_below(world, host, gram, pat, rules, scope.clone())
 				let whole = pattern_named("i64", false)
 				self.grammar_fixed(
 					world,
@@ -1289,12 +1336,12 @@ impl CheckState {
 				return scope
 			},
 			Pattern::Members { key, value, sep, on_null, on_unknown, fields, .. } => {
-				self.grammar_values(world, host, gram, key, rules, scope.clone())
+				self.grammar_values_below(world, host, gram, key, rules, scope.clone())
 				self.grammar_members_value(world, host, gram, value, fields, rules, scope)
-				self.grammar_values(world, host, gram, sep, rules, scope.clone())
+				self.grammar_values_below(world, host, gram, sep, rules, scope.clone())
 				for one in [on_null, on_unknown] {
 					let rule = one ?? continue
-					self.grammar_values(world, host, gram, rule, rules, scope.clone())
+					self.grammar_values_below(world, host, gram, rule, rules, scope.clone())
 				}
 				self.grammar_member_names(world, host, pattern)
 				return scope

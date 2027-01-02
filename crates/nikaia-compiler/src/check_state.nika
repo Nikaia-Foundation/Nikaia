@@ -1705,6 +1705,9 @@ pub struct CheckState {
 	/// What the grammar being walked writes, the type of its line `output Row`
 	/// (ADR-grammar-syntax-v1 D23); `null` for one without the line.
 	pub grammar_output: Ty?,
+	/// While a grammar's patterns are walked (`grammar_values`): below a
+	/// repeat, a choice or a built-in, where a name is not the alternative's.
+	pub grammar_below: bool,
 	/// The same while an action of that grammar is walked, the only place
 	/// where `append(item)` writes; `null` anywhere else.
 	pub appending: Ty?,
