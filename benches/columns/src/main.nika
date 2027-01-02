@@ -21,45 +21,74 @@
 //   rows in a full `Runs`, that of 8 in 100 in a marked one, and the number
 //   that 2 of 100 rows have in a `Marked`.
 //
-// **It reads in two ways.** By the row: every cell of a column by
-// `read(row)`, a column at a time. In order: the rows as a pass goes through
-// them, every cell of a row and then the next row, where the stores read the
-// marked column and those of lists through a reader that goes along
-// (`read_along`). Both forms read the same cells and the same sum in both
-// ways, which `sizes` prints.
+// **It reads in three ways**, and both forms find the same in each, which
+// `sizes` prints.
 //
-// **The figures** (2 January 2027, x86-64, callgrind of valgrind 3.22;
-// instructions, never seconds). The stores are counted in two places: as the
-// dependency they are, a Rust crate of its own, and in the program's own
-// crate, the way a package of the toolchain lands in the compiler's (`own/`
-// beside this directory, a project whose `src/main.nika` is a link to this
-// file and whose `src/columns` is a link to the package's files, which makes
-// them a package of that project, Part I 9.1).
+// * By the row: every cell of a column by `read(row)`, a column at a time.
+// * In order: the rows as a pass goes through them, every cell of a row and
+//   then the next row, where the stores read the marked column and those of
+//   lists through a reader that goes along (`read_along`).
+// * A question about many rows: for every stretch of 100 rows whether the
+//   first `bool` holds yes in it, and the rows that hold yes in the first and
+//   in the second `bool`. The plain form asks row by row, the stores 64 rows
+//   at a time (`any`, `first_both`).
+//
+// **The figures** (2 January 2027, x86-64, callgrind of valgrind 3.22 with
+// `--cache-sim=yes`; counts, never seconds). The stores are counted in two
+// places: as the dependency they are, a Rust crate of its own, and in the
+// program's own crate, the way a package of the toolchain lands in the
+// compiler's (`own/` beside this directory, a project whose `src/main.nika`
+// is a link to this file and whose `src/columns` is a link to the package's
+// files, which makes them a package of that project, Part I 9.1).
+//
+// Instructions:
 //
 // |                               | plain form | stores, a dependency | stores, own crate |
 // | :---------------------------- | ---------: | -------------------: | ----------------: |
-// | bytes a row                   |     302.88 |                21.43 |             21.43 |
-// | instructions to fill it       | 22,090,646 |           15,601,577 |        15,487,182 |
-// | to read every cell by its row | 10,367,585 |           14,370,240 |        14,370,240 |
-// | to read the rows in order     |  9,380,973 |           11,951,757 |        11,951,757 |
+// | to fill it                    | 22,090,660 |           15,601,589 |        15,487,212 |
+// | to read every cell by its row | 10,367,584 |           14,370,239 |        14,370,239 |
+// | to read the rows in order     |  9,380,971 |           11,951,755 |        11,951,755 |
+// | a yes in each stretch of 100  |     17,597 |               18,624 |            18,624 |
+// | the rows with yes in both     |    920,626 |               69,528 |            69,528 |
 //
-// * The bytes of the plain form are what the allocator holds for it
+// Data misses of the first and of the last level (the own crate; the
+// dependency's differ by less than 100), and all three together, an
+// instruction as 1, a miss of the first level as 10 and one of the last as
+// 100, the way callgrind estimates cycles:
+//
+// |                | plain: first |    last |   together | stores: first |   last |   together |
+// | :------------- | -----------: | ------: | ---------: | ------------: | -----: | ---------: |
+// | fill           |      586,050 | 325,654 | 60,516,560 |       120,785 | 49,793 | 21,674,362 |
+// | by the row     |      364,501 | 114,684 | 25,480,994 |        33,611 | 18,431 | 16,549,449 |
+// | in order       |      364,490 | 114,684 | 24,494,271 |        33,390 | 18,431 | 14,128,755 |
+// | each stretch   |        1,028 |     658 |     93,677 |           210 |      3 |     21,024 |
+// | yes in both    |       41,029 |  26,871 |  4,018,016 |           410 |      3 |     73,928 |
+//
+// An estimate, not a time: a processor that fetches ahead hides a part of the
+// misses.
+//
+// * **Memory**: 302.88 bytes a row in the plain form and 21.43 in the stores.
+//   The bytes of the plain form are what the allocator holds for it
 //   (`mem::usage`), 30,288,128; those of the stores what `bytes()` says,
 //   2,142,767. The allocator holds 2,809,856 for the stores, 28.10 a row: a
 //   list that grows keeps room beyond its end, in both forms.
 // * Filling is 274,000 cells, and the count includes handing the table back
 //   at the end of the run. Reading is 1,000,000 cells, 274,000 of them
-//   filled.
-// * **Filling is below the plain form; reading is above it**, by the row and
-//   in order, in both places (#6406).
-// * **What a read of a cell costs** (items 6 and 8; read off the machine code
-//   of the loops, own crate). A cell of a `Full` is one element of a list: a
-//   bound, the element and the test for 0, with no width, no shift and no
-//   question for "aside". Which of the two lists a column has is known only
-//   when the program runs, so a cell of 32 bits asks the bound of the empty
-//   list of bytes first, two instructions more. A cell of `Flags` is a bit in
-//   each of two lists: the row makes the word and the bit there, and a filled
-//   cell asks the bound and the word of the second list too.
+//   filled. Every read prints one line, which is in its count.
+// * **Filling is below the plain form in instructions, reading a cell above
+//   it**, and below it once the misses are added.
+// * **The stretches say little here**: the first row of every stretch of this
+//   table holds yes, so the plain form stops after one look and a word of 64
+//   rows saves nothing. The rows with yes in both are the question that goes
+//   over all rows.
+// * **What a read of a cell costs** (read off the machine code of the loops,
+//   own crate). A cell of a `Full` is one element of a list: a bound, the
+//   element and the test for 0, with no width, no shift and no question for
+//   "aside". Which of the two lists a column has is known only when the
+//   program runs, so a cell of 32 bits asks the bound of the empty list of
+//   bytes first, two instructions more. A cell of `Flags` is a bit in each of
+//   two lists: the row makes the word and the bit there, and a filled cell
+//   asks the bound and the word of the second list too.
 //
 //   |                           | by the row, open | filled | in order, open | filled |
 //   | :------------------------ | ---------------: | -----: | -------------: | -----: |
@@ -77,68 +106,71 @@
 //   kept and makes the value from it; for a state that is the `match` of
 //   `State::of`, which the plain form, holding the state itself, does not
 //   run.
-// * **Before a `bool` stood in bits** (items 1 to 7), with a byte a row for
-//   each of the three in a `Full`, the stores filled in 17,046,327 as a
-//   dependency and 16,908,373 in the own crate, read by the row in 12,930,222
-//   and in order in 11,231,722, and took 23.68 bytes a row. A byte is read in
-//   fewer instructions than two bits: 8 open and 14 or 16 filled by the row.
-//   What the bits give is a quarter of the memory, a cheaper fill, and a
-//   question about many rows answered 64 at a time.
-// * **Before a list said its own length** (items 1 to 6), with the places of
-//   both columns of lists in a marked column and a list ending where the next
-//   one begins, the stores filled in 17,893,264 as a dependency and
-//   17,703,324 in the own crate, read by the row in 14,886,166 and in order
-//   in 12,659,639, and took 19.54 bytes a row. Now a list is read with one
-//   index and its length; the full column of places takes 399,996 bytes where
-//   the marked one took 102,756, and the lengths 116,000.
-// * **Before a cell was one element of a list** (items 1 to 5), with cells of
-//   2, 4 and 32 bits side by side in words of 64, the stores filled in
-//   17,534,719 as a dependency and 17,344,799 in the own crate, read by the
-//   row in 18,216,204 and in order in 16,722,690, and took 16.80 bytes a
-//   row. A cell of 32 bits read by its row cost 13 instructions open and 20
-//   filled. Filling costs a little more now: a fill makes a cell for every
-//   row up to its own, a byte or 32 bits each, where it made a word for
-//   every 2, 16 or 32 rows.
-// * **What was taken out of the stores** (item 5): before it they filled in
-//   17,424,454 as a dependency and 18,166,460 in the own crate, read by the
-//   row in 22,605,845 and 23,991,731, and in order in 26,529,226 and
-//   26,529,213. The rare paths, a fill out of order, a value aside and a
-//   rule that is not the column's, are functions of their own and no longer
-//   part of a read or a fill; a read and the reader's step are copied into
-//   every caller; a bound is asked once; and a fill in rising order asks
-//   only whether its row is above the last one.
-// * **Before the columns stood in their stores** (items 1 to 3), with all
-//   nine columns of that table in a `Marked`, the stores filled in
-//   32,631,659 and 39,732,313, and read by the row in 51,357,342 and
-//   53,837,685, where the plain form took 21,465,043 and 9,559,770. The
-//   program is linked as one piece (`lto = true`): before any function of
-//   the package carried `@inline` (99c6a167) the two places filled in
-//   34,807,932 and 35,108,846 and read in 53,866,681 both, so the border
-//   between the crates cost nothing then, and costs nothing now.
+//
+// **After each item of #6406** (instructions, this table; where two stand,
+// the first is the dependency's and the second the own crate's). Before item
+// 8 the stores had no question about many rows: it was asked by `read(row)`.
+//
+// | after item |                    fill | by the row |   in order | stretches | yes in both | bytes a row |
+// | :--------- | ----------------------: | ---------: | ---------: | --------: | ----------: | ----------: |
+// | 5          | 17,534,719 / 17,344,799 | 18,216,204 | 16,722,690 |         - |           - |       16.80 |
+// | 6          | 17,893,264 / 17,703,324 | 14,886,166 | 12,659,639 |    18,632 |     850,639 |       19.54 |
+// | 7          | 17,046,327 / 16,908,373 | 12,930,222 | 11,231,722 |    18,632 |     850,639 |       23.68 |
+// | 8 and 9    | 15,601,589 / 15,487,212 | 14,370,239 | 11,951,755 |    18,624 |      69,528 |       21.43 |
+//
+// * Item 5 took the rare paths out of a read and a fill: before it, with the
+//   columns in the stores of item 4, filling took 17,424,454 and 18,166,460,
+//   reading by the row 22,605,845 and 23,991,731, in order 26,529,226 and
+//   26,529,213.
+// * Item 6 made a full cell one element of a list, where cells of 2, 4 and 32
+//   bits stood side by side in words of 64. Item 7 put the length of a list
+//   in front of it, and the places of the list in 21 of 100 rows in a full
+//   column: 399,996 bytes where the marked one took 102,756. Item 8 put the
+//   three `bool` in bits. A byte is read in fewer instructions, 8 open and 14
+//   or 16 filled by the row; the bits give a quarter of its memory, a cheaper
+//   fill and the question 64 rows at a time.
+// * Before item 4 the table had nine columns, all in a `Marked`: the stores
+//   filled it in 32,631,659 and 39,732,313 and read it by the row in
+//   51,357,342 and 53,837,685, where the plain form took 21,465,043 and
+//   9,559,770. The program is linked as one piece (`lto = true`): before any
+//   function of the package carried `@inline` (99c6a167) the two places
+//   filled in 34,807,932 and 35,108,846 and read in 53,866,681 both, so the
+//   border between the crates cost nothing then, and costs nothing now.
 //
 // **How they are counted** (docs/measuring.md). The argument says what runs:
 // nothing or `sizes` prints the bytes a row of each form and whether both
 // read the same; `inputs` only makes the table up; `plain-fill` and
-// `stores-fill` also fill one form from it; `plain-read` and `stores-read`
-// fill it and read every cell by its row; `plain-pass` and `stores-pass` fill
-// it and read the rows in order. A run that reads prints what it read, the
-// same for both forms and both ways.
+// `stores-fill` also fill one form from it; `-read`, `-pass`, `-any` and
+// `-both` behind the name of a form fill it and read every cell by its row,
+// the rows in order, each stretch, or the rows with yes in both. A run that
+// reads prints what it read, the same for both forms.
 //
 //     cd benches/columns && nikaia build --release
-//     NIKAIA_RUNTIME_CONFIG=F valgrind --tool=callgrind \
+//     NIKAIA_RUNTIME_CONFIG=F valgrind --tool=callgrind --cache-sim=yes \
 //         --callgrind-out-file=/dev/null target/nikaia/bin/columns-bench MODE
 //
 // and the same in `benches/columns/own`, whose program is
 // `columns-bench-own`. F holds the line `io-method = "blocking"`. Filling is
-// the count of `plain-fill` less that of `inputs`, a read that of
-// `plain-read` or `plain-pass` less that of `plain-fill`, and the same for
-// the stores. The seven counts, in the order `inputs`, `plain-fill`,
-// `plain-read`, `plain-pass`, `stores-fill`, `stores-read`, `stores-pass`,
-// were 25,833,870, 47,924,516, 58,292,101, 57,305,489, 41,435,447,
-// 55,805,687 and 53,387,204 as a dependency, and 25,833,399, 47,924,049,
-// 58,291,634, 57,305,022, 41,320,581, 55,690,821 and 53,272,338 in the own
-// crate. A count moves by a few hundred with the
-// length of the program's path; the differences move by a few.
+// the count of `plain-fill` less that of `inputs`, a read that of its mode
+// less that of `plain-fill`, and the same for the stores. The counts
+// themselves:
+//
+// | mode          | a dependency |  own crate |
+// | :------------ | -----------: | ---------: |
+// | `inputs`      |   25,834,092 | 25,833,427 |
+// | `plain-fill`  |   47,924,748 | 47,924,087 |
+// | `plain-read`  |   58,292,332 | 58,291,671 |
+// | `plain-pass`  |   57,305,719 | 57,305,058 |
+// | `plain-any`   |   47,942,345 | 47,941,684 |
+// | `plain-both`  |   48,845,374 | 48,844,713 |
+// | `stores-fill` |   41,435,681 | 41,320,639 |
+// | `stores-read` |   55,805,920 | 55,690,878 |
+// | `stores-pass` |   53,387,436 | 53,272,394 |
+// | `stores-any`  |   41,454,305 | 41,339,263 |
+// | `stores-both` |   41,505,209 | 41,390,167 |
+//
+// A count moves by a few hundred with the length of the program's path; the
+// differences move by a few.
 
 use columns
 use std::cli
@@ -483,6 +515,46 @@ fn plain_pass(table: ref PlainTable) -> Read sync {
 	return read
 }
 
+/// Whether any row from `from` on, `to` not among them, holds yes: the rows
+/// one after the other, up to the first that does.
+fn plain_any(column: ref Plain[bool], from: i64, to: i64) -> bool sync {
+	for row in from..<to {
+		let cell = column.cells.get(row)
+		if cell != null && cell.value == true { return true }
+	}
+	return false
+}
+
+/// For every stretch of 100 rows whether the first `bool` holds yes in it:
+/// how many do, and the sum of the rows they begin at.
+fn plain_stretches(table: ref PlainTable) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	for stretch in 0..<ROWS / 100 {
+		if plain_any(table.flag54, stretch * 100, stretch * 100 + 100) {
+			read.cells = read.cells + 1
+			read.sum = read.sum + stretch * 100
+		}
+	}
+	return read
+}
+
+/// The rows that hold yes in the first and in the second `bool`: how many
+/// there are, and the sum of their numbers.
+fn plain_both(table: ref PlainTable) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	for row in 0..<ROWS {
+		let first = table.flag54.cells.get(row)
+		if first != null && first.value == true {
+			let second = table.pair13_a.cells.get(row)
+			if second != null && second.value == true {
+				read.cells = read.cells + 1
+				read.sum = read.sum + row
+			}
+		}
+	}
+	return read
+}
+
 // --- the stores -------------------------------------------------------------
 
 struct StoresTable {
@@ -693,6 +765,34 @@ fn stores_pass(table: ref StoresTable) -> Read sync {
 	return read
 }
 
+/// For every stretch of 100 rows whether the first `bool` holds yes in it, a
+/// question a stretch.
+fn stores_stretches(table: ref StoresTable) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	for stretch in 0..<ROWS / 100 {
+		if table.flag54.any(stretch * 100, stretch * 100 + 100) {
+			read.cells = read.cells + 1
+			read.sum = read.sum + stretch * 100
+		}
+	}
+	return read
+}
+
+/// The rows that hold yes in the first and in the second `bool`, a question a
+/// row of them.
+fn stores_both(table: ref StoresTable) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	let first = table.flag54.yes()
+	let second = table.pair13_a.yes()
+	let mut row = first.first_both(second, 0)
+	while row != null {
+		read.cells = read.cells + 1
+		read.sum = read.sum + row
+		row = first.first_both(second, row + 1)
+	}
+	return read
+}
+
 // --- what runs --------------------------------------------------------------
 
 /// `bytes` a row, to two places.
@@ -715,7 +815,11 @@ fn main() throws {
 	println(f"{ROWS} rows, {made_cells(made)} filled cells")
 	if mode == "inputs" { return }
 
-	if mode == "plain-fill" || mode == "plain-read" || mode == "plain-pass" {
+	if mode == "plain-fill"
+		|| mode == "plain-read"
+		|| mode == "plain-pass"
+		|| mode == "plain-any"
+		|| mode == "plain-both" {
 		let table = plain_filled(made)
 		if mode == "plain-read" {
 			let read = plain_read(table)
@@ -725,9 +829,21 @@ fn main() throws {
 			let read = plain_pass(table)
 			println(f"read {read.cells} filled cells, sum {read.sum}")
 		}
+		if mode == "plain-any" {
+			let read = plain_stretches(table)
+			println(f"stretches {read.cells}, sum {read.sum}")
+		}
+		if mode == "plain-both" {
+			let read = plain_both(table)
+			println(f"rows {read.cells}, sum {read.sum}")
+		}
 		return
 	}
-	if mode == "stores-fill" || mode == "stores-read" || mode == "stores-pass" {
+	if mode == "stores-fill"
+		|| mode == "stores-read"
+		|| mode == "stores-pass"
+		|| mode == "stores-any"
+		|| mode == "stores-both" {
 		let table = stores_filled(made)
 		if mode == "stores-read" {
 			let read = stores_read(table)
@@ -737,11 +853,19 @@ fn main() throws {
 			let read = stores_pass(table)
 			println(f"read {read.cells} filled cells, sum {read.sum}")
 		}
+		if mode == "stores-any" {
+			let read = stores_stretches(table)
+			println(f"stretches {read.cells}, sum {read.sum}")
+		}
+		if mode == "stores-both" {
+			let read = stores_both(table)
+			println(f"rows {read.cells}, sum {read.sum}")
+		}
 		return
 	}
 	if mode != "sizes" {
 		println(
-			"usage: columns-bench [sizes | inputs | plain-fill | plain-read | plain-pass | stores-fill | stores-read | stores-pass]",
+			"usage: columns-bench [sizes | inputs | FORM-fill | FORM-read | FORM-pass | FORM-any | FORM-both], FORM plain or stores",
 		)
 		return
 	}
@@ -768,4 +892,13 @@ fn main() throws {
 	println(f"both read the same by the row: {same_by_row}")
 	println(f"both read the same in order: {same_in_order}")
 	println(f"by the row and in order read the same: {same_both_ways}")
+	let plain_stretches = plain_stretches(plain)
+	let stores_stretches = stores_stretches(stores)
+	let plain_both = plain_both(plain)
+	let stores_both = stores_both(stores)
+	let same_stretches = plain_stretches.cells == stores_stretches.cells
+		&& plain_stretches.sum == stores_stretches.sum
+	let same_rows = plain_both.cells == stores_both.cells && plain_both.sum == stores_both.sum
+	println(f"both find the same stretches that hold yes: {same_stretches} ({plain_stretches.cells})")
+	println(f"both find the same rows that hold yes twice: {same_rows} ({plain_both.cells})")
 }
