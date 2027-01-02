@@ -1,0 +1,72 @@
+// Known defect: `s:text(s:N ",")` in a rule with an `i64` result fails with `error[NK1343]` (#6397)
+// A name a grammar binds twice is the one bound last, for a guard as for the
+// action: a label binds after the pattern it stands on, so after every name
+// inside that (Part II 10.8).
+
+grammar G {
+	rule WS = "" -> { }
+	rule N -> i64 = d:dec[i64](digit) -> { d }
+
+	// the label and a name inside it
+	entry rule text_in -> String = s:text(s:N ",") eof -> { s }
+	entry rule guarded -> String = s:text(s:N ",") if(s == "4,") eof -> { s }
+	entry rule bytes_in -> i64 = s:bytes(s:N ",") eof -> { s.len() as i64 }
+	entry rule grouped -> String = s:text("<" (s:N ">")) eof -> { s }
+	entry rule nested -> String = s:text("<" s:text(d:N) ">") if(s == "<4>") eof -> { f"{s} {d}" }
+	entry rule thrice -> String = s:text("<" s:text(s:N) ">") eof -> { s }
+	entry rule range -> String = "x" s:span(s:N ",") eof -> { s.text().clone() }
+
+	// one after the other
+	entry rule number_last -> i64 = s:text(d:N ",") s:N eof -> { s + d }
+	entry rule text_last -> String = s:text(d:N ",") s:text(digit ".") eof -> { s }
+	entry rule bytes_first -> i64 = s:bytes(N ",") s:N eof -> { s }
+	entry rule bytes_twice -> i64 = s:bytes(N ",") s:bytes(N) eof -> { s.len() as i64 }
+	entry rule range_first -> i64 = s:span(d:N ",") s:N eof -> { s + d }
+	entry rule each_read -> i64 = s:text(d:N ",") if(s == "4,") s:N if(s == 5) eof -> { s }
+
+	// below a repeat a name stays there
+	entry rule repeated -> String = (s:text(s:N ",") if(s != "7,") ";")+ eof -> { "ok" }
+	entry rule outside -> String = s:text(digit) ("," s:N)+ eof -> { s }
+	entry rule bytes_below -> String = s:text(digit) ("," s:bytes(N))+ eof -> { s }
+	entry rule range_below -> String = s:text(digit) ("," s:span(N))+ eof -> { s }
+}
+
+grammar B {
+	rule WS = "" -> { }
+	rule N -> i64 = d:dec[i64](digit) -> { d }
+	entry rule text_in -> String = s:text(s:N ",") if(s == "4,") eof -> { f"{s}" }
+	entry rule number_last -> i64 = s:text(d:N ",") s:N eof -> { s + d }
+	entry rule bytes_in -> i64 = s:bytes("<" s:bytes(d:N) ">") eof -> { s.len() as i64 }
+}
+
+fn bytes_of(s: String) -> Bytes {
+	return Bytes(s.bytes().collect())
+}
+
+fn main() throws {
+	println(G::text_in("4,"))
+	println(G::guarded("4,"))
+	println(G::guarded("5,") catch { "refused" })
+	println(G::bytes_in("4,"))
+	println(G::grouped("<4>"))
+	println(G::nested("<4>"))
+	println(G::thrice("<4>"))
+	println(G::range("x4,"))
+
+	println(G::number_last("4,5"))
+	println(G::text_last("4,5."))
+	println(G::bytes_first("4,5"))
+	println(G::bytes_twice("4,5"))
+	println(G::range_first("4,5"))
+	println(G::each_read("4,5"))
+
+	println(G::repeated("4,;5,;"))
+	println(G::repeated("4,;7,;") catch { "refused" })
+	println(G::outside("4,5,6"))
+	println(G::bytes_below("4,5,6"))
+	println(G::range_below("4,5,6"))
+
+	println(B::text_in(bytes_of("4,")))
+	println(B::number_last(bytes_of("4,5")))
+	println(B::bytes_in(bytes_of("<4>")))
+}
