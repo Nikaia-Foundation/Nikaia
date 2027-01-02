@@ -66,7 +66,7 @@ impl EmitState {
                     match &pat.node {
                         Pattern::Ref { args, .. } => {
                             if emit_is_a_binding_span(world, &walk, &pat.node, walk.grammar_nested) {
-                                self.emit_text_parts(world, walk, out, host, &emit_text(world, name), args)?;
+                                self.emit_text_parts(world, walk, out, host, &emit_edge_name(world, name, pat), args)?;
                                 return Ok(());
                             }
                             if args.is_empty() { return Ok(()); }
@@ -83,7 +83,7 @@ impl EmitState {
                         if emit_is_a_binding_text(world, &walk, &pat.node) {
                             let raw = walk.grammar_raw;
                             walk.grammar_raw = raw || walk.grammar_bytes && emit_is_a_bytes_call(world, &walk, &pat.node);
-                            self.emit_text_parts(world, walk, out, host, &emit_text(world, name), args)?;
+                            self.emit_text_parts(world, walk, out, host, &emit_edge_name(world, name, pat), args)?;
                             walk.grammar_raw = raw;
                             return Ok(());
                         }
@@ -576,22 +576,44 @@ pub(crate) fn emit_is_a_bytes_call(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_,
 
 #[inline(always)]
 pub(crate) fn emit_texts_a_guard_reads(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, patterns: &[Spanned<Pattern>], at: i64) {
+    for one in emit_covered_reads(world, &walk, patterns, at) {
+        let mut rule = if one.raw { emit_covered_bytes_rule() } else { emit_covered_rule() };
+        if one.cut {
+            rule = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule] 4 + nikaia_std::block::room(__nikaia_f0), "{}_cut", __nikaia_f0);
+            walk.grammar_cuts.insert(nikaia_std::block::Text::from(rule.to_string()));
+        }
+        out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one.name, __nikaia_f1 = rule, __nikaia_f2 = one.range] 9 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), " {}:{}(at = {})", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct EmitCoveredRead {
+    pub(crate) name: String,
+    pub(crate) range: String,
+    pub(crate) cut: bool,
+    pub(crate) raw: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitCoveredRead {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.range) + nikaia_std::__nikaia_deep_size!(self.cut) + nikaia_std::__nikaia_deep_size!(self.raw)
+    }
+}
+
+#[inline(always)]
+pub(crate) fn emit_covered_reads(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, patterns: &[Spanned<Pattern>], at: i64) -> Vec<EmitCoveredRead> {
+    let mut reads: Vec<EmitCoveredRead> = vec![];
+    let element = match patterns.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return reads };
+    let mut last: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
+    emit_last_bound(world, walk, &element.node, &mut last);
     #[allow(unused_mut)] let mut names: Vec<String> = vec![];
     #[allow(unused_mut)] let mut ranges: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
     let mut cuts: Vec<bool> = vec![];
-    emit_text_bindings(world, &walk, unsafe { nikaia_std::proven::read(&patterns, (at) as usize) }, &mut names, &mut ranges, &mut cuts);
+    emit_text_bindings(world, walk, &element, &last, &mut names, &mut ranges, &mut cuts);
     let mut as_bytes: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names; #[allow(unused_mut, clippy::redundant_locals)] let mut ranges = ranges;
-    emit_bytes_bindings(world, &unsafe { nikaia_std::proven::read(&patterns, (at) as usize) }.node, &mut as_bytes);
-    for ((name, range), cut) in names.iter().zip(ranges.iter()).zip(cuts.iter().copied()) {
-        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match patterns.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(at, 1) }); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |later| { emit_guard_reads(world, &later.node, name) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
-            let mut rule = if nikaia_std::list::contains(&as_bytes, &name) { emit_covered_bytes_rule() } else { emit_covered_rule() };
-            if cut {
-                rule = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule] 4 + nikaia_std::block::room(__nikaia_f0), "{}_cut", __nikaia_f0);
-                walk.grammar_cuts.insert(nikaia_std::block::Text::from(rule.to_string()));
-            }
-            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = rule, __nikaia_f2 = range] 9 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), " {}:{}(at = {})", __nikaia_f0, __nikaia_f1, __nikaia_f2));
-        }
-    }
+    emit_bytes_bindings(world, &element.node, &last, &mut as_bytes);
+    for ((name, range), cut) in names.iter().zip(ranges.iter()).zip(cuts.iter().copied()) { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match patterns.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(at, 1) }); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |later| { emit_guard_reads(world, &later.node, name) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { reads.push(EmitCoveredRead { name: nikaia_std::block::Text::from(name.to_string()), range: nikaia_std::block::Text::from(range.to_string()), cut, raw: nikaia_std::list::contains(&as_bytes, &name) }); } }
+    reads
 }
 
 pub(crate) fn emit_guard_reads(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &Pattern, name: &str) -> bool {
@@ -774,7 +796,7 @@ pub(crate) fn emit_reads_covered_below(world: &EmitWorld<'_, '_, '_, '_, '_, '_,
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Spanned<Pattern> = '__nikaia_again: { return {
     match &pattern.node {
-        Pattern::Seq(parts) => emit_reads_inside_a_text(world, walk, parts) && if bytes { emit_reads_bytes_in_a_guard(world, walk, pattern) } else { emit_reads_a_text_in_a_guard(world, walk, pattern) } || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { emit_reads_covered_below(world, walk, part, bytes) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Pattern::Seq(parts) => emit_reads_inside_a_text(world, walk, parts) && emit_reads_covered(world, walk, pattern, bytes) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { emit_reads_covered_below(world, walk, part, bytes) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Pattern::Choice(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { emit_reads_covered_below(world, walk, part, bytes) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Pattern::Ref { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { emit_reads_covered_below(world, walk, arg, bytes) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again pat },
@@ -791,24 +813,27 @@ pub(crate) fn emit_reads_covered_below(world: &EmitWorld<'_, '_, '_, '_, '_, '_,
     }
 }
 
-pub(crate) fn emit_reads_a_text_in_a_guard(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, pattern: &Spanned<Pattern>) -> bool {
-    #[allow(unused_mut)] let mut names: Vec<String> = vec![];
-    let mut ranges: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
-    let mut cuts: Vec<bool> = vec![];
-    emit_text_bindings(world, walk, pattern, &mut names, &mut ranges, &mut cuts);
-    let mut as_bytes: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
-    emit_bytes_bindings(world, &pattern.node, &mut as_bytes);
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { !nikaia_std::list::contains(&as_bytes, &name) && emit_guard_reads(world, &pattern.node, name) }) { __nikaia_found = true; break; } } __nikaia_found } } })
-}
-
-pub(crate) fn emit_reads_bytes_in_a_guard(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, pattern: &Spanned<Pattern>) -> bool {
-    #[allow(unused_mut)] let mut names: Vec<String> = vec![];
-    let mut ranges: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
-    let mut cuts: Vec<bool> = vec![];
-    emit_text_bindings(world, walk, pattern, &mut names, &mut ranges, &mut cuts);
-    let mut as_bytes: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
-    emit_bytes_bindings(world, &pattern.node, &mut as_bytes);
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { nikaia_std::list::contains(&as_bytes, &name) && emit_guard_reads(world, &pattern.node, name) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+pub(crate) fn emit_reads_covered(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, pattern: &Spanned<Pattern>, bytes: bool) -> bool {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Spanned<Pattern> = '__nikaia_again: { return {
+    match &pattern.node {
+        Pattern::Seq(parts) => {
+            for at in 0..parts.len() as i64 { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match emit_covered_reads(world, walk, parts, at).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.raw == bytes }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return true; } }
+            return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { emit_reads_covered(world, walk, part, bytes) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+        },
+        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again pat },
+        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again pat },
+        Pattern::Ref { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { emit_reads_covered(world, walk, arg, bytes) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn emit_covered_bytes_rule() -> String { String::from("__nikaia_covered_bytes") }
@@ -851,6 +876,8 @@ pub(crate) fn emit_a_fail(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>,
 
 pub(crate) fn emit_hidden_text(pattern: &Spanned<Pattern>) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pattern.span.start] 34, "__nikaia_text_{}", __nikaia_f0) }
 
+pub(crate) fn emit_edge_name(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: parsing::Symbol, pat: &Spanned<Pattern>) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = emit_text(world, name), __nikaia_f1 = pat.span.start] 21 + nikaia_std::block::room(__nikaia_f0), "{}_{}", __nikaia_f0, __nikaia_f1) }
+
 pub(crate) fn emit_text_edge(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, name: &str, args: &[Spanned<Pattern>], at: &str) -> String {
     if args.len() == 1 {
         match &unsafe { nikaia_std::proven::read(&args, (0) as usize) }.node {
@@ -869,7 +896,7 @@ pub(crate) fn emit_text_edge_of(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_
             let pat = emit_ungrouped(grouped);
             if emit_is_a_binding_text(world, walk, &pat.node) {
                 match &pat.node {
-                    Pattern::Ref { args: within, .. } => { return emit_text_edge(world, walk, &emit_text(world, inner), within, at); },
+                    Pattern::Ref { args: within, .. } => { return emit_text_edge(world, walk, &emit_edge_name(world, inner, pat), within, at); },
                     _ => { },
                 }
             }

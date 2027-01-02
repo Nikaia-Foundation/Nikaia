@@ -619,7 +619,9 @@ impl CheckState {
 
 	/// **The names a rule's pattern binds**, each with its pattern's type, in
 	/// the order they stand: those the emitter binds at the alternative's
-	/// level (#1039, `EmitWalk.grammar_nested`). A sequence, a group and a
+	/// level (#1039, `EmitWalk.grammar_nested`), **so a name bound twice is the
+	/// last one** and a label stands after the names inside its pattern
+	/// (#6397, `emit_last_bound`). A sequence, a group and a
 	/// label hand on what they hold, and so do `text(..)`, bound or not, and
 	/// a bound `span(..)`; below a repeat, a counted repeat, a choice or any
 	/// other built-in's argument a name stays there (Part II 10).
@@ -632,9 +634,6 @@ impl CheckState {
 		let mut out: Vec[CheckLocal] = []
 		match pattern {
 			Pattern::Bind { name, pat } => {
-				let ty = self.pattern_type(world, pat.node, rules)
-				self.next_binding = self.next_binding + 1
-				out.push(CheckLocal::free(world.words.resolve(name).clone(), ty, self.next_binding))
 				// a bound `span(p)` is `p` with the range it covered (ADR-grammar-syntax-v1 D16)
 				let inner = grammar_ungrouped(pat.node)
 				match inner {
@@ -650,6 +649,9 @@ impl CheckState {
 						}
 					},
 				}
+				let ty = self.pattern_type(world, pat.node, rules)
+				self.next_binding = self.next_binding + 1
+				out.push(CheckLocal::free(world.words.resolve(name).clone(), ty, self.next_binding))
 			},
 			Pattern::Seq(parts) => {
 				for part in parts {

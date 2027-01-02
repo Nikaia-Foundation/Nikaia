@@ -743,7 +743,9 @@ group `( p )` binds is in scope after it too, for an argument, a bound and a
 guard as for the action: `(d:N "-") if(d < 5) "x"{d}`. What an alternative or a
 repetition binds stays inside it, and so does, inside a repetition, an
 alternative or a built-in's argument, what a group with a `=>` of its own
-binds. The rule's values are in scope in its actions too. An entry takes them
+binds. A name bound twice is the one bound last, and a label binds after the
+names inside its pattern: in `s:text(s:N ",")` the action's `s` is the text.
+The rule's values are in scope in its actions too. An entry takes them
 after its input: `Yml::block(text, 2; c: Ctx::BlockOut)`. A name followed by
 `(` is a call: of the built-in where the name is one of the table's below,
 which take patterns, and of a rule of the grammar otherwise, which takes

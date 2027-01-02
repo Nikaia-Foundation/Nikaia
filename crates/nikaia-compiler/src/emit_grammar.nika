@@ -280,15 +280,71 @@ fn emit_writes_a_built_in(
 	}
 }
 
+/// **Which binding of each name an alternative's action reads** (#6397): the
+/// last one, as the check's `bindings_of` orders them, a label after the names
+/// inside its pattern; by where the labelled pattern starts. A name below a
+/// repeat, a choice or another built-in is not there.
+fn emit_last_bound(
+	world: ref EmitWorld,
+	walk: ref EmitWalk,
+	pattern: ref Pattern,
+	mut last: collections::BTreeMap[String, i64],
+) {
+	match pattern {
+		Pattern::Bind { name, pat: grouped } => {
+			let pat = emit_ungrouped(grouped)
+			match pat.node {
+				Pattern::Ref { args, .. } => {
+					if emit_is_a_span(world, walk, pat.node) {
+						for arg in args {
+							emit_last_bound(world, walk, arg.node, last)
+						}
+					} else {
+						emit_last_bound(world, walk, pat.node, last)
+					}
+				},
+				else => emit_last_bound(world, walk, pat.node, last),
+			}
+			last.insert(emit_text(world, name), pat.span.start as i64)
+		},
+		Pattern::Seq(parts) => {
+			for part in parts {
+				emit_last_bound(world, walk, part.node, last)
+			}
+		},
+		Pattern::Group(pat) => emit_last_bound(world, walk, pat.node, last),
+		Pattern::Ref { args, .. } => {
+			if emit_a_text_with_names(world, walk, pattern) {
+				for arg in args {
+					emit_last_bound(world, walk, arg.node, last)
+				}
+			}
+		},
+		else => {},
+	}
+}
+
+/// Whether `said`, bound to the pattern `pat`, is the binding of `last`.
+fn emit_is_last_bound(
+	last: ref collections::BTreeMap[String, i64],
+	said: String,
+	pat: ref Spanned[Pattern],
+) -> bool {
+	let at = last.get(said) ?? return false
+	return at == pat.span.start as i64
+}
+
 /// **The names bound to a `span(p)`** in a pattern, each with the range the
 /// action reads as a `text::Span` (#557): the backend's own for `(p) @ s`, or
 /// from the first element's start to the last one's end where `p` is a
 /// sequence that binds names (`emit_is_a_binding_span`, #1197). `cuts` says of
-/// each whether its end is cut (`emit_cuts`).
+/// each whether its end is cut (`emit_cuts`). Only the binding of `last` is
+/// one (`emit_last_bound`).
 fn emit_span_bindings(
 	world: ref EmitWorld,
 	walk: ref EmitWalk,
 	pattern: ref Pattern,
+	last: ref collections::BTreeMap[String, i64],
 	mut found: Vec[String],
 	mut ranges: Vec[String],
 	mut cuts: Vec[bool],
@@ -297,13 +353,14 @@ fn emit_span_bindings(
 	match pattern {
 		Pattern::Bind { name, pat: grouped } => {
 			let pat = emit_ungrouped(grouped)
-			if emit_is_a_span(world, walk, pat.node) {
-				let said = emit_text(world, name)
+			let said = emit_text(world, name)
+			if emit_is_a_span(world, walk, pat.node) && emit_is_last_bound(last, said, pat) {
 				match pat.node {
 					Pattern::Ref { args, .. } => {
 						if emit_is_a_binding_span(world, walk, pat.node, nested) {
-							let from = emit_text_edge(world, walk, said, args, "from")
-							let to = emit_text_edge(world, walk, said, args, "to")
+							let edge = emit_edge_name(world, name, pat)
+							let from = emit_text_edge(world, walk, edge, args, "from")
+							let to = emit_text_edge(world, walk, edge, args, "to")
 							ranges.push(f"{from}.start..{to}.end")
 						} else {
 							ranges.push(said.clone())
@@ -314,16 +371,16 @@ fn emit_span_bindings(
 				found.push(said)
 				cuts.push(emit_cuts(world, walk, pat.node))
 			}
-			emit_span_bindings(world, walk, pat.node, found, ranges, cuts, nested)
+			emit_span_bindings(world, walk, pat.node, last, found, ranges, cuts, nested)
 		},
 		Pattern::Seq(parts) => {
 			for part in parts {
-				emit_span_bindings(world, walk, part.node, found, ranges, cuts, nested)
+				emit_span_bindings(world, walk, part.node, last, found, ranges, cuts, nested)
 			}
 		},
 		Pattern::Choice(parts) => {
 			for part in parts {
-				emit_span_bindings(world, walk, part.node, found, ranges, cuts, true)
+				emit_span_bindings(world, walk, part.node, last, found, ranges, cuts, true)
 			}
 		},
 		// what a span or a text written out element by element holds is
@@ -336,13 +393,14 @@ fn emit_span_bindings(
 					pattern,
 				))
 			for arg in args {
-				emit_span_bindings(world, walk, arg.node, found, ranges, cuts, !open)
+				emit_span_bindings(world, walk, arg.node, last, found, ranges, cuts, !open)
 			}
 		},
 		Pattern::Repeat { pat, .. } => emit_span_bindings(
 			world,
 			walk,
 			pat.node,
+			last,
 			found,
 			ranges,
 			cuts,
@@ -352,6 +410,7 @@ fn emit_span_bindings(
 			world,
 			walk,
 			pat.node,
+			last,
 			found,
 			ranges,
 			cuts,
@@ -364,11 +423,12 @@ fn emit_span_bindings(
 /// **The names bound to a `text(p)` whose `p` binds names** (#1013), each
 /// with the ranges it starts and ends in (`emit_text_edge`): the action reads
 /// the text between them. `cuts` says of each whether its end is cut
-/// (`emit_cuts`).
+/// (`emit_cuts`). Only the binding of `last` is one (`emit_last_bound`).
 fn emit_text_bindings(
 	world: ref EmitWorld,
 	walk: ref EmitWalk,
 	pattern: ref Spanned[Pattern],
+	last: ref collections::BTreeMap[String, i64],
 	mut found: Vec[String],
 	mut ranges: Vec[String],
 	mut cuts: Vec[bool],
@@ -379,20 +439,20 @@ fn emit_text_bindings(
 			match pat.node {
 				Pattern::Ref { args, .. } => {
 					if emit_is_a_binding_text(world, walk, pat.node) {
-						cuts.push(emit_cuts(world, walk, pat.node))
-						emit_text_binding(
-							world,
-							walk,
-							emit_text(world, name),
-							args,
-							found,
-							ranges,
-							cuts,
-						)
+						let said = emit_text(world, name)
+						if emit_is_last_bound(last, said, pat) {
+							let edge = emit_edge_name(world, name, pat)
+							found.push(said)
+							ranges.push(emit_text_range(world, walk, edge, args))
+							cuts.push(emit_cuts(world, walk, pat.node))
+						}
+						for arg in args {
+							emit_text_bindings(world, walk, arg, last, found, ranges, cuts)
+						}
 					} else if emit_is_a_binding_span(world, walk, pat.node, false) {
 						// a span written out element by element (#1197)
 						for arg in args {
-							emit_text_bindings(world, walk, arg, found, ranges, cuts)
+							emit_text_bindings(world, walk, arg, last, found, ranges, cuts)
 						}
 					}
 				},
@@ -402,69 +462,73 @@ fn emit_text_bindings(
 		// an unbound one, under the lowering's own label (#1039)
 		Pattern::Ref { args, .. } => {
 			if emit_is_a_binding_text(world, walk, pattern.node) {
+				let said = emit_hidden_text(pattern)
+				ranges.push(emit_text_range(world, walk, said, args))
+				found.push(said)
 				cuts.push(emit_cuts(world, walk, pattern.node))
-				emit_text_binding(world, walk, emit_hidden_text(pattern), args, found, ranges, cuts)
+				for arg in args {
+					emit_text_bindings(world, walk, arg, last, found, ranges, cuts)
+				}
 			}
 		},
 		Pattern::Seq(parts) => {
 			for part in parts {
-				emit_text_bindings(world, walk, part, found, ranges, cuts)
+				emit_text_bindings(world, walk, part, last, found, ranges, cuts)
 			}
 		},
-		Pattern::Group(pat) => emit_text_bindings(world, walk, pat, found, ranges, cuts),
+		Pattern::Group(pat) => emit_text_bindings(world, walk, pat, last, found, ranges, cuts),
 		// below a repeat, a choice or a built-in a bound `text(..)` is the
 		// backend's own (`grammar_nested`)
 		else => {},
 	}
 }
 
-/// One `text(..)` of `emit_text_bindings` bound to `said`, and those nested
-/// in it.
-fn emit_text_binding(
+/// The range of a `text(..)` whose edges are named after `edge`.
+fn emit_text_range(
 	world: ref EmitWorld,
 	walk: ref EmitWalk,
-	said: String,
+	edge: String,
 	args: ref Vec[Spanned[Pattern]],
-	mut found: Vec[String],
-	mut ranges: Vec[String],
-	mut cuts: Vec[bool],
-) {
-	let from = emit_text_edge(world, walk, said, args, "from")
-	let to = emit_text_edge(world, walk, said, args, "to")
-	found.push(said)
-	ranges.push(f"{from}.start..{to}.end")
-	for arg in args {
-		emit_text_bindings(world, walk, arg, found, ranges, cuts)
-	}
+) -> String {
+	let from = emit_text_edge(world, walk, edge, args, "from")
+	let to = emit_text_edge(world, walk, edge, args, "to")
+	return f"{from}.start..{to}.end"
 }
 
 /// **The names bound to a `bytes(p)`** in a pattern, for a text grammar's
-/// action to see as bytes (ADR-grammar-input-v1 D4).
-fn emit_bytes_bindings(world: ref EmitWorld, pattern: ref Pattern, mut found: Vec[String]) {
+/// action to see as bytes (ADR-grammar-input-v1 D4): only the binding of
+/// `last` (`emit_last_bound`).
+fn emit_bytes_bindings(
+	world: ref EmitWorld,
+	pattern: ref Pattern,
+	last: ref collections::BTreeMap[String, i64],
+	mut found: Vec[String],
+) {
 	match pattern {
-		Pattern::Bind { name, pat } => {
+		Pattern::Bind { name, pat: grouped } => {
+			let pat = emit_ungrouped(grouped)
 			match pat.node {
 				Pattern::Ref { name: called, .. } => {
-					if emit_text(world, called) == "bytes" {
-						found.push(emit_text(world, name))
+					let said = emit_text(world, name)
+					if emit_text(world, called) == "bytes" && emit_is_last_bound(last, said, pat) {
+						found.push(said)
 					}
 				},
 				else => {},
 			}
-			emit_bytes_bindings(world, pat.node, found)
+			emit_bytes_bindings(world, pat.node, last, found)
 		},
 		Pattern::Seq(parts) => {
 			for part in parts {
-				emit_bytes_bindings(world, part.node, found)
+				emit_bytes_bindings(world, part.node, last, found)
 			}
 		},
-		Pattern::Choice(parts) => {
-			for part in parts {
-				emit_bytes_bindings(world, part.node, found)
+		Pattern::Group(pat) => emit_bytes_bindings(world, pat.node, last, found),
+		Pattern::Ref { args, .. } => {
+			for arg in args {
+				emit_bytes_bindings(world, arg.node, last, found)
 			}
 		},
-		Pattern::Repeat { pat, .. } => emit_bytes_bindings(world, pat.node, found),
-		Pattern::Group(pat) => emit_bytes_bindings(world, pat.node, found),
 		else => {},
 	}
 }
@@ -988,10 +1052,10 @@ impl EmitState {
 				heres = heres || emit_writes_a_built_in(world, walk, alt.pattern.node, "here", 0)
 				counts = counts || emit_writes_a_built_in(world, walk, alt.pattern.node, "count", 1)
 				covers = covers
-					|| emit_reads_a_text_in_a_guard(world, walk, alt.pattern)
+					|| emit_reads_covered(world, walk, alt.pattern, false)
 					|| emit_reads_covered_below(world, walk, alt.pattern, false)
 				covers_bytes = covers_bytes
-					|| emit_reads_bytes_in_a_guard(world, walk, alt.pattern)
+					|| emit_reads_covered(world, walk, alt.pattern, true)
 					|| emit_reads_covered_below(world, walk, alt.pattern, true)
 			}
 		}
@@ -1293,9 +1357,11 @@ impl EmitState {
 					// In a text grammar the backend has no `bytes(p)`: it is
 					// `text(p)` there, and the action sees its bytes (ADR-grammar-input-v1
 					// D4).
+					let mut last: collections::BTreeMap[String, i64] = collections::BTreeMap()
+					emit_last_bound(world, walk, alt.pattern.node, last)
 					let mut as_bytes: Vec[String] = []
 					if !bytes {
-						emit_bytes_bindings(world, alt.pattern.node, as_bytes)
+						emit_bytes_bindings(world, alt.pattern.node, last, as_bytes)
 					}
 					let mut as_spans: Vec[String] = []
 					let mut spanned: Vec[String] = []
@@ -1304,6 +1370,7 @@ impl EmitState {
 						world,
 						walk,
 						alt.pattern.node,
+						last,
 						as_spans,
 						spanned,
 						span_cuts,
@@ -1312,7 +1379,7 @@ impl EmitState {
 					let mut as_texts: Vec[String] = []
 					let mut covered: Vec[String] = []
 					let mut text_cuts: Vec[bool] = []
-					emit_text_bindings(world, walk, alt.pattern, as_texts, covered, text_cuts)
+					emit_text_bindings(world, walk, alt.pattern, last, as_texts, covered, text_cuts)
 					// the ends that are cut, first: `_state` is lent before
 					// the reads of `input` below
 					let mut prelude = emit_cut_ends(as_spans, spanned, span_cuts)
@@ -1343,7 +1410,7 @@ impl EmitState {
 					// a bound `bytes(p)` whose `p` binds names is read as it
 					// is, unchecked (#2409)
 					let mut bound_bytes: Vec[String] = []
-					emit_bytes_bindings(world, alt.pattern.node, bound_bytes)
+					emit_bytes_bindings(world, alt.pattern.node, last, bound_bytes)
 					for (name, range) in as_texts.iter().zip(covered.iter()) {
 						if bound_bytes.contains(name) {
 							if bytes {
@@ -1367,7 +1434,9 @@ impl EmitState {
 					// grammar's `__WgCtx`, and a rule that emits lends it as
 					// `__WgAct`, whose `emit` reaches the step's typed sink.
 					if as_texts.len() > 0 || (positions && as_spans.len() > 0) {
-						let lent = if !streams { "&mut input.state" } else if grammar_rule_emits(rule) {
+						let lent = if !streams {
+							"&mut input.state"
+						} else if grammar_rule_emits(rule) {
 							"&mut __WgAct(&mut input.state)"
 						} else {
 							"__WgCtx::cx_mut(&mut input.state)"
@@ -2810,7 +2879,7 @@ impl EmitState {
 		either: bool,
 		tail: EmitTail,
 	) sync throws {
-				// **After a cut, the `throw` is the error** (#2624): no failure
+		// **After a cut, the `throw` is the error** (#2624): no failure
 		// recorded before it competes. Before one, the next alternative is
 		// tried, and what it finds may win.
 		let refusal = if cut { "refused" } else { "turned_down" }

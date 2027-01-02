@@ -159,7 +159,41 @@ pub(crate) fn emit_writes_a_built_in(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '
     }
 }
 
-pub(crate) fn emit_span_bindings(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, pattern: &Pattern, found: &mut Vec<String>, ranges: &mut Vec<String>, cuts: &mut Vec<bool>, nested: bool) {
+pub(crate) fn emit_last_bound(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, pattern: &Pattern, last: &mut collections::BTreeMap<String, i64>) {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Pattern = '__nikaia_again: { return {
+    match pattern {
+        Pattern::Bind { name, pat: grouped } => {
+            let grouped = nikaia_std::boxed::open(grouped); let name = *name;
+            let pat = emit_ungrouped(grouped);
+            match &pat.node {
+                Pattern::Ref { args, .. } => { if emit_is_a_span(world, walk, &pat.node) { for arg in args.iter() { emit_last_bound(world, walk, &arg.node, last); } } else { emit_last_bound(world, walk, &pat.node, last); } },
+                _ => { emit_last_bound(world, walk, &pat.node, last); },
+            }
+            last.insert(emit_text(world, name), pat.span.start as i64);
+        },
+        Pattern::Seq(parts) => { for part in parts.iter() { emit_last_bound(world, walk, &part.node, last); } },
+        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
+        Pattern::Ref { args, .. } => { if emit_a_text_with_names(world, walk, pattern) { for arg in args.iter() { emit_last_bound(world, walk, &arg.node, last); } } },
+        _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
+    }
+}
+
+pub(crate) fn emit_is_last_bound(last: &collections::BTreeMap<String, i64>, said: &str, pat: &Spanned<Pattern>) -> bool {
+    let at = match last.get(nikaia_std::index::as_text(&said)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return false };
+    at == pat.span.start as i64
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn emit_span_bindings(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, pattern: &Pattern, last: &collections::BTreeMap<String, i64>, found: &mut Vec<String>, ranges: &mut Vec<String>, cuts: &mut Vec<bool>, nested: bool) {
     let mut pattern = pattern;
     let mut nested = nested;
     loop {
@@ -169,13 +203,14 @@ pub(crate) fn emit_span_bindings(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '
         Pattern::Bind { name, pat: grouped } => {
             let grouped = nikaia_std::boxed::open(grouped); let name = *name;
             let pat = emit_ungrouped(grouped);
-            if emit_is_a_span(world, walk, &pat.node) {
-                let said = emit_text(world, name);
+            let said = emit_text(world, name);
+            if emit_is_a_span(world, walk, &pat.node) && emit_is_last_bound(last, &said, pat) {
                 match &pat.node {
                     Pattern::Ref { args, .. } => {
                         if emit_is_a_binding_span(world, walk, &pat.node, nested) {
-                            let from = emit_text_edge(world, walk, &said, args, "from");
-                            let to = emit_text_edge(world, walk, &said, args, "to");
+                            let edge = emit_edge_name(world, name, pat);
+                            let from = emit_text_edge(world, walk, &edge, args, "from");
+                            let to = emit_text_edge(world, walk, &edge, args, "to");
                             ranges.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = from, __nikaia_f1 = to] 12 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.start..{}.end", __nikaia_f0, __nikaia_f1));
                         } else { ranges.push(nikaia_std::block::Text::from(said.to_string())); }
                     },
@@ -186,11 +221,11 @@ pub(crate) fn emit_span_bindings(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '
             }
             break '__nikaia_again (&pat.node, nested);
         },
-        Pattern::Seq(parts) => { for part in parts.iter() { emit_span_bindings(world, walk, &part.node, found, ranges, cuts, nested); } },
-        Pattern::Choice(parts) => { for part in parts.iter() { emit_span_bindings(world, walk, &part.node, found, ranges, cuts, true); } },
+        Pattern::Seq(parts) => { for part in parts.iter() { emit_span_bindings(world, walk, &part.node, last, found, ranges, cuts, nested); } },
+        Pattern::Choice(parts) => { for part in parts.iter() { emit_span_bindings(world, walk, &part.node, last, found, ranges, cuts, true); } },
         Pattern::Ref { args, .. } => {
             let open = !nested && (emit_is_a_binding_span(world, walk, pattern, false) || emit_is_a_binding_text(world, walk, pattern));
-            for arg in args.iter() { emit_span_bindings(world, walk, &arg.node, found, ranges, cuts, !open); }
+            for arg in args.iter() { emit_span_bindings(world, walk, &arg.node, last, found, ranges, cuts, !open); }
         },
         Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again (&pat.node, true); },
         Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again (&pat.node, nested); },
@@ -205,7 +240,7 @@ pub(crate) fn emit_span_bindings(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '
     }
 }
 
-pub(crate) fn emit_text_bindings(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, pattern: &Spanned<Pattern>, found: &mut Vec<String>, ranges: &mut Vec<String>, cuts: &mut Vec<bool>) {
+pub(crate) fn emit_text_bindings(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, pattern: &Spanned<Pattern>, last: &collections::BTreeMap<String, i64>, found: &mut Vec<String>, ranges: &mut Vec<String>, cuts: &mut Vec<bool>) {
     let mut pattern = pattern;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -217,20 +252,29 @@ pub(crate) fn emit_text_bindings(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '
             match &pat.node {
                 Pattern::Ref { args, .. } => {
                     if emit_is_a_binding_text(world, walk, &pat.node) {
-                        cuts.push(emit_cuts(world, walk, &pat.node));
-                        emit_text_binding(world, walk, emit_text(world, name), args, found, ranges, cuts);
-                    } else if emit_is_a_binding_span(world, walk, &pat.node, false) { for arg in args.iter() { emit_text_bindings(world, walk, arg, found, ranges, cuts); } }
+                        let said = emit_text(world, name);
+                        if emit_is_last_bound(last, &said, pat) {
+                            let edge = emit_edge_name(world, name, pat);
+                            found.push(said);
+                            ranges.push(emit_text_range(world, walk, &edge, args));
+                            cuts.push(emit_cuts(world, walk, &pat.node));
+                        }
+                        for arg in args.iter() { emit_text_bindings(world, walk, arg, last, found, ranges, cuts); }
+                    } else if emit_is_a_binding_span(world, walk, &pat.node, false) { for arg in args.iter() { emit_text_bindings(world, walk, arg, last, found, ranges, cuts); } }
                 },
                 _ => { },
             }
         },
         Pattern::Ref { args, .. } => {
             if emit_is_a_binding_text(world, walk, &pattern.node) {
+                let said = emit_hidden_text(pattern);
+                ranges.push(emit_text_range(world, walk, &said, args));
+                found.push(said);
                 cuts.push(emit_cuts(world, walk, &pattern.node));
-                emit_text_binding(world, walk, emit_hidden_text(pattern), args, found, ranges, cuts);
+                for arg in args.iter() { emit_text_bindings(world, walk, arg, last, found, ranges, cuts); }
             }
         },
-        Pattern::Seq(parts) => { for part in parts.iter() { emit_text_bindings(world, walk, part, found, ranges, cuts); } },
+        Pattern::Seq(parts) => { for part in parts.iter() { emit_text_bindings(world, walk, part, last, found, ranges, cuts); } },
         Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again pat; },
         _ => { },
     }
@@ -242,35 +286,34 @@ pub(crate) fn emit_text_bindings(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '
     }
 }
 
-pub(crate) fn emit_text_binding(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, said: String, args: &[Spanned<Pattern>], found: &mut Vec<String>, ranges: &mut Vec<String>, cuts: &mut Vec<bool>) {
-    let from = emit_text_edge(world, walk, &said, args, "from");
-    let to = emit_text_edge(world, walk, &said, args, "to");
-    found.push(said);
-    ranges.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = from, __nikaia_f1 = to] 12 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.start..{}.end", __nikaia_f0, __nikaia_f1));
-    for arg in args.iter() { emit_text_bindings(world, walk, arg, found, ranges, cuts); }
+pub(crate) fn emit_text_range(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, edge: &str, args: &[Spanned<Pattern>]) -> String {
+    let from = emit_text_edge(world, walk, edge, args, "from");
+    let to = emit_text_edge(world, walk, edge, args, "to");
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = from, __nikaia_f1 = to] 12 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.start..{}.end", __nikaia_f0, __nikaia_f1)
 }
 
-pub(crate) fn emit_bytes_bindings(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &Pattern, found: &mut Vec<String>) {
+pub(crate) fn emit_bytes_bindings(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &Pattern, last: &collections::BTreeMap<String, i64>, found: &mut Vec<String>) {
     let mut pattern = pattern;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Pattern = '__nikaia_again: { return {
     match pattern {
-        Pattern::Bind { name, pat } => {
-            let pat = nikaia_std::boxed::open(pat); let name = *name;
+        Pattern::Bind { name, pat: grouped } => {
+            let grouped = nikaia_std::boxed::open(grouped); let name = *name;
+            let pat = emit_ungrouped(grouped);
             match &pat.node {
                 Pattern::Ref { name: called, .. } => {
                     let called = *called;
-                    if emit_text(world, called) == "bytes" { found.push(emit_text(world, name)); }
+                    let said = emit_text(world, name);
+                    if emit_text(world, called) == "bytes" && emit_is_last_bound(last, &said, pat) { found.push(said); }
                 },
                 _ => { },
             }
             break '__nikaia_again &pat.node;
         },
-        Pattern::Seq(parts) => { for part in parts.iter() { emit_bytes_bindings(world, &part.node, found); } },
-        Pattern::Choice(parts) => { for part in parts.iter() { emit_bytes_bindings(world, &part.node, found); } },
-        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
+        Pattern::Seq(parts) => { for part in parts.iter() { emit_bytes_bindings(world, &part.node, last, found); } },
         Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
+        Pattern::Ref { args, .. } => { for arg in args.iter() { emit_bytes_bindings(world, &arg.node, last, found); } },
         _ => { },
     }
 } };
@@ -521,8 +564,8 @@ impl EmitState {
                 spans = spans || emit_writes_a_built_in(world, &walk, &alt.pattern.node, "span", 1);
                 heres = heres || emit_writes_a_built_in(world, &walk, &alt.pattern.node, "here", 0);
                 counts = counts || emit_writes_a_built_in(world, &walk, &alt.pattern.node, "count", 1);
-                covers = covers || emit_reads_a_text_in_a_guard(world, &walk, &alt.pattern) || emit_reads_covered_below(world, &walk, &alt.pattern, false);
-                covers_bytes = covers_bytes || emit_reads_bytes_in_a_guard(world, &walk, &alt.pattern) || emit_reads_covered_below(world, &walk, &alt.pattern, true);
+                covers = covers || emit_reads_covered(world, &walk, &alt.pattern, false) || emit_reads_covered_below(world, &walk, &alt.pattern, false);
+                covers_bytes = covers_bytes || emit_reads_covered(world, &walk, &alt.pattern, true) || emit_reads_covered_below(world, &walk, &alt.pattern, true);
             }
         }
         if covers {
@@ -715,16 +758,18 @@ impl EmitState {
                     self.emit_pattern(world, walk, out, host, &alt.pattern)?;
                     out.push("\n            -> ");
                     let action_at = out.mark();
+                    let mut last: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
+                    emit_last_bound(world, &walk, &alt.pattern.node, &mut last);
                     let mut as_bytes: Vec<String> = vec![];
-                    if !bytes { emit_bytes_bindings(world, &alt.pattern.node, &mut as_bytes); }
+                    if !bytes { emit_bytes_bindings(world, &alt.pattern.node, &last, &mut as_bytes); }
                     #[allow(unused_mut)] let mut as_spans: Vec<String> = vec![];
                     let mut spanned: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut as_spans = as_spans;
                     let mut span_cuts: Vec<bool> = vec![];
-                    emit_span_bindings(world, &walk, &alt.pattern.node, &mut as_spans, &mut spanned, &mut span_cuts, false);
+                    emit_span_bindings(world, &walk, &alt.pattern.node, &last, &mut as_spans, &mut spanned, &mut span_cuts, false);
                     #[allow(unused_mut)] let mut as_texts: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut as_spans = as_spans;
                     #[allow(unused_mut)] let mut covered: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut as_texts = as_texts;
                     let mut text_cuts: Vec<bool> = vec![];
-                    emit_text_bindings(world, &walk, &alt.pattern, &mut as_texts, &mut covered, &mut text_cuts);
+                    emit_text_bindings(world, &walk, &alt.pattern, &last, &mut as_texts, &mut covered, &mut text_cuts);
                     let mut prelude = emit_cut_ends(&as_spans, &mut spanned, &span_cuts); #[allow(unused_mut, clippy::redundant_locals)] let mut as_texts = as_texts; #[allow(unused_mut, clippy::redundant_locals)] let mut covered = covered;
                     prelude = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = prelude, __nikaia_f1 = emit_cut_ends(&as_texts, &mut covered, &text_cuts)] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1);
                     let mut bound_names: Vec<String> = vec![];
@@ -736,7 +781,7 @@ impl EmitState {
                         prelude = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = prelude, __nikaia_f1 = escaped_name(name), __nikaia_f2 = made] 9 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}let {} = {}; ", __nikaia_f0, __nikaia_f1, __nikaia_f2);
                     }
                     let mut bound_bytes: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut as_texts = as_texts; #[allow(unused_mut, clippy::redundant_locals)] let mut covered = covered;
-                    emit_bytes_bindings(world, &alt.pattern.node, &mut bound_bytes);
+                    emit_bytes_bindings(world, &alt.pattern.node, &last, &mut bound_bytes);
                     for (name, range) in as_texts.iter().zip(covered.iter()) { if nikaia_std::list::contains(&bound_bytes, &name) { if bytes { prelude = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = prelude, __nikaia_f1 = escaped_name(name), __nikaia_f2 = range] 52 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}let {} = ::nikaia_std::grammar::covered_raw(input, {}); ", __nikaia_f0, __nikaia_f1, __nikaia_f2); } else { prelude = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = prelude, __nikaia_f1 = escaped_name(name), __nikaia_f2 = range] 59 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}let {} = ::nikaia_std::grammar::covered(input, {}).as_bytes(); ", __nikaia_f0, __nikaia_f1, __nikaia_f2); } } else if bytes { prelude = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = prelude, __nikaia_f1 = escaped_name(name), __nikaia_f2 = range] 68 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}let {} = ::nikaia_std::grammar::covered_bytes::<_, __WgEr>(input, {})?; ", __nikaia_f0, __nikaia_f1, __nikaia_f2); } else { prelude = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = prelude, __nikaia_f1 = escaped_name(name), __nikaia_f2 = range] 48 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}let {} = ::nikaia_std::grammar::covered(input, {}); ", __nikaia_f0, __nikaia_f1, __nikaia_f2); } }
                     if !as_texts.is_empty() || positions && !as_spans.is_empty() {
                         let lent = if !streams { "&mut input.state" } else if grammar_rule_emits(rule) { "&mut __WgAct(&mut input.state)" } else { "__WgCtx::cx_mut(&mut input.state)" };

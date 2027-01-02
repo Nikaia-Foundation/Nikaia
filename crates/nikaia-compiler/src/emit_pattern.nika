@@ -116,7 +116,7 @@ impl EmitState {
 									walk,
 									out,
 									host,
-									emit_text(world, name),
+									emit_edge_name(world, name, pat),
 									args,
 								)
 								return
@@ -151,7 +151,7 @@ impl EmitState {
 								walk,
 								out,
 								host,
-								emit_text(world, name),
+								emit_edge_name(world, name, pat),
 								args,
 							)
 							walk.grammar_raw = raw
@@ -966,26 +966,56 @@ fn emit_texts_a_guard_reads(
 	patterns: ref Vec[Spanned[Pattern]],
 	at: i64,
 ) {
+	for one in emit_covered_reads(world, walk, patterns, at) {
+		let mut rule = if one.raw { emit_covered_bytes_rule() } else { emit_covered_rule() }
+		if one.cut {
+			rule = f"{rule}_cut"
+			walk.grammar_cuts.insert(rule.clone())
+		}
+		out.push(f" {one.name}:{rule}(at = {one.range})")
+	}
+}
+
+/// One `text(..)` or, with `raw`, `bytes(..)` a later guard reads.
+struct EmitCoveredRead {
+	name: String,
+	range: String,
+	cut: bool,
+	raw: bool,
+}
+
+/// **The texts bound by the element of `patterns` at `at` that a later one
+/// reads in a guard** (#1033): of a name the element binds twice, the last
+/// (#6397).
+fn emit_covered_reads(
+	world: ref EmitWorld,
+	walk: ref EmitWalk,
+	patterns: ref Vec[Spanned[Pattern]],
+	at: i64,
+) -> Vec[EmitCoveredRead] {
+	let mut reads: Vec[EmitCoveredRead] = []
+	let element = patterns.get(at) ?? return reads
+	let mut last: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	emit_last_bound(world, walk, element.node, last)
 	let mut names: Vec[String] = []
 	let mut ranges: Vec[String] = []
 	let mut cuts: Vec[bool] = []
-	emit_text_bindings(world, walk, patterns[at], names, ranges, cuts)
+	emit_text_bindings(world, walk, element, last, names, ranges, cuts)
 	let mut as_bytes: Vec[String] = []
-	emit_bytes_bindings(world, patterns[at].node, as_bytes)
+	emit_bytes_bindings(world, element.node, last, as_bytes)
 	for ((name, range), cut) in names.iter().zip(ranges.iter()).zip(cuts.iter()) {
 		if patterns.iter().skip(at + 1).any(fn(later) {
 			emit_guard_reads(world, later.node, name)
 		}) {
-			let mut rule = if as_bytes.contains(name) { emit_covered_bytes_rule() } else {
-				emit_covered_rule()
-			}
-			if cut {
-				rule = f"{rule}_cut"
-				walk.grammar_cuts.insert(rule.clone())
-			}
-			out.push(f" {name}:{rule}(at = {range})")
+			reads.push(EmitCoveredRead {
+				name: name.clone(),
+				range: range.clone(),
+				cut: cut,
+				raw: as_bytes.contains(name),
+			})
 		}
 	}
+	return reads
 }
 
 /// Whether a guard anywhere in a pattern names `name`.
@@ -1247,11 +1277,12 @@ fn emit_reads_covered_below(
 	bytes: bool,
 ) -> bool {
 	return match pattern.node {
-		Pattern::Seq(parts) => (emit_reads_inside_a_text(world, walk, parts) && if bytes {
-			emit_reads_bytes_in_a_guard(world, walk, pattern)
-		} else {
-			emit_reads_a_text_in_a_guard(world, walk, pattern)
-		})
+		Pattern::Seq(parts) => (emit_reads_inside_a_text(world, walk, parts) && emit_reads_covered(
+			world,
+			walk,
+			pattern,
+			bytes,
+		))
 			|| parts.iter().any(fn(part) { emit_reads_covered_below(world, walk, part, bytes) }),
 		Pattern::Choice(parts) => parts.iter().any(fn(part) {
 			emit_reads_covered_below(world, walk, part, bytes)
@@ -1267,41 +1298,33 @@ fn emit_reads_covered_below(
 	}
 }
 
-/// Whether a guard of an alternative reads a bound `text(..)` of it, so
-/// that the grammar needs the `__nikaia_covered` rule (#1033).
-fn emit_reads_a_text_in_a_guard(
+/// Whether a guard of an alternative reads a bound `text(..)` of it, or with
+/// `bytes` a `bytes(..)`, so that the grammar needs the `__nikaia_covered`
+/// rule (#1033), or `__nikaia_covered_bytes` (#2409).
+fn emit_reads_covered(
 	world: ref EmitWorld,
 	walk: ref EmitWalk,
 	pattern: ref Spanned[Pattern],
+	bytes: bool,
 ) -> bool {
-	let mut names: Vec[String] = []
-	let mut ranges: Vec[String] = []
-	let mut cuts: Vec[bool] = []
-	emit_text_bindings(world, walk, pattern, names, ranges, cuts)
-	let mut as_bytes: Vec[String] = []
-	emit_bytes_bindings(world, pattern.node, as_bytes)
-	return names.iter().any(fn(name) {
-		!as_bytes.contains(name) && emit_guard_reads(world, pattern.node, name)
-	})
-}
-
-/// Whether a guard of an alternative reads a bound `bytes(..)` whose
-/// pattern binds names, so that the grammar needs the
-/// `__nikaia_covered_bytes` rule (#2409).
-fn emit_reads_bytes_in_a_guard(
-	world: ref EmitWorld,
-	walk: ref EmitWalk,
-	pattern: ref Spanned[Pattern],
-) -> bool {
-	let mut names: Vec[String] = []
-	let mut ranges: Vec[String] = []
-	let mut cuts: Vec[bool] = []
-	emit_text_bindings(world, walk, pattern, names, ranges, cuts)
-	let mut as_bytes: Vec[String] = []
-	emit_bytes_bindings(world, pattern.node, as_bytes)
-	return names.iter().any(fn(name) {
-		as_bytes.contains(name) && emit_guard_reads(world, pattern.node, name)
-	})
+	return match pattern.node {
+		Pattern::Seq(parts) => {
+			for at in 0..<parts.len() {
+				if emit_covered_reads(world, walk, parts, at).iter().any(fn(one) {
+					one.raw == bytes
+				}) {
+					return true
+				}
+			}
+			return parts.iter().any(fn(part) { emit_reads_covered(world, walk, part, bytes) })
+		},
+		Pattern::Bind { pat, .. } => emit_reads_covered(world, walk, pat, bytes),
+		Pattern::Group(pat) => emit_reads_covered(world, walk, pat, bytes),
+		Pattern::Ref { args, .. } => args.iter().any(fn(arg) {
+			emit_reads_covered(world, walk, arg, bytes)
+		}),
+		else => false,
+	}
 }
 
 /// The rule a guard's bound `bytes(..)` is read by, unchecked (#2409).
@@ -1353,6 +1376,16 @@ fn emit_hidden_text(pattern: ref Spanned[Pattern]) -> String {
 	return f"__nikaia_text_{pattern.span.start}"
 }
 
+/// **What the edges of the pattern `pat` a label binds are named after**: the
+/// label and its place, since a name may be bound twice (#6397).
+fn emit_edge_name(
+	world: ref EmitWorld,
+	name: parsing::Symbol,
+	pat: ref Spanned[Pattern],
+) -> String {
+	return f"{emit_text(world, name)}_{pat.span.start}"
+}
+
 /// **Where the text bound to `name` starts or ends** (`at` is `from` or
 /// `to`, #1013): the range of its first or last element, or of the nested
 /// bound `text(..)` that element is.
@@ -1388,7 +1421,7 @@ fn emit_text_edge_of(
 					Pattern::Ref { args: within, .. } => return emit_text_edge(
 						world,
 						walk,
-						emit_text(world, inner),
+						emit_edge_name(world, inner, pat),
 						within,
 						at,
 					),

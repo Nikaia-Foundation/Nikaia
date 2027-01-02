@@ -8824,14 +8824,14 @@ pub(crate) fn bind_grammar_pattern(gname: &str, rules: &collections::BTreeSet<St
             let kinds = grammar_pattern_kinds(gname, rules, &pat.node, ask, walk);
             let mut local = plain_local(kinds);
             local.of = grammar_bound_struct(gname, rules, &pat.node, ask, &walk);
+            bind_grammar_pattern(gname, rules, &pat.node, ask, walk);
             bind_tier_local(nikaia_std::block::Text::from(ask.names.resolve(&name).to_string()), local, walk);
-            break '__nikaia_again &pat.node;
         },
         Pattern::Seq(parts) => { for part in parts.iter() { bind_grammar_pattern(gname, rules, &part.node, ask, walk); } },
-        Pattern::Choice(parts) => { for part in parts.iter() { bind_grammar_pattern(gname, rules, &part.node, ask, walk); } },
+        Pattern::Choice(parts) => { for part in parts.iter() { bind_grammar_below(gname, rules, &part.node, ask, walk); } },
         Pattern::Ref { args, .. } => { for arg in args.iter() { bind_grammar_pattern(gname, rules, &arg.node, ask, walk); } },
-        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
-        Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
+        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); bind_grammar_below(gname, rules, &pat.node, ask, walk); },
+        Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); bind_grammar_below(gname, rules, &pat.node, ask, walk); },
         Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
         Pattern::Guard { cond, .. } => { tier_expr(cond, ask, walk); },
         _ => { },
@@ -8842,6 +8842,12 @@ pub(crate) fn bind_grammar_pattern(gname: &str, rules: &collections::BTreeSet<St
             pattern = __nikaia_next;
         }
     }
+}
+
+pub(crate) fn bind_grammar_below(gname: &str, rules: &collections::BTreeSet<String>, pattern: &Pattern, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
+    open_tier_scope(walk);
+    bind_grammar_pattern(gname, rules, pattern, ask, walk);
+    close_tier_scope(walk);
 }
 
 pub(crate) fn grammar_bound_struct(gname: &str, rules: &collections::BTreeSet<String>, pattern: &Pattern, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &TierWalk) -> Option<String> {

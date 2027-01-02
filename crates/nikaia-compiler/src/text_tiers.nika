@@ -12290,10 +12290,10 @@ fn method_kinds(
 	// **Not a method of that name on another type of `std`**: `take` of a
 	// `text::Cursor` hands back a view of its text, and is asked below.
 	if (method == "filter"
-		|| method == "rev"
-		|| method == "skip"
-		|| method == "take"
-		|| method == "step_by") && !std_method_views(method, of, ask) {
+			|| method == "rev"
+			|| method == "skip"
+			|| method == "take"
+			|| method == "step_by") && !std_method_views(method, of, ask) {
 		return received
 	}
 	// **`cloned()` of a walk of a list is text of its own**
@@ -13555,17 +13555,19 @@ fn bind_grammar_pattern(
 			let kinds = grammar_pattern_kinds(gname, rules, pat.node, ask, walk)
 			let mut local = plain_local(kinds)
 			local.of = grammar_bound_struct(gname, rules, pat.node, ask, walk)
-			bind_tier_local(ask.names.resolve(name).clone(), local, walk)
+			// the label after the names inside, which it covers (#6397)
 			bind_grammar_pattern(gname, rules, pat.node, ask, walk)
+			bind_tier_local(ask.names.resolve(name).clone(), local, walk)
 		}
 		Pattern::Seq(parts) => {
 			for part in parts {
 				bind_grammar_pattern(gname, rules, part.node, ask, walk)
 			}
 		}
+		// a name below a choice or a repeat ends with it (Part II 10.8)
 		Pattern::Choice(parts) => {
 			for part in parts {
-				bind_grammar_pattern(gname, rules, part.node, ask, walk)
+				bind_grammar_below(gname, rules, part.node, ask, walk)
 			}
 		}
 		Pattern::Ref { args, .. } => {
@@ -13573,8 +13575,8 @@ fn bind_grammar_pattern(
 				bind_grammar_pattern(gname, rules, arg.node, ask, walk)
 			}
 		}
-		Pattern::Repeat { pat, .. } => bind_grammar_pattern(gname, rules, pat.node, ask, walk),
-		Pattern::Counted { pat, .. } => bind_grammar_pattern(gname, rules, pat.node, ask, walk),
+		Pattern::Repeat { pat, .. } => bind_grammar_below(gname, rules, pat.node, ask, walk),
+		Pattern::Counted { pat, .. } => bind_grammar_below(gname, rules, pat.node, ask, walk),
 		Pattern::Group(pat) => bind_grammar_pattern(gname, rules, pat.node, ask, walk),
 		// A guard's condition is walked in pattern order, after the labels
 		// before it are bound: a call in it is a call site (#1032).
@@ -13583,6 +13585,19 @@ fn bind_grammar_pattern(
 		}
 		else => {},
 	}
+}
+
+/// `bind_grammar_pattern` in a scope of its own.
+fn bind_grammar_below(
+	gname: String,
+	rules: ref collections::BTreeSet[String],
+	pattern: ref Pattern,
+	ask: ref TierAsk,
+	mut walk: TierWalk,
+) {
+	open_tier_scope(walk)
+	bind_grammar_pattern(gname, rules, pattern, ask, walk)
+	close_tier_scope(walk)
 }
 
 /// The struct a label binds where its pattern is a rule of the grammar

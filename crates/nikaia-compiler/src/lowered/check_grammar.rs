@@ -395,14 +395,14 @@ impl CheckState {
         match pattern {
             Pattern::Bind { name, pat } => {
                 let pat = nikaia_std::boxed::open(pat); let name = *name;
-                let ty = self.pattern_type(world, &pat.node, rules);
-                self.next_binding = self.next_binding + 1;
-                out.push(CheckLocal::free(nikaia_std::block::Text::from(world.words.resolve(&name).to_string()), ty, self.next_binding));
                 let inner = grammar_ungrouped(&pat.node);
                 match inner {
                     Pattern::Ref { args, .. } if !args.is_empty() && grammar_a_span_call(world, inner, rules) => { for bound in self.bindings_of(world, &unsafe { nikaia_std::proven::read(&args, (0) as usize) }.node, rules) { out.push(bound); } },
                     _ => { for bound in self.bindings_of(world, &pat.node, rules) { out.push(bound); } },
                 }
+                let ty = self.pattern_type(world, &pat.node, rules);
+                self.next_binding = self.next_binding + 1;
+                out.push(CheckLocal::free(nikaia_std::block::Text::from(world.words.resolve(&name).to_string()), ty, self.next_binding));
             },
             Pattern::Seq(parts) => { for part in parts.iter() { for inner in self.bindings_of(world, &part.node, rules) { out.push(inner); } } },
             Pattern::Ref { args, .. } if grammar_a_text_call(world, pattern, rules) => { for arg in args.iter() { for inner in self.bindings_of(world, &arg.node, rules) { out.push(inner); } } },

@@ -1,4 +1,4 @@
-// Known defect: `s:text(s:N ",")` in a rule with an `i64` result fails with `error[NK1343]` (#6397)
+// A name bound twice in a grammar is the one bound last (#6397).
 // A name a grammar binds twice is the one bound last, for a guard as for the
 // action: a label binds after the pattern it stands on, so after every name
 // inside that (Part II 10.8).
