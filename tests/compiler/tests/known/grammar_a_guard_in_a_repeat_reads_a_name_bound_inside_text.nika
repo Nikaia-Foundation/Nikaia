@@ -1,0 +1,68 @@
+// Known defect: A guard in a repeated group reads a name bound inside `text(..)` (#6396)
+// What the pattern inside a `text(..)` binds is in scope for what follows in
+// the sequence, a guard, a rule's value and a bound, below a repeat and a
+// choice as at the top of a rule (Part II 10.8).
+
+grammar G {
+	rule WS = "" -> { }
+	rule N -> i64 = t:digit+ -> { t.bytes.len() }
+	rule Less(n: i64) -> i64 = m:i64 if(m < n) -> { m }
+	entry rule labelled -> i64 = r:(s:text(d:N) if(d < 5) ";")+ eof -> { r.len() }
+	entry rule plain -> i64 = (s:text(d:N) if(d < 5) ";")+ eof -> { 1 }
+	entry rule unbound -> i64 = (text(d:N) if(d < 5) ";")* eof -> { 2 }
+	entry rule both -> i64 = (s:text("<" d:N ">") if(d < 5 && s != "<12>") ";")+ eof -> { 3 }
+	entry rule either -> i64 = ((s:text(d:N) if(d < 5) ";") | "x")+ eof -> { 4 }
+	entry rule nested -> i64 = (s:text(t:text(a:alpha1 d:i64) ";") if(d < 5 && t != "a1"))
+		+ eof -> { 5 }
+	entry rule value -> i64 = (text("<" d:i64 ">") m:Less(d) ";")+ eof -> { 6 }
+	entry rule bound -> i64 = (s:text(d:i64) ":" "x"{d} ";")+ eof -> { 7 }
+	entry rule deeper -> i64 = (text(d:N) (":" if(d < 5) | "!"))+ eof -> { 8 }
+}
+
+// whitespace is skipped, and a text ends where its last part did
+grammar Spaced {
+	rule N -> i64 = t:digit+ -> { t.bytes.len() }
+	entry rule run -> i64 = (s:text("a" d:N "b"?) if(d < 5 && s != "a 12") ";")+ eof -> { 9 }
+}
+
+grammar B {
+	rule WS = "" -> { }
+	rule N -> i64 = t:digit+ -> { t.bytes.len() }
+	entry rule run -> i64 = (s:text("<" d:N ">") if(d < 5 && s != "<12>") ";")+ eof -> { 10 }
+	entry rule raw -> i64 = (s:bytes(d:N) if(d < 5) ";")+ eof -> { 11 }
+}
+
+fn bytes_of(s: String) -> Bytes {
+	return Bytes(s.bytes().collect())
+}
+
+fn main() throws {
+	println(G::labelled("12;345;") catch { -1 })
+	println(G::labelled("12;34567;") catch { -1 })
+	println(G::plain("12;345;") catch { -1 })
+	println(G::plain("12;34567;") catch { -1 })
+	println(G::unbound("12;345;") catch { -1 })
+	println(G::unbound("12;34567;") catch { -1 })
+	println(G::both("<1>;<345>;") catch { -1 })
+	println(G::both("<1>;<34567>;") catch { -1 })
+	println(G::both("<1>;<12>;") catch { -1 })
+	println(G::either("12;x345;") catch { -1 })
+	println(G::either("12;x34567;") catch { -1 })
+	println(G::nested("b1;a2;") catch { -1 })
+	println(G::nested("b1;a1;") catch { -1 })
+	println(G::nested("b1;a7;") catch { -1 })
+	println(G::value("<4>3;<2>1;") catch { -1 })
+	println(G::value("<4>3;<2>2;") catch { -1 })
+	println(G::bound("3:xxx;1:x;") catch { -1 })
+	println(G::bound("3:xxx;1:xx;") catch { -1 })
+	println(G::deeper("12:34567!") catch { -1 })
+	println(G::deeper("12:34567:") catch { -1 })
+	println(Spaced::run("a 1 ; a 345 b ;") catch { -1 })
+	println(Spaced::run("a 1 ; a 12 ;") catch { -1 })
+	println(Spaced::run("a 1 ; a 34567 ;") catch { -1 })
+	println(B::run(bytes_of("<1>;<345>;")) catch { -1 })
+	println(B::run(bytes_of("<1>;<12>;")) catch { -1 })
+	println(B::run(bytes_of("<1>;<34567>;")) catch { -1 })
+	println(B::raw(bytes_of("12;345;")) catch { -1 })
+	println(B::raw(bytes_of("12;34567;")) catch { -1 })
+}
