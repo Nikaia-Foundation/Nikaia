@@ -1,0 +1,3 @@
+Fact: Grammar | The generator binds the names of a plain group at the top of an alternative and of a one-element group anywhere, but not of a group of several elements below a repeat or a choice; `emit_open_groups` writes such a group out where a later part reads its name (2027-01-02, b05474fe4d).
+Fact: Grammar | What the generator hands on can be tried before the check allows it by binding the same name with the same type earlier in the sequence, `d:N "," (d:N "-") if(d == 2)`, and seeing which value is compared (2027-01-02, c73de224a9).
+Fact: Core | `nikaia test --bless` writes no `.stderr` for a new test that is refused until an empty `.stderr` file exists beside it (2027-01-02, b05474fe4d).

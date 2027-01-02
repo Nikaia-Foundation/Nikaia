@@ -1,0 +1,1 @@
+Fact: Tests and the gate | A change to `written_expression` alters the quoted text in `.bounds` files, in `it` tests that look up report lines (`facts_of_the_walk`, `prove_through_loops`) and in test programs that filter report rows by text, so search all three for the old text before building (2027-01-01, on 593aa97770).
