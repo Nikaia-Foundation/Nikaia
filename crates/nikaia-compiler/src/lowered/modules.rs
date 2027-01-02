@@ -22,13 +22,13 @@ pub fn a_use_refused(names: &winnow_grammar::InternerContext, items: &[Spanned<I
             let of = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match usable.packages.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&one| { one.written == *first }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } });
             match of {
                 None => { },
-                Some(of) => { return Some(modules_path_of_a_package(of, &segments, item.span.clone())); },
+                Some(of) => { return Some(modules_path_of_a_package(of, &segments, item.span)); },
             }
             let notes: Vec<String> = if alone { vec![] } else { vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(segments.join("/"))] 89 + nikaia_std::block::room(__nikaia_f0), "A path names a directory of the project, and there's no `src/{}/` with `.nika` files in it.", __nikaia_f0)] };
-            return Some(refusal("NK1337", item.span.clone(), String::from("`use` takes a package name only, not a path into it."), notes, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first, __nikaia_f1 = written] 39 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `use {}`, and `{}` where you need it.", __nikaia_f0, __nikaia_f1)));
+            return Some(refusal("NK1337", item.span, String::from("`use` takes a package name only, not a path into it."), notes, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first, __nikaia_f1 = written] 39 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `use {}`, and `{}` where you need it.", __nikaia_f0, __nikaia_f1)));
         }
         let called = alias_of(names, &item.node);
-        if !called.is_empty() { named.push_in((written, called, item.span.clone()), nikaia_std::block::place::Block); } else { named.push_in((written, project_members_prefix(&nikaia_std::block::Text::from(segments.join("::"))), item.span.clone()), nikaia_std::block::place::Block); }
+        if !called.is_empty() { named.push_in((written, called, item.span), nikaia_std::block::place::Block); } else { named.push_in((written, project_members_prefix(&nikaia_std::block::Text::from(segments.join("::"))), item.span), nikaia_std::block::place::Block); }
     }
     let mut once: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (_, called, span) in named.iter() {

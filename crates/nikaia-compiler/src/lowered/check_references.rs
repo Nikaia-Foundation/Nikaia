@@ -336,7 +336,7 @@ impl CheckState {
                 _ => { },
             }
             if takes_a_receiver { return true; }
-            self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1137"), message: String::from("You don't need the `ref` here: the compiler lends where it's needed."), notes: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 135 + nikaia_std::block::room(__nikaia_f0), "`{}` only reads this argument, so it's lent already. Whether an argument is lent or handed over is decided by the function, not the call.", __nikaia_f0)], help: Some(String::from("Remove the `ref`.")), labels: vec![], edit: None });
+            self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: *span, code: String::from("NK1137"), message: String::from("You don't need the `ref` here: the compiler lends where it's needed."), notes: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 135 + nikaia_std::block::room(__nikaia_f0), "`{}` only reads this argument, so it's lent already. Whether an argument is lent or handed over is decided by the function, not the call.", __nikaia_f0)], help: Some(String::from("Remove the `ref`.")), labels: vec![], edit: None });
             return true;
         }
         let found_nullable = check_reference_nullable(found);

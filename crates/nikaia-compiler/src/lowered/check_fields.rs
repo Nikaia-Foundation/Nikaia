@@ -131,7 +131,7 @@ impl CheckState {
         }
         self.facts.plain_reaches.insert(fact_key(reach));
         let note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what, __nikaia_f1 = plain] 177 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`?.` is for a value that may be missing: it reaches the {} when there's something there and gives `null` otherwise. A type without `?` always has a value, so this is the plain `{}`.", __nikaia_f0, __nikaia_f1);
-        self.findings.push(CheckFinding { severity: CheckSeverity::Warning, span: span.clone(), code: String::from("NK1217"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = on.shown()] 47 + nikaia_std::block::room(__nikaia_f0), "You don't need `?.` here: a `{}` is never absent.", __nikaia_f0), notes: vec![note], help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = plain] 9 + nikaia_std::block::room(__nikaia_f0), "Write `{}`.", __nikaia_f0)), labels: vec![], edit: None });
+        self.findings.push(CheckFinding { severity: CheckSeverity::Warning, span: *span, code: String::from("NK1217"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = on.shown()] 47 + nikaia_std::block::room(__nikaia_f0), "You don't need `?.` here: a `{}` is never absent.", __nikaia_f0), notes: vec![note], help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = plain] 9 + nikaia_std::block::room(__nikaia_f0), "Write `{}`.", __nikaia_f0)), labels: vec![], edit: None });
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -157,7 +157,7 @@ impl CheckState {
             return false;
         }
         let note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = seen.shown()] 100 + nikaia_std::block::room(__nikaia_f0), "`??` replaces a `null`, and a value of type `{}` is never `null`: only a type written with `?` can be.", __nikaia_f0);
-        self.findings.push(CheckFinding { severity: CheckSeverity::Warning, span: span.clone(), code: String::from("NK1216"), message, notes: vec![note], help: Some(String::from("Remove `??` and what follows it.")), labels: vec![], edit: None });
+        self.findings.push(CheckFinding { severity: CheckSeverity::Warning, span: *span, code: String::from("NK1216"), message, notes: vec![note], help: Some(String::from("Remove `??` and what follows it.")), labels: vec![], edit: None });
         true
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

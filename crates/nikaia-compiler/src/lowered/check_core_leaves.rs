@@ -1452,7 +1452,7 @@ pub(crate) fn check_core_lambda<H: CheckHost>(state: &mut CheckState, world: &Ch
         Some(__nikaia_it) => Some(*__nikaia_it),
         None => None,
     };
-    state.handed_over = Some(CheckHanded { pauses: false, fails: false, caught: false, promised: promised.clone() });
+    state.handed_over = Some(CheckHanded { pauses: false, fails: false, caught: false, promised: *promised });
     let was_value = state.flow.fails_as_a_value;
     let enclosing: Option<CheckGuarded> = match state.flow.guarded.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),

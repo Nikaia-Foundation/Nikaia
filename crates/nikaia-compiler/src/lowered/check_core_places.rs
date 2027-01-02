@@ -119,7 +119,7 @@ pub(crate) fn check_core_places_tuple_part(state: &mut CheckState, parts: &[Ty],
         if last < 0 { last = 0; }
         let mut help: String = String::from("There's nothing in it to read.");
         if count > 0 { help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = last] 43, "Use one of `.0` to `.{}`.", __nikaia_f0); }
-        state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1107"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 47, "This tuple has no part `.{}`.", __nikaia_f0), notes: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = count] 74, "A tuple's parts are counted from 0, and this one has {}.", __nikaia_f0)], help: Some(help), labels: vec![], edit: None });
+        state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: *span, code: String::from("NK1107"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 47, "This tuple has no part `.{}`.", __nikaia_f0), notes: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = count] 74, "A tuple's parts are counted from 0, and this one has {}.", __nikaia_f0)], help: Some(help), labels: vec![], edit: None });
         return Ty::Unknown;
     }
     if at < 0 { return Ty::Unknown; }
@@ -359,7 +359,7 @@ pub(crate) fn check_core_field_walked<H: CheckHost>(state: &mut CheckState, worl
     let members = several_errors_of(&on);
     if !members.is_empty() {
         let named = members_named(&members);
-        state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1107"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = field] 56 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This is an error, one of {}, and an error has no field `{}`.", __nikaia_f0, __nikaia_f1), notes: vec![String::from("A field belongs to one of them, and which one it is is said by a `match`.")], help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field] 91 + nikaia_std::block::room(__nikaia_f0), "Take it apart first: `match error {{ … }}`, and read `{}` in the arm of the type that has it.", __nikaia_f0)), labels: vec![], edit: None });
+        state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: *span, code: String::from("NK1107"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = field] 56 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This is an error, one of {}, and an error has no field `{}`.", __nikaia_f0, __nikaia_f1), notes: vec![String::from("A field belongs to one of them, and which one it is is said by a `match`.")], help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field] 91 + nikaia_std::block::room(__nikaia_f0), "Take it apart first: `match error {{ … }}`, and read `{}` in the arm of the type that has it.", __nikaia_f0)), labels: vec![], edit: None });
         return Ty::Unknown;
     } ::core::mem::drop(members);
     match on {

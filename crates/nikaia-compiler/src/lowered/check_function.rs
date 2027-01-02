@@ -2273,7 +2273,7 @@ pub fn check_function_public_shape_walks(file: &ParsedView<'_, '_, '_, '_, '_, '
                 let span: Span = nikaia_std::index::or(match file.spans.get(&at) {
                     Some(__nikaia_it) => Some(*__nikaia_it),
                     None => None,
-                }, || item.span.clone());
+                }, || item.span);
                 refused.push(CheckFinding { severity: CheckSeverity::Error, span, code: String::from("NK1389"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = own, __nikaia_f1 = what, __nikaia_f2 = parameter] 77 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is a shape walk, which `std` cannot copy per type: {} needs the shape of `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2), notes: vec![String::from("`std` is lowered once, before the programs that use it exist, so no copy per type can be made of a `pub` generic there (ADR-type-kinds-v1 D11).")], help: Some(String::from("Write the `match` with arms that only narrow (`Text`, `Bytes`, `I64`, ..., `else`), a kind test written once; or keep the function out of `std`'s public names.")), labels: vec![], edit: None });
             },
             _ => { },

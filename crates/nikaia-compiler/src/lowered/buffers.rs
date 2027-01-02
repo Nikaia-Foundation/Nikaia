@@ -1268,7 +1268,7 @@ pub(crate) fn received_keeps(block: &Block, items: &mut collections::BTreeSet<St
                 if names.len() == 1 && views_received(value, &items, ask, &mut &mut *holes_of) { items.insert(nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string())); }
                 let mut tasks: Vec<Expr> = vec![];
                 spawn_bodies(value, &mut &mut *holes_of, &mut tasks);
-                for task in tasks.iter() { for name in task_names(task, ask, &mut &mut *holes_of) { if items.contains(nikaia_std::index::as_text(&name)) { return Some((nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 106 + nikaia_std::block::room(__nikaia_f0), "the task that receives `{}` hands it to a task of its own, which may hold it past the turn that received it.", __nikaia_f0), stmt.span.clone())); } } }
+                for task in tasks.iter() { for name in task_names(task, ask, &mut &mut *holes_of) { if items.contains(nikaia_std::index::as_text(&name)) { return Some((nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 106 + nikaia_std::block::room(__nikaia_f0), "the task that receives `{}` hands it to a task of its own, which may hold it past the turn that received it.", __nikaia_f0), stmt.span)); } } }
             },
             Stmt::Assign { target, value, op } => {
                 if op.is_some() || !views_received(value, &items, ask, &mut &mut *holes_of) { continue; }
@@ -1318,7 +1318,7 @@ pub(crate) fn received_kept_by(value: &Expr, span: &Span, items: &mut collection
                 for arg in args.iter() {
                     if views_received(arg, &items, ask, &mut &mut *holes_of) {
                         let place = nikaia_std::index::or(root_of(ask.names, receiver), || "a place".into());
-                        return Some((nikaia_std::__nikaia_sized_format!([__nikaia_f0 = place] 68 + nikaia_std::block::room(__nikaia_f0), "`{}` keeps what the task receives, and grows with every item it takes.", __nikaia_f0), span.clone()));
+                        return Some((nikaia_std::__nikaia_sized_format!([__nikaia_f0 = place] 68 + nikaia_std::block::room(__nikaia_f0), "`{}` keeps what the task receives, and grows with every item it takes.", __nikaia_f0), *span));
                     }
                 }
             }
@@ -1333,7 +1333,7 @@ pub(crate) fn received_kept_by(value: &Expr, span: &Span, items: &mut collection
     }
     let mut tasks: Vec<Expr> = vec![];
     spawn_bodies(value, &mut &mut *holes_of, &mut tasks);
-    for task in tasks.iter() { for name in task_names(task, ask, &mut &mut *holes_of) { if items.contains(nikaia_std::index::as_text(&name)) { return Some((nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 106 + nikaia_std::block::room(__nikaia_f0), "the task that receives `{}` hands it to a task of its own, which may hold it past the turn that received it.", __nikaia_f0), span.clone())); } } }
+    for task in tasks.iter() { for name in task_names(task, ask, &mut &mut *holes_of) { if items.contains(nikaia_std::index::as_text(&name)) { return Some((nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 106 + nikaia_std::block::room(__nikaia_f0), "the task that receives `{}` hands it to a task of its own, which may hold it past the turn that received it.", __nikaia_f0), *span)); } } }
     None
 }
 
@@ -1365,7 +1365,7 @@ pub(crate) fn stream_refusal(keep: &StreamKeep, binding: &str, callee: &str) -> 
     let item = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = binding, __nikaia_f1 = callee] 38 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}`, a view of a buffer `{}()` reads into", __nikaia_f0, __nikaia_f1);
     let message = if keep.how == "returned" { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = item] 74 + nikaia_std::block::room(__nikaia_f0), "{}, is handed back out of the function, past the loop that reads the stream.", __nikaia_f0) } else if keep.how == "task" { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = item] 67 + nikaia_std::block::room(__nikaia_f0), "{}, is given to a task, which may hold it past the turn that read it.", __nikaia_f0) } else if keep.how == "param" { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = keep.place, __nikaia_f1 = item] 67 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is the caller's and keeps {}, past the loop that reads the stream.", __nikaia_f0, __nikaia_f1) } else if keep.how == "element" { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = keep.place, __nikaia_f1 = item] 99 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "An element of `{}` keeps {}, and an element is no name the compiler can count across turns of the loop.", __nikaia_f0, __nikaia_f1) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = keep.place, __nikaia_f1 = item] 49 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` keeps {}, and grows with every turn of the loop.", __nikaia_f0, __nikaia_f1) };
     let help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = binding] 146 + nikaia_std::block::room(__nikaia_f0), "Keep a copy with `{}.clone()`, keep only what is needed and process the rest in the loop's body, or hand the items to a task over a bounded channel.", __nikaia_f0);
-    refusal("NK2308", keep.span.clone(), message, vec![String::from("A stream reads into a fixed pool of buffers, sized by the places that hold a view of its items from one turn to the next; a place that grows, or one the loop cannot see the end of, would need a new buffer every turn.")], help)
+    refusal("NK2308", keep.span, message, vec![String::from("A stream reads into a fixed pool of buffers, sized by the places that hold a view of its items from one turn to the next; a place that grows, or one the loop cannot see the end of, would need a new buffer every turn.")], help)
 }
 
 pub(crate) fn stream_callee(iter: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> Option<String> {
@@ -1471,7 +1471,7 @@ pub(crate) fn stream_items_of(expr: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '
 pub(crate) fn stream_gather_refusal(callee: &str, span: &Span) -> Finding {
     let message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 124 + nikaia_std::block::room(__nikaia_f0), "Every line `{}()` reads is gathered here, each a view of a buffer of the stream's pool, and their number grows with the input.", __nikaia_f0);
     let help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 143 + nikaia_std::block::room(__nikaia_f0), "Gather copies with `.cloned()` before `.collect()`, process each line in a `for` over `{}()`, or hand the lines to a task over a bounded channel.", __nikaia_f0);
-    refusal("NK2308", span.clone(), message, vec![String::from("A stream reads into a fixed pool of buffers, sized by the places that hold a view of its items from one turn to the next; a list of all its items would need a new buffer for every one.")], help)
+    refusal("NK2308", *span, message, vec![String::from("A stream reads into a fixed pool of buffers, sized by the places that hold a view of its items from one turn to the next; a list of all its items would need a new buffer for every one.")], help)
 }
 
 #[inline(always)]
@@ -1941,9 +1941,9 @@ pub(crate) fn pointer_past_put(at: i64, pointer: &PointerUses, late: &LatePut, u
     let put = nikaia_std::index::or(match *nikaia_std::index::get(&walk.spans, &late.after) {
         Some(__nikaia_it) => Some(*__nikaia_it),
         None => None,
-    }, || used.clone());
+    }, || *used);
     let mut found = refusal("NK2306", put, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = name] 90 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` moves into the keep after this statement, but the raw pointer `{}` into it is used later.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = why, __nikaia_f2 = root, __nikaia_f3 = root] 182 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "The compiler moves `{}` into the keep after its last change, since {} (ADR-tether-v1 D23), and a pointer into `{}` holds until `{}` is moved, changed other than through the pointer, or ends.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)], nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = root, __nikaia_f2 = root] 133 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Use `{}` before `{}` moves, in the statement of its last change or before it, or take a new pointer into `{}` after it with `raw::address`.", __nikaia_f0, __nikaia_f1, __nikaia_f2));
-    found.labels = vec![CheckLabel { span: put, word: nikaia_std::block::Text::from(root.to_string()), text: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = why] 51 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` moves into the keep after this statement, since {}", __nikaia_f0, __nikaia_f1), main: true }, CheckLabel { span: pointer.made.clone(), word: nikaia_std::block::Text::from(name.to_string()), text: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = root] 35 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is taken here, a pointer into `{}`", __nikaia_f0, __nikaia_f1), main: false }, CheckLabel { span: used.clone(), word: nikaia_std::block::Text::from(name.to_string()), text: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 25 + nikaia_std::block::room(__nikaia_f0), "`{}` is used here, after it", __nikaia_f0), main: false }];
+    found.labels = vec![CheckLabel { span: put, word: nikaia_std::block::Text::from(root.to_string()), text: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = why] 51 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` moves into the keep after this statement, since {}", __nikaia_f0, __nikaia_f1), main: true }, CheckLabel { span: pointer.made, word: nikaia_std::block::Text::from(name.to_string()), text: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = root] 35 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is taken here, a pointer into `{}`", __nikaia_f0, __nikaia_f1), main: false }, CheckLabel { span: *used, word: nikaia_std::block::Text::from(name.to_string()), text: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 25 + nikaia_std::block::room(__nikaia_f0), "`{}` is used here, after it", __nikaia_f0), main: false }];
     found
 }
 
@@ -2071,8 +2071,8 @@ pub(crate) fn nested(at: i64, looping: bool, block: &Block, ask: &BufferAsk<'_, 
 }
 
 pub(crate) fn buffer_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, walk: &mut BufferWalk) {
-    let outer = walk.stream_span.clone();
-    walk.stream_span = span.clone();
+    let outer = walk.stream_span;
+    walk.stream_span = *span;
     if !walk.pointers.is_empty() { note_pointer_uses(stmt, span, ask, &mut &mut *holes_of, walk); }
     walked_statement(stmt, span, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
     walk.stream_span = outer;
@@ -7611,5 +7611,5 @@ pub(crate) fn untethered_unplaced(value: &Expr, at: &Span, asked: &UntetheredAsk
     }
 }
 
-pub(crate) fn untethered_refusal(list: &str, at: &Span) -> Finding { refusal("NK2304", at.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list] 110 + nikaia_std::block::room(__nikaia_f0), "An element of `{}`, a list this function made, is handed back as text of its own, which the tether cannot lower.", __nikaia_f0), vec![String::from("An element is handed back as a view, with its list moved into the caller's keep, only out of a list declared with its type, a list literal of text made there, or a list a call hands back whose function or method its name alone finds.")], nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list] 103 + nikaia_std::block::room(__nikaia_f0), "Hand back a copy of the element with `.clone()`, or declare the list's type: `let {}: Vec[String] = …`.", __nikaia_f0)) }
+pub(crate) fn untethered_refusal(list: &str, at: &Span) -> Finding { refusal("NK2304", *at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list] 110 + nikaia_std::block::room(__nikaia_f0), "An element of `{}`, a list this function made, is handed back as text of its own, which the tether cannot lower.", __nikaia_f0), vec![String::from("An element is handed back as a view, with its list moved into the caller's keep, only out of a list declared with its type, a list literal of text made there, or a list a call hands back whose function or method its name alone finds.")], nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list] 103 + nikaia_std::block::room(__nikaia_f0), "Hand back a copy of the element with `.clone()`, or declare the list's type: `let {}: Vec[String] = …`.", __nikaia_f0)) }
 

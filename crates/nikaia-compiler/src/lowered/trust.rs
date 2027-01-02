@@ -859,7 +859,7 @@ pub(crate) fn tm_walk_block(block: &Block, words: &winnow_grammar::InternerConte
             Stmt::Let { names, value, .. } => {
                 let given = tm_deps_of(value, words, library, env, &walk);
                 if names.len() == 1 {
-                    let name = (*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).copy_owned();
+                    let name = *unsafe { nikaia_std::proven::read(&names, (0) as usize) };
                     let node = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = stmt.span.start] 22, "l:{}", __nikaia_f0);
                     if is_a_map_made(value, words) { tm_walk_expr(value, words, library, env, classes, walk); } else { tm_flow(&node, value, words, library, env, classes, walk); }
                     let id = tm_bind(name, &given, &node, walk);
@@ -1383,7 +1383,7 @@ pub(crate) fn es_walk_function(args: &[FnArg], body: &Block, words: &winnow_gram
     let mut walk = MapWalk { nodes: vec![], ret: String::from("r"), scopes: vec![], given: vec![], made: vec![], kept: vec![], escapes: collections::BTreeSet::new(), bound: collections::BTreeMap::new(), unread: false, at: 0, sinks: vec![], field_kept: vec![] };
     for arg in args.iter() {
         let id = walk.given.len() as i64;
-        let name = arg.name.copy_owned();
+        let name = arg.name;
         walk.given.push(vec![tm_from(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(name)] 16 + nikaia_std::block::room(__nikaia_f0), "the parameter `{}`", __nikaia_f0))]);
         walk.nodes.push(String::from("p"));
         first.insert(name, id);

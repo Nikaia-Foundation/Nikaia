@@ -418,10 +418,10 @@ pub fn lg_certificate_text(certificate: &LgCertificate) -> String {
 }
 
 pub(crate) fn lg_step_text(step: &LgStep) -> String {
-    match step.clone() {
-        LgStep::Hypothesis(n) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 21, "h{}", __nikaia_f0),
-        LgStep::Tighten(n) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 21, "t{}", __nikaia_f0),
-        LgStep::Combine { left, by_left, right, by_right } => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = left, __nikaia_f1 = by_left, __nikaia_f2 = right, __nikaia_f3 = by_right] 84, "c{}:{}:{}:{}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3),
+    match step {
+        LgStep::Hypothesis(n) => { let n = *n; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 21, "h{}", __nikaia_f0) },
+        LgStep::Tighten(n) => { let n = *n; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 21, "t{}", __nikaia_f0) },
+        LgStep::Combine { left, by_left, right, by_right } => { let by_left = *by_left; let by_right = *by_right; let left = *left; let right = *right; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = left, __nikaia_f1 = by_left, __nikaia_f2 = right, __nikaia_f3 = by_right] 84, "c{}:{}:{}:{}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3) },
     }
 }
 

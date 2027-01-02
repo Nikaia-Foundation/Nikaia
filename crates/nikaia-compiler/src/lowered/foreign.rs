@@ -511,12 +511,12 @@ pub fn foreign_own_refused(written: &[(String, Span)], program: &Program, names:
             let head = nikaia_std::index::or(name.split("::").next(), || "");
             let file = nikaia_std::block::Text::from(nikaia_std::index::or(own.files.get(nikaia_std::index::as_text(&head)), || "its file").to_string());
             let notes: Vec<String> = vec![String::from("The package's Nikaia code reaches its Rust from the crate root, so an item it calls must be visible there: `pub(crate)` or wider. A private or `pub(super)` item is not widened for the call.")];
-            out.push(check_refusal("NK2504", &span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 69 + nikaia_std::block::room(__nikaia_f0), "`{}` is the package's own Rust, and it isn't visible at the crate root.", __nikaia_f0), notes, Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = file] 64 + nikaia_std::block::room(__nikaia_f0), "Declare it `pub(crate)` in `{}`, then run `nikaia describe crate`.", __nikaia_f0))));
+            out.push(check_refusal("NK2504", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 69 + nikaia_std::block::room(__nikaia_f0), "`{}` is the package's own Rust, and it isn't visible at the crate root.", __nikaia_f0), notes, Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = file] 64 + nikaia_std::block::room(__nikaia_f0), "Declare it `pub(crate)` in `{}`, then run `nikaia describe crate`.", __nikaia_f0))));
             continue;
         }
         if !own.described.contains(nikaia_std::index::as_text(&name)) {
             let notes: Vec<String> = vec![String::from("Nikaia needs to know what a Rust function does: whether it pauses, can fail, reaches locks, or moves values between threads."), String::from("`nikaia describe crate` drafts entries for the package's own Rust that its Nikaia code calls, for you to review and commit as `contracts/crate.contracts`.")];
-            out.push(check_refusal("NK2504", &span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 56 + nikaia_std::block::room(__nikaia_f0), "`{}` is the package's own Rust and has no description yet.", __nikaia_f0), notes, Some(String::from("Run `nikaia describe crate`."))));
+            out.push(check_refusal("NK2504", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 56 + nikaia_std::block::room(__nikaia_f0), "`{}` is the package's own Rust and has no description yet.", __nikaia_f0), notes, Some(String::from("Run `nikaia describe crate`."))));
             continue;
         }
         if !stale {
@@ -524,7 +524,7 @@ pub fn foreign_own_refused(written: &[(String, Span)], program: &Program, names:
             let mut which = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = own.moved.len() as i64] 26, "{} files", __nikaia_f0);
             if own.moved.len() == 1 { which = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&own.moved, (0) as usize) }] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0); } else if own.moved.len() > 1 { which = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = own.moved.len() as i64, __nikaia_f1 = *unsafe { nikaia_std::proven::read(&own.moved, (0) as usize) }] 41 + nikaia_std::block::room(__nikaia_f1), "{} files, among them `{}`", __nikaia_f0, __nikaia_f1); }
             let notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = which] 93 + nikaia_std::block::room(__nikaia_f0), "`contracts/crate.contracts` describes an older version of the package's Rust: {} changed since.", __nikaia_f0), String::from("A description is written by a person, so it has to be reviewed again, not just regenerated.")];
-            out.push(check_refusal("NK2505", &span, String::from("The package's own Rust has changed since its description was reviewed."), notes, Some(String::from("Run `nikaia describe crate` and review the diff before committing it."))));
+            out.push(check_refusal("NK2505", span, String::from("The package's own Rust has changed since its description was reviewed."), notes, Some(String::from("Run `nikaia describe crate` and review the diff before committing it."))));
         }
     }
     out

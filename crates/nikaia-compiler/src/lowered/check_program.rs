@@ -43,7 +43,7 @@ pub(crate) fn check_program_body<H: CheckHost>(state: &mut CheckState, world: &C
 pub(crate) fn check_program_extern_convention(state: &mut CheckState, abi: &str, span: &Span) {
     let shown = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = abi] 4 + nikaia_std::block::room(__nikaia_f0), "\"{}\"", __nikaia_f0);
     let note: String = String::from("`extern` is the C calling convention, the only one on every target, so it is not written.");
-    state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1227"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 48 + nikaia_std::block::room(__nikaia_f0), "`extern` takes no convention, and this names `{}`.", __nikaia_f0), notes: vec![note], help: Some(String::from("Write `extern { … }`, or `extern(library: \"name\") { … }` for a block whose functions come from a system library.")), labels: vec![], edit: None });
+    state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: *span, code: String::from("NK1227"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 48 + nikaia_std::block::room(__nikaia_f0), "`extern` takes no convention, and this names `{}`.", __nikaia_f0), notes: vec![note], help: Some(String::from("Write `extern { … }`, or `extern(library: \"name\") { … }` for a block whose functions come from a system library.")), labels: vec![], edit: None });
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

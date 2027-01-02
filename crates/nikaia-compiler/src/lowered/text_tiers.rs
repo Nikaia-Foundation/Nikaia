@@ -2932,7 +2932,7 @@ pub(crate) fn ends_in_made_text(block: &Block, ask: &TierAsk<'_, '_, '_, '_, '_,
         let made = match end {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let __keep_152960 = nikaia_std::tether::Keep::new();
+                let __keep_152920 = nikaia_std::tether::Keep::new();
                 let bound = match hb_let_value(block, ask.names.resolve(name), ask.names) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 let mut values: Vec<&Expr> = vec![];
                 choice_ends(bound, &mut values);
@@ -7138,7 +7138,7 @@ pub(crate) fn tier_struct_field(owner: &str, field: &FieldInit, back: bool, ask:
 }
 
 pub(crate) fn part_read_in_place(value: Option<&Expr>, shorthand: &Expr, ty: &Type, kinds: &Kinds, back: bool, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Kinds {
-    if !plain_string(ask.names, ty) || ty.is_nullable { return kinds.clone(); }
+    if !plain_string(ask.names, ty) || ty.is_nullable { return *kinds; }
     if back && value.is_some() {
         let given = match value { Some(__nikaia_value) => __nikaia_value, None => return *kinds };
         if lent_read_with_fallback(given, ask, walk) { return view_kinds(); }
@@ -7963,8 +7963,8 @@ pub(crate) fn extend_source<'r>(items: &'r Expr, ask: &TierAsk<'_, '_, '_, '_, '
 
 pub(crate) fn pair_kinds(pairs: &Expr, keys: bool, given: &Kinds, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Kinds {
     let from = extend_source(pairs, ask);
-    let found = match source_of(from, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return given.clone() };
-    if !a_map(ask.names, &found.ty) { return given.clone(); }
+    let found = match source_of(from, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return *given };
+    if !a_map(ask.names, &found.ty) { return *given; }
     element_kinds(&found, keys, ask, walk)
 }
 
@@ -8006,7 +8006,7 @@ pub(crate) fn lent_step_binding(receiver: &Expr, method: &str, arg: &Expr, ask: 
 }
 
 pub(crate) fn lent_step_local(receiver: &Expr, received: &Kinds, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> TierLocal {
-    let mut local = plain_local(received.clone());
+    let mut local = plain_local(*received);
     let list = match lent_steps_of(receiver, ask) { Some(__nikaia_value) => __nikaia_value, None => return local };
     local.of = walked_struct(list, ask, walk);
     local.lent_walk = lent_walked_list(list, ask, walk);
@@ -8728,7 +8728,7 @@ pub(crate) fn decide_tiers(flows: &Flows, declared: &TextDeclared, demoted: &mut
         }
         for (from, to) in flows.read_into.iter() {
             if (fixed.contains(nikaia_std::index::as_text(&to)) || unmixed.contains(nikaia_std::index::as_text(&to))) && !fixed.contains(nikaia_std::index::as_text(&from)) && mixed(&tier_of_kinds(&nikaia_std::index::or(match *nikaia_std::index::get(&positions, from) {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                Some(__nikaia_it) => Some(*__nikaia_it),
                 None => None,
             }, || no_kinds()))) {
                 fixed.insert(nikaia_std::block::Text::from(from.to_string()));
@@ -8747,7 +8747,7 @@ pub(crate) fn decide_tiers(flows: &Flows, declared: &TextDeclared, demoted: &mut
         }
         for (from, to) in flows.param_into.iter() {
             if unmixed.contains(nikaia_std::index::as_text(&to)) && !fixed.contains(nikaia_std::index::as_text(&from)) && mixed(&tier_of_kinds(&nikaia_std::index::or(match *nikaia_std::index::get(&positions, from) {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                Some(__nikaia_it) => Some(*__nikaia_it),
                 None => None,
             }, || no_kinds()))) {
                 fixed.insert(nikaia_std::block::Text::from(from.to_string()));
@@ -8834,7 +8834,7 @@ pub(crate) fn decide_tiers(flows: &Flows, declared: &TextDeclared, demoted: &mut
     }
     for (from, to) in flows.lent_into.iter() {
         let tier = nikaia_std::index::or(match *nikaia_std::index::get(&out, to) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         }, || Tier::Owned);
         if mixed(&tier) && a_written_source(from, to, flows, declared) { continue; }
@@ -11185,7 +11185,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_570422 = nikaia_std::tether::Keep::new();
+    let __keep_570246 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,

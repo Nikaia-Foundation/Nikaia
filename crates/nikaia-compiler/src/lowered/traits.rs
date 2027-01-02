@@ -55,7 +55,7 @@ pub fn check_impls(names: &winnow_grammar::InternerContext, items: &[Spanned<Ite
                             let written = nikaia_std::block::Text::from(names.resolve(symbol).to_string());
                             given.push_in(nikaia_std::block::Text::from(written.to_string()), nikaia_std::block::place::Block);
                             if !declared.contains(nikaia_std::index::as_text(&(&written))) {
-                                found.push(not_in_the_trait(&named, &target_name, &written, (required_declaring(own, library, &named, &written)).as_deref(), method.span.clone()));
+                                found.push(not_in_the_trait(&named, &target_name, &written, (required_declaring(own, library, &named, &written)).as_deref(), method.span));
                                 continue;
                             }
                             for one in pausing(own, &named, &target_name, &written, method.span) { found.push(one); }
@@ -111,7 +111,7 @@ pub(crate) fn described_impl(names: &winnow_grammar::InternerContext, own: &Ledg
                 let written = nikaia_std::block::Text::from(names.resolve(symbol).to_string());
                 given.push_in(nikaia_std::block::Text::from(written.to_string()), nikaia_std::block::place::Block);
                 if !declared.contains(nikaia_std::index::as_text(&(&written))) {
-                    found.push(not_in_the_trait(named, target_name, &written, (required_declaring(own, library, named, &written)).as_deref(), method.span.clone()));
+                    found.push(not_in_the_trait(named, target_name, &written, (required_declaring(own, library, named, &written)).as_deref(), method.span));
                     continue;
                 }
                 let wanting = match match *nikaia_std::index::get(&library.functions, &(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = written] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1))) {
@@ -135,7 +135,7 @@ pub(crate) fn described_impl(names: &winnow_grammar::InternerContext, own: &Ledg
                         None => None,
                     }).as_ref());
                     let notes: Vec<String> = vec![String::from("The Rust trait declares how its method takes `self`, and Rust code calls it that way.")];
-                    found.push(refusal("NK1196", method.span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = written, __nikaia_f2 = theirs, __nikaia_f3 = ours] 36 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}`'s `{}` takes {}, but this one takes {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), notes, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = theirs, __nikaia_f1 = named] 30 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Take it as {}, like `{}` declares.", __nikaia_f0, __nikaia_f1)));
+                    found.push(refusal("NK1196", method.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = written, __nikaia_f2 = theirs, __nikaia_f3 = ours] 36 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}`'s `{}` takes {}, but this one takes {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), notes, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = theirs, __nikaia_f1 = named] 30 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Take it as {}, like `{}` declares.", __nikaia_f0, __nikaia_f1)));
                 }
                 for one in pausing_against(own, &wanting, named, target_name, &written, method.span) { found.push(one); }
             },
@@ -179,7 +179,7 @@ pub(crate) fn language_trait(names: &winnow_grammar::InternerContext, own: &Ledg
                 let name = *name;
                 let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let written = nikaia_std::block::Text::from(names.resolve(symbol).to_string());
-                if written == wanted { given = true; } else { found.push(not_in_the_trait(trait_name, target, &written, None, method.span.clone())); }
+                if written == wanted { given = true; } else { found.push(not_in_the_trait(trait_name, target, &written, None, method.span)); }
             },
             _ => { },
         }
@@ -216,7 +216,7 @@ pub(crate) fn error_trait(names: &winnow_grammar::InternerContext, own: &Ledger,
                 let contract = match *nikaia_std::index::get(&own.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if contract.sync_claim.is_sync() { continue; }
                 let notes: Vec<String> = vec![String::from("`Error` is the language's: an error's text is read wherever the error is shown, such as in `f\"{error}\"`, which cannot wait for anything."), String::from("A call into another package counts as one that can pause unless its source says `sync`.")];
-                found.push(refusal("NK1129", method.span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 48 + nikaia_std::block::room(__nikaia_f0), "`{}` can pause, but `Error`'s `message` is `sync`.", __nikaia_f0), notes, String::from("Do what waits (a read, a lock, a call that pauses) before the error is made, and keep its result in a field.")));
+                found.push(refusal("NK1129", method.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 48 + nikaia_std::block::room(__nikaia_f0), "`{}` can pause, but `Error`'s `message` is `sync`.", __nikaia_f0), notes, String::from("Do what waits (a read, a lock, a call that pauses) before the error is made, and keep its result in a field.")));
             },
             _ => { },
         }
@@ -249,7 +249,7 @@ pub(crate) fn iterator_trait(names: &winnow_grammar::InternerContext, own: &Ledg
                 if written == "next" || written == "next_back" {
                     if written == "next_back" && !ends {
                         let notes: Vec<String> = vec![String::from("`next_back` walks the sequence from its back end, and `ends` after the type is what says it has one (ADR-iterator-v2 D5).")];
-                        found.push(refusal("NK1130", method.span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target] 55 + nikaia_std::block::room(__nikaia_f0), "`impl Iterator for {}` writes `next_back` without `ends`.", __nikaia_f0), notes, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target] 58 + nikaia_std::block::room(__nikaia_f0), "Write `impl Iterator for {} ends`, or leave `next_back` out.", __nikaia_f0)));
+                        found.push(refusal("NK1130", method.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target] 55 + nikaia_std::block::room(__nikaia_f0), "`impl Iterator for {}` writes `next_back` without `ends`.", __nikaia_f0), notes, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target] 58 + nikaia_std::block::room(__nikaia_f0), "Write `impl Iterator for {} ends`, or leave `next_back` out.", __nikaia_f0)));
                         continue;
                     }
                     let optional = match ret_type {
@@ -258,12 +258,12 @@ pub(crate) fn iterator_trait(names: &winnow_grammar::InternerContext, own: &Ledg
                     };
                     if !args.is_empty() || !optional {
                         let notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = written] 136 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` hands back the next element, or `null` once there is none: `fn {}(mut self) -> T?`, and `T` is what a `for` binds (ADR-iterator-v2 D1).", __nikaia_f0, __nikaia_f1)];
-                        found.push(refusal("NK1130", method.span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target, __nikaia_f1 = written, __nikaia_f2 = written] 44 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}::{}` is not `Iterator`'s `{}(mut self) -> T?`.", __nikaia_f0, __nikaia_f1, __nikaia_f2), notes, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 65 + nikaia_std::block::room(__nikaia_f0), "Write it as `fn {}(mut self) -> T?`, with the element type for `T`.", __nikaia_f0)));
+                        found.push(refusal("NK1130", method.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target, __nikaia_f1 = written, __nikaia_f2 = written] 44 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}::{}` is not `Iterator`'s `{}(mut self) -> T?`.", __nikaia_f0, __nikaia_f1, __nikaia_f2), notes, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 65 + nikaia_std::block::room(__nikaia_f0), "Write it as `fn {}(mut self) -> T?`, with the element type for `T`.", __nikaia_f0)));
                     }
                 } else if written == "len" {
                     if !sized {
                         let notes: Vec<String> = vec![String::from("`len` says how many elements are still to come, and `sized` after the type is the claim it answers (ADR-iterator-v2 D6).")];
-                        found.push(refusal("NK1130", method.span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target] 50 + nikaia_std::block::room(__nikaia_f0), "`impl Iterator for {}` writes `len` without `sized`.", __nikaia_f0), notes, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target, __nikaia_f1 = target] 59 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `impl Iterator for {} sized`, or move `len` to `impl {}`.", __nikaia_f0, __nikaia_f1)));
+                        found.push(refusal("NK1130", method.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target] 50 + nikaia_std::block::room(__nikaia_f0), "`impl Iterator for {}` writes `len` without `sized`.", __nikaia_f0), notes, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target, __nikaia_f1 = target] 59 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `impl Iterator for {} sized`, or move `len` to `impl {}`.", __nikaia_f0, __nikaia_f1)));
                         continue;
                     }
                     let counted = match ret_type {
@@ -272,7 +272,7 @@ pub(crate) fn iterator_trait(names: &winnow_grammar::InternerContext, own: &Ledg
                     };
                     if !args.is_empty() || !counted {
                         let notes: Vec<String> = vec![String::from("`len` is the number of elements still to come: `fn len(self) -> i64` (ADR-iterator-v2 D6).")];
-                        found.push(refusal("NK1130", method.span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target] 47 + nikaia_std::block::room(__nikaia_f0), "`{}::len` is not `Iterator`'s `len(self) -> i64`.", __nikaia_f0), notes, String::from("Write it as `fn len(self) -> i64`.")));
+                        found.push(refusal("NK1130", method.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target] 47 + nikaia_std::block::room(__nikaia_f0), "`{}::len` is not `Iterator`'s `len(self) -> i64`.", __nikaia_f0), notes, String::from("Write it as `fn len(self) -> i64`.")));
                     }
                     let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target] 5 + nikaia_std::block::room(__nikaia_f0), "{}::len", __nikaia_f0);
                     if own.functions.contains_key(nikaia_std::index::as_text(&(&key))) {
@@ -282,10 +282,10 @@ pub(crate) fn iterator_trait(names: &winnow_grammar::InternerContext, own: &Ledg
                         }, || FnContract::empty());
                         if !contract.sync_claim.is_sync() || !contract.fails_with.is_empty() {
                             let notes: Vec<String> = vec![String::from("With `sized` the length is known before the walk, and a length that has to wait for something or can fail is not known (ADR-iterator-v2 D6).")];
-                            found.push(refusal("NK1130", method.span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 68 + nikaia_std::block::room(__nikaia_f0), "`{}` can pause or fail, but a `sized` sequence's `len` may do neither.", __nikaia_f0), notes, String::from("Count from what the value already holds.")));
+                            found.push(refusal("NK1130", method.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 68 + nikaia_std::block::room(__nikaia_f0), "`{}` can pause or fail, but a `sized` sequence's `len` may do neither.", __nikaia_f0), notes, String::from("Count from what the value already holds.")));
                         }
                     }
-                } else { found.push(not_in_the_trait("Iterator", target, &written, None, method.span.clone())); }
+                } else { found.push(not_in_the_trait("Iterator", target, &written, None, method.span)); }
             },
             _ => { },
         }
@@ -394,7 +394,7 @@ pub(crate) fn receivers(names: &winnow_grammar::InternerContext, items: &[Spanne
                     None => None,
                 }).as_ref());
                 let notes: Vec<String> = vec![String::from("Callers go through the trait, so they pass the value the way the trait declares.")];
-                found.push(refusal("NK1196", method.span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_name, __nikaia_f1 = written, __nikaia_f2 = theirs, __nikaia_f3 = ours] 36 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}`'s `{}` takes {}, but this one takes {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), notes, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = theirs, __nikaia_f1 = trait_name] 30 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Take it as {}, like `{}` declares.", __nikaia_f0, __nikaia_f1)));
+                found.push(refusal("NK1196", method.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_name, __nikaia_f1 = written, __nikaia_f2 = theirs, __nikaia_f3 = ours] 36 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}`'s `{}` takes {}, but this one takes {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), notes, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = theirs, __nikaia_f1 = trait_name] 30 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Take it as {}, like `{}` declares.", __nikaia_f0, __nikaia_f1)));
             },
             _ => { },
         }
@@ -1234,7 +1234,7 @@ pub(crate) fn methods_declared_once(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, step) = __nikaia_item; 
         for method in trait_methods_of(world, &step.one.name) {
             let first = nikaia_std::index::or(match declared.get(nikaia_std::index::as_text(&method)) {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                Some(__nikaia_it) => Some(*__nikaia_it),
                 None => None,
             }, || -1);
             if first < 0 {

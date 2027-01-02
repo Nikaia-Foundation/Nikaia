@@ -3527,7 +3527,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     }
     if op.is_some() && is_text_type(&into.unseen()) {
         let o: &BinaryOp = match op { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };
-        if check_core_ops_add(&o.clone()) {
+        if check_core_ops_add(o) {
             let added = state.facts.appended_texts.insert(span.start as i64);
             state.a_format_only_read(value);
         }
@@ -4459,7 +4459,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
             let parts: Vec<&str> = written.split('.').collect::<Vec<_>>();
             let found = match state.binding(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };
             match found.without_mut {
-                None => { if state.flow.read_only_views.contains_key(&found.id) { state.a_changed_binding_says_mut(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0), &written, "its elements are changed by this `for mut`", span.clone()); } else {
+                None => { if state.flow.read_only_views.contains_key(&found.id) { state.a_changed_binding_says_mut(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0), &written, "its elements are changed by this `for mut`", *span); } else {
                     mut_view = true;
                     state.facts.mut_view_reads.insert(id_of(iter) as i64, if value_only { String::from("map") } else { String::from("") });
                     check_narrow_written_through(state, iter);

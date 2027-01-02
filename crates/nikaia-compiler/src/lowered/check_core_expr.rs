@@ -40,7 +40,7 @@ pub(crate) fn check_core_expr_char_scalars<H: CheckHost>(state: &mut CheckState,
         let one = *unsafe { nikaia_std::proven::read(&scalars, (0) as usize) };
         let hex = hex_of(one as i64);
         let note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = count, __nikaia_f1 = one] 160, "Your editor stored this character decomposed, as {} scalars; composed (NFC) they are the one scalar `'{}'`, and that is what the literal is.", __nikaia_f0, __nikaia_f1);
-        state.findings.push(CheckFinding { severity: CheckSeverity::Warning, span: span.clone(), code: String::from("NK1213"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = count, __nikaia_f1 = one] 86, "This `'…'` is written as {} scalars that compose to one, `'{}'`.", __nikaia_f0, __nikaia_f1), notes: vec![note], help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one, __nikaia_f1 = hex] 53 + nikaia_std::block::room(__nikaia_f1), "Write the composed character, `'{}'`, or `'\\u{{{}}}'`.", __nikaia_f0, __nikaia_f1)), labels: vec![], edit: None });
+        state.findings.push(CheckFinding { severity: CheckSeverity::Warning, span: *span, code: String::from("NK1213"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = count, __nikaia_f1 = one] 86, "This `'…'` is written as {} scalars that compose to one, `'{}'`.", __nikaia_f0, __nikaia_f1), notes: vec![note], help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one, __nikaia_f1 = hex] 53 + nikaia_std::block::room(__nikaia_f1), "Write the composed character, `'{}'`, or `'\\u{{{}}}'`.", __nikaia_f0, __nikaia_f1)), labels: vec![], edit: None });
         return;
     }
     let mut quoted: String = String::from("");
@@ -1061,8 +1061,8 @@ pub(crate) fn check_core_expr_dsl<H: CheckHost>(state: &mut CheckState, world: &
     let plain = bare && context.is_none();
     let deferred = is_deferred(&name, content);
     if context.is_none() && !deferred && name != "html" {
-        let __keep_62441 = nikaia_std::tether::Keep::new();
-        let named = check_core_dsl_named(world, target, package, entry, &__keep_62441);
+        let __keep_62638 = nikaia_std::tether::Keep::new();
+        let named = check_core_dsl_named(world, target, package, entry, &__keep_62638);
         if named.is_some() {
             let over = match named { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
             return check_core_a_block_over_a_grammar(state, world, host, expr, &over, content, span);

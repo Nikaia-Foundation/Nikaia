@@ -340,7 +340,7 @@ pub(crate) fn finding(stored: &Stored) -> Finding {
     help.push_str(" { … held.");
     help.push_str(&param);
     help.push_str(" … }\n       Or keep a copy of the text with `.clone()`, which costs one allocation.");
-    refusal("NK2302", stored.span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of, __nikaia_f1 = param, __nikaia_f2 = param, __nikaia_f3 = written] 74 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{} keeps `{}` after this call, but `{}: {}` doesn't say whose data it points into.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = where_it_goes] 16 + nikaia_std::block::room(__nikaia_f0), "It's stored in {}.", __nikaia_f0), why], help)
+    refusal("NK2302", stored.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of, __nikaia_f1 = param, __nikaia_f2 = param, __nikaia_f3 = written] 74 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{} keeps `{}` after this call, but `{}: {}` doesn't say whose data it points into.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = where_it_goes] 16 + nikaia_std::block::room(__nikaia_f0), "It's stored in {}.", __nikaia_f0), why], help)
 }
 
 pub(crate) fn of_what(subject: Option<&str>, function: &str) -> String {

@@ -586,7 +586,7 @@ pub(crate) fn check_core_method_changes(state: &mut CheckState, world: &CheckWor
     if through.is_some() { state.a_change_through_a_reading_pointer(world, receiver, span); } else {
         state.a_clone_to_change(world, receiver);
         let root: String = nikaia_std::block::Text::from(match rooted { Some(__nikaia_value) => __nikaia_value, None => return }.to_string());
-        state.a_changed_binding_says_mut(&root, &state.changed_place(world, &root, receiver), &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 19 + nikaia_std::block::room(__nikaia_f0), "changed here, by `{}`", __nikaia_f0), span.clone());
+        state.a_changed_binding_says_mut(&root, &state.changed_place(world, &root, receiver), &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 19 + nikaia_std::block::room(__nikaia_f0), "changed here, by `{}`", __nikaia_f0), *span);
         state.a_shared_name_changed_in_parallel(&root, span);
     }
     if an_element_beneath(receiver) || check_core_method_a_part(receiver) { state.facts.changed_elements.insert(id_of(receiver) as i64); }
@@ -1609,9 +1609,8 @@ pub(crate) fn check_core_method_stream_stored(state: &mut CheckState, world: &Ch
                 let mut own = lambda_own(world, params);
                 let mut sites: Vec<(String, Span)> = vec![];
                 check_core_stream_stores_in_block(world, body, &mut lines, &mut own, &mut sites);
-                for (name, at) in sites.iter() {
-                    let at = *at;
-                    let local = match state.binding(name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                for (name, at) in sites {
+                    let local = match state.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => continue };
                     if local.ty.is_a_view() { ::core::mem::drop(local); state.findings.push(check_refusal("NK2308", &at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method, __nikaia_f1 = name] 140 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "The lambda of `{}` stores a view of a line of the stream into `{}`, which lives in a buffer of the stream's pool only for the call that sees it.", __nikaia_f0, __nikaia_f1), vec![String::from("A stream reads into a fixed pool of buffers, and a step over it sees each line for one turn; what the step stores outside itself is kept past that turn.")], Some(String::from("Hand back text of its own (`.clone()` of the line), or copy each line first with `.cloned()`.")))); }
                 }
             },
@@ -2002,11 +2001,10 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
             None => None,
         }, || "".into()));
         for (found, at) in given.iter() {
-            let at = *at;
             if handed { break; }
             let held = check_core_method_in_this_copy(&state, found);
             if !check_core_method_is_the_walked(&state, world, &held, &unrolling.on) {
-                state.a_field_is_read_out_of_its_struct(&field, &unrolling, &held, &at);
+                state.a_field_is_read_out_of_its_struct(&field, &unrolling, &held, at);
                 return Ty::Unknown;
             }
         }

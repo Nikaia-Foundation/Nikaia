@@ -940,18 +940,18 @@ pub(crate) fn simd_written(names: &winnow_grammar::InternerContext, name: &str, 
     if name != "simd::Fixed" && name != "simd::Lanes" && name != "simd::Mask" { return; }
     let help: String = String::from("Write a lane type of `u8`, `i8`, `u16`, `i16`, `u32`, `i32`, `u64`, `i64`, `f32` or `f64`, and a `Fixed`'s count as a literal power of two from 2 to 64: `simd::Fixed[u8, 16]`.");
     if ty.generics.is_empty() {
-        out.push(refusal("NK1297", span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 23 + nikaia_std::block::room(__nikaia_f0), "`{}` needs its lane type.", __nikaia_f0), vec![String::from("A vector holds lanes of one integer or float type (ADR-377 D1, D2, D9).")], help));
+        out.push(refusal("NK1297", *span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 23 + nikaia_std::block::room(__nikaia_f0), "`{}` needs its lane type.", __nikaia_f0), vec![String::from("A vector holds lanes of one integer or float type (ADR-377 D1, D2, D9).")], help));
         return;
     }
     let lane = nikaia_std::block::Text::from(names.resolve(unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }.name).to_string());
     if unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }.count.is_some() || check_simd_lane_bits(&lane) == 0 {
-        out.push(refusal("NK1297", span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = lane] 26 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` can't hold lanes of `{}`.", __nikaia_f0, __nikaia_f1), vec![String::from("A lane is an integer of 8, 16, 32 or 64 bits, or an `f32` or `f64` (ADR-377 D1, D9).")], help));
+        out.push(refusal("NK1297", *span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = lane] 26 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` can't hold lanes of `{}`.", __nikaia_f0, __nikaia_f1), vec![String::from("A lane is an integer of 8, 16, 32 or 64 bits, or an `f32` or `f64` (ADR-377 D1, D9).")], help));
         return;
     }
     let fixed = name == "simd::Fixed";
     let mask = name == "simd::Mask";
     if fixed && ty.generics.len() != 2 || !fixed && !mask && ty.generics.len() != 1 || ty.generics.len() > 2 {
-        out.push(refusal("NK1297", span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 49 + nikaia_std::block::room(__nikaia_f0), "`{}` is written with the wrong number of arguments.", __nikaia_f0), vec![String::from("`simd::Lanes[T]` takes the lane type, `simd::Fixed[T, N]` the lane type and the count, `simd::Mask[T]` or `simd::Mask[T, N]` what the vector it compares takes.")], help));
+        out.push(refusal("NK1297", *span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 49 + nikaia_std::block::room(__nikaia_f0), "`{}` is written with the wrong number of arguments.", __nikaia_f0), vec![String::from("`simd::Lanes[T]` takes the lane type, `simd::Fixed[T, N]` the lane type and the count, `simd::Mask[T]` or `simd::Mask[T, N]` what the vector it compares takes.")], help));
         return;
     }
     if ty.generics.len() == 2 {
@@ -964,7 +964,7 @@ pub(crate) fn simd_written(names: &winnow_grammar::InternerContext, name: &str, 
         }
         if !power {
             let written = if n < 0 { nikaia_std::block::Text::from(names.resolve(unsafe { nikaia_std::proven::read(&ty.generics, (1) as usize) }.name).to_string()) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 20, "{}", __nikaia_f0) };
-            out.push(refusal("NK1297", span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = written] 21 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` can't hold {} lanes.", __nikaia_f0, __nikaia_f1), vec![String::from("A fixed vector's count is a literal power of two from 2 to 64, which a target narrower than it runs in several registers (ADR-377 D2).")], help));
+            out.push(refusal("NK1297", *span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = written] 21 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` can't hold {} lanes.", __nikaia_f0, __nikaia_f1), vec![String::from("A fixed vector's count is a literal power of two from 2 to 64, which a target narrower than it runs in several registers (ADR-377 D2).")], help));
         }
     }
 }

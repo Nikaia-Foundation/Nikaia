@@ -176,7 +176,7 @@ pub(crate) fn wait_order_check(state: &mut CheckState, world: &CheckWorld<'_, '_
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn wait_order_function(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, body: &Block, span: &Span) {
-    let mut walk = WaitOrderWalk { ends: vec![], events: vec![], tasks: vec![WaitOrderTask { name: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), node: String::from(""), span: span.clone() }], names: vec![], floor: 0, assigned: wait_order_assigned(world, body), task: 0, race: -1, arm: -1, from: -1, races: vec![], calls: vec![nikaia_std::block::Text::from(name.to_string())], groups: 0, grouped: vec![], at: span.clone() };
+    let mut walk = WaitOrderWalk { ends: vec![], events: vec![], tasks: vec![WaitOrderTask { name: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), node: String::from(""), span: *span }], names: vec![], floor: 0, assigned: wait_order_assigned(world, body), task: 0, race: -1, arm: -1, from: -1, races: vec![], calls: vec![nikaia_std::block::Text::from(name.to_string())], groups: 0, grouped: vec![], at: *span };
     wait_order_block(&mut walk, world, body);
     if walk.ends.is_empty() && walk.tasks.len() == 1 { return; }
     let edges = wait_order_edges(&walk);
@@ -730,7 +730,7 @@ pub(crate) fn wait_order_call(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '
 pub(crate) fn wait_order_task(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, name: &str) -> String {
     let shown = if name == "" { String::from("a task") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 7 + nikaia_std::block::room(__nikaia_f0), "task `{}`", __nikaia_f0) };
     let task = walk.tasks.len() as i64;
-    let started = WaitOrderTask { name: shown, node: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = id_of(expr)] 25, "end:t{}", __nikaia_f0), span: wait_order_span(world, expr, &walk.at.clone()) };
+    let started = WaitOrderTask { name: shown, node: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = id_of(expr)] 25, "end:t{}", __nikaia_f0), span: wait_order_span(world, expr, &walk.at) };
     walk.tasks.push(started.clone());
     let parent = walk.task;
     let outer = nikaia_std::block::List::from_array_in([walk.race, walk.arm, walk.from], nikaia_std::block::place::Block);
