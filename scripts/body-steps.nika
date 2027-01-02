@@ -72,6 +72,7 @@ use std::cli
 use std::collections
 use std::env
 use std::fs
+use std::io
 use std::path
 use std::process
 use std::text
@@ -560,7 +561,14 @@ fn steps_bodies() -> i64 throws {
 		for entry in fs::walk(top, fs::Root::Dir(".")) {
 			let name = entry.display()
 			if !name.ends_with(".nika") || !path::is_below(name) { continue }
-			for line in fs::read_to_string(name, fs::Root::Dir(top)).lines() {
+			// A link out of `top` leads to a file another directory counts.
+			let source = fs::read_to_string(name, fs::Root::Dir(top)) catch {
+				match error {
+					io::IoError::Outside(_) => continue,
+					else => throw error,
+				}
+			}
+			for line in source.lines() {
 				if !line.contains("fn ") { continue }
 				let t = line.trim_start()
 				let bare = t.trim_start_matches("pub ")
