@@ -90,6 +90,19 @@ fn within(keep e: Error, step: String) -> Error {
     return Error { message: e.message, line: e.line, column: e.column, path: f"{step}{e.path}" }
 }
 
+// `e` from the item `at` of a list, out of `value`, whose frame every level
+// of the text takes.
+@inline(never)
+fn in_item(keep e: Error, at: i64) -> Error {
+    return within(e, f"[{at}]")
+}
+
+// `e` from the member `key` of an object, as `in_item`.
+@inline(never)
+fn in_member(keep e: Error, key: String) -> Error {
+    return within(e, f".{key}")
+}
+
 fn at_end(r: Reader) -> bool {
     return r.pos >= r.c.text().bytes.len()
 }
@@ -170,11 +183,32 @@ fn cut(r: Reader, from: i64, to: i64) -> String {
     return t.between(a, b).clone()
 }
 
-// The string after its opening quote up to and including the closing one.
-// A run without escapes is taken as one cut of the input.
+// The string after its opening quote up to and including the closing one: one
+// cut of the input where it holds no escape, else `escaped`.
 fn string(mut r: Reader) -> String throws {
+    let start = r.pos
+    while !at_end(r) {
+        let c = peek(r)
+        if c == '"' {
+            let out = cut(r, start, r.pos)
+            r.pos += 1
+            return out
+        }
+        if c == '\\' || c < 32 {
+            break
+        }
+        r.pos += 1
+    }
+    return escaped(r, start)
+}
+
+// The rest of a `string` that began at `start`, from its first escape on: each
+// run without one is taken as one cut. Out of line, so that `value`, whose
+// frame every level of the text takes, holds nothing of it.
+@inline(never)
+fn escaped(mut r: Reader, start: i64) -> String throws {
     let mut out = String()
-    let mut run = r.pos
+    let mut run = start
     while true {
         if at_end(r) {
             throw fail(r, "unterminated string")
@@ -205,31 +239,31 @@ fn string(mut r: Reader) -> String throws {
         }
         let e = peek(r)
         if e == 'u' {
-            let start = r.pos - 1
+            let escape = r.pos - 1
             r.pos += 1
             let mut cp = hex4(r)
             if cp >= 55296 && cp <= 56319 {
                 // A high surrogate needs `\uXXXX` with a low one right after.
                 let a = peek(r)
                 if a != '\\' {
-                    r.pos = start
+                    r.pos = escape
                     throw fail(r, "lone surrogate")
                 }
                 r.pos += 1
                 let b = peek(r)
                 if b != 'u' {
-                    r.pos = start
+                    r.pos = escape
                     throw fail(r, "lone surrogate")
                 }
                 r.pos += 1
                 let low = hex4(r)
                 if low < 56320 || low > 57343 {
-                    r.pos = start
+                    r.pos = escape
                     throw fail(r, "lone surrogate")
                 }
                 cp = 65536 + (cp - 55296) * 1024 + (low - 56320)
             } else if cp >= 56320 && cp <= 57343 {
-                r.pos = start
+                r.pos = escape
                 throw fail(r, "lone surrogate")
             }
             out.push(scalar::from(cp))
@@ -336,7 +370,7 @@ fn value(mut r: Reader, depth: i64) -> Value throws {
         while true {
             let at = items.len()
             let item = value(r, depth + 1) catch {
-                throw within(error, f"[{at}]")
+                throw in_item(error, at)
             }
             items.push(item)
             blanks(r)
@@ -371,11 +405,11 @@ fn value(mut r: Reader, depth: i64) -> Value throws {
             let key = string(r)
             blanks(r)
             if peek(r) != ':' {
-                throw within(fail(r, "expected `:`"), f".{key}")
+                throw in_member(fail(r, "expected `:`"), key)
             }
             r.pos += 1
             let v = value(r, depth + 1) catch {
-                throw within(error, f".{key}")
+                throw in_member(error, key)
             }
             members.push(Member { key: key, value: v })
             blanks(r)
