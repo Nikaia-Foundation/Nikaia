@@ -11,8 +11,8 @@
 // Outside is every `.rs`, `.nika` and `.contracts` under `crates/`,
 // `packages/` and `tests/` but the compiler's own `.nika` and its lowered
 // Rust (`compiler/lowered/`, `compiler/lowered.rs`), which the lowering writes
-// from them. A test that builds a program from a compiler file (the
-// `parser_grammar_*` tests call `pg_render`) needs its `pub`. A name is looked up as a word, so a short one another file uses for
+// from them. A test that builds a program from a compiler file needs
+// its `pub`. A name is looked up as a word, so a short one another file uses for
 // something else (`at`, `size`) counts as named: the list only ever misses a
 // needless `pub`, it never names a needed one. Exits 1 when it lists one.
 //

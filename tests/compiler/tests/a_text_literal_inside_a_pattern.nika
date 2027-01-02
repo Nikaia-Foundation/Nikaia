@@ -1,0 +1,124 @@
+// **A text literal inside a pattern is compared with a text of the part's own**
+// (ADR-patterns-v1 D10, D25, D46): a variant's value, a named field, a list's
+// element, a tuple's part, whether the value is lent, owned or used afterwards.
+
+enum Side {
+	Open,
+	Known(String),
+	Pair { left: String, right: String },
+	Within(Name),
+}
+
+struct Name {
+	text: String,
+	width: i64,
+}
+
+enum Tree {
+	Leaf(String),
+	Not(Tree),
+	Both(Tree, Tree),
+}
+
+fn known(side: Side) -> i64 {
+	return match side {
+		Side::Open => 0,
+		Side::Known("?") => 1,
+		Side::Known("a" | "b") => 2,
+		Side::Known(name) if name == "c" => 3,
+		Side::Known(_) => 4,
+		Side::Pair { left: "l", right } => right.scalars.count() as i64 + 10,
+		Side::Pair { left: "m", right: "n" } => 20,
+		Side::Pair { .. } => 21,
+		Side::Within(Name { text: "deep", width: 3 }) => 30,
+		Side::Within(Name { text, .. }) => 31 + text.scalars.count() as i64,
+	}
+}
+
+fn lent(side: ref Side) -> bool {
+	return match side {
+		Side::Known("yes") | Side::Pair { left: "yes", .. } => true,
+		else => false,
+	}
+}
+
+/// The part kept, beside a text asked for.
+fn kept(side: Side) -> String {
+	return match side {
+		Side::Pair { left: "keep", right } => right,
+		Side::Pair { left, right: "keep" } => left,
+		else => "none",
+	}
+}
+
+fn listed(words: ref Vec[String]) -> i64 {
+	return match words {
+		["a", ..] => 1,
+		[_, "b"] => 2,
+		[.., "z"] => 3,
+		else => 0,
+	}
+}
+
+fn paired(pair: (String, i64)) -> i64 {
+	return match pair {
+		("one", 1) => 1,
+		("one", n) => n * 10,
+		(_, n) => n,
+	}
+}
+
+/// A text inside a part kept in a box.
+fn tree(node: ref Tree) -> i64 {
+	return match node {
+		Tree::Not(Tree::Leaf("x")) => 1,
+		Tree::Not(Tree::Leaf(name)) if name == "y" => 2,
+		Tree::Both(Tree::Leaf("l"), Tree::Leaf("r" | "s")) => 3,
+		Tree::Leaf("alone") => 4,
+		else => 5,
+	}
+}
+
+/// The arm's own guard, beside the text.
+fn guarded(side: Side, least: i64) -> i64 {
+	return match side {
+		Side::Pair { left: "g", right } if least > 2 || right == "r" => 1,
+		Side::Pair { left: "g", .. } => 2,
+		else => 3,
+	}
+}
+
+struct Holder { side: Side }
+
+impl Holder {
+	fn asked(ref self) -> i64 {
+		return match self.side {
+			Side::Known("?held") => 1,
+			else => 0,
+		}
+	}
+}
+
+fn main() throws {
+	let mark = "?"
+	let own = f"{mark}"
+	println(f"{known(Side::Open)} {known(Side::Known(own))} {known(Side::Known("b"))} {known(Side::Known("c"))} {known(Side::Known("d"))}")
+	println(f"{known(Side::Pair { left: "l", right: "four" })} {known(Side::Pair { left: "m", right: "n" })} {known(Side::Pair { left: "m", right: "o" })}")
+	println(f"{known(Side::Within(Name { text: "deep", width: 3 }))} {known(Side::Within(Name { text: "deep", width: 4 }))}")
+	println(f"{lent(Side::Known("yes"))} {lent(Side::Pair { left: "yes", right: "" })} {lent(Side::Pair { left: "no", right: "yes" })}")
+	println(f"{kept(Side::Pair { left: "keep", right: "right" })} {kept(Side::Pair { left: "left", right: "keep" })} {kept(Side::Open)}")
+	println(f"{listed(["a", "c"])} {listed(["c", "b"])} {listed(["c", "d", "z"])} {listed([])}")
+	println(f"{paired(("one", 1))} {paired(("one", 4))} {paired(("two", 4))}")
+	println(f"{tree(Tree::Not(Tree::Leaf("x")))} {tree(Tree::Not(Tree::Leaf("y")))} {tree(Tree::Both(Tree::Leaf("l"), Tree::Leaf("s")))} {tree(Tree::Leaf("alone"))} {tree(Tree::Not(Tree::Leaf("z")))}")
+	println(f"{guarded(Side::Pair { left: "g", right: "r" }, 0)} {guarded(Side::Pair { left: "g", right: "s" }, 0)} {guarded(Side::Pair { left: "h", right: "r" }, 9)}")
+	let holder = Holder { side: Side::Known(f"{mark}held") }
+	println(f"{holder.asked()} {holder.asked()}")
+
+	// The value is used after the match that asked its text.
+	let side = Side::Known(f"{mark}!")
+	let first = match side {
+		Side::Known("?!") => "asked",
+		else => "other",
+	}
+	println(f"{first} {known(side)}")
+}

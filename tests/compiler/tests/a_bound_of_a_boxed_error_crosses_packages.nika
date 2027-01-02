@@ -1,0 +1,35 @@
+use compiler_tests
+
+// A generic function that hands its own parameter to one of another package
+// that takes an error of it out of the box, asks of it what the box does
+// (ADR-generic-enums-v1 D9, #6309).
+fn through[K](rule: fn() -> i64 sync throws, like: K) -> i64 sync throws {
+	return compiler_tests::beside_alternative(rule, like) ?? 7
+}
+
+// Code handed in beside an error of the function's own parameter (#6310).
+fn both[E](rule: fn() -> i64 throws, e: E) -> i64 throws {
+	let n = rule()
+	if n > 2 {
+		throw compiler_tests::BesideMode::Back(e)
+	}
+	return n
+}
+
+fn main() throws {
+	let one: i64 = 1
+	let word: String = "k"
+	println(through(fn() { throw compiler_tests::BesideMode::Back(one) }, one))
+	println(through(fn() { 4 }, "k"))
+	println(both(fn() { 2 }, word.clone()))
+	let n = both(fn() { 3 }, word) catch {
+		match error {
+			compiler_tests::BesideMode[String]::Back(said) => {
+				println(f"back {said}")
+				0
+			},
+			else => { throw error },
+		}
+	}
+	println(n)
+}

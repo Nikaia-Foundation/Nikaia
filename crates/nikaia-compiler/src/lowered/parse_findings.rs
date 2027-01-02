@@ -50,6 +50,11 @@ pub fn parse_findings_of(error: &ParseError, source: &str) -> Finding {
     coded
 }
 
+pub fn parse_findings_of_a_hole(error: &ParseError, source: &str) -> Finding {
+    let coded = match parse_findings_coded(&nikaia_std::index::or(error.reason(), || "".into()), error.offset()) { Some(__nikaia_value) => __nikaia_value, None => return parse_findings_parse_error(&parse_findings_reported(error, source), source, &mut |__nikaia_a0| parse_findings_stops_at(__nikaia_a0)) };
+    coded
+}
+
 pub(crate) fn parse_findings_coded(reason: &str, at: i64) -> Option<Finding> {
     match reason {
         "NK1307: `mut` before one name" => Some(parse_findings_mut_name_in_a_tuple(at)),
@@ -78,7 +83,7 @@ pub(crate) fn parse_findings_said(what: &Expected) -> String {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn parse_findings_stops_at(source: &str) -> i64 {
-    let words = winnow_grammar::InternerContext::new();
+    let words = parsing::InternerContext::new();
     match nikaia_std::grammar::parse_bytes_in(&*Bytes(source.bytes().collect::<Vec<_>>()), &words, ParserGrammarOverBytes::parse_program()) {
         Ok(_) => {},
         Err(error) => { return parse_findings_char_of(source, error.offset()); },

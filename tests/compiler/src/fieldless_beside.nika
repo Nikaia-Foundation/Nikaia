@@ -1,0 +1,31 @@
+/// A struct without fields and one with, declared in their own file, whose
+/// types `src/fieldless_beside_caller.nika`
+/// writes in brackets.
+pub trait Made {
+	fn made(n: i64) -> Self sync
+	fn told(self) -> i64 sync
+}
+
+pub struct Fieldless {}
+
+pub struct Numbered { pub n: i64 }
+
+impl Made for Fieldless {
+	fn made(_n: i64) -> Fieldless {
+		return Fieldless {}
+	}
+
+	fn told(self) -> i64 {
+		return 0
+	}
+}
+
+impl Made for Numbered {
+	fn made(n: i64) -> Numbered {
+		return Numbered { n: n }
+	}
+
+	fn told(self) -> i64 {
+		return self.n
+	}
+}

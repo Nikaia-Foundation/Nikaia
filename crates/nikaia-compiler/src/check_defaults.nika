@@ -589,7 +589,7 @@ fn check_defaults_fold[H: CheckHost](
 	// **`NK2209` is the rule here and not `NK2206`**: no parameter type says
 	// `sync` about this lambda, the language does, and the action rule inside
 	// it names the call that breaks it.
-	let promised = CheckPromises { may_pause: true, may_fail: true, met_at_call: false }
+	let promised = CheckPromises { may_pause: true, may_fail: true, met_at_call: false, once: false }
 	let named: Ty? = state.a_named_fold_part_that_may_pause(world, spec.init, span)
 	let mut built: Ty = Ty::Unknown
 	match spec.init {

@@ -5,9 +5,9 @@ pub(crate) const LAZY_STEPS: [&str; 17] = ["iter", "chars", "lines", "bytes", "s
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ChoiceNames {
-    pub(crate) key: winnow_grammar::Symbol,
-    pub(crate) handed: Vec<winnow_grammar::Symbol>,
-    pub(crate) before: Vec<winnow_grammar::Symbol>,
+    pub(crate) key: parsing::Symbol,
+    pub(crate) handed: Vec<parsing::Symbol>,
+    pub(crate) before: Vec<parsing::Symbol>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for ChoiceNames {
@@ -48,9 +48,9 @@ impl nikaia_std::block::DeepSize for ChoiceForm {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct ChoiceParameters {
-    pub(crate) names: Vec<winnow_grammar::Symbol>,
+    pub(crate) names: Vec<parsing::Symbol>,
     pub(crate) types: Vec<Option<Type>>,
-    pub(crate) mutable: Vec<winnow_grammar::Symbol>,
+    pub(crate) mutable: Vec<parsing::Symbol>,
     pub(crate) same: bool,
 }
 #[automatically_derived]
@@ -63,7 +63,7 @@ impl nikaia_std::block::DeepSize for ChoiceParameters {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ChoiceWriting {
     pub(crate) inside: bool,
-    pub(crate) params: Vec<winnow_grammar::Symbol>,
+    pub(crate) params: Vec<parsing::Symbol>,
     pub(crate) same: bool,
     pub(crate) bodies: Vec<Block>,
 }
@@ -74,9 +74,9 @@ impl nikaia_std::block::DeepSize for ChoiceWriting {
     }
 }
 
-pub fn choice_names(intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, at: i64, width: i64, names: i64) -> ChoiceNames {
-    let mut handed: Vec<winnow_grammar::Symbol> = vec![];
-    let mut before: Vec<winnow_grammar::Symbol> = vec![];
+pub fn choice_names(intern: &mut impl ::core::ops::FnMut(&str) -> parsing::Symbol, at: i64, width: i64, names: i64) -> ChoiceNames {
+    let mut handed: Vec<parsing::Symbol> = vec![];
+    let mut before: Vec<parsing::Symbol> = vec![];
     for i in 0..names {
         handed.push(intern(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at, __nikaia_f1 = i] 49, "__handed{}_{}", __nikaia_f0, __nikaia_f1)));
         before.push(intern(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at, __nikaia_f1 = i] 49, "__before{}_{}", __nikaia_f0, __nikaia_f1)));
@@ -108,7 +108,7 @@ pub(crate) fn choice_form(expr: &Expr) -> Option<ChoiceForm> {
     if parts.leaves.len() < 2 || choice_arity(&parts).is_none() { return None; }
     let still = !parts.acts && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.asked.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |each| { choice_still(each) }) { __nikaia_found = false; break; } } __nikaia_found } } });
     if still {
-        let mut read: Vec<winnow_grammar::Symbol> = vec![];
+        let mut read: Vec<parsing::Symbol> = vec![];
         for each in parts.asked.iter() {
             let each = *each;
             for one in check_visit_preorder(each) {
@@ -182,7 +182,7 @@ pub(crate) fn choice_binds(pattern: &MatchPattern) -> bool {
     match pattern {
         MatchPattern::Otherwise | MatchPattern::Rest => false,
         MatchPattern::Literal(_) | MatchPattern::Range { .. } => false,
-        MatchPattern::Path(path) => path.len() < 2,
+        MatchPattern::Path(path, ..) => path.len() < 2,
         MatchPattern::RestNamed(_) => true,
         MatchPattern::List(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { choice_binds(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         MatchPattern::Or(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { choice_binds(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
@@ -195,7 +195,7 @@ pub(crate) fn choice_binds(pattern: &MatchPattern) -> bool {
 pub(crate) fn choice_arity(parts: &ChoiceParts<'_, '_>) -> Option<i64> {
     let mut arity: Option<i64> = None;
     let mut changes = false;
-    let mut names: Vec<winnow_grammar::Symbol> = vec![];
+    let mut names: Vec<parsing::Symbol> = vec![];
     let mut same = true;
     for leaf in parts.leaves.iter() {
         let leaf = *leaf;
@@ -259,7 +259,7 @@ pub(crate) fn choice_asks_null(expr: &Expr) -> bool {
 }
 
 #[inline(always)]
-pub(crate) fn choice_may_change(leaf: &Expr, names: &[winnow_grammar::Symbol]) -> bool {
+pub(crate) fn choice_may_change(leaf: &Expr, names: &[parsing::Symbol]) -> bool {
     let body = match leaf {
         Expr::Closure { body, .. } => body,
         _ => return false,
@@ -276,7 +276,7 @@ pub(crate) fn choice_may_change(leaf: &Expr, names: &[winnow_grammar::Symbol]) -
     false
 }
 
-pub(crate) fn choice_hands_on(expr: &Expr, names: &[winnow_grammar::Symbol]) -> bool {
+pub(crate) fn choice_hands_on(expr: &Expr, names: &[parsing::Symbol]) -> bool {
     match expr {
         Expr::Call { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { choice_place_of(arg, names) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Expr::MethodCall { receiver, args, .. } | Expr::SafeMethod { receiver, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); choice_place_of(receiver, names) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { choice_place_of(arg, names) }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
@@ -291,7 +291,7 @@ pub(crate) fn choice_hands_on(expr: &Expr, names: &[winnow_grammar::Symbol]) -> 
     }
 }
 
-pub(crate) fn choice_place_of(expr: &Expr, names: &[winnow_grammar::Symbol]) -> bool {
+pub(crate) fn choice_place_of(expr: &Expr, names: &[parsing::Symbol]) -> bool {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -385,7 +385,7 @@ pub fn choice_written_before(plan: &SpreadPlan, expr: Expr, lets: &mut Vec<Spann
 pub(crate) fn choice_call_written(plan: &SpreadPlan, receiver: Expr, args: Vec<Expr>, lets: &mut Vec<Spanned<Stmt>>) -> (Expr, Vec<Expr>) {
     let at = choice_first(plan, &args);
     let mut out: Vec<Expr> = vec![];
-    let mut before: Vec<winnow_grammar::Symbol> = vec![];
+    let mut before: Vec<parsing::Symbol> = vec![];
     let mut span = Span::nowhere();
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, arg) = __nikaia_item; 
@@ -427,7 +427,7 @@ pub(crate) fn choice_receiver(naming: &SpreadPlan, receiver: Expr, span: &Span, 
     }
 }
 
-pub(crate) fn choice_let(name: winnow_grammar::Symbol, value: Expr, span: Span) -> Spanned<Stmt> { Spanned { node: Stmt::Let { names: vec![name], shape: vec![], mutable: false, mut_names: vec![], deep: false, ty: None, value }, span, doc: None, attributes: vec![] } }
+pub(crate) fn choice_let(name: parsing::Symbol, value: Expr, span: Span) -> Spanned<Stmt> { Spanned { node: Stmt::Let { names: vec![name], shape: vec![], mutable: false, mut_names: vec![], deep: false, ty: None, value }, span, doc: None, attributes: vec![] } }
 
 #[inline(always)]
 pub(crate) fn choice_parameters(choice: &Expr) -> ChoiceParameters {

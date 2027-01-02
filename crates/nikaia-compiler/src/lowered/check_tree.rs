@@ -60,7 +60,7 @@ pub(crate) const CHECK_TREE_LINE: i64 = 64;
 
 #[derive(Debug, Clone)]
 pub(crate) struct CheckTreeWalk<'a, 'a1> {
-    pub(crate) words: &'a winnow_grammar::InternerContext,
+    pub(crate) words: &'a parsing::InternerContext,
     pub(crate) spans: &'a1 collections::BTreeMap<u32, Span>,
     pub(crate) starts: Vec<i64>,
     pub(crate) functions: CheckTreeFunctions,
@@ -147,8 +147,8 @@ impl nikaia_std::block::DeepSize for CheckTreeHeld {
 }
 
 impl<'a> CheckTreeWalk<'a, 'a> {
-    pub(crate) fn text(&self, name: winnow_grammar::Symbol) -> String { nikaia_std::block::Text::from(self.words.resolve(name).to_string()) }
-    pub(crate) fn texts(&self, names: &[winnow_grammar::Symbol], between: &str) -> String {
+    pub(crate) fn text(&self, name: parsing::Symbol) -> String { nikaia_std::block::Text::from(self.words.resolve(&name).to_string()) }
+    pub(crate) fn texts(&self, names: &[parsing::Symbol], between: &str) -> String {
         let mut all: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         all.reserve_in(names.iter().size_hint().0, nikaia_std::block::place::Block); for name in names.iter() {
             let name = *name;
@@ -348,7 +348,7 @@ pub(crate) fn check_tree_said<'r>(field: &'static str, text: Option<&str>) -> Op
     }
 }
 
-pub(crate) fn check_tree_word<'r>(walk: &CheckTreeWalk<'_, '_>, field: &'static str, name: Option<winnow_grammar::Symbol>) -> Option<CheckTreeField<'r>> {
+pub(crate) fn check_tree_word<'r>(walk: &CheckTreeWalk<'_, '_>, field: &'static str, name: Option<parsing::Symbol>) -> Option<CheckTreeField<'r>> {
     match name {
         None => None,
         Some(held) => check_tree_said(field, Some(&walk.text(held))),
@@ -359,7 +359,7 @@ pub(crate) fn check_tree_all<'r>(field: &'static str, texts: &[String]) -> Optio
 
 pub(crate) fn check_tree_numbers<'r>(field: &'static str, numbers: &[i64]) -> Option<CheckTreeField<'r>> { check_tree_held(field, CheckTreeHeld::Numbers(numbers.copy_owned()), !numbers.is_empty()) }
 
-pub(crate) fn check_tree_words<'r>(walk: &CheckTreeWalk<'_, '_>, field: &'static str, names: &[winnow_grammar::Symbol]) -> Option<CheckTreeField<'r>> {
+pub(crate) fn check_tree_words<'r>(walk: &CheckTreeWalk<'_, '_>, field: &'static str, names: &[parsing::Symbol]) -> Option<CheckTreeField<'r>> {
     let mut all: Vec<String> = vec![];
     all.reserve(names.iter().size_hint().0); for name in names.iter() {
         let name = *name;
@@ -369,7 +369,7 @@ pub(crate) fn check_tree_words<'r>(walk: &CheckTreeWalk<'_, '_>, field: &'static
 }
 
 #[inline(always)]
-pub(crate) fn check_tree_words_opt<'r>(walk: &CheckTreeWalk<'_, '_>, field: &'static str, names: &[Option<winnow_grammar::Symbol>]) -> Option<CheckTreeField<'r>> {
+pub(crate) fn check_tree_words_opt<'r>(walk: &CheckTreeWalk<'_, '_>, field: &'static str, names: &[Option<parsing::Symbol>]) -> Option<CheckTreeField<'r>> {
     let mut all: Vec<Option<String>> = vec![];
     let mut any = false;
     for name in names.iter() {
@@ -397,17 +397,17 @@ pub(crate) fn check_tree_on_line(walk: &CheckTreeWalk<'_, '_>, up: &CheckTreePar
     CheckTreeParent { depth: up.depth, func: up.func, own: up.own, line }
 }
 
-pub fn check_tree_file(path: &str, program: &Program, words: &winnow_grammar::InternerContext, spans: &collections::BTreeMap<u32, Span>, source: &str) -> Vec<u8> {
+pub fn check_tree_file(path: &str, program: &Program, words: &parsing::InternerContext, spans: &collections::BTreeMap<u32, Span>, source: &str) -> Vec<u8> {
     let mut walk = check_tree_walked(program, words, spans, source);
     walk.written(path, source)
 }
 
-pub fn check_tree_functions(program: &Program, words: &winnow_grammar::InternerContext) -> CheckTreeFunctions {
+pub fn check_tree_functions(program: &Program, words: &parsing::InternerContext) -> CheckTreeFunctions {
     let spans: collections::BTreeMap<u32, Span> = collections::BTreeMap::new();
     check_tree_walked(program, words, &spans, "").functions
 }
 
-pub(crate) fn check_tree_walked<'r>(program: &Program, words: &'r winnow_grammar::InternerContext, spans: &'r collections::BTreeMap<u32, Span>, source: &str) -> CheckTreeWalk<'r, 'r> {
+pub(crate) fn check_tree_walked<'r>(program: &Program, words: &'r parsing::InternerContext, spans: &'r collections::BTreeMap<u32, Span>, source: &str) -> CheckTreeWalk<'r, 'r> {
     let mut starts: Vec<i64> = vec![];
     let mut ended = true;
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match source.bytes() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
@@ -506,6 +506,10 @@ pub(crate) fn check_tree_item<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &Chec
         Item::Grammar(def) => {
             let grammar_name = walk.text(def.name);
             let here = check_tree_named_item(walk, up, role, "Grammar", Some(&grammar_name), (check_tree_more(vec![check_tree_mark("public", def.public)])).as_ref().map(|__nikaia_run| &__nikaia_run[..]), (span).as_ref());
+            match &def.output {
+                Some(output) => { check_tree_type(walk, &here, "output", &output.node); },
+                None => { },
+            }
             for rule in def.rules.iter() { check_tree_rule(walk, &here, &grammar_name, rule); }
             here
         },
@@ -549,7 +553,7 @@ pub(crate) fn check_tree_receiver<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &
 
 pub(crate) fn check_tree_args<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, args: &[FnArg]) {
     for arg in args.iter() {
-        let here = walk.other(up, "args", "FnArg", Some(&walk.text(arg.name)), (check_tree_more(vec![check_tree_mark("mutable", arg.mutable), check_tree_mark("is_ref", arg.is_ref), check_tree_mark("keep", arg.keep), check_tree_mark("is_comptime", arg.is_comptime), check_tree_mark("maybe_comptime", arg.maybe_comptime), check_tree_word(&walk, "from_param", arg.from_param)])).as_ref().map(|__nikaia_run| &__nikaia_run[..]), (check_tree_place(&arg.span)).as_ref());
+        let here = walk.other(up, "args", "FnArg", Some(&walk.text(arg.name)), (check_tree_more(vec![check_tree_mark("mutable", arg.mutable), check_tree_mark("is_ref", arg.is_ref), check_tree_mark("keep", arg.keep), check_tree_mark("once", arg.once), check_tree_mark("is_comptime", arg.is_comptime), check_tree_mark("maybe_comptime", arg.maybe_comptime), check_tree_word(&walk, "from_param", arg.from_param)])).as_ref().map(|__nikaia_run| &__nikaia_run[..]), (check_tree_place(&arg.span)).as_ref());
         check_tree_type(walk, &here, "ty", &arg.ty);
         check_tree_attributes(walk, &here, &arg.attributes);
     }
@@ -941,14 +945,19 @@ pub(crate) fn check_tree_pattern<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &C
             let here = walk.pattern(up, role, "Literal", None, None);
             check_tree_expr(walk, &here, "value", value);
         },
-        MatchPattern::Path(path) => { walk.pattern(up, role, "Path", Some(&walk.texts(path, "::")), None); },
-        MatchPattern::Tuple { path, parts } => {
+        MatchPattern::Path(path, args) => {
+            let here = walk.pattern(up, role, "Path", Some(&walk.texts(path, "::")), None);
+            check_tree_pattern_arguments(walk, &here, (args).as_ref());
+        },
+        MatchPattern::Tuple { path, args, parts } => {
             let here = walk.pattern(up, role, "Tuple", (check_tree_path(&walk, path)).as_deref(), None);
+            check_tree_pattern_arguments(walk, &here, (args).as_ref());
             check_tree_patterns(walk, &here, "parts", parts);
         },
-        MatchPattern::Named { path, fields, rest } => {
+        MatchPattern::Named { path, args, fields, rest } => {
             let rest = *rest;
             let here = walk.pattern(up, role, "Named", (check_tree_path(&walk, path)).as_deref(), (check_tree_more(vec![check_tree_mark("rest", rest)])).as_ref().map(|__nikaia_run| &__nikaia_run[..]));
+            check_tree_pattern_arguments(walk, &here, (args).as_ref());
             for field in fields.iter() {
                 let at = walk.other(&here, "fields", "PatternField", Some(&walk.text(field.name)), None, None);
                 check_tree_pattern(walk, &at, "pat", &field.pat);
@@ -968,10 +977,12 @@ pub(crate) fn check_tree_pattern<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &C
     }
 }
 
-pub(crate) fn check_tree_path(walk: &CheckTreeWalk<'_, '_>, path: &[winnow_grammar::Symbol]) -> Option<String> {
+pub(crate) fn check_tree_path(walk: &CheckTreeWalk<'_, '_>, path: &[parsing::Symbol]) -> Option<String> {
     if path.is_empty() { return None; }
     Some(walk.texts(path, "::"))
 }
+
+pub(crate) fn check_tree_pattern_arguments<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, args: Option<&PatternArguments>) { for ty in nikaia_std::index::or(args.as_ref().map(|__nikaia_it| &__nikaia_it.types), || &[][..]) { check_tree_type(walk, up, "args", ty); } }
 
 pub(crate) fn check_tree_patterns<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, role: &'static str, patterns: &[MatchPattern]) { for pattern in patterns.iter() { check_tree_pattern(walk, up, role, pattern); } }
 

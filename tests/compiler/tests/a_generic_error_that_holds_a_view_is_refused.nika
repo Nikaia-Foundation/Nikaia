@@ -1,0 +1,12 @@
+struct Slow[T] { n: T }
+
+impl[T] Error for Slow[T] { fn message(self) -> String { return "slow" } }
+
+fn own() -> i64 throws {
+	let held = Slow { n: "two" }
+	throw held
+}
+
+fn main() throws {
+	println(own() catch { match error { Slow { n } => n.bytes.len() } })
+}

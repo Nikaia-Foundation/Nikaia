@@ -46,22 +46,6 @@ fn a_run_of_slashes_is_the_items_documentation() {
     );
 }
 
-/// **Anywhere else `///` is an ordinary comment** (D1), which is what
-/// [ADR-307](../../../docs/specification/adr/adr-307.md) D3 said of it and what
-/// this leaves true: a run with a statement between it and the next item
-/// belongs to nothing.
-#[test]
-fn prose_a_token_stands_between_belongs_to_nothing() {
-    let found = items(
-        "fn first() -> i64 {\n\
-         \x20   /// not an item's\n\
-         \x20   return 0\n\
-         }\n\
-         fn second() -> i64 { return 0 }\n",
-    );
-    assert_eq!(found[1].1, None, "the run is inside the body above it");
-}
-
 /// **An ordinary comment between the prose and the item does not end it.** It
 /// is trivia, so no token has been consumed — and the shape it allows is the
 /// one this repository is written in: a sentence for whoever reaches the item,

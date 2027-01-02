@@ -118,7 +118,7 @@ pub unsafe fn array<T, const N: usize>(items: &[T], at: usize) -> &[T; N] {
     // SAFETY: the caller guarantees the `N` elements from `at` are inside.
     // Told so, the optimiser drops the checks of the cut and of its length
     // below; a pointer cast here instead kept a word loop's length in two
-    // registers, two moves more per word (winnow-grammar's `run_not` in
+    // registers, two moves more per word (the runtime's `run_not` in
     // `packages/parser-generator/runtime/ascii.nika`, 6.8 % over its Rust, #3933).
     unsafe { core::hint::assert_unchecked(at <= items.len() && N <= items.len() - at) };
     match items[at..at + N].try_into() {

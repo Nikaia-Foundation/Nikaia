@@ -9,6 +9,7 @@
 // the spawn work's `NK2109` (`a_bound_handle_is_taken`, #605).
 
 use std::collections
+use std::parsing
 use std::text
 
 /// The empty tuple, what a statement that hands nothing back is.
@@ -573,7 +574,7 @@ fn check_core_stmt_binds_and_hands_back(
 	body: ref Expr,
 ) -> bool sync {
 	let bound = match pattern {
-		MatchPattern::Path(path) => {
+		MatchPattern::Path(path, ..) => {
 			if path.len() != 1 {
 				return false
 			}
@@ -962,7 +963,7 @@ fn check_core_stmt_an_arm_part_viewed(mut state: CheckState, id: i64, name: Stri
 fn check_core_stmt_a_mut_view_of_a_struct_field(
 	state: ref CheckState,
 	world: ref CheckWorld,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	shape: ref Vec[i64],
 	value: ref Expr,
 	found: ref Ty,
@@ -997,6 +998,14 @@ fn check_core_stmt_a_viewed_held_value(
 	return match ty {
 		Ty::Named { view, .. } => !view && state.takes_away(world, ty),
 		Ty::Nullable(inner) => check_core_stmt_a_viewed_held_value(state, world, inner),
+		else => false,
+	}
+}
+
+/// Whether `ty` is a view of a `Bytes`.
+fn check_core_stmt_a_bytes_view(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Named { name, args, view } => name == "Bytes" && args.len() == 0 && view,
 		else => false,
 	}
 }
@@ -1178,7 +1187,7 @@ fn check_core_stmt_a_call(value: ref Expr) -> bool sync {
 /// Whether a `for` walks `xs.iter().enumerate()`, whose second name is the
 /// element.
 fn check_core_stmt_counted(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	iter: ref Expr,
 ) -> bool sync {
 	return match iter {
@@ -1320,7 +1329,7 @@ fn check_core_stmt_a_part_of_an_owned_parameter(
 fn check_core_stmt_over_a_changing_part(
 	state: ref CheckState,
 	world: ref CheckWorld,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	shape: ref Vec[i64],
 	mutable: bool,
 	ty: ref Type?,
@@ -1392,6 +1401,38 @@ fn check_core_stmt_a_part_of_an_owned_let_mut(
 		},
 		else => false,
 	}
+}
+
+/// A field path whose root is a part an arm bound as a value of its own: not
+/// lent, not a `&mut` of the place it was matched in, not read out of a
+/// reference.
+fn check_core_stmt_a_part_of_an_arms_own(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	return match value {
+		Expr::Field { base, .. } => match base {
+			Expr::Variable(symbol, _) => {
+				check_core_stmt_an_arms_own(state, f"{world.words.resolve(symbol)}")
+			},
+			else => check_core_stmt_a_part_of_an_arms_own(state, world, base),
+		},
+		else => false,
+	}
+}
+
+fn check_core_stmt_an_arms_own(state: ref CheckState, name: String) -> bool sync {
+	if name == "self" || state.lent_here(name) || state.got_past_a_jump.contains(name) {
+		return false
+	}
+	let local: CheckLocal = state.binding(name) ?? return false
+	return state.arm_bound.contains_key(local.id)
+		&& !local.changing
+		&& local.view_of == ""
+		&& !state.flow.reference_names.contains(local.id)
+		&& !state.narrowing.in_place_refs.contains(local.id)
+		&& !state.narrowing.lent_part_refs.contains(local.id)
 }
 
 /// A name bound by a `let mut` that owns its value.
@@ -1653,7 +1694,7 @@ fn check_core_stmt_open_fields(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	binding: String,
-	written: winnow_grammar::Symbol,
+	written: parsing::Symbol,
 	fields: ref Vec[FieldInit],
 	bound: ref Ty,
 	span: ref Span,
@@ -1954,7 +1995,7 @@ fn check_core_stmt_bound_in_a_task(
 fn check_core_stmt_lent_let(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	span: ref Span,
 ) sync {
 	state.facts.lent_lets.insert(span.start as i64)
@@ -1979,7 +2020,7 @@ fn check_core_stmt_not_yet_lent(mut state: CheckState, start: i64) sync {
 fn check_core_stmt_lent_names(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 ) sync {
 	for n in names {
 		let name: String = f"{world.words.resolve(n)}"
@@ -2613,7 +2654,7 @@ fn check_core_stmt_a_text_got_off_a_loan(
 /// **`let _ = expr`** (ADR-patterns-v1 D7): the one name is the ignore pattern.
 fn check_core_stmt_ignores(
 	world: ref CheckWorld,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	shape: ref Vec[i64],
 ) -> bool {
 	return names.len() == 1 && shape.len() == 0 && world.words.resolve(names[0]) == "_"
@@ -2676,7 +2717,8 @@ fn check_core_stmt_handed_out(
 		Expr::MethodCall { receiver, .. } => {
 			let key = state.facts.method_callees.get(id_of(receiver) as i64) ?? return false
 			let contract = world.library.functions[key] ?? return false
-			contract.borrows.len() > 0
+			let signature = contract.signature ?? return false
+			contract.borrows.len() > 0 && !signature.takes_its_receiver_whole()
 		},
 		else => false,
 	}
@@ -2734,7 +2776,7 @@ fn check_core_stmt_let[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	shape: ref Vec[i64],
 	mutable: bool,
 	mut_names: ref Vec[bool],
@@ -3148,13 +3190,16 @@ fn check_core_stmt_let[H: CheckHost](
 	// **A name bound to a cut of a lent `Bytes`, only read, is a view of
 	// the run** (ADR-views-v5 D23, D35, #4144), as the cut passed directly
 	// is: nothing is handed over, so nothing is copied. Kept, it is a view
-	// (`NK1102`, `NK1104`), as the cut is.
-	let lent_cut = !mutable
-		&& !bytes_view
+	// (`NK1102`, `NK1104`), as the cut is. **So is a `let mut` given only
+	// further cuts of the run** (#6147), and read only in place.
+	// **So is one bound to an `if` or `match` between such runs** (#6264).
+	let lent_cut = !bytes_view
 		&& ty == null
 		&& names.len() == 1
 		&& shape.len() == 0
-		&& state.a_cut_of_a_lent_bytes(world, value)
+		&& (state.a_cut_of_a_lent_bytes(world, value)
+				|| state.a_lent_bytes_choice_bound(world, value, world.words.resolve(names[0])))
+		&& (!mutable || state.a_name_only_cut_on(world, world.words.resolve(names[0])))
 	let mut moved_out = false
 	let mut handing_refused = false
 	// **A `let mut` over a struct field of a `mut` place is a view of it**
@@ -3204,6 +3249,7 @@ fn check_core_stmt_let[H: CheckHost](
 	})
 	let choosing = over_part == 0
 		&& !bytes_view
+		&& !lent_cut
 		&& !lent_by_arms
 		&& names.len() == 1
 		&& shape.len() == 0
@@ -3277,12 +3323,14 @@ fn check_core_stmt_let[H: CheckHost](
 				// **Kept, a `let mut` over a part of a `let mut` the function owns
 				// takes the part** (ADR-views-v5 D23, #3958): returned or put away,
 				// the name holds what it holds, as one over a plain `let` does.
+				// So does one over a part of what an arm bound and owns.
 				let owned_root = check_core_stmt_a_part_of_an_owned_parameter(state, world, value)
 					|| (mutable && check_core_stmt_a_part_of_an_unchanged_let(state, world, value))
 					|| (mutable
 							&& names.len() == 1
 							&& state.flow.kept_names.contains(world.words.resolve(names[0]))
-							&& check_core_stmt_a_part_of_an_owned_let_mut(state, world, value))
+							&& (check_core_stmt_a_part_of_an_owned_let_mut(state, world, value)
+									|| check_core_stmt_a_part_of_an_arms_own(state, world, value)))
 				moved_out = a_name_or_a_field(value) && owned_root && state.findings.len() == before
 				handing_refused = state.findings.len() > before
 				check_core_places_give_handle(state, world, value, found, span)
@@ -3321,7 +3369,7 @@ fn check_core_stmt_let[H: CheckHost](
 	// #4744): it keeps the cut, which is a `Bytes` of its own below, as every
 	// value assigned to the name later is.
 	if !moved_out
-		&& !(mutable && state.facts.kept_text_bytes.contains(node_key(value)))
+		&& !(mutable && (lent_cut || state.facts.kept_text_bytes.contains(node_key(value))))
 		&& over_a_place
 		&& (view_home || state.takes_away(world, found))
 		&& !state.facts.text_bytes.contains(node_key(value)) {
@@ -3329,7 +3377,7 @@ fn check_core_stmt_let[H: CheckHost](
 	}
 	// **The place a `let mut` is a view of**, for the messages that name it
 	// (ADR-views-v5 D18).
-	if mutable && names.len() == 1 && shape.len() == 0 {
+	if mutable && !lent_cut && names.len() == 1 && shape.len() == 0 {
 		let place = check_core_stmt_view_place(state, world, value)
 		if place != null {
 			let mut depth = state.scope.len() as i64 - 1
@@ -4161,6 +4209,10 @@ fn check_core_stmt_let[H: CheckHost](
 	}
 	// **So is a name bound to a field that views a `Bytes`, or to such a
 	// name** (#3932): the run the field views, with no owner to count.
+	// **So is one bound to what a call hands back as such a view** (#6265).
+	if check_core_stmt_a_call(value) && check_core_stmt_a_bytes_view(found) {
+		state.facts.lent_bytes_fields.insert(node_key(value))
+	}
 	let lent_run = !mutable
 		&& ty == null
 		&& names.len() == 1
@@ -4460,6 +4512,24 @@ fn check_core_stmt_let[H: CheckHost](
 	if !mutable && ty == null && check_core_stmt_a_struct_read_off_a_loan(state, world, value) {
 		state.flow.lent_elements.insert(id)
 	}
+	// **A view a call hands back of a loan** is one as well (#5962): `f.value`
+	// after `let f = self.filled(n)` is a place of `self`.
+	if !mutable
+		&& ty == null
+		&& one_name
+		&& bound.is_a_view()
+		&& state.a_lent_result(world, value) {
+		state.flow.lent_elements.insert(id)
+	}
+	// **So is a cut of a lent `Bytes`** (ADR-views-v5 D23, D35, #6265):
+	// `h[..<n]` after `let h = b[1..]` or `let h = head(b)[1..]` is a place
+	// of `b`, through any cuts between.
+	if !mutable
+		&& lent_cut
+		&& (state.a_place_of_a_lent_parameter(world, value)
+				|| state.a_part_of_a_lent_result(world, value)) {
+		state.flow.lent_elements.insert(id)
+	}
 	let mut without_mut: CheckImmutable? = null
 	if !mutable {
 		let mut kind = CheckKind::Let
@@ -4709,7 +4779,7 @@ fn check_core_stmt_a_read_only_view(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	value: ref Expr,
-	bound: winnow_grammar::Symbol,
+	bound: parsing::Symbol,
 	id: i64,
 	span: ref Span,
 ) sync {
@@ -5210,7 +5280,7 @@ fn check_core_stmt_an_open_type(world: ref CheckWorld, value: ref Expr, ty: ref 
 /// Whether the path names a variant of the type `of`: `Outcome::Waiting`.
 fn check_core_stmt_a_variant_of(
 	world: ref CheckWorld,
-	segments: ref Vec[winnow_grammar::Symbol],
+	segments: ref Vec[parsing::Symbol],
 	of: String,
 ) -> bool sync {
 	if segments.len() < 2 {
@@ -5597,6 +5667,56 @@ fn check_core_stmt_owns_whole(ty: ref Ty) -> bool sync {
 	}
 }
 
+/// **The value takes a name that a part of the target reads** (#6220):
+/// `xs[p.id] = p`, `m[l.clone()] = l`. The target's parts are worked out first
+/// (ADR-body-steps-v1 D14), so the lowering gives them a name in front of the
+/// statement. `before`: how much was handed over when the value was reached.
+fn check_core_stmt_value_takes_what_the_target_reads[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	target: ref Expr,
+	before: i64,
+) sync {
+	let taken: collections::BTreeSet[String] = state.handed.iter().skip(before).map(fn(each) {
+		a_root_segment(each.path)
+	}).collect()
+	if taken.is_empty() {
+		return
+	}
+	for part in emit_noticed_parts(target) {
+		if check_core_stmt_reads_one_of(world, host, part, taken) {
+			state.facts.taken_after_target.insert(node_key(target))
+			return
+		}
+	}
+}
+
+/// Whether `expr`, a hole of a text in it included, names one of `names`.
+fn check_core_stmt_reads_one_of[H: CheckHost](
+	world: ref CheckWorld,
+	host: ref H,
+	expr: ref Expr,
+	names: ref collections::BTreeSet[String],
+) -> bool sync {
+	for inner in visited_in_expr(expr) {
+		match inner {
+			Expr::Variable(name, _) => if names.contains(world.words.resolve(name)) {
+				return true
+			},
+			else => {},
+		}
+		if check_visit_has_holes(inner) {
+			for hole in host.literal_holes(inner) {
+				if check_core_stmt_reads_one_of(world, host, hole, names) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 fn check_core_stmt_assign[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -5786,6 +5906,7 @@ fn check_core_stmt_assign[H: CheckHost](
 		check_core_code_wanted(state, world, value, into)
 		state.collects_in_arms_wanted(world, value, into)
 	}
+	let taken_before = state.handed.len()
 	let mut found = check_core_expr(state, world, host, value, span)
 	if op == null && check_core_stmt_a_name(target) && !is_text_type(found) {
 		state.holds_views_itself(value, found)
@@ -5935,8 +6056,10 @@ fn check_core_stmt_assign[H: CheckHost](
 		let lent = check_core_stmt_a_name(target)
 			&& into.is_a_view()
 			&& state.lent_views_assigned(world, value, found)
-		if check_core_stmt_a_run_assigned(state, world, value, found, into) {
+		if check_core_stmt_a_run_assigned(state, world, value, found, into)
+			|| (check_core_stmt_a_name(target) && state.a_lent_cut_name(world, target)) {
 			// Nothing is handed over: the list stays, and the name looks at it.
+			// So does a name that views a lent run, given another cut (#6147).
 		} else if lent {
 			found = Ty::Named { name: TEXT_VIEW.clone(), args: [], view: true }
 		} else {
@@ -5949,6 +6072,13 @@ fn check_core_stmt_assign[H: CheckHost](
 			}
 			state.hands_over(world, value, found, to, span)
 			check_core_places_give_handle(state, world, value, found, span)
+			check_core_stmt_value_takes_what_the_target_reads(
+				state,
+				world,
+				host,
+				target,
+				taken_before,
+			)
 			// **A proved name assigned whole to a place that owns it is
 			// given up** (#888), as a `let`'s is.
 			if check_core_stmt_owns_whole(into) {
@@ -6558,7 +6688,7 @@ fn check_core_stmt_a_whole_list_owned(
 fn check_core_stmt_a_name_handed_whole(
 	state: ref CheckState,
 	world: ref CheckWorld,
-	bindings: ref Vec[winnow_grammar::Symbol],
+	bindings: ref Vec[parsing::Symbol],
 	body: ref Block,
 ) -> bool sync {
 	let mut kept: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
@@ -6784,7 +6914,7 @@ fn check_core_stmt_bound_as_walked(
 fn check_core_stmt_the_later_read_named(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	bindings: ref Vec[winnow_grammar::Symbol],
+	bindings: ref Vec[parsing::Symbol],
 	body: ref Block,
 	list: String,
 	later: ref CheckLastWalk,
@@ -6881,7 +7011,7 @@ fn check_core_stmt_walks_a_list(
 fn check_core_stmt_only_sums(
 	state: ref CheckState,
 	world: ref CheckWorld,
-	binding: winnow_grammar::Symbol,
+	binding: parsing::Symbol,
 	body: ref Block,
 	frame_at: i64,
 ) -> bool sync {
@@ -7189,14 +7319,14 @@ fn check_core_stmt_for[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
-	bindings: ref Vec[winnow_grammar::Symbol],
+	bindings: ref Vec[parsing::Symbol],
 	shape: ref Vec[i64],
 	mutable: bool,
 	mut_names: ref Vec[bool],
 	iter: ref Expr,
 	body: ref Block,
 	handler: ref Block?,
-	caught: ref winnow_grammar::Symbol?,
+	caught: ref parsing::Symbol?,
 	armed: bool,
 	span: ref Span,
 ) -> Ty sync {
@@ -7707,6 +7837,19 @@ fn check_core_stmt_for[H: CheckHost](
 		if option_lent {
 			bound = view_of_type(element)
 		}
+		// **So is a part of a lent tuple the head takes apart** (Part I 3.3):
+		// `for (name, kind) in params.iter()` hands `&(String, Kind)` below,
+		// so a `match` on `kind` binds by reference as over `params`. A text
+		// is marked below.
+		if walk_lent
+			&& !mutable
+			&& name != "_"
+			&& named
+			&& !a_copy_by_value(element)
+			&& !check_core_stmt_a_view_copies(state, world, element)
+			&& !check_owned_text(element) {
+			bound = view_of_type(element)
+		}
 		let id = state.a_new_binding()
 		if streams {
 			state.flow.stream_lines.insert(id)
@@ -8119,7 +8262,7 @@ fn check_core_stmt_arm_resumes(
 	resumes: ref Vec[String],
 ) -> bool sync {
 	let path = match pattern {
-		MatchPattern::Path(path) => path.clone(),
+		MatchPattern::Path(path, ..) => path.clone(),
 		MatchPattern::Tuple { path, .. } => path.clone(),
 		MatchPattern::Named { path, .. } => path.clone(),
 		MatchPattern::Or(alternatives) => {
@@ -8227,7 +8370,7 @@ fn check_core_stmt_jump(mut state: CheckState, word: String, span: ref Span) -> 
 fn check_core_stmt_a_stream_let(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	shape: ref Vec[i64],
 	mutable: bool,
 	ty: ref Type?,
@@ -8449,7 +8592,7 @@ fn check_core_stmt[H: CheckHost](
 fn check_core_stmt_a_pending_task(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	value: ref Expr,
 ) sync {
 	if names.len() != 1 {
@@ -8484,7 +8627,7 @@ fn check_core_stmt_a_pending_task(
 fn check_core_stmt_an_any_order_lock(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	value: ref Expr,
 ) sync {
 	if names.len() != 1 {
@@ -9158,7 +9301,7 @@ fn check_core_stmt_a_lambda(value: ref Expr) -> bool sync {
 /// Whether a lambda writes the type of each of its parameters (Part I 5.3,
 /// #2950).
 fn check_core_stmt_types_written(
-	params: ref Vec[winnow_grammar::Symbol],
+	params: ref Vec[parsing::Symbol],
 	types: ref Vec[Type?],
 ) -> bool sync {
 	return params.len() > 0
@@ -9725,7 +9868,7 @@ fn check_core_stmt_handed_in[H: CheckHost](
 fn check_core_stmt_code_field(
 	state: ref CheckState,
 	world: ref CheckWorld,
-	written: winnow_grammar::Symbol,
+	written: parsing::Symbol,
 	field: String,
 ) -> Ty? sync {
 	let owner: String = world.here.unaliased(f"{world.words.resolve(written)}")
@@ -9766,13 +9909,20 @@ fn check_core_stmt_names(world: ref CheckWorld, arg: ref Expr, name: String) -> 
 	}
 }
 
-/// The name a call's callee is written by, `run` or `Holder::run`.
+/// The name a call's callee is written by, `run`, `Holder::run` or
+/// `run[i64]`.
 fn check_core_stmt_callee(world: ref CheckWorld, func: ref Expr) -> String? sync {
 	return match func {
 		Expr::Variable(n, _) => world.words.resolve(n).clone(),
 		// A package's function (`shapes::each(f)`) types it as the file's own
 		// does (#4704).
 		Expr::Path(segments, _) => world.here.unaliased(check_core_call_joined(world, segments)),
+		// A call that writes its types in brackets, `run[i64](f)`, is a call of
+		// the same function (#5899).
+		Expr::Index { base, .. } => match base {
+			Expr::Variable(_, _) | Expr::Path(_, _) => check_core_stmt_callee(world, base),
+			else => null,
+		},
 		else => null,
 	}
 }
@@ -11671,7 +11821,7 @@ fn check_core_counted_view(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	name: String,
 ) -> bool sync {
 	if !check_core_a_plain_text(state, name) {
@@ -13167,7 +13317,7 @@ fn check_async_binding(
 	world: ref CheckWorld,
 	block: ref Block,
 	at: i64,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	task: ref Expr,
 	group: i64,
 	others: i64,
@@ -13245,7 +13395,7 @@ fn check_child_binding(
 	world: ref CheckWorld,
 	block: ref Block,
 	at: i64,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	task: ref Expr,
 	group: i64,
 ) -> i64 sync {
@@ -13319,7 +13469,7 @@ fn starts_a_task(stmt: ref Stmt) -> bool sync {
 /// tuple (D6); one standing anywhere else is waited for where it stands.
 fn check_async_in(
 	mut state: CheckState,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	expr: ref Expr,
 	group: i64,
 	span: ref Span,
@@ -13392,7 +13542,7 @@ fn check_async_in(
 /// where nothing else among them is computed beside it.
 fn check_async_operands(
 	mut state: CheckState,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	parts: ref Vec[ref Expr],
 	at: i64,
 	group: i64,
@@ -13439,7 +13589,7 @@ fn check_async_operands(
 /// `(async a()).into_either()` still starts both side by side (ADR-async-v7
 /// D6, #3139).
 fn check_async_a_tier_wrap(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	expr: ref Expr,
 ) -> bool sync {
 	return match expr {
@@ -13460,7 +13610,7 @@ fn check_async_a_tier_wrap(
 
 /// The value under a tier wrap (`check_async_a_tier_wrap`), else `expr`.
 fn check_async_past_tier_wrap(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	expr: ref Expr,
 ) -> ref Expr from expr sync {
 	return match expr {
@@ -17103,7 +17253,7 @@ fn check_core_stmt_listed_texts(value: ref Expr) -> Vec[(i64, i64)] sync {
 fn check_core_stmt_channel_made(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	shape: ref Vec[i64],
 	found: ref Ty,
 	value: ref Expr,

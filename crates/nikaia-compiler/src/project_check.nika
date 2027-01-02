@@ -79,6 +79,14 @@ pub fn project_check_summary(findings: ref Vec[CheckFinding], violations: i64) -
 	if published > 0 {
 		refused.push(f"{published} entr{if published == 1 { "y" } else { "ies" }} of the package's own Rust marked `pub = true`")
 	}
+	// **And `NK2736` is an entry of described Rust that leaves out what its
+	// result looks into** (ADR-body-steps-v1 D4).
+	let silent = project_check_count(findings, "NK2736")
+	if silent > 0 {
+		let entries = if silent == 1 { "entry" } else { "entries" }
+		let says = if silent == 1 { "doesn't say what its" } else { "don't say what their" }
+		refused.push(f"{silent} {entries} of described Rust that {says} result looks into")
+	}
 	// **And `NK2509` and `NK2510` are a list in a C library's place**
 	// (ADR-c-boundary-v2 D17, D18): no thread is in them either, and the way
 	// out is a `.clone()`.
@@ -244,7 +252,7 @@ pub fn project_check_summary(findings: ref Vec[CheckFinding], violations: i64) -
 	}
 	let others = findings.iter().filter(fn(f) {
 		f.severity == CheckSeverity::Error
-	}).count().saturating_sub(lost).saturating_sub(ungrown) -
+	}).count().saturating_sub(lost).saturating_sub(ungrown).saturating_sub(silent) -
 		locks -
 		rules -
 		refuted -

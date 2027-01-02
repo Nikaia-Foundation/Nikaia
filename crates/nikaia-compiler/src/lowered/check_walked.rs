@@ -158,8 +158,8 @@ pub(crate) fn check_walked_settle(state: &mut CheckState, world: &CheckWorld<'_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn check_walked_kept_call(func: &Expr, arity: i64, receiver: bool, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) -> (Vec<winnow_grammar::Symbol>, Expr) {
-    let mut names: Vec<winnow_grammar::Symbol> = vec![];
+pub fn check_walked_kept_call(func: &Expr, arity: i64, receiver: bool, intern: &mut impl ::core::ops::FnMut(&str) -> parsing::Symbol) -> (Vec<parsing::Symbol>, Expr) {
+    let mut names: Vec<parsing::Symbol> = vec![];
     let mut args: Vec<Expr> = vec![];
     let mut at: i64 = 0;
     while at < arity {
@@ -184,7 +184,7 @@ pub fn check_walked_kept_call(func: &Expr, arity: i64, receiver: bool, intern: &
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(never)]
-pub(crate) fn check_walked_unsigned_slots(state: &mut CheckState, proven: &mut impl ::core::ops::FnMut(&CheckFacts, &collections::BTreeSet<i64>) -> collections::BTreeSet<i64>) {
+pub(crate) fn check_walked_unsigned_slots(state: &mut CheckState, proven: impl ::core::ops::FnOnce(&CheckFacts, &collections::BTreeSet<i64>) -> collections::BTreeSet<i64>) {
     let mut slots: Vec<CheckUnsignedSlot> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for (_, held) in state.flow.unsigned_slots.iter() { slots.reserve_in(held.iter().size_hint().0, nikaia_std::block::place::Block); for slot in held.iter() { slots.push_in(slot.clone(), nikaia_std::block::place::Block); } }
     state.flow.unsigned_slots.clear();
@@ -222,12 +222,12 @@ pub(crate) fn check_walked_unrolling(walks_fields: &collections::BTreeMap<String
     out
 }
 
-pub(crate) fn check_walked_written(value: &Expr, words: &winnow_grammar::InternerContext) -> String {
+pub(crate) fn check_walked_written(value: &Expr, words: &parsing::InternerContext) -> String {
     match value {
         Expr::LitInt { value: n, negative, .. } => { let n = *n; let negative = *negative; if negative && n != 0u64 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 21, "-{}", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 20, "{}", __nikaia_f0) } },
         Expr::LitBool(yes, _) => { let yes = *yes; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = yes] 5, "{}", __nikaia_f0) },
         Expr::LitStr { text: s, .. } => s.quoted(),
-        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(&name).to_string()) },
         Expr::Unary { op: UnaryOp::Neg, expr, .. } => { let expr = nikaia_std::boxed::open(expr); nikaia_std::__nikaia_sized_format!([__nikaia_f0 = check_walked_written(expr, words)] 1 + nikaia_std::block::room(__nikaia_f0), "-{}", __nikaia_f0) },
         _ => String::from("…"),
     }
@@ -419,7 +419,7 @@ pub(crate) fn check_walked_entries_kept(state: &mut CheckState, world: &CheckWor
             Item::Fn { name, receiver, is_public, is_extern, .. } => {
                 let is_extern = *is_extern; let is_public = *is_public; let name = *name;
                 if !is_extern || !is_public || receiver.is_some() { continue; }
-                let called = nikaia_std::block::Text::from(world.words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
+                let called = nikaia_std::block::Text::from(world.words.resolve(&match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
                 if !state.facts.entries.contains_key(nikaia_std::index::as_text(&called)) { continue; }
                 state.findings.push(check_refusal("NK2710", &item.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = called] 62 + nikaia_std::block::room(__nikaia_f0), "`{}` has a precondition, and a caller outside Nikaia reaches it.", __nikaia_f0), vec![String::from("A caller outside Nikaia cannot be shown the precondition, so nothing proves it where that call stands.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = called] 131 + nikaia_std::block::room(__nikaia_f0), "Check the condition in `{}` with a guard and hand the failure back in its result: `if !(…) {{ throw … }}` in place of the `assert`.", __nikaia_f0))));
             },
@@ -506,7 +506,7 @@ pub fn check_walked_walk<H: CheckHost, P: CheckWalkedPasses>(state: &mut CheckSt
     check_program_unroll(state, world, host);
     check_core_place_returned(state, world);
     check_core_place_params(state, world);
-    check_walked_unsigned_slots(state, &mut |facts, nodes| { passes.nonnegative(facts, nodes) });
+    check_walked_unsigned_slots(state, |facts, nodes| { passes.nonnegative(facts, nodes) });
     state.walls_a_refusal_explains();
     state.facts.walks_fields = state.walks_fields.copy_owned();
     state.facts.public_shape_walks = check_function_public_shape_walks(&world.here, &state.walks_fields);
@@ -528,10 +528,7 @@ pub fn check_walked_walk<H: CheckHost, P: CheckWalkedPasses>(state: &mut CheckSt
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn check_walked_with_described(library: &mut Ledger, described: &Ledger) {
-    for (name, contract) in described.functions.iter() { library.functions.entry(nikaia_std::block::Text::from(name.to_string())).or_insert_with(|| { contract.clone() }); }
-    for (name, contract) in described.types.iter() { library.types.entry(nikaia_std::block::Text::from(name.to_string())).or_insert_with(|| { contract.clone() }); }
-}
+pub fn check_walked_with_described(library: &mut Ledger, described: &Ledger) { described_into(library, described); }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CheckMultiLock {

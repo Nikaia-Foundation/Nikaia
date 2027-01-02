@@ -69,7 +69,7 @@ impl CheckState {
                     let mutable = *mutable;
                     if !mutable && names.len() == 1 {
                         let chain = a_collect_of_a_chain(world, value);
-                        if chain.is_some() && !self.facts.unbuilt_lets.contains_key(&(stmt.span.start as i64)) && self.flow.listed_collects.contains(&(id_of(value) as i64)) { self.a_collect_only_reread_at(world, block, at, &nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), match chain { Some(__nikaia_value) => __nikaia_value, None => return }, &stmt.span); }
+                        if chain.is_some() && !self.facts.unbuilt_lets.contains_key(&(stmt.span.start as i64)) && self.flow.listed_collects.contains(&(id_of(value) as i64)) { self.a_collect_only_reread_at(world, block, at, &nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), match chain { Some(__nikaia_value) => __nikaia_value, None => return }, &stmt.span); }
                     }
                 },
                 _ => { },
@@ -114,7 +114,7 @@ impl CheckState {
         let at_fn = reread_function_at(world, span);
         match at_fn {
             None => { },
-            Some(ref found) => { for arg in found.args.iter() { index.parameters.insert(nikaia_std::block::Text::from(words.resolve(arg.name).to_string())); } },
+            Some(ref found) => { for arg in found.args.iter() { index.parameters.insert(nikaia_std::block::Text::from(words.resolve(&arg.name).to_string())); } },
         }
         reread_start_parameters(words, block, &mut index);
         reread_index_block(words, block, false, &mut index);
@@ -151,11 +151,11 @@ impl CheckState {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn reread_scalars_of_text(state: &CheckState, words: &winnow_grammar::InternerContext, chain: &Expr) -> bool {
+pub(crate) fn reread_scalars_of_text(state: &CheckState, words: &parsing::InternerContext, chain: &Expr) -> bool {
     match chain {
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
-            if words.resolve(name) != "scalars" { return false; }
+            if words.resolve(&name) != "scalars" { return false; }
             let source = reread_named(words, base);
             if source == "" { return false; }
             let held = match state.binding(&source) { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -168,10 +168,10 @@ pub(crate) fn reread_scalars_of_text(state: &CheckState, words: &winnow_grammar:
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn reread_named(words: &winnow_grammar::InternerContext, expr: &Expr) -> String {
+pub(crate) fn reread_named(words: &parsing::InternerContext, expr: &Expr) -> String {
     match expr {
-        Expr::Variable(symbol, _) => { let symbol = *symbol; return nikaia_std::block::Text::from(words.resolve(symbol).to_string()); },
-        Expr::Path(segments, _) => { if segments.len() == 1 { return nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string()); } },
+        Expr::Variable(symbol, _) => { let symbol = *symbol; return nikaia_std::block::Text::from(words.resolve(&symbol).to_string()); },
+        Expr::Path(segments, _) => { if segments.len() == 1 { return nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string()); } },
         _ => { },
     }
     String::from("")
@@ -179,7 +179,7 @@ pub(crate) fn reread_named(words: &winnow_grammar::InternerContext, expr: &Expr)
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn reread_root(words: &winnow_grammar::InternerContext, expr: &Expr) -> String {
+pub(crate) fn reread_root(words: &parsing::InternerContext, expr: &Expr) -> String {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -203,7 +203,7 @@ pub(crate) fn reread_root(words: &winnow_grammar::InternerContext, expr: &Expr) 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn reread_chain_text(words: &winnow_grammar::InternerContext, expr: &Expr) -> Option<String> {
+pub(crate) fn reread_chain_text(words: &parsing::InternerContext, expr: &Expr) -> Option<String> {
     match expr {
         Expr::Variable(..) => {
             let name = reread_named(words, expr);
@@ -212,13 +212,13 @@ pub(crate) fn reread_chain_text(words: &winnow_grammar::InternerContext, expr: &
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             let before = match reread_chain_text(words, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = before, __nikaia_f1 = words.resolve(name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1));
+            return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = before, __nikaia_f1 = words.resolve(&name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1));
         },
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if !args.is_empty() || !config.is_empty() { return None; }
             let before = match reread_chain_text(words, receiver) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = before, __nikaia_f1 = words.resolve(method)] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}()", __nikaia_f0, __nikaia_f1));
+            return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = before, __nikaia_f1 = words.resolve(&method)] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}()", __nikaia_f0, __nikaia_f1));
         },
         _ => { },
     }
@@ -227,7 +227,7 @@ pub(crate) fn reread_chain_text(words: &winnow_grammar::InternerContext, expr: &
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn reread_mentions(words: &winnow_grammar::InternerContext, expr: &Expr, name: &str) -> bool {
+pub(crate) fn reread_mentions(words: &parsing::InternerContext, expr: &Expr, name: &str) -> bool {
     let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in(expr, words, &mut named);
     named.contains(nikaia_std::index::as_text(&name))
@@ -235,7 +235,7 @@ pub(crate) fn reread_mentions(words: &winnow_grammar::InternerContext, expr: &Ex
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn reread_stmt_mentions(words: &winnow_grammar::InternerContext, stmt: &Stmt, name: &str) -> bool {
+pub(crate) fn reread_stmt_mentions(words: &parsing::InternerContext, stmt: &Stmt, name: &str) -> bool {
     let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in_statement(stmt, words, &mut named);
     named.contains(nikaia_std::index::as_text(&name))
@@ -243,7 +243,7 @@ pub(crate) fn reread_stmt_mentions(words: &winnow_grammar::InternerContext, stmt
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn reread_mentions_any(words: &winnow_grammar::InternerContext, expr: &Expr, names: &collections::BTreeSet<String>) -> bool {
+pub(crate) fn reread_mentions_any(words: &parsing::InternerContext, expr: &Expr, names: &collections::BTreeSet<String>) -> bool {
     let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in(expr, words, &mut named);
     for name in names.iter() { if named.contains(nikaia_std::index::as_text(&name)) { return true; } }
@@ -253,7 +253,7 @@ pub(crate) fn reread_mentions_any(words: &winnow_grammar::InternerContext, expr:
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn reread_stmt_mentions_any(words: &winnow_grammar::InternerContext, stmt: &Stmt, names: &collections::BTreeSet<String>) -> bool {
+pub(crate) fn reread_stmt_mentions_any(words: &parsing::InternerContext, stmt: &Stmt, names: &collections::BTreeSet<String>) -> bool {
     let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in_statement(stmt, words, &mut named);
     for name in names.iter() { if named.contains(nikaia_std::index::as_text(&name)) { return true; } }
@@ -295,19 +295,19 @@ pub(crate) fn reread_ascii_text(expr: &Expr) -> i64 {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn reread_block(words: &winnow_grammar::InternerContext, block: &Block, list: &str, uses: &mut RereadUses) { for stmt in block.stmts.iter() { reread_stmt(words, &stmt.node, list, uses); } }
+pub(crate) fn reread_block(words: &parsing::InternerContext, block: &Block, list: &str, uses: &mut RereadUses) { for stmt in block.stmts.iter() { reread_stmt(words, &stmt.node, list, uses); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn reread_stmt(words: &winnow_grammar::InternerContext, stmt: &Stmt, list: &str, uses: &mut RereadUses) {
+pub(crate) fn reread_stmt(words: &parsing::InternerContext, stmt: &Stmt, list: &str, uses: &mut RereadUses) {
     if !uses.ok { return; }
     match stmt {
         Stmt::Let { names, mutable, value, .. } => {
             let mutable = *mutable;
             for one in names.iter() {
                 let one = *one;
-                let name = words.resolve(one);
+                let name = words.resolve(&one);
                 if name == list {
                     uses.ok = false;
                     return;
@@ -320,7 +320,7 @@ pub(crate) fn reread_stmt(words: &winnow_grammar::InternerContext, stmt: &Stmt, 
                         let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
                         if reread_named(words, base) == list {
                             uses.reads = reread_more(uses.reads);
-                            uses.aliases.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()));
+                            uses.aliases.insert(nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()));
                             reread_index_of(words, index, list, uses);
                             return;
                         }
@@ -342,7 +342,7 @@ pub(crate) fn reread_stmt(words: &winnow_grammar::InternerContext, stmt: &Stmt, 
             let mutable = *mutable;
             for one in bindings.iter() {
                 let one = *one;
-                if words.resolve(one) == list {
+                if words.resolve(&one) == list {
                     uses.ok = false;
                     return;
                 }
@@ -383,7 +383,7 @@ pub(crate) fn reread_stmt(words: &winnow_grammar::InternerContext, stmt: &Stmt, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn reread_index_of(words: &winnow_grammar::InternerContext, index: &Expr, list: &str, uses: &mut RereadUses) {
+pub(crate) fn reread_index_of(words: &parsing::InternerContext, index: &Expr, list: &str, uses: &mut RereadUses) {
     let name = reread_named(words, index);
     if name != "" {
         uses.indices.insert(name);
@@ -395,7 +395,7 @@ pub(crate) fn reread_index_of(words: &winnow_grammar::InternerContext, index: &E
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn reread_ascii_compared(words: &winnow_grammar::InternerContext, item: &Expr, other: &Expr, list: &str, uses: &mut RereadUses) -> bool {
+pub(crate) fn reread_ascii_compared(words: &parsing::InternerContext, item: &Expr, other: &Expr, list: &str, uses: &mut RereadUses) -> bool {
     if !reread_ascii_char(other) { return false; }
     match item {
         Expr::Index { base, index, .. } => {
@@ -414,7 +414,7 @@ pub(crate) fn reread_ascii_compared(words: &winnow_grammar::InternerContext, ite
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn reread_expr(words: &winnow_grammar::InternerContext, expr: &Expr, list: &str, uses: &mut RereadUses) {
+pub(crate) fn reread_expr(words: &parsing::InternerContext, expr: &Expr, list: &str, uses: &mut RereadUses) {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -450,7 +450,7 @@ pub(crate) fn reread_expr(words: &winnow_grammar::InternerContext, expr: &Expr, 
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if reread_named(words, receiver) == list {
-                if words.resolve(method) == "len" && args.is_empty() && config.is_empty() { uses.measured = true; } else { uses.ok = false; }
+                if words.resolve(&method) == "len" && args.is_empty() && config.is_empty() { uses.measured = true; } else { uses.ok = false; }
                 return;
             }
             for setting in config.iter() { if reread_mentions(words, &setting.value, list) { uses.ok = false; } }
@@ -509,7 +509,7 @@ pub(crate) fn reread_expr(words: &winnow_grammar::InternerContext, expr: &Expr, 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn reread_the_walk(words: &winnow_grammar::InternerContext, block: &Block, at: i64, list: &str) -> i64 {
+pub(crate) fn reread_the_walk(words: &parsing::InternerContext, block: &Block, at: i64, list: &str) -> i64 {
     let mut found: i64 = -1;
     let count = block.stmts.len() as i64;
     let mut later = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
@@ -535,9 +535,9 @@ pub(crate) fn reread_the_walk(words: &winnow_grammar::InternerContext, block: &B
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn reread_walk_item(words: &winnow_grammar::InternerContext, stmt: &Stmt) -> String {
+pub(crate) fn reread_walk_item(words: &parsing::InternerContext, stmt: &Stmt) -> String {
     match stmt {
-        Stmt::For { bindings, .. } => { if bindings.len() == 1 { return nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }).to_string()); } },
+        Stmt::For { bindings, .. } => { if bindings.len() == 1 { return nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }).to_string()); } },
         _ => { },
     }
     String::from("c")
@@ -561,7 +561,7 @@ pub(crate) fn reread_walk_edit(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn reread_labels(words: &winnow_grammar::InternerContext, block: &Block, at: i64, list: &str) -> Vec<CheckLabel> {
+pub(crate) fn reread_labels(words: &parsing::InternerContext, block: &Block, at: i64, list: &str) -> Vec<CheckLabel> {
     let mut labels: Vec<CheckLabel> = vec![CheckLabel { span: unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) }.span.clone(), word: String::from("collect"), text: String::from("copied here"), main: true }];
     let count = block.stmts.len() as i64;
     let mut later = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
@@ -576,7 +576,7 @@ pub(crate) fn reread_labels(words: &winnow_grammar::InternerContext, block: &Blo
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn reread_one_walk_by_index(words: &winnow_grammar::InternerContext, block: &Block, at: i64, list: &str, index: &str) -> bool {
+pub(crate) fn reread_one_walk_by_index(words: &parsing::InternerContext, block: &Block, at: i64, list: &str, index: &str) -> bool {
     let mut found: i64 = -1;
     let count = block.stmts.len() as i64;
     let mut later = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
@@ -602,7 +602,7 @@ pub(crate) fn reread_one_walk_by_index(words: &winnow_grammar::InternerContext, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn reread_bounded_by(words: &winnow_grammar::InternerContext, cond: &Expr, list: &str, index: &str) -> bool {
+pub(crate) fn reread_bounded_by(words: &parsing::InternerContext, cond: &Expr, list: &str, index: &str) -> bool {
     let mut cond = cond;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -629,7 +629,7 @@ pub(crate) fn reread_bounded_by(words: &winnow_grammar::InternerContext, cond: &
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn reread_length_of(words: &winnow_grammar::InternerContext, expr: &Expr) -> String {
+pub(crate) fn reread_length_of(words: &parsing::InternerContext, expr: &Expr) -> String {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -638,7 +638,7 @@ pub(crate) fn reread_length_of(words: &winnow_grammar::InternerContext, expr: &E
         Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return break '__nikaia_again expr; },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if args.is_empty() && words.resolve(method) == "len" { return reread_named(words, receiver); }
+            if args.is_empty() && words.resolve(&method) == "len" { return reread_named(words, receiver); }
         },
         _ => { },
     }
@@ -653,7 +653,7 @@ pub(crate) fn reread_length_of(words: &winnow_grammar::InternerContext, expr: &E
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn reread_ends_in_a_step(words: &winnow_grammar::InternerContext, body: &Block, index: &str) -> bool {
+pub(crate) fn reread_ends_in_a_step(words: &parsing::InternerContext, body: &Block, index: &str) -> bool {
     if body.stmts.is_empty() { return false; }
     match &unsafe { nikaia_std::proven::read(&body.stmts, (nikaia_std::proven::sub::<i64>(body.stmts.len() as i64, 1)) as usize) }.node {
         Stmt::Assign { target, op, value } => reread_named(words, target) == index && reread_adds((op).as_ref()) && reread_literal(value) == 1,
@@ -690,7 +690,7 @@ pub(crate) fn reread_literal(expr: &Expr) -> i64 {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn reread_continues(words: &winnow_grammar::InternerContext, body: &Block, list: &str) -> bool {
+pub(crate) fn reread_continues(words: &parsing::InternerContext, body: &Block, list: &str) -> bool {
     for stmt in body.stmts.iter() {
         match &stmt.node {
             Stmt::Continue => { return true; },
@@ -706,7 +706,7 @@ pub(crate) fn reread_continues(words: &winnow_grammar::InternerContext, body: &B
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn reread_expr_continues(words: &winnow_grammar::InternerContext, expr: &Expr, list: &str) -> bool {
+pub(crate) fn reread_expr_continues(words: &parsing::InternerContext, expr: &Expr, list: &str) -> bool {
     match expr {
         Expr::Continue(..) => true,
         Expr::Coalesce { value, fallback, .. } => { let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback); reread_expr_continues(words, value, list) || reread_expr_continues(words, fallback, list) },
@@ -735,8 +735,8 @@ pub(crate) fn reread_function_at(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
                     let is_public = *is_public; let name = *name;
                     if receiver.is_some() || is_public { return None; }
                     let mut names: Vec<String> = vec![];
-                    names.reserve(args.iter().size_hint().0); for arg in args.iter() { names.push(nikaia_std::block::Text::from(world.words.resolve(arg.name).to_string())); }
-                    return Some(RereadFunction { name: nikaia_std::block::Text::from(world.words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => return None }).to_string()), args: args.copy_owned(), names });
+                    names.reserve(args.iter().size_hint().0); for arg in args.iter() { names.push(nikaia_std::block::Text::from(world.words.resolve(&arg.name).to_string())); }
+                    return Some(RereadFunction { name: nikaia_std::block::Text::from(world.words.resolve(&match name { Some(__nikaia_value) => __nikaia_value, None => return None }).to_string()), args: args.copy_owned(), names });
                 },
                 _ => { return None; },
             }
@@ -761,12 +761,12 @@ impl nikaia_std::block::DeepSize for RereadFunction {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn reread_start_parameters(words: &winnow_grammar::InternerContext, block: &Block, index: &mut RereadIndex) {
+pub(crate) fn reread_start_parameters(words: &parsing::InternerContext, block: &Block, index: &mut RereadIndex) {
     let mut more: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::Let { names, value, .. } => {
-                if names.len() == 1 && index.names.contains(nikaia_std::index::as_text(&(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })))) {
+                if names.len() == 1 && index.names.contains(nikaia_std::index::as_text(&(words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) })))) {
                     let from = reread_named(words, value);
                     if from != "" && index.parameters.contains(nikaia_std::index::as_text(&from)) { more.push_in(from, nikaia_std::block::place::Block); }
                 }
@@ -779,11 +779,11 @@ pub(crate) fn reread_start_parameters(words: &winnow_grammar::InternerContext, b
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn reread_prefix(words: &winnow_grammar::InternerContext, cond: &Expr) -> (String, i64) {
+pub(crate) fn reread_prefix(words: &parsing::InternerContext, cond: &Expr) -> (String, i64) {
     match cond {
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if words.resolve(method) == "starts_with" && args.len() == 1 && config.is_empty() {
+            if words.resolve(&method) == "starts_with" && args.len() == 1 && config.is_empty() {
                 let length = reread_ascii_text(unsafe { nikaia_std::proven::read(&args, (0) as usize) });
                 let of = reread_named(words, receiver);
                 if length > 0 && of != "" { return (of, length); }
@@ -809,7 +809,7 @@ pub(crate) fn reread_prefix(words: &winnow_grammar::InternerContext, cond: &Expr
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn reread_start(words: &winnow_grammar::InternerContext, expr: &Expr, under: &mut Vec<(String, i64)>, facts: &collections::BTreeMap<String, String>) -> Option<String> {
+pub(crate) fn reread_start(words: &parsing::InternerContext, expr: &Expr, under: &mut Vec<(String, i64)>, facts: &collections::BTreeMap<String, String>) -> Option<String> {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -875,11 +875,11 @@ pub(crate) fn reread_more(n: i64) -> i64 {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn reread_index_block(words: &winnow_grammar::InternerContext, block: &Block, nested: bool, index: &mut RereadIndex) { for stmt in block.stmts.iter() { reread_index_stmt(words, &stmt.node, nested, index); } }
+pub(crate) fn reread_index_block(words: &parsing::InternerContext, block: &Block, nested: bool, index: &mut RereadIndex) { for stmt in block.stmts.iter() { reread_index_stmt(words, &stmt.node, nested, index); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn reread_index_starts(words: &winnow_grammar::InternerContext, value: &Expr, index: &mut RereadIndex) {
+pub(crate) fn reread_index_starts(words: &parsing::InternerContext, value: &Expr, index: &mut RereadIndex) {
     let from = reread_named(words, value);
     if from != "" && index.parameters.contains(nikaia_std::index::as_text(&from)) && index.names.contains(nikaia_std::index::as_text(&from)) {
         index.starts.insert(from);
@@ -897,13 +897,13 @@ pub(crate) fn reread_index_starts(words: &winnow_grammar::InternerContext, value
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn reread_index_stmt(words: &winnow_grammar::InternerContext, stmt: &Stmt, nested: bool, index: &mut RereadIndex) {
+pub(crate) fn reread_index_stmt(words: &parsing::InternerContext, stmt: &Stmt, nested: bool, index: &mut RereadIndex) {
     if !index.ok { return; }
     match stmt {
         Stmt::Let { names, mutable, value, .. } => {
             let mutable = *mutable;
-            if names.len() == 1 && index.names.contains(nikaia_std::index::as_text(&(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })))) {
-                if nested || !mutable || index.parameters.contains(nikaia_std::index::as_text(&(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })))) {
+            if names.len() == 1 && index.names.contains(nikaia_std::index::as_text(&(words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) })))) {
+                if nested || !mutable || index.parameters.contains(nikaia_std::index::as_text(&(words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) })))) {
                     index.ok = false;
                     return;
                 }
@@ -913,14 +913,14 @@ pub(crate) fn reread_index_stmt(words: &winnow_grammar::InternerContext, stmt: &
             }
             for one in names.iter() {
                 let one = *one;
-                if index.names.contains(nikaia_std::index::as_text(&(words.resolve(one)))) {
+                if index.names.contains(nikaia_std::index::as_text(&(words.resolve(&one)))) {
                     index.ok = false;
                     return;
                 }
             }
             reread_index_expr(words, value, nested, index);
             if names.len() == 1 {
-                let name = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
+                let name = nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
                 let allowed = if mutable { None } else { reread_start(words, value, &mut index.under, &index.facts) };
                 match allowed {
                     None => { index.facts.remove(nikaia_std::index::as_text(&name)); },
@@ -941,7 +941,7 @@ pub(crate) fn reread_index_stmt(words: &winnow_grammar::InternerContext, stmt: &
         Stmt::For { bindings, iter, body, handler, .. } => {
             for one in bindings.iter() {
                 let one = *one;
-                if index.names.contains(nikaia_std::index::as_text(&(words.resolve(one)))) {
+                if index.names.contains(nikaia_std::index::as_text(&(words.resolve(&one)))) {
                     index.ok = false;
                     return;
                 }
@@ -976,7 +976,7 @@ pub(crate) fn reread_index_stmt(words: &winnow_grammar::InternerContext, stmt: &
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn reread_index_expr(words: &winnow_grammar::InternerContext, expr: &Expr, nested: bool, index: &mut RereadIndex) {
+pub(crate) fn reread_index_expr(words: &parsing::InternerContext, expr: &Expr, nested: bool, index: &mut RereadIndex) {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -1084,7 +1084,7 @@ pub(crate) fn reread_callers_answer(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn reread_calls_in(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], calls: &mut RereadCalls) {
+pub(crate) fn reread_calls_in(words: &parsing::InternerContext, items: &[Spanned<Item>], calls: &mut RereadCalls) {
     for item in items.iter() {
         match &item.node {
             Item::Fn { body, .. } => { reread_calls_body(words, body, calls); },
@@ -1105,7 +1105,7 @@ pub(crate) fn reread_calls_in(words: &winnow_grammar::InternerContext, items: &[
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn reread_calls_body(words: &winnow_grammar::InternerContext, body: &Block, calls: &mut RereadCalls) {
+pub(crate) fn reread_calls_body(words: &parsing::InternerContext, body: &Block, calls: &mut RereadCalls) {
     calls.under.truncate(0);
     calls.facts.clear();
     reread_calls_block(words, body, calls);
@@ -1113,12 +1113,12 @@ pub(crate) fn reread_calls_body(words: &winnow_grammar::InternerContext, body: &
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn reread_calls_block(words: &winnow_grammar::InternerContext, block: &Block, calls: &mut RereadCalls) { for stmt in block.stmts.iter() { reread_calls_stmt(words, &stmt.node, calls); } }
+pub(crate) fn reread_calls_block(words: &parsing::InternerContext, block: &Block, calls: &mut RereadCalls) { for stmt in block.stmts.iter() { reread_calls_stmt(words, &stmt.node, calls); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn reread_calls_stmt(words: &winnow_grammar::InternerContext, stmt: &Stmt, calls: &mut RereadCalls) {
+pub(crate) fn reread_calls_stmt(words: &parsing::InternerContext, stmt: &Stmt, calls: &mut RereadCalls) {
     if !calls.ok { return; }
     match stmt {
         Stmt::Let { names, mutable, value, .. } => {
@@ -1126,12 +1126,12 @@ pub(crate) fn reread_calls_stmt(words: &winnow_grammar::InternerContext, stmt: &
             reread_calls_expr(words, value, calls);
             for one in names.iter() {
                 let one = *one;
-                calls.facts.remove(nikaia_std::index::as_text(&(nikaia_std::block::Text::from(words.resolve(one).to_string()))));
+                calls.facts.remove(nikaia_std::index::as_text(&(nikaia_std::block::Text::from(words.resolve(&one).to_string()))));
             }
             if names.len() == 1 && !mutable {
                 match reread_start(words, value, &mut calls.under, &calls.facts) {
                     None => { },
-                    Some(given) => { calls.facts.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), given); },
+                    Some(given) => { calls.facts.insert(nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), given); },
                 }
             }
         },
@@ -1168,7 +1168,7 @@ pub(crate) fn reread_calls_stmt(words: &winnow_grammar::InternerContext, stmt: &
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn reread_calls_expr(words: &winnow_grammar::InternerContext, expr: &Expr, calls: &mut RereadCalls) {
+pub(crate) fn reread_calls_expr(words: &parsing::InternerContext, expr: &Expr, calls: &mut RereadCalls) {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]

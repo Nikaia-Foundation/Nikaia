@@ -126,7 +126,7 @@ pub trait GrammarDriverHost {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub fn grammar_run_driver<H: GrammarDriverHost>(host: &H, names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, program: &Program, ledger: &Ledger, result: &Ty, named: &str, rule: &str) -> Result<String, nikaia_std::error::Thrown<CheckWall>> {
+pub fn grammar_run_driver<H: GrammarDriverHost>(host: &H, names: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, program: &Program, ledger: &Ledger, result: &Ty, named: &str, rule: &str) -> Result<String, nikaia_std::error::Thrown<CheckWall>> {
     let lowered = match host.lowered_own() {
         Ok(value) => value,
         Err(error) => {
@@ -161,7 +161,7 @@ pub fn grammar_run_driver<H: GrammarDriverHost>(host: &H, names: &winnow_grammar
     Ok(out)
 }
 
-pub(crate) fn grammar_run_dump(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, program: &Program, ledger: &Ledger, result: &Ty, out: &mut String) -> Option<CheckWall> {
+pub(crate) fn grammar_run_dump(names: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, program: &Program, ledger: &Ledger, result: &Ty, out: &mut String) -> Option<CheckWall> {
     let shapes = grammar_run_shapes(names, aliases, program, ledger);
     grammar_run_dump_shaped(&shapes, result, out)
 }
@@ -173,20 +173,20 @@ pub fn grammar_run_dump_shaped(shapes: &Shapes, result: &Ty, out: &mut String) -
 
 pub fn grammar_run_shapes_empty() -> Shapes { Shapes { enums: collections::BTreeMap::new(), structs: collections::BTreeMap::new(), parameters: collections::BTreeMap::new(), constants: collections::BTreeMap::new() } }
 
-pub fn grammar_run_shapes_add(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, program: &Program, shapes: &mut Shapes) {
+pub fn grammar_run_shapes_add(names: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, program: &Program, shapes: &mut Shapes) {
     for item in program.items.iter() {
         match &item.node {
             Item::Enum { name, generics, variants, .. } => {
                 let name = *name;
                 let order = grammar_run_parameters(names, name, generics, shapes);
                 let shaped: Vec<VariantShape> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |held| { grammar_run_variant(names, aliases, held, &order) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-                shapes.enums.entry(nikaia_std::block::Text::from(names.resolve(name).to_string())).or_insert(shaped);
+                shapes.enums.entry(nikaia_std::block::Text::from(names.resolve(&name).to_string())).or_insert(shaped);
             },
             Item::Struct { name, generics, fields, .. } => {
                 let name = *name;
                 let order = grammar_run_parameters(names, name, generics, shapes);
                 let shaped: Vec<FieldShape> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |field| { grammar_run_field(names, aliases, field, &order) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-                shapes.structs.entry(nikaia_std::block::Text::from(names.resolve(name).to_string())).or_insert(shaped);
+                shapes.structs.entry(nikaia_std::block::Text::from(names.resolve(&name).to_string())).or_insert(shaped);
             },
             _ => { },
         }
@@ -208,9 +208,9 @@ pub fn grammar_run_shapes_qualified(shapes: &Shapes, package: &str, into: &mut S
     for (name, order) in shapes.parameters.iter() { into.parameters.entry(String::from(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = package, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1))).or_insert(order.copy_owned()); }
 }
 
-pub fn grammar_run_shapes(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, program: &Program, ledger: &Ledger) -> Shapes {
-    let mut shapes = Shapes { enums: collections::BTreeMap::new(), structs: collections::BTreeMap::new(), parameters: collections::BTreeMap::new(), constants: ledger.types.iter().filter_map(|__nikaia_tuple14284| {
-        let (name, entry) = __nikaia_tuple14284;
+pub fn grammar_run_shapes(names: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, program: &Program, ledger: &Ledger) -> Shapes {
+    let mut shapes = Shapes { enums: collections::BTreeMap::new(), structs: collections::BTreeMap::new(), parameters: collections::BTreeMap::new(), constants: ledger.types.iter().filter_map(|__nikaia_tuple14273| {
+        let (name, entry) = __nikaia_tuple14273;
         grammar_run_constant(name, &entry.constant)
     }).collect() };
     grammar_run_shapes_add(names, aliases, program, &mut shapes);
@@ -223,14 +223,14 @@ pub(crate) fn grammar_run_constant(name: &str, constant: &str) -> Option<(String
     Some((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(constructor.to_string())))
 }
 
-pub(crate) fn grammar_run_parameters(names: &winnow_grammar::InternerContext, name: winnow_grammar::Symbol, generics: &[GenericParam], shapes: &mut Shapes) -> collections::BTreeSet<String> {
-    let order: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |generic| { nikaia_std::block::Text::from(names.resolve(generic.name).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-    if !order.is_empty() { shapes.parameters.entry(nikaia_std::block::Text::from(names.resolve(name).to_string())).or_insert(order.copy_owned()); }
+pub(crate) fn grammar_run_parameters(names: &parsing::InternerContext, name: parsing::Symbol, generics: &[GenericParam], shapes: &mut Shapes) -> collections::BTreeSet<String> {
+    let order: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |generic| { nikaia_std::block::Text::from(names.resolve(&generic.name).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    if !order.is_empty() { shapes.parameters.entry(nikaia_std::block::Text::from(names.resolve(&name).to_string())).or_insert(order.copy_owned()); }
     order.iter().cloned().collect()
 }
 
-pub(crate) fn grammar_run_variant(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, held: &EnumVariant, parameters: &collections::BTreeSet<String>) -> VariantShape {
-    let name = nikaia_std::block::Text::from(names.resolve(held.name).to_string());
+pub(crate) fn grammar_run_variant(names: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, held: &EnumVariant, parameters: &collections::BTreeSet<String>) -> VariantShape {
+    let name = nikaia_std::block::Text::from(names.resolve(&held.name).to_string());
     match &held.fields {
         VariantFields::Unit => VariantShape { name, carried: vec![], named: false },
         VariantFields::Tuple(types) => VariantShape { name, carried: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match types.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |t| { written_ty(names, aliases, t).parameterise(parameters) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), named: false },
@@ -238,8 +238,8 @@ pub(crate) fn grammar_run_variant(names: &winnow_grammar::InternerContext, alias
     }
 }
 
-pub(crate) fn grammar_run_field(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, field: &FieldDef, parameters: &collections::BTreeSet<String>) -> FieldShape {
-    let name = names.resolve(field.name);
+pub(crate) fn grammar_run_field(names: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, field: &FieldDef, parameters: &collections::BTreeSet<String>) -> FieldShape {
+    let name = names.resolve(&field.name);
     let spelled = if is_reserved(name) { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "r#{}", __nikaia_f0) } else { nikaia_std::block::Text::from(name.to_string()) };
     FieldShape { name: nikaia_std::block::Text::from(name.to_string()), spelled, ty: written_ty(names, aliases, &field.ty).parameterise(parameters) }
 }

@@ -8,6 +8,7 @@
 // written as, and which names Rust reserves. Methods of `EmitState`.
 
 use std::collections
+use std::parsing
 
 /// Whether a name is one Rust reserves and Nikaia does not (ADR-298 D9), so
 /// it is written `r#name`.
@@ -482,6 +483,25 @@ impl EmitState {
 		return call_pauses(self.own_contracts, key) || self.lambda_decides(key)
 	}
 
+	/// Whether a call written here is awaited: in a function that pauses, or in
+	/// code of its own written `async` (a lambda that pauses, a task's body).
+	/// **Nothing is, in a function's synchronous form** (ADR-288 D31).
+	fn awaits_here(ref self, world: ref EmitWorld, scope: ref EmitScope) -> bool {
+		return !world.sync_form
+			&& (scope.awaits_in != null || self.lowered_pausing(scope.function))
+	}
+
+	/// Whether the function named is written a second time, without `async`, for
+	/// the calls that hand it code that does not pause (ADR-288 D31): a free
+	/// function of this package written `sync(f)`. One of a type is not.
+	fn has_a_sync_form(ref self, name: String) -> bool {
+		if !self.lambda_decides(name) {
+			return false
+		}
+		let (owner, _) = name.rsplit_once("::") ?? ("", name)
+		return !type_last_segment(owner).starts_with(fn(c) { c.is_uppercase() })
+	}
+
 	/// Whether calling `callee` from `caller` closes a cycle of pausing calls.
 	fn closes_a_pausing_cycle(ref self, caller: String, callee: String) -> bool {
 		let seen = self.pausing_reach.get(callee) ?? return false
@@ -537,7 +557,7 @@ impl EmitState {
 		ref self,
 		world: ref EmitWorld,
 		walk: ref EmitWalk,
-		segments: ref Vec[winnow_grammar::Symbol],
+		segments: ref Vec[parsing::Symbol],
 	) -> String {
 		let head = self.type_named(world, walk, emit_text(world, segments[0]))
 		if segments.len() > 1
@@ -607,7 +627,7 @@ impl EmitState {
 		world: ref EmitWorld,
 		walk: ref EmitWalk,
 		base: ref Expr,
-		member: winnow_grammar::Symbol,
+		member: parsing::Symbol,
 		wanted: String,
 	) -> String? {
 		if walk.reflected(world, base, member, wanted) == null {
@@ -749,7 +769,7 @@ impl EmitState {
 		world: ref EmitWorld,
 		walk: ref EmitWalk,
 		base: ref Expr,
-		member: winnow_grammar::Symbol,
+		member: parsing::Symbol,
 	) -> String? {
 		let function = walk.reflected(world, base, member, "params") ?? return null
 		let owner: String = walk.reflected_owner(world, base) ?? return null
@@ -827,7 +847,7 @@ impl EmitState {
 	fn boxed_bindings(ref self, world: ref EmitWorld, pattern: ref MatchPattern) -> Vec[String] {
 		let mut out: Vec[String] = []
 		match pattern {
-			MatchPattern::Tuple { path, parts } => {
+			MatchPattern::Tuple { path, parts, .. } => {
 				let (owner, variant) = self.boxed_owner(world, path)
 				for at in 0..<parts.len() {
 					let boxed = !variant.is_empty()
@@ -869,14 +889,14 @@ impl EmitState {
 
 	fn binds_one_name(ref self, pattern: ref MatchPattern) -> bool {
 		return match pattern {
-			MatchPattern::Path(one) => one.len() == 1,
+			MatchPattern::Path(one, ..) => one.len() == 1,
 			else => false,
 		}
 	}
 
 	fn single_binding(ref self, world: ref EmitWorld, pattern: ref MatchPattern) -> Vec[String] {
 		return match pattern {
-			MatchPattern::Path(one) => self.binding_if_named(world, one),
+			MatchPattern::Path(one, ..) => self.binding_if_named(world, one),
 			else => [],
 		}
 	}
@@ -884,7 +904,7 @@ impl EmitState {
 	fn binding_if_named(
 		ref self,
 		world: ref EmitWorld,
-		one: ref Vec[winnow_grammar::Symbol],
+		one: ref Vec[parsing::Symbol],
 	) -> Vec[String] {
 		if one.len() == 0 {
 			return []
@@ -902,7 +922,7 @@ impl EmitState {
 	fn boxed_owner(
 		ref self,
 		world: ref EmitWorld,
-		path: ref Vec[winnow_grammar::Symbol],
+		path: ref Vec[parsing::Symbol],
 	) -> (String, String) {
 		if path.len() == 0 {
 			return ("", "")

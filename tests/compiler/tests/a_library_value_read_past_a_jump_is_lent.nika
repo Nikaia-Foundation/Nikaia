@@ -1,0 +1,51 @@
+// A value of the library that copies (`parsing::Symbol`), read out of a list
+// or a map past a fallback that leaves, is a value of its own: handed to a
+// call that only reads it, it is lent as any other value is (ADR-279 D8).
+use std::collections
+use std::parsing
+
+grammar G {
+	rule WS = "" -> { }
+	entry rule m -> parsing::Symbol = n:ident eof -> { n }
+}
+
+fn first_of(words: ref parsing::InternerContext, names: ref Vec[parsing::Symbol]) -> String {
+	return words.resolve(names.get(0) ?? return "none").clone()
+}
+
+fn of_the_map(
+	words: ref parsing::InternerContext,
+	names: ref collections::BTreeMap[i64, parsing::Symbol],
+	at: i64,
+) -> String {
+	return words.resolve(names.get(at) ?? return "none").clone()
+}
+
+fn ends(words: ref parsing::InternerContext, names: ref Vec[parsing::Symbol]) throws {
+	for step in 0..<2 {
+		if step == 0 {
+			println(words.resolve(names.first() ?? continue))
+		} else {
+			println(words.resolve(names.last() ?? continue))
+		}
+	}
+}
+
+fn main() throws {
+	let words = parsing::InternerContext()
+	let one = G::m(Bytes("one".bytes().collect()); words: words) catch {
+		println("refused")
+		return
+	}
+	let two = G::m(Bytes("two".bytes().collect()); words: words) catch {
+		println("refused")
+		return
+	}
+	println(first_of(words, []))
+	println(first_of(words, [two, one]))
+	let mut held: collections::BTreeMap[i64, parsing::Symbol] = collections::BTreeMap()
+	held.insert(7, one)
+	println(of_the_map(words, held, 7))
+	println(of_the_map(words, held, 8))
+	ends(words, [one, two])
+}

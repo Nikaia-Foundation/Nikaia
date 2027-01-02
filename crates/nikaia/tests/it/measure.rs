@@ -131,10 +131,8 @@ fn optimized_std() -> &'static [String] {
                 .unwrap_or_else(|| panic!("no {name} rlib in {}", target.display()))
         };
         let mut args = common::dependency_args(&deps);
-        for name in ["nikaia_std", "winnow_grammar", "winnow"] {
-            args.push("--extern".to_text());
-            args.push(format!("{name}={}", newest(name).display()));
-        }
+        args.push("--extern".to_text());
+        args.push(format!("nikaia_std={}", newest("nikaia_std").display()));
         args
     })
 }

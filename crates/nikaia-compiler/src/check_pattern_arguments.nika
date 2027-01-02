@@ -1,0 +1,379 @@
+// crates/nikaia-compiler/src/check_pattern_arguments.nika
+//
+// **The type arguments a pattern writes** (ADR-generic-enums-v1 D9):
+// `Mode[E]::Back(p)`, `Slow[E] { n }`. An arm written so takes that type with
+// those arguments and no other; over an open set of errors a type with
+// parameters is named in no other way.
+
+use std::collections
+use std::parsing
+
+/// The path a pattern names and the type arguments written in it; `null` where
+/// it writes none.
+fn pattern_written_arguments(
+	pattern: ref MatchPattern,
+) -> (Vec[parsing::Symbol], PatternArguments)? sync {
+	return match pattern {
+		MatchPattern::Path(path, args) => (path.clone(), args?.clone() ?? return null),
+		MatchPattern::Tuple { path, args, .. } => (path.clone(), args?.clone() ?? return null),
+		MatchPattern::Named { path, args, .. } => (path.clone(), args?.clone() ?? return null),
+		else => null,
+	}
+}
+
+/// **The type a pattern writes with its arguments**, `Mode[E]` of
+/// `Mode[E]::Back(_)`; of a `|` the one all its alternatives write. `null`
+/// without brackets.
+fn pattern_own_type(
+	words: ref parsing::InternerContext,
+	aliases: ref collections::BTreeMap[String, String],
+	pattern: ref MatchPattern,
+) -> Ty? sync {
+	match pattern {
+		MatchPattern::Or(alternatives) => {
+			let mut one: Ty? = null
+			for alternative in alternatives {
+				let own = pattern_own_type(words, aliases, alternative) ?? return null
+				if (one?.clone() ?? own.clone()) != own {
+					return null
+				}
+				one = own
+			}
+			return one
+		},
+		else => {},
+	}
+	let (path, written) = pattern_written_arguments(pattern) ?? return null
+	let mut args: Vec[Ty] = []
+	for ty in written.types {
+		args.push(written_ty(words, aliases, ty))
+	}
+	return Ty::Named {
+		name: pattern_words(words, path, written.after).join("::"),
+		args: args,
+		view: false,
+	}
+}
+
+/// **The type an arm over an open set names without arguments**
+/// (ADR-generic-enums-v1 D9): code handed in fails with what each call says,
+/// so the arm alone gives the type its parts are read with. One with
+/// parameters is not told by its bare name (`NK2737`).
+fn pattern_named_type(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	pattern: ref MatchPattern,
+) -> Ty? sync {
+	let mut one: String = ""
+	for alternative in pattern_alternatives(pattern) {
+		let path = match_path(alternative) ?? return null
+		let mut name = pattern_words(world.words, path, path.len()).join("::")
+		if !pattern_names_a_type(state, world, name) {
+			name = pattern_words(world.words, path, path.len() - 1).join("::")
+		}
+		if name == ""
+			|| !pattern_names_a_type(state, world, name)
+			|| !state.parameters_of(world, name).is_empty()
+			|| (one != "" && one != name) {
+			return null
+		}
+		one = name
+	}
+	return if one == "" { null } else { Ty::Named { name: one, args: [], view: false } }
+}
+
+/// The first `count` words of a pattern's path.
+fn pattern_words(
+	words: ref parsing::InternerContext,
+	path: ref Vec[parsing::Symbol],
+	count: i64,
+) -> Vec[String] sync {
+	return path.iter().take(count).map(fn(symbol) { words.resolve(symbol).clone() }).collect()
+}
+
+/// A type's text with a function's parameter as it is written: an error set
+/// has `Mode[$E]` for the `Mode[E]` of the source.
+fn pattern_type_text(ty: ref Ty) -> String sync {
+	return ty.text().replace("$", "")
+}
+
+/// Whether a pattern that writes `own` can take a value of type `on`: one type
+/// with the same arguments, or one whose arguments are not all known.
+fn pattern_type_fits(own: ref Ty, on: ref Ty) -> bool sync {
+	let one = pattern_type_text(own)
+	// A borrowed value has the type's arguments all the same.
+	let other = pattern_type_text(match on {
+		Ty::Named { name, args, .. } => Ty::Named {
+			name: name.clone(),
+			args: args.clone(),
+			view: false,
+		},
+		else => on.clone(),
+	})
+	return one == other || error_named(one).holds_unknown() || error_named(other).holds_unknown()
+}
+
+/// The alternatives of a pattern, or the pattern itself.
+fn pattern_alternatives(pattern: ref MatchPattern) -> Vec[MatchPattern] sync {
+	return match pattern {
+		MatchPattern::Or(alternatives) => alternatives.clone(),
+		else => [pattern.clone()],
+	}
+}
+
+/// The patterns written inside one, its alternatives among them.
+fn pattern_inside(pattern: ref MatchPattern) -> Vec[MatchPattern] sync {
+	return match pattern {
+		MatchPattern::Or(alternatives) => alternatives.clone(),
+		MatchPattern::List(parts) => parts.clone(),
+		MatchPattern::Tuple { parts, .. } => parts.clone(),
+		MatchPattern::Named { fields, .. } => fields.iter().map(fn(field) {
+			field.pat.clone()
+		}).collect(),
+		else => [],
+	}
+}
+
+/// Whether `name` is a type this file can name with its path.
+fn pattern_names_a_type(state: ref CheckState, world: ref CheckWorld, name: String) -> bool sync {
+	return state.structs.contains_key(name)
+		|| state.enums.contains_key(name)
+		|| world.own.types.contains_key(name)
+		|| world.library.types.contains_key(name)
+}
+
+/// **What stands in a pattern's brackets is a type's arguments**: they follow
+/// the type and not its variant, there is one for each parameter (`NK1399`),
+/// and each is a type (`NK1135`). A type named whole is a pattern of `error`
+/// alone (`NK1103`). `whole` says whether one may stand here.
+fn check_pattern_arguments(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	pattern: ref MatchPattern,
+	whole: bool,
+	span: ref Span,
+) sync {
+	let an_or = match pattern {
+		MatchPattern::Or(_) => true,
+		else => false,
+	}
+	for inside in pattern_inside(pattern) {
+		check_pattern_arguments(state, world, inside, whole && an_or, span)
+	}
+	let (path, written) = pattern_written_arguments(pattern) ?? return
+	for ty in written.types {
+		check_walked_declared(state, world, ty, span)
+	}
+	let shown = written_pattern(world.words, pattern)
+	let name = pattern_words(world.words, path, written.after).join("::")
+	if !pattern_names_a_type(state, world, name) {
+		let mut before = pattern_words(world.words, path, written.after)
+		let last = before.pop() ?? return
+		let owner = before.join("::")
+		if !pattern_names_a_type(state, world, owner) {
+			return
+		}
+		let listed = state.parameters_of(world, owner).join(", ")
+		state.findings.push(check_refusal(
+			"NK1399",
+			span,
+			f"The type arguments of `{shown}` stand after the variant `{last}`.",
+			["The type has the parameters, and its variants have none of their own."],
+			f"Write them after the type: `{owner}[{listed}]::{last}`.",
+		))
+		return
+	}
+	let order = state.parameters_of(world, name)
+	let count = written.types.len()
+	if order.len() != count {
+		let help = if order.is_empty() { f"Write `{name}` without brackets." } else {
+			f"Write one type for each parameter: `{name}[{order.join(", ")}]`."
+		}
+		state.findings.push(check_refusal(
+			"NK1399",
+			span,
+			f"`{name}` has {pattern_counted(order.len())}, but the pattern `{shown}` writes {count}.",
+			["A type in a pattern is written as everywhere else, with one argument for each of its parameters."],
+			help,
+		))
+		return
+	}
+	let named_whole = match pattern {
+		MatchPattern::Path(..) => written.after == path.len(),
+		else => false,
+	}
+	if named_whole && !whole {
+		state.findings.push(check_refusal(
+			"NK1103",
+			span,
+			f"The pattern `{shown}` names a type and no value of it.",
+			["Only a `match` over `error` takes a type by its name alone."],
+			f"Take a struct apart with `{shown} {{ .. }}`, or name a variant of an `enum`.",
+		))
+	}
+}
+
+fn pattern_counted(count: i64) -> String sync {
+	return match count {
+		0 => "no type parameters",
+		1 => "1 type parameter",
+		else => f"{count} type parameters",
+	}
+}
+
+/// **`NK2737`: over an open set the bare name of a type with parameters says
+/// not which one it takes** (ADR-generic-enums-v1 D9). The set is settled per
+/// call, so nothing in the body gives the arguments.
+fn check_pattern_open_set(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	arms: ref Vec[MatchArm],
+	span: ref Span,
+) sync {
+	for arm in arms {
+		for pattern in pattern_alternatives(arm.pattern) {
+			if pattern_written_arguments(pattern) != null {
+				continue
+			}
+			let path = match_path(pattern) ?? continue
+			let mut name = pattern_words(world.words, path, path.len()).join("::")
+			if !pattern_names_a_type(state, world, name) {
+				name = pattern_words(world.words, path, path.len() - 1).join("::")
+			}
+			let order = state.parameters_of(world, name)
+			if order.is_empty() {
+				continue
+			}
+			let shown = written_pattern(world.words, pattern)
+			let written = pattern_shown_in_parts(world.words, pattern)
+			let rest = written.strip_prefix(name) ?? ""
+			let mut args: Vec[String] = []
+			for parameter in order {
+				args.push(check_pattern_argument(state, parameter))
+			}
+			state.findings.push(check_refusal(
+				"NK2737",
+				span,
+				f"The pattern `{shown}` doesn't say which `{name}` it takes.",
+				[f"What arrives here is not known before the call: code handed in can fail with a `{name}` of any type."],
+				f"Write the type's arguments: `{name}[{args.join(", ")}]{rest}`.",
+			))
+		}
+	}
+}
+
+/// A pattern as a reader types it, a variant's parts one by one: a name, `..`,
+/// and `_` for any other.
+fn pattern_shown_in_parts(
+	words: ref parsing::InternerContext,
+	pattern: ref MatchPattern,
+) -> String sync {
+	return match pattern {
+		MatchPattern::Tuple { path, args, parts } => {
+			let shown: Vec[String] = parts.iter().map(fn(part) {
+				match part {
+					MatchPattern::Rest => ".."
+					MatchPattern::Path(..) => written_pattern(words, part)
+					else => "_"
+				}
+			}).collect()
+			f"{written_pattern_path(words, path, args)}({shown.join(", ")})"
+		},
+		else => written_pattern(words, pattern),
+	}
+}
+
+/// **An arm that takes an error of the function's own type parameter**,
+/// `Mode[E]::Back(_)` (ADR-generic-enums-v1 D9): what arrives is settled by
+/// each call, so the code handed in has no set for all callers, unless the
+/// `members` have that very error; and one out of an open set comes in a box.
+fn check_pattern_of_its_own(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	members: ref Vec[Ty],
+	pattern: ref MatchPattern,
+	open_set: bool,
+) sync {
+	let current = (state.current ?? return).clone()
+	for alternative in pattern_alternatives(pattern) {
+		let own = pattern_own_type(world.words, world.here.aliases, alternative) ?? continue
+		let found = check_core_call_on_parameters_in(state, own)
+		if found.is_empty() || members.iter().any(fn(member) { pattern_type_fits(own, member) }) {
+			continue
+		}
+		let mut calls: CheckMethodCalls = state.methods.remove(current)
+			?? CheckMethodCalls::empty()
+		calls.catches_its_own = true
+		state.methods.insert(current.clone(), calls)
+		if open_set {
+			let mut held: collections::BTreeSet[String] = state.facts.boxed_errors
+				.get(current)
+				?.clone()
+				?? collections::BTreeSet()
+			for each in found {
+				held.insert(f"${each}")
+			}
+			state.facts.boxed_errors.insert(current.clone(), held)
+		}
+	}
+}
+
+/// The argument the help writes for a type's `parameter`: the function's own
+/// parameter of that name, or its only one; otherwise the type's, to fill in.
+fn check_pattern_argument(state: ref CheckState, parameter: String) -> String sync {
+	if state.type_parameters.contains_key(parameter) || state.type_parameters.len() != 1 {
+		return parameter.clone()
+	}
+	for (only, _) in state.type_parameters {
+		return only.clone()
+	}
+	return parameter.clone()
+}
+
+/// The error, among those that can arrive, an arm writes with arguments none of
+/// them has, as written; `null` where every alternative can match.
+fn check_pattern_cannot_arrive(
+	world: ref CheckWorld,
+	members: ref Vec[Ty],
+	pattern: ref MatchPattern,
+) -> String? sync {
+	for alternative in pattern_alternatives(pattern) {
+		let own = pattern_own_type(world.words, world.here.aliases, alternative) ?? continue
+		if !members.iter().any(fn(member) { pattern_type_fits(own, member) }) {
+			return written_pattern(world.words, alternative)
+		}
+	}
+	return null
+}
+
+impl CheckState {
+	/// **`NK1103`: a pattern's arguments are the value's** where its type is
+	/// known: `Mode[i64]::Back(_)` over a `Mode[String]` matches nothing.
+	fn a_pattern_with_other_arguments(
+		ref mut self,
+		world: ref CheckWorld,
+		pattern: ref MatchPattern,
+		on: ref Ty,
+		span: ref Span,
+	) sync {
+		// Each alternative of a `|` is asked on its own.
+		pattern_written_arguments(pattern) ?? return
+		let own = pattern_own_type(world.words, world.here.aliases, pattern) ?? return
+		let same_name = match on {
+			Ty::Named { name, args, .. } => args.len() > 0
+				&& name == without_arguments(own.text()),
+			else => false,
+		}
+		if !same_name || pattern_type_fits(own, on) {
+			return
+		}
+		let shown = written_pattern(world.words, pattern)
+		self.findings.push(check_refusal(
+			"NK1103",
+			span,
+			f"The value is a `{on.shown().replace("$", "")}`, so the pattern `{shown}` can't match it.",
+			["Two types with other arguments are two types, also where the name is the same."],
+			"Write the arguments of the value's type, or leave the brackets out: the value's type gives them.",
+		))
+	}
+}

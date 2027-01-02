@@ -8,6 +8,7 @@
 // adapters over the functions here.
 
 use std::collections
+use std::parsing
 
 /// The length from which a list's sum is added in blocks
 /// (ADR-checked-sum-blocks-v1 D3): three turns of the primitive, the first
@@ -46,7 +47,7 @@ fn emit_stmt_an_int_literal(item: ref Expr) -> bool {
 /// where an integer literal that walks into the binding must say its type.
 fn emit_stmt_indexes_by(
 	world: ref EmitWorld,
-	bindings: ref Vec[winnow_grammar::Symbol],
+	bindings: ref Vec[parsing::Symbol],
 	body: ref Block,
 ) -> bool {
 	for each in visited_in_block(body) {
@@ -74,7 +75,7 @@ fn emit_stmt_indexes_by(
 /// rustc knows no type for such a read while the binding's is open.
 fn emit_stmt_indexes_from(
 	world: ref EmitWorld,
-	binding: ref winnow_grammar::Symbol,
+	binding: ref parsing::Symbol,
 	body: ref Block,
 	proven: ref collections::BTreeSet[i64],
 ) -> bool {
@@ -518,7 +519,7 @@ impl EmitState {
 			// (#1317): every cleanup that may run there says `sync`.
 			let mut tail: String = "_sync"
 			let mut awaits: String = ""
-			if self.lowered_pausing(scope.function) {
+			if !world.sync_form && self.lowered_pausing(scope.function) {
 				tail = ""
 				awaits = ".await"
 			}
@@ -1133,7 +1134,7 @@ impl EmitState {
 	fn emit_stmt_kept_to_end(
 		ref self,
 		world: ref EmitWorld,
-		names: ref Vec[winnow_grammar::Symbol],
+		names: ref Vec[parsing::Symbol],
 		at: i64,
 	) -> String {
 		let mut read = ""
@@ -1174,7 +1175,8 @@ impl EmitState {
 		// the result is the result's, and any other the package's, wherever
 		// else it goes (#3779, supervisor decision).
 		let pinned = match node {
-			Stmt::Let { names, value, .. } => emit_stmt_makes_a_map(world, value)
+			Stmt::Let { names, value, .. } => (emit_stmt_makes_a_map(world, value)
+					|| (walk.unpinned && self.emit_stmt_makes_a_seeded(world, value)))
 				&& (if walk.unpinned {
 					!(names.len() == 1 && walk.returned_names.contains(emit_text(world, names[0])))
 				} else {
@@ -1189,7 +1191,7 @@ impl EmitState {
 		let outer_fills = walk.open_fills.clone()
 		// A statement of a branch keeps what the one it stands in fills: the
 		// branch's value is that statement's (#1216).
-		walk.open_fills = self.emit_stmt_fills_open(world, walk, node)
+		walk.open_fills = self.emit_stmt_fills_open(world, walk, host, node)
 		if !outer_fills.is_empty() {
 			walk.open_fills.extend(outer_fills.clone())
 		}
@@ -1199,13 +1201,34 @@ impl EmitState {
 		walk.unpinned = loose
 	}
 
+	/// Whether a value is a type of the program's that holds a map, made by a
+	/// function that is handed none (`Names()`, `Names::sized(8)`): its hasher
+	/// is hidden as a map's is, and the call alone does not say it.
+	fn emit_stmt_makes_a_seeded(ref self, world: ref EmitWorld, value: ref Expr) -> bool {
+		return match value {
+			Expr::Call { func, .. } => match func {
+				Expr::Variable(name, _) => self.seeds.makers.contains_key(f"{emit_text(world, name)}::new"),
+				Expr::Path(segments, _) => {
+					let last = emit_text(world, segments.last() ?? return false)
+					if self.seeds.makers.contains_key(f"{last}::new") { return true }
+					if segments.len() < 2 { return false }
+					let owner = emit_text(world, segments[segments.len() - 2])
+					self.seeds.makers.contains_key(f"{owner}::{last}")
+				},
+				else => false,
+			},
+			else => false,
+		}
+	}
+
 	/// **A seeded call that a typed `let` binds, or that the function hands
 	/// back, is filled from there** (#3750, supervisor decision): its hidden
 	/// parameters are the ones of the place its value goes to.
-	fn emit_stmt_fills_open(
+	fn emit_stmt_fills_open[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
 		walk: ref EmitWalk,
+		host: ref H,
 		node: ref Stmt,
 	) -> collections::BTreeSet[i64] {
 		// What the statement around it opened stays open: the ends of the
@@ -1220,7 +1243,7 @@ impl EmitState {
 				check_visit_stmt(node),
 				walk.returned_names,
 			) {
-				self.emit_stmt_open_calls(world, value, out)
+				self.emit_stmt_open_calls(world, host, value, out)
 			}
 		}
 		match node {
@@ -1228,23 +1251,25 @@ impl EmitState {
 				let one = names.len() == 1
 				let name: String = if one { emit_text(world, names[0]) } else { "" }
 				if (ty != null && !walk.unpinned)
-					|| (walk.unpinned && one && walk.returned_names.contains(name)) {
-					self.emit_stmt_open_calls(world, value, out)
-				} else if walk.unpinned && one {
-					// **A literal whose fields go into the result one
-					// by one** (#3778): those fields' calls.
-					match value {
-						Expr::StructLit { fields, .. } => {
-							for f in fields {
-								let v = f.value ?? continue
-								if walk.returned_names.contains(f"{name}.{emit_text(world, f.name)}") {
-									self.emit_stmt_open_calls(world, v, out)
+					|| (walk.unpinned && names.iter().any(fn(each) {
+						walk.returned_names.contains(emit_text(world, each))
+					})) {
+						self.emit_stmt_open_calls(world, host, value, out)
+					} else if walk.unpinned && one {
+						// **A literal whose fields go into the result one
+						// by one** (#3778): those fields' calls.
+						match value {
+							Expr::StructLit { fields, .. } => {
+								for f in fields {
+									let v = f.value ?? continue
+									if walk.returned_names.contains(f"{name}.{emit_text(world, f.name)}") {
+										self.emit_stmt_open_calls(world, host, v, out)
+									}
 								}
-							}
-						},
-						else => {},
+							},
+							else => {},
+						}
 					}
-				}
 			},
 			// **A seeded call assigned to a name the function hands back**
 			// (#3781): filled from that name, as its `let` is.
@@ -1252,7 +1277,7 @@ impl EmitState {
 				match target {
 					Expr::Variable(n, _) => {
 						if walk.unpinned && walk.returned_names.contains(emit_text(world, n)) {
-							self.emit_stmt_open_calls(world, value, out)
+							self.emit_stmt_open_calls(world, host, value, out)
 						}
 					},
 					else => {},
@@ -1261,7 +1286,7 @@ impl EmitState {
 			Stmt::Return(value) => {
 				if walk.unpinned {
 					let v = value ?? return out
-					self.emit_stmt_open_calls(world, v, out)
+					self.emit_stmt_open_calls(world, host, v, out)
 				}
 			},
 			else => {},
@@ -1270,11 +1295,13 @@ impl EmitState {
 	}
 
 	/// **The seeded calls a value hands on** (#3778): itself, and those in
-	/// its arguments and its literal's fields, as deep as they go, in every
+	/// the arguments its callee takes into its result, in a literal's fields,
+	/// in a tuple and in a list, as deep as they go, in every
 	/// branch the value may come from (#1216).
-	fn emit_stmt_open_calls(
+	fn emit_stmt_open_calls[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
+		host: ref H,
 		value: ref Expr,
 		mut out: collections::BTreeSet[i64],
 	) {
@@ -1282,22 +1309,34 @@ impl EmitState {
 			Expr::Call { func, args, .. } => {
 				let callee = emit_callee_text(world, func) ?? ""
 				let parts: Vec[String] = callee.split("::").collect()
-				if parts.len() > 0 && self.seeded_calls.contains_key(parts[parts.len() - 1]) {
+				let last = parts.last() ?? return
+				if self.seeded_calls.contains_key(last) {
 					out.insert(node_key(func))
 				}
-				for a in args {
-					self.emit_stmt_open_calls(world, a, out)
+				// An argument the callee only reads is filled where it stands:
+				// nothing that holds the result says its hasher.
+				let shape = host.seeds_shape(last)
+				for (at, a) in args.iter().enumerate() {
+					let into: Vec[i64] = shape?.into_result?.clone() ?? [at]
+					if into.contains(at) {
+						self.emit_stmt_open_calls(world, host, a, out)
+					}
 				}
 			},
 			Expr::StructLit { fields, .. } => {
 				for f in fields {
 					let v = f.value ?? continue
-					self.emit_stmt_open_calls(world, v, out)
+					self.emit_stmt_open_calls(world, host, v, out)
+				}
+			},
+			Expr::Tuple(items, _) | Expr::ListLit { items, .. } => {
+				for item in items {
+					self.emit_stmt_open_calls(world, host, item, out)
 				}
 			},
 			else => {
 				for end in emit_seeds_ends(value) {
-					self.emit_stmt_open_calls(world, end, out)
+					self.emit_stmt_open_calls(world, host, end, out)
 				}
 			},
 		}
@@ -1308,7 +1347,7 @@ impl EmitState {
 	fn emit_stmt_chosen(
 		ref self,
 		world: ref EmitWorld,
-		names: ref Vec[winnow_grammar::Symbol],
+		names: ref Vec[parsing::Symbol],
 	) -> i64 {
 		let name = names.first() ?? return -1
 		return choice_arms_of(emit_text(world, name)) ?? -1
@@ -1323,7 +1362,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		names: ref Vec[winnow_grammar::Symbol],
+		names: ref Vec[parsing::Symbol],
 		value: ref Expr,
 		depth: i64,
 		flow: EmitFlow,
@@ -1673,7 +1712,7 @@ impl EmitState {
 			),
 			// **An item handed to a `@stream` entry's walk** (ADR-grammar-typed-read-v2
 			// D7, amended 2026-11-18, #2061): the action reaches the engine's
-			// sink through its context (winnow-grammar ADR 28), which holds
+			// sink through its context, which holds
 			// the item until the parse takes what emitted it. The entry's
 			// engine items are `Option<Item>` (`emit_stream_rule`), so the
 			// item goes as `Some`.
@@ -1685,7 +1724,7 @@ impl EmitState {
 		}
 	}
 
-	/// `break` and `continue`, name for name (ADR-grammar-lowering-v1 D2), refused outside a
+	/// `break` and `continue`, name for name (ADR-grammar-lowering-v2 D2), refused outside a
 	/// loop: the checker's `NK1132` is the message a program meets, and this is
 	/// what makes its walk's completeness hold (ADR-276 D6).
 	fn emit_stmt_jump(ref self, mut out: EmitOut, word: String, flow: EmitFlow) sync throws {
@@ -2080,7 +2119,7 @@ impl EmitState {
 		ref self,
 		world: ref EmitWorld,
 		mut out: EmitOut,
-		names: ref Vec[winnow_grammar::Symbol],
+		names: ref Vec[parsing::Symbol],
 		value: ref Expr,
 	) -> bool {
 		for each in self.facts.code_alias_rebound.get(node_key(value))?.clone() ?? [] {
@@ -2124,7 +2163,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		names: ref Vec[winnow_grammar::Symbol],
+		names: ref Vec[parsing::Symbol],
 		shape: ref Vec[i64],
 		mutable: bool,
 		mut_names: ref Vec[bool],
@@ -3286,9 +3325,9 @@ impl EmitState {
 		if proven {
 			out.open_unsafe(walk.in_program_unsafe)
 			if lent_on {
-				out.push("nikaia_std::proven::copy(&mut *")
+				out.push(f"{proven_call(ProvenOp::Copy)}(&mut *")
 			} else {
-				out.push("nikaia_std::proven::copy(&mut ")
+				out.push(f"{proven_call(ProvenOp::Copy)}(&mut ")
 			}
 			self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)
 			out.push(", __nikaia_cut_start, __nikaia_cut_end, __nikaia_stored)")
@@ -3442,9 +3481,9 @@ impl EmitState {
 			out.push("; ")
 			out.open_unsafe(walk.in_program_unsafe)
 			if lent_on {
-				out.push("nikaia_std::proven::write(&mut *")
+				out.push(f"{proven_call(ProvenOp::Write)}(&mut *")
 			} else {
-				out.push("nikaia_std::proven::write(&mut ")
+				out.push(f"{proven_call(ProvenOp::Write)}(&mut ")
 			}
 			self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)
 			out.push(", (")
@@ -3564,7 +3603,7 @@ impl EmitState {
 		host: ref H,
 		keeper: ref Expr,
 		index: ref Expr,
-		field: winnow_grammar::Symbol,
+		field: parsing::Symbol,
 		value: ref Expr,
 		span: ref Span,
 		depth: i64,
@@ -3652,7 +3691,7 @@ impl EmitState {
 		host: ref H,
 		keeper: ref Expr,
 		index: ref Expr,
-		field: winnow_grammar::Symbol,
+		field: parsing::Symbol,
 		op: ref BinaryOp?,
 		value: ref Expr,
 		span: ref Span,
@@ -3765,9 +3804,9 @@ impl EmitState {
 				out.push("; ")
 				out.open_unsafe(walk.in_program_unsafe)
 				if lent_on {
-					out.push("nikaia_std::proven::write(&mut *")
+					out.push(f"{proven_call(ProvenOp::Write)}(&mut *")
 				} else {
-					out.push("nikaia_std::proven::write(&mut ")
+					out.push(f"{proven_call(ProvenOp::Write)}(&mut ")
 				}
 				self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)
 				out.push(", __nikaia_at, __nikaia_stored)")
@@ -3795,9 +3834,9 @@ impl EmitState {
 		out.open_unsafe(walk.in_program_unsafe)
 		if self.a_lent_fixed_array(world, scope.function, base)
 			|| self.facts.lent_fixed_arrays.contains(node_key(base)) {
-			out.push("nikaia_std::proven::read(&*")
+			out.push(f"{proven_call(ProvenOp::Read)}(&*")
 		} else {
-			out.push("nikaia_std::proven::read(&")
+			out.push(f"{proven_call(ProvenOp::Read)}(&")
 		}
 		self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)
 		out.push(", __nikaia_at)")
@@ -3966,14 +4005,14 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		bindings: ref Vec[winnow_grammar::Symbol],
+		bindings: ref Vec[parsing::Symbol],
 		shape: ref Vec[i64],
 		mutable: bool,
 		mut_names: ref Vec[bool],
 		iter: ref Expr,
 		body: ref Block,
 		handler: ref Block?,
-		caught: ref winnow_grammar::Symbol?,
+		caught: ref parsing::Symbol?,
 		span: ref Span,
 		depth: i64,
 		flow: EmitFlow,
@@ -4178,14 +4217,14 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		bindings: ref Vec[winnow_grammar::Symbol],
+		bindings: ref Vec[parsing::Symbol],
 		shape: ref Vec[i64],
 		mutable: bool,
 		mut_names: ref Vec[bool],
 		iter: ref Expr,
 		body: ref Block,
 		handler: ref Block?,
-		caught: ref winnow_grammar::Symbol?,
+		caught: ref parsing::Symbol?,
 		at: i64,
 		key: i64,
 		depth: i64,
@@ -4888,7 +4927,7 @@ impl EmitState {
 		}
 		let mut inside = scope.clone()
 		if viewed {
-			let mut changed: Vec[winnow_grammar::Symbol] = scope.changed.clone()
+			let mut changed: Vec[parsing::Symbol] = scope.changed.clone()
 			let mut index = 0
 			for one in bindings {
 				let marked = !map_view || mut_names[index]
@@ -4929,7 +4968,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		bindings: ref Vec[winnow_grammar::Symbol],
+		bindings: ref Vec[parsing::Symbol],
 		iter: ref Expr,
 		body: ref Block,
 		at: i64,
@@ -5061,7 +5100,7 @@ impl EmitState {
 	fn emit_stmt_a_stream_entry(
 		ref self,
 		world: ref EmitWorld,
-		segments: ref Vec[winnow_grammar::Symbol],
+		segments: ref Vec[parsing::Symbol],
 	) -> bool {
 		if segments.len() == 2 && self.grammars.contains_key(emit_text(world, segments[0])) {
 			let def = self.grammars.get(emit_text(world, segments[0])) ?? return false
@@ -5110,7 +5149,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		bindings: ref Vec[winnow_grammar::Symbol],
+		bindings: ref Vec[parsing::Symbol],
 		shape: ref Vec[i64],
 		mutable: bool,
 		mut_names: ref Vec[bool],
@@ -5209,7 +5248,7 @@ impl EmitState {
 		walk: ref EmitWalk,
 		function: String,
 		iter: ref Expr,
-		bindings: ref Vec[winnow_grammar::Symbol],
+		bindings: ref Vec[parsing::Symbol],
 		key: i64,
 	) -> String {
 		let mut copied = ""
@@ -5248,7 +5287,7 @@ impl EmitState {
 	fn emit_stmt_for_grown(
 		ref self,
 		world: ref EmitWorld,
-		bindings: ref Vec[winnow_grammar::Symbol],
+		bindings: ref Vec[parsing::Symbol],
 		body: ref Block,
 	) -> String? {
 		let mut grown: String? = null
@@ -5331,7 +5370,7 @@ impl EmitState {
 	fn emit_stmt_short_copy_width(
 		ref self,
 		world: ref EmitWorld,
-		binding: ref winnow_grammar::Symbol,
+		binding: ref parsing::Symbol,
 		iter: ref Expr,
 		body: ref Block,
 	) -> i64? {
@@ -5391,7 +5430,7 @@ impl EmitState {
 	fn emit_stmt_for_iter_indexed(
 		ref self,
 		world: ref EmitWorld,
-		bindings: ref Vec[winnow_grammar::Symbol],
+		bindings: ref Vec[parsing::Symbol],
 		body: ref Block,
 	) -> bool {
 		return emit_stmt_indexes_by(world, bindings, body)
@@ -5402,7 +5441,7 @@ impl EmitState {
 	fn emit_stmt_for_range_indexed(
 		ref self,
 		world: ref EmitWorld,
-		bindings: ref Vec[winnow_grammar::Symbol],
+		bindings: ref Vec[parsing::Symbol],
 		body: ref Block,
 		at: i64,
 	) -> bool {

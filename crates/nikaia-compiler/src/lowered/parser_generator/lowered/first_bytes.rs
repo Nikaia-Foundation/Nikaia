@@ -79,9 +79,9 @@ pub(crate) fn byte_set_of(ranges: &[i64]) -> ByteSet {
 pub(crate) fn one_byte(b: i64) -> ByteSet { byte_set_of(&vec![b, b]) }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct Next {
-    pub(crate) bytes: ByteSet,
-    pub(crate) end: bool,
+pub struct Next {
+    pub bytes: ByteSet,
+    pub end: bool,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for Next {
@@ -90,7 +90,7 @@ impl nikaia_std::block::DeepSize for Next {
     }
 }
 
-pub(crate) fn next_nothing() -> Next { Next { bytes: byte_set(), end: false } }
+pub fn next_nothing() -> Next { Next { bytes: byte_set(), end: false } }
 
 pub(crate) fn next_anything() -> Next {
     let all: u64 = 18446744073709551615u64;
@@ -98,17 +98,17 @@ pub(crate) fn next_anything() -> Next {
 }
 
 impl Next {
-    pub(crate) fn or(&self, other: &Next) -> Next {
+    pub fn or(&self, other: &Next) -> Next {
         let mut bytes = self.bytes.clone();
         bytes.union(&other.bytes);
         Next { bytes, end: self.end || other.end }
     }
-    pub(crate) fn and(&self, other: &Next) -> Next {
+    pub fn and(&self, other: &Next) -> Next {
         let mut bytes = self.bytes.clone();
         bytes.intersect(&other.bytes);
         Next { bytes, end: self.end && other.end }
     }
-    pub(crate) fn same(&self, other: &Next) -> bool { self.end == other.end && self.bytes.same(&other.bytes) }
+    pub fn same(&self, other: &Next) -> bool { self.end == other.end && self.bytes.same(&other.bytes) }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -197,10 +197,10 @@ pub fn first_bytes_new<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::See
 }
 
 impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed> FirstBytes<__S0, __S1> {
-    pub fn alternative(&self, pattern: &[ModelPattern], trivia_skipped: bool) -> Option<ByteSet> {
+    pub fn alternative(&self, pattern: &[ModelPattern], trivia_skipped: bool) -> Option<Next> {
         let begins = self.sequence(pattern, trivia_skipped).any();
-        if begins.end || begins.bytes.is_full() { return None; }
-        Some(begins.bytes)
+        if begins.bytes.is_full() { return None; }
+        Some(begins)
     }
     pub(crate) fn sequence(&self, pattern: &[ModelPattern], trivia_skipped: bool) -> Start {
         let mut all = start_transparent();
@@ -265,6 +265,69 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed> FirstBytes<__S0
             }
         }
     }
+    pub fn blanks(&self) -> Option<ByteSet> {
+        if !self.rules.contains_key("WS") { return Some(byte_set_of(&vec!['\t' as i64, '\r' as i64, ' ' as i64, ' ' as i64])); }
+        if !self.finds_nothing("WS", &vec![]) || !self.is_quiet("WS") { return None; }
+        let begins = self.known("WS").unskipped.consuming.bytes;
+        if begins.is_full() { return None; }
+        Some(begins)
+    }
+    pub(crate) fn finds_nothing(&self, name: &str, within: &[String]) -> bool {
+        if nikaia_std::list::contains(&within, &name) { return false; }
+        let rule = match *nikaia_std::index::get(&self.rules, name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if !rule.params.is_empty() { return false; }
+        let mut inside = within.copy_owned();
+        inside.push(nikaia_std::block::Text::from(name.to_string()));
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match rule.variants.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |v| { self.may_be_missing(&v.pattern, &inside) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+    }
+    pub(crate) fn may_be_missing(&self, pattern: &[ModelPattern], within: &[String]) -> bool {
+        for p in pattern.iter() {
+            let missing = match p {
+                ModelPattern::Optional(_) => true,
+                ModelPattern::Repeat(_) => true,
+                ModelPattern::Bounded(_, min, _, _) => { let min = *min; min == 0 },
+                ModelPattern::Group(_, alts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match alts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |a| { self.may_be_missing(&a.seq, within) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+                ModelPattern::RuleCall(_, path, generics, args) => {
+                    let name = match path_ident(path) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                    if !generics.is_empty() || !args.is_empty() { return false; }
+                    if self.rules.contains_key(nikaia_std::index::as_text(&name)) { self.finds_nothing(&name, within) } else { name == "multispace0" || name == "space0" || name == "empty" }
+                },
+                _ => false,
+            };
+            if !missing { return false; }
+        }
+        true
+    }
+    pub(crate) fn is_quiet(&self, name: &str) -> bool {
+        let mut asked: collections::TrustedSet<String> = collections::TrustedSet::default();
+        let mut names: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(name.to_string())], nikaia_std::block::place::Block);
+        while !names.is_empty() {
+            let _nikaia_turn = nikaia_std::block::Turn::start();
+            let next = nikaia_std::index::or(names.pop(), || "".into());
+            if !asked.insert(nikaia_std::block::Text::from(next.to_string())) { continue; }
+            match *nikaia_std::index::get(&self.rules, &next) {
+                Some(rule) => {
+                    let mut inside: Vec<ModelPattern> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+                    for v in rule.variants.iter() {
+                        if !does_nothing(&v.action) { return false; }
+                        inside.reserve_in(v.pattern.iter().size_hint().0, nikaia_std::block::place::Block); for p in v.pattern.iter() { inside.push_in(p.clone(), nikaia_std::block::place::Block); }
+                    }
+                    while !inside.is_empty() {
+                        let p = nikaia_std::index::or(inside.pop(), || ModelPattern::Cut);
+                        match p {
+                            ModelPattern::RuleCall(_, ref path, _, _) => { names.push_in(match path_ident(path) { Some(__nikaia_value) => __nikaia_value, None => return false }, nikaia_std::block::place::Block); },
+                            ModelPattern::Group(_, ref alts) => { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match alts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |a| { a.action.is_some() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; } },
+                            ModelPattern::Guard(_, _) => { return false; },
+                            _ => { },
+                        }
+                        for q in children(&p) { inside.push_in(q, nikaia_std::block::place::Block); }
+                    }
+                },
+                None => { },
+            }
+        }
+        true
+    }
     pub(crate) fn known(&self, name: &str) -> RuleStarts {
         nikaia_std::index::or(match *nikaia_std::index::get(&self.starts, name) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -316,8 +379,11 @@ pub(crate) fn fb_is_template(rule: &Rule) -> bool {
 }
 
 pub(crate) fn fb_builtin(name: &str) -> Start {
-    let ranges: Vec<i64> = if name == "ident" || name == "raw_ident" { vec!['0' as i64, '9' as i64, 'a' as i64, 'z' as i64, 'A' as i64, 'Z' as i64, '_' as i64, '_' as i64, 128, 255] } else if name == "digit" || name == "digit1" { vec!['0' as i64, '9' as i64] } else if name == "alpha1" { vec!['a' as i64, 'z' as i64, 'A' as i64, 'Z' as i64] } else if name == "hex_digit" || name == "hex_digit1" { vec!['0' as i64, '9' as i64, 'a' as i64, 'f' as i64, 'A' as i64, 'F' as i64] } else if name == "oct_digit1" { vec!['0' as i64, '7' as i64] } else if name == "binary_digit1" { vec!['0' as i64, '1' as i64] } else if name == "space1" { vec!['\t' as i64, '\t' as i64, ' ' as i64, ' ' as i64] } else if name == "multispace1" { vec!['\t' as i64, '\r' as i64, ' ' as i64, ' ' as i64] } else if name == "string" { vec!['"' as i64, '"' as i64] } else if name == "char" { vec!['\'' as i64, '\'' as i64] } else { vec![] };
+    let ranges: Vec<i64> = if name == "ident" || name == "raw_ident" { vec!['0' as i64, '9' as i64, 'a' as i64, 'z' as i64, 'A' as i64, 'Z' as i64, '_' as i64, '_' as i64, 128, 255] } else if name == "digit" || name == "digit1" { vec!['0' as i64, '9' as i64] } else if name == "alpha1" { vec!['a' as i64, 'z' as i64, 'A' as i64, 'Z' as i64] } else if name == "hex_digit" || name == "hex_digit1" { vec!['0' as i64, '9' as i64, 'a' as i64, 'f' as i64, 'A' as i64, 'F' as i64] } else if name == "oct_digit1" { vec!['0' as i64, '7' as i64] } else if name == "binary_digit1" { vec!['0' as i64, '1' as i64] } else if name == "space1" { vec!['\t' as i64, '\t' as i64, ' ' as i64, ' ' as i64] } else if name == "multispace1" { vec!['\t' as i64, '\r' as i64, ' ' as i64, ' ' as i64] } else if name == "line_ending" { vec!['\n' as i64, '\n' as i64, '\r' as i64, '\r' as i64] } else if name == "string" { vec!['"' as i64, '"' as i64] } else if name == "char" { vec!['\'' as i64, '\'' as i64] } else { vec![] };
     if name == "empty" { return start_transparent(); }
+    if name == "eof" { return Start { consuming: next_nothing(), empty: Next { bytes: byte_set(), end: true } }; }
+    if name == "multispace0" { return fb_builtin("multispace1").optional(); }
+    if name == "space0" { return fb_builtin("space1").optional(); }
     if ranges.is_empty() { return start_unknown(); }
     start_consumes(byte_set_of(&ranges))
 }

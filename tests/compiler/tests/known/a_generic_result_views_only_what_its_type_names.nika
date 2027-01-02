@@ -1,0 +1,28 @@
+// Known defect: A generic result built from a number of a lent struct is refused as a view of that struct (#6341)
+struct Shape {
+	k: i64,
+}
+
+struct Pair[C, B] {
+	c: C,
+	b: B,
+	k: i64,
+}
+
+struct Held {
+	bytes: ref Vec[u8],
+}
+
+fn paired[C, B](keep c: C, keep b: B, shape: Shape) -> Pair[C, B] sync {
+	return Pair { c: c, b: b, k: shape.k }
+}
+
+fn whole[C](bytes: ref Vec[u8], keep c: C, shape: Shape) -> Pair[C, Held] from bytes sync {
+	return paired(c, Held { bytes: bytes }, shape)
+}
+
+fn main() throws {
+	let data: Vec[u8] = [1, 2, 3]
+	let made = whole(data, 5, Shape { k: 7 })
+	println(f"{made.b.bytes.len()} {made.k} {made.c}")
+}

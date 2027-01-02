@@ -12,6 +12,7 @@
 // it, lambdas included, by one walk told which by a `Look`.
 
 use std::collections
+use std::parsing
 
 /// **What a body is**, as the walk reads it.
 pub struct BodyShape {
@@ -225,7 +226,7 @@ fn shape_bound_counts(
 	args: ref Vec[FnArg],
 	body: ref Block,
 	around: ref Around,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeMap[String, i64] {
 	let mut seen = ShapeSeen {
 		bound: collections::BTreeMap(),
@@ -260,7 +261,7 @@ fn shape_of(
 	body: ref Block,
 	pinned: ref collections::BTreeSet[String],
 	around: ref Around,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> BodyShape {
 	let mut seen = ShapeSeen {
 		bound: collections::BTreeMap(),
@@ -335,7 +336,7 @@ fn shape_of(
 fn elements_key(
 	shape: ref BodyShape,
 	expr: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> String? {
 	return match expr {
 		Expr::Variable(n, _) => {
@@ -404,7 +405,7 @@ fn key_root(key: String) -> String {
 }
 
 /// The variable an index, a field or a name is rooted in.
-fn root_name(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
+fn root_name(expr: ref Expr, words: ref parsing::InternerContext) -> String? {
 	return match expr {
 		Expr::Variable(n, _) => words.resolve(n).clone(),
 		Expr::Index { base, .. } => root_name(base, words),
@@ -428,7 +429,7 @@ fn is_whole_number(ty: String) -> bool {
 }
 
 /// A type's name when it has no parameters, and `""` when it has.
-fn plain_name(ty: ref Type, words: ref winnow_grammar::InternerContext) -> String {
+fn plain_name(ty: ref Type, words: ref parsing::InternerContext) -> String {
 	if !ty.generics.is_empty() {
 		return ""
 	}
@@ -454,8 +455,8 @@ fn bind_let_kind(value: ref Expr) -> String {
 }
 
 fn bind_all(
-	names: ref Vec[winnow_grammar::Symbol],
-	words: ref winnow_grammar::InternerContext,
+	names: ref Vec[parsing::Symbol],
+	words: ref parsing::InternerContext,
 	mut seen: ShapeSeen,
 ) {
 	for n in names {
@@ -471,11 +472,11 @@ fn once(name: String, seen: ref ShapeSeen) -> bool {
 /// name look bound twice, which only costs a proof.
 fn bind_pattern(
 	pattern: ref MatchPattern,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut seen: ShapeSeen,
 ) {
 	match pattern {
-		MatchPattern::Path(segments) => bind_all(segments, words, seen),
+		MatchPattern::Path(segments, ..) => bind_all(segments, words, seen),
 		MatchPattern::Tuple { parts, .. } => {
 			for p in parts {
 				bind_pattern(p, words, seen)
@@ -526,7 +527,7 @@ fn is_index(expr: ref Expr) -> bool {
 
 /// The plain name a `let` declares its type with, `""` for a type with
 /// parameters, and nothing when it declares none.
-fn declared_name(ty: ref Type?, words: ref winnow_grammar::InternerContext) -> String? {
+fn declared_name(ty: ref Type?, words: ref parsing::InternerContext) -> String? {
 	let t = ty ?? return null
 	return plain_name(t, words)
 }
@@ -548,7 +549,7 @@ fn read_let(
 	mutable: bool,
 	ty: ref Type?,
 	value: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut seen: ShapeSeen,
 ) {
 	if !once(name, seen) {
@@ -583,7 +584,7 @@ fn read_seed(
 	mutable: bool,
 	ty: ref Type?,
 	value: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut seen: ShapeSeen,
 ) {
 	if !mutable {
@@ -610,7 +611,7 @@ fn read_seed(
 /// The seed of the `Array` `value` names, where it is a bare name of one.
 fn seed_copied(
 	value: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	seen: ref ShapeSeen,
 ) -> Range? {
 	return match value {
@@ -644,7 +645,7 @@ fn seed_of(items: ref Vec[Expr]) -> Range? {
 /// The name asked is kept with its answer in `seen.shape.returning` (#3351).
 fn returning_call(
 	expr: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut seen: ShapeSeen,
 ) -> bool {
 	let name = match expr {
@@ -661,7 +662,7 @@ fn returning_call(
 
 /// **A map made empty** (ADR-prover-found-facts-v1 D5): `collections::BTreeMap()` or
 /// `HashMap()`, whose values the walk sees written as a list's.
-fn is_empty_map(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+fn is_empty_map(expr: ref Expr, words: ref parsing::InternerContext) -> bool {
 	return match expr {
 		Expr::Call { func, args, .. } => {
 			if !args.is_empty() {
@@ -686,7 +687,7 @@ fn is_empty_map(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> b
 fn read_alias(
 	name: String,
 	value: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut seen: ShapeSeen,
 ) {
 	if !once(name, seen) || seen.shape.roots.contains(name) {
@@ -696,7 +697,7 @@ fn read_alias(
 	seen.shape.aliases.insert(name.clone(), key)
 }
 
-fn lose(expr: ref Expr, words: ref winnow_grammar::InternerContext, mut seen: ShapeSeen) {
+fn lose(expr: ref Expr, words: ref parsing::InternerContext, mut seen: ShapeSeen) {
 	let root = root_name(expr, words) ?? return
 	seen.lost.insert(root)
 }
@@ -707,7 +708,7 @@ fn lose_by_method(
 	method: String,
 	args: ref Vec[Expr],
 	around: ref Around,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut seen: ShapeSeen,
 ) {
 	let writes = writes_a_value(method, args.len()) != null
@@ -818,7 +819,7 @@ fn lose_by_call(
 	func: ref Expr,
 	args: ref Vec[Expr],
 	around: ref Around,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut seen: ShapeSeen,
 ) {
 	let params = callee_params(func, around, words)
@@ -836,7 +837,7 @@ fn lose_by_call(
 fn callee_params(
 	func: ref Expr,
 	around: ref Around,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[bool]? {
 	return match func {
 		Expr::Variable(name, _) => {
@@ -870,7 +871,7 @@ fn hands_on(params: ref Vec[bool]?, at: i64) -> bool {
 fn look_statement_here(
 	stmt: ref Stmt,
 	look: Look,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut seen: ShapeSeen,
 ) {
 	match look {
@@ -943,7 +944,7 @@ fn look_expr_here(
 	look: Look,
 	deferred: bool,
 	around: ref Around,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut seen: ShapeSeen,
 ) {
 	match look {
@@ -1011,7 +1012,7 @@ fn look_block(
 	look: Look,
 	deferred: bool,
 	around: ref Around,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut seen: ShapeSeen,
 ) {
 	for stmt in block.stmts {
@@ -1024,7 +1025,7 @@ fn look_statement(
 	look: Look,
 	deferred: bool,
 	around: ref Around,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut seen: ShapeSeen,
 ) {
 	look_statement_here(stmt, look, words, seen)
@@ -1057,7 +1058,7 @@ fn look_maybe(
 	look: Look,
 	deferred: bool,
 	around: ref Around,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut seen: ShapeSeen,
 ) {
 	look_expr(expr ?? return, look, deferred, around, words, seen)
@@ -1068,7 +1069,7 @@ fn look_all(
 	look: Look,
 	deferred: bool,
 	around: ref Around,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut seen: ShapeSeen,
 ) {
 	for e in exprs {
@@ -1081,7 +1082,7 @@ fn look_config(
 	look: Look,
 	deferred: bool,
 	around: ref Around,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut seen: ShapeSeen,
 ) {
 	for c in config {
@@ -1094,7 +1095,7 @@ fn look_fields(
 	look: Look,
 	deferred: bool,
 	around: ref Around,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut seen: ShapeSeen,
 ) {
 	for field in fields {
@@ -1110,7 +1111,7 @@ fn look_expr(
 	look: Look,
 	deferred: bool,
 	around: ref Around,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut seen: ShapeSeen,
 ) {
 	look_expr_here(expr, look, deferred, around, words, seen)

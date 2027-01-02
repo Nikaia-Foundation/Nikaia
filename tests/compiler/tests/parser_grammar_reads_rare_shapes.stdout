@@ -1,46 +1,335 @@
-make[Slot[i64]](3) => the same tree
-make[(i64, String)](3) => the same tree
-make[(Slot[i64])](3) => the same tree
-make[a::b[c]](1) => the same tree
-id[i64?](null) => the same tree
-fs[i + 1](2) => the same tree
-fs[a, b](2) => the same tree
-fs[xs[a, b]](1) => the same tree
-fs[a[b][c]](1) => the same tree
-fs[a[b].c](1) => the same tree
-fs[(a[b], c[d], e)](1) => the same tree
-fs[a[b] ?? c](1) => the same tree
-fs[(a + b)](1) => the same tree
-q.a?.b(1)?.c.d.1 => the same tree
-q[..=3][..<4][1..][2] => the same tree
-let a = 1; let b = 2; /* c */ g(); return 3 if a; return => the same tree
-let (a, (b, mut c)) = q => the same tree
-async(within: d, deferred) fn { a } => the same tree
-async(deferred, within: d, detached) fn { a } => the same tree
-async(race: p, limit: 2) { a() } => the same tree
-async(on: s, within: d) f() => the same tree
-async a() + async b() => the same tree
-a b => refused by both
-if a { b } c => refused by both
-async let a = 1 => refused by both
-async for x in y { } => refused by both
-async(limit: 2) g() => refused by both
-async(handle) f() => refused by both
-g(fn((a, mut b)) { a }) => refused by both
+make[Slot[i64]](3) => fn f() {
+	make[Slot[i64]](3)
+}
+make[(i64, String)](3) => fn f() {
+	make[(i64, String)](3)
+}
+make[(Slot[i64])](3) => fn f() {
+	make[(Slot[i64])](3)
+}
+make[a::b[c]](1) => fn f() {
+	make[a::b[c]](1)
+}
+id[i64?](null) => fn f() {
+	id[i64?](null)
+}
+fs[i + 1](2) => fn f() {
+	fs[i + 1](2)
+}
+fs[a, b](2) => fn f() {
+	fs[a, b](2)
+}
+fs[xs[a, b]](1) => fn f() {
+	fs[xs[a, b]](1)
+}
+fs[a[b][c]](1) => fn f() {
+	fs[a[b][c]](1)
+}
+fs[a[b].c](1) => fn f() {
+	fs[a[b].c](1)
+}
+fs[(a[b], c[d], e)](1) => fn f() {
+	fs[(a[b], c[d], e)](1)
+}
+fs[a[b] ?? c](1) => fn f() {
+	fs[a[b] ?? c](1)
+}
+fs[(a + b)](1) => fn f() {
+	fs[(a + b)](1)
+}
+q.a?.b(1)?.c.d.1 => fn f() {
+	q.a?.b(1)?.c.d.1
+}
+q[..=3][..<4][1..][2] => fn f() {
+	q[..=3][..<4][1..][2]
+}
+let a = 1; let b = 2; /* c */ g(); return 3 if a; return => fn f() {
+	let a = 1
+	let b = 2
+	/* c */ g()
+	return 3 if a
+	return
+}
+let (a, (b, mut c)) = q => fn f() {
+	let (a, (b, mut c)) = q
+}
+async(within: d, deferred) fn { a } => fn f() {
+	async(within: d, deferred) fn { a }
+}
+async(deferred, within: d, detached) fn { a } => fn f() {
+	async(deferred, within: d, detached) fn { a }
+}
+async(race: p, limit: 2) { a() } => fn f() {
+	async(race: p, limit: 2) { a() }
+}
+async(on: s, within: d) f() => fn f() {
+	async(on: s, within: d) f()
+}
+async a() + async b() => fn f() {
+	async a() + async b()
+}
+a b => refused: case.nika: not formatted: Expected `}` here, but found `b`. (line 2, column 4)
+if a { b } c => refused: case.nika: not formatted: Expected `}` here, but found `c`. (line 2, column 13)
+async let a = 1 => refused: case.nika: not formatted: `async` stands before a `let`, but `async` is a prefix of an expression. (line 2, column 2)
+async for x in y { } => refused: case.nika: not formatted: `async` stands before a loop, but `async` is a prefix of an expression and no loop has a value. (line 2, column 2)
+async(limit: 2) g() => refused: case.nika: not formatted: `limit:` stands on a form that starts one task. (line 2, column 8)
+async(handle) f() => refused: case.nika: not formatted: `async(handle)` takes a lambda. (line 2, column 16)
+g(fn((a, mut b)) { a }) => refused: case.nika: not formatted: `mut` in front of one name of a lambda's tuple parameter isn't supported yet. (line 2, column 11)
 let a = xs /* c
- */ [0] => case.nika: the trees differ
+ */ [0] => fn f() {
+	let a = xs /* c
+ */ [0]
+}
 /// x
-	let a = 1 => case.nika: only the Nikaia grammar refuses it: refused: expected `}`; found unexpected token `/` at line 2, column 2
-@frame(boundary: "\n", unchecked) entry rule a[T](n: i64; c: X = 1) -> T # "l" = x:[ p ] y:q{1,} (a | b c)+ -> { 1 } => the same tree
-@stream entry rule b = c* => the same tree
-rule d = par_fold(a, b, c, d; e: 1) => the same tree
-rule e = match T::kind { A => x -> { 1 } | y B(q) => refuse("n") else => z -> { 2 } } => the same tree
-rule m = members[S](k, v[_], ","; null: a) if(a > 1, "w") => until(x; max: 3) raw_ident [ q ] paren( r ) -> { 1 } => the same tree
-pub rule a = b -> { 1 } => refused by both
-rule a = b { 1 } => refused by both
-fn a(ref s: Stmt, @grown ref n: i64) -> ref Array[u8]? of s len b(s, n) + 1 => the same tree
-fn a(size: ref i64) -> Vec[u8]? released by f grown by g len size => the same tree
-fn a() -> i64 len 3 => the same tree
-fn a(ref mut n: i64) => refused by both
-fn a() -> i64 grown by g released by f => refused by both
-fn a() -> i64 released f => refused by both
+	let a = 1 => refused: case.nika: not formatted: Expected `}` here, but found `/`. (line 2, column 2)
+i64 => fn f(a: i64) { }
+ref String => fn f(a: ref String) { }
+ref mut Array[u8] => fn f(a: ref mut Array[u8]) { }
+Vec[i64]? => fn f(a: Vec[i64]?) { }
+Vec[i64?] => fn f(a: Vec[i64?]) { }
+Array[f64, 3] => fn f(a: Array[f64, 3]) { }
+std :: collections :: Map[String, Vec[i64]] => fn f(a: std :: collections :: Map[String, Vec[i64]]) { }
+Self::dsl => fn f(a: Self::dsl) { }
+(i64, String)? => fn f(a: (i64, String)?) { }
+(i64) => fn f(a: (i64)) { }
+(i64, String,) => fn f(a: (i64, String,)) { }
+(fn(i64) -> i64)? => fn f(a: (fn(i64) -> i64)?) { }
+fn(Request) -> Response sync throws => fn f(a: fn(Request) -> Response sync throws) { }
+fn(s: String, n: i64) -> String from s => fn f(a: fn(s: String, n: i64) -> String from s) { }
+fn(keep r: Row, mut S) => fn f(a: fn(keep r: Row, mut S)) { }
+fn(keep: i64) => fn f(a: fn(keep: i64)) { }
+fn(collections::BTreeSet[i64]) => fn f(a: fn(collections::BTreeSet[i64])) { }
+fn() -> fn(i64) -> i64 sync => fn f(a: fn() -> fn(i64) -> i64 sync) { }
+18446744073709551615 => fn f(a: 18446744073709551615) { }
+let => refused: case.nika: not formatted: `let` is a reserved word, so it can't be used as a name here. (line 1, column 9)
+self => impl S {
+	fn f(self) { }
+}
+ref self => impl S {
+	fn f(ref self) { }
+}
+ref mut self => impl S {
+	fn f(ref mut self) { }
+}
+mut self => impl S {
+	fn f(mut self) { }
+}
+keep self => impl S {
+	fn f(keep self) { }
+}
+self: i64 => refused: case.nika: not formatted: A parameter can't be called `self`. (line 2, column 13)
+fn f[]() { } => fn f[]() { }
+fn f[T: Summarize, U]() { } => fn f[T: Summarize, U]() { }
+fn f[T: A + http::B]() { } => fn f[T: A + http::B]() { }
+fn f(a: String) -> String from a { } => fn f(a: String) -> String from a { }
+fn f() { } => fn f() { }
+fn f() -> String from a | b { } => fn f() -> String from a | b { }
+fn f() sync { } => fn f() sync { }
+fn f() -> String sync throws { } => fn f() -> String sync throws { }
+fn f() sync(f, g) { } => fn f() sync(f, g) { }
+fn f() throws sync { } => refused: case.nika: not formatted: `sync` comes before `throws`. (line 1, column 20)
+fn f() sync -> String { } => refused: case.nika: not formatted: `sync` comes after the result type. (line 1, column 16)
+fn f() throws -> String { } => refused: case.nika: not formatted: `throws` comes after the result type. (line 1, column 18)
+fn f() throws io::Error { } => refused: case.nika: not formatted: `throws` doesn't take an error type. (line 1, column 25)
+fn f() -> String throws sync { } => refused: case.nika: not formatted: `sync` comes before `throws`. (line 1, column 30)
+async fn f() { } => refused: case.nika: not formatted: `async` stands before a function's declaration, but whether a function pauses is inferred. (line 1, column 1)
+async /* c */
+  fn f() { } => refused: case.nika: not formatted: `async` stands before a function's declaration, but whether a function pauses is inferred. (line 1, column 1)
+255 => fn f() {
+	let x = 255
+}
+1_000_000 => fn f() {
+	let x = 1_000_000
+}
+0xFF => fn f() {
+	let x = 0xFF
+}
+0xff => fn f() {
+	let x = 0xff
+}
+0b1010 => fn f() {
+	let x = 0b1010
+}
+0o17 => fn f() {
+	let x = 0o17
+}
+0 => fn f() {
+	let x = 0
+}
+18446744073709551615 => fn f() {
+	let x = 18446744073709551615
+}
+1G => fn f() {
+	let x = 1G
+}
+4Gi => fn f() {
+	let x = 4Gi
+}
+0b1210 => refused: case.nika: not formatted: A `0b` number only has the digits `0` and `1`. (line 2, column 13)
+99999999999999999999 => refused: case.nika: not formatted: This number is too big: the largest integer types are `u64` and `i64`. (line 2, column 30)
+1_ => refused: case.nika: not formatted: A number can't end in an underscore. (line 2, column 12)
+1__0 => refused: case.nika: not formatted: An underscore in a number goes between two digits, like `1_000_000`. (line 2, column 12)
+0x => refused: case.nika: not formatted: A number needs at least one digit after its prefix. (line 2, column 12)
+1E5 => refused: case.nika: not formatted: An exponent is written with a lower-case `e`: `1e5`. (line 2, column 11)
+-9223372036854775808 => fn f() {
+	let x = -9223372036854775808
+}
+-0xFF => fn f() {
+	let x = -0xFF
+}
+-5 => fn f() {
+	let x = -5
+}
+- 5 => fn f() {
+	let x = - 5
+}
+-1.5 => fn f() {
+	let x = -1.5
+}
+1.5 => fn f() {
+	let x = 1.5
+}
+1_000.5 => fn f() {
+	let x = 1_000.5
+}
+1.0e5 => fn f() {
+	let x = 1.0e5
+}
+9.54791938424326609e-04 => fn f() {
+	let x = 9.54791938424326609e-04
+}
+1e5 => fn f() {
+	let x = 1e5
+}
+1.5e+3 => fn f() {
+	let x = 1.5e+3
+}
+1.5E-4 => refused: case.nika: not formatted: An exponent is written with a lower-case `e`: `e-4`. (line 2, column 13)
+1.5G => refused: case.nika: not formatted: A scale like `G` stands on a whole number, not on a float. (line 2, column 13)
+1.5 G => refused: case.nika: not formatted: Expected `}` here, but found `G`. (line 2, column 14)
+g("a\"b", "", "x\\", "// not a comment", "/* nor this") => fn f() {
+	g("a\"b", "", "x\\", "// not a comment", "/* nor this")
+}
+g("open => refused: case.nika: not formatted: This string is never closed. (line 2, column 4)
+g('x', '\n', '\'') => fn f() {
+	g('x', '\n', '\'')
+}
+g('ab') => fn f() {
+	g('ab')
+}
+g(' x) => refused: case.nika: not formatted: Expected `'` here, but found the end of the line. (line 2, column 8)
+g(f"a{{b}}\u{41}\n", f"{b:>8}") => fn f() {
+	g(f"a{{b}}\u{41}\n", f"{b:>8}")
+}
+g(f"a{b") => refused: case.nika: not formatted: A `{` in this string is never closed. (line 2, column 9)
+let let_ = _let + in2 + asx + fnord => fn f() {
+	let let_ = _let + in2 + asx + fnord
+}
+let _ = _x + _0 + __ => fn f() {
+	let _ = _x + _0 + __
+}
+g(a // to the end
+	) => fn f() {
+	g(a // to the end
+	)
+}
+g(a //// four slashes are a comment
+	) => fn f() {
+	g(a //// four slashes are a comment
+	)
+}
+g(a /* x /* nested */ still the outer */) => fn f() {
+	g(a /* x /* nested */ still the outer */)
+}
+g(a /** two stars */ /*! a bang */) => fn f() {
+	g(a /** two stars */ /*! a bang */)
+}
+x /* never closed => refused: case.nika: not formatted: This block comment is never closed. (line 2, column 4)
+x /* outer /* inner */ y => refused: case.nika: not formatted: This block comment is never closed. (line 2, column 4)
+let b = xs
+	[0] => fn f() {
+	let b = xs
+	[0]
+}
+let b = xs // a comment
+	[0] => fn f() {
+	let b = xs // a comment
+	[0]
+}
+let b = xs /* a comment */ [0] => fn f() {
+	let b = xs /* a comment */ [0]
+}
+@frame(boundary: "\n", unchecked) entry rule a[T](n: i64; c: X = 1) -> T # "l" = x:[ p ] y:q{1,} (a | b c)+ -> { 1 } => grammar G {
+	@frame(boundary: "\n", unchecked) entry rule a[T](n: i64; c: X = 1) -> T # "l" = x:[ p ] y:q{1,} (a | b c)
+		+ -> { 1 }
+}
+@stream entry rule b = c* => grammar G {
+	@stream entry rule b = c*
+}
+rule d = par_fold(a, b, c, d; e: 1) => grammar G {
+	rule d = par_fold(a, b, c, d; e: 1)
+}
+rule e = match T::kind { A => x -> { 1 } | y B(q) => refuse("n") else => z -> { 2 } } => grammar G {
+	rule e = match T::kind { A => x -> { 1 } | y B(q) => refuse("n") else => z -> { 2 } }
+}
+rule m = members[S](k, v[_], ","; null: a) if(a > 1, "w") => until(x; max: 3) raw_ident [ q ] paren( r ) -> { 1 } => grammar G {
+	rule m = members[S](k, v[_], ","; null: a) if(a > 1, "w") => until(x; max: 3) raw_ident [ q ] paren( r ) -> {
+		1
+	}
+}
+pub rule a = b -> { 1 } => refused: case.nika: not formatted: A rule isn't `pub` on its own. (line 2, column 11)
+rule a = b { 1 } => refused: case.nika: not formatted: This rule's body ends without an action: write `pattern -> { action }`. (line 3, column 1)
+fn a(ref s: Stmt, @grown ref n: i64) -> ref Array[u8]? of s len b(s, n) + 1 => extern "C" {
+	fn a(ref s: Stmt, @grown ref n: i64) -> ref Array[u8]? of s len b(s, n) + 1
+}
+fn a(size: ref i64) -> Vec[u8]? released by f grown by g len size => extern "C" {
+	fn a(size: ref i64) -> Vec[u8]? released by f grown by g len size
+}
+fn a() -> i64 len 3 => extern "C" {
+	fn a() -> i64 len 3
+}
+fn a(ref mut n: i64) => refused: case.nika: not formatted: Expected `.`, `::`, `?` or `[` here, but found `:`. (line 2, column 16)
+fn a() -> i64 grown by g released by f => refused: case.nika: not formatted: Expected `}` here, but found `released`. (line 2, column 27)
+fn a() -> i64 released f => refused: case.nika: not formatted: Expected `by` here, but found `f`. (line 2, column 25)
+trait T {
+	/// a doc
+	type A: Eq
+	/// a doc
+	fn f(self) -> i64
+}
+impl T for S {
+	/// a doc
+	type A = i64
+	/// a doc
+	fn f(self) -> i64 { 1 }
+}
+refused: case.nika: not formatted: Expected identifier here, but found `}`. (line 3, column 1)
+refused: case.nika: not formatted: Expected `}` here, but found `let`. (line 2, column 2)
+// before all
+
+/// a doc
+fn main() {
+	f() // after
+}
+// last
+fn main() {
+	let a = "// text" // one
+	let b = "\" // text" /* two */
+}
+fn main() {
+	let a = '"' // one
+	let b = '\'' // two
+}
+fn main() {
+	f(f"// text {a /* hole */} {{ // text }}") // one
+}
+fn main() {
+	f(f"\u{2f}/ {a:>9} // text") // one
+}
+fn main() {
+	/* a /* nested // */ still */
+	f()
+}
+fn main() {
+	f(a / b) // one
+} // no break after it

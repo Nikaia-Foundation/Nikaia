@@ -1,0 +1,69 @@
+// **A text literal in the pattern of a caught error, beside an `|`, a `null`
+// and a changing value** (ADR-patterns-v1 D10, D25, D46): each is asked of the
+// part as it stands, and the arms are tried in their order.
+
+enum Bad {
+	Named(String),
+	Two { a: String, n: i64 },
+}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return "bad"
+	}
+}
+
+enum Inner {
+	X(String),
+	Y,
+	Z,
+}
+
+enum Outer {
+	A(Inner),
+	B(String?),
+}
+
+fn fails(kind: i64) -> i64 throws {
+	if kind == 0 {
+		throw Bad::Named("first")
+	}
+	if kind == 1 {
+		throw Bad::Named("other")
+	}
+	if kind == 2 {
+		throw Bad::Two { a: "t", n: 7 }
+	}
+	return 99
+}
+
+fn caught(kind: i64) -> i64 {
+	return fails(kind) catch {
+		Bad::Named("first") => 1,
+		Bad::Two { a: "t", n } if n > 5 => 2,
+		else => 3,
+	}
+}
+
+fn outer(value: Outer) -> i64 {
+	return match value {
+		Outer::A(Inner::X("a") | Inner::Y) => 1,
+		Outer::A(_) => 2,
+		Outer::B("t") => 3,
+		Outer::B(null) => 4,
+		Outer::B(_) => 5,
+	}
+}
+
+fn main() throws {
+	println(f"{caught(0)} {caught(1)} {caught(2)} {caught(3)}")
+	println(f"{outer(Outer::A(Inner::X("a")))} {outer(Outer::A(Inner::Y))} {outer(Outer::A(Inner::Z))} {outer(Outer::A(Inner::X("b")))}")
+	println(f"{outer(Outer::B("t"))} {outer(Outer::B(null))} {outer(Outer::B("u"))}")
+	let mut changing = Outer::A(Inner::X("a"))
+	match changing {
+		Outer::A(Inner::X("a")) => { println("a") },
+		else => { println("else") },
+	}
+	changing = Outer::A(Inner::Z)
+	println(f"{outer(changing)}")
+}

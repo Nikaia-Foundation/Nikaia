@@ -17,7 +17,7 @@ impl FieldUnit {
     pub(crate) fn same(&self, other: &FieldUnit) -> bool { self.sep == other.sep && self.stops == other.stops }
 }
 
-impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed> Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13> {
+impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed, __S14: nikaia_std::hash::Seed> Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13, __S14> {
     #[inline(always)]
     pub(crate) fn field_stops(&mut self, p: &ModelPattern) -> Option<Vec<i64>> {
         match p {
@@ -104,23 +104,18 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         None
     }
     pub fn field_run_steps(&mut self, patterns: &[ModelPattern], at: i64, n: i64, in_cut: bool) -> Vec<Tok> {
-        let input = ident(&self.input_ident);
-        let rts = self.rts();
         let unit = match self.field_unit(patterns, at) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
-        let mut find = q("::winnow_grammar::rt::FindBytes3", &vec![]);
-        if unit.stops.len() == 2 { find = q("::winnow_grammar::rt::FindBytes2", &vec![]); }
+        let mut find = q("__wg::FindBytes3", &vec![]);
+        if unit.stops.len() == 2 { find = q("__wg::FindBytes2", &vec![]); }
         let mut stop_lits: Vec<Vec<Tok>> = vec![];
         stop_lits.reserve(unit.stops.iter().size_hint().0); for b in unit.stops.iter() {
             let b = *b;
             stop_lits.push(u8_lit(b));
         }
         let scan = q("
-			{
-				static FIND: #find = #find::new(#stops);
-				#rts::fields(&FIND, #sep, #n)
-			}
-		", &vec![(String::from("find"), find), (String::from("stops"), joined(&stop_lits, ",")), (String::from("rts"), rts), (String::from("sep"), u8_lit(unit.sep)), (String::from("n"), usize_lit(n))]);
-        let scan_e = self.edge(&scan, None);
+			#fields(input, &#find::new(#stops), #sep, #n)
+		", &vec![(String::from("find"), find), (String::from("stops"), joined(&stop_lits, ",")), (String::from("fields"), self.rtf("fields")), (String::from("sep"), u8_lit(unit.sep)), (String::from("n"), count_lit(n))]);
+        let scan_e = if self.streaming { q("#scan?", &vec![(String::from("scan"), self.edge(&ok(&scan), None))]) } else { scan };
         let found = ident("__wg_fields");
         let mut units: Vec<Vec<Tok>> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut k: i64 = 0;
@@ -138,18 +133,18 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             rest = q("for _ in #found..#n {
 					#unit
 				}
-			", &vec![(String::from("found"), found.copy_owned()), (String::from("n"), usize_lit(n)), (String::from("unit"), (*unsafe { nikaia_std::proven::read(&units, (0) as usize) }).copy_owned())]);
+			", &vec![(String::from("found"), found.copy_owned()), (String::from("n"), count_lit(n)), (String::from("unit"), (*unsafe { nikaia_std::proven::read(&units, (0) as usize) }).copy_owned())]);
         } else {
             let mut j: i64 = 0;
             for u in units.iter() {
-                append(&mut rest, &q("if #found < #after { #unit }", &vec![(String::from("found"), found.copy_owned()), (String::from("after"), usize_lit(unsafe { nikaia_std::proven::add::<i64>(j, 1) })), (String::from("unit"), u.copy_owned())]));
+                append(&mut rest, &q("if #found < #after { #unit }", &vec![(String::from("found"), found.copy_owned()), (String::from("after"), count_lit(unsafe { nikaia_std::proven::add::<i64>(j, 1) })), (String::from("unit"), u.copy_owned())]));
                 j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
             }
         }
         q("
-			let #found: usize = #scan.parse_next(#input)?;
+			let #found: i64 = #scan;
 			#rest
-		", &vec![(String::from("found"), found), (String::from("scan"), scan_e), (String::from("input"), input), (String::from("rest"), rest)])
+		", &vec![(String::from("found"), found), (String::from("scan"), scan_e), (String::from("rest"), rest)])
     }
 }
 

@@ -7,6 +7,7 @@
 // goes through `CheckState`.
 
 use std::collections
+use std::parsing
 
 /// The last `::` segment of a name.
 fn item_last_segment(written: String) -> String {
@@ -137,7 +138,7 @@ fn item_takes_either(view: ref ParsedView, node: ref Item, own: String, at: i64)
 
 fn item_fn_takes_either(
 	view: ref ParsedView,
-	name: winnow_grammar::Symbol?,
+	name: parsing::Symbol?,
 	args: ref Vec[FnArg],
 	own: String,
 	at: i64,
@@ -258,8 +259,8 @@ fn imports_a_package(view: ref ParsedView, name: String) -> bool {
 
 fn item_import_is(
 	view: ref ParsedView,
-	path: ref Vec[winnow_grammar::Symbol],
-	alias: winnow_grammar::Symbol?,
+	path: ref Vec[parsing::Symbol],
+	alias: parsing::Symbol?,
 	name: String,
 ) -> bool {
 	if alias != null {
@@ -409,7 +410,7 @@ fn item_implements_error(unit: ref ParsedView, ty: String) -> bool {
 
 fn item_is_error_impl(
 	unit: ref ParsedView,
-	trait_name: winnow_grammar::Symbol?,
+	trait_name: parsing::Symbol?,
 	target: ref Type,
 	ty: String,
 ) -> bool {
@@ -445,7 +446,7 @@ impl CheckState {
 	fn a_package_where_a_grammar_stands(
 		ref mut self,
 		view: ref ParsedView,
-		target: winnow_grammar::Symbol,
+		target: parsing::Symbol,
 		span: ref Span,
 	) -> bool {
 		let name = view.text(target)

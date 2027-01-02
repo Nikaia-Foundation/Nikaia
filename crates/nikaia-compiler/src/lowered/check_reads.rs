@@ -286,7 +286,7 @@ impl CheckState {
         match operand {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let written = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
+                let written = nikaia_std::block::Text::from(world.words.resolve(&name).to_string());
                 let local = match self.binding(&written) { Some(__nikaia_value) => __nikaia_value, None => return };
                 if local.lent || copies_as_a_view(&local.ty) { ::core::mem::drop(local); let added = self.facts.viewed_numbers.insert((span.start as i64, written)); }
             },
@@ -299,7 +299,7 @@ impl CheckState {
         match side {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let local = match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                let local = match self.binding(world.words.resolve(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 local.lent
             },
             _ => false,
@@ -312,7 +312,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_lent_arm_part(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, side: &Expr) -> bool {
         let local = match side {
-            Expr::Variable(name, _) => { let name = *name; match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return false } },
+            Expr::Variable(name, _) => { let name = *name; match self.binding(world.words.resolve(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false } },
             _ => return false,
         };
         self.narrowing.got_refs.contains(&local.id)
@@ -369,7 +369,7 @@ impl CheckState {
     pub(crate) fn a_comparison_beside_an_arm_name(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, side: &Expr, ty: &Ty, which: String, other: &Expr, other_ty: &Ty, here: i64) {
         if !self.a_side_is_a_value(world, side, ty) { return; }
         let name = match side {
-            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
+            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string()) },
             _ => return,
         };
         let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -426,7 +426,7 @@ impl CheckState {
         match given {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let local = self.binding(world.words.resolve(name));
+                let local = self.binding(world.words.resolve(&name));
                 if local.is_some() { a_number = a_number || match local { Some(__nikaia_value) => __nikaia_value, None => return }.constant.is_some(); }
             },
             _ => { },
@@ -746,7 +746,7 @@ pub(crate) fn a_read_of_an_end(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
     match value {
         Expr::MethodCall { method, args, .. } | Expr::SafeMethod { method, args, .. } => {
             let method = *method;
-            let name = world.words.resolve(method);
+            let name = world.words.resolve(&method);
             args.is_empty() && (name == "first" || name == "last")
         },
         _ => false,
@@ -817,7 +817,7 @@ pub(crate) fn check_reads_keyed_by_numbers(on: &Ty) -> bool {
 // this was written - see `contracts::sync`.
 pub(crate) fn check_reads_got_past_a_jump(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, given: &Expr) -> bool {
     match given {
-        Expr::Variable(name, _) => { let name = *name; state.got_past_a_jump.contains(nikaia_std::index::as_text(&(world.words.resolve(name)))) },
+        Expr::Variable(name, _) => { let name = *name; state.got_past_a_jump.contains(nikaia_std::index::as_text(&(world.words.resolve(&name)))) },
         _ => false,
     }
 }

@@ -8,6 +8,7 @@
 // `cexport_python.nika` and `cexport_node.nika`.
 
 use std::collections
+use std::parsing
 
 /// Why an entry point is refused, in the words the compiler reports.
 pub enum CxRefused {
@@ -293,7 +294,7 @@ impl CxCode {
 	}
 }
 
-/// A source name, written so the language below can read it (ADR-grammar-lowering-v1 D2).
+/// A source name, written so the language below can read it (ADR-grammar-lowering-v2 D2).
 fn cx_escaped(name: String) -> String {
 	let reserved: Array[ref String, 28] = [
 		"abstract",
@@ -344,7 +345,7 @@ pub fn cx_nothing_exported() -> String {
 }
 
 /// How a value of this type crosses by value, where it does.
-fn cx_by_value(words: ref winnow_grammar::InternerContext, ty: ref Type) -> CxByValue? {
+fn cx_by_value(words: ref parsing::InternerContext, ty: ref Type) -> CxByValue? {
 	if ty.is_view || ty.is_nullable || ty.is_tuple || ty.generics.len() > 0 || ty.code != null {
 		return null
 	}
@@ -373,7 +374,7 @@ fn cx_by_value(words: ref winnow_grammar::InternerContext, ty: ref Type) -> CxBy
 /// A callback C may be: one that does not pause or throw, takes values, enums
 /// and text, and hands back a number or `bool`, or nothing.
 fn cx_callback(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	plains: ref Vec[CxPlain],
 	ty: ref Type,
 ) -> CxIn? {
@@ -413,7 +414,7 @@ fn cx_callback(
 }
 
 fn cx_one_part(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	plains: ref Vec[CxPlain],
 	declared: ref Vec[String],
 	ty: ref Type,
@@ -441,7 +442,7 @@ fn cx_one_part(
 }
 
 fn cx_part(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	plains: ref Vec[CxPlain],
 	declared: ref Vec[String],
 	ty: ref Type,
@@ -464,7 +465,7 @@ fn cx_part(
 /// Every `pub extern struct` and `pub extern enum` of the file, in the order
 /// it declares them.
 fn cx_records(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	plains: ref Vec[CxPlain],
 ) -> Vec[CxRecord] throws {
@@ -557,7 +558,7 @@ fn cx_records(
 }
 
 fn cx_record_of(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	records: ref Vec[CxRecord],
 	ty: ref Type,
 ) -> i64? {
@@ -605,7 +606,7 @@ fn cx_ordered(at: i64, records: ref Vec[CxRecord], mut seen: Vec[i64], mut walki
 
 /// The `enum`s without payload the file declares.
 fn cx_plain_enums(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 ) -> Vec[CxPlain] {
 	let mut out: Vec[CxPlain] = []
@@ -637,7 +638,7 @@ fn cx_plain_enums(
 
 /// Which of `plains` a type names, when it is one of them as written.
 fn cx_choice(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	plains: ref Vec[CxPlain],
 	ty: ref Type,
 ) -> i64? {
@@ -657,7 +658,7 @@ fn cx_choice(
 
 /// Which of `handles` a type names, as a view or not, nullable or not.
 fn cx_handle_of(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	handles: ref Vec[CxHandled],
 	ty: ref Type,
 ) -> i64? {
@@ -677,7 +678,7 @@ fn cx_handle_of(
 
 /// What a parameter of this type takes from C, where it can.
 fn cx_taken(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	plains: ref Vec[CxPlain],
 	handles: ref Vec[CxHandled],
 	records: ref Vec[CxRecord],
@@ -751,7 +752,7 @@ fn cx_taken(
 
 /// What a result of this type hands back, where it can.
 fn cx_handed(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	plains: ref Vec[CxPlain],
 	handles: ref Vec[CxHandled],
 	records: ref Vec[CxRecord],
@@ -846,7 +847,7 @@ fn cx_parameter_names(params: ref Vec[String]) -> Vec[String] {
 
 /// Each `pub struct` and each `pub enum` with payload the file declares: what C holds by its address.
 fn cx_handled_structs(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 ) -> Vec[CxHandled] {
 	let mut out: Vec[CxHandled] = []
@@ -938,7 +939,7 @@ fn cx_handled_structs(
 /// (D31). The outer `null` is an entry that has no result.
 fn cx_result_of(
 	entry: ref CxEntry,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	plains: ref Vec[CxPlain],
 	handles: ref Vec[CxHandled],
 	records: ref Vec[CxRecord],
@@ -968,7 +969,7 @@ pub enum CxResult {
 /// Every `extern` function and method one file of the package declares;
 /// `first` says whether it is the entry file, the only one that may declare any.
 pub fn cx_entries_in(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	first: bool,
 	mut out: Vec[CxEntry],
@@ -999,7 +1000,7 @@ pub fn cx_entries_bound(found: ref Vec[CxEntry], kept: ref Vec[String]) -> Vec[C
 }
 
 fn cx_take(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	owner: String?,
 	item: ref Item,
 	first: bool,
@@ -1058,7 +1059,7 @@ fn cx_take(
 /// declaration order across the library. After them, every `std` error an
 /// entry point throws, with `std`'s numbers for the target.
 fn cx_variant_codes(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	entries: ref Vec[CxEntry],
 	contracts: ref Ledger,

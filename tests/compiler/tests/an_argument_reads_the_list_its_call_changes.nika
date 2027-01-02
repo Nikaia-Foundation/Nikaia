@@ -1,0 +1,53 @@
+// A call that lends its list to be changed before its arguments are worked out
+// works out an argument that reads the list first.
+struct Shelf {
+	rows: Vec[Vec[i64]],
+	last: i64,
+}
+
+impl Shelf {
+	fn newest(ref self) -> i64 {
+		return self.last
+	}
+
+	fn put(mut self, n: i64) -> bool {
+		let mut row = self.rows.get(self.newest()) ?? return false
+		row.push(n)
+		return true
+	}
+
+	fn turn(mut self) {
+		self.rows.swap(self.newest(), 0)
+	}
+}
+
+fn put_into_the_last(mut rows: Vec[Vec[i64]]) {
+	let mut row = rows.get(rows.len() - 1) ?? return
+	row.push(5)
+}
+
+fn main() throws {
+	let mut shelf = Shelf { rows: [[1], [2]], last: 1 }
+	println(shelf.put(3))
+	println(shelf.rows[1].len())
+	shelf.turn()
+	println(shelf.rows[0].len())
+
+	let mut rows: Vec[Vec[i64]] = [[1], [2]]
+	put_into_the_last(rows)
+	println(rows[1].len())
+
+	let mut ends = [1, 2, 3]
+	ends.swap(0, ends.len() - 1)
+	println(ends[0])
+	ends.fill(ends.len())
+	println(ends[0] + ends[1] + ends[2])
+
+	let mut row: Array[i64, 3] = [1, 2, 3]
+	row.swap(0, row.len() - 1)
+	println(row[0])
+
+	let mut grid: Vec[Vec[i64]] = [[1, 2], [3, 4]]
+	grid[1].swap(0, grid[1].len() - 1)
+	println(grid[1][0])
+}

@@ -41,7 +41,7 @@ impl CheckState {
         let mut named: i64 = 0;
         while named < config.len() as i64 && named < passed.len() as i64 {
             let arg = unsafe { nikaia_std::proven::read(&config, (named) as usize) };
-            let label = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(arg.name)] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0);
+            let label = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(&arg.name)] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0);
             let path = dotted_path(world, &arg.value);
             self.a_value_crosses(world, callee, &label, (path).as_deref(), &unsafe { nikaia_std::proven::read(&passed, (named) as usize) }.1, span, why);
             named = unsafe { nikaia_std::proven::add::<i64>(named, 1) };

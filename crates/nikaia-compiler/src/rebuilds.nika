@@ -18,6 +18,7 @@
 // that takes one wrongly is a moved value read again.
 
 use std::collections
+use std::parsing
 
 /// How the owned version of a function is named beside it.
 comptime REBUILDS_OWNED: ref String = "__owned"
@@ -161,7 +162,7 @@ fn rebuilds_no_parameter(contract: ref FnContract, key: String) -> String sync {
 
 /// The name of the list `body` rebuilds into its result, by one of D36's two
 /// shapes.
-fn rebuilds_shape(words: ref winnow_grammar::InternerContext, body: ref Block) -> String? sync {
+fn rebuilds_shape(words: ref parsing::InternerContext, body: ref Block) -> String? sync {
 	let count = body.stmts.len() as i64
 	if count == 0 {
 		return null
@@ -219,7 +220,7 @@ fn rebuilds_shape(words: ref winnow_grammar::InternerContext, body: ref Block) -
 
 /// `xs.iter().map(…).collect()`, one or more `map`s of a lambda that names
 /// `xs` nowhere: `xs`, else "".
-fn rebuilds_chain(words: ref winnow_grammar::InternerContext, value: ref Expr) -> String sync {
+fn rebuilds_chain(words: ref parsing::InternerContext, value: ref Expr) -> String sync {
 	let mut on = match value {
 		Expr::MethodCall { receiver, method, args, config, .. } => {
 			if words.resolve(method) != "collect" || !args.is_empty() || !config.is_empty() {
@@ -273,7 +274,7 @@ fn rebuilds_chain(words: ref winnow_grammar::InternerContext, value: ref Expr) -
 /// `for x in xs { …; out.push(e) }`, whose body names neither list anywhere
 /// else and always comes to its `push`: `xs`, else "".
 fn rebuilds_walk(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	stmt: ref Stmt,
 	out: String,
 ) -> String sync {
@@ -308,7 +309,7 @@ fn rebuilds_walk(
 
 /// What `out.push(e)` pushes.
 fn rebuilds_pushed(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	stmt: ref Stmt,
 	out: String,
 ) -> Expr? sync {
@@ -333,7 +334,7 @@ fn rebuilds_pushed(
 /// names `list` nowhere and `out` once at most (its `push`), leaves by its end
 /// alone, and holds nothing with a task or a channel of its own.
 fn rebuilds_plain_block(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	body: ref Block,
 	list: String,
 	out: String,
@@ -371,7 +372,7 @@ fn rebuilds_plain_block(
 /// Whether the statements of `body` before the one at `end` name `list` only
 /// in `list.len()` and `list.is_empty()`.
 fn rebuilds_only_measured(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	body: ref Block,
 	end: i64,
 	list: String,
@@ -393,7 +394,7 @@ fn rebuilds_only_measured(
 
 /// Whether `expr` is `list.len()` or `list.is_empty()`.
 fn rebuilds_measures(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	expr: ref Expr,
 	list: String,
 ) -> bool sync {
@@ -410,7 +411,7 @@ fn rebuilds_measures(
 
 /// Whether a statement names `name` anywhere.
 fn rebuilds_names(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	stmt: ref Stmt,
 	name: String,
 ) -> bool sync {
@@ -420,7 +421,7 @@ fn rebuilds_names(
 /// How often the expressions name `name`. What the walk of the tree does not
 /// see into (a `dsl`, a task, an `asm`) counts as many times.
 fn rebuilds_mentions_in(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	exprs: ref Vec[ref Expr],
 	name: String,
 ) -> i64 sync {
@@ -766,7 +767,7 @@ impl CheckState {
 	/// a read.
 	fn rebuilding_calls_said(
 		ref mut self,
-		words: ref winnow_grammar::InternerContext,
+		words: ref parsing::InternerContext,
 		body: ref Block,
 	) sync {
 		let calls = self.flow.rebuild_calls.clone()
@@ -875,7 +876,7 @@ fn rebuilds_scalar_width(ty: ref Ty?) -> i64 sync {
 /// after one around it names it, and no `match` or `for` around it is over a
 /// part of it, which its arms may still view.
 fn rebuilds_last_use(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	block: ref Block,
 	node: i64,
 	name: String,
@@ -940,7 +941,7 @@ fn rebuilds_last_use(
 /// Whether a statement around the call is over a part of `name`: the head of
 /// a `for`, or what a `match` in it asks.
 fn rebuilds_around_views(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	stmt: ref Stmt,
 	seen: ref Vec[ref Expr],
 	name: String,
@@ -1023,7 +1024,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		bindings: ref Vec[winnow_grammar::Symbol],
+		bindings: ref Vec[parsing::Symbol],
 		iter: ref Expr,
 		body: ref Block,
 		key: i64,

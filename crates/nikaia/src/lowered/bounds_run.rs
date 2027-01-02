@@ -221,7 +221,7 @@ pub(crate) fn bounds_run(parsed: &Parsed, beside: &[&Parsed], facts: &compiler::
     let none = compiler::BoundsFound { field_bounds: collections::BTreeMap::new(), returning: collections::BTreeSet::new(), returns: collections::BTreeMap::new() };
     let handed = across.own.is_some();
     let found = nikaia_std::index::or(across.own, || none.into());
-    compiler::bounds_proven(&parsed.program, &parsed.interner, &bounds_beside_seen(parsed, beside, view), shared, at, &::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match across.foreign.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), &across.taken, handed, &found, &across.returns, facts, &bounds_ledgers_handed(ledgers, &seen), nonnegative, asking.through_loops, project::kani_asked(), measures, &asking.trace, asking.rules, asking.opened, &nikaia_std::block::Text::from(proofs::file_here()), &proofs::rules_here(), &mut |text, names| { nikaia_std::block::List::from(prove::condition_nodes(text, names)) }, &mut |arena, known, goal| { proofs::ask(arena, known, goal) }, &mut |function, at, how, arena, known, goal| { proofs::in_function(function, at, || { proofs::ask_walk(arena, known, goal, how) }) }, &mut |function, at, texts, how| { proofs::in_function(function, at, || { proofs::walked(texts, how) }) }, &mut |pass| { proofs::walk_passed(parsed, pass); }, &mut |handed| { fold_bound::proven_counters(parsed, &facts.arithmetic, handed) })
+    compiler::bounds_proven(&parsed.program, compiler::bounds_moved(&parsed.program, facts, ledgers, &parsed.interner), &parsed.interner, &bounds_beside_seen(parsed, beside, view), shared, at, &::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match across.foreign.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), &across.taken, handed, &found, &across.returns, facts, &bounds_ledgers_handed(ledgers, &seen), nonnegative, asking.through_loops, project::kani_asked(), measures, &asking.trace, asking.rules, asking.opened, &nikaia_std::block::Text::from(proofs::file_here()), &proofs::rules_here(), &mut |text, names| { nikaia_std::block::List::from(prove::condition_nodes(text, names)) }, &mut |arena, known, goal| { proofs::ask(arena, known, goal) }, &mut |function, at, how, arena, known, goal| { proofs::in_function(function, at, || { proofs::ask_walk(arena, known, goal, how) }) }, &mut |function, at, texts, how| { proofs::in_function(function, at, || { proofs::walked(texts, how) }) }, &mut |pass| { proofs::walk_passed(parsed, pass); }, &mut |handed| { fold_bound::proven_counters(parsed, &facts.arithmetic, handed) })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -289,7 +289,7 @@ pub(crate) fn bounds_viewed(parsed: &Parsed, facts: &compiler::CheckFacts, ledge
     let source = match (proofs::unit_text_here(at)).map(|x0| nikaia_std::block::Text::from(x0)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let said = (*(&hashed.said[nikaia_std::index::at(at)])).get(|| {
         let count = parsed.walk_words();
-        compiler::walk_own(&parsed.program, &parsed.interner, count, &source, parsed.walk_read(count), facts, &format!("{:?}", proofs::rules_here()))
+        compiler::walk_own(&parsed.program, &parsed.interner, count, &source, parsed.walk_read(count), facts, &format!("{:?}{}", proofs::rules_here(), bounds_moved_text(parsed, facts, ledgers)))
     });
     let index = hashed.index.get(|| { compiler::walk_index(&hashed.besides) });
     let published = compiler::walk_ledger(*unsafe { nikaia_std::proven::read(&ledgers, (0) as usize) });
@@ -323,7 +323,7 @@ pub fn bounds_measured(parsed: &Parsed, beside: &[&Parsed], facts: &compiler::Ch
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn bounds_for_lowering(parsed: &Parsed, beside: &[&Parsed], facts: &compiler::CheckFacts, ledgers: &[&compiler::Ledger], hashed: &BoundsHashed<'_>, book_written: bool) -> compiler::BoundsAllProven {
-    let asked = bounds_asked_of(facts, ledgers, Some(hashed));
+    let asked = bounds_asked_of(parsed, facts, ledgers, Some(hashed));
     let key = bounds_walk_key(parsed, &asked);
     let view = bounds_viewed(parsed, facts, ledgers, hashed);
     let entry = bounds_entry(parsed, "panics proof", hashed, (view).as_ref());
@@ -336,7 +336,7 @@ pub fn bounds_for_lowering(parsed: &Parsed, beside: &[&Parsed], facts: &compiler
         bounds::count_walk();
         let placed = bounds_placed_in(parsed, ledgers, hashed, (view).as_ref());
         let walked = bounds_run(parsed, beside, facts, ledgers, &collections::BTreeSet::new(), &compiler::MeasuresAsked::none(), &BoundsAsking { trace: vec![], through_loops: true, rules: false, opened: false }, (view).as_ref(), placed.tables.clone(), placed.at);
-        bounds_keep_text(parsed, (entry).as_ref(), (key).as_deref(), hashed, &mut |recorded| { compiler::bounds_proven_text(&walked, recorded) });
+        bounds_keep_text(parsed, (entry).as_ref(), (key).as_deref(), hashed, |recorded| { compiler::bounds_proven_text(&walked, recorded) });
         walked
     }.into());
     let (path, source) = { let (t0_0, t0_1) = proofs::placed_here(); (nikaia_std::block::Text::from(t0_0), nikaia_std::block::Text::from(t0_1)) };
@@ -441,7 +441,7 @@ pub(crate) fn bounds_caller_file(path: String, source: String, proven: &compiler
 #[derive(Debug, Clone)]
 pub struct BoundsCallers<'a, 'a1> {
     pub programs: Vec<&'a compiler::Program>,
-    pub words: Vec<&'a1 winnow_grammar::InternerContext>,
+    pub words: Vec<&'a1 parsing::InternerContext>,
     pub files: Vec<compiler::BoundsCallerFile>,
 }
 impl<'a, 'a1> BoundsCallers<'a, 'a1> {
@@ -459,7 +459,7 @@ impl<'a, 'a1> nikaia_std::block::DeepSize for BoundsCallers<'a, 'a1> {
 // this was written - see `contracts::sync`.
 pub fn bounds_callers_of<'r>(parsed: &'r Parsed, beside: &'r [&'r Parsed], source: String, path: String, proven: &compiler::BoundsAllProven) -> BoundsCallers<'r, 'r> {
     let mut programs: Vec<&compiler::Program> = vec![];
-    let mut words: Vec<&winnow_grammar::InternerContext> = vec![];
+    let mut words: Vec<&parsing::InternerContext> = vec![];
     let mut files = vec![bounds_caller_file(path, source, proven)];
     programs.push(&parsed.program);
     words.push(&parsed.interner);
@@ -500,7 +500,7 @@ pub(crate) fn bounds_opened_before(held: &BoundsOpened, question: &[u64]) -> Opt
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn bounds_found_or_kept(parsed: &Parsed, beside: &[&Parsed], facts: &compiler::CheckFacts, ledgers: &[&compiler::Ledger], hashed: &BoundsHashed<'_>, book_written: bool) -> compiler::BoundsFound {
-    let walk = bounds_walk_key(parsed, &bounds_asked_of(facts, ledgers, Some(hashed)));
+    let walk = bounds_walk_key(parsed, &bounds_asked_of(parsed, facts, ledgers, Some(hashed)));
     let key: Option<String> = match walk {
         None => None,
         Some(ref walk) => Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = walk] 6 + nikaia_std::block::room(__nikaia_f0), "found-{}", __nikaia_f0)),
@@ -511,7 +511,7 @@ pub fn bounds_found_or_kept(parsed: &Parsed, beside: &[&Parsed], facts: &compile
     nikaia_std::index::or(compiler::bounds_found_of_text(&kept), || {
         let placed = bounds_placed_in(parsed, ledgers, hashed, (view).as_ref());
         let found = bounds_found_seen(parsed, beside, facts, ledgers, (view).as_ref(), placed.tables.clone(), placed.at);
-        bounds_keep_text(parsed, (entry).as_ref(), (key).as_deref(), hashed, &mut |recorded| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = compiler::bounds_found_text(&found), __nikaia_f1 = recorded] 10 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}recorded\n{}", __nikaia_f0, __nikaia_f1) });
+        bounds_keep_text(parsed, (entry).as_ref(), (key).as_deref(), hashed, |recorded| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = compiler::bounds_found_text(&found), __nikaia_f1 = recorded] 10 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}recorded\n{}", __nikaia_f0, __nikaia_f1) });
         found
     }.into())
 }
@@ -529,12 +529,12 @@ pub(crate) fn bounds_found_walked(parsed: &Parsed, beside: &[&Parsed], facts: &c
 pub(crate) fn bounds_found_seen(parsed: &Parsed, beside: &[&Parsed], facts: &compiler::CheckFacts, ledgers: &[&compiler::Ledger], view: Option<&compiler::WalkView>, shared: std::sync::Arc<compiler::BoundsShared>, at: i64) -> compiler::BoundsFound {
     let across = bounds_across_seen(parsed, view);
     let seen = bounds_ledgers_seen(view, ledgers);
-    compiler::bounds_found(&parsed.program, &parsed.interner, &bounds_beside_seen(parsed, beside, view), shared, at, &::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match across.foreign.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), &across.taken, &across.returns, facts, &bounds_ledgers_handed(ledgers, &seen), &proofs::rules_here(), &mut |text, names| { nikaia_std::block::List::from(prove::condition_nodes(text, names)) }, &mut |function, at, how, arena, known, goal| { proofs::in_function(function, at, || { proofs::ask_walk(arena, known, goal, how) }) }, &mut |function, at, texts, how| { proofs::in_function(function, at, || { proofs::walked(texts, how) }) }, &mut |pass| { proofs::walk_passed(parsed, pass); })
+    compiler::bounds_found(&parsed.program, compiler::bounds_moved(&parsed.program, facts, ledgers, &parsed.interner), &parsed.interner, &bounds_beside_seen(parsed, beside, view), shared, at, &::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match across.foreign.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), &across.taken, &across.returns, facts, &bounds_ledgers_handed(ledgers, &seen), &proofs::rules_here(), &mut |text, names| { nikaia_std::block::List::from(prove::condition_nodes(text, names)) }, &mut |function, at, how, arena, known, goal| { proofs::in_function(function, at, || { proofs::ask_walk(arena, known, goal, how) }) }, &mut |function, at, texts, how| { proofs::in_function(function, at, || { proofs::walked(texts, how) }) }, &mut |pass| { proofs::walk_passed(parsed, pass); })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn bounds_keep_text(parsed: &Parsed, entry: Option<&BoundsEntry>, key: Option<&str>, hashed: &BoundsHashed<'_>, write: &mut impl ::core::ops::FnMut(&str) -> String) {
+pub(crate) fn bounds_keep_text(parsed: &Parsed, entry: Option<&BoundsEntry>, key: Option<&str>, hashed: &BoundsHashed<'_>, write: impl ::core::ops::FnOnce(&str) -> String) {
     if entry.is_none() && key.is_none() { return; }
     let text = write(&compiler::bounds_walk_recorded(&nikaia_std::block::Text::from(proofs::recorded())));
     match key {
@@ -746,7 +746,7 @@ pub(crate) fn bounds_kept_text(entry: Option<&BoundsEntry>, key: Option<&str>, b
     }, match key {
         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
         None => None,
-    }, bounds_walks_read(), book_written, &mut |name, strict| {
+    }, bounds_walks_read(), book_written, |name, strict| {
         match entry {
             None => bounds_agreed(&nikaia_std::index::or((sysroot::kept_get(&bounds_walks_root(), name)).map(|x0| nikaia_std::block::Text::from(x0)), || "".into()), strict),
             Some(entry) => bounds_entry_taken(entry, &hashed.passes),
@@ -894,12 +894,22 @@ pub(crate) fn bounds_function_hash(key: &str, c: &compiler::FnContract) -> Bound
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn bounds_facts_read(facts: &compiler::CheckFacts, ledgers: &[&compiler::Ledger]) -> BoundsHash { BoundsHash::of(&compiler::bp_facts_text(facts, bounds_twins_alike(ledgers))) }
+pub(crate) fn bounds_facts_read(parsed: &Parsed, facts: &compiler::CheckFacts, ledgers: &[&compiler::Ledger]) -> BoundsHash {
+    let read = compiler::bp_facts_text(facts, bounds_twins_alike(ledgers));
+    BoundsHash::of(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = read, __nikaia_f1 = bounds_moved_text(parsed, facts, ledgers)] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1))
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn bounds_asked_of(facts: &compiler::CheckFacts, ledgers: &[&compiler::Ledger], hashed: Option<&BoundsHashed<'_>>) -> BoundsAsked {
-    let read = bounds_facts_read(facts, ledgers);
+pub(crate) fn bounds_moved_text(parsed: &Parsed, facts: &compiler::CheckFacts, ledgers: &[&compiler::Ledger]) -> String {
+    let moved = compiler::bounds_moved(&parsed.program, facts, ledgers, &parsed.interner);
+    if moved.is_empty() { String::from("") } else { format!(" moved {:?}", moved) }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn bounds_asked_of(parsed: &Parsed, facts: &compiler::CheckFacts, ledgers: &[&compiler::Ledger], hashed: Option<&BoundsHashed<'_>>) -> BoundsAsked {
+    let read = bounds_facts_read(parsed, facts, ledgers);
     let mut layers: Vec<BoundsHash> = vec![];
     if ledgers.len() > 1 { layers.push(bounds_layers_hash(ledgers, unsafe { nikaia_std::proven::sub::<i64>(ledgers.len() as i64, 1) }, hashed)); }
     match ledgers.last() {
@@ -1059,5 +1069,5 @@ pub(crate) fn bounds_across_put(files: &mut String, across: &Across) {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn bounds_question_of(parsed: &Parsed, beside: &[&Parsed], facts: &compiler::CheckFacts, ledgers: &[&compiler::Ledger], alike: Option<&BoundsAlike>) -> Vec<u64> { bounds_question(parsed, beside, bounds_facts_read(facts, ledgers).plain, bounds_opened_reads(ledgers, alike)) }
+pub(crate) fn bounds_question_of(parsed: &Parsed, beside: &[&Parsed], facts: &compiler::CheckFacts, ledgers: &[&compiler::Ledger], alike: Option<&BoundsAlike>) -> Vec<u64> { bounds_question(parsed, beside, bounds_facts_read(parsed, facts, ledgers).plain, bounds_opened_reads(ledgers, alike)) }
 

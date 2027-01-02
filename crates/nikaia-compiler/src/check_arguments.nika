@@ -155,6 +155,71 @@ fn check_arguments_built_parts_bind(
 	}
 }
 
+/// **A whole number whose type a thrown error names is `i64`** (#6290):
+/// `own(40, 1)` throws `Slow[i64]`, so the literal is written with its type,
+/// or the language below makes it the `i32` it takes for one that nothing
+/// else names. `bound` still says `E` is a literal's where no argument does.
+fn check_arguments_thrown_literals(
+	mut state: CheckState,
+	contract: ref FnContract,
+	args: ref Vec[Expr],
+	bound: ref collections::BTreeMap[String, Ty],
+) sync {
+	let signature = contract.signature ?? return
+	let named = variables(contract.fails_with.join(" "))
+	for ((_, declared), arg) in call_arguments(signature).iter().zip(args.iter()) {
+		check_arguments_thrown_literal(state, named, declared, arg, bound)
+	}
+}
+
+fn check_arguments_thrown_literal(
+	mut state: CheckState,
+	named: ref Vec[String],
+	declared: ref Ty,
+	value: ref Expr,
+	bound: ref collections::BTreeMap[String, Ty],
+) sync {
+	let var = check_arguments_var_name(declared)
+	if var != null {
+		let name = var ?? return
+		let held = bound.get(name) ?? return
+		let open = match held {
+			Ty::OpenInteger => true,
+			else => false,
+		}
+		if open && named.contains(name) {
+			state.literals_are(value, "i64")
+		}
+		return
+	}
+	match value {
+		Expr::ListLit { items, .. } => {
+			let element = match declared {
+				Ty::Named { name, args, .. } => if name == "Vec" && args.len() == 1 {
+					args[0].clone()
+				} else {
+					return
+				},
+				else => return,
+			}
+			for item in items {
+				check_arguments_thrown_literal(state, named, element, item, bound)
+			}
+		},
+		Expr::Tuple(parts, _) => {
+			match declared {
+				Ty::Tuple(each) => {
+					for (part, want) in parts.iter().zip(each.iter()) {
+						check_arguments_thrown_literal(state, named, want, part, bound)
+					}
+				},
+				else => {},
+			}
+		},
+		else => {},
+	}
+}
+
 /// **The type variables that are `String` whatever a literal beside them
 /// says** (#4726): one another argument holds inside its type (`T` of a
 /// `Vec[T]` handed a `Vec[String]`), one read off the `impl` of a bound (`T`
@@ -768,7 +833,7 @@ fn check_arguments[H: CheckHost](
 			state.expect_type(
 				world,
 				found_option.owned(),
-				Ty::Named { name: "winnow_grammar::InternerContext", args: [], view: false },
+				Ty::Named { name: "parsing::InternerContext", args: [], view: false },
 				span,
 				"argument",
 				fn(was, wanted) {
@@ -791,9 +856,9 @@ fn check_arguments[H: CheckHost](
 			state.findings.push(check_refusal(
 				"NK1330",
 				span,
-				f"`{key}` hands back `{result.shown()}`, which holds a `winnow_grammar::Symbol`, but it isn't handed the table its names are interned into.",
+				f"`{key}` hands back `{result.shown()}`, which holds a `parsing::Symbol`, but it isn't handed the table its names are interned into.",
 				["Without `words:` the entry interns into a table of its own, which is gone after the call: a symbol it hands back could never be read as text (ADR-grammar-input-v1 D11)."],
-				f"Make a table and hand it over: `let table = winnow_grammar::InternerContext()`, then `{key}(input; words: table)`; `table.resolve(symbol)` reads a name back.",
+				f"Make a table and hand it over: `let table = parsing::InternerContext()`, then `{key}(input; words: table)`; `table.resolve(symbol)` reads a name back.",
 			))
 		}
 	}
@@ -1318,7 +1383,12 @@ fn check_arguments[H: CheckHost](
 			let into_option = !nullable
 				&& (nullable_vars.contains(var)
 						|| check_arguments_nullable(state.flow.bracket_wants.get(at)?.clone() ?? Ty::Unknown))
-			if !found_here.is_a_view()
+			// **A name that is a reference already takes no second one**: a
+			// lent parameter of a struct handed on, whose `&&Room` would
+			// bind the variable to `&Room`, which has none of its bounds.
+			let held_as_it_is = !found_here.is_a_view()
+				&& !state.a_reference_already(world, value, found_here)
+			if held_as_it_is
 				|| found_here == text_view
 				|| nullable
 				|| run

@@ -7,6 +7,7 @@
 // beside, and the bounds each function declares.
 
 use std::collections
+use std::parsing
 
 /// **A field's default as the ledger writes it**: a literal's text, or
 /// `computed`.
@@ -207,7 +208,7 @@ impl CheckState {
 	fn collect_parameters(
 		ref mut self,
 		world: ref CheckWorld,
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		generics: ref Vec[GenericParam],
 	) -> collections::BTreeSet[String] sync {
 		let mut order: Vec[String] = []
@@ -239,7 +240,7 @@ impl CheckState {
 		ref mut self,
 		world: ref CheckWorld,
 		beside: ref collections::BTreeMap[String, Vec[Ty]],
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		generics: ref Vec[GenericParam],
 		fields: ref Vec[FieldDef],
 		span: ref Span,
@@ -282,7 +283,7 @@ impl CheckState {
 		ref mut self,
 		world: ref CheckWorld,
 		beside: ref collections::BTreeMap[String, Vec[Ty]],
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		generics: ref Vec[GenericParam],
 		variants: ref Vec[EnumVariant],
 		span: ref Span,

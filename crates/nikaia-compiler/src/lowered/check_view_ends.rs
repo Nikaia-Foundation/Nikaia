@@ -170,7 +170,7 @@ pub(crate) fn view_ends_readers(state: &CheckState, world: &CheckWorld<'_, '_, '
             if reads && !view_ends_a_plain_let(state, value, holder) {
                 for one in names.iter() {
                     let one = *one;
-                    readers.insert(nikaia_std::block::Text::from(world.words.resolve(one).to_string()));
+                    readers.insert(nikaia_std::block::Text::from(world.words.resolve(&one).to_string()));
                 }
             }
         },
@@ -179,7 +179,7 @@ pub(crate) fn view_ends_readers(state: &CheckState, world: &CheckWorld<'_, '_, '
             if !counts && view_ends_expr_reads(state, world, iter, &readers) {
                 for one in bindings.iter() {
                     let one = *one;
-                    readers.insert(nikaia_std::block::Text::from(world.words.resolve(one).to_string()));
+                    readers.insert(nikaia_std::block::Text::from(world.words.resolve(&one).to_string()));
                 }
             }
         },
@@ -194,7 +194,7 @@ pub(crate) fn view_ends_readers(state: &CheckState, world: &CheckWorld<'_, '_, '
             Expr::MethodCall { receiver, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver);
                 let holder = match receiver {
-                    Expr::Variable(on, _) => { let on = *on; nikaia_std::block::Text::from(world.words.resolve(on).to_string()) },
+                    Expr::Variable(on, _) => { let on = *on; nikaia_std::block::Text::from(world.words.resolve(&on).to_string()) },
                     _ => continue,
                 };
                 let found = match state.binding(&holder) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -226,7 +226,7 @@ pub(crate) fn the_list_stays(state: &CheckState, world: &CheckWorld<'_, '_, '_, 
         match expr {
             Expr::Variable(found, _) => {
                 let found = *found;
-                if world.words.resolve(found) == name {
+                if world.words.resolve(&found) == name {
                     named = named.saturating_add(1);
                     let key = node_key(expr);
                     if state.facts.lent_args.contains(&key) && !state.facts.mut_args.contains(&key) { kept = kept.saturating_add(1); }
@@ -234,7 +234,7 @@ pub(crate) fn the_list_stays(state: &CheckState, world: &CheckWorld<'_, '_, '_, 
             },
             Expr::MethodCall { receiver, method, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                if check_core_is_the_name(world, receiver, name) && check_core_kept_method(world.words.resolve(method)) { kept = kept.saturating_add(1); }
+                if check_core_is_the_name(world, receiver, name) && check_core_kept_method(world.words.resolve(&method)) { kept = kept.saturating_add(1); }
             },
             Expr::Index { base, .. } => {
                 let base = nikaia_std::boxed::open(base);
@@ -248,7 +248,7 @@ pub(crate) fn the_list_stays(state: &CheckState, world: &CheckWorld<'_, '_, '_, 
                     }
                 }
             },
-            Expr::StructLit { fields, .. } => { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { field.value.is_none() && world.words.resolve(field.name) == name }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; } },
+            Expr::StructLit { fields, .. } => { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { field.value.is_none() && world.words.resolve(&field.name) == name }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; } },
             Expr::Closure { .. } | Expr::Spawn { .. } | Expr::Async(_, _, _, _, _) | Expr::AsyncGroup(_, _, _, _, _) | Expr::Select(_, _, _, _, _, _) | Expr::Dsl { .. } | Expr::Asm { .. } => {
                 let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
                 names_in(expr, world.words, &mut read);
@@ -343,7 +343,7 @@ pub(crate) fn view_ends_hidden(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
     let mut at: i64 = 0;
     for stmt in block.stmts.iter() {
         match &stmt.node {
-            Stmt::Let { names, .. } => { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { world.words.resolve(*one) == name }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return at; } },
+            Stmt::Let { names, .. } => { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { world.words.resolve(one) == name }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return at; } },
             _ => { },
         }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
@@ -560,7 +560,7 @@ pub(crate) fn view_holders_end(state: &mut CheckState, world: &CheckWorld<'_, '_
             Stmt::Let { names, value, .. } => {
                 for one in names.iter() {
                     let one = *one;
-                    let name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(one)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+                    let name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(&one)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
                     let apart = names.len() > 1 && check_core_a_list_of_views(&state, &name);
                     if name != "_" && !state.facts.lent_lets.contains(&(stmt.span.start as i64)) && (apart || view_ends_a_holder(&state, world, &name, value)) && check_core_view_list_bound_once(world, block, &name) { view_holder_ends(state, world, block, &name, value, at); }
                 }
@@ -755,7 +755,7 @@ pub(crate) fn view_ends_viewed_through(state: &CheckState, world: &CheckWorld<'_
             Stmt::Let { names, value, .. } => {
                 for one in names.iter() {
                     let one = *one;
-                    let name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(one)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+                    let name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(&one)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
                     if sources.contains(nikaia_std::index::as_text(&name)) && view_ends_may_view(state, world, &name) { names_in(value, world.words, sources); }
                 }
             },
@@ -796,8 +796,8 @@ pub(crate) fn view_holder_stays(state: &CheckState, world: &CheckWorld<'_, '_, '
             Expr::Variable(_, _) => { if check_core_is_the_name(world, expr, name) { named = named.saturating_add(1); } },
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                if view_ends_a_place_in(world, receiver, name) { if check_core_kept_method(world.words.resolve(method)) { kept = kept.saturating_add(1); } } else {
-                    let step = check_core_method_a_lazy_step(world.words.resolve(method));
+                if view_ends_a_place_in(world, receiver, name) { if check_core_kept_method(world.words.resolve(&method)) { kept = kept.saturating_add(1); } } else {
+                    let step = check_core_method_a_lazy_step(world.words.resolve(&method));
                     if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| {
                         let lambda = matches!(arg, Expr::Closure { .. });
                         !(step && lambda) && view_ends_lends_out(world, arg, name)
@@ -846,7 +846,7 @@ pub(crate) fn view_ends_assigned_out(state: &CheckState, world: &CheckWorld<'_, 
 // this was written - see `contracts::sync`.
 pub(crate) fn view_ends_a_plain_place(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: &Expr) -> bool {
     match target {
-        Expr::Variable(symbol, _) => { let symbol = *symbol; check_core_a_plain_binding(state, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(symbol)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0)) },
+        Expr::Variable(symbol, _) => { let symbol = *symbol; check_core_a_plain_binding(state, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(&symbol)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0)) },
         _ => false,
     }
 }
@@ -859,7 +859,7 @@ pub(crate) fn view_ends_lends_out(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
         Expr::Cast { .. } => true,
         Expr::MethodCall { method, .. } => {
             let method = *method;
-            let called = world.words.resolve(method);
+            let called = world.words.resolve(&method);
             called == "len" || called == "is_empty" || called == "contains"
         },
         _ => view_ends_makes_a_text(expr),

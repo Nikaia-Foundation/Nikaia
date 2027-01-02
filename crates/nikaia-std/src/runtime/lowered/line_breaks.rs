@@ -17,12 +17,15 @@ impl nikaia_std::block::DeepSize for LineBreaks {
 pub fn line_breaks() -> LineBreaks { LineBreaks { end: 0, newline: false, runs: vec![] } }
 
 impl LineBreaks {
+    #[inline]
     pub fn ran(&mut self, start: i64, end: i64, newline: bool) {
         let carried = self.end == start && self.newline;
         self.end = end;
         self.newline = newline || carried;
     }
+    #[inline]
     pub fn began_a_line(&self, at: i64) -> bool { self.end == at && self.newline }
+    #[inline]
     pub fn skipped(&mut self, start: i64, end: i64, origin: i64) {
         while !self.runs.is_empty() {
             let (from, to) = *unsafe { nikaia_std::proven::read(&self.runs, (nikaia_std::proven::sub::<i64>(self.runs.len() as i64, 1)) as usize) };
@@ -31,6 +34,7 @@ impl LineBreaks {
         }
         if end > start { self.runs.push((start, end)); }
     }
+    #[inline]
     pub fn cut(&self, start: i64, end: i64) -> i64 {
         let mut at = end;
         for (from, to) in self.runs.iter().copied().rev() {
@@ -40,7 +44,7 @@ impl LineBreaks {
         }
         at
     }
-    #[inline(always)]
+    #[inline(never)]
     pub(crate) fn cut_past_a_look_ahead(&self, start: i64, end: i64) -> i64 {
         let count = self.runs.len() as i64;
         let mut low = self.before(end);

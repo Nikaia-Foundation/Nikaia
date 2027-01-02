@@ -9,7 +9,7 @@
 // no walk: a run that keeps nothing hands the same.
 
 use std::collections
-use std::winnow_grammar
+use std::parsing
 
 /// What an entry of a file beside is, in the order of `BoundsBeside`'s fields.
 enum WalkPart {
@@ -280,7 +280,7 @@ pub fn walk_ledger(ledger: ref Ledger) -> WalkLedger sync {
 /// the rules' search (`rules`).
 pub fn walk_own(
 	program: ref Program,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	count: u32,
 	source: String,
 	tree: String,
@@ -291,7 +291,7 @@ pub fn walk_own(
 	// The table's names, and the text beside them: a hole of a text is parsed
 	// where it is read, so its names may not be in the table yet.
 	for word in 0..<count {
-		words_of(names.resolve(winnow_grammar::Symbol::from_index(word)), words)
+		words_of(names.resolve(parsing::Symbol::from_index(word)), words)
 	}
 	words_of(source, words)
 	let known = bp_facts_text(facts, false)

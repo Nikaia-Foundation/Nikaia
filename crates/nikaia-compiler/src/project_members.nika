@@ -548,6 +548,8 @@ fn project_members_reserved() -> Vec[String] {
 		"net",
 		"nikaia_std",
 		"par",
+		"parsing",
+		"parsing",
 		"path",
 		"process",
 		"raw",
@@ -563,8 +565,6 @@ fn project_members_reserved() -> Vec[String] {
 		"text",
 		"thread",
 		"time",
-		"winnow",
-		"winnow_grammar",
 	]
 }
 
@@ -1854,6 +1854,8 @@ fn project_members_crate_root_of(
 pub trait ProjectMembersForeignHost {
 	/// The ledger at `path`, where it is there and parses (`contracts::read_beside`).
 	fn read_beside(ref self, path: ref fs::Path) -> Ledger? sync
+	/// The text `read_beside` parses; empty where the file cannot be read.
+	fn text_beside(ref self, path: ref fs::Path) -> String sync
 	/// A ledger of this toolchain with no entries (`ledger_empty`).
 	fn empty_ledger(ref self) -> Ledger sync
 	/// Where the sources of the Rust crate `name` are (`describe::crate_root`).
@@ -1917,7 +1919,7 @@ pub struct ProjectMembersForeign {
 	/// a program writes (`hyper_shim::serve_once`).
 	///
 	/// **One ledger and not one per crate**, because a name is resolved in one
-	/// place (ADR-grammar-lowering-v1 D2) and the crate a name belongs to is the prefix on it.
+	/// place (ADR-grammar-lowering-v2 D2) and the crate a name belongs to is the prefix on it.
 	/// Two descriptions cannot disagree about a name without disagreeing about
 	/// whose it is.
 	pub descriptions: Ledger,
@@ -1946,6 +1948,21 @@ pub struct ProjectMembersForeign {
 	/// `contracts/crate.contracts` says of it; empty where the package has
 	/// none.
 	pub own: ProjectMembersOwnRust,
+	/// **The descriptions with an entry that does not say what its result
+	/// looks into** (ADR-body-steps-v1 D4), of the package the build is of.
+	pub silent: Vec[ProjectMembersSilent],
+}
+
+/// **One description of Rust with silent entries** (ADR-body-steps-v1 D4):
+/// an entry is silent where its result can look into something the call was
+/// given and nothing in it says into what (`NK2736`).
+pub struct ProjectMembersSilent {
+	/// The file, as the build found it.
+	pub file: fs::Path,
+	/// Its text, which the refusal is shown in.
+	pub text: String,
+	/// The silent entries, each with its line.
+	pub entries: Vec[(String, i64)],
 }
 
 /// **What a package with Rust of its own reads of it** (ADR-rust-boundary-1
@@ -2001,6 +2018,7 @@ pub fn project_members_no_foreign() -> ProjectMembersForeign {
 		over_std: Ledger::blank(),
 		over_std_heads: collections::BTreeSet(),
 		own: project_members_no_own_rust(),
+		silent: [],
 	}
 }
 
@@ -2016,6 +2034,9 @@ struct ProjectMembersRustRead {
 	beneath: collections::BTreeSet[String],
 	/// Its own Rust.
 	own: ProjectMembersOwnRust,
+	/// Its descriptions with silent entries; only of the package the build is
+	/// of.
+	silent: Vec[ProjectMembersSilent],
 }
 
 /// **What the package at `root` says of Rust, and what every path dependency
@@ -2036,6 +2057,7 @@ fn project_members_rust_read[M: ProjectMembersHost, H: ProjectMembersForeignHost
 		moved: collections::BTreeMap(),
 		beneath: collections::BTreeSet(),
 		own: project_members_no_own_rust(),
+		silent: [],
 	}
 	let manifest = manifests.manifest_at(root.join("nikaia.toml")) ?? return out
 	let mut below = manifest.paths.clone()
@@ -2061,6 +2083,12 @@ fn project_members_rust_read[M: ProjectMembersHost, H: ProjectMembersForeignHost
 			if !differing.is_empty() {
 				out.moved.insert(name.clone(), differing)
 			}
+			project_members_silent_into(
+				out.silent,
+				from.join("contracts").join(f"{name}.contracts"),
+				ledger,
+				host,
+			)
 		}
 		// `None`: a description's names are already qualified with the crate
 		// word a program writes (`hyper_shim::serve_once`), so there is
@@ -2071,6 +2099,13 @@ fn project_members_rust_read[M: ProjectMembersHost, H: ProjectMembersForeignHost
 		null => {},
 		hand => {
 			out.own = project_members_own_rust(root, hand, descriptions, host)
+			if entry {
+				let own = root.join("contracts").join("crate.contracts")
+				match host.read_beside(own) {
+					null => {},
+					ledger => project_members_silent_into(out.silent, own, ledger, host),
+				}
+			}
 		},
 	}
 	return out
@@ -2153,6 +2188,11 @@ pub fn project_members_foreign_of[M: ProjectMembersHost, H: ProjectMembersForeig
 		}
 	}
 	let within_std = manifest?.within_std ?? false
+	let mut silent = read.silent.clone()
+	match manifest?.described {
+		null => {},
+		path => project_members_silent_into(silent, path.clone(), over_std, host),
+	}
 	return ProjectMembersForeign {
 		declared: declared,
 		described: read.described,
@@ -2163,6 +2203,7 @@ pub fn project_members_foreign_of[M: ProjectMembersHost, H: ProjectMembersForeig
 		over_std: over_std,
 		over_std_heads: over_std_heads,
 		own: read.own,
+		silent: silent,
 	}
 }
 
@@ -2235,6 +2276,59 @@ fn project_members_entry_line(text: String, function: String) -> i64 {
 		}
 	}
 	return 0
+}
+
+/// Whether a result of type `ty` can look into something the call was given
+/// (ADR-body-steps-v1 D4), for an entry of `ledger`: a view, a sequence, one
+/// of `std`'s views of a text, or a type `ledger` says holds a view.
+fn project_members_can_look(ty: ref Ty, ledger: ref Ledger) -> bool {
+	if holds_a_view(ty) {
+		return true
+	}
+	return match ty {
+		Ty::Seq { .. } => true,
+		Ty::Named { name, args, .. } => {
+			std_view_name(name)
+				|| (ledger.types[name]?.tethered?.len() ?? 0) > 0
+				|| args.iter().any(fn(arg) { project_members_can_look(arg, ledger) })
+		},
+		Ty::Tuple(parts) => parts.iter().any(fn(part) { project_members_can_look(part, ledger) }),
+		Ty::Nullable(inner) => project_members_can_look(inner, ledger),
+		else => false,
+	}
+}
+
+/// The silent entries of `ledger`, read from `file`, put into `silent`
+/// (ADR-body-steps-v1 D4): nothing where every entry says it.
+fn project_members_silent_into[H: ProjectMembersForeignHost](
+	mut silent: Vec[ProjectMembersSilent],
+	file: fs::Path,
+	ledger: ref Ledger,
+	host: ref H,
+) {
+	let mut names: Vec[String] = []
+	for (name, contract) in ledger.functions {
+		let said = contract.returns_nothing
+			|| !contract.borrows.is_empty()
+			|| !contract.returns.is_empty()
+		let looks = match contract.signature?.result {
+			null => false,
+			ty => project_members_can_look(ty, ledger),
+		}
+		if looks && !said {
+			names.push(name.clone())
+		}
+	}
+	if names.is_empty() {
+		return
+	}
+	let text = host.text_beside(file)
+	let mut entries: Vec[(String, i64)] = []
+	for name in names {
+		let line = project_members_entry_line(text, name)
+		entries.push((name, line))
+	}
+	silent.push(ProjectMembersSilent { file: file, text: text, entries: entries })
 }
 
 fn project_members_own_rust[H: ProjectMembersForeignHost](

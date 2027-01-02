@@ -1,0 +1,88 @@
+// **A described Rust trait's method called through a bound fails and waits as
+// its description says** (met at #6259): the emitter's own walk of the program
+// knows the described crates' traits, so `x.go(1)` for `[T: shapes::Tries]` is
+// written with its `?` and `x.wait()` with its `.await`.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+/// The crate `shapes`, declaring `lib`, and a program beside it that
+/// depends on it.
+fn project(tmp: ref fs::Root, lib: String) throws {
+	process::command(
+		"mkdir",
+		[
+			"-p",
+			f"{tmp.path().to_text()}/rs/src",
+			f"{tmp.path().to_text()}/app/src",
+			f"{tmp.path().to_text()}/app/contracts",
+		],
+	).run()
+	fs::write(
+		"rs/Cargo.toml",
+		tmp,
+		"[package]\nname = \"shapes\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\n\n[workspace]\n",
+	)
+	fs::write(
+		"rs/src/lib.rs",
+		tmp,
+		lib,
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nshapes = { type = \"rust\", path = \"../rs\" }\n",
+	)
+}
+
+/// The description of `shapes`, with the hash of `src/lib.rs` it was
+/// reviewed against.
+fn described(tmp: ref fs::Root, entries: String) throws {
+	fs::write("app/contracts/shapes.contracts", tmp, entries)
+	let hash = process::command(
+		"sh",
+		["-c", f"sha256sum {tmp.path().to_text()}/rs/src/lib.rs | cut -d' ' -f1"],
+	).run().stdout.trim().clone()
+	fs::write(
+		"app/contracts/shapes.derived",
+		tmp,
+		"version = 3\ntoolchain = \"nikaia 0.1.0\"\ninference = \"described-from-signatures\"\n\n[sources]\n\"src/lib.rs\" = \""
+			+ hash
+			+ "\"\n",
+	)
+}
+
+/// `nikaia COMMAND src/main.nika` on `main`, in the program's directory.
+fn ran(tmp: ref fs::Root, command: String, case: String, main: String) throws {
+	fs::write("app/src/main.nika", tmp, main)
+	let out = process::command(
+		toolchain(),
+		[command, "src/main.nika"],
+	).dir(f"{tmp.path().to_text()}/app").run()
+	println(f"--- {case}: exit {out.code}")
+	print(f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP"))
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	project(
+		tmp,
+		"#[derive(Debug)]\npub struct Bad;\nimpl std::fmt::Display for Bad {\n    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { write!(f, \"bad\") }\n}\nimpl std::error::Error for Bad {}\npub trait Tries {\n    fn go(&self, n: i64) -> Result<i64, Box<dyn std::error::Error>>;\n    fn never(&self) -> Result<i64, Box<dyn std::error::Error>> { Err(Box::new(Bad)) }\n}\n#[allow(async_fn_in_trait)]\npub trait Waits {\n    async fn wait(&self) -> i64;\n}\n",
+	)
+	described(
+		tmp,
+		"version = 4\n\n[trait.\"shapes::Tries\"]\nparams = []\n\n[fn.\"shapes::Tries::go\"]\npub = true\nsync = true\nthrows = [\"?\"]\nsignature = \"(ref self, n: i64) -> i64\"\nrust = \"fn go(&self, n: i64) -> Result<i64, Box<dyn std::error::Error>>\"\n\n[fn.\"shapes::Tries::never\"]\npub = true\nsync = true\ndefault = true\nthrows = [\"?\"]\nsignature = \"(ref self) -> i64\"\nrust = \"fn never(&self) -> Result<i64, Box<dyn std::error::Error>>\"\n\n[trait.\"shapes::Waits\"]\nparams = []\n\n[fn.\"shapes::Waits::wait\"]\npub = true\nsignature = \"(ref self) -> i64\"\nrust = \"fn wait(&self) -> i64\"\n",
+	)
+	ran(
+		tmp,
+		"run",
+		"fails and waits",
+		"use shapes\n\nstruct Square {\n\tside: i64,\n}\n\nimpl shapes::Tries for Square {\n\tfn go(ref self, n: i64) -> i64 throws { return self.side + n }\n}\n\nimpl shapes::Waits for Square {\n\tfn wait(ref self) -> i64 { return self.side }\n}\n\nfn tried[T: shapes::Tries](x: ref T) -> i64 throws { return x.go(1) + x.go(2) }\n\nfn failed[T: shapes::Tries](x: ref T) -> i64 { return x.never() catch { -1 } }\n\nfn waited[T: shapes::Waits](x: ref T) -> i64 { return x.wait() + 1 }\n\nfn main() throws {\n\tlet s = Square { side: 3 }\n\tprintln(tried(s))\n\tprintln(failed(s))\n\tprintln(waited(s))\n}\n",
+	)
+}

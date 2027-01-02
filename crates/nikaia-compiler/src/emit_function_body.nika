@@ -190,6 +190,7 @@ impl EmitState {
 			caught_member: null,
 			caught_boxed: [],
 			caught_slot: 0,
+			caught_held: false,
 			caught_name: "",
 			bound: "",
 			changed: [],
@@ -197,6 +198,7 @@ impl EmitState {
 			tasks_function: "",
 			either_rule: false,
 			fails_with: [],
+			awaits_in: null,
 		}
 
 		// A function body's last statement is the *function's* value, which is
@@ -331,7 +333,7 @@ impl EmitState {
 			// D2): the lowering's temporaries borrowing the local would live
 			// past it inside `Ok(..)`; a `let` makes them drop at the `;`.
 			// Only where the lowering writes the borrow, so every other tail
-			// keeps `Ok(x)` (ADR-grammar-lowering-v1 D2).
+			// keeps `Ok(x)` (ADR-grammar-lowering-v2 D2).
 			let binds = wrap && self.a_tail_that_enters_a_grammar(world, stmt.node)
 			// **The keeps a statement needs are declared before it** (ADR-tether-v1),
 			// and before the `Ok(` a tail is wrapped in.

@@ -1,0 +1,38 @@
+// A function with `sync(f)` runs with a lambda that cannot pause and with one
+// that does (ADR-288 D31): the first call goes to its synchronous form, the
+// second waits.
+
+use std::time
+
+enum Odd {
+	Refused,
+}
+
+impl Error for Odd {
+	fn message(self) -> String {
+		return "refused"
+	}
+}
+
+fn twice(f: fn(i64) -> i64 throws, x: i64) -> i64 sync(f) throws {
+	return f(f(x))
+}
+
+fn nested(f: fn(i64) -> i64 throws, x: i64) -> i64 sync(f) throws {
+	return twice(fn(y) { f(y) + 1 }, x)
+}
+
+fn plain(x: i64) -> i64 sync throws {
+	return nested(fn(y) { y * 3 }, x)
+}
+
+fn main() throws {
+	println(plain(2))
+	let waited = nested(fn(y) {
+		time::sleep(1.millis())
+		y * 3
+	}, 2)
+	println(waited)
+	let refused = nested(fn(y) { throw Odd::Refused }, 5) catch { else => -1 }
+	println(refused)
+}

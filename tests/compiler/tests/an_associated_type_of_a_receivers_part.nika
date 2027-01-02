@@ -1,0 +1,77 @@
+// A type whose `impl` takes its associated type from its own parameter: what
+// a method hands back or lends to a lambda is what the receiver's part fixes.
+
+trait Counts {
+	fn count(mut self, text: String) -> i64 sync
+}
+
+trait Source {
+	type Item
+
+	fn read(self) -> Self.Item sync
+	fn with_item[R](mut self, once body: fn(mut item: Self.Item) -> R sync) -> R sync
+}
+
+struct Counter {
+	seen: i64,
+}
+
+impl Counts for Counter {
+	fn count(mut self, text: String) -> i64 {
+		self.seen += text.bytes.len()
+		return self.seen
+	}
+}
+
+struct Holder {
+	item: Counter,
+}
+
+impl Source for Holder {
+	type Item = Counter
+
+	fn read(self) -> Counter {
+		return Counter { seen: self.item.seen }
+	}
+
+	fn with_item[R](mut self, body: fn(mut item: Counter) -> R sync) -> R {
+		return body(self.item)
+	}
+}
+
+struct Outer[C] {
+	inner: C,
+}
+
+impl[C: Source] Source for Outer[C] {
+	type Item = C.Item
+
+	fn read(self) -> C.Item {
+		return self.inner.read()
+	}
+
+	fn with_item[R](mut self, body: fn(mut item: C.Item) -> R sync) -> R {
+		return self.inner.with_item(body)
+	}
+}
+
+/// The receiver's part is a type of its own.
+fn of_a_type(mut outer: Outer[Holder], text: String) -> i64 sync {
+	let mut copy = outer.read()
+	let first = copy.count(text)
+	return first + outer.with_item(fn(mut item) { return item.count(text) })
+}
+
+/// The receiver's part is this function's own parameter.
+fn of_a_parameter[C: Source, C.Item: Counts](mut outer: Outer[C], text: String) -> i64 sync {
+	let mut copy = outer.read()
+	let first = copy.count(text)
+	return first + outer.with_item(fn(mut item) { return item.count(text) })
+}
+
+fn main() throws {
+	let mut outer = Outer { inner: Holder { item: Counter { seen: 10 } } }
+	println(of_a_type(outer, "abc"))
+	println(of_a_parameter(outer, "ab"))
+	println(outer.inner.item.seen)
+}

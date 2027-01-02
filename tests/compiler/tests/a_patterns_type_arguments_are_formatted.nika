@@ -1,0 +1,25 @@
+// `nikaia fmt` keeps the type arguments a pattern writes (ADR-generic-enums-v1
+// D9, #6299), and formatting twice changes nothing.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let file = f"{tmp.path().to_text()}/forms.nika"
+	let source = "enum Mode[E] {\n    Back(E),\n    Quiet,\n}\nfn f(rule: fn() -> i64 sync throws) -> i64 sync {\n    return rule() catch {\n        match error {\n            Mode[i64]::Back(p) => p\n            Mode[Vec[String]]::Quiet => 1\n            Slow[i64]   { n } => n\n            Slow[(i64, String)] => 2\n            lib::Mode[i64]::Back(p) | lib::Mode[i64]::Cut(p) => p\n            lib::Slow[i64] { n, .. } => n\n            else => 0\n        }\n    }\n}\n"
+	fs::write("forms.nika", tmp, source)
+	process::command(nikaia, ["fmt", file.clone()]).run()
+	let once = fs::read_to_string("forms.nika", tmp)
+	print(once)
+	process::command(nikaia, ["fmt", file]).run()
+	let twice = fs::read_to_string("forms.nika", tmp)
+	println(f"idempotent: {once == twice}")
+}

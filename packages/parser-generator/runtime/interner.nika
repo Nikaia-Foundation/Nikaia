@@ -64,8 +64,9 @@ comptime PARTS: i64 = 27
 struct Interned {
 	/// The number of each text. Its length is the next number.
 	numbers: Locked[collections::BTreeMap[String, u32]],
-	/// The text of each number, `place_of` it.
-	texts: Vec[lock::Once[Vec[lock::Once[String]]]],
+	/// The text of each number, `place_of` it. Made with the first text: most
+	/// parses of a short text intern nothing.
+	texts: lock::Once[Vec[lock::Once[Vec[lock::Once[String]]]]],
 }
 
 /// **The interner a parse interns into.** A copy of it (`clone`) is the same
@@ -75,6 +76,7 @@ pub struct InternerContext {
 }
 
 /// Where the text of a number stands: its part, and its place in the part.
+@inline
 fn place_of(number: u32) -> (i64, i64) sync {
 	let beyond = number + FIRST
 	let part: i64 = 57 - beyond.leading_zeros()
@@ -86,7 +88,7 @@ impl InternerContext {
 		return InternerContext {
 			shared: Shared(Interned {
 				numbers: Locked(collections::BTreeMap()),
-				texts: (0..<PARTS).map fn(_) { lock::Once() }.collect(),
+				texts: lock::Once(),
 			}),
 		}
 	}
@@ -103,7 +105,8 @@ impl InternerContext {
 		// The text is there before the symbol is: a task that finds the number
 		// before the one that entered it has kept the text keeps it itself.
 		let (part, at) = place_of(number)
-		let texts = self.shared.texts[part].get fn() {
+		let parts = self.shared.texts.get fn() { (0..<PARTS).map fn(_) { lock::Once() }.collect() }
+		let texts = parts[part].get fn() {
 			(0..<(FIRST << part)).map fn(_) { lock::Once() }.collect()
 		}
 		texts[at].get fn() { text.clone() }
@@ -125,9 +128,11 @@ impl InternerContext {
 
 	/// **The text `symbol` stands for.** A symbol of another interner stops the
 	/// program, or gives whatever text has its number here.
+	@inline
 	pub fn resolve(self, symbol: Symbol) -> ref String sync {
 		let (part, at) = place_of(symbol.number)
-		let texts = self.shared.texts[part].peek() ?? panic("a symbol of another interner")
+		let parts = self.shared.texts.peek() ?? panic("a symbol of another interner")
+		let texts = parts[part].peek() ?? panic("a symbol of another interner")
 		return texts[at].peek() ?? panic("a symbol of another interner")
 	}
 

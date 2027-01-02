@@ -5,7 +5,7 @@
 // in pieces of four bytes and in one piece, and
 // with the caller's `words:` table (ADR-grammar-input-v1 D10).
 use std::par
-use std::winnow_grammar
+use std::parsing
 
 grammar Small {
 	@frame(boundary: ";")
@@ -49,6 +49,6 @@ fn main() throws {
 		let whole_bytes = Whole::total(bytes_of(s)) catch { -1 }
 		println(f"{small} {whole} {small_bytes} {whole_bytes}")
 	}
-	let words = winnow_grammar::InternerContext()
+	let words = parsing::InternerContext()
 	println(f"{Whole::total("a [2];b\n[3];c[4];"; words: words)}")
 }

@@ -1,0 +1,15 @@
+grammar First {
+	output (i64, bool)
+
+	entry rule rows -> Vec[(i64, bool)] = at:here
+		output(line*) -> { [] }
+	rule line = n:dec[i64](digit+) -> { append((n, true)) }
+}
+
+grammar Names {
+	output i64
+	entry rule rows -> Vec[i64] =
+		rows:output(line*) -> { rows }
+	rule line = n:dec[i64](digit+) -> { append(n) }
+}
+idempotent: true

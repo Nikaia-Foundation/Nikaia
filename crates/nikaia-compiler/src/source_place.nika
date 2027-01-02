@@ -9,7 +9,7 @@
 
 use std::collections
 use std::hash
-use std::winnow_grammar
+use std::parsing
 
 /// The call that is the place it is written at, and its spelling as an
 /// option's default in the ledger (ADR-option-default-v1 D8).
@@ -30,8 +30,8 @@ comptime SOURCE_PACKAGE_NEW: ref String = "meta::Package::new"
 pub struct SourceFunction {
 	pub start: u32,
 	pub end: u32,
-	pub owner: winnow_grammar::Symbol?,
-	pub name: winnow_grammar::Symbol,
+	pub owner: parsing::Symbol?,
+	pub name: parsing::Symbol,
 }
 
 /// **What a file was read as**: the parts of a place that are the file's, its
@@ -96,8 +96,8 @@ pub fn source_functions(items: ref Vec[Spanned[Item]]) -> Vec[SourceFunction] {
 fn source_function(
 	mut into: Vec[SourceFunction],
 	span: ref Span,
-	owner: winnow_grammar::Symbol?,
-	name: winnow_grammar::Symbol?,
+	owner: parsing::Symbol?,
+	name: parsing::Symbol?,
 ) {
 	let name = name ?? return
 	into.push(SourceFunction { start: span.start, end: span.end, owner: owner, name: name })
@@ -118,7 +118,7 @@ fn source_module(file: String) -> String {
 /// item level.
 fn source_function_at(
 	origin: ref SourceOrigin,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	at: i64,
 ) -> String {
 	for function in origin.functions {
@@ -156,7 +156,7 @@ fn source_line_column(source: String, at: i64) -> (i64, i64) {
 /// `meta::Place` is (D1).
 pub fn source_place(
 	origin: ref SourceOrigin,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	at: i64,
 ) -> BuildValue {
 	let (line, column) = source_line_column(origin.source, at)
@@ -205,7 +205,7 @@ pub fn source_field(constructor: String, parts: ref Vec[BuildValue], name: Strin
 /// **Which of the two an expression asks**: `meta::here` or `meta::package`,
 /// with the file's aliases resolved; nothing for any other expression.
 pub fn source_asked(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	expr: ref Expr,
 ) -> String? {
@@ -220,7 +220,7 @@ pub fn source_asked(
 /// `source_asked` for a call with nothing between its parentheses, by its
 /// callee.
 fn source_asked_by(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	func: ref Expr,
 ) -> String? {
@@ -263,7 +263,7 @@ fn source_written(value: ref BuildValue) -> String {
 /// Whether an option's default is the place of the call: `meta::here()` and
 /// nothing else (D3).
 pub fn source_is_here(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	expr: ref Expr,
 ) -> bool {
@@ -272,7 +272,7 @@ pub fn source_is_here(
 
 /// Whether `meta::here()` stands anywhere in `expr`.
 pub fn source_holds_here(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	expr: ref Expr,
 ) -> bool {

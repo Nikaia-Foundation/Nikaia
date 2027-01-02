@@ -15,6 +15,7 @@
 // `emit_tail_adds.nika` writes the loop.
 
 use std::collections
+use std::parsing
 
 /// **A value handed back that calls the function again**: `node` is the sum or
 /// the product, or the call itself where nothing is added; `call` what the
@@ -273,7 +274,7 @@ impl CheckState {
 					else => {},
 				}
 				for expr in check_visit_stmt(stmt.node) {
-					let mut patterns: Vec[winnow_grammar::Symbol] = []
+					let mut patterns: Vec[parsing::Symbol] = []
 					match expr {
 						Expr::Match { arms, .. } => {
 							for arm in arms {

@@ -12,6 +12,7 @@
 // `cexport` (ADR-294, #125).
 
 use std::collections
+use std::parsing
 
 /// The Python of one library, gathered entry by entry.
 pub struct CxPython {
@@ -136,7 +137,7 @@ impl CxPython {
 	/// property.
 	pub fn entry(
 		ref mut self,
-		words: ref winnow_grammar::InternerContext,
+		words: ref parsing::InternerContext,
 		ctx: ref CxCtx,
 		entry: ref CxEntry,
 		symbol: String,

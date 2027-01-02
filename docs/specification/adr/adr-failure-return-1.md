@@ -73,11 +73,15 @@ Findings:
 
 ### D1 — The throw path is cold, and the failing function stays inlinable.
 
-`throwing` and every constructor of an envelope on the throw path are
-`#[cold]` and `#[inline(never)]`. A function that can fail is **not** kept from
-inlining: its body shrinks to a compare, a branch and a cold call, which makes
-it a better inlining candidate, and an inlined call has no return convention
-to pay for at all.
+The trace machinery of the throw path - reading `NIKAIA_TRACE`, capturing a
+trace, the box that holds it - and every constructor of an envelope that takes
+a failure from elsewhere are `#[cold]` and `#[inline(never)]`. `throwing`
+itself is inlined: one comparison, the error and the address of its site. A
+parser throws to try its next alternative, millions of times in a parse, and
+a call each time for a word and a bit shows in its instruction count. A
+function that can fail is **not** kept from inlining: its body shrinks to a
+compare, a branch and a cold call, which makes it a better inlining candidate,
+and an inlined call has no return convention to pay for at all.
 
 A test checks the code a failing call compiles to, not only its size: a
 non-failing call to `fn one(n: i64) -> i64 throws` touches no stack memory.

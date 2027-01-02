@@ -1,0 +1,40 @@
+//! A text built where it stands, `f"…"` or `a + b`, is dropped with its
+//! statement, as a call's result is: a view of it handed back or kept in a list
+//! handed back is refused (Part I 6.6), not left to rustc as NK1343. Read inside
+//! the statement, or bound to a name first, it is fine: `fine` draws nothing.
+fn returned(a: String) -> String {
+	return f"{a} ".trim()
+}
+
+fn last(a: String) -> String {
+	(a + " ").trim()
+}
+
+fn kept(a: String, b: String) -> Vec[String] {
+	let mut lines: Vec[String] = []
+	for line in f"{a}\n{b}".lines() { lines.push(line) }
+	return lines
+}
+
+fn named(a: String) -> String {
+	let short = f"{a} ".trim()
+	return short
+}
+
+fn sided(a: String?, b: String) -> String {
+	return (a ?? f"{b} ").trim()
+}
+
+fn fine(a: String, b: String) -> Vec[String] {
+	let text = f"{a}\n{b}"
+	let mut lines: Vec[String] = []
+	for line in text.lines() { lines.push(line) }
+	for line in f"{a}\n{b}".lines() { lines.push(line.clone()) }
+	if f"{a} ".trim() == "x" { lines.push(f"{b}!") }
+	return lines
+}
+
+fn main() throws {
+	println(returned("x") + last("x") + named("x") + sided(null, "x"))
+	println(kept("x", "y").len() + fine("x", "y").len())
+}

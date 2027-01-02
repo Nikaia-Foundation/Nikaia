@@ -22,6 +22,7 @@
 // (its help deletes the `.clone()`), and is not asked here.
 
 use std::collections
+use std::parsing
 use std::text
 
 /// **The parameters each function's result is a copy of a run of** (D35):
@@ -88,7 +89,7 @@ fn copy_run_a_list(ty: ref Ty) -> bool sync {
 /// `t,A,B,K` where `body` is one of the three forms of D35 over the list
 /// parameter `t`.
 fn copy_run_in(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	body: ref Block,
 	params: ref collections::BTreeSet[String],
 	lists: ref collections::BTreeSet[String],
@@ -186,7 +187,7 @@ fn copy_run_handed_back(stmt: ref Stmt) -> Expr? sync {
 
 /// `t[A..<B].clone()` over the list parameter `t`.
 fn copy_run_a_clone(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	value: ref Expr,
 	params: ref collections::BTreeSet[String],
 	lists: ref collections::BTreeSet[String],
@@ -219,7 +220,7 @@ fn copy_run_a_clone(
 }
 
 /// `let mut out = []` (its type written or not): `out`, else "".
-fn copy_run_empty_list(words: ref winnow_grammar::InternerContext, stmt: ref Stmt) -> String sync {
+fn copy_run_empty_list(words: ref parsing::InternerContext, stmt: ref Stmt) -> String sync {
 	match stmt {
 		Stmt::Let { names, mutable, value, .. } => {
 			if names.len() != 1 || !mutable {
@@ -240,7 +241,7 @@ fn copy_run_empty_list(words: ref winnow_grammar::InternerContext, stmt: ref Stm
 }
 
 /// `let mut i = …`: `i`, else "".
-fn copy_run_counter(words: ref winnow_grammar::InternerContext, stmt: ref Stmt) -> String sync {
+fn copy_run_counter(words: ref parsing::InternerContext, stmt: ref Stmt) -> String sync {
 	return match stmt {
 		Stmt::Let { names, mutable, .. } => if names.len() == 1 && mutable {
 			words.resolve(names[0]).clone()
@@ -253,7 +254,7 @@ fn copy_run_counter(words: ref winnow_grammar::InternerContext, stmt: ref Stmt) 
 
 /// `i += 1`.
 fn copy_run_steps(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	stmt: ref Stmt,
 	i: String,
 ) -> bool sync {
@@ -278,7 +279,7 @@ fn copy_run_steps(
 
 /// `out.push(t[i])`: `t`, else "".
 fn copy_run_push(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	stmt: ref Stmt,
 	out: String,
 	i: String,
@@ -313,7 +314,7 @@ fn copy_run_push(
 /// An end of the run: `@p` for a parameter, `#n` for a whole number written
 /// out, `len` for `t.len()`.
 fn copy_run_bound(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	end: ref Expr,
 	params: ref collections::BTreeSet[String],
 	t: String,
@@ -346,7 +347,7 @@ fn copy_run_bound(
 }
 
 /// The name a bare variable reads, else "".
-fn copy_run_variable(words: ref winnow_grammar::InternerContext, expr: ref Expr) -> String sync {
+fn copy_run_variable(words: ref parsing::InternerContext, expr: ref Expr) -> String sync {
 	return match expr {
 		Expr::Variable(name, _) => words.resolve(name).clone(),
 		else => "",
@@ -355,7 +356,7 @@ fn copy_run_variable(words: ref winnow_grammar::InternerContext, expr: ref Expr)
 
 /// The function a call names: `f` or `m::f`.
 fn copy_run_function_key(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	func: ref Expr,
 ) -> String sync {
 	match func {

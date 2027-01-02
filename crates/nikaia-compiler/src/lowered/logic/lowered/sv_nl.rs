@@ -296,7 +296,7 @@ pub(crate) fn sv_nl_test_lemmas(source: &str) -> String {
     let mut arena = script.arena.clone();
     let goal = arena.boolean(false);
     let __keep_11487 = nikaia_std::tether::Keep::new();
-    let nl = match sv_nl_engine(&arena, &script.assertions, goal, &lg_budget(), "both", &reals, "table=false", &defs, &__keep_11487) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+    let nl = match sv_nl_engine(&arena, &script.assertions, goal, (&__keep_11487).put(lg_budget()), "both", &reals, "table=false", &defs, &__keep_11487) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     names.reserve_in(nl.lemmas.iter().size_hint().0, nikaia_std::block::place::Block); for l in nl.lemmas.iter() { names.push_in(nikaia_std::block::Text::from(l.schema.to_string()), nikaia_std::block::place::Block); }
     let out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(names.join(", "))] 11 + nikaia_std::block::room(__nikaia_f0), "; lemmas [{}]", __nikaia_f0);

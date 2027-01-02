@@ -1,0 +1,58 @@
+// Over a set the compiler knows the bare name takes every `Mode`, and one
+// written with its arguments that member alone (ADR-generic-enums-v1 D9,
+// #6299): the arms are complete when each member is named. Outside `error` the
+// arguments are the value's.
+enum Mode[E] {
+	Back(E),
+	Cut(E),
+}
+
+impl[E] Error for Mode[E] {
+	fn message(self) -> String {
+		return "a mode"
+	}
+}
+
+fn either(at: i64) -> i64 throws {
+	if at == 0 {
+		throw Mode::Cut(4)
+	}
+	if at == 1 {
+		throw Mode::Back("key")
+	}
+	return at
+}
+
+fn told(at: i64) -> String {
+	let got = either(at) catch {
+		match error {
+			Mode[i64]::Back(n) | Mode[i64]::Cut(n) => { return f"number {n + 1}" },
+			Mode[String]::Back(why) => { return f"text {why.bytes.len()}" },
+			Mode[String]::Cut(_) => { return "cut" },
+		}
+	}
+	return f"{got}"
+}
+
+fn one(at: i64) -> i64 throws {
+	if at == 0 {
+		throw Mode::Back(at)
+	}
+	return at
+}
+
+fn value(mode: ref Mode[i64]) -> i64 {
+	return match mode {
+		Mode[i64]::Back(n) => n,
+		Mode::Cut(n) => n + 100,
+	}
+}
+
+fn main() throws {
+	println(told(0))
+	println(told(1))
+	println(told(2))
+	println(one(0) catch { match error { Mode[i64]::Back(n) => n + 40, Mode::Cut(_) => 0 } })
+	println(value(Mode::Back(5)))
+	println(value(Mode::Cut(5)))
+}

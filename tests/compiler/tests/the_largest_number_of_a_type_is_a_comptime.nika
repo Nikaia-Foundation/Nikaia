@@ -1,0 +1,6 @@
+// Known defect: `i64::MAX` as a `comptime` is refused (#6303)
+comptime TOP: i64 = i64::MAX
+
+fn main() throws {
+	println(TOP)
+}

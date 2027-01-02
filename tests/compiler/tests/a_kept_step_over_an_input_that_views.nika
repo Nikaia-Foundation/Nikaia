@@ -1,0 +1,47 @@
+// A step a struct keeps is lent an input that itself views the caller's list
+// (#5900): the loan is the call's, what the input views is the caller's.
+struct Reader {
+	words: ref Vec[String],
+	at: i64,
+}
+
+struct Kept[C] {
+	run: fn(mut from: Reader, by: C) throws,
+}
+
+struct Short {
+	at: i64,
+}
+
+impl Error for Short {
+	fn message(self) -> String {
+		return f"nothing after {self.at}"
+	}
+}
+
+fn moved[C: Clone](mut from: Reader, again: ref Kept[C], by: C) -> i64 throws {
+	again.run(from, by.clone())
+	again.run(from, by)
+	return from.at
+}
+
+fn over(words: ref Vec[String], again: ref Kept[i64]) -> i64 throws {
+	let mut from = Reader { words: words, at: 0 }
+	let first = moved(from, again, 2)
+	return moved(from, again, 1) + first
+}
+
+fn main() throws {
+	let again = Kept { run: fn(mut from, by) {
+		if from.at + by > from.words.len() {
+			throw Short { at: from.at }
+		}
+		from.at += by
+	} }
+	println(f"{over([f"a", f"b", f"c", f"d", f"e", f"f"], again)}")
+	let failed = over([f"a", f"b", f"c"], again) catch {
+		println(f"{error}")
+		return
+	}
+	println(f"{failed}")
+}

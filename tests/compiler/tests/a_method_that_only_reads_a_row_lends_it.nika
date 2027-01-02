@@ -1,0 +1,20 @@
+//! A method that only reads a struct with a view field and text of its own
+//! lends it: the caller uses it again (#5267).
+
+struct Row { name: ref Bytes, own: String }
+
+struct Names { k: i64 }
+
+impl Names {
+	fn show(self, r: Row) -> i64 {
+		return r.name.len() + self.k
+	}
+}
+
+fn main() throws {
+	let c = Names { k: 1 }
+	let s: Bytes = "abc".bytes.clone()
+	let r = Row { name: s, own: "x" }
+	println(f"{c.show(r)}")
+	println(f"{r.name.len()}")
+}

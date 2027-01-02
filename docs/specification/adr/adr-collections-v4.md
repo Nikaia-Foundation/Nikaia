@@ -35,7 +35,7 @@ of it allocating) is [ADR-chain-loop-v2](adr-chain-loop-v2.md) D8, with its lowe
 [ADR-patterns-v1](adr-patterns-v1.md) D28 (a range is an ordinary expression and may be named);
 [ADR-views-v5](adr-views-v5.md) D2, D5 (*keeps*; a `for` lends);
 [ADR-tether-v1](adr-tether-v1.md) D3 (the compiler inserts no copy);
-[ADR-grammar-lowering-v1](adr-grammar-lowering-v1.md) D2 (the emitter does not know types);
+[ADR-grammar-lowering-v2](adr-grammar-lowering-v2.md) D2 (the emitter does not know types);
 [ADR-278](adr-278.md) D20 (`??` joins two views; an owned fallback beside a view
 is `NK1185`);
 [ADR-279](adr-279.md) D5 (what `??` does to its left side);

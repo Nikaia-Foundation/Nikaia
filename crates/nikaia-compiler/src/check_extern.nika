@@ -6,6 +6,7 @@
 // what an entry point takes and hands back.
 
 use std::collections
+use std::parsing
 
 fn ext_a_number(name: String) -> bool {
 	return name == "i32"
@@ -62,7 +63,7 @@ impl CheckState {
 	fn an_entry_point_of(
 		ref mut self,
 		world: ref CheckWorld,
-		name: winnow_grammar::Symbol?,
+		name: parsing::Symbol?,
 		generics: ref Vec[GenericParam],
 		args: ref Vec[FnArg],
 		ret_type: ref Type?,
@@ -161,7 +162,7 @@ impl CheckState {
 	fn an_extern_struct_of(
 		ref mut self,
 		world: ref CheckWorld,
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		generics: ref Vec[GenericParam],
 		fields: ref Vec[FieldDef],
 		is_public: bool,
@@ -217,7 +218,7 @@ impl CheckState {
 	fn an_extern_enum_of(
 		ref mut self,
 		world: ref CheckWorld,
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		generics: ref Vec[GenericParam],
 		variants: ref Vec[EnumVariant],
 		is_public: bool,

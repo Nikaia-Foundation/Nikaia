@@ -1,0 +1,33 @@
+// `*` (Part I 2.2): the examples of that section that use nothing but `*`,
+// each run by Nikaia and by the rules of `packages/semantics`. The last one
+// stops both: the rules say so in a line, the program by ending there.
+use semantics
+
+/// "computed in i64" (2.2): the two sides are widened before the operation.
+fn area(x: i32, y: i32) -> i64 {
+	x * y
+}
+
+/// The rules' `left * right`, printed.
+fn meant(left: i64, right: i64) -> String {
+	let product = semantics::Expr::Two {
+		op: semantics::Op::Mul,
+		left: semantics::Expr::Number(left),
+		right: semantics::Expr::Number(right),
+	}
+	let program = [semantics::Stmt::Run(semantics::Expr::Print([semantics::Part::Hole(product)]))]
+	return semantics::run_shown(program).join("\n")
+}
+
+fn times(a: i64, b: i64) -> i64 {
+	return a * b
+}
+
+fn main() throws {
+	println(f"runs {area(6, 7)}, means {meant(6, 7)}")
+	println(f"runs {area(i32::MAX, 2)}, means {meant(i32::MAX as i64, 2)}")
+	println(f"runs {times(i64::MIN, 1)}, means {meant(i64::MIN, 1)}")
+	println(f"means: {meant(i64::MIN, -1)}")
+	println(f"means: {meant(i64::MAX, 2)}")
+	println(f"runs {times(i64::MAX, 2)}")
+}

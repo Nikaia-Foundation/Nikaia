@@ -1,0 +1,9 @@
+// Known defect: `let first = names.first() ?? ""` in a loop that pushes to `names` reaches rustc (NK1343) (#6282)
+fn main() throws {
+	let mut names = ["a"]
+	for n in 0..<3 {
+		let first = names.first() ?? ""
+		names.push(f"{first}{n}")
+	}
+	println(f"{names.len()}")
+}

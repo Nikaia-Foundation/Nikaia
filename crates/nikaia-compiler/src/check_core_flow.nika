@@ -10,6 +10,7 @@
 // function of its own, so a deep expression's frames stay small.
 
 use std::collections
+use std::parsing
 
 /// A type by its bare name.
 fn check_core_flow_named(name: String) -> Ty {
@@ -366,12 +367,12 @@ fn check_core_flow_part_meets(
 		} else if part.ty.is_open()
 			&& integer_named(typed) != null
 			&& state.number_shaped(world, tail) {
-				if builds {
-					check_core_flow_number_open(state, world, typed, part.tail, span)
-				}
-			} else {
-				meets = false
+			if builds {
+				check_core_flow_number_open(state, world, typed, part.tail, span)
 			}
+		} else {
+			meets = false
+		}
 	}
 	if meets {
 		return typed
@@ -444,6 +445,11 @@ fn check_core_flow_meet(
 	if at_null != null {
 		return at_null ?? Ty::Unknown
 	}
+	// **A run of `Bytes` lent beside a cut of it is a view, as the cut is**
+	// (ADR-views-v5 D23, D35, #6264).
+	if state.a_lent_bytes_choice(world, expr) {
+		return Ty::Named { name: "Bytes", args: [], view: true }
+	}
 	// **Tuples with a `null` in one meet at a `T?` there** (#1164).
 	let met_tuples = state.tuples_meet_at_null(world, arms)
 	let mut met: Vec[CheckArm] = []
@@ -478,7 +484,7 @@ fn check_core_flow_unsafe[H: CheckHost](
 fn check_core_flow_select_frame(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	binding: winnow_grammar::Symbol?,
+	binding: parsing::Symbol?,
 	raced: Ty,
 ) -> Vec[CheckLocal] sync {
 	let name = binding ?? return []
@@ -800,8 +806,8 @@ fn check_core_flow_member(
 	members: ref Vec[Ty],
 	pattern: ref MatchPattern,
 ) -> Ty sync {
-	let path: Vec[winnow_grammar::Symbol] = match pattern {
-		MatchPattern::Path(p) => p.clone(),
+	let path: Vec[parsing::Symbol] = match pattern {
+		MatchPattern::Path(p, ..) => p.clone(),
 		MatchPattern::Tuple { path, .. } => path.clone(),
 		MatchPattern::Named { path, .. } => path.clone(),
 		else => [],
@@ -823,12 +829,68 @@ fn check_core_flow_member(
 		whole.push(world.words.resolve(symbol).clone())
 	}
 	let written = whole.join("::")
+	// **One written with its arguments is that member alone**
+	// (ADR-generic-enums-v1 D9), and its parts have the type as written.
+	match pattern_own_type(world.words, world.here.aliases, pattern) {
+		null => {},
+		own => {
+			let arrives = members.iter().any(fn(member) { pattern_type_fits(own, member) })
+			return if arrives { own.clone() } else { Ty::Unknown }
+		},
+	}
+	let mut arriving: Ty? = null
 	for member in members {
-		if member.text() == owner || member.text() == written {
-			return member.clone()
+		let named = without_arguments(member.text())
+		if named != owner && named != written {
+			continue
+		}
+		arriving = if arriving == null {
+			member.clone()
+		} else {
+			check_core_flow_either(arriving ?? Ty::Unknown, member)
 		}
 	}
-	return Ty::Unknown
+	return arriving ?? Ty::Unknown
+}
+
+/// **One generic error with other arguments each time is one arm**
+/// (ADR-generic-enums-v1 D8): an argument both have is the arm's, and one they
+/// differ in is known to neither.
+fn check_core_flow_either(one: ref Ty, other: ref Ty) -> Ty sync {
+	return match one {
+		Ty::Named { name, args, view } => match other {
+			Ty::Named { args: others, .. } => {
+				let mut both: Vec[Ty] = []
+				for (mine, theirs) in args.iter().zip(others.iter()) {
+					both.push(if mine == theirs { mine.clone() } else { Ty::Unknown })
+				}
+				Ty::Named { name: name.clone(), args: both, view: view }
+			},
+			else => Ty::Unknown,
+		},
+		else => Ty::Unknown,
+	}
+}
+
+/// Whether the package or a library says `impl Error for` the type.
+fn check_core_flow_an_error(world: ref CheckWorld, ty: ref Ty) -> bool sync {
+	let name = match ty {
+		Ty::Named { name, .. } => name.clone(),
+		else => return false,
+	}
+	let own = world.own.implementations.get("Error")
+	let library = world.library.implementations.get("Error")
+	return (own?.contains(name) ?? false) || (library?.contains(name) ?? false)
+}
+
+/// The one error caught, where it is a generic one: its arguments are the
+/// call's to say, not the callee's contract's.
+fn check_core_flow_one_generic(caught: ref Ty) -> Ty? sync {
+	let generic = match caught {
+		Ty::Named { args, .. } => args.len() > 0 && several_errors_of(caught).is_empty(),
+		else => false,
+	}
+	return if generic { caught.clone() } else { null }
 }
 
 /// **A field reached through a view is matched as the view it is**, and so is
@@ -975,7 +1037,7 @@ fn check_core_flow_guarded_body[H: CheckHost](
 /// pattern is one.
 fn check_core_flow_tuple_parts(pattern: ref MatchPattern, count: i64) -> Vec[MatchPattern]? sync {
 	match pattern {
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, parts, .. } => {
 			if path.len() > 0 || parts.len() as i64 != count {
 				return null
 			}
@@ -1000,7 +1062,7 @@ fn check_core_flow_takes_all(
 ) -> bool sync {
 	match part {
 		MatchPattern::Otherwise => return true,
-		MatchPattern::Path(p) => {
+		MatchPattern::Path(p, ..) => {
 			if p.len() != 1 {
 				return false
 			}
@@ -1023,7 +1085,7 @@ fn check_core_flow_a_bare_name(
 	ty: ref Ty,
 ) -> bool sync {
 	return match part {
-		MatchPattern::Path(_) => check_core_flow_takes_all(state, world, part, ty),
+		MatchPattern::Path(_, ..) => check_core_flow_takes_all(state, world, part, ty),
 		else => false,
 	}
 }
@@ -1042,7 +1104,7 @@ fn check_core_flow_a_value_part(
 		MatchPattern::Or(_) => false,
 		MatchPattern::Rest => false,
 		MatchPattern::RestNamed(_) => false,
-		MatchPattern::Path(_) => !check_core_flow_takes_all(state, world, part, ty),
+		MatchPattern::Path(_, ..) => !check_core_flow_takes_all(state, world, part, ty),
 		else => !shapes_is_null(part),
 	}
 }
@@ -1068,11 +1130,11 @@ fn check_core_flow_same_part(
 		else => {},
 	}
 	let a: Vec[String] = match one {
-		MatchPattern::Path(p) => check_core_flow_path_words(world, p),
+		MatchPattern::Path(p, ..) => check_core_flow_path_words(world, p),
 		else => return false,
 	}
 	let b: Vec[String] = match other {
-		MatchPattern::Path(p) => check_core_flow_path_words(world, p),
+		MatchPattern::Path(p, ..) => check_core_flow_path_words(world, p),
 		else => return false,
 	}
 	if a.len() == 0 || a.len() != b.len() {
@@ -1114,7 +1176,7 @@ fn check_core_flow_same_literal(left: ref Expr, right: ref Expr) -> bool sync {
 /// The words of a pattern's path.
 fn check_core_flow_path_words(
 	world: ref CheckWorld,
-	path: ref Vec[winnow_grammar::Symbol],
+	path: ref Vec[parsing::Symbol],
 ) -> Vec[String] sync {
 	let mut out: Vec[String] = []
 	for part in path {
@@ -1387,7 +1449,7 @@ fn check_core_flow_set_alternatives(
 /// `..` among them.
 fn check_core_flow_variant_values(pattern: ref MatchPattern) -> Vec[MatchPattern]? sync {
 	match pattern {
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, parts, .. } => {
 			if path.len() == 0 {
 				return null
 			}
@@ -1543,7 +1605,7 @@ fn check_core_flow_narrow_set(
 			continue
 		}
 		let name: String = match written[i] {
-			MatchPattern::Path(one) => {
+			MatchPattern::Path(one, ..) => {
 				if one.len() == 0 {
 					continue
 				}
@@ -1648,7 +1710,9 @@ fn check_core_flow_viewed_names(
 		else => return,
 	}
 	let parts: Vec[MatchPattern] = match pattern {
-		MatchPattern::Tuple { path, parts } => if path.len() == 0 { parts.clone() } else { return },
+		MatchPattern::Tuple { path, parts, .. } => if path.len() == 0 { parts.clone() } else {
+			return
+		},
 		else => return,
 	}
 	let mut rest_at = -1
@@ -1785,7 +1849,7 @@ fn check_core_flow_names_in_views(
 ) -> collections::BTreeMap[String, Ty] sync {
 	let mut names: collections::BTreeMap[String, Ty] = collections::BTreeMap()
 	let (path, parts) = match pattern {
-		MatchPattern::Tuple { path, parts } => (path.clone(), parts.clone()),
+		MatchPattern::Tuple { path, parts, .. } => (path.clone(), parts.clone()),
 		else => return names,
 	}
 	let types: Vec[Ty] = match typed {
@@ -1845,7 +1909,7 @@ fn check_core_flow_takes_apart(pattern: ref MatchPattern) -> bool sync {
 fn check_core_flow_types_nothing(pattern: ref MatchPattern) -> bool sync {
 	return match pattern {
 		MatchPattern::Otherwise => true,
-		MatchPattern::Path(segments) => segments.len() == 1,
+		MatchPattern::Path(segments, ..) => segments.len() == 1,
 		else => check_core_flow_a_null_pattern(pattern),
 	}
 }
@@ -1855,9 +1919,13 @@ fn check_core_flow_types_nothing(pattern: ref MatchPattern) -> bool sync {
 fn check_core_flow_binds_nothing(pattern: ref MatchPattern) -> bool sync {
 	return match pattern {
 		MatchPattern::RestNamed(_) => false,
-		MatchPattern::Path(segments) => segments.len() > 1,
-		MatchPattern::List(parts) => parts.iter().all(fn(part) { check_core_flow_binds_nothing(part) }),
-		MatchPattern::Or(parts) => parts.iter().all(fn(part) { check_core_flow_binds_nothing(part) }),
+		MatchPattern::Path(segments, ..) => segments.len() > 1,
+		MatchPattern::List(parts) => parts.iter().all(fn(part) {
+			check_core_flow_binds_nothing(part)
+		}),
+		MatchPattern::Or(parts) => parts.iter().all(fn(part) {
+			check_core_flow_binds_nothing(part)
+		}),
 		MatchPattern::Tuple { parts, .. } => parts
 			.iter()
 			.all(fn(part) { check_core_flow_binds_nothing(part) }),
@@ -1880,7 +1948,7 @@ fn check_core_flow_binds_the_payload(pattern: ref MatchPattern, typed: ref Ty) -
 		return false
 	}
 	return match pattern {
-		MatchPattern::Path(p) => p.len() == 1,
+		MatchPattern::Path(p, ..) => p.len() == 1,
 		else => false,
 	}
 }
@@ -2007,7 +2075,7 @@ fn check_core_flow_open_names(
 	mut frame: Vec[CheckLocal],
 ) sync {
 	match pattern {
-		MatchPattern::Path(_) => {
+		MatchPattern::Path(_, ..) => {
 			let numbers = state.open_numbers_in(world, value)
 			check_core_flow_open_name(world, pattern, numbers.first() ?? -1, frame)
 			let parts = state.open_tuple_of(world, value)
@@ -2025,7 +2093,7 @@ fn check_core_flow_open_names(
 				check_core_flow_open_names(state, world, alternative, value, frame)
 			}
 		},
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, parts, .. } => {
 			if path.len() > 0 {
 				return
 			}
@@ -2072,7 +2140,7 @@ fn check_core_flow_open_part(
 		return
 	}
 	match pattern {
-		MatchPattern::Path(_) => {
+		MatchPattern::Path(_, ..) => {
 			let name = pattern_names(world, pattern).first()?.clone() ?? return
 			for local in frame {
 				if local.name == name {
@@ -2080,7 +2148,7 @@ fn check_core_flow_open_part(
 				}
 			}
 		},
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, parts, .. } => {
 			if path.len() > 0 || parts.iter().any(fn(part) { pattern_is_rest(part) }) {
 				return
 			}
@@ -2102,7 +2170,7 @@ fn check_core_flow_code_parts(
 	frame: ref Vec[CheckLocal],
 ) sync {
 	let whole = match pattern {
-		MatchPattern::Path(path) => path.len() == 1,
+		MatchPattern::Path(path, ..) => path.len() == 1,
 		else => false,
 	}
 	if !whole {
@@ -2130,7 +2198,7 @@ fn check_core_flow_open_name(
 	mut frame: Vec[CheckLocal],
 ) sync {
 	let one = match pattern {
-		MatchPattern::Path(path) => path.len() == 1,
+		MatchPattern::Path(path, ..) => path.len() == 1,
 		else => false,
 	}
 	if !one || !an_open_part(number) {
@@ -2240,6 +2308,9 @@ fn check_core_flow_parts_handed_on_in_place(
 				}
 			}
 		}
+		for expr in visited_in_expr(body) {
+			check_core_flow_a_taken_key_is_lent(state, world, expr, taken)
+		}
 		return
 	}
 	let mut handed: Vec[i64] = []
@@ -2249,6 +2320,27 @@ fn check_core_flow_parts_handed_on_in_place(
 		}
 	}
 	state.facts.reborrowed_args.extend(handed)
+}
+
+/// **A part such an arm took is a value as a map's key too**: `m[name]` lends
+/// it again.
+fn check_core_flow_a_taken_key_is_lent(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+	taken: ref collections::BTreeSet[String],
+) sync {
+	let index = match expr {
+		Expr::Index { index, .. } => index,
+		else => return,
+	}
+	let named = match index {
+		Expr::Variable(name, _) => taken.contains(world.words.resolve(name)),
+		else => false,
+	}
+	if named && state.facts.views_handed_on.remove(node_key(index)) {
+		state.facts.map_keys.insert((node_key(index), false), FactKeyForm::Lent)
+	}
 }
 
 /// **A part an arm keeps in place out of a field of a `mut` parameter**
@@ -2385,7 +2477,7 @@ fn check_core_flow_error_in_its_arm(
 	pattern: ref MatchPattern,
 ) -> bool sync {
 	let whole = match pattern {
-		MatchPattern::Path(_) => true,
+		MatchPattern::Path(_, ..) => true,
 		MatchPattern::Tuple { .. } => pattern_names(world, pattern).is_empty(),
 		MatchPattern::Named { .. } => pattern_names(world, pattern).is_empty(),
 		else => false,
@@ -2393,7 +2485,7 @@ fn check_core_flow_error_in_its_arm(
 	if !whole
 		|| check_core_flow_variable(world, value) != "error"
 		|| check_core_flow_unknown(member)
-		|| several_errors_of(on).is_empty() {
+		|| (several_errors_of(on).is_empty() && !check_core_flow_unknown(on)) {
 		return false
 	}
 	check_core_flow_retype_error(state, member)
@@ -2438,6 +2530,7 @@ fn check_core_flow_arm[H: CheckHost](
 	let over_error = check_core_flow_variable(world, value) == "error"
 	state.an_or_pattern_that_binds_unevenly(world, arm.pattern, over_error, span)
 	a_pattern_range_without_a_value(state, world, host, arm.pattern, span)
+	check_pattern_arguments(state, world, arm.pattern, over_error, span)
 	state.a_pattern_naming_a_member_a_type_does_not_have(world, arm.pattern, span)
 	state.a_pattern_inside_a_box(world, arm.pattern, span)
 	state.a_struct_pattern_against_its_fields(world, arm.pattern, typed, span)
@@ -2483,7 +2576,7 @@ fn check_core_flow_arm[H: CheckHost](
 	// for the whole of what was read is no part of it.
 	let read = id_of(value) as i64
 	let a_whole = match arm.pattern {
-		MatchPattern::Path(_) => true,
+		MatchPattern::Path(_, ..) => true,
 		else => false,
 	}
 	let read_by_reference = !a_whole
@@ -2645,8 +2738,8 @@ fn check_core_flow_arm[H: CheckHost](
 				|| listed
 				|| got_subject
 				|| read_by_reference) {
-					check_core_flow_read_only_parts(state, world, value, arm.body, frame)
-				}
+		check_core_flow_read_only_parts(state, world, value, arm.body, frame)
+	}
 	if out_of_a_place {
 		state.flow.in_place_parts.extend(in_place.clone())
 		let subject = dotted_path(world, value) ?? ""
@@ -2700,6 +2793,8 @@ fn check_core_flow_arm[H: CheckHost](
 		|| listed
 		|| lent_subject
 		|| (name != "" && (on.is_a_view() || state.got_past_a_jump.contains(name)))
+	let a_place = name != "" || dotted_path(world, value) != null
+	check_core_flow_nested_texts(state, value, arm.pattern, a_place && !by_reference)
 	if out_of_a_place {
 		state.parts_an_arm_gives_out(
 			world,
@@ -3058,7 +3153,7 @@ fn check_core_flow_is_the_name(
 	name: String,
 ) -> bool sync {
 	return match pattern {
-		MatchPattern::Path(one) => one.len() == 1 && world.words.resolve(one[0]) == name,
+		MatchPattern::Path(one, ..) => one.len() == 1 && world.words.resolve(one[0]) == name,
 		else => false,
 	}
 }
@@ -3370,11 +3465,38 @@ fn check_core_flow_match[H: CheckHost](
 	}
 	let outer_null = state.flow.matched_null
 	state.flow.matched_null = if untyped_null.0 >= 0 { untyped_null.0 } else { null }
+	let mut generic: Vec[String] = []
+	let arriving: Vec[Ty] = if several.len() > 0 { several.clone() } else { [on.clone()] }
+	for member in arriving {
+		let known = match member {
+			Ty::Named { args, .. } => args.len() > 0 && !member.holds_unknown(),
+			else => false,
+		}
+		if known && check_core_flow_an_error(world, member) {
+			generic.push(member.text())
+		}
+	}
+	// **Over an open set an arm says its error's arguments**
+	// (ADR-generic-enums-v1 D9), and is of the type it writes.
+	let caught_on = check_core_flow_caught(state, world, on, value)
+	let open_set = subject == "error" && several.is_empty() && check_core_flow_unknown(typed)
 	for arm in arms {
+		if generic.len() > 0 {
+			state.facts.caught_arms.insert(id_of(arm.body) as i64, generic.clone())
+		}
 		// **An error, one of several, is taken apart by member** (ADR-280 D30).
 		let mut arm_typed = typed.clone()
 		if several.len() > 0 {
 			arm_typed = check_core_flow_member(world, several, arm.pattern)
+		} else if open_set {
+			arm_typed = pattern_own_type(world.words, world.here.aliases, arm.pattern)
+				?? pattern_named_type(state, world, arm.pattern)
+				?? arm_typed
+			state.a_pattern_with_other_arguments(world, arm.pattern, caught_on, span)
+		}
+		if subject == "error" {
+			let members: Vec[Ty] = if open_set { [] } else { arriving.clone() }
+			check_pattern_of_its_own(state, world, members, arm.pattern, open_set)
 		}
 		let set_tuple: Ty? = check_core_flow_set_tuple(state, world, arms, taken, arm_typed)
 		if set_tuple != null {
@@ -3423,6 +3545,9 @@ fn check_core_flow_match[H: CheckHost](
 	let over = check_core_flow_caught(state, world, on, value)
 	state.a_match_over_several_error_types(world, over, value, arms, span)
 	let over_error = subject == "error"
+	if over_error {
+		state.a_caught_error_matched(value, on, span)
+	}
 	// **`Some(x)` and `None` over a `T?`** are refused alone (ADR-patterns-v1 D41): the
 	// cases they leave uncovered are not asked about.
 	if !state.a_some_or_none_over_a_nullable(world, over, value, arms, span)
@@ -3433,6 +3558,9 @@ fn check_core_flow_match[H: CheckHost](
 	state.a_null_arm_on_a_plain_value(world, over, value, arms, span)
 	state.a_pattern_of_another_type(world, over, value, arms, span)
 	if over_error {
+		if open_set && check_core_flow_unknown(over) {
+			check_pattern_open_set(state, world, arms, span)
+		}
 		state.a_type_that_cannot_arrive(world, over, value, arms, span)
 	}
 	let code: Ty? = if any { check_core_code_met(state, world, expr, answered) } else { null }
@@ -3580,6 +3708,79 @@ fn check_core_flow_parts_at(
 	}
 }
 
+/// **The text literals inside an arm's pattern** (`nested_texts`): not one
+/// that is the whole pattern, nor one at a position of a tuple written in
+/// place, whose part is read as its view (`text_parts`).
+fn check_core_flow_nested_texts(
+	mut state: CheckState,
+	value: ref Expr,
+	pattern: ref MatchPattern,
+	of_a_place: bool,
+) sync {
+	match pattern {
+		MatchPattern::Literal(_) => {},
+		MatchPattern::Or(alternatives) => {
+			for alternative in alternatives {
+				check_core_flow_nested_texts(state, value, alternative, of_a_place)
+			}
+		},
+		else => {
+			match value {
+				Expr::Tuple(values, _) => {
+					let count = values.len() as i64
+					let parts: Vec[MatchPattern]? = check_core_flow_tuple_parts(pattern, count)
+					if parts == null {
+						check_core_flow_texts_inside(state, pattern, false)
+					}
+					for (one, part) in values.iter().zip((parts ?? []).iter()) {
+						check_core_flow_nested_texts(state, one, part, false)
+					}
+				},
+				else => check_core_flow_texts_inside(state, pattern, of_a_place),
+			}
+		},
+	}
+}
+
+/// Every text literal in a pattern, whatever it stands in.
+fn check_core_flow_texts_inside(
+	mut state: CheckState,
+	pattern: ref MatchPattern,
+	of_a_place: bool,
+) sync {
+	match pattern {
+		MatchPattern::Literal(literal) => {
+			match literal {
+				Expr::LitStr { id, .. } => {
+					state.facts.nested_texts.insert(id.get(), of_a_place)
+				},
+				else => {},
+			}
+		},
+		MatchPattern::Tuple { parts, .. } => {
+			for part in parts {
+				check_core_flow_texts_inside(state, part, of_a_place)
+			}
+		},
+		MatchPattern::List(parts) => {
+			for part in parts {
+				check_core_flow_texts_inside(state, part, of_a_place)
+			}
+		},
+		MatchPattern::Or(parts) => {
+			for part in parts {
+				check_core_flow_texts_inside(state, part, of_a_place)
+			}
+		},
+		MatchPattern::Named { fields, .. } => {
+			for field in fields {
+				check_core_flow_texts_inside(state, field.pat, of_a_place)
+			}
+		},
+		else => {},
+	}
+}
+
 /// Whether an arm's pattern is a text literal, or an `|` with one.
 fn check_core_flow_text_arms(arms: ref Vec[MatchArm]) -> bool {
 	for arm in arms {
@@ -3659,12 +3860,12 @@ fn check_core_flow_caught_type(guarded: ref CheckGuarded) -> Ty sync {
 		return Ty::Unknown
 	}
 	if thrown.len() == 1 {
-		return check_core_flow_named(thrown[0])
+		return error_named(thrown[0])
 	}
 	if thrown.len() >= 2 {
 		let mut args: Vec[Ty] = []
 		for name in thrown {
-			args.push(check_core_flow_named(name))
+			args.push(error_named(name))
 		}
 		return Ty::Named { name: "Error", args: args, view: false }
 	}
@@ -3933,13 +4134,16 @@ fn check_core_flow_try_catch[H: CheckHost](
 	// **What a handler keeps is not the function's** (#725): the walk of
 	// `throws.nika` asks the same of the tree.
 	let swallowed_outer: collections::BTreeSet[String]? = state.flow.swallowed?.clone()
-	if swallowed_outer == null && !throws_handler_passes_on(handler, world.words) {
-		state.flow.swallowed = fatal_named(handler, world.words)
+	if !throws_handler_passes_on(handler, world.words) {
+		// A fatal error either handler names goes no further.
+		let mut named = fatal_named(handler, world.words)
+		named.extend(swallowed_outer?.clone() ?? collections::BTreeSet())
+		state.flow.swallowed = named
 	}
 	let lambda_outer = check_core_flow_lambda_caught(state, true)
 	// **A guard of its own, and the enclosing one set aside** (ADR-308).
 	let enclosing: CheckGuarded? = state.flow.guarded?.clone()
-	state.flow.guarded = CheckGuarded::nothing()
+	state.flow.guarded = CheckGuarded::nothing() with { at: check_fails_as_a_whole(guarded_expr) }
 	// A `catch` inside a task's walk is a handler again (`NK2402`).
 	let probing = state.flow.task_probe
 	state.flow.task_probe = false
@@ -3965,6 +4169,12 @@ fn check_core_flow_try_catch[H: CheckHost](
 	}
 	let mut held: CheckGuarded? = state.flow.guarded?.clone()
 	state.flow.guarded = enclosing
+	// **Beside another failure the guarded call's own leaves in the box**
+	// too (#6290).
+	let reached = held?.whole?.clone() ?? ""
+	if reached != "" && (held?.fails_twice ?? false) {
+		check_errors_boxed(state, reached)
+	}
 	// What they met is the guard's outside this `catch`, as if walked there.
 	let escaped: CheckGuarded? = state.flow.escaped?.clone()
 	state.flow.escaped = escaped_outer
@@ -3992,11 +4202,10 @@ fn check_core_flow_try_catch[H: CheckHost](
 	)
 	if task_set != null {
 		let set: collections::BTreeSet[String] = task_set?.clone() ?? collections::BTreeSet()
-		held = CheckGuarded {
+		held = CheckGuarded::nothing() with {
 			fallible: set.len() > 0,
 			unanswered: set.contains("?"),
 			thrown: set,
-			unnamed_fatal: false,
 		}
 	}
 	// **A nested `catch` fails the enclosing one only by what passes it**
@@ -4087,6 +4296,7 @@ fn check_core_flow_try_catch[H: CheckHost](
 	}
 	let id = state.a_new_binding()
 	state.flow.caught_names.insert(id)
+	let one_generic = check_core_flow_one_generic(caught)
 	state.scope.push([CheckLocal::free("error", caught, id)])
 	// **A set that cannot be named is open** (ADR-351 D4): a `match` over it
 	// covers nothing without `else`, as one over several types does.
@@ -4100,7 +4310,7 @@ fn check_core_flow_try_catch[H: CheckHost](
 		|| open
 		|| supervised && guarded.thrown.len() > 1
 	let one: Ty? = if supervised && guarded.thrown.len() != 1 { null } else {
-		state.the_one_error(world, guarded_expr)
+		state.the_one_error(world, guarded_expr) ?? one_generic
 	}
 	let several = state.flow.caught_several
 	state.flow.caught_several = arriving

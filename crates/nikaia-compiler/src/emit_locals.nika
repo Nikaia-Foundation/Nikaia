@@ -10,12 +10,13 @@
 // is never negative. The emitter writes such an index without a check.
 
 use std::collections
+use std::parsing
 
 struct NnState {
-	declared: collections::BTreeMap[winnow_grammar::Symbol, i64],
-	candidates: collections::BTreeMap[winnow_grammar::Symbol, i64],
-	symbols: Vec[winnow_grammar::Symbol],
-	spoiled: collections::BTreeSet[winnow_grammar::Symbol],
+	declared: collections::BTreeMap[parsing::Symbol, i64],
+	candidates: collections::BTreeMap[parsing::Symbol, i64],
+	symbols: Vec[parsing::Symbol],
+	spoiled: collections::BTreeSet[parsing::Symbol],
 	seen: collections::BTreeSet[String],
 }
 
@@ -25,7 +26,7 @@ struct NnState {
 pub fn nonnegative_locals(
 	body: ref Block,
 	handed: ref collections::BTreeSet[i64]?,
-) -> Vec[winnow_grammar::Symbol] {
+) -> Vec[parsing::Symbol] {
 	let mut state = NnState {
 		declared: collections::BTreeMap(),
 		candidates: collections::BTreeMap(),
@@ -45,7 +46,7 @@ pub fn nonnegative_locals(
 			else => {},
 		}
 	}
-	let mut out: Vec[winnow_grammar::Symbol] = []
+	let mut out: Vec[parsing::Symbol] = []
 	for at in 0..<state.symbols.len() {
 		let symbol = state.symbols[at]
 		if nn_every_declaration(state, symbol) && !state.spoiled.contains(symbol) {
@@ -58,9 +59,9 @@ pub fn nonnegative_locals(
 /// **The names `body` binds or assigns** (#3634): each `let` and `for`
 /// binding, each lambda's parameter, and each name assigned to; a parameter
 /// of one of these names may stand for something else where it is read.
-pub fn nonnegative_rebound(body: ref Block) -> collections::BTreeSet[winnow_grammar::Symbol] {
+pub fn nonnegative_rebound(body: ref Block) -> collections::BTreeSet[parsing::Symbol] {
 	let state = nn_bound(body)
-	let mut out: collections::BTreeSet[winnow_grammar::Symbol] = state.spoiled.clone()
+	let mut out: collections::BTreeSet[parsing::Symbol] = state.spoiled.clone()
 	for (name, _) in state.declared {
 		out.insert(name)
 	}
@@ -92,7 +93,7 @@ fn nn_bound(body: ref Block) -> NnState {
 }
 
 /// Whether every declaration of the name is one that is never negative.
-fn nn_every_declaration(state: ref NnState, name: winnow_grammar::Symbol) -> bool {
+fn nn_every_declaration(state: ref NnState, name: parsing::Symbol) -> bool {
 	let declared = state.declared.get(name) ?? 0
 	return declared > 0 && (state.candidates.get(name) ?? 0) == declared
 }
@@ -119,11 +120,11 @@ fn nn_spoil_all(args: ref Vec[Expr], handed: ref collections::BTreeSet[i64]?, mu
 	}
 }
 
-fn nn_spoil(name: winnow_grammar::Symbol, mut state: NnState) {
+fn nn_spoil(name: parsing::Symbol, mut state: NnState) {
 	state.spoiled.insert(name)
 }
 
-fn nn_candidate(name: winnow_grammar::Symbol, mut state: NnState) {
+fn nn_candidate(name: parsing::Symbol, mut state: NnState) {
 	let before = state.candidates.get(name) ?? 0
 	state.candidates.insert(name, before + 1)
 	if before == 0 {
@@ -131,7 +132,7 @@ fn nn_candidate(name: winnow_grammar::Symbol, mut state: NnState) {
 	}
 }
 
-fn nn_declare(name: winnow_grammar::Symbol, mut state: NnState) {
+fn nn_declare(name: parsing::Symbol, mut state: NnState) {
 	let before = state.declared.get(name) ?? 0
 	state.declared.insert(name, before + 1)
 }

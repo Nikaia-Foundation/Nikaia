@@ -1,21 +1,17 @@
 #!/bin/sh
 # Every `grammar! { }` of the crate's tests, ui tests, benches and examples,
-# expanded by the port and by the macro, compared as tokens; and the verdicts
-# of `check` compared line by line.
+# read and checked by the port and by the crate: which grammars each refuses
+# and in which words, compared line by line. What a grammar the port accepts
+# is worth when it runs, `transplant.sh` shows.
 #
 #     packages/parser-generator/compare.sh WINNOW_GRAMMAR [NIKAIA]
 #
-# WINNOW_GRAMMAR: a checkout of keywan-ghadami/winnow-grammar, whose macro is
+# WINNOW_GRAMMAR: a checkout of keywan-ghadami/winnow-grammar, whose reader is
 # the reference and whose files hold the grammars; NIKAIA: the compiler,
 # default `nikaia`.
 #
-# The macro's side is its generator run inside rustc (`oracle/inrustc`), as
-# `grammar!` runs: what it turns into text (the condition of a guard in its
-# message) is printed there as rustc prints it, which no program outside
-# rustc does. `oracle diff` reads both sides as tokens and compares them.
-#
-# Writes target/compare/ here: {expand,check}.log; prints the counts and
-# every block that differs.
+# Writes target/compare/check.log here; prints the counts and every file that
+# differs.
 [ -d "$1/winnow-grammar-macros" ] || { echo "usage: compare.sh WINNOW_GRAMMAR [NIKAIA]: a checkout of winnow-grammar" >&2; exit 2; }
 root=$(cd "$1" && pwd)
 nk=${2:-nikaia}
@@ -23,35 +19,21 @@ here=$(cd "$(dirname "$0")" && pwd)
 ln -sfn "$root" "$here/oracle/crate"
 oracle="$here/oracle/target/release/oracle"
 out="$here/target/compare"
-macro="$out/macro"
-rm -rf "$macro"
-mkdir -p "$macro"
-: > "$out/expand.log"
+mkdir -p "$out"
 : > "$out/check.log"
-: > "$out/list.txt"
-for f in "$root"/tests/*.rs "$root"/tests/ui/*.rs "$root"/benches/*.rs "$root"/benches/shared/*.rs "$root"/examples/*.rs; do
-	grep -q 'grammar!' "$f" && echo "$f" >> "$out/list.txt"
-done
 (cd "$here/oracle" && cargo build -q --release) || exit 1
-touch "$here/oracle/inrustc/run/src/main.rs"
-(cd "$here/oracle/inrustc" && ORACLE_LIST="$out/list.txt" ORACLE_OUT="$macro" cargo build -q -p oracle-inrustc-run) || exit 1
 cd "$here/cli"
-n=0
-while read -r f; do
-	# The generator's own locals are written `__wgl_…` (README, Hygiene).
-	"$nk" run -- expand "$f" 2> "$out/ours-err.txt" | sed 's/__wgl_//g' > "$out/ours.txt"
-	"$oracle" diff "$macro/$n.txt" "$out/ours.txt" | sed "s|^#|$f #|" >> "$out/expand.log" 2>&1
-	"$nk" run -- check "$f" > "$out/ours-check.txt" 2> "$out/ours-err.txt"
-	if cmp -s "$out/ours-check.txt" "$macro/$n.check.txt"; then
+for f in "$root"/tests/*.rs "$root"/tests/ui/*.rs "$root"/benches/*.rs "$root"/benches/shared/*.rs "$root"/examples/*.rs; do
+	grep -q 'grammar!' "$f" || continue
+	"$oracle" check "$f" > "$out/theirs.txt"
+	"$nk" run -- check "$f" > "$out/ours.txt" 2> "$out/ours-err.txt"
+	if cmp -s "$out/ours.txt" "$out/theirs.txt"; then
 		echo "$f: same" >> "$out/check.log"
 	else
 		echo "$f: differs" >> "$out/check.log"
-		diff "$macro/$n.check.txt" "$out/ours-check.txt" | head -6 >> "$out/check.log"
+		diff "$out/theirs.txt" "$out/ours.txt" | head -6 >> "$out/check.log"
 	fi
-	n=$((n + 1))
-done < "$out/list.txt"
+done
 git -C "$here" checkout -- nikaia.contracts nikaia.derived nikaia.lock nikaia.proofs cli/nikaia.contracts cli/nikaia.derived cli/nikaia.lock cli/nikaia.proofs 2>/dev/null
-echo "expand: $(grep -c ': same' "$out/expand.log") same, $(grep -c ': differs' "$out/expand.log") differ"
 echo "check: $(grep -c ': same' "$out/check.log") files same, $(grep -c ': differs' "$out/check.log") differ"
-grep -A2 ': differs' "$out/expand.log" | head -40
 grep -A6 ': differs' "$out/check.log" | head -40

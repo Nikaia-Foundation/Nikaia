@@ -23,6 +23,7 @@
 // `checked` `u64` and a bound past `u64` fits no type, as it did not before.
 
 use std::collections
+use std::parsing
 use logic
 
 /// A width never counts past this: every length is below 2^60, so a width of
@@ -94,7 +95,7 @@ pub trait FbHost {
 /// A parsed unit: the program, and the words its names are interned in.
 pub struct FbSource {
 	pub program: ref Program,
-	pub words: ref winnow_grammar::InternerContext,
+	pub words: ref parsing::InternerContext,
 }
 
 /// What D1 reads of one grammar: its rules by name, and the widths found.
@@ -107,7 +108,7 @@ struct FbWidths {
 impl FbWidths {
 	fn rule(
 		ref mut self,
-		words: ref winnow_grammar::InternerContext,
+		words: ref parsing::InternerContext,
 		name: String,
 		boundary: u64,
 	) -> u64 {
@@ -147,7 +148,7 @@ impl FbWidths {
 
 	fn pattern(
 		ref mut self,
-		words: ref winnow_grammar::InternerContext,
+		words: ref parsing::InternerContext,
 		pattern: ref Pattern,
 		boundary: u64,
 	) -> u64 {
@@ -425,7 +426,7 @@ pub struct FbTy {
 }
 
 impl FbTy {
-	fn of(words: ref winnow_grammar::InternerContext, ty: ref Type) -> FbTy {
+	fn of(words: ref parsing::InternerContext, ty: ref Type) -> FbTy {
 		let written = words.resolve(ty.name).clone()
 		let mut args: Vec[FbTy] = []
 		for g in ty.generics {
@@ -511,7 +512,7 @@ fn fb_literal_amount(value: ref Expr) -> FbAmount? {
 	}
 }
 
-fn fb_field_name(words: ref winnow_grammar::InternerContext, target: ref Expr) -> String? {
+fn fb_field_name(words: ref parsing::InternerContext, target: ref Expr) -> String? {
 	return match target {
 		Expr::Field { name, .. } => words.resolve(name).clone(),
 		Expr::SafeField { name, .. } => words.resolve(name).clone(),
@@ -519,7 +520,7 @@ fn fb_field_name(words: ref winnow_grammar::InternerContext, target: ref Expr) -
 	}
 }
 
-fn fb_named(words: ref winnow_grammar::InternerContext, expr: ref Expr, name: String) -> bool {
+fn fb_named(words: ref parsing::InternerContext, expr: ref Expr, name: String) -> bool {
 	return match expr {
 		Expr::Variable(v, _) => words.resolve(v) == name,
 		else => false,
@@ -612,7 +613,7 @@ struct FbFn {
 
 /// What the walk looks up: the structs, the functions and who can reach whom.
 pub struct FbIndex {
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	structs: collections::BTreeMap[String, Vec[FbField]],
 	methods: collections::BTreeMap[String, Vec[i64]],
 	impls: collections::BTreeSet[String],
@@ -623,7 +624,7 @@ pub struct FbIndex {
 	implicit: collections::BTreeSet[i64],
 }
 
-fn fb_text_opt(words: ref winnow_grammar::InternerContext, sym: winnow_grammar::Symbol?) -> String {
+fn fb_text_opt(words: ref parsing::InternerContext, sym: parsing::Symbol?) -> String {
 	let held = sym ?? return ""
 	return words.resolve(held).clone()
 }
@@ -650,7 +651,7 @@ fn fb_vec_of(m: ref collections::BTreeMap[String, Vec[i64]], key: String) -> Vec
 }
 
 impl FbIndex {
-	fn text(ref self, sym: winnow_grammar::Symbol) -> String {
+	fn text(ref self, sym: parsing::Symbol) -> String {
 		return self.words.resolve(sym).clone()
 	}
 
@@ -994,7 +995,7 @@ fn fb_unref(expr: ref Expr) -> ref Expr {
 	}
 }
 
-fn fb_acc_name(words: ref winnow_grammar::InternerContext, init: ref Expr) -> String? {
+fn fb_acc_name(words: ref parsing::InternerContext, init: ref Expr) -> String? {
 	match init {
 		Expr::Variable(name, _) => return words.resolve(name).clone(),
 		Expr::StructLit { name, .. } => return words.resolve(name).clone(),
@@ -1527,7 +1528,7 @@ impl FbWalk {
 		ix: ref FbIndex,
 		call: ref Expr,
 		receiver: ref Expr,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		args: ref Vec[Expr],
 		env: ref collections::BTreeMap[String, FbTy],
 		looped: bool,
@@ -2236,7 +2237,7 @@ pub fn fb_whole_changes_itself(source: ref FbSource) -> bool {
 // D3 for one fold
 // ---------------------------------------------------------------------------
 
-fn fb_is_param(expr: ref Expr, param: winnow_grammar::Symbol) -> bool {
+fn fb_is_param(expr: ref Expr, param: parsing::Symbol) -> bool {
 	return match expr {
 		Expr::Variable(v, _) => v == param,
 		else => false,

@@ -202,6 +202,13 @@ pub(crate) fn sysroot_package_raw_string(text: &str, at: i64) -> Option<i64> {
 pub(crate) fn sysroot_package_facade(file: &str, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, within_std: bool) -> String {
     #[allow(unused_mut)] let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     names.reserve_in(unit.items.iter().size_hint().0, nikaia_std::block::place::Block); for item in unit.items.iter() {
+        match &item.node {
+            Item::Fn { name, is_public: true, receiver: None, sync_by, .. } => {
+                let name = *name;
+                if !sync_by.is_empty() { names.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unit.text(match name { Some(__nikaia_value) => __nikaia_value, None => continue })] 6 + nikaia_std::block::room(__nikaia_f0), "{}__sync", __nikaia_f0), nikaia_std::block::place::Block); }
+            },
+            _ => { },
+        }
         let name: String = match &item.node {
             Item::Fn { name, is_public: true, receiver: None, .. } => { let name = *name; unit.text(match name { Some(__nikaia_value) => __nikaia_value, None => continue }) },
             Item::Enum { name, is_public: true, .. } => { let name = *name; unit.text(name) },

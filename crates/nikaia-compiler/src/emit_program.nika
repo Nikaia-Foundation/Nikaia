@@ -22,6 +22,43 @@ impl EmitState {
 		}
 	}
 
+	/// **An item, and the synchronous form of a function written `sync(f)` beside
+	/// it** (ADR-288 D31): the code it is handed there is `Fn`, so a call of it
+	/// is a plain call, with no future around it and around each closure.
+	fn emit_item_both[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		item: ref Spanned[Item],
+	) sync throws {
+		self.emit_item(world, walk, out, host, item)
+		let twice = match item.node {
+			Item::Fn { name, receiver, .. } => receiver == null
+				&& name != null
+				&& self.has_a_sync_form(emit_text(world, name ?? return)),
+			else => false,
+		}
+		if !twice {
+			return
+		}
+		let form = EmitWorld {
+			words: world.words,
+			aliases: world.aliases,
+			items: world.items,
+			library: world.library,
+			own_methods: world.own_methods,
+			library_methods: world.library_methods,
+			weights: world.weights,
+			spans: world.spans,
+			origin: world.origin,
+			sync_form: true,
+		}
+		out.push("\n")
+		self.emit_item(form, walk, out, host, item)
+	}
+
 	/// The unit: with `whole`, a program with its preamble; without, a
 	/// module's items and nothing else - no preamble, no `mod` header.
 	pub fn emit_program[H: EmitHost](
@@ -78,7 +115,7 @@ impl EmitState {
 					}
 					let copy = self.copied_item(world, item, shape, walked, on)
 					host.refuse_unwritten_item(copy)
-					self.emit_item(world, walk, out, host, copy)
+					self.emit_item_both(world, walk, out, host, copy)
 					walk.specialising = null
 					walk.slotted = false
 					out.record(item.span, st)
@@ -107,7 +144,7 @@ impl EmitState {
 			}
 			let st = out.mark()
 			host.refuse_unwritten_item(item)
-			self.emit_item(world, walk, out, host, item)
+			self.emit_item_both(world, walk, out, host, item)
 			out.record(item.span, st)
 			out.push("\n")
 			// **The atomic instance beside the plain one** (ADR-threads-v3
@@ -115,7 +152,7 @@ impl EmitState {
 			if self.emit_program_instanced(world, item.node) {
 				walk.instance = true
 				let again = out.mark()
-				self.emit_item(world, walk, out, host, item)
+				self.emit_item_both(world, walk, out, host, item)
 				walk.instance = false
 				out.record(item.span, again)
 				out.push("\n")
@@ -125,7 +162,7 @@ impl EmitState {
 			if owned != "" {
 				walk.owned_param = owned
 				let again = out.mark()
-				self.emit_item(world, walk, out, host, item)
+				self.emit_item_both(world, walk, out, host, item)
 				walk.owned_param = ""
 				out.record(item.span, again)
 				out.push("\n")
@@ -200,7 +237,7 @@ impl EmitState {
 				walk.field_owners.insert(parameter.clone(), on.clone())
 				let st = out.mark()
 				host.refuse_unwritten_item(item)
-				self.emit_item(world, walk, out, host, item)
+				self.emit_item_both(world, walk, out, host, item)
 				out.record(item.span, st)
 				out.push("\n")
 				walk.field_names.remove(parameter)
@@ -251,7 +288,7 @@ impl EmitState {
 			at += 1
 			let st = out.mark()
 			host.refuse_unwritten_item(item)
-			self.emit_item(world, walk, out, host, item)
+			self.emit_item_both(world, walk, out, host, item)
 			out.record(item.span, st)
 			out.push("\n")
 			walk.value_copy = null
@@ -273,8 +310,7 @@ impl EmitState {
 			}
 		}
 		if self.uses_driver(world) {
-			out.push("use winnow_grammar::rt::Parallelism;\n")
-			out.push("use winnow_grammar::ParseContext;\n")
+			out.push("use nikaia_std::parser_runtime::Parallelism;\n")
 		}
 		// Always, except in `std` itself, which is the prelude - see
 		// `Needs::preamble`, the copy of this that a program of several files
@@ -299,7 +335,7 @@ impl EmitState {
 	/// One struct per parameter list, a field per `:name`, and **generic in
 	/// every field**: nothing in `… WHERE id = :id …` says what `:id` is, so
 	/// the type comes from the argument at the call site and is monomorphised
-	/// there. Inventing `i32` here is exactly the guess ADR-grammar-lowering-v1 D2 forbids an
+	/// there. Inventing `i32` here is exactly the guess ADR-grammar-lowering-v2 D2 forbids an
 	/// emitter to make. A plain struct, passed by value: D5 asks for the
 	/// parameters on the stack.
 	fn emit_program_shadow_types(ref self, world: ref EmitWorld, mut out: EmitOut) {
@@ -465,12 +501,11 @@ pub comptime EMIT_PROGRAM_PLAIN_HEAP: ref String = "#[global_allocator]
 static NIKAIA_HEAP: nikaia_std::block::Classes = nikaia_std::block::Classes;"
 
 /// **The recursion limit at the root of every crate Nikaia generates**
-/// (#2714): rustc counts how deep winnow's one blanket `impl<F: FnMut>
-/// Parser for F` is instantiated within itself, so a grammar's closure
-/// parsers on its longest rule chain count against the limit, and a grammar
-/// of some 70 chained rules passes rustc's default of 128 (yaml's did). A
-/// proc macro cannot set a crate attribute, so the crate root's writer does,
-/// with the value `crates/nikaia/src/lib.rs` already proves for the
+/// (#2714): rustc counts how deep a generated parser's closures are
+/// instantiated within one another, so the parsers on a grammar's longest
+/// rule chain count against the limit, and a grammar of some 70 chained rules
+/// passes rustc's default of 128 (yaml's did). A module cannot set a crate
+/// attribute, so the crate root's writer does, with the value `crates/nikaia/src/lib.rs` already proves for the
 /// compiler's own grammar closure (ADR-prover-stated-facts-v1 D3). Finite still: a cycle is
 /// reported, only later.
 pub comptime EMIT_PROGRAM_RECURSION_LIMIT: ref String = "#![recursion_limit = \"512\"]\n"

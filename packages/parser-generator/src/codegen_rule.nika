@@ -3,8 +3,7 @@
 impl Codegen {
 	pub fn generate_rule(mut self, rule: ref Rule) -> Vec[Tok] sync {
 		self.current_rule = rule.name.clone()
-		let state_bound = self.state_bound()
-		let ctx_param = self.ctx_param(state_bound)
+		let ctx_param = self.ctx_param()
 		if is_template(rule) {
 			// Template rules are not compiled as functions of their own.
 			// They are inlined directly at the call site in expr.rs via AST substitution.
@@ -17,7 +16,6 @@ impl Codegen {
 		let fn_name = ident(f"parse_{rule_name_str}")
 		let input_ty = self.input_ty()
 		let ret_type = ty_toks(rule.return_type)
-		let err_type = q("::winnow_grammar::ParseError", [])
 
 		let mut params_tokens: Vec[Vec[Tok]] = []
 		let mut inner_params_tokens: Vec[Vec[Tok]] = []
@@ -84,7 +82,7 @@ impl Codegen {
 			[
 				("lifetimes", each_followed(rule_lifetimes, ",")),
 				("ctx_param", ctx_param),
-				("others", each_preceded(rule_others, ",")),
+				("others", each_followed(rule_others, ",")),
 			],
 		)
 
@@ -107,28 +105,19 @@ impl Codegen {
 			}
 		}
 
-		// **The `impl Parser` here must keep the `mixed_site` span.** The
-		// parser it stands for holds the rule's parameters, and a parameter
-		// of reference type (`names: &Names`) has a lifetime the opaque type
-		// must capture. Edition 2024 captures every lifetime in scope, also
-		// the elided ones; 2021 captures none it is not told to, and fails
-		// with E0700. Which edition applies is the span's: `mixed_site` is
-		// this crate's (2024), `call_site` would be the user's. A
-		// `+ use<..>` cannot do it instead: it cannot name two elided
-		// lifetimes (`a: &A, b: &B`). `tests/ref_param_test.rs` checks it.
+		// The closure holds the rule's parameters, and a parameter of reference
+		// type (`names: &Names`) has a lifetime the opaque type captures:
+		// edition 2024 captures every lifetime in scope, also the elided ones.
+		// `tests/ref_param_test.rs` checks it.
 		let outer_fn = q("
 			#docs
-			#vis fn #fn_name<#outer_generics> (#params) -> impl ::winnow::Parser<
-				#input_ty,
-				#ret_type,
-				#err_type
-			>
+			#vis fn #fn_name<#outer_generics> (#params) -> impl ::core::ops::FnMut(&mut #input_ty) -> ::core::result::Result<#ret_type, __wg::ParseError>
 			where
 				#where_preds
 			{
 				#outer_fn_body
 			}
-		", [("docs", docs), ("vis", vis), ("fn_name", fn_name), ("outer_generics", outer_generics), ("params", joined(params_tokens, ",")), ("input_ty", input_ty), ("ret_type", ret_type), ("err_type", err_type), ("where_preds", where_preds), ("outer_fn_body", outer_fn_body)])
+		", [("docs", docs), ("vis", vis), ("fn_name", fn_name), ("outer_generics", outer_generics), ("params", joined(params_tokens, ",")), ("input_ty", input_ty), ("ret_type", ret_type), ("where_preds", where_preds), ("outer_fn_body", outer_fn_body)])
 
 		let frame_fns = self.generate_frame_fns(rule)
 		let mut stream_fns: Vec[Tok] = []
@@ -189,8 +178,8 @@ impl Codegen {
 				#loop_body
 				break;
 			}
-			::core::result::Result::Ok(#lhs)
-		", [("lhs", lhs_ident), ("base_parser", base_parser), ("loop_body", loop_body)])
+			#done
+		", [("done", ok(lhs_ident)), ("lhs", lhs_ident), ("base_parser", base_parser), ("loop_body", loop_body)])
 	}
 
 	// `parse_<rule>_inner`: the rule's body, generic over the error type,
@@ -205,76 +194,66 @@ impl Codegen {
 	) -> Vec[Tok] {
 		let rt_error = self.rt_error()
 		let input_ty = self.input_ty()
-		let state_bound = self.state_bound()
-		let ctx_param = self.ctx_param(state_bound)
-		let ws_param = self.ctx_param([])
+		let ctx_param = self.ctx_param()
 		let rule_name_str = rule.name
 		let inner_fn_name = self.inner_name(rule_name_str, self.edge_copy())
-		let ret_type = ty_toks(rule.return_type)
 		// The public parser reports `ParseError`; inside, the rule is generic
 		// over its error type `__WgEr` (ADR 17): the entry point instantiates it
 		// twice, once with `EmptyError` for the fast pass and once with
 		// `ParseError` for the diagnosing one.
-		let inner_err_type = q("::winnow::error::ErrMode<__WgEr>", [])
+		let answer = ok_type(rule.return_type)
 
 		let gen_params = generic_params(rule.generics)
 		let (rule_lifetimes, rule_others) = split_generics(gen_params)
 		let all_generics = q("
-			'a, #lifetimes #ctx_param,
-			__WgEr: #rt_error #others
-		", [("lifetimes", each_followed(rule_lifetimes, ",")), ("ctx_param", ctx_param), ("rt_error", rt_error), ("others", each_preceded(rule_others, ","))])
+			'a, #lifetimes #ctx_param
+			__WgEr: #rt_error, #others
+		", [("lifetimes", each_followed(rule_lifetimes, ",")), ("ctx_param", ctx_param.clone()), ("rt_error", rt_error.clone()), ("others", each_followed(rule_others, ","))])
 
 		let ws = self.ws()
 		let mut ws_shadow: Vec[Tok] = []
 		if rule_name_str == "WS" {
 			ws_shadow = q("
 				#[allow(dead_code)]
-				fn #ws<'a, #ws_param, __WgEr>(_: &mut #input_ty) -> ::winnow::Result<(), ::winnow::error::ErrMode<__WgEr>> {
-					::core::result::Result::Ok(())
+				fn #ws<'a, #ctx_param __WgEr: #rt_error>(_: &mut #input_ty) -> #answer {
+					#done
 				}
-			", [("ws", ws), ("ws_param", ws_param), ("input_ty", input_ty.clone())])
+				#skips
+			", [("skips", self.skip_nothing_fns()), ("ws", ws), ("ctx_param", ctx_param), ("rt_error", rt_error), ("input_ty", input_ty.clone()), ("answer", ok_type(q("()", []))), ("done", ok_unit())])
 		}
 		let name_lit = str_lit(rule_name_str)
+		let within = entered(q(
+			"__wg::within_rule__sync::<_, _, __WgEr, _>(input, #body, #name)",
+			[("body", called(q("__wgl_body(input)", []))), ("name", name_lit.clone())],
+		))
 
 		return q("
 			#[allow(dead_code)]
-			fn #inner_fn_name<#all_generics>(input: &mut #input_ty, #inner_params) -> ::winnow::Result<#ret_type, #inner_err_type>
+			#inline
+			fn #inner_fn_name<#all_generics>(input: &mut #input_ty, #inner_params) -> #answer
 			where
 				#where_preds
 			{
-				use ::winnow::Parser;
-
 				#ws_shadow
 
-				let mut __wgl_body = |input: &mut #input_ty| -> ::winnow::Result<#ret_type, #inner_err_type> {
-					use ::winnow::prelude::*;
+				let __wgl_body = |input: &mut #input_ty| -> #answer {
 					#body
 				};
-				#[cfg(not(feature = \"trace\"))]
-				if !<__WgEr as ::winnow_grammar::Diagnostics>::RECORDING {
+				if !<__WgEr as __wg::Diagnostics>::recording() {
 					return __wgl_body(input);
 				}
-				let mut __wgl_parser = ::winnow::Parser::context(__wgl_body, ::winnow::error::StrContext::Label(#name));
-
-				if <__WgEr as ::winnow_grammar::Diagnostics>::RECORDING {
-					::winnow_grammar::Ctx::cx_mut(&mut input.state).rules.push(#name);
+				{
+					let __wgl_context = #context;
+					__wgl_context.rules.push(::core::convert::Into::into(#name));
 				}
-				let __wgl_result = {
-					#[cfg(feature = \"trace\")]
-					{
-						::winnow::combinator::trace(#name, __wgl_parser).parse_next(input)
-					}
-					#[cfg(not(feature = \"trace\"))]
-					{
-						__wgl_parser.parse_next(input)
-					}
-				};
-				if <__WgEr as ::winnow_grammar::Diagnostics>::RECORDING {
-					::winnow_grammar::Ctx::cx_mut(&mut input.state).rules.pop();
+				let __wgl_result = #within;
+				{
+					let __wgl_context = #context;
+					__wgl_context.rules.pop();
 				}
 				__wgl_result
 			}
-		", [("inner_fn_name", inner_fn_name), ("all_generics", all_generics), ("input_ty", input_ty), ("inner_params", joined(inner_params_tokens, ",")), ("ret_type", ret_type), ("inner_err_type", inner_err_type), ("where_preds", where_preds.clone()), ("ws_shadow", ws_shadow), ("body", body.clone()), ("name", name_lit)])
+		", [("inline", if self.item_rules.contains(rule_name_str) { q("#[inline]", []) } else { [] }), ("inner_fn_name", inner_fn_name), ("all_generics", all_generics), ("input_ty", input_ty), ("inner_params", joined(inner_params_tokens, ",")), ("answer", answer), ("where_preds", where_preds.clone()), ("ws_shadow", ws_shadow), ("body", body.clone()), ("context", self.context_of(ident("input"))), ("within", within), ("name", name_lit)])
 	}
 
 	// The body of the public `parse_<rule>()`: the entry point running the
@@ -284,7 +263,6 @@ impl Codegen {
 		let rule_name_str = rule.name
 		let inner_fn_name = ident(f"parse_{rule_name_str}_inner")
 		let ret_type = ty_toks(rule.return_type)
-		let err_type = q("::winnow_grammar::ParseError", [])
 
 		// The entry point tolerates whitespace around the input - except on a
 		// `par_fold` rule. Its parser runs once per *piece* when the input is
@@ -296,28 +274,25 @@ impl Codegen {
 		// rejected in the sequential parse. Skipping nothing makes the two
 		// agree on every input, which is the property `par_fold` promises.
 		let is_par_fold = self.frames.par_folds.contains_key(rule_name_str)
-		let mut ws_before: Vec[Tok] = []
-		let mut ws_after: Vec[Tok] = []
-		if !is_par_fold && !self.ws_empty {
-			ws_before = q("::winnow_grammar::rt::skip_trivia(WS, input)?;", [])
-			ws_after = q("::winnow_grammar::rt::skip_trivia(WS, input)?;", [])
+		let mut ws: Vec[Tok] = []
+		if !is_par_fold {
+			ws = self.skip_stmt(false)
 		}
 
 		// The entry point runs the rule twice at most: a fast pass with
 		// `EmptyError`, and - only if that fails - the diagnosing pass with
-		// `ParseError`, whose error is the one reported (ADR 17). The typed
-		// `let` names the error type of each pass; a turbofish could not,
-		// because it would have to spell every generic of the rule.
-		let fast_err = q("::winnow::error::ErrMode<::winnow::error::EmptyError>", [])
-		let slow_err = q("::winnow::error::ErrMode<#err_type>", [("err_type", err_type.clone())])
+		// `ParseError`, whose error is the one reported (ADR 17). The pass
+		// names its error type, as a rule does.
 		let args = joined(arg_names, ",")
 		let pass_template = "
-			|input: &mut #input_ty| -> ::winnow::Result<#ret_type, #err> {
-				#ws_before
-				let __wgl_result: ::winnow::Result<#ret_type, #err> = #inner_fn_name(input, #args);
-				let __wgl_result = __wgl_result?;
-				#ws_after
-				::core::result::Result::Ok(__wgl_result)
+			|input: &mut #input_ty| -> ::core::result::Result<#ret_type, ::std::boxed::Box<dyn ::std::error::Error>> {
+				type __WgEr = #err;
+				(|| -> #answer {
+					#ws
+					let __wgl_result = #inner_fn_name(input, #args)?;
+					#ws
+					::core::result::Result::Ok(__wgl_result)
+				})().map_err(::nikaia_std::error::Held::boxed)
 			}
 		"
 		let fast = q(
@@ -325,11 +300,11 @@ impl Codegen {
 			[
 				("input_ty", input_ty.clone()),
 				("ret_type", ret_type.clone()),
-				("err", fast_err),
-				("ws_before", ws_before.clone()),
+				("answer", ok_type(ret_type)),
+				("err", q("__wg::EmptyError", [])),
+				("ws", ws.clone()),
 				("inner_fn_name", inner_fn_name.clone()),
 				("args", args.clone()),
-				("ws_after", ws_after.clone()),
 			],
 		)
 		let slow = q(
@@ -337,31 +312,37 @@ impl Codegen {
 			[
 				("input_ty", input_ty.clone()),
 				("ret_type", ret_type.clone()),
-				("err", slow_err),
-				("ws_before", ws_before),
+				("answer", ok_type(ret_type)),
+				("err", q("__wg::ParseError", [])),
+				("ws", ws),
 				("inner_fn_name", inner_fn_name),
 				("args", args),
-				("ws_after", ws_after),
 			],
 		)
 		// A `par_fold` rule replays from the item the fast pass stopped in.
-		let mut entry = q("::winnow_grammar::rt::entry", [])
+		let mut entry = q(
+			"__wg::entry__sync(input, #fast, #slow)",
+			[("fast", fast.clone()), ("slow", slow.clone())],
+		)
 		if is_par_fold {
-			entry = q("::winnow_grammar::rt::entry_framed", [])
+			entry = q(
+				"__wg::entry_framed__sync(input, #fast, &mut #slow)",
+				[("fast", fast), ("slow", slow)],
+			)
 		}
 
 		// The lines an error made in the parse is placed by are this input's.
 		let mut forget: Vec[Tok] = []
 		if makes_values(self.grammar_) {
-			forget = q("::winnow_grammar::rt::forget_place(input);", [])
+			forget = q("__wg::forget_place(input);", [])
 		}
 
 		return q("
-			move |input: &mut #input_ty| -> ::winnow::Result<#ret_type, #err_type> {
+			move |input: &mut #input_ty| -> ::core::result::Result<#ret_type, __wg::ParseError> {
 				#forget
-				#entry(input, #fast, #slow)
+				#entry
 			}
-		", [("input_ty", input_ty), ("ret_type", ret_type), ("err_type", err_type), ("forget", forget), ("entry", entry), ("fast", fast), ("slow", slow)])
+		", [("input_ty", input_ty), ("ret_type", ret_type), ("forget", forget), ("entry", reported(entry))])
 	}
 
 	// The functions for parsing in pieces, next to the rule's parser:
@@ -379,13 +360,14 @@ impl Codegen {
 	fn generate_frame_fns(ref self, rule: ref Rule) -> Vec[Tok] {
 		// A piece holds its own context, made by `new_context`.
 		let input_ty = self.held_input_ty()
-		let rts = self.rts()
 		// What the entry points take: `&str`, or `&[u8]` under `input bytes;`.
 		let mut slice = q("str", [])
+		let mut held = q("input.as_bytes()", [])
 		if self.is_bytes() {
 			slice = q("[u8]", [])
+			held = q("input", [])
 		}
-		let state_bound = self.state_bound()
+		let state_param = self.state_param()
 		let rule_name_str = rule.name
 		let vis = rule.vis.clone()
 		let frames_fn = ident(f"frames_{rule_name_str}")
@@ -406,9 +388,12 @@ impl Codegen {
 			#[doc = r\" with the rule's parser and combine the results.\"]
 			#[allow(dead_code)]
 			#vis fn #frames_fn(input: &#slice, n: usize) -> ::std::vec::Vec<::core::ops::Range<usize>> {
-				#rts::frames(input, #boundary, n)
+				__wg::frames(#held, #boundary.as_bytes(), n as i64)
+					.into_iter()
+					.map(|(__wgl_from, __wgl_to)| (__wgl_from as usize)..(__wgl_to as usize))
+					.collect()
 			}
-		", [("vis", vis.clone()), ("frames_fn", frames_fn), ("slice", slice.clone()), ("rts", rts), ("boundary", boundary_lit.clone())])
+		", [("vis", vis.clone()), ("frames_fn", frames_fn), ("slice", slice.clone()), ("held", held), ("boundary", boundary_lit.clone())])
 
 		let mut merge: Vec[Tok]? = null
 		if rule.variants.len() > 0 && rule.variants[0].pattern.len() > 0 {
@@ -428,6 +413,15 @@ impl Codegen {
 				if !borrows_input(ret_type) {
 					reader = self.generate_reader_fns(rule, b, inner_fn, merge_fn)
 				}
+				let pieces = reported(self.pieces_call(
+					"fold_pieces",
+					q("input", []),
+					boundary_lit,
+					input_ty,
+					ret_type,
+					inner_fn,
+					merge_fn,
+				))
 				// A block lives for one step; a result that borrows it
 				// cannot outlive it (ADR 27 §1).
 				q("
@@ -454,14 +448,14 @@ impl Codegen {
 					#[doc = r\" must start empty per piece instead of being copied\"]
 					#[doc = r\" wants `parse_…_pieces_with` - ADR 19.\"]
 					#[allow(dead_code)]
-					#vis fn #pieces_fn<'a, __WgS: ::std::fmt::Debug + Clone #state_bound>(
+					#vis fn #pieces_fn<'a, #state_param>(
 						input: &'a #slice,
-						__wgl_context: &::winnow_grammar::ParseContext<__WgS>,
-						__wgl_how: ::winnow_grammar::rt::Parallelism,
-					) -> ::core::result::Result<#ret_type, ::winnow_grammar::ParseError>
+						__wgl_context: &__wg::ParseContext<__WgS>,
+						__wgl_how: __wg::Parallelism,
+					) -> ::core::result::Result<#ret_type, __wg::ParseError>
 					where
-						__WgS: ::std::fmt::Debug + Clone + Sync,
-						#ret_type: Send,
+						__WgS: ::core::marker::Sync,
+						#ret_type: ::core::marker::Send + ::core::marker::Sync,
 					{
 						#pieces_with_fn(input, || __wgl_context.clone(), __wgl_how)
 					}
@@ -476,30 +470,17 @@ impl Codegen {
 					#[doc = r\" interner gives every piece its own numbering, and\"]
 					#[doc = r\" symbols from two pieces are then not comparable.\"]
 					#[allow(dead_code)]
-					#vis fn #pieces_with_fn<'a, __WgS: ::std::fmt::Debug + Clone #state_bound>(
+					#vis fn #pieces_with_fn<'a, #state_param>(
 						input: &'a #slice,
-						__wgl_new_context: impl Fn() -> ::winnow_grammar::ParseContext<__WgS> + Sync,
-						__wgl_how: ::winnow_grammar::rt::Parallelism,
-					) -> ::core::result::Result<#ret_type, ::winnow_grammar::ParseError>
+						__wgl_new_context: impl ::core::ops::Fn() -> __wg::ParseContext<__WgS> + ::core::marker::Send + ::core::marker::Sync,
+						__wgl_how: __wg::Parallelism,
+					) -> ::core::result::Result<#ret_type, __wg::ParseError>
 					where
-						__WgS: ::std::fmt::Debug + Clone,
-						#ret_type: Send,
+						#ret_type: ::core::marker::Send + ::core::marker::Sync,
 					{
-						::winnow_grammar::rt::fold_pieces(
-							input,
-							#boundary,
-							__wgl_how,
-							__wgl_new_context,
-							|__wgl_piece: &mut #input_ty| -> ::winnow::Result<#ret_type, ::winnow::error::ErrMode<::winnow::error::EmptyError>> {
-								#inner_fn(__wgl_piece)
-							},
-							|__wgl_piece: &mut #input_ty| -> ::winnow::Result<#ret_type, ::winnow::error::ErrMode<::winnow_grammar::ParseError>> {
-								#inner_fn(__wgl_piece)
-							},
-							#merge_fn,
-						)
+						#pieces
 					}
-				", [("reader", reader), ("vis", vis), ("merge_fn", merge_fn), ("ret_type", ret_type), ("m", expr_toks(m)), ("pieces_fn", pieces_fn), ("state_bound", state_bound), ("slice", slice), ("pieces_with_fn", pieces_with_fn), ("boundary", boundary_lit), ("input_ty", input_ty), ("inner_fn", inner_fn)])
+				", [("reader", reader), ("vis", vis), ("merge_fn", merge_fn), ("ret_type", ret_type), ("m", expr_toks(m)), ("pieces_fn", pieces_fn), ("state_param", state_param), ("slice", slice), ("pieces_with_fn", pieces_with_fn), ("pieces", pieces)])
 			}
 			null => []
 		}
@@ -510,8 +491,50 @@ impl Codegen {
 		", [("frames", frames), ("driver", driver)])
 	}
 
+	// The call of `fold_pieces` or `fold_pieces_counted` over `source`: a fast
+	// pass and a diagnosing one of the rule for each piece, and the merge.
+	fn pieces_call(
+		ref self,
+		name: String,
+		source: Vec[Tok],
+		boundary: ref Vec[Tok],
+		input_ty: ref Vec[Tok],
+		ret_type: ref Vec[Tok],
+		inner_fn: ref Vec[Tok],
+		merge_fn: ref Vec[Tok],
+	) -> Vec[Tok] {
+		let mut bytes = q("#source.as_bytes()", [("source", source.clone())])
+		let mut piece = ident_path("text_piece")
+		if self.is_bytes() {
+			bytes = source.clone()
+			piece = ident_path("bytes_piece")
+		}
+		// The context's own parameter comes before the error's, where the rule
+		// has one.
+		let context = if self.ctx_param().is_empty() { "" } else { "_, " }
+		let fast = q(f"#inner_fn::<{context}__wg::EmptyError>", [("inner_fn", inner_fn.clone())])
+		let told = q(f"#inner_fn::<{context}__wg::ParseError>", [("inner_fn", inner_fn.clone())])
+		return q("
+			#fold(
+				#bytes,
+				#boundary,
+				&__wgl_how,
+				&|__wgl_from: i64, __wgl_to: i64| {
+					let mut __wgl_piece = <#input_ty>::new(#piece(#source, __wgl_from, __wgl_to), __wgl_new_context());
+					__wg::parse_piece(
+						&mut __wgl_piece,
+						__wgl_from,
+						|__wgl_piece| #fast(__wgl_piece).map_err(::nikaia_std::error::Held::boxed),
+						&mut |__wgl_piece| #told(__wgl_piece).map_err(::nikaia_std::error::Held::boxed),
+					)
+				},
+				&|__wgl_a: #ret_type, __wgl_b: #ret_type| -> #ret_type { #merge_fn(__wgl_a, __wgl_b) },
+			)
+		", [("fold", ident_path(name)), ("bytes", bytes), ("piece", piece), ("source", source), ("boundary", boundary.clone()), ("input_ty", input_ty.clone()), ("ret_type", ret_type.clone()), ("fast", fast), ("told", told), ("merge_fn", merge_fn.clone())])
+	}
+
 	// `parse_<rule>_reader` and `parse_<rule>_reader_with` on a `par_fold`
-	// rule: its input read from a `std::io::Read` in blocks, each cut at
+	// rule: its input read from a `Source` in blocks, each cut at
 	// the last boundary in it and parsed with `parse_<rule>_pieces_with`
 	// (ADR 27 §1). A text grammar's block is checked as UTF-8 first.
 	fn generate_reader_fns(
@@ -521,21 +544,38 @@ impl Codegen {
 		inner_fn: ref Vec[Tok],
 		merge_fn: ref Vec[Tok],
 	) -> Vec[Tok] {
-		// The input of a block, whose lifetime is the block's: the result
-		// does not borrow it.
-		let mut input_ty_elided = q("::winnow_grammar::ParseInput<'_, __WgS>", [])
-		if self.is_bytes() {
-			input_ty_elided = q("::winnow_grammar::ParseBytes<'_, __WgS>", [])
-		}
-		let state_bound = self.state_bound()
+		let state_param = self.state_param()
 		let vis = rule.vis.clone()
 		let ret_type = ty_toks(rule.return_type)
 		let reader_fn = ident(f"parse_{rule.name}_reader")
 		let reader_with_fn = ident(f"parse_{rule.name}_reader_with")
 		let mut view: Vec[Tok] = []
 		if !self.is_bytes() {
-			view = q("let __wgl_block = ::winnow_grammar::rt::text_block(__wgl_block)?;", [])
+			view = q("let __wgl_block = __wg::text_block(__wgl_block)?;", [])
 		}
+		let boundary_lit = str_lit(boundary)
+		let pieces = self.pieces_call(
+			"fold_pieces_counted",
+			q("__wgl_block", []),
+			boundary_lit,
+			self.held_input_ty(),
+			ret_type,
+			inner_fn,
+			merge_fn,
+		)
+		let folded = reported(q("
+			__wg::fold_reader__sync(
+				&mut __wgl_reader,
+				#boundary,
+				&__wgl_reading,
+				&__wgl_positions,
+				&mut |__wgl_block: &[u8]| -> ::core::result::Result<(#ret_type, i64), ::std::boxed::Box<dyn ::std::error::Error>> {
+					#view
+					#pieces
+				},
+				&mut |__wgl_a: #ret_type, __wgl_b: #ret_type| #merge_fn(__wgl_a, __wgl_b),
+			)
+		", [("boundary", boundary_lit), ("ret_type", ret_type.clone()), ("view", view), ("pieces", pieces), ("merge_fn", merge_fn.clone())]))
 		return q("
 			#[doc = r\" Parses what `reader` yields, in blocks of `reading.block`\"]
 			#[doc = r\" bytes: each block is cut just past the last frame boundary in\"]
@@ -545,15 +585,15 @@ impl Codegen {
 			#[doc = r\" in memory, in a buffer of at most `reading.max_frame` plus one\"]
 			#[doc = r\" block. An error is at its offset in the stream - ADR 27.\"]
 			#[allow(dead_code)]
-			#vis fn #reader_fn<__WgS: ::std::fmt::Debug + Clone #state_bound>(
-				__wgl_reader: impl ::std::io::Read,
-				__wgl_context: &::winnow_grammar::ParseContext<__WgS>,
-				__wgl_how: ::winnow_grammar::rt::Parallelism,
-				__wgl_reading: ::winnow_grammar::rt::Reading,
-			) -> ::core::result::Result<#ret_type, ::winnow_grammar::ParseError>
+			#vis fn #reader_fn<#state_param>(
+				__wgl_reader: impl __wg::Source,
+				__wgl_context: &__wg::ParseContext<__WgS>,
+				__wgl_how: __wg::Parallelism,
+				__wgl_reading: __wg::Reading,
+			) -> ::core::result::Result<#ret_type, __wg::ParseError>
 			where
-				__WgS: ::std::fmt::Debug + Clone + Sync,
-				#ret_type: Send,
+				__WgS: ::core::marker::Sync,
+				#ret_type: ::core::marker::Send + ::core::marker::Sync,
 			{
 				#reader_with_fn(__wgl_reader, || __wgl_context.clone(), __wgl_how, __wgl_reading)
 			}
@@ -561,42 +601,19 @@ impl Codegen {
 			#[doc = r\" [`#reader_fn`] with a context *built* per piece rather than\"]
 			#[doc = r\" cloned - see `parse_…_pieces_with`.\"]
 			#[allow(dead_code)]
-			#vis fn #reader_with_fn<__WgS: ::std::fmt::Debug + Clone #state_bound>(
-				__wgl_reader: impl ::std::io::Read,
-				__wgl_new_context: impl Fn() -> ::winnow_grammar::ParseContext<__WgS> + Sync,
-				__wgl_how: ::winnow_grammar::rt::Parallelism,
-				__wgl_reading: ::winnow_grammar::rt::Reading,
-			) -> ::core::result::Result<#ret_type, ::winnow_grammar::ParseError>
+			#vis fn #reader_with_fn<#state_param>(
+				mut __wgl_reader: impl __wg::Source,
+				__wgl_new_context: impl ::core::ops::Fn() -> __wg::ParseContext<__WgS> + ::core::marker::Send + ::core::marker::Sync,
+				__wgl_how: __wg::Parallelism,
+				__wgl_reading: __wg::Reading,
+			) -> ::core::result::Result<#ret_type, __wg::ParseError>
 			where
-				__WgS: ::std::fmt::Debug + Clone,
-				#ret_type: Send,
+				#ret_type: ::core::marker::Send + ::core::marker::Sync,
 			{
 				let __wgl_positions = __wgl_new_context().positions;
-				::winnow_grammar::rt::fold_reader_as(
-					__wgl_reader,
-					#boundary,
-					__wgl_reading,
-					__wgl_positions,
-					|__wgl_block: &[u8]| {
-						#view
-						::winnow_grammar::rt::fold_pieces_counted(
-							__wgl_block,
-							#boundary,
-							__wgl_how,
-							&__wgl_new_context,
-							|__wgl_piece: &mut #input_ty_elided| -> ::winnow::Result<#ret_type, ::winnow::error::ErrMode<::winnow::error::EmptyError>> {
-								#inner_fn(__wgl_piece)
-							},
-							|__wgl_piece: &mut #input_ty_elided| -> ::winnow::Result<#ret_type, ::winnow::error::ErrMode<::winnow_grammar::ParseError>> {
-								#inner_fn(__wgl_piece)
-							},
-							#merge_fn,
-						)
-					},
-					|__wgl_a, __wgl_b| #merge_fn(__wgl_a, __wgl_b),
-				)
+				#folded
 			}
-		", [("vis", vis), ("reader_fn", reader_fn), ("state_bound", state_bound), ("ret_type", ret_type), ("reader_with_fn", reader_with_fn), ("boundary", str_lit(boundary)), ("view", view), ("input_ty_elided", input_ty_elided), ("inner_fn", inner_fn.clone()), ("merge_fn", merge_fn.clone())])
+		", [("vis", vis), ("reader_fn", reader_fn), ("state_param", state_param), ("ret_type", ret_type), ("reader_with_fn", reader_with_fn), ("folded", folded)])
 	}
 }
 

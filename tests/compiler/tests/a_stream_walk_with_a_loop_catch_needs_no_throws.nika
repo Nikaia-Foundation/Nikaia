@@ -4,7 +4,7 @@
 // that walks one says `throws`: the entry called in the head, held in a `let`
 // first, mapped, and walked in a lambda.
 
-use std::winnow_grammar
+use std::parsing
 
 grammar Lines {
 	rule WS = "" -> { }

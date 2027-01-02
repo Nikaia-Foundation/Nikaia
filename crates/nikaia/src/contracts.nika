@@ -2,6 +2,7 @@ use std::collections
 use std::env
 use std::fs
 use std::hash
+use std::parsing
 use std::text
 use std::time
 use compiler
@@ -485,7 +486,7 @@ impl InferHost {
 			}
 			let mut sources: Vec[ref String] = []
 			let mut programs: Vec[ref compiler::Program] = []
-			let mut words: Vec[ref winnow_grammar::InternerContext] = []
+			let mut words: Vec[ref parsing::InternerContext] = []
 			for unit in self.units {
 				sources.push("")
 				programs.push(unit.program)

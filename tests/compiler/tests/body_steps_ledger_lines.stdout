@@ -1,0 +1,4 @@
+--check -> 1
+body-steps: `Seq::skip` in std.contracts does not say what its result looks into, and scripts/body-steps.txt has no line for it: --add STEP writes the line that names the step taking it in
+body-steps: `Vec::first` in std.contracts does not say what its result looks into, and scripts/body-steps.txt has no line for it: --add STEP writes the line that names the step taking it in
+body-steps: `HashMap::entry` in std.contracts does not say what its result looks into, and scripts/body-steps.txt has no line for it: --add STEP writes the line that names the step taking it in

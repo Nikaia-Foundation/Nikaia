@@ -227,7 +227,7 @@ pub(crate) fn arith_library_listed(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
 pub(crate) fn arith_extend_text(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: &Expr, value: &Expr, compound: bool) -> String {
     if !compound { return String::from("a.extend(b)"); }
     match target {
-        Expr::Variable(bound, _) => { let bound = *bound; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(bound), __nikaia_f1 = written_expression(world.words, value)] 9 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.extend({})", __nikaia_f0, __nikaia_f1) },
+        Expr::Variable(bound, _) => { let bound = *bound; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(&bound), __nikaia_f1 = written_expression(world.words, value)] 9 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.extend({})", __nikaia_f0, __nikaia_f1) },
         _ => String::from("a.extend(b)"),
     }
 }
@@ -247,7 +247,7 @@ pub(crate) fn arith_a_plain_number(ty: &Ty) -> bool {
 
 pub(crate) fn arith_a_variable(side: &Expr, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<String> {
     match side {
-        Expr::Variable(bound, _) => { let bound = *bound; Some(nikaia_std::block::Text::from(world.words.resolve(bound).to_string())) },
+        Expr::Variable(bound, _) => { let bound = *bound; Some(nikaia_std::block::Text::from(world.words.resolve(&bound).to_string())) },
         _ => None,
     }
 }
@@ -272,7 +272,7 @@ pub(crate) fn arith_a_named_call(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
 
 pub(crate) fn arith_the_variable_named(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, name: &str) -> bool {
     match expr {
-        Expr::Variable(n, _) => { let n = *n; world.words.resolve(n) == name },
+        Expr::Variable(n, _) => { let n = *n; world.words.resolve(&n) == name },
         _ => false,
     }
 }
@@ -481,8 +481,8 @@ impl CheckState {
             _ => return false,
         };
         if segments.len() != 2 { return false; }
-        let parameter: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(match segments.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return false })] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
-        let member: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(match segments.last().copied() { Some(__nikaia_value) => __nikaia_value, None => return false })] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+        let parameter: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(&match segments.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return false })] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+        let member: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(&match segments.last().copied() { Some(__nikaia_value) => __nikaia_value, None => return false })] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
         if !self.type_parameters.contains_key(nikaia_std::index::as_text(&parameter)) { return false; }
         self.nothing_says_what_a_parameter_can_do(&parameter, "function", &member, span);
         true
@@ -504,7 +504,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_name_of_an_open_comptime(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         match expr {
-            Expr::Variable(n, _) => { let n = *n; self.is_an_open_comptime(world.words.resolve(n)) },
+            Expr::Variable(n, _) => { let n = *n; self.is_an_open_comptime(world.words.resolve(&n)) },
             _ => false,
         }
     }
@@ -527,9 +527,9 @@ impl CheckState {
     pub(crate) fn a_standing_member(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         if self.flow.unrolling.is_some() && !self.a_member_of_another_turn(world, expr) { return false; }
         match expr {
-            Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; world.words.resolve(method) == "of" && !self.facts.method_callees.contains_key(&node_key(receiver)) || args.len() == 2 && self.facts.listed_calls.contains_key(&node_key(unsafe { nikaia_std::proven::read(&args, (1) as usize) })) || world.words.resolve(method) == "clone" && self.a_standing_member(world, receiver) },
-            Expr::SafeMethod { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; world.words.resolve(method) == "clone" && self.a_standing_member(world, receiver) },
-            Expr::Field { name, .. } => { let name = *name; world.words.resolve(name) == "default" },
+            Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; world.words.resolve(&method) == "of" && !self.facts.method_callees.contains_key(&node_key(receiver)) || args.len() == 2 && self.facts.listed_calls.contains_key(&node_key(unsafe { nikaia_std::proven::read(&args, (1) as usize) })) || world.words.resolve(&method) == "clone" && self.a_standing_member(world, receiver) },
+            Expr::SafeMethod { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; world.words.resolve(&method) == "clone" && self.a_standing_member(world, receiver) },
+            Expr::Field { name, .. } => { let name = *name; world.words.resolve(&name) == "default" },
             _ => false,
         }
     }
@@ -546,7 +546,7 @@ impl CheckState {
             Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
             Expr::Variable(name, _) => {
                 let name = *name;
-                check_core_turn_of(self, world.words.resolve(name)).is_none()
+                check_core_turn_of(self, world.words.resolve(&name)).is_none()
             },
             _ => false,
         }
@@ -572,7 +572,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_member_of_an_unknown(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         match expr {
-            Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; self.is_an_unknown_name(world, base) || self.an_unknown_part_of(world, base, world.words.resolve(name)) },
+            Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; self.is_an_unknown_name(world, base) || self.an_unknown_part_of(world, base, world.words.resolve(&name)) },
             Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); self.is_an_unknown_name(world, receiver) },
             _ => false,
         }
@@ -581,7 +581,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn an_unknown_part_of(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, base: &Expr, field: &str) -> bool {
         let local = match base {
-            Expr::Variable(n, _) => { let n = *n; match self.binding(world.words.resolve(n)) { Some(__nikaia_value) => __nikaia_value, None => return false } },
+            Expr::Variable(n, _) => { let n = *n; match self.binding(world.words.resolve(&n)) { Some(__nikaia_value) => __nikaia_value, None => return false } },
             _ => return false,
         };
         let parts = match local.ty {
@@ -604,7 +604,7 @@ impl CheckState {
             _ => return,
         };
         let name: String = match base {
-            Expr::Variable(n, _) => { let n = *n; nikaia_std::block::Text::from(world.words.resolve(n).to_string()) },
+            Expr::Variable(n, _) => { let n = *n; nikaia_std::block::Text::from(world.words.resolve(&n).to_string()) },
             _ => return,
         };
         let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -617,7 +617,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn is_an_unknown_name(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         match expr {
-            Expr::Variable(n, _) => { let n = *n; self.is_a_name_bound_unknown(world.words.resolve(n)) },
+            Expr::Variable(n, _) => { let n = *n; self.is_a_name_bound_unknown(world.words.resolve(&n)) },
             _ => false,
         }
     }

@@ -762,6 +762,7 @@ pub trait Diagnostics {
 }
 
 impl Diagnostics for ParseError {
+	@inline
 	fn recording() -> bool {
 		return true
 	}
@@ -863,60 +864,75 @@ impl Diagnostics for ParseError {
 pub struct EmptyError {}
 
 impl Diagnostics for EmptyError {
+	@inline
 	fn recording() -> bool {
 		return false
 	}
 
+	@inline
 	fn fail(_offset: i64, _rest: Bytes, _message: String) -> Self {
 		return EmptyError {}
 	}
 
+	@inline
 	fn item(keep self, _index: i64) -> Self {
 		return self
 	}
 
+	@inline
 	fn labelled(keep self, _start: i64, _label: String) -> Self {
 		return self
 	}
 
+	@inline
 	fn expected(keep self, _start: i64, _what: String) -> Self {
 		return self
 	}
 
+	@inline
 	fn in_lookahead(keep self) -> Self {
 		return self
 	}
 
+	@inline
 	fn counted_from(keep self, _at: i64) -> Self {
 		return self
 	}
 
+	@inline
 	fn from_parse_error(keep _e: ParseError) -> Self {
 		return EmptyError {}
 	}
 
+	@inline
 	fn into_parse_error(keep self) -> ParseError? {
 		return null
 	}
 
+	@inline
 	fn external(_offset: i64, _rest: Bytes, _message: String) -> Self {
 		return EmptyError {}
 	}
 
+	@inline
 	fn refusal(_offset: i64, _rest: Bytes, _message: String) -> Self {
 		return EmptyError {}
 	}
 
+	@inline
 	fn invalid_utf8(_offset: i64, _rest: Bytes, _byte: u8) -> Self {
 		return EmptyError {}
 	}
 
+	@inline
 	fn record[S](self, mut _cx: ParseContext[S], _start: i64) {
 	}
 
+	@inline
 	fn record_if_begun[S](self, mut _cx: ParseContext[S], _start: i64) {
 	}
 
+	@inline
 	fn keep[S](keep self, mut _cx: ParseContext[S], _start: i64) {
 	}
 }
@@ -1052,7 +1068,8 @@ test "a wide word has a wide caret" {
 	assert(error_at(
 		source,
 		2,
-	).render(source.bytes) == "unexpected token `é1b` at line 1, column 3\n   1 | a é1b c\n         ^^^")
+	).render(source.bytes)
+			== "unexpected token `é1b` at line 1, column 3\n   1 | a é1b c\n         ^^^")
 }
 
 test "an input that is not UTF-8" {

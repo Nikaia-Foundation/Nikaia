@@ -367,7 +367,7 @@ impl CxWasmJs {
         }
         nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(lines.join("\n"))] 230 + nikaia_std::block::room(__nikaia_f0), "const $IMPORTS = {{ env: {{ nikaia_random: $random, nikaia_monotonic: () => performance.now(), nikaia_wall: () => Date.now(), nikaia_timer: $timer, nikaia_io: $io, nikaia_write: $write }}, nikaia: {{\n  __nikaia_done: $done,\n{}\n}} }};\n", __nikaia_f0)
     }
-    pub fn entry(&mut self, words: &winnow_grammar::InternerContext, ctx: &CxCtx, entry: &CxEntry, symbol: &str, text_out: bool, pauses: bool) {
+    pub fn entry(&mut self, words: &parsing::InternerContext, ctx: &CxCtx, entry: &CxEntry, symbol: &str, text_out: bool, pauses: bool) {
         let by_value = entry.of_a_record(&ctx.records);
         let owner_name = match entry.owner.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),

@@ -5,6 +5,7 @@
 // declare, moved from the compiler's checker (ADR-294, #125, #558).
 
 use std::collections
+use std::parsing
 
 impl CheckState {
 	/// **The `enum`s of a package and of `std`**, under the names a consumer
@@ -138,7 +139,7 @@ impl CheckState {
 	fn names_a_grammar_rule(
 		ref self,
 		world: ref CheckWorld,
-		segments: ref Vec[winnow_grammar::Symbol],
+		segments: ref Vec[parsing::Symbol],
 	) -> bool sync {
 		let mut written: Vec[String] = []
 		for part in segments {
@@ -208,7 +209,7 @@ impl CheckState {
 	fn names_a_function_by_path(
 		ref self,
 		world: ref CheckWorld,
-		segments: ref Vec[winnow_grammar::Symbol],
+		segments: ref Vec[parsing::Symbol],
 	) -> bool sync {
 		let mut written: Vec[String] = []
 		for part in segments {

@@ -1,0 +1,54 @@
+// A trait says `once` of the code a method takes, and a lambda handed there
+// through the bound may give away what it captured (#6316, ADR-lambdas-v2 D6).
+
+trait Scoped {
+	fn with_it[R](mut self, once body: fn(mut n: i64) -> R sync) -> R sync
+}
+
+struct Plain {
+	n: i64,
+}
+
+impl Scoped for Plain {
+	fn with_it[R](mut self, body: fn(mut n: i64) -> R sync) -> R sync {
+		return body(self.n)
+	}
+}
+
+struct Nested {
+	inner: Plain,
+}
+
+impl Scoped for Nested {
+	fn with_it[R](mut self, body: fn(mut n: i64) -> R sync) -> R sync {
+		return self.inner.with_it(body)
+	}
+}
+
+fn kept_in[S: Scoped](mut s: S) -> Vec[String] sync {
+	let word: Vec[String] = [f"kept"]
+	return s.with_it fn(mut n) {
+		n += 1
+		word
+	}
+}
+
+// `once` names what it named before.
+struct Tally {
+	once: i64,
+}
+
+fn once(once: i64) -> i64 {
+	let twice = once + once
+	return twice
+}
+
+fn main() throws {
+	let mut p = Plain { n: 3 }
+	println(f"{kept_in(p).len()} {p.n}")
+	let mut nested = Nested { inner: Plain { n: 7 } }
+	println(f"{kept_in(nested).len()} {nested.inner.n}")
+	let tally = Tally { once: once(2) }
+	let once = tally.once
+	println(f"{once}")
+}

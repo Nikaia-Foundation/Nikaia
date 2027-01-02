@@ -1,0 +1,22 @@
+// `i64::MAX` and the other limits of Part I 2.2 are computed while the
+// program is built, alone, in a tuple and in arithmetic.
+comptime TOP: i64 = i64::MAX
+comptime BOTTOM: i64 = i64::MIN
+comptime UNSEEN: (i64, i64) = (0, i64::MAX)
+comptime BELOW: i64 = i64::MAX - 1
+comptime LIMITS: Array[i32, 2] = [i32::MIN, i32::MAX]
+comptime WIDE: u64 = u64::MAX
+comptime BYTE: u8 = u8::MAX
+comptime COUNT: u32 = u32::MAX
+comptime LOW: u32 = u32::MIN
+comptime PLAIN: i64 = int::MAX
+
+fn main() throws {
+	comptime HERE: i64 = i64::MAX
+	println(f"{TOP} {BOTTOM}")
+	println(f"{UNSEEN.0} {UNSEEN.1}")
+	println(f"{BELOW}")
+	println(f"{LIMITS[0]} {LIMITS[1]}")
+	println(f"{WIDE} {BYTE} {COUNT} {LOW}")
+	println(f"{PLAIN == TOP} {HERE == TOP}")
+}

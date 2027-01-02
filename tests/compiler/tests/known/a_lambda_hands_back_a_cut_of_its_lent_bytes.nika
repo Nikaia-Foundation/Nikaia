@@ -1,0 +1,8 @@
+// Known defect: A lambda that hands back a cut of its lent `Bytes`, as its function type says with `from`, is refused (NK1131, NK1104) (#6308)
+fn w(b: Bytes, p: fn(b: Bytes) -> Bytes from b throws) -> String from b throws {
+	return p(b).text()
+}
+
+fn main() throws {
+	println(w("abcdef".bytes, fn(b) { return b[0..<3] }))
+}

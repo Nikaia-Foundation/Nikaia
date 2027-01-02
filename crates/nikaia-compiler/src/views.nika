@@ -32,6 +32,7 @@
 // carries the view keeps carrying it.
 
 use std::collections
+use std::parsing
 use std::text
 
 /// One naked view parameter, and the place its view ends up.
@@ -56,10 +57,10 @@ pub struct Stored {
 	/// parameter again.
 	pub method: u32,
 	/// The parameter's interned name, for the same reason.
-	pub symbol: winnow_grammar::Symbol,
+	pub symbol: parsing::Symbol,
 	/// Where the view is carried by a struct **parameter** rather than the
 	/// subject: that parameter, whose buffer the view is written as a view of.
-	pub carrier: winnow_grammar::Symbol?,
+	pub carrier: parsing::Symbol?,
 }
 
 /// The kind of place a stored view reaches.
@@ -72,13 +73,13 @@ pub enum Destination {
 	Task,
 	/// A field of a **parameter** whose struct holds views: `s.label = name`
 	/// in `fn relabel(mut s: Summary, name: ref String)`.
-	ParamField { param: winnow_grammar::Symbol, owner: String, field: String, ty: String },
+	ParamField { param: parsing::Symbol, owner: String, field: String, ty: String },
 }
 
 /// What the compiler hands the walk: the interner and the two ledgers, in one
 /// struct so its declaration says whose data the views are.
 pub struct Asked {
-	pub names: ref winnow_grammar::InternerContext,
+	pub names: ref parsing::InternerContext,
 	pub own: ref Ledger,
 	pub library: ref Ledger,
 }
@@ -356,7 +357,7 @@ struct Here {
 	subject: Type?,
 	subject_fields: Vec[(String, Type)],
 	// The parameters and their written types.
-	declared: Vec[(winnow_grammar::Symbol, Type)],
+	declared: Vec[(parsing::Symbol, Type)],
 	// The declared result's name, where the result holds a view: handing a
 	// struct of it back is no store, because which parameter the result points
 	// into is decided for the whole function (D25, `rsrc_findings`).
@@ -374,7 +375,7 @@ struct Here {
 	backs: collections::BTreeSet[String],
 	// The parameters whose name the body binds again: a receiver so named may
 	// be of another type than the parameter's.
-	rebound: collections::BTreeSet[winnow_grammar::Symbol],
+	rebound: collections::BTreeSet[parsing::Symbol],
 	// The `mut` parameters whose type may hold a view: the places of ADR-tether-v1
 	// D27. A literal pushed into one is stored in the caller's place, which
 	// `places_stored_in` follows and the lowering gives the parameter's
@@ -410,8 +411,8 @@ enum PartOf {
 enum Root {
 	Subject,
 	SubjectField(String),
-	Param(winnow_grammar::Symbol),
-	ParamField(winnow_grammar::Symbol, String),
+	Param(parsing::Symbol),
+	ParamField(parsing::Symbol, String),
 	Elsewhere,
 }
 
@@ -605,7 +606,7 @@ fn package_borrowing_types(
 // The structs and enums that hold a view, directly or through another such
 // type - the emitter's `borrowing_structs`.
 fn borrowing_types(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 ) -> collections::BTreeSet[String] {
 	return borrowing_types_beside(names, items, collections::BTreeSet())
@@ -614,7 +615,7 @@ fn borrowing_types(
 // `borrowing_types`, with `beside` the names already known to hold one: the
 // types of the package's other files and of its dependencies.
 fn borrowing_types_beside(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	beside: collections::BTreeSet[String],
 ) -> collections::BTreeSet[String] {
@@ -665,7 +666,7 @@ fn borrowing_types_beside(
 }
 
 fn a_shape(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	name: String,
 	types: Vec[Type],
 	mut borrowing: collections::BTreeSet[String],
@@ -680,7 +681,7 @@ fn a_shape(
 }
 
 fn any_names_borrowing(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	types: ref Vec[Type],
 	borrowing: ref collections::BTreeSet[String],
 ) -> bool {
@@ -742,7 +743,7 @@ fn holds_view_written(ty: ref Type) -> bool {
 /// (D6, what a scanner that keeps its place holds) are `Match<'s>` and
 /// `Cursor<'s>` below the language, so a struct or enum that holds one holds a
 /// view, as one with a `ref String` field does.
-fn holds_std_view(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
+fn holds_std_view(names: ref parsing::InternerContext, ty: ref Type) -> bool {
 	if ty.is_view || ty.code != null {
 		return false
 	}
@@ -757,17 +758,23 @@ fn holds_std_view(names: ref winnow_grammar::InternerContext, ty: ref Type) -> b
 	return false
 }
 
+/// `std`'s views of a text, as a program writes them: each names a lifetime
+/// wherever it is written, as a struct that holds a view does.
+pub comptime STD_VIEWS: Array[ref String, 4] = [
+	"text::Match",
+	"std::text::Match",
+	"text::Cursor",
+	"std::text::Cursor",
+]
+
 /// Whether `name` is one of `std`'s views of a text, as a program writes it.
 fn std_view_name(name: String) -> bool {
-	return name == "text::Match"
-		|| name == "std::text::Match"
-		|| name == "text::Cursor"
-		|| name == "std::text::Cursor"
+	return STD_VIEWS.contains(name)
 }
 
 // Whether a type names a type that holds a view.
 fn names_borrowing(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	ty: ref Type,
 	borrowing: ref collections::BTreeSet[String],
 ) -> bool {
@@ -901,7 +908,7 @@ fn variant_types(
 // Every struct's and enum's fields, by the name that declares them; an enum's
 // variants are flattened into it.
 fn view_fields(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 ) -> collections::BTreeMap[String, Vec[(String, Type)]] {
 	let mut out: collections::BTreeMap[String, Vec[(String, Type)]] = collections::BTreeMap()
@@ -941,7 +948,7 @@ fn view_fields(
 
 /// A type as the source writes it, for a message to quote back: `ref X` is a
 /// view of an `X` (ADR-184 D1), and a view of `str` is a view of text (D2).
-fn written_type(names: ref winnow_grammar::InternerContext, ty: ref Type) -> String {
+fn written_type(names: ref parsing::InternerContext, ty: ref Type) -> String {
 	let mut out: String = ""
 	if ty.is_view {
 		out.push_str("ref ")
@@ -986,7 +993,7 @@ fn scan(
 		Item::Fn { name, receiver, args, config, ret_type, body, .. } => {
 			// A parameter and an option are the same thing here: both arrive
 			// from the caller and both are written with a type (Part I, 5.1).
-			let mut declared: Vec[(winnow_grammar::Symbol, Type)] = []
+			let mut declared: Vec[(parsing::Symbol, Type)] = []
 			let mut places: collections::BTreeSet[String] = collections::BTreeSet()
 			for arg in args {
 				declared.push((arg.name, arg.ty.clone()))
@@ -1086,12 +1093,12 @@ struct Scanned {
 fn one_answer(
 	asked: ref Asked,
 	here: ref Here,
-	symbol: winnow_grammar::Symbol,
+	symbol: parsing::Symbol,
 	signed: Scanned,
 	mut out: Vec[Stored],
 ) {
 	let mut carriers: collections::BTreeSet[String] = collections::BTreeSet()
-	let mut carrier: winnow_grammar::Symbol? = null
+	let mut carrier: parsing::Symbol? = null
 	for (_, into) in here.found {
 		match into {
 			Destination::ParamField { param, .. } => {
@@ -1276,8 +1283,8 @@ fn text_of(asked: ref Asked, ty: ref Type?) -> String? {
 
 // Part I 4.2's anonymous constructor is `new`.
 fn function_name(
-	names: ref winnow_grammar::InternerContext,
-	name: winnow_grammar::Symbol?,
+	names: ref parsing::InternerContext,
+	name: parsing::Symbol?,
 ) -> String {
 	let named = name ?? return "new"
 	return names.resolve(named).clone()
@@ -1454,7 +1461,7 @@ fn local_vec_handed_back(
 	block: ref Block,
 	at: i64,
 	tail: bool,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	value: ref Expr,
 ) -> i64 {
 	if !list_shaped(value) {
@@ -1566,7 +1573,7 @@ fn list_shaped_block(block: ref Block) -> bool {
 }
 
 fn a_tail_named(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	stmt: ref Stmt,
 	name: String,
 ) -> bool {
@@ -1662,7 +1669,7 @@ fn views_a_local_struct(
 	ours: String?,
 	block: ref Block,
 	at: i64,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	value: ref Expr,
 	mut here: Here,
 ) -> bool {
@@ -1700,7 +1707,7 @@ fn views_a_local_struct(
 fn a_choice_handed_back(
 	unit: ref Unit,
 	asked: ref Asked,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	value: ref Expr,
 	mut here: Here,
 ) -> bool {
@@ -1955,7 +1962,7 @@ fn tails_named(asked: ref Asked, tails: ref Vec[ref Expr], name: String) -> i64 
 // type written, else what its value is.
 fn note_let(
 	asked: ref Asked,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	shape: ref Vec[i64],
 	ty: ref Type?,
 	value: ref Expr,
@@ -1972,7 +1979,7 @@ fn note_let(
 // Notes the names a `for` binds: each is an element of what it walks.
 fn note_loop(
 	asked: ref Asked,
-	bindings: ref Vec[winnow_grammar::Symbol],
+	bindings: ref Vec[parsing::Symbol],
 	shape: ref Vec[i64],
 	iter: ref Expr,
 	part: PartOf,
@@ -1985,7 +1992,7 @@ fn note_loop(
 // take its parts, those of a nested one are not followed.
 fn note_bound(
 	asked: ref Asked,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	shape: ref Vec[i64],
 	bound: Ty,
 	part: PartOf,
@@ -2009,7 +2016,7 @@ fn note_bound(
 	note_unknown(asked, names, here)
 }
 
-fn note_unknown(asked: ref Asked, names: ref Vec[winnow_grammar::Symbol], mut here: Here) {
+fn note_unknown(asked: ref Asked, names: ref Vec[parsing::Symbol], mut here: Here) {
 	for name in names {
 		here.made.push((asked.names.resolve(name).clone(), Ty::Unknown, PartOf::Own))
 	}
@@ -2019,9 +2026,9 @@ fn note_unknown(asked: ref Asked, names: ref Vec[winnow_grammar::Symbol], mut he
 // method it is an argument of hands it.
 fn note_lambda(
 	asked: ref Asked,
-	params: ref Vec[winnow_grammar::Symbol],
+	params: ref Vec[parsing::Symbol],
 	types: ref Vec[Type?],
-	mutable: ref Vec[winnow_grammar::Symbol],
+	mutable: ref Vec[parsing::Symbol],
 	mut here: Here,
 ) {
 	let handed = here.handed.clone()
@@ -2108,7 +2115,7 @@ fn through_self(asked: ref Asked, place: ref Expr) -> bool {
 fn note_handed(
 	asked: ref Asked,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	arg: ref Expr,
 	at: i64,
 	mut here: Here,
@@ -2133,7 +2140,7 @@ fn note_handed(
 }
 
 // The signature of the method `method` of a value of type `on`, by the ledgers.
-fn method_of(asked: ref Asked, on: ref Ty, method: winnow_grammar::Symbol) -> Signature? {
+fn method_of(asked: ref Asked, on: ref Ty, method: parsing::Symbol) -> Signature? {
 	let owner = made_name(on)
 	if owner == "" {
 		return null
@@ -2153,7 +2160,7 @@ fn method_of(asked: ref Asked, on: ref Ty, method: winnow_grammar::Symbol) -> Si
 	return signature
 }
 
-fn note_maybe(asked: ref Asked, name: winnow_grammar::Symbol?, mut here: Here) {
+fn note_maybe(asked: ref Asked, name: parsing::Symbol?, mut here: Here) {
 	here.made.push((asked.names.resolve(name ?? return).clone(), Ty::Unknown, PartOf::Own))
 }
 
@@ -2161,7 +2168,7 @@ fn note_maybe(asked: ref Asked, name: winnow_grammar::Symbol?, mut here: Here) {
 // is not `null` there; what a part of a pattern is, is not followed.
 fn note_pattern(asked: ref Asked, pattern: ref MatchPattern, value: ref Expr, mut here: Here) {
 	match pattern {
-		MatchPattern::Path(segments) => {
+		MatchPattern::Path(segments, ..) => {
 			if segments.len() == 1 {
 				let bound = type_made(asked, here, value)
 				here.made.push((asked.names.resolve(segments[0]).clone(), bound, PartOf::Own))
@@ -2272,17 +2279,11 @@ fn type_made(asked: ref Asked, here: ref Here, value: ref Expr) -> Ty {
 				},
 				else => {},
 			}
-			let owner = made_name(of)
-			let declared = asked.own.types[owner]
-				?? asked.library.types[owner]
-				?? return Ty::Unknown
-			let field = asked.names.resolve(name)
-			for each in declared.fields {
-				if each.name == field {
-					return each.ty.clone()
-				}
-			}
-			Ty::Unknown
+			field_made(asked, of, asked.names.resolve(name))
+		},
+		// `page.words.get(at)?.kind`: the field's type, or `null`.
+		Expr::SafeField { base, name, .. } => {
+			or_null(field_made(asked, type_made(asked, here, base), asked.names.resolve(name)))
 		},
 		Expr::Index { base, index, .. } => {
 			let list = type_made(asked, here, base)
@@ -2314,15 +2315,47 @@ fn type_made(asked: ref Asked, here: ref Here, value: ref Expr) -> Ty {
 			else => Ty::Unknown,
 		},
 		Expr::MethodCall { receiver, method, .. } => {
-			let on = type_made(asked, here, receiver)
-			let signature = method_of(asked, on, method) ?? return Ty::Unknown
-			let itself = signature.params.first() ?? return Ty::Unknown
-			let mut bound: collections::BTreeMap[String, Ty] = collections::BTreeMap()
-			bind(itself.1, on, bound)
-			substitute(signature.result?.clone() ?? return Ty::Unknown, bound)
+			answer_made(asked, type_made(asked, here, receiver), method)
+		},
+		// `page.kind?.clone()`: what the method hands back, or `null`.
+		Expr::SafeMethod { receiver, method, .. } => {
+			let on = match type_made(asked, here, receiver) {
+				Ty::Nullable(inner) => inner.clone(),
+				whole => whole,
+			}
+			or_null(answer_made(asked, on, method))
 		},
 		else => Ty::Unknown,
 	}
+}
+
+// What the method `method` of a value of type `on` hands back.
+fn answer_made(asked: ref Asked, on: ref Ty, method: parsing::Symbol) -> Ty {
+	let signature = method_of(asked, on, method) ?? return Ty::Unknown
+	let itself = signature.params.first() ?? return Ty::Unknown
+	let mut bound: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+	bind(itself.1, on, bound)
+	return substitute(signature.result?.clone() ?? return Ty::Unknown, bound)
+}
+
+// The type of a reach that may not happen: `null` beside `ty`, once.
+fn or_null(ty: Ty) -> Ty {
+	return match ty {
+		Ty::Unknown | Ty::Nullable(_) => ty,
+		else => Ty::Nullable(ty),
+	}
+}
+
+// The type a struct declares for its field `field`.
+fn field_made(asked: ref Asked, of: ref Ty, field: String) -> Ty {
+	let owner = made_name(of)
+	let declared = asked.own.types[owner] ?? asked.library.types[owner] ?? return Ty::Unknown
+	for each in declared.fields {
+		if each.name == field {
+			return each.ty.clone()
+		}
+	}
+	return Ty::Unknown
 }
 
 // The name a ledger keys a type's methods under; "" where it has none.
@@ -2568,7 +2601,7 @@ fn lent_by_a_call(
 	unit: ref Unit,
 	asked: ref Asked,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	args: ref Vec[Expr],
 	config: ref Vec[ConfigArg],
 	name: String,
@@ -2611,7 +2644,7 @@ fn read_by_the_method(
 	asked: ref Asked,
 	here: ref Here,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	at: i64,
 ) -> bool {
 	let called = asked.names.resolve(method)
@@ -2641,7 +2674,7 @@ fn method_named(
 	asked: ref Asked,
 	here: ref Here,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 ) -> String {
 	match receiver {
 		Expr::Variable(name, _) => {
@@ -2659,7 +2692,7 @@ fn method_named(
 /// handed back by a `return` of its name in this block** (#585, #678): how
 /// often it is handed back, and -1 where the name goes anywhere else.
 fn local_struct_handed_back(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	block: ref Block,
 	at: i64,
 	name: String,
@@ -2672,7 +2705,7 @@ fn local_struct_handed_back(
 // methods only read what they are handed (#813), and `lent` how many of the
 // uses are arguments a method only reads (`lent_to_methods`).
 fn struct_handed_back(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	block: ref Block,
 	at: i64,
 	name: String,
@@ -2694,7 +2727,7 @@ fn struct_handed_back(
 // How many uses of the name from statement `from` on are the struct whole: neither
 // a read of a field nor a loan that ends with its call.
 fn used_whole(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	block: ref Block,
 	from: i64,
 	name: String,
@@ -2753,7 +2786,7 @@ fn used_whole(
 // to a parameter of a free function that does not keep it; 0 where any such
 // argument goes elsewhere.
 fn read_by_a_free_call(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	func: ref Expr,
 	args: ref Vec[Expr],
 	name: String,
@@ -2798,9 +2831,9 @@ fn hands_no_view_back(asked: ref Asked, signature: ref Signature) -> bool {
 }
 
 fn only_read_by(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	owner: String,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	args: ref Vec[Expr],
 	readonly: ref collections::BTreeSet[String],
 ) -> bool {
@@ -2825,7 +2858,7 @@ fn a_plain_literal(arg: ref Expr) -> bool {
 }
 
 fn returns_named(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	stmt: ref Stmt,
 	name: String,
 ) -> bool {
@@ -2836,7 +2869,7 @@ fn returns_named(
 }
 
 fn returns_variable(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	value: ref Expr?,
 	name: String,
 ) -> bool {
@@ -2845,7 +2878,7 @@ fn returns_variable(
 }
 
 fn a_variable_named(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	expr: ref Expr,
 	name: String,
 ) -> bool {
@@ -2926,7 +2959,7 @@ fn handed_back(
 	}
 }
 
-fn ours_is(asked: ref Asked, ours: String?, name: winnow_grammar::Symbol) -> bool {
+fn ours_is(asked: ref Asked, ours: String?, name: parsing::Symbol) -> bool {
 	let named = ours ?? return false
 	return named == asked.names.resolve(name)
 }
@@ -2948,7 +2981,7 @@ fn a_struct_parameter(
 	unit: ref Unit,
 	asked: ref Asked,
 	here: ref Here,
-	name: winnow_grammar::Symbol,
+	name: parsing::Symbol,
 ) -> String? {
 	let wanted = asked.names.resolve(name)
 	for (declared, ty) in here.declared {
@@ -2967,7 +3000,7 @@ fn a_struct_parameter(
 fn field_of_param(
 	unit: ref Unit,
 	asked: ref Asked,
-	param: winnow_grammar::Symbol,
+	param: parsing::Symbol,
 	field: String,
 	span: ref Span,
 	mut here: Here,
@@ -2992,7 +3025,7 @@ fn field_of_param(
 	}
 }
 
-fn joined_path(asked: ref Asked, parts: ref Vec[winnow_grammar::Symbol]) -> String {
+fn joined_path(asked: ref Asked, parts: ref Vec[parsing::Symbol]) -> String {
 	let mut written: Vec[String] = []
 	for part in parts {
 		written.push(asked.names.resolve(part).clone())
@@ -3172,7 +3205,7 @@ fn a_push_into_a_local(
 	asked: ref Asked,
 	here: ref Here,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 ) -> bool {
 	if !a_growing_method(asked.names.resolve(method)) {
 		return false
@@ -3187,7 +3220,7 @@ fn a_push_into_a_place(
 	asked: ref Asked,
 	here: ref Here,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 ) -> bool {
 	// An element pushed or a value inserted (ADR-views-v5 D32).
 	let name = asked.names.resolve(method)
@@ -3224,7 +3257,7 @@ fn a_push_into_a_back(
 	asked: ref Asked,
 	here: ref Here,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 ) -> bool {
 	if !a_growing_method(asked.names.resolve(method)) {
 		return false
@@ -3268,7 +3301,7 @@ fn handed_to(
 	unit: ref Unit,
 	asked: ref Asked,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	args: ref Vec[Expr],
 	config: ref Vec[ConfigArg],
 	span: ref Span,
@@ -3592,7 +3625,7 @@ fn a_variable_root(
 	unit: ref Unit,
 	asked: ref Asked,
 	here: ref Here,
-	name: winnow_grammar::Symbol,
+	name: parsing::Symbol,
 ) -> Root {
 	if asked.names.resolve(name) == "self" {
 		return Root::Subject
@@ -4146,7 +4179,7 @@ fn stores_lent(
 	unit: ref Unit,
 	asked: ref Asked,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	args: ref Vec[Expr],
 	span: ref Span,
 	own_buffer: fn(ref Expr) -> bool sync,
@@ -4236,14 +4269,14 @@ fn walk_maybe_block(
 /// One declared struct or enum and the fields it holds, by the name the source
 /// gives them: a tuple variant's payloads are numbered.
 pub struct FieldsHeld {
-	pub name: winnow_grammar::Symbol,
+	pub name: parsing::Symbol,
 	pub fields: Vec[(String, Type)],
 }
 
 /// What every declared struct and enum holds - an enum's fields are those of
 /// all its variants together.
 fn fields_held(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 ) -> Vec[FieldsHeld] {
 	let mut out: Vec[FieldsHeld] = []
@@ -4283,8 +4316,8 @@ fn fields_held(
 
 /// Which method carries which names into its input: the parameter and the
 /// carrier of every view whose destination already names the buffer.
-pub fn carrying(stored: ref Vec[Stored]) -> Vec[(u32, winnow_grammar::Symbol)] {
-	let mut out: Vec[(u32, winnow_grammar::Symbol)] = []
+pub fn carrying(stored: ref Vec[Stored]) -> Vec[(u32, parsing::Symbol)] {
+	let mut out: Vec[(u32, parsing::Symbol)] = []
 	for s in stored {
 		if s.carried {
 			out.push((s.method, s.symbol))
@@ -4323,6 +4356,10 @@ struct ResultSrcKnown {
 	// The parameters by position, `self` first where there is a receiver.
 	params: Vec[String],
 	reach: collections::BTreeSet[String],
+	// Every way out is shown to look into nothing the call was given
+	// (`rsrc_shown_nothing`). False where `reach` is only empty: the walk may
+	// have met what it does not follow.
+	nothing: bool,
 }
 
 // The walk of one body: the parameters each name may carry a view of, and the
@@ -4378,6 +4415,8 @@ struct ResultSrcFlow {
 	// `update` hands its lambda, a local (`let cell = h.cell`), an element a
 	// `for` walks.
 	through: collections::BTreeMap[String, ResultSrcLockWay],
+	// Every way out met so far is shown to look into nothing.
+	sure: bool,
 }
 
 // What a name that stands for a part of a lent lock's place is rooted in, and
@@ -4563,6 +4602,7 @@ fn rsrc_flow(at: ref Span) -> ResultSrcFlow {
 		lent: rsrc_none(),
 		locks: rsrc_none(),
 		through: collections::BTreeMap(),
+		sure: true,
 	}
 }
 
@@ -4618,7 +4658,7 @@ fn rsrc_bind(mut flow: ResultSrcFlow, name: String, reach: ref collections::BTre
 
 fn rsrc_bind_symbol(
 	asked: ref Asked,
-	binding: winnow_grammar::Symbol?,
+	binding: parsing::Symbol?,
 	reach: ref collections::BTreeSet[String],
 	mut flow: ResultSrcFlow,
 ) {
@@ -5611,7 +5651,8 @@ fn rsrc_fields(
 // **The fields of a struct another package declares** (Part III 13.5 `mixed`,
 // ADR-text-representation-v2 D22): a parameter taken by value, given whole to
 // a field its ledger lists as `mixed`, moves in as the field's own text, as
-// into a mixed field of the unit's own.
+// into a mixed field of the unit's own. So does one given whole to a field that
+// holds no view, in a struct of the package's other files (#5897's rule).
 fn rsrc_ledger_fields(
 	unit: ref Unit,
 	asked: ref Asked,
@@ -5633,12 +5674,43 @@ fn rsrc_ledger_fields(
 		} else {
 			more = rsrc_maybe(unit, asked, here, known, own_buffer, field.value, flow)
 		}
-		if entry.mixed.contains(named) && (field.value == null || rsrc_bare_variable(field.value)) {
+		let whole = field.value == null || rsrc_bare_variable(field.value)
+		if whole && (entry.mixed.contains(named) || rsrc_field_owns(entry, named)) {
 			more = rsrc_moved_in(more, rsrc_bare_name(asked, field.value, named))
 		}
-		rsrc_join(out, rsrc_under(named, more))
+		if !rsrc_field_is_plain(asked, entry, named) {
+			rsrc_join(out, rsrc_under(named, more))
+		}
 	}
 	return out
+}
+
+// Whether the ledger lists the field with a type that holds no view: it is no
+// view of anything its value is built from, as in a struct of the file's own.
+fn rsrc_field_is_plain(asked: ref Asked, entry: ref TypeContract, named: String) -> bool {
+	if entry.tethered.contains(named) || entry.mixed.contains(named) {
+		return false
+	}
+	for field in entry.fields {
+		if field.name == named {
+			return !rsrc_ty_holds_view(asked, field.ty)
+		}
+	}
+	return false
+}
+
+// Whether the ledger lists the field with a type that is no view and says
+// nothing of a view in it: what is moved in whole is the struct's own.
+fn rsrc_field_owns(entry: ref TypeContract, named: String) -> bool {
+	if entry.tethered.contains(named) {
+		return false
+	}
+	for field in entry.fields {
+		if field.name == named {
+			return !field.ty.is_a_view()
+		}
+	}
+	return false
 }
 
 // **The fields of a copy of a declared variable** are its struct's (#1515):
@@ -5686,7 +5758,145 @@ fn rsrc_return(
 ) -> collections::BTreeSet[String] {
 	let reach = rsrc_maybe(unit, asked, here, known, own_buffer, value, flow)
 	rsrc_record(reach, flow)
+	rsrc_way_nothing(asked, here, known, value, flow)
 	return rsrc_none()
+}
+
+// A `return`'s value, where it is a way out of the function itself.
+fn rsrc_way_nothing(
+	asked: ref Asked,
+	here: ref Here,
+	known: ref collections::BTreeMap[String, ResultSrcKnown],
+	value: ref Expr?,
+	mut flow: ResultSrcFlow,
+) {
+	if flow.depth > 0 || !flow.sure {
+		return
+	}
+	let given = value ?? return
+	if !rsrc_shown_nothing(asked, here, known, flow, given) {
+		flow.sure = false
+	}
+}
+
+// **Whether a value is shown to look into nothing the call was given**
+// (ADR-body-steps-v1 D4: not known never counts as harmless). Said of the
+// program's fixed text, a number, what never yields a value, what is put
+// together from such, and a call whose callee's ledger line says it. Anything
+// else is not shown, whatever the walk above found in it.
+fn rsrc_shown_nothing(
+	asked: ref Asked,
+	here: ref Here,
+	known: ref collections::BTreeMap[String, ResultSrcKnown],
+	flow: ref ResultSrcFlow,
+	node: ref Expr,
+) -> bool {
+	return match node {
+		Expr::LitStr { .. } => true,
+		Expr::LitInt { .. } => true,
+		Expr::LitFloat(_, _) => true,
+		Expr::LitChar(_, _) => true,
+		Expr::LitBool(_, _) => true,
+		Expr::LitNull(_) => true,
+		Expr::Throw(_, _) => true,
+		// A way out of its own, asked where it stands.
+		Expr::Return(_, _) => true,
+		Expr::Break(_) => true,
+		Expr::Continue(_) => true,
+		Expr::Try(inner, _) => rsrc_shown_nothing(asked, here, known, flow, inner),
+		Expr::Coalesce { value, fallback, .. } => rsrc_shown_nothing(
+			asked,
+			here,
+			known,
+			flow,
+			value,
+		) && rsrc_shown_nothing(asked, here, known, flow, fallback),
+		Expr::Tuple(parts, _) => rsrc_all_nothing(asked, here, known, flow, parts),
+		Expr::ListLit { items, .. } => rsrc_all_nothing(asked, here, known, flow, items),
+		Expr::Block(block, _) => rsrc_block_nothing(asked, here, known, flow, block, true),
+		Expr::Unsafe(block, _) => rsrc_block_nothing(asked, here, known, flow, block, true),
+		Expr::If { then_branch, else_branch, .. } => {
+			let other = else_branch ?? return false
+			rsrc_block_nothing(asked, here, known, flow, then_branch, true)
+				&& rsrc_block_nothing(asked, here, known, flow, other, true)
+		}
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				if !rsrc_shown_nothing(asked, here, known, flow, arm.body) {
+					return false
+				}
+			}
+			true
+		}
+		Expr::Call { func, .. } => rsrc_callee_nothing(asked, here, known, flow, func),
+		else => false,
+	}
+}
+
+fn rsrc_all_nothing(
+	asked: ref Asked,
+	here: ref Here,
+	known: ref collections::BTreeMap[String, ResultSrcKnown],
+	flow: ref ResultSrcFlow,
+	parts: ref Vec[Expr],
+) -> bool {
+	for part in parts {
+		if !rsrc_shown_nothing(asked, here, known, flow, part) {
+			return false
+		}
+	}
+	return true
+}
+
+// What a block hands on is its last expression. One that ends in anything else
+// hands on nothing: `inner` says the block stands for a value, which then is
+// shown only by the `return` it ends in.
+fn rsrc_block_nothing(
+	asked: ref Asked,
+	here: ref Here,
+	known: ref collections::BTreeMap[String, ResultSrcKnown],
+	flow: ref ResultSrcFlow,
+	block: ref Block,
+	inner: bool,
+) -> bool {
+	let count = block.stmts.len()
+	if count == 0 {
+		return !inner
+	}
+	return match block.stmts[count - 1].node {
+		Stmt::Expr(last) => rsrc_shown_nothing(asked, here, known, flow, last),
+		Stmt::Return(_) => true,
+		else => !inner,
+	}
+}
+
+// A call of a function by its name: one of this unit as the walk has found it,
+// any other as its ledger line says.
+fn rsrc_callee_nothing(
+	asked: ref Asked,
+	here: ref Here,
+	known: ref collections::BTreeMap[String, ResultSrcKnown],
+	flow: ref ResultSrcFlow,
+	func: ref Expr,
+) -> bool {
+	let key = match func {
+		Expr::Variable(name, _) => {
+			let written = asked.names.resolve(name).clone()
+			if variable_type(asked, here, written) != null || flow.env.contains_key(written) {
+				return false
+			}
+			written
+		}
+		Expr::Path(parts, _) => joined_path(asked, parts),
+		else => return false,
+	}
+	let found = known[key]
+	if found != null {
+		let own = found ?? return false
+		return own.nothing
+	}
+	let contract = asked.own.functions[key] ?? asked.library.functions[key] ?? return false
+	return contract.returns_nothing
 }
 
 fn rsrc_record(reach: ref collections::BTreeSet[String], mut flow: ResultSrcFlow) {
@@ -5734,12 +5944,12 @@ fn rsrc_variant_parts(
 	match pattern {
 		// **A name that binds the whole value has its type** (`other =>
 		// other.clone()`): what is matched, as it is.
-		MatchPattern::Path(named) => {
+		MatchPattern::Path(named, ..) => {
 			if named.len() == 1 {
 				flow.matched.insert(asked.names.resolve(named[0]).clone(), ty.clone())
 			}
 		}
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, parts, .. } => {
 			if path.len() == 0 {
 				return
 			}
@@ -5750,7 +5960,7 @@ fn rsrc_variant_parts(
 			}
 			for i in 0..<parts.len() {
 				match parts[i] {
-					MatchPattern::Path(named) => {
+					MatchPattern::Path(named, ..) => {
 						if named.len() == 1 {
 							flow.matched.insert(
 								asked.names.resolve(named[0]).clone(),
@@ -5769,7 +5979,7 @@ fn rsrc_variant_parts(
 // The names a pattern binds.
 fn rsrc_pattern_names(asked: ref Asked, pattern: ref MatchPattern, mut out: Vec[String]) {
 	match pattern {
-		MatchPattern::Path(parts) => {
+		MatchPattern::Path(parts, ..) => {
 			if parts.len() == 1 {
 				out.push(asked.names.resolve(parts[0]).clone())
 			}
@@ -6018,6 +6228,7 @@ fn rsrc_block(
 			Stmt::Return(value) => {
 				let reach = rsrc_maybe(unit, asked, here, known, own_buffer, value, flow)
 				rsrc_record(reach, flow)
+				rsrc_way_nothing(asked, here, known, value, flow)
 			}
 			Stmt::Emit(expr) => {
 				let reach = rsrc_eval(unit, asked, here, known, own_buffer, expr, flow)
@@ -6205,7 +6416,7 @@ fn rsrc_method(
 	known: ref collections::BTreeMap[String, ResultSrcKnown],
 	own_buffer: fn(ref Expr) -> bool sync,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	args: ref Vec[Expr],
 	config: ref Vec[ConfigArg],
 	mut flow: ResultSrcFlow,
@@ -6484,7 +6695,7 @@ fn rsrc_method_stores_of(
 /// `collections::BTreeSet[String]` for `let mut p = c.names.clone()`, which
 /// a written type spells by its path. Without it a method called on the
 /// local is not known, and is taken to keep its arguments (`p.remove(n)`).
-fn rsrc_found_written(found: ref Ty, names: ref winnow_grammar::InternerContext) -> Type? {
+fn rsrc_found_written(found: ref Ty, names: ref parsing::InternerContext) -> Type? {
 	match found {
 		Ty::Named { name, args, view } => {
 			if name.contains("::") && !args.is_empty() {
@@ -6772,7 +6983,7 @@ fn rsrc_kept_by_bound(
 
 // The traits that bound each type parameter, by its name.
 fn rsrc_bounds_of(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	generics: ref Vec[GenericParam],
 	mut out: collections::BTreeMap[String, Vec[String]],
 ) {
@@ -6977,7 +7188,7 @@ fn rsrc_callee(
 	everything: ref collections::BTreeSet[String],
 ) -> collections::BTreeSet[String] {
 	let found = known[key]?.clone()
-		?? ResultSrcKnown { declared: false, params: [], reach: rsrc_none() }
+		?? ResultSrcKnown { declared: false, params: [], reach: rsrc_none(), nothing: false }
 	if found.declared {
 		let mut out = rsrc_none()
 		for entry in found.reach {
@@ -7031,6 +7242,9 @@ fn rsrc_callee(
 	if contract.borrows.len() == 0 {
 		if positional.len() > 0 && rsrc_result_is_receivers(asked.own, asked.library, signature) {
 			return rsrc_unwhole_all(positional[0])
+		}
+		if asked.own.functions.contains_key(key) && rsrc_result_is_open(asked, signature) {
+			return rsrc_none()
 		}
 		return everything.clone()
 	}
@@ -7108,6 +7322,39 @@ fn rsrc_result_is_receivers(
 		}
 	}
 	return generics > 0
+}
+
+// **Whether only type parameters no argument mentions could hold a view in what
+// a function hands back** (#5900): `Sink::from_spare[E](mut spare: Spare) ->
+// Sink[E]`. Its body never sees an `E`, so none of `spare` is in the result. Of
+// a function with a body alone: a declaration may build its `T` out of the text
+// it is given. One with a bound gives the body ways to make an `E`, so it is not
+// open.
+fn rsrc_result_is_open(asked: ref Asked, signature: ref Signature) -> bool {
+	let result = signature.result?.clone() ?? return false
+	for (_, traits) in signature.bounds {
+		if traits.len() > 0 {
+			return false
+		}
+	}
+	// An `impl`'s own are in no list of the signature's.
+	let mut named: Vec[String] = []
+	check_core_call_variables_in(result, named)
+	if named.is_empty() {
+		return false
+	}
+	let mut given: Vec[String] = []
+	for (_, ty) in signature.params {
+		check_core_call_variables_in(ty, given)
+	}
+	let mut open: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+	for name in named {
+		if given.contains(name) {
+			return false
+		}
+		open.insert(name, Ty::Named { name: "i64", args: [], view: false })
+	}
+	return !rsrc_ty_holds_view(asked, substitute(result, open))
 }
 
 fn rsrc_ty_names(ty: ref Ty, mut out: Vec[String]) {
@@ -7216,12 +7463,24 @@ fn rsrc_seed(
 	unit: ref Unit,
 	asked: ref Asked,
 	subject: ref Type?,
+	outer: ref Vec[GenericParam],
 	item: ref Item,
 	mut known: collections::BTreeMap[String, ResultSrcKnown],
 ) {
 	match item {
-		Item::Fn { name, receiver, args, config, ret_type, .. } => {
-			if buffered(unit, asked, ret_type) {
+		Item::Fn { name, generics, receiver, args, config, ret_type, .. } => {
+			let mut open: collections::BTreeSet[String] = collections::BTreeSet()
+			for param in outer {
+				open.insert(asked.names.resolve(param.name).clone())
+			}
+			for param in generics {
+				open.insert(asked.names.resolve(param.name).clone())
+			}
+			let looks = buffered(unit, asked, ret_type)
+			// Its type alone shows it: what it hands back is the program's
+			// own text, and no way out is walked.
+			let fixed = !looks && rsrc_fixed_text(asked.names, open, ret_type)
+			if looks || fixed {
 				let owner = text_of(asked, subject)
 				let key = rsrc_key(owner, function_name(asked.names, name))
 				known.insert(
@@ -7230,6 +7489,7 @@ fn rsrc_seed(
 						declared: true,
 						params: rsrc_params(asked, receiver, args, config),
 						reach: rsrc_none(),
+						nothing: fixed,
 					},
 				)
 			}
@@ -7238,12 +7498,42 @@ fn rsrc_seed(
 	}
 }
 
+// **A result whose every view is one of the program's own text**
+// (`Type.lasting`, ADR-text-representation-v2 D29) looks into nothing the call
+// was given. A parameter of the type, code and a sequence may hold a view the
+// type does not show, so none of them may be a part of it.
+fn rsrc_fixed_text(
+	names: ref parsing::InternerContext,
+	open: ref collections::BTreeSet[String],
+	ty: ref Type?,
+) -> bool {
+	let result = ty ?? return false
+	return rsrc_holds_fixed(result) && rsrc_shows_its_views(names, open, result)
+}
+
+fn rsrc_holds_fixed(ty: ref Type) -> bool {
+	return (ty.is_view && ty.lasting) || ty.generics.iter().any(fn(part) { rsrc_holds_fixed(part) })
+}
+
+fn rsrc_shows_its_views(
+	names: ref parsing::InternerContext,
+	open: ref collections::BTreeSet[String],
+	ty: ref Type,
+) -> bool {
+	let name = names.resolve(ty.name)
+	if ty.code != null || name == "Seq" || name == "Par" || open.contains(name) {
+		return false
+	}
+	return !std_view_name(name)
+		&& ty.generics.iter().all(fn(part) { rsrc_shows_its_views(names, open, part) })
+}
+
 // One function. The answer is stored in `known`; true where it grew.
 fn rsrc_function(
 	unit: ref Unit,
 	asked: ref Asked,
 	subject: ref Type?,
-	trait_name: ref winnow_grammar::Symbol?,
+	trait_name: ref parsing::Symbol?,
 	declared_result: ref RsrcTraitResult,
 	at: ref Span,
 	item: ref Item,
@@ -7278,7 +7568,7 @@ fn rsrc_function(
 					}
 				}
 			}
-			let mut declared: Vec[(winnow_grammar::Symbol, Type)] = []
+			let mut declared: Vec[(parsing::Symbol, Type)] = []
 			let mut held = rsrc_none()
 			for arg in args {
 				declared.push((arg.name, arg.ty.clone()))
@@ -7356,10 +7646,14 @@ fn rsrc_function(
 			let mut settled = false
 			while rounds < 64 {
 				flow.ways = []
+				flow.sure = true
 				flow.depth = 0
 				flow.grown = grown_text_of(asked.names, body)
 				let tail = rsrc_block(unit, asked, walked_here, known, own_buffer, body, flow)
 				rsrc_tail(body, tail, flow)
+				if !rsrc_block_nothing(asked, walked_here, known, flow, body, false) {
+					flow.sure = false
+				}
 				let now = rsrc_size(flow)
 				if rounds > 0 && now == size {
 					settled = true
@@ -7377,11 +7671,22 @@ fn rsrc_function(
 				reach.extend(sources.clone())
 			}
 			let before = known[key]?.clone()
-				?? ResultSrcKnown { declared: false, params: [], reach: rsrc_none() }
-			let changed = before.reach.len() != reach.len()
+				?? ResultSrcKnown {
+					declared: false,
+					params: [],
+					reach: rsrc_none(),
+					nothing: false,
+				}
+			let nothing = reach.is_empty() && flow.sure
+			let changed = before.reach.len() != reach.len() || before.nothing != nothing
 			known.insert(
 				key,
-				ResultSrcKnown { declared: true, params: params, reach: reach.clone() },
+				ResultSrcKnown {
+					declared: true,
+					params: params,
+					reach: reach.clone(),
+					nothing: nothing,
+				},
 			)
 			if report {
 				let of = of_what(owner, function)
@@ -7452,7 +7757,7 @@ struct RsrcTraitResult {
 fn rsrc_trait_result(
 	asked: ref Asked,
 	items: ref Vec[Spanned[Item]],
-	trait_name: ref winnow_grammar::Symbol?,
+	trait_name: ref parsing::Symbol?,
 	method: ref Item,
 ) -> RsrcTraitResult {
 	let wanted = trait_name ?? return RsrcTraitResult { found: false, view: false, from: [] }
@@ -7652,7 +7957,7 @@ fn rsrc_report(
 	ways: ref Vec[ResultSrcWay],
 	reach: ref collections::BTreeSet[String],
 	receiver: ref Receiver?,
-	trait_name: ref winnow_grammar::Symbol?,
+	trait_name: ref parsing::Symbol?,
 	declared_result: ref RsrcTraitResult,
 	trait_from: ref Vec[String],
 	written_from: ref Vec[String],
@@ -7885,6 +8190,9 @@ pub struct ResultSource {
 	// Each view's own sources by its path where they differ (ADR-views-v5 D8, D10):
 	// `left: from a, right: from b`; empty where every view has them all.
 	pub returns: String,
+	// Shown to look into nothing the call was given (ADR-body-steps-v1 D4): the
+	// ledger's `returns = []`. Where `borrows` is only empty, it stays silent.
+	pub nothing: bool,
 }
 
 /// The answer of D25 for every function of the unit that hands back a view,
@@ -7967,6 +8275,7 @@ pub fn result_sources_inferred_in(
 			key: key.clone(),
 			borrows: borrows,
 			returns: rsrc_returns_text(found.params, rsrc_unwhole_all(found.reach)),
+			nothing: found.nothing,
 		})
 	}
 	return out
@@ -8257,7 +8566,7 @@ fn places_of(
 			if places.len() == 0 || sources.len() == 0 {
 				return
 			}
-			let mut declared: Vec[(winnow_grammar::Symbol, Type)] = []
+			let mut declared: Vec[(parsing::Symbol, Type)] = []
 			for arg in args {
 				declared.push((arg.name, arg.ty.clone()))
 			}
@@ -8421,15 +8730,16 @@ fn rsrc_solve(
 ) {
 	let nothing: Type? = null
 	let none_bound: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
-	let no_trait: winnow_grammar::Symbol? = null
+	let no_trait: parsing::Symbol? = null
 	let no_result = RsrcTraitResult { found: false, view: false, from: [] }
+	let none_open: Vec[GenericParam] = []
 	for item in items {
 		match item.node {
-			Item::Fn { .. } => rsrc_seed(unit, asked, nothing, item.node, known),
-			Item::Impl { target, methods, .. } => {
+			Item::Fn { .. } => rsrc_seed(unit, asked, nothing, none_open, item.node, known),
+			Item::Impl { target, generics, methods, .. } => {
 				let subject: Type? = target.clone()
 				for method in methods {
-					rsrc_seed(unit, asked, subject, method.node, known)
+					rsrc_seed(unit, asked, subject, generics, method.node, known)
 				}
 			}
 			else => {},

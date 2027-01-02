@@ -1,0 +1,20 @@
+// Known defect: A tuple pattern holding a case or a literal is matched on a `T?` without a `null` arm (NK1343 instead of NK1205) (#6288)
+enum Means {
+	Place(i64),
+	Declared(i64),
+}
+
+fn at(n: i64) -> (Means, i64)? {
+	if n == 0 {
+		return null
+	}
+	return (Means::Place(n), 3)
+}
+
+fn main() throws {
+	let got = match at(2) {
+		(Means::Place(place), rule) => place + rule,
+		else => -1,
+	}
+	println(got)
+}

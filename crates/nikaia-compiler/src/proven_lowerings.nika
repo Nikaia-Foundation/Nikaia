@@ -1,0 +1,242 @@
+// crates/nikaia-compiler/src/proven_lowerings.nika
+//
+// **The lowerings that remove a check are a table** (ADR-proven-lowerings-v1).
+// Each operation of `nikaia_std::proven` has one entry here: the construct it
+// is written for, the call the emitted Rust makes, what has to hold for the
+// call to mean what the construct means, and the section of Part I that says
+// what that is (D1). An emitter that may leave a check out asks the table for
+// the call and writes no name of its own (D2).
+//
+// `holds` speaks of the names in `takes`, and of `T`, the type of the numbers.
+// It is what the certificate at the place has to show, and what the entry's
+// proof obligation is made from (D3).
+
+use std::collections
+
+/// The operations of `nikaia_std::proven`.
+pub enum ProvenOp {
+	/// `a + b`
+	Add,
+	/// `a - b`
+	Sub,
+	/// `a * b`
+	Mul,
+	/// `-a`
+	Neg,
+	/// `a << k`
+	Shl,
+	/// `a >> k`
+	Shr,
+	/// `xs[i]`, read
+	Read,
+	/// `xs[i] = v`
+	Write,
+	/// `xs[i]` as a place that is changed
+	Slot,
+	/// `xs[i..<j]`, read
+	Cut,
+	/// `xs[i..<j] = ys`
+	Copy,
+	/// `xs.push(v)`
+	Push,
+	/// `xs.extend(ys)`
+	Extend,
+	/// `s.between(p, q)` and `s.before(p)`
+	TextCut,
+	/// `s.after(p)`
+	TextFrom,
+	/// `b.u32_le(i)` and the other word reads
+	Array,
+	/// `simd::load(b, i)`
+	Lanes,
+	/// `simd::store(b, i, v)`
+	ArrayMut,
+}
+
+/// One lowering that removes a check (D1).
+pub struct ProvenLowering {
+	/// The construct, as a program writes it.
+	pub construct: String,
+	/// The operation of `nikaia_std::proven` that is written for it.
+	pub call: String,
+	/// The names of what the operation is given, in order.
+	pub takes: String,
+	/// What has to be proved at the place.
+	pub holds: String,
+	/// Where Part I says what the construct means.
+	pub section: String,
+}
+
+/// Every operation, in the order of the entries below.
+pub fn proven_ops() -> Vec[ProvenOp] {
+	return [
+		ProvenOp::Add,
+		ProvenOp::Sub,
+		ProvenOp::Mul,
+		ProvenOp::Neg,
+		ProvenOp::Shl,
+		ProvenOp::Shr,
+		ProvenOp::Read,
+		ProvenOp::Write,
+		ProvenOp::Slot,
+		ProvenOp::Cut,
+		ProvenOp::Copy,
+		ProvenOp::Push,
+		ProvenOp::Extend,
+		ProvenOp::TextCut,
+		ProvenOp::TextFrom,
+		ProvenOp::Array,
+		ProvenOp::Lanes,
+		ProvenOp::ArrayMut,
+	]
+}
+
+/// The entry of an operation.
+pub fn proven_lowering(op: ProvenOp) -> ProvenLowering {
+	return match op {
+		ProvenOp::Add => ProvenLowering {
+			construct: "a + b",
+			call: "add",
+			takes: "a, b",
+			holds: "T::MIN <= a + b && a + b <= T::MAX",
+			section: "2.2",
+		},
+		ProvenOp::Sub => ProvenLowering {
+			construct: "a - b",
+			call: "sub",
+			takes: "a, b",
+			holds: "T::MIN <= a - b && a - b <= T::MAX",
+			section: "2.2",
+		},
+		ProvenOp::Mul => ProvenLowering {
+			construct: "a * b",
+			call: "mul",
+			takes: "a, b",
+			holds: "T::MIN <= a * b && a * b <= T::MAX",
+			section: "2.2",
+		},
+		ProvenOp::Neg => ProvenLowering {
+			construct: "-a",
+			call: "neg",
+			takes: "a",
+			holds: "a != T::MIN",
+			section: "2.2",
+		},
+		ProvenOp::Shl => ProvenLowering {
+			construct: "a << k",
+			call: "shl",
+			takes: "a, k",
+			holds: "0 <= k && k < T::BITS",
+			section: "2.2",
+		},
+		ProvenOp::Shr => ProvenLowering {
+			construct: "a >> k",
+			call: "shr",
+			takes: "a, k",
+			holds: "0 <= k && k < T::BITS",
+			section: "2.2",
+		},
+		ProvenOp::Read => ProvenLowering {
+			construct: "items[at]",
+			call: "read",
+			takes: "items, at",
+			holds: "0 <= at && at < items.len()",
+			section: "4.5",
+		},
+		ProvenOp::Write => ProvenLowering {
+			construct: "items[at] = value",
+			call: "write",
+			takes: "items, at, value",
+			holds: "0 <= at && at < items.len()",
+			section: "4.5",
+		},
+		ProvenOp::Slot => ProvenLowering {
+			construct: "items[at].field = value",
+			call: "slot",
+			takes: "items, at",
+			holds: "0 <= at && at < items.len()",
+			section: "4.5",
+		},
+		ProvenOp::Cut => ProvenLowering {
+			construct: "items[start..<end]",
+			call: "cut",
+			takes: "items, start, end",
+			holds: "0 <= start && start <= end && end <= items.len()",
+			section: "4.5",
+		},
+		ProvenOp::Copy => ProvenLowering {
+			construct: "into[start..<end] = items",
+			call: "copy",
+			takes: "into, start, end, items",
+			holds: "0 <= start && start <= end && end <= into.len() && items.len() == end - start",
+			section: "4.5",
+		},
+		ProvenOp::Push => ProvenLowering {
+			construct: "items.push(value)",
+			call: "push",
+			takes: "items, value",
+			holds: "items.len() < items.capacity()",
+			section: "4.5",
+		},
+		ProvenOp::Extend => ProvenLowering {
+			construct: "items.extend(more)",
+			call: "extend",
+			takes: "items, more",
+			holds: "more.len() <= items.capacity() - items.len()",
+			section: "4.5",
+		},
+		ProvenOp::TextCut => ProvenLowering {
+			construct: "text.between(start, end)",
+			call: "text_cut",
+			takes: "text, start, end",
+			holds: "start <= end && text.is_boundary(start) && text.is_boundary(end)",
+			section: "2.6",
+		},
+		ProvenOp::TextFrom => ProvenLowering {
+			construct: "text.after(start)",
+			call: "text_from",
+			takes: "text, start",
+			holds: "text.is_boundary(start)",
+			section: "2.6",
+		},
+		ProvenOp::Array => ProvenLowering {
+			construct: "items.u32_le(at)",
+			call: "array",
+			takes: "items, at",
+			holds: "0 <= at && at <= items.len() && N <= items.len() - at",
+			section: "2.6",
+		},
+		ProvenOp::Lanes => ProvenLowering {
+			construct: "simd::load(items, at)",
+			call: "lanes",
+			takes: "items, at",
+			holds: "0 <= at && at <= items.len() && N <= items.len() - at",
+			section: "2.6",
+		},
+		ProvenOp::ArrayMut => ProvenLowering {
+			construct: "simd::store(items, at, value)",
+			call: "array_mut",
+			takes: "items, at",
+			holds: "0 <= at && at <= items.len() && N <= items.len() - at",
+			section: "2.6",
+		},
+	}
+}
+
+/// The name the emitted Rust calls for an operation.
+pub fn proven_call(op: ProvenOp) -> String {
+	return f"nikaia_std::proven::{proven_lowering(op).call}"
+}
+
+test "each operation has an entry of its own, and every field is filled" {
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	for op in proven_ops() {
+		let entry = proven_lowering(op)
+		let is_new = seen.insert(entry.call.clone())
+		assert(is_new)
+		assert(!entry.construct.is_empty() && !entry.takes.is_empty())
+		assert(!entry.holds.is_empty() && !entry.section.is_empty())
+	}
+	assert(seen.len() == 18)
+	assert(proven_call(ProvenOp::TextCut) == "nikaia_std::proven::text_cut")
+}

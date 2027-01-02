@@ -10,6 +10,7 @@
 
 use std::collections
 use std::env
+use std::parsing
 
 /// What the prover proved of the check's sites (`bounds::Proven`), the parts
 /// the emitter's state reads.
@@ -120,7 +121,7 @@ pub trait EmitContractsHost {
 		library_methods: ref MethodIndex,
 	) -> Vec[BufferPlan] sync
 	/// What the tier pass wrapped in each hole (`Parsed::hole_wraps`).
-	fn hole_wraps(ref self) -> collections::BTreeMap[i64, Vec[(i64, winnow_grammar::Symbol)]] sync
+	fn hole_wraps(ref self) -> collections::BTreeMap[i64, Vec[(i64, parsing::Symbol)]] sync
 }
 
 /// **A value that goes into a keep is made outside** (ADR-tether-v1 D9, D23,
@@ -434,7 +435,9 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		package_wide,
 	).iter().map(fn(s) {
 		words.resolve(s).clone()
-	}).chain(package_wide.iter().cloned()).collect()
+	}).chain(package_wide.iter().cloned())
+		.chain(STD_VIEWS.iter().map(fn(name) { name.clone() }))
+		.collect()
 	let tethered = emit_tables_tethered(own_contracts, beside)
 	let built_at_build_time = emit_holes_built_at_build_time(
 		parsed,
@@ -461,6 +464,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		borrowing: borrowing,
 		tethered: tethered,
 		declared_errors: emit_tables_declared_errors(units),
+		bounded_types: emit_tables_bounded_types(units),
 		crossing_candidates: emit_tables_crossing_candidates(units),
 		carries_input: host.carries_input(own_contracts),
 		fold_callees: fold_callees,
@@ -555,6 +559,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		weights: units[0].weights,
 		spans: units[0].spans,
 		origin: units[0].origin,
+		sync_form: false,
 	}
 	state.here_functions = state.emit_here_functions(world)
 	let mut sums = state.error_sums(world)
@@ -748,7 +753,7 @@ fn emit_contracts_code_cycle_graph(
 /// **Whether the file declares a program's `main`**: the entry of its
 /// package, the file that writes the package's sums (`write_error_sums`).
 fn emit_contracts_declares_main(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 ) -> bool {
 	for item in items {

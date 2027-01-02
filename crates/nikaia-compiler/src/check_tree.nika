@@ -52,7 +52,7 @@
 
 use std::collections
 use std::hash
-use std::winnow_grammar
+use std::parsing
 
 /// **The functions of one file** (D2), which `fn` counts, in the files of
 /// `check --tree` and in those of `check --walk`: one for each name, the actions
@@ -106,7 +106,7 @@ comptime CHECK_TREE_LINE: i64 = 64
 
 /// What the walk has written so far, and what it reads names and places from.
 struct CheckTreeWalk {
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	spans: ref collections::BTreeMap[u32, Span],
 	/// Where each line of the source starts.
 	starts: Vec[i64],
@@ -165,11 +165,11 @@ enum CheckTreeHeld {
 }
 
 impl CheckTreeWalk {
-	fn text(ref self, name: winnow_grammar::Symbol) -> String {
+	fn text(ref self, name: parsing::Symbol) -> String {
 		return self.words.resolve(name).clone()
 	}
 
-	fn texts(ref self, names: ref Vec[winnow_grammar::Symbol], between: String) -> String {
+	fn texts(ref self, names: ref Vec[parsing::Symbol], between: String) -> String {
 		let mut all: Vec[String] = []
 		for name in names {
 			all.push(self.text(name))
@@ -481,7 +481,7 @@ fn check_tree_said(field: String, text: String?) -> CheckTreeField? {
 fn check_tree_word(
 	walk: ref CheckTreeWalk,
 	field: String,
-	name: winnow_grammar::Symbol?,
+	name: parsing::Symbol?,
 ) -> CheckTreeField? {
 	return match name {
 		null => null,
@@ -503,7 +503,7 @@ fn check_tree_numbers(field: String, numbers: ref Vec[i64]) -> CheckTreeField? {
 fn check_tree_words(
 	walk: ref CheckTreeWalk,
 	field: String,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 ) -> CheckTreeField? {
 	let mut all: Vec[String] = []
 	for name in names {
@@ -517,7 +517,7 @@ fn check_tree_words(
 fn check_tree_words_opt(
 	walk: ref CheckTreeWalk,
 	field: String,
-	names: ref Vec[winnow_grammar::Symbol?],
+	names: ref Vec[parsing::Symbol?],
 ) -> CheckTreeField? {
 	let mut all: Vec[String?] = []
 	let mut any = false
@@ -564,7 +564,7 @@ fn check_tree_on_line(
 pub fn check_tree_file(
 	path: String,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	spans: ref collections::BTreeMap[u32, Span],
 	source: String,
 ) -> Vec[u8] {
@@ -576,7 +576,7 @@ pub fn check_tree_file(
 /// --walk`.
 pub fn check_tree_functions(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> CheckTreeFunctions {
 	let spans: collections::BTreeMap[u32, Span] = collections::BTreeMap()
 	return check_tree_walked(program, words, spans, "").functions
@@ -585,7 +585,7 @@ pub fn check_tree_functions(
 /// The walk over the items of one file.
 fn check_tree_walked(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	spans: ref collections::BTreeMap[u32, Span],
 	source: String,
 ) -> CheckTreeWalk {
@@ -825,6 +825,10 @@ fn check_tree_item(
 				check_tree_more([check_tree_mark("public", def.public)]),
 				span,
 			)
+			match def.output {
+				output => check_tree_type(walk, here, "output", output.node),
+				null => {},
+			}
 			for rule in def.rules {
 				check_tree_rule(walk, here, grammar_name, rule)
 			}
@@ -935,6 +939,7 @@ fn check_tree_args(mut walk: CheckTreeWalk, up: ref CheckTreeParent, args: ref V
 				check_tree_mark("mutable", arg.mutable),
 				check_tree_mark("is_ref", arg.is_ref),
 				check_tree_mark("keep", arg.keep),
+				check_tree_mark("once", arg.once),
 				check_tree_mark("is_comptime", arg.is_comptime),
 				check_tree_mark("maybe_comptime", arg.maybe_comptime),
 				check_tree_word(walk, "from_param", arg.from_param),
@@ -1593,14 +1598,16 @@ fn check_tree_pattern(
 			let here = walk.pattern(up, role, "Literal", null, null)
 			check_tree_expr(walk, here, "value", value)
 		},
-		MatchPattern::Path(path) => {
-			walk.pattern(up, role, "Path", walk.texts(path, "::"), null)
+		MatchPattern::Path(path, args) => {
+			let here = walk.pattern(up, role, "Path", walk.texts(path, "::"), null)
+			check_tree_pattern_arguments(walk, here, args)
 		},
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, args, parts } => {
 			let here = walk.pattern(up, role, "Tuple", check_tree_path(walk, path), null)
+			check_tree_pattern_arguments(walk, here, args)
 			check_tree_patterns(walk, here, "parts", parts)
 		},
-		MatchPattern::Named { path, fields, rest } => {
+		MatchPattern::Named { path, args, fields, rest } => {
 			let here = walk.pattern(
 				up,
 				role,
@@ -1608,6 +1615,7 @@ fn check_tree_pattern(
 				check_tree_path(walk, path),
 				check_tree_more([check_tree_mark("rest", rest)]),
 			)
+			check_tree_pattern_arguments(walk, here, args)
 			for field in fields {
 				let at = walk.other(
 					here,
@@ -1634,11 +1642,23 @@ fn check_tree_pattern(
 }
 
 /// The type a pattern names, `null` for a bare tuple's.
-fn check_tree_path(walk: ref CheckTreeWalk, path: ref Vec[winnow_grammar::Symbol]) -> String? {
+fn check_tree_path(walk: ref CheckTreeWalk, path: ref Vec[parsing::Symbol]) -> String? {
 	if path.is_empty() {
 		return null
 	}
 	return walk.texts(path, "::")
+}
+
+/// The types a pattern writes in brackets after its type's name
+/// (ADR-generic-enums-v1 D9).
+fn check_tree_pattern_arguments(
+	mut walk: CheckTreeWalk,
+	up: ref CheckTreeParent,
+	args: ref PatternArguments?,
+) {
+	for ty in args?.types ?? [] {
+		check_tree_type(walk, up, "args", ty)
+	}
 }
 
 fn check_tree_patterns(

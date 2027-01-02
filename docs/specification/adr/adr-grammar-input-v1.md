@@ -150,7 +150,7 @@ provenance ([ADR-010](adr-010.md)), never at the cost of this property.
 An entry of a grammar that interns (it reaches `ident` or `intern(p)`) takes
 the table as a value after its input, as every entry value does
 (ADR-grammar-syntax-v1 D12): `ParserGrammar::file(source; words: table)`, with
-`table` a `ref winnow_grammar::InternerContext`. Every symbol the parse yields
+`table` a `ref parsing::InternerContext`. Every symbol the parse yields
 is interned there; `table.resolve(sym)` reads its text after the call. One
 table handed to several parses gives one spelling one symbol across all of
 them.
@@ -165,7 +165,7 @@ guard) may be called without it and keeps a table of its own for the call.
 
 ### D12 — The table is made in `std`
 
-`winnow_grammar::InternerContext::new()` makes an empty table; its ledger entry
+`parsing::InternerContext::new()` makes an empty table; its ledger entry
 describes it beside `resolve`. The lowering passes the table into the
 `ParseContext` the generated entry builds (`nikaia_std::grammar`), not into
 winnow-grammar.

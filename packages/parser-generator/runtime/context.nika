@@ -7,9 +7,6 @@
 //
 // - `Act`, the context lent to an action: a parameter `mut c: C` is that
 //   (ADR-179 D1).
-// - `Spare` and `KeptSpare`, and `Sink`'s `from_spare` and `recycle`: the room
-//   of a list of one type given to a list of another, which no form of the
-//   language says yet. A sink that stays keeps its own room (`Sink.drain`).
 // - `SpannedValue`'s `Display`, a trait Nikaia does not have
 //   (ADR-traits-order-v1 section 6), and its `ToTokens`, which stays Rust.
 //
@@ -19,6 +16,7 @@
 // is made by `ParseContext(state)`, since a user state need not have a value of
 // its own to start from.
 
+use std::lock
 use std::mem
 
 /// **How the generated parser makes its messages.** `Replay` is the default.
@@ -136,8 +134,11 @@ impl StepDrops {
 /// **The context of a parse**: the user's state, the interner, and what the
 /// engine notes to say what failed.
 pub struct ParseContext[S] {
-	/// The names seen so far.
-	pub interner: InternerContext,
+	/// The interner the names go to, where the caller gave one.
+	given: InternerContext?,
+	/// Where it did not, one of this parse's own. It is made with the first
+	/// name, since most parses of a short text have none.
+	own: lock::Once[InternerContext],
 	/// A cache in front of the interner.
 	pub intern_cache: InternCache,
 	/// The user's own state; an action reaches it as `_state`.
@@ -191,10 +192,26 @@ pub struct ParseContext[S] {
 	pub drops: StepDrops?,
 }
 
+impl[S: Clone] ParseContext[S] {
+	/// A context for another parse with the same user state, interner and
+	/// settings: a parse in pieces makes one for each piece. What a parse
+	/// noted in this one stays here.
+	pub fn clone(self) -> ParseContext[S] sync {
+		let mut copy = ParseContext::with_state_and_interner(
+			self.user_state.clone(),
+			self.interner().clone(),
+		)
+		copy.intern_cache = self.intern_cache.clone()
+		copy.diagnose = self.diagnose
+		copy.positions = self.positions
+		return copy
+	}
+}
+
 impl[S] ParseContext[S] {
 	/// A context around a user state, with a fresh interner.
 	pub fn new(keep user_state: S) -> ParseContext[S] sync {
-		return ParseContext::with_state_and_interner(user_state, InternerContext())
+		return ParseContext::with_state_and_names(user_state, null)
 	}
 
 	/// A context around a user state and an interner that has names already.
@@ -202,8 +219,16 @@ impl[S] ParseContext[S] {
 		keep user_state: S,
 		keep interner: InternerContext,
 	) -> ParseContext[S] sync {
+		return ParseContext::with_state_and_names(user_state, interner)
+	}
+
+	fn with_state_and_names(
+		keep user_state: S,
+		keep given: InternerContext?,
+	) -> ParseContext[S] sync {
 		return ParseContext {
-			interner: interner,
+			given: given,
+			own: lock::Once(),
 			intern_cache: InternCache(),
 			user_state: user_state,
 			furthest: null,
@@ -225,6 +250,14 @@ impl[S] ParseContext[S] {
 			reach: i64::MAX,
 			emitting: false,
 			drops: null,
+		}
+	}
+
+	/// The interner the names of this parse go to.
+	pub fn interner(self) -> ref InternerContext sync {
+		return match self.given {
+			given => given
+			null => self.own.get fn() { InternerContext() }
 		}
 	}
 
@@ -255,8 +288,14 @@ impl[S] ParseContext[S] {
 		self.fold = FoldProgress { base: 0, seen: 0, at: 0 }
 		self.recoveries = 0
 		self.recovered.clear()
-		self.intern_cache.rebind(self.interner.clone())
 		self.trivia_memo = (0, i64::MAX, i64::MAX)
+		match self.given {
+			names => self.intern_cache.rebind(names)
+			null => {
+				let names = self.own.peek() ?? return
+				self.intern_cache.rebind(names)
+			}
+		}
 	}
 
 	/// Notes that a `recover(…)` went on past `error`; `null` in the fast pass,
@@ -277,7 +316,10 @@ impl[S] ParseContext[S] {
 	/// The symbol of `text`.
 	@inline
 	pub fn intern(mut self, text: String) -> Symbol sync {
-		return self.intern_cache.intern(self.interner, text)
+		if self.intern_cache.is_empty() {
+			self.open_cache()
+		}
+		return self.intern_cache.intern_bound(text)
 	}
 
 	/// The symbol of the text that `bytes` spell. Bytes the cache knows are not
@@ -285,11 +327,23 @@ impl[S] ParseContext[S] {
 	/// where the text ends.
 	@inline
 	pub fn intern_bytes(mut self, bytes: Bytes) -> Symbol sync throws {
-		let known = self.intern_cache.lookup_bytes(self.interner, bytes)
+		if self.intern_cache.is_empty() {
+			self.open_cache()
+		}
+		let known = self.intern_cache.lookup_bound(bytes)
 		if known != null {
 			return known
 		}
 		return self.intern(bytes.text())
+	}
+
+	/// The cache's table, and the interner behind it, for the first name.
+	@inline(never)
+	fn open_cache(mut self) sync {
+		match self.given {
+			names => self.intern_cache.fill(names)
+			null => self.intern_cache.fill(self.own.get fn() { InternerContext() })
+		}
 	}
 
 	/// Whether an attempt that started at `start` and failed at `offset` had
@@ -370,7 +424,10 @@ pub trait Ctx {
 	/// The context.
 	fn cx(self) -> ParseContext[Self.State] from self sync
 	/// Runs `body` on the context, which it may change.
-	fn with_context[R](mut self, body: fn(mut cx: ParseContext[Self.State]) -> R sync) -> R sync
+	fn with_context[R](
+		mut self,
+		once body: fn(mut cx: ParseContext[Self.State]) -> R sync,
+	) -> R sync
 }
 
 impl[S] Ctx for ParseContext[S] {
@@ -444,6 +501,81 @@ impl Shelves for NoShelf {
 	}
 }
 
+/// How large a room may be, in bytes, that a thread keeps between two parses:
+/// 64 KiB, so that a parse of large windows leaves no more than that behind.
+comptime KEEP_MAX: i64 = 65536
+
+/// **The room of an emptied list, for a list of another item type**: the sink of
+/// one window views that window's text, and the next window's is another type.
+/// A list whose items have another size or alignment gets none.
+pub struct Spare {
+	room: mem::Room,
+}
+
+impl Spare {
+	/// No room.
+	pub fn new() -> Self sync {
+		return Spare { room: mem::Room() }
+	}
+
+	/// **What the thread kept of the parse before**, to be given back when the
+	/// answer ends. A parse inside another finds none, since the outer one has it.
+	pub fn kept() -> KeptSpare sync {
+		let mut spare = Spare()
+		// A thread that has not parsed keeps nothing, and does not make the
+		// place that is cleaned up at its end.
+		if mem::thread_is_marked() {
+			spare.room.swap_with_thread()
+		}
+		return KeptSpare { spare: spare }
+	}
+
+	/// An empty list, with the room where it fits.
+	@inline
+	pub fn take[T](mut self) -> Vec[T] sync {
+		return self.room.take()
+	}
+
+	/// Empties `list` and keeps its room in place of the one it had.
+	@inline
+	pub fn put[T](mut self, keep list: Vec[T]) sync {
+		self.room.put(list)
+	}
+
+	/// How many bytes the room is large.
+	@inline
+	pub fn bytes(self) -> i64 sync {
+		return self.room.bytes()
+	}
+}
+
+/// **A `Spare` that goes back to its thread when it ends**, for the next parse
+/// there: the larger of the two where the thread has one by then, and none above
+/// `KEEP_MAX`. The first parse of a thread leaves none, so a program that parses
+/// once holds no memory after it.
+pub struct KeptSpare {
+	/// The room, lent to the sinks of the parse.
+	pub spare: Spare,
+}
+
+impl Drop for KeptSpare {
+	fn drop(mut self) {
+		let mine = self.spare.bytes()
+		if mine == 0 || mine > KEEP_MAX {
+			return
+		}
+		if !mem::thread_is_marked() {
+			mem::mark_thread()
+			return
+		}
+		self.spare.room.swap_with_thread()
+		if self.spare.bytes() > mine {
+			// A parse inside this one left a larger room.
+			self.spare.room.swap_with_thread()
+		}
+	}
+}
+
 /// **What one attempt of a step emitted**, the oldest first: handed to `each`
 /// where the attempt is taken, dropped with it where it is not. The first value
 /// is held in place, so a step that emits one allocates nothing.
@@ -456,6 +588,20 @@ impl[E] Sink[E] {
 	/// Nothing emitted yet.
 	pub fn new() -> Self sync {
 		return Sink { first: null, more: Vec() }
+	}
+
+	/// Nothing emitted yet, with the room of `spare` for what comes after the
+	/// first value.
+	@inline
+	pub fn from_spare(mut spare: Spare) -> Self sync {
+		return Sink { first: null, more: spare.take() }
+	}
+
+	/// Ends this sink and leaves its room in `spare`. The values it still has are
+	/// dropped.
+	@inline
+	pub fn recycle(keep self, mut spare: Spare) sync {
+		spare.put(self.more)
 	}
 
 	/// Takes `value`, after those it has.
@@ -532,18 +678,6 @@ impl[C: Ctx, E, H] Ctx for Emitting[C, E, H] {
 }
 
 impl[C: Ctx] Ctx for ParseInputOf[C] {
-	type State = C.State
-	@inline
-	fn cx(self) -> ParseContext[C.State] from self {
-		return self.state.cx()
-	}
-	@inline
-	fn with_context[R](mut self, body: fn(mut cx: ParseContext[C.State]) -> R sync) -> R {
-		return self.state.with_context(body)
-	}
-}
-
-impl[C: Ctx] Ctx for ParseBytesOf[C] {
 	type State = C.State
 	@inline
 	fn cx(self) -> ParseContext[C.State] from self {
@@ -714,6 +848,97 @@ test "a drained sink is filled again in the room it has" {
 	let asked = mem::allocations() - before
 	assert(asked == 0; message: "the second fill asks for no memory")
 	assert(sum == 56; message: "the same values again")
+}
+
+/// Fills a sink with views of `window` and recycles it; how many it held.
+fn words_of(window: String, mut spare: Spare) -> i64 sync {
+	let mut sink = Sink::from_spare(spare)
+	for word in window.split(" ") {
+		sink.push(word)
+	}
+	let count = sink.len()
+	sink.recycle(spare)
+	return count
+}
+
+/// A list with room for `bytes` bytes and nothing in it.
+fn room_for(bytes: i64) -> Vec[u8] sync {
+	return Vec(capacity: bytes)
+}
+
+test "sinks of views of 100 texts ask for memory once" {
+	let texts: Vec[String] = (0..<100).map(fn(n) { f"a{n} b{n} c{n} d{n}" }).collect()
+	let mut spare = Spare()
+	let mut words = 0
+	let mut first = 0
+	let before = mem::allocations()
+	for text in texts {
+		words += words_of(text, spare)
+		if first == 0 {
+			first = mem::allocations() - before
+		}
+	}
+	let asked = mem::allocations() - before
+	assert(words == 400; message: "every word, once")
+	assert(first > 0; message: "the first sink asks for its room")
+	assert(asked == first; message: "the 99 after it ask for none")
+}
+
+test "a list of items of another size gets none of the room" {
+	let mut spare = Spare()
+	let numbers: Vec[i64] = [1, 2, 3]
+	spare.put(numbers)
+	let held = spare.bytes()
+	let small: Vec[u8] = spare.take()
+	assert(small.len() == 0; message: "an empty list")
+	assert(held >= 24; message: "three numbers of 8 bytes")
+	assert(spare.bytes() == held; message: "the room stays for one that fits")
+}
+
+/// A parse that fills `bytes` bytes of room and ends.
+fn parse_filling(bytes: i64) sync {
+	let mut kept = Spare::kept()
+	kept.spare.put(room_for(bytes))
+}
+
+/// How much room the next parse of this thread starts with.
+fn kept_bytes() -> i64 sync {
+	let kept = Spare::kept()
+	return kept.spare.bytes()
+}
+
+// One test, since what a thread keeps is what the parses before it left there,
+// and two tests may share a thread.
+test "a thread keeps the largest room up to the limit, from its second parse on" {
+	parse_filling(100)
+	let after_first = kept_bytes()
+	assert(after_first == 0; message: "the first parse of a thread leaves none")
+	parse_filling(200)
+	let after_second = kept_bytes()
+	assert(after_second == 200; message: "the second leaves its room")
+
+	parse_filling(KEEP_MAX + 1)
+	let after_large = kept_bytes()
+	assert(after_large == 0; message: "a room above the limit is freed")
+	parse_filling(KEEP_MAX)
+	let at_limit = kept_bytes()
+	assert(at_limit == KEEP_MAX; message: "one of the limit is kept")
+	parse_filling(KEEP_MAX + 1)
+
+	nested(300, 500)
+	let inner_larger = kept_bytes()
+	assert(inner_larger == 500; message: "the inner parse left the larger room")
+	parse_filling(KEEP_MAX + 1)
+	nested(500, 300)
+	let outer_larger = kept_bytes()
+	assert(outer_larger == 500; message: "the outer parse had the larger room")
+}
+
+/// A parse that fills `outer` bytes, inside which another fills `inner` and ends.
+fn nested(outer: i64, inner: i64) sync {
+	let mut kept = Spare::kept()
+	parse_filling(inner)
+	kept.spare.put(room_for(outer))
 }
 
 /// How many rules run where it is called, as an extern rule asks it.

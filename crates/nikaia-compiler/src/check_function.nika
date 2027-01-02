@@ -6,6 +6,7 @@
 // over the world; the state keeps the answers.
 
 use std::collections
+use std::parsing
 
 /// The member a shape bound makes reachable (Part II 10.3): a `struct`'s
 /// fields under `[T: Struct]`, an `enum`'s variants under `[T: Enum]`, a
@@ -492,7 +493,7 @@ fn check_function_grows(op: ref BinaryOp?, value: ref Expr) -> bool {
 }
 
 fn check_function_grown_in(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	block: ref Block,
 	texts_only: bool,
 	mut out: collections::BTreeSet[String],
@@ -555,7 +556,7 @@ fn check_function_grown_text(
 /// and the name is left out. By name, so a name bound twice is asked of
 /// both: it can only leave a name out that could have been in.
 fn lone_texts_of(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	body: ref Block,
 ) -> collections::BTreeSet[String] {
 	let seen = visited_in_block(body)
@@ -658,7 +659,7 @@ comptime LONE_READS: Array[ref String, 17] = [
 /// The same, asked of the words a walk has: the keeps walk asks it too
 /// (`keeps.nika`), for the cut a grown name is given.
 fn grown_text_of(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	body: ref Block,
 ) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
@@ -670,7 +671,7 @@ fn grown_text_of(
 /// a method only text has (`push_str`, ...), never by one a list or a set
 /// has too (`push`, `insert`), so each is text whatever its type.
 fn grown_only_text_of(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	body: ref Block,
 ) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
@@ -694,7 +695,7 @@ fn changes_only_text(method: String) -> bool {
 /// that stays a local is not shrunk, since it may grow again.
 fn check_function_shrunk_leaves(
 	mut state: CheckState,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	body: ref Block,
 ) sync {
 	if state.facts.given_names.is_empty() {
@@ -746,7 +747,8 @@ fn check_function_shrunk_leaves(
 
 /// **The names a body keeps** (ADR-views-v5 D23, #1994): a name returned
 /// (by `return` or as the body's last value, #3958), stored into a place
-/// that is not a local, or put into a container (`push`, `insert`, ...).
+/// that is not a local, or put into a container (`push`, `insert`, ...) or
+/// handed to a parameter a function or a method keeps.
 /// A `mut` parameter and `mut self` given a value whole are such a place, the
 /// caller's (#5357).
 /// Syntactic, because it is asked at the `let`, before the uses have been
@@ -786,10 +788,23 @@ fn check_function_kept_names(
 					left => leaving.push(left),
 				}
 			},
-			Expr::MethodCall { method, args, .. } => {
-				if puts_its_argument(words.resolve(method)) {
+			Expr::MethodCall { receiver, method, args, .. } => {
+				let name = words.resolve(method)
+				if puts_its_argument(name) {
 					for arg in args {
 						leaving.push(arg)
+					}
+				} else if !args.is_empty() {
+					// Handed to a parameter the method keeps (D23), the receiver
+					// asked by its type where it is bound, else by the name (#3810).
+					let on = walked_receiver(words, receiver)
+					let kept = check_core_stmt_kept_by_method(state, world, on, name)
+					let mut at = 0
+					for arg in args {
+						if kept.contains(at) {
+							leaving.push(arg)
+						}
+						at += 1
 					}
 				}
 			},
@@ -898,6 +913,216 @@ fn check_function_kept_names(
 		}
 	}
 	return out
+}
+
+/// **The names a body only cuts on** (ADR-views-v5 D23, #6147): every
+/// assignment to such a name gives it another cut of bytes, and it is read
+/// only in place: cut or indexed, asked a method, compared, walked, or lent
+/// to a parameter. With each name, what its cuts are cut from. A `let mut`
+/// over a cut of a lent `Bytes` that binds one stays a view of the run, as a
+/// `let` is; one read in any other place, or inside a lambda or a task,
+/// keeps a `Bytes` of its own (#4744).
+///
+/// Syntactic, as `check_function_kept_names` is, because it is asked at the
+/// `let`, before the uses have been walked: each read of a name is counted,
+/// and so is each read in a place that only looks at it.
+fn check_function_recut_names(
+	world: ref CheckWorld,
+	body: ref Block,
+) -> collections::BTreeMap[String, collections::BTreeSet[String]] {
+	let words = world.here.words
+	let mut out: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+	let mut looks: Vec[ref Expr] = []
+	let mut other: collections::BTreeSet[String] = collections::BTreeSet()
+	// The names the body binds itself: a cut of one is no cut of the
+	// parameter it hides.
+	let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
+	for block in check_visit_blocks_within(body) {
+		for stmt in block.stmts {
+			match stmt.node {
+				Stmt::Let { names, .. } => {
+					for name in names {
+						bound.insert(words.resolve(name).clone())
+					}
+				},
+				Stmt::Assign { target, op, value } => {
+					match target {
+						Expr::Variable(name, _) => {
+							let text = words.resolve(name)
+							let root = if op == null {
+								check_function_cut_root(value, words)
+							} else {
+								null
+							}
+							match root {
+								null => {
+									other.insert(text.clone())
+								},
+								cut => {
+									out.entry(text.clone()).or_insert_with(fn() {
+										collections::BTreeSet()
+									}).insert(cut)
+									looks.push(target)
+									looks.push(value)
+								},
+							}
+						},
+						else => check_function_names_in(target, words, other),
+					}
+				},
+				Stmt::For { bindings, iter, .. } => {
+					looks.push(iter)
+					for name in bindings {
+						bound.insert(words.resolve(name).clone())
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	if out.len() == 0 {
+		return out
+	}
+	let mut reads: Vec[String] = []
+	let mut looked: Vec[String] = []
+	for each in visited_in_block(body) {
+		match each {
+			Expr::Variable(name, _) => {
+				let text = words.resolve(name)
+				if out.contains_key(text) {
+					reads.push(text.clone())
+				}
+			},
+			// An element is read out; what a cut of it is for is asked below.
+			Expr::Index { base, index, .. } => {
+				if !check_function_a_range(index) {
+					looks.push(base)
+				}
+			},
+			Expr::MethodCall { receiver, .. } => looks.push(receiver),
+			Expr::Binary { lhs, rhs, .. } => {
+				looks.push(lhs)
+				looks.push(rhs)
+			},
+			Expr::Call { func, args, .. } => check_function_lent_args(world, func, args, looks),
+			Expr::Match { arms, .. } => {
+				for arm in arms {
+					bound.extend(pattern_names(world, arm.pattern))
+				}
+			},
+			Expr::Closure { .. } => check_function_names_in(each, words, other),
+			Expr::Spawn { .. } => check_function_names_in(each, words, other),
+			Expr::Async(_, _, _, _, _) => check_function_names_in(each, words, other),
+			Expr::AsyncGroup(_, _, _, _, _) => check_function_names_in(each, words, other),
+			Expr::Select(_, _, _, _, _, _) => check_function_names_in(each, words, other),
+			// What a `dsl` block reads is not in the tree.
+			Expr::Dsl { .. } => return collections::BTreeMap(),
+			else => {},
+		}
+	}
+	while looks.len() > 0 {
+		let look = looks.pop() ?? break
+		match look {
+			// A cut looked at only looks at what it is cut from.
+			Expr::Index { base, index, .. } => {
+				if check_function_a_range(index) {
+					looks.push(base)
+				}
+			},
+			Expr::Variable(name, _) => {
+				let text = words.resolve(name)
+				if out.contains_key(text) {
+					looked.push(text.clone())
+				}
+			},
+			else => {},
+		}
+	}
+	for (name, roots) in out {
+		let read = reads.iter().filter(fn(n) { n == name }).count()
+		if read != looked.iter().filter(fn(n) { n == name }).count() {
+			other.insert(name.clone())
+		}
+		if roots.iter().any(fn(root) { root != name && bound.contains(root) }) {
+			other.insert(name.clone())
+		}
+	}
+	for name in other {
+		out.remove(name)
+	}
+	return out
+}
+
+/// Whether an index is a range, so that what it reads is a cut.
+fn check_function_a_range(index: ref Expr) -> bool sync {
+	return match index {
+		Expr::Range { .. } => true,
+		else => false,
+	}
+}
+
+/// The name a cut is cut from, through any cuts between: `b` of
+/// `b[2..][..<n]`; null for a value that is no cut of a name.
+fn check_function_cut_root(
+	value: ref Expr,
+	words: ref parsing::InternerContext,
+) -> String? {
+	return match value {
+		Expr::Index { base, index, .. } => {
+			if !check_function_a_range(index) {
+				return null
+			}
+			match base {
+				Expr::Variable(name, _) => words.resolve(name).clone(),
+				else => check_function_cut_root(base, words),
+			}
+		},
+		else => null,
+	}
+}
+
+/// Every name read inside `expr`, put into `out`.
+fn check_function_names_in(
+	expr: ref Expr,
+	words: ref parsing::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	for each in visited_in_expr(expr) {
+		match each {
+			Expr::Variable(name, _) => {
+				out.insert(words.resolve(name).clone())
+			},
+			else => {},
+		}
+	}
+}
+
+/// The arguments of a call that a `Bytes` parameter is lent: one the callee
+/// neither changes, keeps nor points its result into.
+fn check_function_lent_args(
+	world: ref CheckWorld,
+	func: ref Expr,
+	args: ref Vec[Expr],
+	mut out: Vec[ref Expr],
+) {
+	let key = match func {
+		Expr::Variable(name, _) => world.here.words.resolve(name),
+		else => return,
+	}
+	let contract = world.own.functions.get(key) ?? return
+	let signature = contract.signature ?? return
+	for (arg, (name, ty)) in args.iter().zip(signature.params.iter()) {
+		let is_bytes = match ty {
+			Ty::Named { name: n, args: inner, .. } => n == "Bytes" && inner.len() == 0,
+			else => false,
+		}
+		if is_bytes
+			&& !signature.mutable.contains(name)
+			&& !contract.keeps.contains(name)
+			&& !contract.borrows.contains(name) {
+			out.push(arg)
+		}
+	}
 }
 
 /// **Where a body puts its names** (#5120, ADR-views-v5 D5): what it returns,
@@ -1313,7 +1538,7 @@ fn check_function_block_tail(block: ref Block, mut out: Vec[ref Expr]) {
 /// and the blocks inside it. A name among `lent` is the caller's place.
 fn check_function_leaving_in(
 	block: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	lent: ref collections::BTreeSet[String],
 	mut out: Vec[ref Expr],
 ) {
@@ -1347,7 +1572,7 @@ fn check_function_leaving_in(
 /// of a name. A `let mut` that grows such a cut is given `line`'s text, which
 /// it then changes. A trim (`line.trim()`, `line.trim_end()`) is a cut too:
 /// its result lies inside `line` as well.
-fn given_cut_source(value: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
+fn given_cut_source(value: ref Expr, words: ref parsing::InternerContext) -> String? {
 	match value {
 		Expr::MethodCall { receiver, method, .. } => {
 			if !a_trim(words.resolve(method)) {
@@ -1500,6 +1725,15 @@ fn check_function_grammar[H: CheckHost](
 		}
 	}
 	state.rule_results = results
+	state.appends = []
+	state.grammar_output = null
+	match gram.output {
+		output => {
+			state.grammar_output = host.type_of(output.node)
+			state.findings.push(grammar_output_unbuilt(named, output.span))
+		},
+		null => {},
+	}
 	for rule in gram.rules {
 		for alt in rule.alts {
 			state.a_name_the_page_does_not_have(world, alt.pattern)
@@ -1525,7 +1759,7 @@ fn check_function_grammar[H: CheckHost](
 				// folds the repetition of one of them (#1443).
 				let mut called: collections::BTreeSet[String] = collections::BTreeSet()
 				for alt in rule.alts {
-					grammar_called_rules(world, alt.pattern.node, rules, called)
+					grammar_called_rules(world, alt.pattern.node, rules, true, called)
 				}
 				for one in called {
 					if grammar_entry_emits(world, gram, one, rules) {
@@ -1623,7 +1857,9 @@ fn check_function_grammar[H: CheckHost](
 					let outer_guarded: CheckGuarded? = state.flow.guarded?.clone()
 					state.flow.guarded = CheckGuarded::nothing()
 					let changed_from = state.changed.len() as i64
+					state.appending = state.grammar_output?.clone()
 					check_function_action(state, world, host, action, expected, frame)
+					state.appending = null
 					check_function_changed_bindings(
 						state,
 						bound_here,
@@ -1631,12 +1867,7 @@ fn check_function_grammar[H: CheckHost](
 						f"{named}::{world.words.resolve(rule.name)}#{alt_at - 1}",
 					)
 					let met: CheckGuarded = state.flow.guarded?.clone()
-						?? CheckGuarded {
-							fallible: true,
-							unanswered: true,
-							thrown: collections::BTreeSet(),
-							unnamed_fatal: false,
-						}
+						?? CheckGuarded::nothing() with { fallible: true, unanswered: true }
 					state.flow.guarded = outer_guarded
 					fails.push(met.fallible || met.unanswered)
 					state.inside_an_action = outer_action
@@ -1653,6 +1884,10 @@ fn check_function_grammar[H: CheckHost](
 		state.flow.expected_either = outer_either
 	}
 	state.flow.copied_for = collections::BTreeSet()
+	for refused in grammar_appends_astray(world, gram, rules, state.appends) {
+		state.findings.push(refused)
+	}
+	state.grammar_output = null
 	for refused in grammar_never_tried(world, gram, rules, acting) {
 		state.findings.push(refused)
 	}
@@ -1918,7 +2153,7 @@ fn check_function_frame[H: CheckHost](
 	receiver: ref Receiver?,
 	args: ref Vec[FnArg],
 	config: ref Vec[ConfigParam],
-	spread: winnow_grammar::Symbol?,
+	spread: parsing::Symbol?,
 	target: String?,
 	key: String,
 	parameters: ref collections::BTreeSet[String],
@@ -2092,6 +2327,9 @@ fn check_function_handed_back[H: CheckHost](
 						value,
 					))
 					|| state.a_made_element_lent(world, value, want)
+					|| (want.is_a_view()
+							&& !tail.is_a_view()
+							&& state.a_part_of_a_lent_result(world, value))
 				if !tail_lent {
 					check_core_a_field_of_a_borrowed_subject(
 						state,
@@ -2418,17 +2656,17 @@ fn check_function_fn[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
-	name: winnow_grammar::Symbol?,
+	name: parsing::Symbol?,
 	generics: ref Vec[GenericParam],
 	receiver: ref Receiver?,
 	args: ref Vec[FnArg],
 	config: ref Vec[ConfigParam],
-	spread: winnow_grammar::Symbol?,
+	spread: parsing::Symbol?,
 	ret_type: ref Type?,
 	body: ref Block,
 	can_throw: bool,
 	is_sync: bool,
-	sync_by: ref Vec[winnow_grammar::Symbol],
+	sync_by: ref Vec[parsing::Symbol],
 	is_extern: bool,
 	at: ref Span,
 	target: String?,
@@ -2618,6 +2856,8 @@ fn check_function_fn[H: CheckHost](
 	state.flow.grown_only_text = grown_only_text_of(world.here.words, body)
 	let outer_kept = state.flow.kept_names.clone()
 	state.flow.kept_names = check_function_kept_names(state, world, body)
+	let outer_recut = state.flow.recut_names.clone()
+	state.flow.recut_names = check_function_recut_names(world, body)
 	let outer_homes = state.flow.homes.clone()
 	let outer_home_types = state.flow.home_types.clone()
 	check_function_homes(state, world, body, expected)
@@ -2675,6 +2915,7 @@ fn check_function_fn[H: CheckHost](
 	state.flow.grown_text = outer_grown
 	state.flow.grown_only_text = outer_grown_only
 	state.flow.kept_names = outer_kept
+	state.flow.recut_names = outer_recut
 	state.flow.homes = outer_homes
 	state.flow.home_types = outer_home_types
 	state.flow.mixed_text = outer_mixed
@@ -2768,6 +3009,7 @@ fn check_function_fn[H: CheckHost](
 	// Before all that asks for a name's last read: a landed read is the list's.
 	landed_reads_decided(state, world, body)
 	state.concatenated_names_read_again()
+	state.caught_errors_read_again()
 	state.handles_read_again()
 	// Before `handed` is cleared: a place clone handed over is no copy only read.
 	state.needless_place_clones_said()
@@ -2829,7 +3071,7 @@ fn check_function_fn[H: CheckHost](
 /// the body did not take, so it is fail-closed.
 fn check_function_unchecked_pointer(
 	state: ref CheckState,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	body: ref Block,
 ) -> bool {
 	let all = visited_in_block(body)
@@ -2918,7 +3160,7 @@ fn check_function_unchecked_pointer(
 /// `reading`, `writing` and `cast`, or nothing where it starts elsewhere.
 fn check_function_pointer_root(
 	expr: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> String? {
 	return match expr {
 		Expr::Variable(name, _) => words.resolve(name).clone(),
@@ -2938,7 +3180,7 @@ fn check_function_pointer_root(
 /// block's own statements and its loops' bodies, with the value each binds.
 fn check_function_pointer_bindings(
 	block: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: Vec[(String, ref Expr)],
 ) {
 	for stmt in block.stmts {
@@ -2977,7 +3219,7 @@ fn check_function_pointer_bindings(
 /// holds as one by `offset`, `reading`, `writing` or `cast`.
 fn check_function_own_pointer(
 	value: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref collections::BTreeMap[String, bool],
 ) -> bool {
 	return match value {
@@ -3000,7 +3242,7 @@ fn check_function_own_pointer(
 
 fn check_function_own_pointer_tail(
 	block: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref collections::BTreeMap[String, bool],
 ) -> bool {
 	if block.stmts.len() == 0 {

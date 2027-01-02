@@ -1,0 +1,212 @@
+// crates/nikaia-compiler/src/rows_kept.nika
+//
+// **Names, texts and types, each kept once and used by its number**
+// (ADR-body-steps-v1 D1, D2). Two rows that name the same thing hold the same
+// number, so comparing them is comparing two numbers.
+//
+// **A type of which a part is not known yet points to an open cell**: in
+// `let xs = Vec()` the type of `xs` is `Vec` of the type in cell 0, and the
+// first `push` fills the cell. `known` gives the number of the type with every
+// filled cell in place, which is then the same number as that of the type
+// written out.
+
+use std::collections
+
+/// The names and texts, by number.
+pub struct RowsTexts {
+	texts: Vec[String],
+	numbers: collections::HashMap[String, i64],
+}
+
+impl RowsTexts {
+	pub fn new() -> RowsTexts sync {
+		return RowsTexts { texts: [], numbers: collections::HashMap() }
+	}
+
+	/// The number of `text`, which it gets where it is new.
+	pub fn number(mut self, text: String) -> i64 sync {
+		match self.numbers.get(text) {
+			null => {}
+			number => return number
+		}
+		let number = self.texts.len()
+		self.texts.push(text.clone())
+		self.numbers.insert(text.clone(), number)
+		return number
+	}
+
+	pub fn len(self) -> i64 sync {
+		return self.texts.len()
+	}
+
+	/// The text with number `n`.
+	pub fn text(self, n: i64) -> String from self sync throws {
+		if n < 0 || n >= self.texts.len() { throw RowsFault::NoSuchText { text: n } }
+		return self.texts[n]
+	}
+}
+
+/// A type: its name with the types it takes, or a cell that is filled later.
+/// A tuple's name is `()`, a function's `fn` with its result last. Whether a
+/// value is a view is not in it (D2).
+pub enum RowType {
+	Named { name: i64, takes: Vec[i64] },
+	Open(i64),
+}
+
+/// The types, by number, and the cells a partly known type points to.
+pub struct RowsTypes {
+	types: Vec[RowType],
+	numbers: collections::HashMap[RowType, i64],
+	cells: Vec[i64?],
+}
+
+impl RowsTypes {
+	pub fn new() -> RowsTypes sync {
+		return RowsTypes { types: [], numbers: collections::HashMap(), cells: [] }
+	}
+
+	pub fn len(self) -> i64 sync {
+		return self.types.len()
+	}
+
+	/// The type `name`, by its number in `RowsTexts`, of the types `takes`.
+	pub fn named(mut self, name: i64, takes: Vec[i64]) -> i64 sync {
+		return self.number(RowType::Named { name: name, takes: takes })
+	}
+
+	/// A type nothing is known of yet, with a cell of its own.
+	pub fn open(mut self) -> i64 sync {
+		let cell = self.cells.len()
+		self.cells.push(null)
+		return self.number(RowType::Open(cell))
+	}
+
+	fn number(mut self, type: RowType) -> i64 sync {
+		match self.numbers.get(type) {
+			null => {}
+			number => return number
+		}
+		let number = self.types.len()
+		self.types.push(type.clone())
+		self.numbers.insert(type, number)
+		return number
+	}
+
+	/// The type with number `n`, as it was made.
+	pub fn type_of(self, n: i64) -> ref RowType sync throws {
+		if n < 0 || n >= self.types.len() { throw RowsFault::NoSuchType { type: n } }
+		return self.types[n]
+	}
+
+	/// What the cell `cell` was filled with, or `null` where it is open.
+	pub fn filled(self, cell: i64) -> i64? sync {
+		return self.cells.get(cell) ?? null
+	}
+
+	/// Says that the open type `n` is the type `is`: once, and never one that
+	/// has `n` in it.
+	pub fn fill(mut self, n: i64, is: i64) sync throws {
+		match self.type_of(n) {
+			RowType::Named { .. } => throw RowsFault::TypeFilledTwice { type: n }
+			RowType::Open(cell) => {
+				if self.cells.get(cell) != null { throw RowsFault::TypeFilledTwice { type: n } }
+				if self.holds(is, n) { throw RowsFault::TypeInItself { type: n } }
+				if cell < 0 || cell >= self.cells.len() { throw RowsFault::NoSuchType { type: n } }
+				self.cells[cell] = is
+			}
+		}
+	}
+
+	/// Whether the open type `n` stands in the type `whole`.
+	fn holds(self, whole: i64, n: i64) -> bool sync throws {
+		if whole == n { return true }
+		match self.type_of(whole) {
+			RowType::Named { takes, .. } => {
+				for part in takes {
+					if self.holds(part, n) { return true }
+				}
+				return false
+			}
+			RowType::Open(cell) => {
+				match self.cells.get(cell) ?? null {
+					null => return false
+					is => return self.holds(is, n)
+				}
+			}
+		}
+	}
+
+	/// The number of type `n` with every filled cell in place. A cell that is
+	/// open is an error, which names the type nothing is known of.
+	pub fn known(mut self, n: i64) -> i64 sync throws {
+		match self.type_of(n).clone() {
+			RowType::Named { name, takes } => {
+				let mut parts: Vec[i64] = []
+				for part in takes {
+					parts.push(self.known(part))
+				}
+				return self.named(name, parts)
+			}
+			RowType::Open(cell) => {
+				match self.cells.get(cell) ?? null {
+					null => throw RowsFault::TypeStillOpen { type: n }
+					is => return self.known(is)
+				}
+			}
+		}
+	}
+}
+
+test "a text has one number" {
+	let mut texts = RowsTexts()
+	let a = texts.number("a")
+	let b = texts.number("b")
+	assert(a != b)
+	let got = texts.number("a")
+	assert(got == a)
+	assert(texts.len() == 2)
+	let got = texts.text(b)
+	assert(got == "b")
+	let got = rows_said(fn() { texts.text(2) })
+	assert(got == "there is no text 2")
+}
+
+test "a type has one number, and a partly known one gets it when its cell is filled" {
+	let mut texts = RowsTexts()
+	let mut types = RowsTypes()
+	let int = types.named(texts.number("i64"), [])
+	let list = types.named(texts.number("Vec"), [int])
+	let got = types.named(texts.number("Vec"), [int])
+	assert(got == list)
+
+	let part = types.open()
+	let other = types.open()
+	assert(part != other)
+	let partly = types.named(texts.number("Vec"), [part])
+	assert(partly != list)
+	let got = rows_said(fn() { types.known(partly) })
+	assert(got == f"type {part} is not known yet")
+	types.fill(part, other)
+	types.fill(other, int)
+	let got = types.known(partly)
+	assert(got == list)
+	let got = rows_said(fn() { types.fill(part, list) })
+	assert(got == f"type {part} is known already")
+	let got = rows_said(fn() { types.fill(int, list) })
+	assert(got == f"type {int} is known already")
+}
+
+test "a type is never a part of itself" {
+	let mut types = RowsTypes()
+	let part = types.open()
+	let other = types.open()
+	let list = types.named(0, [part])
+	types.fill(other, list)
+	let got = rows_said(fn() { types.fill(part, other) })
+	assert(got == f"type {part} is a part of itself")
+	let got = rows_said(fn() { types.fill(part, part) })
+	assert(got == f"type {part} is a part of itself")
+	let got = rows_said(fn() { types.known(9) })
+	assert(got == "there is no type 9")
+}

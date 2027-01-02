@@ -138,7 +138,7 @@ grammar Vcf {
 | nikaia-vcf, its hand-written loop over `io::byte_lines` | 130020577 | 650 | 1614 k | 8.07 |
 | the grammar, winnow-grammar `da60154` | 218404583 | 1092 | 730 k | 3.65 |
 | the grammar, winnow-grammar `e904654` | 167593219 | 838 | 473 k | 2.36 |
-| the grammar called with `positions: winnow_grammar::Positions::Offsets`, winnow-grammar `43ff9cd` | 134648357 | 673 | 472 k | 2.36 |
+| the grammar called with `positions: parsing::Positions::Offsets`, winnow-grammar `43ff9cd` | 134648357 | 673 | 472 k | 2.36 |
 
 `classify` is nikaia-vcf's `alt_type` over the ALTs. The grammar walks the
 columns in 223 instructions a record where the loop takes about 400, and
@@ -150,7 +150,7 @@ the compiler built from commit `4d56137e6` with the pin moved to `e904654`.
 A caller that needs no line number in an error names it at the call
 ([ADR-grammar-variants-v1](../../docs/specification/adr/adr-grammar-variants-v1.md),
 #4412): `Vcf::lines(io::Stream::stdin(); positions:
-winnow_grammar::Positions::Offsets)` reads the same stream without counting its
+parsing::Positions::Offsets)` reads the same stream without counting its
 newlines, and an error names the byte offset and the column instead. The line
 count's 165 instructions a record go, the same nine counts come out, and the
 grammar is within 4 % of the hand-written loop. 2026-12-20, the compiler built

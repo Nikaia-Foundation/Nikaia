@@ -1,0 +1,45 @@
+// A function's own body says that it runs a code parameter at most once, also
+// through another that does, so a lambda handed there may give away what it
+// captured (#2493, ADR-lambdas-v2 D2, D3).
+
+use std::collections
+
+fn put(mut m: collections::HashMap[String, Vec[String]], build: fn() -> Vec[String] sync) {
+	m.entry("k").or_insert_with(build)
+}
+
+fn put_where(mut m: collections::HashMap[String, Vec[String]], wanted: bool, build: fn() -> Vec[String] sync) {
+	if wanted {
+		put(m, build)
+	} else {
+		let rest = build()
+		m.insert("rest", rest)
+	}
+}
+
+fn twice(f: fn(x: i64) -> i64 sync) -> i64 {
+	return f(1) + f(2)
+}
+
+fn slow(f: fn(x: i64) -> i64) -> i64 {
+	return f(1)
+}
+
+fn main() throws {
+	let mut m: collections::HashMap[String, Vec[String]] = collections::HashMap()
+	let first: Vec[String] = [f"first"]
+	put_where(m, true, fn() {
+		let mut all = first
+		all.push(f"second")
+		all
+	})
+	let other: Vec[String] = [f"other"]
+	put_where(m, false, fn() {
+		let mut all = other
+		all.push(f"unused")
+		all
+	})
+	println(m["k"]?.join(",") ?? "none")
+	println(m["rest"]?.join(",") ?? "none")
+	println(f"{twice(fn(x) { x })} {slow(fn(x) { x })}")
+}

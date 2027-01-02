@@ -1,0 +1,69 @@
+//! **A name over a field, handed to a parameter a method keeps** (ADR-views-v5
+//! D23, #1994): `let last = b.got` takes the field's value, as it does where a
+//! function keeps the argument, so the field may be set after it. The type of
+//! the receiver says which method is meant, or, where the receiver is no name,
+//! what every method of that name keeps.
+
+struct Named { name: String }
+
+struct Box { got: Named?, all: Vec[Named?] }
+
+struct Outer { on: bool }
+
+impl Outer {
+	fn seen(self, keep e: Named?) -> Named? sync {
+		if self.on {
+			return null
+		}
+		return e
+	}
+
+	fn both(self, at: i64, keep e: Named?) -> Named? sync {
+		return if at > 0 { e } else { null }
+	}
+}
+
+struct Held { outer: Outer }
+
+fn seen(keep e: Named?) -> Named? sync {
+	return e
+}
+
+fn by_function(mut b: Box) -> Vec[Named?] {
+	let last = b.got
+	b.got = null
+	return [seen(last)]
+}
+
+fn by_method(mut b: Box, o: Outer) -> Vec[Named?] {
+	let last = b.got
+	b.got = null
+	return [o.seen(last)]
+}
+
+fn by_a_field_s_method(mut b: Box, h: Held) {
+	let last = b.got
+	b.got = null
+	b.all.push(h.outer.both(1, last))
+}
+
+fn box_of(name: String) -> Box {
+	return Box { got: Named { name: f"{name}" }, all: [] }
+}
+
+fn shown(all: Vec[Named?]) -> String {
+	return match all[0] {
+		null => "nothing",
+		some => f"{some.name}",
+	}
+}
+
+fn main() throws {
+	let mut a = box_of("a")
+	println(f"{shown(by_function(a))} {a.got == null}")
+	let mut b = box_of("b")
+	println(f"{shown(by_method(b, Outer { on: false }))} {b.got == null}")
+	let mut c = box_of("c")
+	by_a_field_s_method(c, Held { outer: Outer { on: false } })
+	println(f"{shown(c.all)} {c.got == null}")
+}

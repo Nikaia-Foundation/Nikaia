@@ -1,0 +1,544 @@
+// crates/nikaia-compiler/src/rows_cells.nika
+//
+// **The cells beside the rows** (ADR-body-steps-v1 D2, D5, D7): what the parser
+// cannot know. Each kind of cell is one column, indexed by the row's number,
+// and one pass fills it, each cell once, with the rule it follows from.
+//
+// **The list of passes is in the order they run** (D5). A pass names the
+// columns it reads, and each of them has to be filled by a pass above it; so no
+// column can depend on itself, round however many passes. A pass may read back
+// its own. `rows_passes_fault` says what is wrong with a list, and
+// `RowsCells::turn` opens for a pass the columns it names and no others.
+//
+// A copy of a function shares the rows and has a `RowsCells` of its own (D6).
+
+/// Every column, those of the rows first, then the entries of a function's
+/// ledger line, which are in the list for the same reason: otherwise the
+/// circle would come back from one function to the next.
+pub enum RowCell {
+	/// What a name means.
+	Name,
+	/// The block that stands for a construct whose meaning a name decides.
+	ReadAs,
+	Callee,
+	Type,
+	Conversion,
+	/// The block of what the program leaves out: a call's defaults, the call
+	/// behind a named step of a chain.
+	FilledIn,
+	/// The block a run at build time gave.
+	Built,
+	Fails,
+	Pauses,
+	/// The tasks that are waited for at a row.
+	Waits,
+	/// Whether a value is read, copied, moved, looked into or changed.
+	How,
+	/// Whether a value is one of its own, or a view: true where it has something
+	/// that has to end (text, a list, a task, a value with such a part), false
+	/// for a number, a truth, nothing at all and a view.
+	Owned,
+	/// The places a value looks into.
+	Looks,
+	/// The values that end at a row, on the way that goes on.
+	EndsOn,
+	/// The values that end at a row, on the way out.
+	EndsOut,
+	/// What holds at the start of a loop's turn.
+	Turn,
+	/// How a place holds a value that is its own on one way and a view on another.
+	Stored,
+	FunctionFails,
+	FunctionPauses,
+	FunctionKeeps,
+	FunctionBorrows,
+}
+
+/// The passes, by name. Their order is that of `rows_passes`.
+pub enum RowPass {
+	Names,
+	Types,
+	Build,
+	Effects,
+	Owners,
+}
+
+/// One pass: the columns it fills, and those of other passes it reads.
+pub struct RowsPass {
+	pub pass: RowPass,
+	pub fills: Vec[RowCell],
+	pub reads: Vec[RowCell],
+}
+
+impl RowPass {
+	pub fn word(self) -> String sync {
+		return match self {
+			RowPass::Names => "names",
+			RowPass::Types => "types",
+			RowPass::Build => "build",
+			RowPass::Effects => "effects",
+			RowPass::Owners => "owners",
+		}
+	}
+}
+
+impl RowCell {
+	pub fn word(self) -> String sync {
+		return match self {
+			RowCell::Name => "name",
+			RowCell::ReadAs => "read as",
+			RowCell::Callee => "callee",
+			RowCell::Type => "type",
+			RowCell::Conversion => "conversion",
+			RowCell::FilledIn => "filled in",
+			RowCell::Built => "built",
+			RowCell::Fails => "fails",
+			RowCell::Pauses => "pauses",
+			RowCell::Waits => "waits",
+			RowCell::How => "how",
+			RowCell::Owned => "owned",
+			RowCell::Looks => "looks into",
+			RowCell::EndsOn => "ends here",
+			RowCell::EndsOut => "ends on the way out",
+			RowCell::Turn => "start of a turn",
+			RowCell::Stored => "stored as",
+			RowCell::FunctionFails => "a function's fails",
+			RowCell::FunctionPauses => "a function's pauses",
+			RowCell::FunctionKeeps => "a function's keeps",
+			RowCell::FunctionBorrows => "a function's borrows",
+		}
+	}
+}
+
+/// **The compiler's passes over the rows, in the order they run.**
+pub fn rows_passes() -> Vec[RowsPass] sync {
+	return [
+		RowsPass { pass: RowPass::Names, fills: [RowCell::Name, RowCell::ReadAs], reads: [] },
+		RowsPass {
+			pass: RowPass::Types,
+			fills: [RowCell::Callee, RowCell::Type, RowCell::Conversion, RowCell::FilledIn],
+			reads: [RowCell::Name, RowCell::ReadAs],
+		},
+		RowsPass {
+			pass: RowPass::Build,
+			fills: [RowCell::Built],
+			reads: [
+				RowCell::Name,
+				RowCell::ReadAs,
+				RowCell::Callee,
+				RowCell::Type,
+				RowCell::Conversion,
+				RowCell::FilledIn,
+			],
+		},
+		RowsPass {
+			pass: RowPass::Effects,
+			fills: [
+				RowCell::Fails,
+				RowCell::Pauses,
+				RowCell::Waits,
+				RowCell::FunctionFails,
+				RowCell::FunctionPauses,
+			],
+			reads: [
+				RowCell::Name,
+				RowCell::ReadAs,
+				RowCell::Callee,
+				RowCell::FilledIn,
+				RowCell::Built,
+			],
+		},
+		RowsPass {
+			pass: RowPass::Owners,
+			fills: [
+				RowCell::How,
+				RowCell::Owned,
+				RowCell::Looks,
+				RowCell::EndsOn,
+				RowCell::EndsOut,
+				RowCell::Turn,
+				RowCell::Stored,
+				RowCell::FunctionKeeps,
+				RowCell::FunctionBorrows,
+			],
+			reads: [
+				RowCell::Name,
+				RowCell::ReadAs,
+				RowCell::Callee,
+				RowCell::Type,
+				RowCell::Conversion,
+				RowCell::FilledIn,
+				RowCell::Built,
+				RowCell::Fails,
+				RowCell::Pauses,
+				RowCell::Waits,
+			],
+		},
+	]
+}
+
+/// What is wrong with a list of passes, or `null`.
+pub fn rows_passes_fault(passes: ref Vec[RowsPass]) -> String? sync {
+	let mut filled: Vec[RowCell] = []
+	for entry in passes {
+		for cell in entry.reads {
+			if filled.contains(cell) { continue }
+			for later in passes {
+				if later.fills.contains(cell) {
+					return f"the pass `{entry.pass.word()}` reads `{cell.word()}`, which `{later.pass.word()}` fills only after it"
+				}
+			}
+			return f"the pass `{entry.pass.word()}` reads `{cell.word()}`, which no pass fills"
+		}
+		for cell in entry.fills {
+			if filled.contains(cell) {
+				return f"the pass `{entry.pass.word()}` fills `{cell.word()}`, which another pass fills already"
+			}
+			filled.push(cell)
+		}
+	}
+	return null
+}
+
+/// One filled cell: its value, and the rule it follows from, by the rule's
+/// number in `RowsTexts`.
+struct RowFilled[T] {
+	value: T,
+	rule: i64,
+}
+
+/// **One column.** A cell is open or filled, and a filled one stays as it is.
+pub struct RowsColumn[T] {
+	cell: RowCell,
+	pass: RowPass,
+	fills: bool,
+	reads: bool,
+	cells: Vec[RowFilled[T]?],
+}
+
+impl[T] RowsColumn[T] {
+	pub fn new(cell: RowCell) -> RowsColumn[T] sync {
+		return RowsColumn {
+			cell: cell,
+			pass: RowPass::Names,
+			fills: false,
+			reads: false,
+			cells: [],
+		}
+	}
+
+	/// Opens the column for the pass `entry`, as far as it names it.
+	pub fn turn(mut self, entry: ref RowsPass) sync {
+		self.pass = entry.pass.clone()
+		self.fills = entry.fills.contains(self.cell)
+		self.reads = self.fills || entry.reads.contains(self.cell)
+	}
+
+	/// Fills the cell of row `n`.
+	pub fn fill(mut self, n: i64, value: T, rule: i64) sync throws {
+		if !self.fills {
+			throw RowsFault::NotFilledHere {
+				cell: self.cell.clone(),
+				row: n,
+				pass: self.pass.clone(),
+			}
+		}
+		if n < 0 { throw RowsFault::NoSuchRow { row: n } }
+		while self.cells.len() <= n {
+			self.cells.push(null)
+		}
+		if self.cells[n] != null {
+			throw RowsFault::FilledTwice {
+				cell: self.cell.clone(),
+				row: n,
+				pass: self.pass.clone(),
+			}
+		}
+		self.cells[n] = RowFilled { value: value, rule: rule }
+	}
+
+	/// The value of row `n`. An open cell is an error: it never counts as
+	/// harmless.
+	pub fn read(self, n: i64) -> ref T sync throws {
+		let filled = self.filled(n)
+		return filled.value
+	}
+
+	/// The rule the cell of row `n` follows from.
+	pub fn rule(self, n: i64) -> i64 sync throws {
+		return self.filled(n).rule
+	}
+
+	/// Where the cell of row `n` stands, which the pass may read and which is
+	/// filled.
+	fn filled(self, n: i64) -> ref RowFilled[T] sync throws {
+		if !self.reads {
+			throw RowsFault::NotReadHere {
+				cell: self.cell.clone(),
+				row: n,
+				pass: self.pass.clone(),
+			}
+		}
+		let filled = self.cells.get(n)
+		if filled == null {
+			throw RowsFault::StillOpen { cell: self.cell.clone(), row: n, pass: self.pass.clone() }
+		}
+		return filled
+	}
+
+	/// The first of `rows` whose cell is open. A pass asks at its end, with
+	/// the rows that have such a cell.
+	pub fn first_open(self, rows: ref Vec[i64]) -> i64? sync {
+		for n in rows {
+			if self.cells.get(n) == null { return n }
+		}
+		return null
+	}
+}
+
+impl[T: Clone] RowsColumn[T] {
+	/// The value of row `n` and its rule, or `null` where it is open. For
+	/// showing the cells only: it asks for no pass.
+	pub fn at(self, n: i64) -> (T, i64)? sync {
+		return match self.cells.get(n) {
+			null => null
+			filled => (filled.value.clone(), filled.rule)
+		}
+	}
+}
+
+/// What a name means.
+pub enum RowMeans {
+	/// A place of the body, by its number.
+	Place(i64),
+	/// A declaration outside it, by the number of its path in `RowsTexts`.
+	Declared(i64),
+}
+
+/// What a use does with its place.
+pub enum RowHow {
+	Read,
+	Copy,
+	Move,
+	Look,
+	Change,
+}
+
+impl RowHow {
+	pub fn word(self) -> String sync {
+		return match self {
+			RowHow::Read => "read",
+			RowHow::Copy => "copied",
+			RowHow::Move => "moved",
+			RowHow::Look => "looked into",
+			RowHow::Change => "changed",
+		}
+	}
+}
+
+/// **How a place holds its value** where one of its origins gives it a value of
+/// its own and another only a view (ADR-body-steps-v1 D7). It stands at each row
+/// that sets such a place, and nowhere else: a place whose origins agree holds
+/// what they give.
+pub enum RowStored {
+	/// It holds a view. The value of its own is kept beside it until the place
+	/// ends, and where the value goes on to another such place, until that one
+	/// does. It can be looked at, and neither changed nor given away.
+	View,
+	/// A text is held as one or the other, and each use of it takes both.
+	Either,
+}
+
+impl RowStored {
+	pub fn word(self) -> String sync {
+		return match self {
+			RowStored::View => "view",
+			RowStored::Either => "either",
+		}
+	}
+}
+
+/// A value that ends at a row, or a part that is left of one that gave another
+/// part away. `perhaps`: it moved on some of the ways that lead there, and ends
+/// on the others.
+pub struct RowEnd {
+	pub place: i64,
+	/// The fields from the place to the part, by the numbers of their texts:
+	/// none for the whole value. A step that holds `::` is a variant by its full
+	/// path: what follows is there only where the value is that one.
+	pub path: Vec[i64],
+	pub perhaps: bool,
+}
+
+/// **The tasks that are waited for at a row** (ADR-async-v7 D6, D9), each by the
+/// row that stands for it: the block of form `later`, or the `start` of a task
+/// that is a value. One that was waited for already is passed over.
+pub struct RowsWaits {
+	/// Before anything of the row runs.
+	pub before: Vec[i64],
+	/// After its parts, before the row itself.
+	pub last: Vec[i64],
+	/// On the way out, where it fails or throws.
+	pub out: Vec[i64],
+}
+
+/// What holds at the start of a loop's turn (D7), places by their numbers.
+pub struct RowTurn {
+	pub set: Vec[i64],
+	pub moved: Vec[i64],
+	pub perhaps: Vec[i64],
+	/// Each view, and a place it looks into.
+	pub looks: Vec[(i64, i64)],
+	/// Still read in this turn or a later one.
+	pub read: Vec[i64],
+}
+
+/// **The columns of one body**, or of one copy of it.
+pub struct RowsCells {
+	pub name: RowsColumn[RowMeans],
+	pub read_as: RowsColumn[i64],
+	pub callee: RowsColumn[i64],
+	pub type_of: RowsColumn[i64],
+	pub conversion: RowsColumn[i64],
+	pub filled_in: RowsColumn[i64],
+	pub built: RowsColumn[i64],
+	pub fails: RowsColumn[bool],
+	pub pauses: RowsColumn[bool],
+	pub waits: RowsColumn[RowsWaits],
+	pub how: RowsColumn[RowHow],
+	pub owned: RowsColumn[bool],
+	pub looks: RowsColumn[Vec[i64]],
+	pub ends_on: RowsColumn[Vec[RowEnd]],
+	pub ends_out: RowsColumn[Vec[RowEnd]],
+	pub at_turn: RowsColumn[RowTurn],
+	pub stored: RowsColumn[RowStored],
+}
+
+impl RowsCells {
+	/// The columns with every cell open.
+	pub fn new() -> RowsCells sync {
+		return RowsCells {
+			name: RowsColumn(RowCell::Name),
+			read_as: RowsColumn(RowCell::ReadAs),
+			callee: RowsColumn(RowCell::Callee),
+			type_of: RowsColumn(RowCell::Type),
+			conversion: RowsColumn(RowCell::Conversion),
+			filled_in: RowsColumn(RowCell::FilledIn),
+			built: RowsColumn(RowCell::Built),
+			fails: RowsColumn(RowCell::Fails),
+			pauses: RowsColumn(RowCell::Pauses),
+			waits: RowsColumn(RowCell::Waits),
+			how: RowsColumn(RowCell::How),
+			owned: RowsColumn(RowCell::Owned),
+			looks: RowsColumn(RowCell::Looks),
+			ends_on: RowsColumn(RowCell::EndsOn),
+			ends_out: RowsColumn(RowCell::EndsOut),
+			at_turn: RowsColumn(RowCell::Turn),
+			stored: RowsColumn(RowCell::Stored),
+		}
+	}
+
+	/// The turn of the pass `entry`: from here on the columns it names can be
+	/// read, those it fills can be filled, and no others.
+	pub fn turn(mut self, entry: ref RowsPass) sync {
+		self.name.turn(entry)
+		self.read_as.turn(entry)
+		self.callee.turn(entry)
+		self.type_of.turn(entry)
+		self.conversion.turn(entry)
+		self.filled_in.turn(entry)
+		self.built.turn(entry)
+		self.fails.turn(entry)
+		self.pauses.turn(entry)
+		self.waits.turn(entry)
+		self.how.turn(entry)
+		self.owned.turn(entry)
+		self.looks.turn(entry)
+		self.ends_on.turn(entry)
+		self.ends_out.turn(entry)
+		self.at_turn.turn(entry)
+		self.stored.turn(entry)
+	}
+}
+
+test "a cell is filled once, by its pass, and read only where the pass names it" {
+	let passes = rows_passes()
+	let mut cells = RowsCells()
+	let got = rows_said(fn() { cells.type_of.fill(0, 1, 0) })
+	assert(got == "the pass `names` fills `type` of row 0, which is not one of its columns")
+	cells.turn(passes[0])
+	cells.name.fill(2, RowMeans::Place(7), 3)
+	let got = cells.name.rule(2)
+	assert(got == 3)
+	let got = cells.name.read(2)
+	assert(got == RowMeans::Place(7))
+	let got = rows_said(fn() { cells.name.fill(2, RowMeans::Place(8), 3) })
+	assert(got == "the pass `names` fills `name` of row 2 a second time")
+	let got = rows_said(fn() { cells.name.read(1) })
+	assert(got == "the pass `names` reads `name` of row 1, which is still open")
+	let got = rows_said(fn() { cells.type_of.read(2) })
+	assert(got == "the pass `names` reads `type` of row 2, which it does not name")
+	cells.turn(passes[1])
+	let got = cells.name.read(2)
+	assert(got == RowMeans::Place(7))
+	let got = rows_said(fn() { cells.name.fill(3, RowMeans::Place(8), 3) })
+	assert(got == "the pass `types` fills `name` of row 3, which is not one of its columns")
+	cells.type_of.fill(0, 1, 0)
+	let got = rows_said(fn() { cells.owned.read(0) })
+	assert(got == "the pass `types` reads `owned` of row 0, which it does not name")
+	assert(cells.type_of.first_open([0]) == null)
+	assert((cells.type_of.first_open([0, 1, 2]) ?? -1) == 1)
+}
+
+test "the compiler's passes read only what is filled before them" {
+	assert(rows_passes_fault(rows_passes()) == null)
+}
+
+test "a list of passes with a circle, a stranger or a column filled twice is refused" {
+	let round = [
+		RowsPass { pass: RowPass::Types, fills: [RowCell::Type], reads: [RowCell::Owned] },
+		RowsPass { pass: RowPass::Owners, fills: [RowCell::Owned], reads: [RowCell::Type] },
+	]
+	assert((rows_passes_fault(round) ?? "") == "the pass `types` reads `owned`, which `owners` fills only after it")
+	// From one function to the next.
+	let ledger = [
+		RowsPass { pass: RowPass::Types, fills: [RowCell::Type], reads: [RowCell::FunctionKeeps] },
+		RowsPass { pass: RowPass::Owners, fills: [RowCell::FunctionKeeps], reads: [RowCell::Type] },
+	]
+	assert((rows_passes_fault(ledger) ?? "") == "the pass `types` reads `a function's keeps`, which `owners` fills only after it")
+	let nobody = [RowsPass { pass: RowPass::Types, fills: [RowCell::Type], reads: [RowCell::Name] }]
+	assert((rows_passes_fault(nobody) ?? "") == "the pass `types` reads `name`, which no pass fills")
+	let twice = [
+		RowsPass { pass: RowPass::Names, fills: [RowCell::Name], reads: [] },
+		RowsPass { pass: RowPass::Types, fills: [RowCell::Name], reads: [] },
+	]
+	assert((rows_passes_fault(twice) ?? "") == "the pass `types` fills `name`, which another pass fills already")
+}
+
+test "a cell points to a block put in later, and a copy has cells of its own" {
+	let passes = rows_passes()
+	let mut rows = Rows()
+	rows.append(rows_try(RowKind::Use, 0))
+	rows.append(rows_try(RowKind::Call, 1))
+	rows.settle()
+	let mut cells = RowsCells()
+	cells.turn(passes[1])
+	cells.type_of.fill(1, 4, 0)
+	// The call's default.
+	rows.append(rows_try(RowKind::Make, 0))
+	cells.filled_in.fill(1, rows.settle(), 0)
+	cells.type_of.fill(2, 5, 0)
+	let got = rows.first(cells.filled_in.read(1))
+	assert(got == 2)
+	let got = rows.parts(1)
+	assert(got == [0])
+
+	let mut copy = RowsCells()
+	copy.turn(passes[1])
+	copy.type_of.fill(1, 9, 0)
+	let got = copy.type_of.read(1)
+	assert(got == 9)
+	let got = cells.type_of.read(1)
+	assert(got == 4)
+	assert((copy.type_of.first_open([1, 2]) ?? -1) == 2)
+}

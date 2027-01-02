@@ -1,0 +1,62 @@
+// A `catch` over several failing calls takes them in the box, and the generic
+// function around it says what the box asks of its parameter (#6290); one over
+// a single call asks nothing, so a view may be handed in.
+struct Plain { n: i64 }
+struct Slow[T] { n: T }
+
+impl Error for Plain {
+	fn message(self) -> String {
+		return "plain"
+	}
+}
+
+impl[T] Error for Slow[T] {
+	fn message(self) -> String {
+		return "slow"
+	}
+}
+
+fn own[E](given: E, n: i64) -> i64 throws {
+	if n > 3 {
+		throw Plain { n }
+	}
+	throw Slow { n: given }
+}
+
+struct Third { n: i64 }
+impl Error for Third { fn message(self) -> String { return "third" } }
+fn other(n: i64) -> i64 throws {
+	if n > 0 { throw Third { n } }
+	return n
+}
+fn both[T](given: T, n: i64) -> i64 {
+	return {
+		let a = other(n - 1)
+		own(given, n) + a
+	} catch { else => 11 }
+}
+fn arms[T](given: T, n: i64) -> i64 {
+	return { other(n - 1) + own(given, n) } catch {
+		match error {
+			Plain { n } => n
+			else => 12
+		}
+	}
+}
+fn said[T](given: T, n: i64) -> String {
+	return f"{own(given, n) catch { return error.message() }}"
+}
+fn main() throws {
+	println(both(4, 1))
+	println(arms(true, 1))
+	println(said(true, 1))
+	let word = f"w"
+	println(plain(word.trim(), 1))
+	println(argued(4, 1))
+}
+fn plain[T](given: T, n: i64) -> i64 {
+	return own(given, n) catch { else => 13 }
+}
+fn argued[T](given: T, n: i64) -> i64 {
+	return own(given, other(n - 1)) catch { else => 14 }
+}

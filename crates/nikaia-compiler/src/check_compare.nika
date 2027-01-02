@@ -7,6 +7,7 @@
 // checker (ADR-294, #125, #558, C-5g).
 
 use std::collections
+use std::parsing
 
 /// The primitives that compare, totally and in order.
 comptime COMPARE_PLAIN: Array[ref String, 11] = [
@@ -50,8 +51,10 @@ pub fn compares_by_itself(name: String) -> bool {
 /// The maps and sets not kept in order, which have no order.
 // What `.clone()` does not reach: a task's handle and a lock (#1245), and
 // the handles of a socket, a file, a child process, a channel's end and a
-// byte stream, which the library below never copies (#2238, #3457).
-comptime COMPARE_UNCOPIED: Array[ref String, 13] = [
+// byte stream, which the library below never copies (#2238, #3457); the room of
+// an emptied list, whose memory has one owner (#6263), and the texts and the bytes
+// the parser runtime holds (#6292).
+comptime COMPARE_UNCOPIED: Array[ref String, 16] = [
 	"TaskHandle",
 	"task::ChildHandle",
 	"Locked",
@@ -65,6 +68,9 @@ comptime COMPARE_UNCOPIED: Array[ref String, 13] = [
 	"channel::Reply",
 	"channel::Answer",
 	"io::Stream",
+	"mem::Room",
+	"mem::Texts",
+	"mem::Checked",
 ]
 
 comptime COMPARE_UNORDERED: Array[ref String, 7] = [
@@ -214,6 +220,11 @@ impl CheckComparable {
 		}
 		if COMPARE_UNCOPIED.contains(name) {
 			return false
+		}
+		// **A `Shared` copies whatever it holds**: a copy is one more handle
+		// to the same value, so a lock behind it does not matter.
+		if name == "Shared" {
+			return true
 		}
 		let mut key = name.clone()
 		if args.len() > 0 {
@@ -952,7 +963,7 @@ impl CheckState {
 fn compare_wrapped_by_the_tiers(
 	body: ref Expr,
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for expr in visited_in_expr(body) {
 		match expr {
@@ -1263,7 +1274,7 @@ fn compare_language_impls(asking: ref CheckComparable, here: ref ParsedView) -> 
 fn compare_language_impl(
 	asking: ref CheckComparable,
 	here: ref ParsedView,
-	trait_name: winnow_grammar::Symbol?,
+	trait_name: parsing::Symbol?,
 	target: ref Type,
 	words: ref Vec[String],
 	span: ref Span,

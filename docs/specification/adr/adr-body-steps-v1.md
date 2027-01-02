@@ -91,10 +91,23 @@ rows. Each kind of cell is one column, indexed by the row's number.
   section of the specification.
 * A cell that is open where its pass ends is an error at that row: the
   program's, with a reason in the user's words, or the compiler's own. An
-  unknown type is such a cell.
+  unknown type is such a cell. The rows below one whose cell *read as* names a
+  block do not run, and their cells stay empty.
 * A pass that has to try or repeat does so in memory of its own and fills the
   cell when it has decided. A type of which a part is known refers to an open
   cell for the rest.
+* **Whether a value is one of its own or a view is not in the type the check
+  works out.** It is a cell of D7, beside the type. A program does not write it
+  either (Part I 6.5). What a declaration does write, `keep`, `mut` and `from`,
+  stands in the source and may be read by every pass.
+* **So a method is chosen by the name of the receiver's type alone.** Today
+  only text differs: its own text looks in `String`, a view of it in `str`.
+  The six methods both have (`bytes`, `clone`, `is_empty`, `len`,
+  `to_lowercase`, `to_uppercase`) take and give the same, so text gets one set
+  of methods. Whether the text may be changed (`push_str`) or a value may be
+  given away (`keep self`) is asked by D7 after the choice. A `BigInt` whose
+  sum may use its memory again (`@twin_of`) is a form of the call, written by
+  D9 from D7's cell.
 
 ### D3 - There are ten kinds of row.
 
@@ -113,6 +126,59 @@ rows. Each kind of cell is one column, indexed by the row's number.
 
 * Operators, casts, an index and the parts of a formatted text are calls or
   uses. A call such as `map` or `sort` stays one `call`.
+* **A `use` of the form *index* has the cell *callee* instead of *read as***,
+  filled with the type. `[]` is one element of a list, of `Bytes` or behind a
+  pointer, `[..]` the part a range names; a map is asked by its method, `m[k]`
+  by `get` and `m[k] = v` by `insert`. So the cell is never open for a plain
+  element, and as the target of a `set` it names what writes. `xs[i] += 1` is one
+  row with the `set`'s operator (D14); `m[k] += 1` is refused (Part I 4.5,
+  `NK1162`).
+* A row carries its **form** beside its kind, from its entry: a `leave` is a
+  `break` or a `return`, a `set` is a `let` or an assignment. So no pass asks
+  which construct a row comes from.
+* **A type the program writes in a body** (`let x: i64`, `f[T](x)`, `x as u8`)
+  is a `use` of the form *type*, with its type arguments as its parts. It says
+  something of the row it is a part of and does nothing when the body runs.
+* **A lambda is a `make` of the form *code*, and its part is its block.** The
+  block is a body of its own in the same table: it runs when the lambda is
+  called, and a `return` in it leaves the lambda. Its first lines give the
+  parameters their values: a `make` of the form *given* is an argument by its
+  number.
+* **What a lambda takes from around it is filled in**: a block with one `use`
+  for each place. Which places these are says the pass for types; whether each
+  is borrowed, copied or moved is its cell *how*, as for every other use. In the
+  lambda's block the name means the same place, so no name has two numbers.
+* **A call of a value** (`f(1)` with a lambda in `f`, `add(3)(1)`) has the callee
+  `()`. A name is the cell *name* of the call, and its cell *how* says whether the
+  call uses the lambda up; any other value is the first part.
+* **A value that is there later** (`async e`) is a block of the form *later* with
+  two parts: the `start` of its task, and the row that waits for it and gives the
+  value, a `wait` without a part, with the rows of a `catch` around it. The second
+  part does not run where it stands. **Which row waits is the cell *waits*** of
+  that row: a list for before it, one for after its parts, one for its way out,
+  each of rows that start a task. So the rule of Part I 8.1.2 (before the first
+  statement that names the binding, before the call that gets the value, at the
+  end of the group) is worked out once, by the pass for effects, and the passes
+  after it read it.
+* **What a task runs is a lambda**, also for `async load(a)`: what it takes from
+  around it is filled in, and says by *how* what is moved and what is borrowed.
+* **A `start` has a form**: plain for a value and a statement, *handle* for one
+  that `join`, `cancel` and `start` are called on, *free* for one nobody waits
+  for. An option of a task or a group (`within: d`) is a `set` of the form
+  *setting* before its arguments, and no argument.
+* **A group is a form of the block**, which waits for its tasks after its last
+  line, and **a race is a branch of the form *ready***: pairs of a `start` and a
+  block, and the block of the task that ends first runs.
+* **What the build works out stands as rows, and its result is an open cell.** The
+  value of a `comptime` is a block whose cell *built* points to the rows of what came
+  out. An embedded language is a `call` with its content as a text; its cell *read as*
+  points to the rows its grammar made of it, in which a name taken from around it
+  (`meta::capture`) is a `use` like any other. Its holes for later (`:name`) are
+  arguments of the call that gets the statement.
+* **The body of a `test` or a `bench` is a block** like that of a function that may
+  fail and pause; no row says that it is one.
+* **`unsafe` is a form of the block.** So a pass that meets a call into C asks the
+  block around it and no list.
 * The end of a value is not a row: the parser does not know it. The cell *ends
   here* lists the values that end at a row.
 * Places and views are numbered; a set of facts is a row of bits.
@@ -125,14 +191,52 @@ rows. Each kind of cell is one column, indexed by the row's number.
   loop leaves with, and for a variable assigned in several branches.
 * **Exactly one of the `set` rows of a pattern runs.** Two rules on names give
   that, at every depth: the alternatives of an `|` set the same names
-  (`NK1155`), and parts that stand side by side set different ones (`NK1433`).
+  (`NK1155`), and parts that stand side by side set different ones (`NK2742`).
   A name found again in another alternative is therefore the same place; a
   name found again side by side is the error. The parser writes the
   alternatives as they stand and does not multiply them out, so the rows grow
   with the source.
-* In a pattern the tests of an alternative come first, then its `set` rows,
-  then the guard. If the guard says no, the next alternative that fits is
-  tried. A guard only looks at the names; a value moves when the arm is taken.
+* **A place without a name is meant by a `use` without a text**: the last one
+  set before it. It counts to the end of the block it stands in; one that a
+  pattern sets for a part of its value counts for the next row only, the
+  pattern of that part. A name inside a nested tuple, `let ((a, b), c) = x`,
+  takes the part of a part and needs no place of its own.
+* **A pattern is one row that says yes or no**: a block of the form *tests*, or
+  a branch of the form *either* for its alternatives. In a block of tests the
+  rows stand as the pattern is written, a test or the `set` of a name, and a
+  pattern inside a pattern is one of them; the first that says no decides, and
+  the names set until then are gone. A test for a variant names it in the cell
+  *callee* by its full path (`Shape::Circle`): that names the enum too. The
+  guard is the last. If it says no, the next arm that fits is tried. A guard
+  only looks at the names; a value moves when the arm is taken.
+* **A call that can fail is also a way out.** A value can end on that way and
+  live on, or have moved, on the other, so *ends here* has two lists: for the
+  way that goes on, and for the way out. A `wait` has the second list too, for
+  a task that is given up. Where a row reads a value that is there later, its
+  task can fail there: then the second list is that of the row that reads, not of
+  the row that waits, which can be received at different rows.
+* **A value moved on some ways only** is *perhaps moved* where the ways meet.
+  From there on it cannot be used. *Ends here* names it at the end of its
+  block with the word *perhaps*, and it ends there on the ways that still own
+  it. Where a value has given away a part, *ends here* names the parts that
+  are left instead of the value, each by its fields from the place on, and
+  *perhaps* is said of each part on its own. The parts named and the parts given
+  away are together the whole value; the checker refuses an entry list that
+  leaves one out. For this it gets the fields of the type beside the rows: they
+  come from the type's declaration, never from the pass over the owners. A part
+  is listed by the same rule as a whole value, so a part that gave one away
+  itself is named by what is left of it (`p.a`, `p.q.c`). What is left of an
+  enum that an arm took apart ends with the block of the enum's own value, not
+  with the arm, as Part I 6.1 says of every value. Behind the arms its variant
+  is not known, so an entry there says it: a step of an entry is a field or a
+  **variant by its full path**, and `p.Shape::Pair.1` ends the second part of `p`
+  where `p` is a `Pair`. The block lists each variant that has something to end, the
+  one taken apart by its parts and the others whole, each with *perhaps*. A value of a type that
+  may not be taken apart, because it cleans up after itself, stays refused.
+* **What a call changes, it changes at the call.** A `use` that says *change*
+  for an argument reserves the place: until the row of the call it may be
+  read, as in `v.push(v.len())`, but not changed, moved or ended. A *move*
+  happens at its own row; when a later argument fails, the value ends there.
 
 An eleventh kind is a change of this list: each kind costs a case in every
 reader and in the proof of D11.
@@ -145,6 +249,12 @@ operator and part of a formatted text. A grammar's own patterns have a table
 of the same shape. An entry holds the construct, its rows, which of their
 cells are open, and the section of the specification that says so.
 
+* An entry says of a row how many parts it has, at least and at most, which open
+  cells a pass has to fill, and which ones it may fill. A construct may have
+  several rows, numbered in its entry; a statement such as `let (a, b) = pair()`
+  writes one after another into its block.
+* An entry can hold its rows before the parser writes them. It is still counted
+  as not covered, with its step.
 * The actions of the compiler's grammar write rows through these entries only.
 * A construct without an entry stops the compiler's own build.
 * A rule of a grammar can write into the **output** of its grammar. Writing
@@ -153,7 +263,10 @@ cells are open, and the section of the specification that says so.
   accepts still depends on the input alone.
 * What a call does is its callee's ledger line. A line that does not say what
   a result which can look into something looks into is an error at that
-  function, in `std` as in a program.
+  function, in `std` as in a program. `returns = []` says that it looks into
+  nothing the call was given (the program's fixed text, a reader's own
+  buffer); a parameter handed over counts as what it looks into itself, so a
+  step of a sequence is `from self | f`.
 
 **Not known never counts as harmless**: no reader has a case "anything else".
 
@@ -165,6 +278,26 @@ column it does not name, stops the compiler's own build.
 
 So the type check cannot read who owns what: it needs rows, names and
 declarations, and it goes over a body once.
+
+**The ledger line of a function is in the list too**, each entry (`keeps`,
+`borrows`) as a column of its own. It is worked out by D7, so the type check of
+a caller does not read it; it reads the written `keep` of the signature.
+Otherwise the circle comes back from one function to the next.
+
+Today there is a circle. In
+
+```nika
+let n = s.part
+let q = if own { n } else { P { a: [] } }
+out.push(n)
+```
+
+with `s` a `mut` parameter, the `push` decides that `n` takes the part, and the
+`if` is a `P`. Without the `push` the name `n` is a view, and the type of the
+`if` above it is unknown. With the view out of the type it is a `P` both times,
+and D7 says whether the two sides fit together. So the refusals that compare a
+view with a value of its own (`NK1102` for one) are said by D7, not by the type
+check.
 
 ### D6 - Rows are never rebuilt; what is put in is appended.
 
@@ -195,10 +328,29 @@ disagree in the type are refused where they stand, and origins that disagree
 in the form only are brought to one. What the place may look into is what any
 of its origins looks into. What ends is decided in each origin on its own.
 
+**What it found for the start of a loop is a cell of the loop**: which places
+are set, moved or perhaps moved, what each looks into, and what is still read
+in this turn or a later one. Without it nobody can confirm a loop in one pass:
+
+```nika
+let head = text.trim()
+for i in 0..<2 {
+    println(head)
+    text.push_str("c")
+}
+```
+
+In the order of the rows `head` is not read after the `push_str`. It is read in
+the next turn, and only the cell at the loop says so.
+
 Between functions only the ledger line counts. Callees go first; functions
 that call each other in a circle are worked out together. Functions that do
 not depend on each other can run side by side, and a function whose rows and
 callees' lines are unchanged keeps its columns.
+
+**An owned parameter ends in the body that received it**, not at the caller,
+because only the body knows on which of its ways the value moved on and what
+is left of it.
 
 The coarser fact is the default. What it cannot decide is refused with a
 reason in the user's words, never written and left to Rust.
@@ -211,6 +363,14 @@ changed under a view that is still read. It confirms that on every way to a
 use its place was set, and by a pattern exactly once. It shares no code with
 D7. Its refusal is an error of the compiler, names the row, and comes before
 Rust is asked.
+
+At a loop it starts from the cell of D7 and does not trust it: it confirms
+that what holds before the loop fits the cell, and that what holds at the end
+of the block, and at each `continue`, fits it again. That is an induction over
+the turns, in one pass. Where ways meet, behind a `branch`, a loop or a
+`catch`, it joins what holds on each; a `leave`, and the way out of a call
+that can fail, hand what holds there to the block they leave to. No join
+needs a search, because blocks are nested.
 
 Its rules are at least as strict as Rust's for the form the emitter writes.
 Rust's own check stays on; where it refuses what the checker accepted, an
@@ -260,6 +420,48 @@ The rows lose nothing, so this is possible, and it is how that is tested: over
 every file of the repository, the tree made from the rows is the tree the old
 grammar gives. With the last such reader the tree is deleted.
 
+### D13 - A body that does not parse has no rows, and the rest is checked.
+
+An editor asks about a text that is seldom complete. Today the first syntax
+error of a file is the only message, and nothing else in it is checked.
+
+* A syntax error in a body is reported once. The body's rows are cut (D4), and
+  its declaration is marked *broken*. That is a mark of the declaration, not
+  an eleventh kind of row: no reader of rows meets it.
+* The parser goes on behind the body: at the brace that closes it, or, where
+  none does, at the next line that begins a declaration of the same level.
+* The signature stands, so calls of the function are checked as always. What
+  would have to be read from its body is not known, and a message that follows
+  only from that is not shown.
+* A program with a broken body is never written as Rust.
+* A syntax error outside a body, a signature's included, ends the parse, as
+  today.
+
+### D14 - An assignment runs its parts as written and reaches its target last.
+
+(Owner, 2026-12-29.) In `v[f(0)] = f(5)` the rows of `f(0)` come first, then
+those of `f(5)`, then the `set`. The parser writes them in the order it reads
+them, and the number of a row says when it runs.
+
+* What stands inside the target (an index, a key, a call) is worked out in its
+  turn and its value kept. The place itself is reached at the `set`: the check
+  of the bounds, the read of the old value for `+=`, and the write are one step
+  there. So nothing is borrowed while the right side runs, and a right side
+  that fails leaves the target as it was.
+* Rust runs the right side first. The emitter writes a name for the value of an
+  index only where the order can be noticed: where one side can change what the
+  other reads, or both do something that is seen from outside. `v[i] = x + 1`
+  is written as before.
+* A tuple on the left keeps its rule (ADR-tuple-assignment-v1 D1): it means a
+  `let` of the right side and then one assignment per position, and each of
+  these follows this decision.
+
+Until this is built the order depends on how the index is spelled: in
+`v[at] = next(at)` the right side runs first, in
+`self.slots[self.end] = self.step()` the index does. It is built in today's
+emitter, before the parser writes rows (step 52 of the roadmap): otherwise the
+rows would say one order and the Rust text another.
+
 ## 4. Consequences
 
 * A body is written once and never copied into another form.
@@ -291,6 +493,7 @@ grammar gives. With the last such reader the tree is deleted.
   the rows, and where it writes is
   [ADR-body-table-v1](adr-body-table-v1.md) D11.
 * In which proof assistant the theorem of D11 is proved.
+* What an editor shows inside a broken body, completion for example.
 
 ## 6. Rejected
 
@@ -303,3 +506,18 @@ grammar gives. With the last such reader the tree is deleted.
 * **Rows that each pass rewrites into better rows.** The number of a row then
   means something else after each pass, a fact about it is lost or has to be
   carried over, and what was checked is not what is written.
+* **A checker that goes over a loop until nothing changes.** It would search,
+  and be a second D7. Java's class files carry the types at the target of a
+  jump for the same reason (`StackMapTable`), and their verifier confirms them
+  in one pass.
+* **The right side of an assignment first, as Rust, C++17 and Python's `=`.**
+  The row of an index would then stand before rows that run earlier, an
+  exception every pass has to know. What speaks for that order, that the
+  target is not held while the right side runs, D14 gives too.
+* **A row for a syntax error.** Every reader and the proof would have a case
+  for something no program that runs contains.
+* **A column its own pass may write several times until it is closed.** The
+  circles lie between two passes, where it does not help. Inside one pass the
+  notes of the search have another shape than the column (facts per place and
+  point, not one result per row), so nothing is saved, and a cell filled twice
+  would no longer be found.

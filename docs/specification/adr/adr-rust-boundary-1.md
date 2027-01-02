@@ -176,6 +176,7 @@ the same command.
 | `async fn` | may pause; a plain `fn` is `sync` |
 | `Option<T>` | `T?` |
 | `Send` on a type | may cross a thread |
+| a lifetime in the result | what the result looks into: the parameters that have the lifetime, one left out being the receiver's or the only borrowed parameter's; `&'static` is `returns = []`; where neither says it, the entry is silent and `NK2736` asks ([ADR-body-steps-v1](adr-body-steps-v1.md) D4) |
 | `touches`, `locks` | absent — *touches everything* ([ADR-292](adr-292.md)) and the column's third answer — because the signature cannot say |
 
 `crosses` itself is [ADR-123](adr-123.md)'s column: the describer reads a

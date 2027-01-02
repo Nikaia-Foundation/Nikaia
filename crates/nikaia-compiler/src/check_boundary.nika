@@ -6,6 +6,7 @@
 // (ADR-294, #125, #558).
 
 use std::collections
+use std::parsing
 
 impl CheckState {
 	/// **What a declared type is called below**, where `rust_constant_type`
@@ -731,6 +732,95 @@ impl CheckState {
 		return a_parameter && a_view
 	}
 
+	/// **A part of what a call hands back as a view of a loan** (ADR-views-v5
+	/// D5, D8, #5962): `self.row(n).kept` is a place of `self`, as
+	/// `self.rows[n].kept` is. Asked once the value is checked, since the
+	/// method a call means is known by then.
+	fn a_part_of_a_lent_result(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		return match check_peeled(value) {
+			// `text.bytes` is a view as it stands, no field to lend.
+			Expr::Field { base, .. } => !self.facts.receiver_views.contains(id_of(value) as i64)
+				&& (self.a_lent_result(world, base) || self.a_part_of_a_lent_result(world, base)),
+			Expr::Index { base, .. } => check_core_places_a_pointer(self, world, base) == null
+				&& (self.a_lent_result(world, base) || self.a_part_of_a_lent_result(world, base)),
+			else => false,
+		}
+	}
+
+	/// **A call whose result is a view of a loan**: every argument its result
+	/// points into is, or is a part of, a borrowed `self` or a `ref` parameter.
+	fn a_lent_result(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		return match check_peeled(value) {
+			Expr::MethodCall { receiver, args, .. } => {
+				let key = self.facts.method_callees.get(node_key(receiver)) ?? return false
+				self.a_result_off_loans(world, key, receiver, args)
+			},
+			Expr::Call { func, args, .. } => {
+				let key = check_core_stmt_callee(world, func) ?? return false
+				// A name of the body that holds code hides the function.
+				if self.binding(key) != null {
+					return false
+				}
+				self.a_result_off_loans(world, key, null, args)
+			},
+			else => false,
+		}
+	}
+
+	/// Whether each argument the result of the function `key` points into
+	/// points into a loan, and there is one.
+	fn a_result_off_loans(
+		ref self,
+		world: ref CheckWorld,
+		key: String,
+		receiver: ref Expr?,
+		args: ref Vec[Expr],
+	) -> bool sync {
+		let contract = ledger_function(world, key) ?? return false
+		let signature = contract.signature ?? return false
+		let mut sources = contract.borrows.clone()
+		for named in written_from_of(world, key) {
+			sources.push(named)
+		}
+		let mut met = 0
+		if receiver != null && sources.contains("self") {
+			if !self.points_into_a_loan(world, receiver) {
+				return false
+			}
+			met += 1
+		}
+		let skip = if signature.takes_a_receiver() { 1 } else { 0 }
+		for (param, arg) in signature.params.iter().skip(skip).zip(args.iter()) {
+			if sources.contains(param.0) {
+				if !self.points_into_a_loan(world, arg) {
+					return false
+				}
+				met += 1
+			}
+		}
+		return met > 0
+	}
+
+	/// Whether `value` is a borrowed `self`, a `ref` parameter, a name that
+	/// views one, or a part or a lent result of such a value.
+	fn points_into_a_loan(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		return match check_peeled(value) {
+			Expr::Variable(symbol, _) => {
+				let name = world.words.resolve(symbol)
+				if name == "self" {
+					return self.borrowing_self
+				}
+				let found = self.binding(name) ?? return false
+				let a_parameter = (found.without_mut?.kind ?? CheckKind::Let)
+					== CheckKind::Parameter
+				self.flow.lent_elements.contains(found.id) || a_parameter && found.ty.is_a_view()
+			},
+			else => self.a_place_of_a_lent_parameter(world, value)
+				|| self.a_part_of_a_lent_result(world, value)
+				|| self.a_lent_result(world, value),
+		}
+	}
+
 	/// Whether a list a `for` walks, as written, is a field inside a borrowed
 	/// `self`, a lent parameter or another such element: `self.headers`,
 	/// `row.cells`. Its elements are places of what lent it. Asked where the
@@ -882,7 +972,7 @@ fn written_from_of(world: ref CheckWorld, key: String) -> Vec[String] sync {
 /// ledger's key `key`.
 fn written_from_names(
 	world: ref CheckWorld,
-	name: winnow_grammar::Symbol?,
+	name: parsing::Symbol?,
 	owner: String?,
 	key: String,
 ) -> bool sync {

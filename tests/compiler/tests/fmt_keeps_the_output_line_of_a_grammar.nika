@@ -1,0 +1,29 @@
+// `nikaia fmt` writes a grammar's line `output Row` at the depth of its rules
+// (ADR-grammar-syntax-v1 D23); a line that goes on with a rule and begins with
+// `output(p)` or the label `rows:` stays one level deeper.
+// Formatting twice changes nothing.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let file = f"{tmp.path().to_text()}/rows.nika"
+	let source = "grammar First {\n    output (i64, bool)\n\n    entry rule rows -> Vec[(i64, bool)] = at:here\n    output(line*) -> { [] }\n    rule line = n:dec[i64](digit+) -> { append((n, true)) }\n}\n\ngrammar Names {\n    output i64\n    entry rule rows -> Vec[i64] = \n    rows:output(line*) -> { rows }\n    rule line = n:dec[i64](digit+) -> { append(n) }\n}\n"
+	fs::write("rows.nika", tmp, source)
+	process::command(nikaia, ["fmt", file.clone()]).run()
+	let once = fs::read_to_string("rows.nika", tmp)
+	print(once)
+	process::command(nikaia, ["fmt", file]).run()
+	let twice = fs::read_to_string("rows.nika", tmp)
+	println(f"idempotent: {once == twice}")
+}

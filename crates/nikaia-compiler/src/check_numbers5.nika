@@ -7,6 +7,7 @@
 // value has to hold and what a number is given at its `let`.
 
 use std::collections
+use std::parsing
 
 /// The `comptime` a number came from, by name and where it is declared.
 pub struct CheckOpenComptime {
@@ -138,7 +139,7 @@ impl CheckState {
 		}
 	}
 
-	fn a_name_folded(ref self, world: ref CheckWorld, name: winnow_grammar::Symbol) -> Folded sync {
+	fn a_name_folded(ref self, world: ref CheckWorld, name: parsing::Symbol) -> Folded sync {
 		let written = world.words.resolve(name)
 		let local = self.binding(written) ?? return Folded::Nothing
 		let mut known: Integer? = local.constant?.clone()
@@ -185,7 +186,7 @@ impl CheckState {
 	fn an_open_comptime_named(
 		ref self,
 		world: ref CheckWorld,
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 	) -> CheckOpenComptime? sync {
 		let local = self.binding(world.words.resolve(name)) ?? return null
 		let at = self.open_comptimes[local.id] ?? return null

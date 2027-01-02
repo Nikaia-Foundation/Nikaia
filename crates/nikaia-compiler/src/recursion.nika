@@ -12,6 +12,7 @@
 // on of a value taken apart is `recursion_parts.nika`'s.
 
 use std::collections
+use std::parsing
 
 /// One call of a body, or one an expression may bring about: `callee` a
 /// function's key or a place's, `node` the call (`-1` where the walk has no
@@ -135,7 +136,7 @@ struct RecAround {
 /// (ADR-288) and of each place of code (ADR-351).
 pub fn recursion_graph(
 	programs: ref Vec[ref Program],
-	words: ref Vec[ref winnow_grammar::InternerContext],
+	words: ref Vec[ref parsing::InternerContext],
 	sources: ref Vec[ref String],
 	paths: ref Vec[String],
 	facts: ref Vec[ref CheckFacts],
@@ -320,7 +321,7 @@ fn rec_function(
 	answers: String,
 	unit: i64,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	facts: ref CheckFacts,
 	methods: ref collections::BTreeMap[String, CheckMethodCalls],
 	stored: ref collections::BTreeMap[String, CheckStoredCode],
@@ -571,7 +572,7 @@ fn rec_drops(body: ref Block, facts: ref CheckFacts) -> String {
 /// The names a body binds, and those it assigns to.
 fn rec_names(
 	block: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut bound: collections::BTreeSet[String],
 	mut moved: collections::BTreeSet[String],
 ) {
@@ -622,7 +623,7 @@ fn rec_names(
 }
 
 /// The name a place starts at, `a` of `a.b[i].c`; empty where it is none.
-fn rec_root(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> String {
+fn rec_root(expr: ref Expr, words: ref parsing::InternerContext) -> String {
 	return match expr {
 		Expr::Variable(name, _) => words.resolve(name).clone(),
 		Expr::Field { base, .. } => rec_root(base, words),
@@ -661,7 +662,7 @@ fn rec_block(
 	block: ref Block,
 	tail: bool,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	facts: ref CheckFacts,
 	methods: ref collections::BTreeMap[String, CheckMethodCalls],
 	stored: ref collections::BTreeMap[String, CheckStoredCode],
@@ -871,7 +872,7 @@ fn rec_block(
 
 /// The names a loop's body changes: those it assigns to, and those it calls a
 /// method on that `std` lists grow, shrink and step by.
-fn rec_changes(body: ref Block, words: ref winnow_grammar::InternerContext) -> Vec[String] {
+fn rec_changes(body: ref Block, words: ref parsing::InternerContext) -> Vec[String] {
 	let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut moved: collections::BTreeSet[String] = collections::BTreeSet()
 	rec_names(body, words, bound, moved)
@@ -919,7 +920,7 @@ fn rec_for(
 	at: i64,
 	facts: ref CheckFacts,
 	library: ref Ledger,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> RecLoop {
 	let mut why: String = ""
 	if facts.receiver_loops.contains(at) {
@@ -946,7 +947,7 @@ fn rec_walked(
 	iter: ref Expr,
 	facts: ref CheckFacts,
 	library: ref Ledger,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> String {
 	if facts.std_lengths.contains(id_of(iter) as i64) {
 		return ""
@@ -1009,7 +1010,7 @@ fn rec_site(
 	receiver: ref Expr?,
 	args: ref Vec[Expr],
 	tail: bool,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	let mut last = tail && walk.lambdas == 0
 	if receiver != null {
@@ -1036,7 +1037,7 @@ fn rec_site(
 fn rec_handed(
 	mut walk: RecWalk,
 	args: ref Vec[Expr],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	stored: ref collections::BTreeMap[String, CheckStoredCode],
 	around: ref RecAround,
 ) {
@@ -1073,7 +1074,7 @@ fn rec_dispatched(
 	key: String,
 	receiver: ref Expr?,
 	args: ref Vec[Expr],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	around: ref RecAround,
 ) {
@@ -1122,7 +1123,7 @@ fn rec_call(
 	args: ref Vec[Expr],
 	tail: bool,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	methods: ref collections::BTreeMap[String, CheckMethodCalls],
 	stored: ref collections::BTreeMap[String, CheckStoredCode],
 	own: ref Ledger,
@@ -1187,7 +1188,7 @@ fn rec_method(
 	method: String,
 	args: ref Vec[Expr],
 	tail: bool,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	facts: ref CheckFacts,
 	methods: ref collections::BTreeMap[String, CheckMethodCalls],
 	stored: ref collections::BTreeMap[String, CheckStoredCode],
@@ -1255,7 +1256,7 @@ fn rec_by_name(
 	method: String,
 	receiver: ref Expr?,
 	args: ref Vec[Expr],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	around: ref RecAround,
 ) {
@@ -1287,7 +1288,7 @@ fn rec_expr(
 	expr: ref Expr,
 	tail: bool,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	facts: ref CheckFacts,
 	methods: ref collections::BTreeMap[String, CheckMethodCalls],
 	stored: ref collections::BTreeMap[String, CheckStoredCode],
@@ -1562,7 +1563,7 @@ fn rec_lambda(
 	mut walk: RecWalk,
 	body: ref Block,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	facts: ref CheckFacts,
 	methods: ref collections::BTreeMap[String, CheckMethodCalls],
 	stored: ref collections::BTreeMap[String, CheckStoredCode],

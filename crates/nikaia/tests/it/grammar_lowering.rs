@@ -104,7 +104,7 @@ mod digits {
     // emitter has to accept there - a mapping, an owned string - so the copy
     // keeps it and clippy is told why.
     #[allow(clippy::borrow_deref_ref)]
-    pub fn sequential_driver(data: &str) -> Result<Pair, String> {
+    pub fn sequential_driver(data: &str) -> Result<Pair, std::string::String> {
         // The emitted form is this call followed by `?`, in a `throws`
         // function; here it is the return value, with the error as its text.
         nikaia_std::grammar::parse(&*data, Digits::parse_pair()).map_err(|error| error.to_string())
@@ -140,7 +140,7 @@ fn a_frame_reaches_the_backend() {
     // ADR-grammar-parallel-v1 D1: keyed, and the boundary keeps its escape - the
     // expansion cuts frames at the same "\n" the source wrote.
     assert!(
-        emitted.contains(r#":: winnow_grammar :: rt :: frames (input , "\n" , n)"#),
+        emitted.contains(r#"__wg :: frames (input . as_bytes () , "\n" . as_bytes () , n as i64)"#),
         "no frames cut in:\n{emitted}"
     );
 }
@@ -236,13 +236,13 @@ fn the_target_chooses_the_parallelism_and_nothing_else() {
 
     assert!(
         parallel.contains(
-            "nikaia_std::grammar::parse_pieces(&*data, __nk_fold_Measurements_file(), true, |source, how| Measurements::parse_file_pieces(source, &winnow_grammar::ParseContext::with_state(nikaia_std::runtime::line_breaks()), how))"
+            "nikaia_std::grammar::parse_pieces(&*data, __nk_fold_Measurements_file(), true, |source, how| Measurements::parse_file_pieces(source, &nikaia_std::parser_runtime::ParseContext::new(nikaia_std::runtime::line_breaks()), how))"
         ),
         "{parallel}"
     );
     assert!(
         sequential.contains(
-            "nikaia_std::grammar::parse_pieces(&*data, __nk_fold_Measurements_file(), false, |source, how| Measurements::parse_file_pieces(source, &winnow_grammar::ParseContext::with_state(nikaia_std::runtime::line_breaks()), how))"
+            "nikaia_std::grammar::parse_pieces(&*data, __nk_fold_Measurements_file(), false, |source, how| Measurements::parse_file_pieces(source, &nikaia_std::parser_runtime::ParseContext::new(nikaia_std::runtime::line_breaks()), how))"
         ),
         "{sequential}"
     );
@@ -338,7 +338,7 @@ fn a_rule_label_is_lowered_where_the_backend_expects_it() {
     );
     let emitted = emit(source, Build::default());
     assert!(
-        emitted.contains(":: winnow_grammar :: rt :: labelled (\"expression\" ,"),
+        emitted.contains("_ > (input , \"expression\" ,"),
         "{emitted}"
     );
 }
@@ -506,8 +506,7 @@ const MEASUREMENTS: &str = "Hamburg;12.0\nAbha;-23.0\nSaint-Pierre;9.1\nHamburg;
 #[test]
 fn the_generated_parser_gives_the_same_answer_however_it_is_cut() {
     use measurements::{Measurements, Summary};
-    use winnow_grammar::ParseContext;
-    use winnow_grammar::rt::Parallelism;
+    use nikaia_std::parser_runtime::{Parallelism, ParseContext};
 
     let expected = Summary {
         count: 4,
@@ -524,9 +523,8 @@ fn the_generated_parser_gives_the_same_answer_however_it_is_cut() {
         Parallelism::Pieces(64),
         Parallelism::Auto,
     ] {
-        let got =
-            Measurements::parse_file_pieces(MEASUREMENTS, &ParseContext::<()>::default(), how)
-                .unwrap_or_else(|e| panic!("{how:?}: {}", e.render(MEASUREMENTS)));
+        let got = Measurements::parse_file_pieces(MEASUREMENTS, &ParseContext::new(()), how)
+            .unwrap_or_else(|e| panic!("{how:?}: {}", e.render(MEASUREMENTS.as_bytes())));
         assert_eq!(got, expected, "{how:?}");
     }
 }
@@ -534,14 +532,13 @@ fn the_generated_parser_gives_the_same_answer_however_it_is_cut() {
 #[test]
 fn a_frame_that_does_not_parse_is_rejected_whatever_the_cut() {
     use measurements::Measurements;
-    use winnow_grammar::ParseContext;
-    use winnow_grammar::rt::Parallelism;
+    use nikaia_std::parser_runtime::{Parallelism, ParseContext};
 
     let broken = "Hamburg;12.0\nAbha;not-a-temperature\n";
 
     for how in [Parallelism::Off, Parallelism::Pieces(2), Parallelism::Auto] {
         assert!(
-            Measurements::parse_file_pieces(broken, &ParseContext::<()>::default(), how).is_err(),
+            Measurements::parse_file_pieces(broken, &ParseContext::new(()), how).is_err(),
             "{how:?} accepted a broken frame"
         );
     }
@@ -587,13 +584,13 @@ fn one_brc_grammar_half() -> String {
 
 #[test]
 fn the_grammar_half_of_the_1brc_example_lowers() {
-    // ADR-grammar-lowering-v1: the file as a whole does not compile yet - its `impl` blocks,
+    // ADR-grammar-lowering-v2: the file as a whole does not compile yet - its `impl` blocks,
     // `throws`/`catch` and string interpolation are not lowered. Its grammar
     // does, and that is the half this work was about.
     let emitted = emit(&one_brc_grammar_half(), Build::default());
 
     assert!(
-        emitted.contains(r#":: winnow_grammar :: rt :: frames (input , "\n" , n)"#),
+        emitted.contains(r#"__wg :: frames (input . as_bytes () , "\n" . as_bytes () , n as i64)"#),
         "{emitted}"
     );
     assert!(
@@ -609,7 +606,7 @@ fn the_grammar_half_of_the_1brc_example_lowers() {
     // [Part III C.4](../../../docs/specification/30-nikaia-tooling.md)'s rule
     // and is what lets a `.nika` file name a Rust-side item at all.
     assert!(
-        emitted.contains("Summary , | acc , m | { acc . record (m) }"),
+        emitted.contains("identity (Summary) , & mut | acc , m | { acc . record (m) }"),
         "{emitted}"
     );
     // And the **whole** file, where the `struct` is in the unit, writes the key.
@@ -620,17 +617,17 @@ fn the_grammar_half_of_the_1brc_example_lowers() {
         .expect("1brc lowers")
         .rust;
     assert!(
-        whole.contains("Summary :: new , | acc"),
+        whole.contains("identity (Summary :: new) , & mut | acc"),
         "the constructor is the key where the type is declared"
     );
     // `bytes(...)` is the cut as a slice of the input's bytes, unchecked:
-    // winnow-grammar's `text` over a byte grammar, typed `&[u8]`.
+    // the backend's `text` over a byte grammar, typed `&[u8]`.
     assert!(
         parser_of(&emitted, "NAME").contains("Result < & 'a [u8] ,"),
         "{emitted}"
     );
     assert!(
-        emitted.contains("let whole = :: winnow_grammar :: rt :: dec :: < _ , i32 , _ , _ >"),
+        emitted.contains("let whole = __wg :: dec__sync :: < i32 , _ , __WgEr , _ >"),
         "{emitted}"
     );
 }
@@ -653,13 +650,13 @@ grammar Ids {
     let emitted = emit(source, Build::default());
 
     assert!(
-        emitted.contains("let n = :: winnow_grammar :: rt :: dec :: < _ , i32 , _ , _ >"),
+        emitted.contains("let n = __wg :: dec__sync :: < i32 , _ , __WgEr , _ >"),
         "{emitted}"
     );
     // A built-in without type arguments keeps its call; a lone sequence is
     // the group it means (#1049), taken as one text.
     assert!(
-        emitted.contains("let t = :: winnow :: Parser :: take (("),
+        emitted.contains("let t = { let __wg_from = __wg :: ParserInput :: kept (input) ;"),
         "{emitted}"
     );
 }

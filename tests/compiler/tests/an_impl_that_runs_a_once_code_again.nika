@@ -1,0 +1,49 @@
+// A trait's `once` binds every impl: a second call, a loop and keeping the
+// code are refused where they stand (#6316, ADR-lambdas-v2 D6, `NK2738`).
+
+trait Scoped {
+	fn with_it(mut self, once body: fn(n: i64) -> i64 sync) -> i64 sync
+}
+
+struct Twice {
+	n: i64,
+}
+
+impl Scoped for Twice {
+	fn with_it(mut self, body: fn(n: i64) -> i64 sync) -> i64 sync {
+		let first = body(self.n)
+		return first + body(self.n)
+	}
+}
+
+struct Looped {
+	n: i64,
+}
+
+impl Scoped for Looped {
+	fn with_it(mut self, body: fn(n: i64) -> i64 sync) -> i64 sync {
+		let mut sum = 0
+		for i in 0..<self.n {
+			sum += body(i)
+		}
+		return sum
+	}
+}
+
+struct Held {
+	run: (fn(n: i64) -> i64 sync)?,
+}
+
+impl Scoped for Held {
+	fn with_it(mut self, body: fn(n: i64) -> i64 sync) -> i64 sync {
+		self.run = body
+		return 0
+	}
+}
+
+fn main() throws {
+	let mut twice = Twice { n: 1 }
+	let mut looped = Looped { n: 2 }
+	let mut held = Held { run: null }
+	println(f"{twice.with_it(fn(n) { n })} {looped.with_it(fn(n) { n })} {held.with_it(fn(n) { n })}")
+}

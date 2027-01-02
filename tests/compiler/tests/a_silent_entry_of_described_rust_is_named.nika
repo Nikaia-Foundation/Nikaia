@@ -1,0 +1,47 @@
+// An entry of described Rust whose result can look into what the call was
+// given says into what, or is refused (`NK2736`, #6180,
+// ADR-body-steps-v1 D4): `words::silent` says nothing. `words::viewed` says
+// `from`, `words::fixed` says `returns = []` and `words::counted` hands back
+// a number, so none of the three is named.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn entry(name: String, returns: String, signature: String) -> String {
+	return f"\n[fn.\"words::{name}\"]\npub = false\nsync = true\ntouches = []\nlocks = false\nthreads = false\n{returns}signature = \"{signature}\"\n"
+}
+
+fn main() throws {
+	let repo = root()
+	let tmp = fs::scratch()
+	process::command(
+		"cp",
+		["-r", f"{repo}/tests/compiler/own_rust/demo", tmp.path().to_text()],
+	).run()
+	let demo = tmp.join("demo")
+	let mut entries = fs::read_to_string("contracts/crate.contracts", demo)
+	let looks = "(text: ref String) -> ref String"
+	entries.push_str(entry("silent", "", looks))
+	entries.push_str(entry("viewed", "returns = \"from text\"\n", looks))
+	entries.push_str(entry("fixed", "returns = []\n", looks))
+	entries.push_str(entry("counted", "", "(text: ref String) -> i64"))
+	fs::write("contracts/crate.contracts", demo, entries)
+	let ran = process::command(toolchain(repo), ["check", "src/demo.nika"])
+		.dir(f"{tmp.path().to_text()}/demo")
+		.run()
+	println(f"exit {ran.code}")
+	print(ran.stdout.replace(tmp.path().to_text(), "TMP"))
+	print(ran.stderr.replace(tmp.path().to_text(), "TMP"))
+}

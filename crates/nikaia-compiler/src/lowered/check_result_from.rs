@@ -20,13 +20,13 @@ pub fn result_from_check(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '
     out
 }
 
-pub(crate) fn result_from_as_written(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>], sources: &mut Vec<ResultSource>) {
+pub(crate) fn result_from_as_written(names: &parsing::InternerContext, items: &[Spanned<Item>], sources: &mut Vec<ResultSource>) {
     let mut written: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
     for item in items.iter() {
         match &item.node {
             Item::Fn { .. } => { result_from_written_of(names, &item.node, None, &mut written); },
             Item::Impl { target, methods, .. } => {
-                let owner = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
+                let owner = nikaia_std::block::Text::from(names.resolve(&target.name).to_string());
                 for method in methods.iter() { result_from_written_of(names, &method.node, Some(&nikaia_std::block::Text::from(owner.to_string())), &mut written); }
             },
             _ => { },
@@ -37,18 +37,19 @@ pub(crate) fn result_from_as_written(names: &winnow_grammar::InternerContext, it
         let named = match written.remove(nikaia_std::index::as_text(&(*source).key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         (*source).borrows = named;
         (*source).returns = String::from("");
+        (*source).nothing = false;
     }
-    sources.reserve(written.iter().size_hint().0); for (key, named) in written.iter() { sources.push(ResultSource { key: nikaia_std::block::Text::from(key.to_string()), borrows: named.copy_owned(), returns: String::from("") }); }
+    sources.reserve(written.iter().size_hint().0); for (key, named) in written.iter() { sources.push(ResultSource { key: nikaia_std::block::Text::from(key.to_string()), borrows: named.copy_owned(), returns: String::from(""), nothing: false }); }
 }
 
-pub(crate) fn result_from_written_of(names: &winnow_grammar::InternerContext, item: &Item, owner: Option<&str>, written: &mut collections::BTreeMap<String, Vec<String>>) {
+pub(crate) fn result_from_written_of(names: &parsing::InternerContext, item: &Item, owner: Option<&str>, written: &mut collections::BTreeMap<String, Vec<String>>) {
     match item {
         Item::Fn { name, ret_from, .. } => {
             let name = *name;
             if ret_from.is_empty() { return; }
             let function = function_name(names, name);
             let key = rsrc_key(owner, &function);
-            written.insert(key, ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ret_from.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |source| { nikaia_std::block::Text::from(names.resolve(*source).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }));
+            written.insert(key, ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ret_from.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |source| { nikaia_std::block::Text::from(names.resolve(source).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }));
         },
         _ => { },
     }
@@ -62,7 +63,7 @@ pub(crate) fn result_from_parameters(view: &ParsedView<'_, '_, '_, '_, '_, '_, '
 }
 
 #[inline(always)]
-pub(crate) fn result_from_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, function: &str, at: &Span, ret_from: &[winnow_grammar::Symbol], parameters: &[String], out: &mut Vec<CheckFinding>) -> bool {
+pub(crate) fn result_from_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, function: &str, at: &Span, ret_from: &[parsing::Symbol], parameters: &[String], out: &mut Vec<CheckFinding>) -> bool {
     for source in ret_from.iter() {
         let source = *source;
         let named = view.text(source);
@@ -89,7 +90,7 @@ pub(crate) fn result_from_unknown(function: &str, named: &str) -> String { nikai
 
 pub(crate) fn result_from_note() -> String { String::from("A result's `from` names the parameters its views point into (ADR-views-v5 D8).") }
 
-pub(crate) fn result_from_of_code(names: &winnow_grammar::InternerContext, ty: &Type, span: &Span) -> Option<Finding> {
+pub(crate) fn result_from_of_code(names: &parsing::InternerContext, ty: &Type, span: &Span) -> Option<Finding> {
     let code = match (*ty.code).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
     if code.result_from.is_empty() { return None; }
     #[allow(unused_mut)] let mut parameters: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -97,11 +98,11 @@ pub(crate) fn result_from_of_code(names: &winnow_grammar::InternerContext, ty: &
     let mut at: i64 = 0;
     shown.reserve_in(ty.generics.iter().size_hint().0, nikaia_std::block::place::Block); for parameter in ty.generics.iter() {
         let mut text = written_type(names, parameter);
-        let written: Option<winnow_grammar::Symbol> = if ((at) as usize) < code.param_names.len() { *unsafe { nikaia_std::proven::read(&code.param_names, (at) as usize) } } else { None };
+        let written: Option<parsing::Symbol> = if ((at) as usize) < code.param_names.len() { *unsafe { nikaia_std::proven::read(&code.param_names, (at) as usize) } } else { None };
         match written {
             None => { },
             Some(symbol) => {
-                let name = nikaia_std::block::Text::from(names.resolve(symbol).to_string());
+                let name = nikaia_std::block::Text::from(names.resolve(&symbol).to_string());
                 text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = text] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1);
                 parameters.push_in(name, nikaia_std::block::place::Block);
             },
@@ -115,7 +116,7 @@ pub(crate) fn result_from_of_code(names: &winnow_grammar::InternerContext, ty: &
     function = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function, __nikaia_f1 = written_type(names, result)] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} -> {}", __nikaia_f0, __nikaia_f1);
     for source in code.result_from.iter() {
         let source = *source;
-        let named = nikaia_std::block::Text::from(names.resolve(source).to_string());
+        let named = nikaia_std::block::Text::from(names.resolve(&source).to_string());
         if !nikaia_std::list::contains(&parameters, &named) {
             let help = if parameters.is_empty() { String::from("Name the function type's parameters, as `fn(s: String) -> String from s`, and write the one the result points into after `from`.") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function] 41 + nikaia_std::block::room(__nikaia_f0), "Name one of `{}`'s parameters after `from`.", __nikaia_f0) };
             return Some(refusal("NK1335", span.clone(), result_from_unknown(&function, &named), vec![result_from_note(), String::from("A function type names the parameters its `from` reads; the names do not change the type (ADR-views-v5 D14).")], help));

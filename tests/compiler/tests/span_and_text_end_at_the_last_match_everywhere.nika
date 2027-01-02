@@ -5,7 +5,7 @@
 // that matched something ends it (ADR-grammar-syntax-v1 D16, #4781);
 // whitespace a rule matches itself (`own_blank`) stays.
 use std::io
-use std::winnow_grammar
+use std::parsing
 
 grammar Texts {
 	rule WS = multispace0 -> { }
@@ -160,7 +160,7 @@ fn main() throws {
 	println(f"bytes empty_all: {Over::empty_all(bytes("ab   "))}")
 	println(f"bytes listed: {Over::listed(bytes("ab , cd   ;"))}")
 	println(f"bytes lines: {Over::lines(bytes("ab   ."))}")
-	println(f"names: {Names::same("ab   ab c"; words: winnow_grammar::InternerContext())}")
+	println(f"names: {Names::same("ab   ab c"; words: parsing::InternerContext())}")
 	for row in Rows::file(bytes("ab   7\ncd  !  8\nef  \n")).rows {
 		println(f"row: {row}")
 	}

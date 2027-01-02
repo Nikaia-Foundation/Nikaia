@@ -1,0 +1,38 @@
+// **A trait's method hands out a run it holds** (ADR-views-v5 D8, D11):
+// `-> Array[u8] from self` is a view and needs no length, declared in a trait
+// as in a function; the caller reads it through the bound.
+struct Held {
+	data: Vec[u8],
+	filled: i64,
+}
+
+trait Window {
+	fn seen(self) -> Array[u8] from self sync
+	fn cut(self, at: i64) -> Array[u8] from self sync
+}
+
+impl Window for Held {
+	fn seen(self) -> Array[u8] from self sync {
+		return self.data[0..<self.filled]
+	}
+
+	fn cut(self, at: i64) -> Array[u8] from self sync {
+		return self.data[at..]
+	}
+}
+
+fn sum(bytes: Bytes) -> i64 sync {
+	let mut all = 0
+	for b in bytes {
+		all += b as i64
+	}
+	return all
+}
+
+fn told[W: Window](w: W) -> String sync {
+	return f"{w.seen().len()} {sum(w.seen())} {sum(w.cut(3))}"
+}
+
+fn main() throws {
+	println(told(Held { data: [1, 2, 3, 4], filled: 3 }))
+}

@@ -46,7 +46,7 @@ impl nikaia_std::block::DeepSize for CodeWalk {
     }
 }
 
-pub(crate) fn recursion_code(graph: &mut RecGraph, bodies: &[&Item], words: &[&winnow_grammar::InternerContext], facts: &[&CheckFacts], holes_of: &mut impl ::core::ops::FnMut(i64, &Expr) -> Vec<Expr>) {
+pub(crate) fn recursion_code(graph: &mut RecGraph, bodies: &[&Item], words: &[&parsing::InternerContext], facts: &[&CheckFacts], holes_of: &mut impl ::core::ops::FnMut(i64, &Expr) -> Vec<Expr>) {
     let count = graph.functions.len() as i64;
     let mut values: collections::BTreeSet<String> = collections::BTreeSet::new();
     for found in facts.iter() {
@@ -219,7 +219,7 @@ pub(crate) fn code_runs(graph: &RecGraph, walks: &[CodeWalk], only: &collections
 }
 
 #[inline(always)]
-pub(crate) fn code_function(item: &Item, function: &RecFunction, count: i64, index: &collections::BTreeMap<String, i64>, words: &winnow_grammar::InternerContext, values: &mut collections::BTreeSet<String>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> CodeWalk {
+pub(crate) fn code_function(item: &Item, function: &RecFunction, count: i64, index: &collections::BTreeMap<String, i64>, words: &parsing::InternerContext, values: &mut collections::BTreeSet<String>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> CodeWalk {
     let mut walk = CodeWalk { params: function.params.copy_owned(), bound: collections::BTreeSet::new(), callees: collections::BTreeMap::new(), calls: vec![], nodes: vec![], kept: collections::BTreeSet::new(), murky: false, lambdas: 0 };
     for site in function.sites.iter() {
         let at = nikaia_std::index::or(index.get(nikaia_std::index::as_text(&site.callee)), || -1);
@@ -231,7 +231,7 @@ pub(crate) fn code_function(item: &Item, function: &RecFunction, count: i64, ind
         Item::Fn { config, body, .. } => {
             let mut moved: collections::BTreeSet<String> = collections::BTreeSet::new();
             rec_names(body, words, &mut walk.bound, &mut moved);
-            for option in config.iter() { walk.bound.insert(nikaia_std::block::Text::from(words.resolve(option.name).to_string())); }
+            for option in config.iter() { walk.bound.insert(nikaia_std::block::Text::from(words.resolve(&option.name).to_string())); }
             code_block(&mut walk, body, index, words, values, &mut *holes_of);
         },
         _ => { },
@@ -239,7 +239,7 @@ pub(crate) fn code_function(item: &Item, function: &RecFunction, count: i64, ind
     walk
 }
 
-pub(crate) fn code_block(walk: &mut CodeWalk, block: &Block, index: &collections::BTreeMap<String, i64>, words: &winnow_grammar::InternerContext, values: &mut collections::BTreeSet<String>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) {
+pub(crate) fn code_block(walk: &mut CodeWalk, block: &Block, index: &collections::BTreeMap<String, i64>, words: &parsing::InternerContext, values: &mut collections::BTreeSet<String>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) {
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::Let { value, .. } => { code_expr(walk, value, index, words, values, &mut &mut *holes_of); },
@@ -266,7 +266,7 @@ pub(crate) fn code_block(walk: &mut CodeWalk, block: &Block, index: &collections
     }
 }
 
-pub(crate) fn code_expr(walk: &mut CodeWalk, expr: &Expr, index: &collections::BTreeMap<String, i64>, words: &winnow_grammar::InternerContext, values: &mut collections::BTreeSet<String>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) {
+pub(crate) fn code_expr(walk: &mut CodeWalk, expr: &Expr, index: &collections::BTreeMap<String, i64>, words: &parsing::InternerContext, values: &mut collections::BTreeSet<String>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -274,11 +274,11 @@ pub(crate) fn code_expr(walk: &mut CodeWalk, expr: &Expr, index: &collections::B
     match expr {
         Expr::Variable(name, _) => {
             let name = *name;
-            code_named(walk, nikaia_std::block::Text::from(words.resolve(name).to_string()), values);
+            code_named(walk, nikaia_std::block::Text::from(words.resolve(&name).to_string()), values);
             return;
         },
         Expr::TypeArgument(ty, _) => {
-            code_named(walk, nikaia_std::block::Text::from(words.resolve(ty.name).to_string()), values);
+            code_named(walk, nikaia_std::block::Text::from(words.resolve(&ty.name).to_string()), values);
             return;
         },
         Expr::Path(segments, _) => {
@@ -292,7 +292,7 @@ pub(crate) fn code_expr(walk: &mut CodeWalk, expr: &Expr, index: &collections::B
             match func {
                 Expr::Variable(name, _) => {
                     let name = *name;
-                    if walk.lambdas > 0 { walk.kept.insert(nikaia_std::block::Text::from(words.resolve(name).to_string())); }
+                    if walk.lambdas > 0 { walk.kept.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string())); }
                 },
                 Expr::Path(_, _) => { },
                 _ => { code_expr(walk, func, index, words, values, &mut &mut *holes_of); },
@@ -349,10 +349,10 @@ pub(crate) fn code_expr(walk: &mut CodeWalk, expr: &Expr, index: &collections::B
 
 pub(crate) fn code_named(walk: &mut CodeWalk, name: String, values: &mut collections::BTreeSet<String>) { if nikaia_std::list::contains(&walk.params, &name) || walk.bound.contains(nikaia_std::index::as_text(&name)) { walk.kept.insert(name); } else { values.insert(name); } }
 
-pub(crate) fn code_fields(walk: &mut CodeWalk, fields: &[FieldInit], words: &winnow_grammar::InternerContext, values: &mut collections::BTreeSet<String>) { for field in fields.iter() { if field.value.is_none() { code_named(walk, nikaia_std::block::Text::from(words.resolve(field.name).to_string()), values); } } }
+pub(crate) fn code_fields(walk: &mut CodeWalk, fields: &[FieldInit], words: &parsing::InternerContext, values: &mut collections::BTreeSet<String>) { for field in fields.iter() { if field.value.is_none() { code_named(walk, nikaia_std::block::Text::from(words.resolve(&field.name).to_string()), values); } } }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn code_args(walk: &mut CodeWalk, node: i64, on: Vec<CodeGiven>, args: &[Expr], index: &collections::BTreeMap<String, i64>, words: &winnow_grammar::InternerContext, values: &mut collections::BTreeSet<String>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) {
+pub(crate) fn code_args(walk: &mut CodeWalk, node: i64, on: Vec<CodeGiven>, args: &[Expr], index: &collections::BTreeMap<String, i64>, words: &parsing::InternerContext, values: &mut collections::BTreeSet<String>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) {
     walk.nodes.push(node);
     let to = nikaia_std::index::or(walk.callees.get(&node), || -1);
     let mut given = on;
@@ -363,7 +363,7 @@ pub(crate) fn code_args(walk: &mut CodeWalk, node: i64, on: Vec<CodeGiven>, args
         match arg {
             Expr::Variable(name, _) => {
                 let name = *name;
-                named = nikaia_std::block::Text::from(words.resolve(name).to_string());
+                named = nikaia_std::block::Text::from(words.resolve(&name).to_string());
             },
             Expr::Path(segments, _) => { named = written_path(words, segments); },
             Expr::Closure { .. } => { lambda = true; },

@@ -1,0 +1,18 @@
+describe 0
+[fn."looker::before"]
+signature = "(text: ref String, mark: ref String) -> String from text"
+[fn."looker::first"]
+signature = "(text: ref String, at: u64) -> String from text"
+[fn."looker::label"]
+returns = []
+signature = "(on: bool) -> ref String"
+[fn."looker::length"]
+signature = "(text: ref String) -> u64"
+[fn."looker::longer"]
+signature = "(a: ref String, b: ref String) -> String from a | b"
+run 0
+ab
+left
+abc
+on
+4

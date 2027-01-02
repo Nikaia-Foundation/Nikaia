@@ -1,0 +1,10 @@
+fn told_of[E: Made](n: i64) -> i64 {
+	let e = E::made(n)
+	return e.told()
+}
+
+/// **A struct without fields that another file of the package declares is a
+/// type in brackets** (ADR-type-kinds-v1 D9, #6262), as one with fields is.
+pub fn fieldless_beside(n: i64) -> i64 {
+	return told_of[Numbered](n) * 10 + told_of[Fieldless](n)
+}

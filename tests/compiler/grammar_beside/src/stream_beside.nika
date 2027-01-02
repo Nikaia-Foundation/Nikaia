@@ -1,7 +1,7 @@
 // A grammar that is not `pub`, whose `@stream` entries another file of the
 // package walks (`stream_beside_caller.nika`, #5073).
 
-use std::winnow_grammar
+use std::parsing
 
 struct RowBeside {
 	size: i64,

@@ -70,7 +70,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn assigned_followed(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: &Expr, op: Option<&BinaryOp>, value: &Expr) {
         let name: String = match target {
-            Expr::Variable(written, _) => { let written = *written; nikaia_std::block::Text::from(world.words.resolve(written).to_string()) },
+            Expr::Variable(written, _) => { let written = *written; nikaia_std::block::Text::from(world.words.resolve(&written).to_string()) },
             _ => return,
         };
         let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return };

@@ -5,6 +5,7 @@
 // with the platform calls that hold the build's state (ADR-platform-layer-v1).
 
 use std::collections
+use std::parsing
 
 /// **The plan of a package's bounds proof** (#4040).
 pub struct BoundsPlan {
@@ -36,7 +37,7 @@ pub struct BoundsSaid {
 /// name alone, whose found returns it reads (#3840).
 pub fn bounds_free_functions(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[String] {
 	let mut out: Vec[String] = []
 	for item in program.items {
@@ -58,7 +59,7 @@ pub fn bounds_free_functions(
 /// claim left open may read the found returns of (#4985).
 pub fn bounds_methods(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[String] {
 	let mut out: Vec[String] = []
 	for item in program.items {
@@ -86,7 +87,7 @@ pub fn bounds_methods(
 /// asks.
 pub fn bounds_publishes_height(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	let given = tall_types(program, [], words).gives
 	if given.is_empty() {

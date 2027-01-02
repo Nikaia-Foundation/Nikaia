@@ -1,0 +1,28 @@
+/// Bytes a method and a function of this file lend, for the text another file
+/// of the package reads out of them (#5898).
+pub struct BytesBeside[C] {
+	source: Bytes,
+	at: i64,
+	pub state: C,
+}
+
+impl[C] BytesBeside[C] {
+	pub fn new(source: Bytes, keep state: C) -> BytesBeside[C] sync {
+		return BytesBeside { source: source, at: 0, state: state }
+	}
+
+	pub fn bytes_beside_cut(mut self, n: i64) -> Bytes from self sync {
+		let start = self.at
+		self.at += n
+		return self.source[start..<start + n]
+	}
+
+	/// No `from`: the bytes are its own.
+	pub fn bytes_beside_copied(mut self, n: i64) -> Bytes sync {
+		return self.bytes_beside_cut(n).clone()
+	}
+}
+
+pub fn bytes_beside_head(b: Bytes, n: i64) -> Bytes from b sync {
+	return b[0..<n]
+}

@@ -397,8 +397,8 @@ pub(crate) fn check_attributes_the_cold(state: &mut CheckState, attribute: &Attr
     if !attribute.args.is_empty() || !attribute.config.is_empty() { state.findings.push(check_refusal("NK1235", &attribute.span, String::from("`@cold` takes no arguments."), vec![String::from("It says only that the function is rarely called (ADR-370 D3).")], Some(String::from("Write `@cold` alone.")))); }
 }
 
-pub(crate) fn check_attributes_cold_written(words: &winnow_grammar::InternerContext, attributes: &[Attribute]) -> bool {
-    for attribute in attributes.iter() { if words.resolve(attribute.name) == check_attributes_cold_name() { return attribute.args.is_empty() && attribute.config.is_empty(); } }
+pub(crate) fn check_attributes_cold_written(words: &parsing::InternerContext, attributes: &[Attribute]) -> bool {
+    for attribute in attributes.iter() { if words.resolve(&attribute.name) == check_attributes_cold_name() { return attribute.args.is_empty() && attribute.config.is_empty(); } }
     false
 }
 
@@ -728,14 +728,14 @@ pub(crate) fn check_attributes_literal_misfit(literal: &Expr, want: &Ty) -> Opti
     }
 }
 
-pub(crate) fn check_attributes_inline_written(words: &winnow_grammar::InternerContext, attributes: &[Attribute]) -> Option<String> {
+pub(crate) fn check_attributes_inline_written(words: &parsing::InternerContext, attributes: &[Attribute]) -> Option<String> {
     for attribute in attributes.iter() {
-        if words.resolve(attribute.name) != "inline" { continue; }
+        if words.resolve(&attribute.name) != "inline" { continue; }
         if !attribute.config.is_empty() { return None; }
         if attribute.args.is_empty() { return Some(String::from("#[inline]")); }
         if attribute.args.len() != 1 { return None; }
         let word = match unsafe { nikaia_std::proven::read(&attribute.args, (0) as usize) } {
-            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
+            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(&name).to_string()) },
             _ => String::from(""),
         };
         if word == "always" { return Some(String::from("#[inline(always)]")); }

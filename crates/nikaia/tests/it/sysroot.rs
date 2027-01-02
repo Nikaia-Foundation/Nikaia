@@ -241,7 +241,7 @@ fn a_sysroot_module_is_checked_before_it_is_lowered() {
 /// **A tool reads the Rust it is handed, described**
 /// ([ADR-294](../../../docs/specification/adr/adr-294.md) D9.3): a module in
 /// `tools/` is checked and lowered against `tools/described.contracts` too, so
-/// a `winnow_grammar::Symbol` copies, compares (and equates: `equates = true`,
+/// a `parsing::Symbol` copies, compares (and equates: `equates = true`,
 /// ADR-traits-order-v1 D4) and `resolve` does not pause. A module of `std` itself is not: a program's `std` names no crate of
 /// the toolchain's.
 #[test]
@@ -252,20 +252,20 @@ fn a_tool_reads_the_names_of_the_tree_as_described() {
         std::thread::current().id()
     ));
     let _ = std::fs::remove_dir_all(&root);
-    let source = "pub struct Named { pub name: winnow_grammar::Symbol }\n\
+    let source = "pub struct Named { pub name: parsing::Symbol }\n\
                   \n\
                   pub fn same(a: Named, b: Named) -> bool {\n\
                   \x20   return a == b\n\
                   }\n\
                   \n\
-                  pub fn is_main(names: ref winnow_grammar::InternerContext, n: Named) -> bool {\n\
+                  pub fn is_main(names: ref parsing::InternerContext, n: Named) -> bool {\n\
                   \x20   return names.resolve(n.name) == \"main\"\n\
                   }\n\
                   \n\
-                  pub fn named(names: ref winnow_grammar::InternerContext, name: winnow_grammar::Symbol) -> bool {\n\
+                  pub fn named(names: ref parsing::InternerContext, name: parsing::Symbol) -> bool {\n\
                   \x20   return names.resolve(name) == \"main\" && Named { name: name } == Named { name: name }\n\
                   }\n";
-    // A name only the tools' description holds (`winnow_grammar::Symbol` is
+    // A name only the tools' description holds (`parsing::Symbol` is
     // `std`'s since ADR-grammar-input-v1 D12, so a module of `std` reads it too).
     let described_only = "pub fn number() -> u32 {\n\
          \x20   return node_id::NodeId::fresh().get()\n\
@@ -291,9 +291,7 @@ fn a_tool_reads_the_names_of_the_tree_as_described() {
     // **A copy is not lent** (D4.1, the reading): a `Symbol` parameter is a
     // `Symbol` below, handed to `resolve` and still there to build with.
     assert!(
-        tool.contains(
-            "pub fn named(names: &winnow_grammar::InternerContext, name: winnow_grammar::Symbol)"
-        ),
+        tool.contains("pub fn named(names: &parsing::InternerContext, name: parsing::Symbol)"),
         "{tool}"
     );
 

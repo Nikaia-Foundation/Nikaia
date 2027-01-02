@@ -1,0 +1,18 @@
+# Test harness only (`../transplant.sh`): the crate's tests, transplanted,
+# over the runtime in Nikaia.
+[package]
+name = "transplanted"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+winnow = { path = "winnow" }
+winnow-grammar = { path = "winnow_grammar" }
+nikaia-std = { path = "@STD@" }
+lasso = { version = "0.7", features = ["multi-threaded"] }
+
+[workspace]
+
+[profile.dev]
+debug = 0

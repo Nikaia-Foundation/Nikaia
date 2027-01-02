@@ -236,6 +236,10 @@
     // An option of a view of a list is written `.map(|run| &run[..])` whether
     // it holds a `&Vec<T>` or a `&[T]` (#5498).
     clippy::redundant_slicing,
+    // A Nikaia type has no `Default`; its `new` is the only way to one.
+    clippy::new_without_default,
+    // A `match` of truth values stays the `match` it was written as.
+    clippy::match_like_matches_macro,
     unreachable_patterns
 )]
 
@@ -324,9 +328,9 @@ impl From<std::ops::Range<usize>> for Span {
 
 /// Lets a rule written `-> Spanned<T> @=` wrap its value without an
 /// action.
-impl<T> winnow_grammar::WithSpan<T> for Spanned<T> {
-    fn with_span(node: T, span: std::ops::Range<usize>) -> Self {
-        Spanned::new(node, Span::from(span))
+impl<T> nikaia_std::parser_runtime::WithSpan<T> for Spanned<T> {
+    fn with_span(node: T, start: i64, end: i64) -> Self {
+        Spanned::new(node, Span::new(start as usize, end as usize))
     }
 }
 
@@ -359,12 +363,8 @@ impl std::fmt::Display for Ty {
 pub fn file(
     text: &str,
 ) -> Result<nikaia_std::block::List<RustItem<'_>>, nikaia_std::grammar::ParseError> {
-    use winnow::Parser;
-    let mut stream = winnow_grammar::ParseInput::<()> {
-        state: winnow_grammar::ParseContext::<()>::default(),
-        input: winnow::stream::LocatingSlice::new(text),
-    };
-    Rust::parse_file()
-        .parse_next(&mut stream)
-        .map_err(|error| nikaia_std::grammar::failed(error.render(text), error))
+    use nikaia_std::parser_runtime::{ParseContext, ParseInputOf};
+    let mut input = ParseInputOf::new(text, ParseContext::new(()));
+    Rust::parse_file()(&mut input)
+        .map_err(|error| nikaia_std::grammar::failed(error.render(text.as_bytes()), error))
 }

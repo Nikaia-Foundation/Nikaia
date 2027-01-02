@@ -1,0 +1,20 @@
+// Known defect: A trait method that hands itself a new lambda around its code each round is refused by Rust (#6323)
+trait Ran {
+	fn ran(self, left: i64, body: fn() -> i64 sync) -> i64 sync
+}
+
+struct Runs { step: i64 }
+
+impl Ran for Runs {
+	fn ran(self, left: i64, body: fn() -> i64 sync) -> i64 sync {
+		if left > 0 {
+			return self.ran(left - 1, fn() { body() + self.step })
+		}
+		return body()
+	}
+}
+
+fn main() throws {
+	let runs = Runs { step: 2 }
+	println(f"{runs.ran(3, fn() { 7 })}")
+}

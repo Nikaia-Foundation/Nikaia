@@ -6,6 +6,7 @@
 // groups. A `fold` is `emit_fold`; a type argument is written by the host.
 
 use std::collections
+use std::parsing
 
 impl EmitState {
 	/// One pattern, its span recorded in the source map.
@@ -449,7 +450,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		args: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
 	) sync throws {
@@ -519,7 +520,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		generics: ref Vec[Type],
 		args: ref Vec[Spanned[Pattern]],
 		config: ref Vec[ConfigArg],
@@ -713,9 +714,9 @@ impl EmitState {
 	}
 
 	/// **`until(t; max: n)` and `until(t; keep: n)` are the backend's
-	/// own** (ADR-grammar-until-bound-v1, winnow-grammar ADR 31): the bound
-	/// is a constant `i64` the checker knows to be in range, and the backend
-	/// counts bytes in a `usize`.
+	/// own** (ADR-grammar-until-bound-v1): the bound
+	/// is a constant `i64` the checker knows to be in range, as the backend
+	/// counts its bytes.
 	fn emit_until_bound[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -816,13 +817,12 @@ fn emit_scan_function(
 	let mut out: Vec[String] = []
 	let taken = if !params.is_empty() { f", {params}" } else { "" }
 	out.push("#[allow(non_snake_case, dead_code, unused_variables)]\n#[inline]\n")
-	out.push(f"fn __nikaia_scan_{grammar_name}_{at}<B, C>(i: &mut ::winnow_grammar::rt::InputOf<B, C>{taken}) -> ::core::result::Result<(), ::winnow_grammar::ParseError>\n")
+	out.push(f"fn __nikaia_scan_{grammar_name}_{at}<I>(i: &mut I{taken}) -> ::core::result::Result<(), ::nikaia_std::parser_runtime::ParseError>\n")
 	out.push("where\n")
-	out.push("    B: ::winnow_grammar::rt::Slice,\n")
-	out.push("    C: ::winnow_grammar::Ctx,\n")
+	out.push("    I: ::nikaia_std::parser_runtime::ParserInput,\n")
 	out.push("{\n")
 	out.push("    let n = {\n")
-	out.push("        let hay: &[u8] = ::winnow::stream::AsBStr::as_bstr(&*i);\n")
+	out.push("        let hay: &[u8] = ::nikaia_std::parser_runtime::ParserInput::rest_bytes(i);\n")
 	out.push("        let mut n = 0usize;\n")
 	out.push("        while n < hay.len() {\n")
 	out.push("            let lead = hay[n];\n")
@@ -842,7 +842,7 @@ fn emit_scan_function(
 	out.push("        }\n")
 	out.push("        n\n")
 	out.push("    };\n")
-	out.push("    let _ = ::winnow::stream::Stream::next_slice(i, n);\n")
+	out.push("    ::nikaia_std::parser_runtime::ParserInput::advance(i, n as i64);\n")
 	out.push("    Ok(())\n")
 	out.push("}\n")
 	return out.join("")
@@ -1172,7 +1172,7 @@ fn emit_text_edge_of(
 /// Whether a rule of this name skips no whitespace inside itself: the
 /// backend's test, an upper-case first letter; one past ASCII is left to the
 /// backend's form.
-fn emit_is_lexical(world: ref EmitWorld, name: winnow_grammar::Symbol) -> bool sync {
+fn emit_is_lexical(world: ref EmitWorld, name: parsing::Symbol) -> bool sync {
 	let written = emit_text(world, name)
 	let first = written.bytes
 	return first.len() > 0 && first[0] >= 65 && first[0] <= 90

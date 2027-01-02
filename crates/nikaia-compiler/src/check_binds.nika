@@ -7,6 +7,7 @@
 // aside on the way in and gives back on the way out.
 
 use std::collections
+use std::parsing
 
 /// What a walk past a boundary puts aside, and gives back on the way out.
 pub struct CheckBoundary {
@@ -73,7 +74,7 @@ impl CheckState {
 	pub fn tuple_let(
 		ref mut self,
 		world: ref CheckWorld,
-		names: ref Vec[winnow_grammar::Symbol],
+		names: ref Vec[parsing::Symbol],
 		shape: ref Vec[i64],
 		mutable: bool,
 		mut_names: ref Vec[bool],

@@ -27,7 +27,7 @@ entered by an ordinary call, and every `entry rule` is an entry);
 only at build time; there is no `Named`); [ADR-304](adr-304.md) (reflection
 reads a type's shape; no code as text); [ADR-297](adr-297.md) D5 (the
 immediate/deferred axis); [ADR-133](adr-133.md) D3 (an options-only call
-writes no `;`); [ADR-grammar-lowering-v1](adr-grammar-lowering-v1.md) D2 (the
+writes no `;`); [ADR-grammar-lowering-v2](adr-grammar-lowering-v2.md) D2 (the
 lowering is syntactic); Part II 10.1, 10.2 and 10.5
 
 ## 1. Question
@@ -221,7 +221,7 @@ parameters are configuration, passed as named arguments after the subject,
 with no `;` when there is no subject ([ADR-133](adr-133.md) D3), and a driver
 receives them with the typed spread `...args: Self::dsl`, which keeps its `;`
 in the signature. Following
-[ADR-grammar-lowering-v1](adr-grammar-lowering-v1.md) D2, the field types come
+[ADR-grammar-lowering-v2](adr-grammar-lowering-v2.md) D2, the field types come
 from the call site (the struct is generic and monomorphised where it is
 built), there is one struct per parameter list rather than per DSL string,
 `Self::dsl` also names the result, and a hole is found by scanning, so

@@ -8,6 +8,7 @@
 
 use std::collections
 use std::hash
+use std::parsing
 use std::regex
 
 /// Which shape a computed value has: 0 none, 1 an integer, 2 a float, 3 a
@@ -732,7 +733,7 @@ fn check_core_comptime_binding[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
-	name: winnow_grammar::Symbol,
+	name: parsing::Symbol,
 	ty: ref Type?,
 	value: ref Expr,
 	bounds: ref Vec[ConfigArg],
@@ -1248,7 +1249,7 @@ fn check_core_comptime_can_fail(
 /// (ADR-database-v2 D20, D21).
 struct CheckDslNamed {
 	/// The grammar's path as the block writes it: `[G]` or `[package, G]`.
-	path: Vec[winnow_grammar::Symbol],
+	path: Vec[parsing::Symbol],
 	/// That path as text.
 	written: String,
 	/// The entry the block names, where it names one.
@@ -1298,9 +1299,9 @@ impl CheckDslNamed {
 /// `B` of the package `A` otherwise (ADR-database-v2 D21).
 fn check_core_dsl_named(
 	world: ref CheckWorld,
-	target: winnow_grammar::Symbol,
-	package: winnow_grammar::Symbol?,
-	entry: winnow_grammar::Symbol?,
+	target: parsing::Symbol,
+	package: parsing::Symbol?,
+	entry: parsing::Symbol?,
 ) -> CheckDslNamed? sync {
 	let own: String = world.here.package?.clone() ?? ""
 	let first = package ?? return check_core_dsl_grammar(world, own, [target], null)
@@ -1326,7 +1327,7 @@ fn check_core_dsl_named(
 fn check_core_dsl_grammar(
 	world: ref CheckWorld,
 	package: String,
-	path: Vec[winnow_grammar::Symbol],
+	path: Vec[parsing::Symbol],
 	entry: String?,
 ) -> CheckDslNamed? sync {
 	if path.is_empty() {
@@ -1372,7 +1373,7 @@ fn check_core_dsl_grammar_in(
 fn check_core_dsl_rules(
 	view: ref ParsedView,
 	def: ref GrammarDef,
-	path: Vec[winnow_grammar::Symbol],
+	path: Vec[parsing::Symbol],
 	written: String,
 	entry: String?,
 ) -> CheckDslNamed sync {
@@ -2092,7 +2093,7 @@ fn check_core_all_known_by_rule(
 fn check_core_a_comptime_named(
 	state: ref CheckState,
 	world: ref CheckWorld,
-	name: winnow_grammar::Symbol,
+	name: parsing::Symbol,
 ) -> bool sync {
 	let written = world.words.resolve(name)
 	let local: CheckLocal? = state.binding(written)
@@ -2200,7 +2201,7 @@ fn check_core_known_arguments[H: CheckHost](
 	span: ref Span,
 ) sync {
 	let signature: Signature = callee?.signature?.clone() ?? return
-	let symbol: winnow_grammar::Symbol = match func {
+	let symbol: parsing::Symbol = match func {
 		Expr::Path(path, _) => path.last()?.clone() ?? return,
 		Expr::Variable(written, _) => written,
 		else => return,

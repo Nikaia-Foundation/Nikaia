@@ -989,25 +989,6 @@ impl<'a, T: Copy + 'a> Extend<&'a T> for List<T> {
     }
 }
 
-/// What a grammar's repetition collects into where the grammar says
-/// `collect List;` (winnow-grammar 0.2, #490): a new list outside every
-/// block (D9), each element through the list's fallible growth.
-#[cfg(feature = "collect")]
-impl<T> winnow_grammar::Collect<T> for List<T> {
-    #[inline(always)]
-    fn empty() -> List<T> {
-        List::new()
-    }
-    #[inline(always)]
-    fn push(&mut self, item: T) {
-        List::push(self, item)
-    }
-    #[inline(always)]
-    fn len(&self) -> usize {
-        self.items().len()
-    }
-}
-
 /// **A parallel walk collects into a list** as into a `Vec` (#490): the
 /// `Vec` rayon builds, taken over as it is (D8), outside every block (D9).
 /// **A list of views is carried into a keep's handles** element by element,
