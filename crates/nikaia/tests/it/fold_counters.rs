@@ -118,7 +118,7 @@ fn the_1brc_count_is_proved_and_its_sum_checked() {
     let out = report(&brc());
     assert!(proved(&out, "self.count += 1"), "{out}");
     assert!(proved(&out, "self.count += other.count"), "{out}");
-    assert!(!proved(&out, "self.sum += …"), "{out}");
+    assert!(!proved(&out, "self.sum += temp as i64"), "{out}");
     assert!(!proved(&out, "self.sum += other.sum"), "{out}");
 }
 

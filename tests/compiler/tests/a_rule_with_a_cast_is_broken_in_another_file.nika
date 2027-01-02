@@ -1,0 +1,7 @@
+// The rule of a struct from another file refuses the value that breaks it
+// (ADR-contracts-v1 D19, #6380).
+
+fn main() throws {
+	let c = compiler_tests::CastRuled { text: "abc", at: 12 }
+	println(c.at)
+}

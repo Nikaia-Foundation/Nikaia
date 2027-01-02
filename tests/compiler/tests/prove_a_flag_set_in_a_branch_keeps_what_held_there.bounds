@@ -1,5 +1,5 @@
 bounds in tests/prove_a_flag_set_in_a_branch_keeps_what_held_there.nika: 5 indexes, 4 proved; 8 operations, 4 proved
-    20  (…) - 1                                   proved
+    20  was.len() as i64 - 1                      proved
     22  was[a]                                    proved
     29  was[a]                                    proved
     32  a += 1                                    proved

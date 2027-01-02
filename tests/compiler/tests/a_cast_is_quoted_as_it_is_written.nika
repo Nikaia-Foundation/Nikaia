@@ -1,0 +1,26 @@
+// Known defect: An `assert` message writes a cast in its condition as `(…)` instead of `x as i64` (#5867)
+// A conversion in a condition is quoted as the source wrote it, in
+// parentheses only where the source needs them (ADR-contracts-v1 D1).
+
+fn first(x: i32, y: i32) {
+	assert(x as i64 > 3)
+}
+
+fn second(x: i32, y: i32) {
+	assert((x + y) as i64 > 3 && x as i64 as i32 > y)
+}
+
+fn third(x: i32, y: i32) {
+	assert(y as i64 * 2 > -(x as i64))
+}
+
+fn read(at: i32, xs: Vec[i64]) {
+	assert(xs[at as i64] > (at as i64).abs())
+}
+
+fn main() {
+	first(1, 2)
+	second(1, 2)
+	third(1, -2)
+	read(0, [1])
+}

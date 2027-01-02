@@ -1,25 +1,25 @@
 bounds in tests/a_function_a_list_is_lent_to_finds_the_rule_of_its_elements.nika: 10 indexes, 9 proved; 11 operations, 11 proved
-    25  value[…]                    proved
-    25  n += 1                      proved
-    50  value[…]                    proved
-    50  n += 1                      proved
-    73  value[…]                    proved
-    73  items[i]                    proved
-    73  n += 1                      proved
-    74  i += 1                      proved
-   100  value[…]                    proved
-   100  n += 1                      proved
-   125  value[…]                    proved
-   125  n += 1                      proved
-   148  value[…]                    proved
-   148  items[i]                    proved
-   148  n += 1                      proved
-   149  i += 1                      proved
-   170  value[…]                    proved
-   170  n += 1                      proved
-   191  self.short_value.len() - 1  proved
-   198  value[…]                    checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
-   198  n += 1                      proved
+    25  value[w as i64]                 proved
+    25  n += 1                          proved
+    50  value[w as i64]                 proved
+    50  n += 1                          proved
+    73  value[items[i] as i64]          proved
+    73  items[i]                        proved
+    73  n += 1                          proved
+    74  i += 1                          proved
+   100  value[w as i64]                 proved
+   100  n += 1                          proved
+   125  value[w.blocker as i64]         proved
+   125  n += 1                          proved
+   148  value[items[i].blocker as i64]  proved
+   148  items[i]                        proved
+   148  n += 1                          proved
+   149  i += 1                          proved
+   170  value[w as i64]                 proved
+   170  n += 1                          proved
+   191  self.short_value.len() - 1      proved
+   198  value[w as i64]                 checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   198  n += 1                          proved
   derived  cut: 0 <= items[..], items[..] < value.len(), proved at the calls on lines 40
   derived  inner: 0 <= items[..], items[..] < value.len(), proved at the calls on lines 94
   derived  method: 0 <= items[..], items[..] < value.len(), proved at the calls on lines 164
