@@ -2,7 +2,8 @@
 //
 // **What a table costs in the stores of `packages/columns`, beside the plain
 // form and beside columns made by hand** (ADR-body-table-v1 D3, #6404,
-// #6406). It is a made-up table: the parser writes no rows of a program yet.
+// #6406), and what five small cells cost in one number a row (#6408). It is a
+// made-up table: the parser writes no rows of a program yet.
 //
 // The table has 100,000 rows and ten columns. Of 100 rows, a number is in
 // 72, another in 38 and a third in 25, one of five states in 28, a `bool` in
@@ -44,6 +45,24 @@
 // The last four are questions about many rows. The plain form asks them row by
 // row, the stores 64 rows at a time (`any`, `Matches`).
 //
+// **The small cells of a row that are asked together** are five cells beside
+// that table, in 100,000 rows of their own: one of five states in 91 of 100
+// rows, one of three places in 77 and three `bool` in 98, which are 11 bits.
+// One question goes over all five: the state is `Move`, the place is 0 and
+// each `bool` says yes. It holds for 280 rows. Three forms hold the cells:
+//
+// * `joined`: a number of 32 bits a row, a `Joined[u32]`. The question is
+//   written with names and values (`joined_asked`).
+// * `apart`: a column each in the stores above, two `Full` of a byte a row and
+//   three `Flags`.
+// * `mask`: the same numbers in a list, with the bits of each cell, the mask
+//   and the value it is compared with written out by hand. It is the yardstick
+//   here, and does nothing but this.
+//
+// `leaps` asks each row once, the next one 7,919 rows on, as a pass does that
+// follows what a row names. `rows` asks which rows the question holds for, a
+// loop over the rows in `joined` and `mask` and 64 rows at a time in `apart`.
+//
 // **The figures** (2 January 2027, x86-64, callgrind of valgrind 3.22 with
 // `--cache-sim=yes`; counts, never seconds). The stores are counted in two
 // places: as the dependency they are, a Rust crate of its own, and in the
@@ -57,34 +76,34 @@
 //
 // |          | plain form | stores, a dependency | stores, own crate |    by hand |
 // | :------- | ---------: | -------------------: | ----------------: | ---------: |
-// | `fill`   | 22,090,934 |           15,156,298 |        15,070,898 | 12,231,187 |
-// | `read`   | 10,367,724 |           13,107,327 |        13,107,327 | 11,390,179 |
-// | `pass`   |  9,381,096 |           11,015,523 |        11,015,523 |  9,209,847 |
-// | `number` |  1,088,793 |            1,160,801 |         1,160,801 |  1,160,793 |
-// | `state`  |  1,012,741 |              996,750 |           996,750 |    968,762 |
-// | `flag`   |  1,224,755 |            1,578,761 |         1,578,761 |  1,524,759 |
-// | `three`  |  2,570,788 |            3,080,800 |         3,080,800 |  2,844,812 |
-// | `any`    |     17,758 |               17,759 |            17,765 |     18,964 |
-// | `both`   |    920,760 |               68,664 |            68,664 |     58,731 |
-// | `only`   |  1,363,468 |              277,494 |           277,494 |    299,381 |
-// | `moves`  |    827,420 |              288,653 |           288,653 |    266,316 |
+// | `fill`   | 22,090,725 |           15,127,244 |        14,518,833 | 12,229,972 |
+// | `read`   | 10,367,701 |           13,107,308 |        13,107,308 | 11,390,168 |
+// | `pass`   |  9,381,073 |           11,015,503 |        11,015,503 |  9,209,836 |
+// | `number` |  1,088,768 |            1,160,776 |         1,160,776 |  1,160,780 |
+// | `state`  |  1,012,726 |              996,735 |           996,735 |    968,757 |
+// | `flag`   |  1,224,732 |            1,578,740 |         1,578,740 |  1,524,748 |
+// | `three`  |  2,570,773 |            3,080,785 |         3,080,785 |  2,844,807 |
+// | `any`    |     17,731 |               17,738 |            17,734 |     18,949 |
+// | `both`   |    920,737 |               69,914 |            69,914 |     58,720 |
+// | `only`   |  1,363,445 |              279,037 |           279,037 |    299,370 |
+// | `moves`  |    827,405 |              337,355 |           334,688 |    266,311 |
 //
 // Data misses of the first and of the last level in the own crate; as a
-// dependency no figure differs by more than 44:
+// dependency no figure differs by more than 40:
 //
 // |          | plain: first |    last | stores: first |   last | by hand: first |   last |
 // | :------- | -----------: | ------: | ------------: | -----: | -------------: | -----: |
-// | `fill`   |      586,080 | 325,655 |       120,801 | 49,782 |        126,808 | 51,271 |
-// | `read`   |      364,504 | 114,686 |        33,613 | 18,432 |         43,010 | 24,576 |
-// | `pass`   |      364,493 | 114,686 |        33,387 | 18,432 |         42,995 | 24,576 |
-// | `number` |       37,537 |   6,150 |         6,343 |  4,100 |          6,283 |  4,103 |
-// | `state`  |       25,037 |  16,391 |         1,653 |      4 |          1,589 |      5 |
-// | `flag`   |       25,036 |  16,389 |           417 |      5 |            401 |      6 |
-// | `three`  |       87,540 |  38,917 |         8,299 |  4,099 |          8,233 |  4,100 |
-// | `any`    |        1,035 |     661 |           211 |      3 |            205 |      6 |
-// | `both`   |       41,036 |  26,875 |           417 |      6 |            402 |      7 |
-// | `only`   |       56,366 |  36,923 |           627 |      5 |            597 |      6 |
-// | `moves`  |       28,701 |  18,789 |         1,865 |     13 |          1,786 |      4 |
+// | `fill`   |      586,182 | 325,654 |       120,711 | 49,785 |        126,794 | 51,269 |
+// | `read`   |      364,503 | 114,686 |        33,604 | 18,433 |         43,010 | 24,575 |
+// | `pass`   |      364,492 | 114,686 |        33,384 | 18,433 |         42,995 | 24,575 |
+// | `number` |       37,587 |   6,148 |         6,332 |  4,099 |          6,276 |  4,101 |
+// | `state`  |       25,089 |  16,390 |         1,643 |      4 |          1,589 |      5 |
+// | `flag`   |       25,034 |  16,388 |           414 |      4 |            399 |      4 |
+// | `three`  |       87,591 |  38,915 |         8,288 |  4,097 |          8,232 |  4,100 |
+// | `any`    |        1,033 |     661 |           216 |      6 |            203 |      6 |
+// | `both`   |       41,034 |  26,874 |           414 |      5 |            400 |      6 |
+// | `only`   |       56,366 |  36,923 |           622 |      5 |            597 |      6 |
+// | `moves`  |       28,754 |  18,790 |         1,853 |     14 |          1,787 |      7 |
 //
 // All three together, in thousands, own crate: an instruction as 1, a miss of
 // the first level as 10 and one of the last as 100, the way callgrind
@@ -93,17 +112,17 @@
 //
 // |          | plain form | stores | by hand |
 // | :------- | ---------: | -----: | ------: |
-// | `fill`   |     60,517 | 21,257 |  18,626 |
+// | `fill`   |     60,518 | 20,704 |  18,625 |
 // | `read`   |     25,481 | 15,287 |  14,278 |
 // | `pass`   |     24,495 | 13,193 |  12,097 |
 // | `number` |      2,079 |  1,634 |   1,634 |
-// | `state`  |      2,902 |  1,014 |     985 |
+// | `state`  |      2,903 |  1,014 |     985 |
 // | `flag`   |      3,114 |  1,583 |   1,529 |
-// | `three`  |      7,338 |  3,574 |   3,337 |
+// | `three`  |      7,338 |  3,573 |   3,337 |
 // | `any`    |         94 |     20 |      22 |
-// | `both`   |      4,019 |     73 |      63 |
-// | `only`   |      5,619 |    284 |     306 |
-// | `moves`  |      2,993 |    309 |     285 |
+// | `both`   |      4,018 |     75 |      63 |
+// | `only`   |      5,619 |    286 |     306 |
+// | `moves`  |      2,994 |    355 |     285 |
 //
 // * **Memory**: 302.88 bytes a row in the plain form, 21.43 in the stores and
 //   27.49 by hand. The bytes of the plain form are what the allocator holds
@@ -116,7 +135,7 @@
 //   them filled. Every question prints one line, which is in its count.
 // * **Against the plain form**: filling takes fewer instructions. Reading
 //   cell by cell takes more, a state by its row apart, and every read takes
-//   less once the misses are added. `both` takes 7.5 % of its instructions.
+//   less once the misses are added. `both` takes 7.6 % of its instructions.
 // * **`any` says little here**: the first row of every stretch of this table
 //   holds yes, so the plain form stops after one look and a word of 64 rows
 //   saves nothing. By itself it costs the stores as much as the plain form.
@@ -124,9 +143,12 @@
 //   with the first `bool` true in one row of 1,000 (`row % 1000 == 999` for
 //   its value in `made_flags`) the same question takes 659,752 instructions in
 //   the plain form, 35,553 in the stores (5.4 %) and 41,658 by hand.
-// * `only` and `moves` lie at 20 % and 35 %. `only` holds for 22,668 rows,
+// * `only` and `moves` lie at 20 % and 41 %. `only` holds for 22,668 rows,
 //   and each of them is stepped to, in every form; for `moves` a word of
-//   states is 64 bytes to compare.
+//   states is 64 bytes to compare. `moves` took 288,650 before the small cells
+//   stood in this program: the comparison of 64 bytes had one place then and
+//   was copied into it, and with the two of `apart` it is a call, 31
+//   instructions a word.
 // * **Against the form made by hand** the stores are held to 2 instructions a
 //   cell where a cell is read by its row, and to one and a half times its
 //   instructions where a question goes over many rows:
@@ -134,14 +156,14 @@
 //   | by the row, more a cell |      | many rows, times as many |      |
 //   | :---------------------- | ---: | :----------------------- | ---: |
 //   | `number`                | 0.00 | `any`                    | 0.94 |
-//   | `state`                 | 0.28 | `both`                   | 1.17 |
+//   | `state`                 | 0.28 | `both`                   | 1.19 |
 //   | `flag`                  | 0.54 | `only`                   | 0.93 |
-//   | `three`                 | 0.79 | `moves`                  | 1.08 |
+//   | `three`                 | 0.79 | `moves`                  | 1.27 |
 //   | `read`                  | 1.72 |                          |      |
 //
 //   `pass` is 1.81 a cell above it. Of the 1.72 of `read`, 1.57 lie in the two
 //   marked columns, which the hand form keeps as full ones: a filled cell of
-//   theirs counts the bits before it. Filling takes the stores 1.23 times as
+//   theirs counts the bits before it. Filling takes the stores 1.24 times as
 //   many: they keep the rule and refuse a second fill, a row of no column and
 //   a value that does not fit.
 // * **What a read of a cell costs** (read off the machine code of the loops,
@@ -169,6 +191,37 @@
 //   which make the word the other two use as well. A filled state of the
 //   stores goes through the `match` of `State::of`.
 //
+// **What the small cells cost**, with the stores as a dependency. In the own
+// crate filling `apart` takes 14,621,604 instructions; no other count, of
+// instructions or of branches, differs by more than 12.
+//
+// |                                      |   `joined` |    `apart` |     `mask` |
+// | :----------------------------------- | ---------: | ---------: | ---------: |
+// | `leaps`, instructions a row          |      14.02 |      15.88 |      14.02 |
+// | `leaps`, guessed wrong in 1,000 rows |        3.2 |      296.0 |        3.2 |
+// | `rows`, instructions a row           |       9.02 |       5.55 |       7.02 |
+// | `rows`, guessed wrong in 1,000 rows  |        3.2 |        3.7 |        3.2 |
+// | bytes a row                          |       4.00 |       2.75 |       4.00 |
+// | filling, instructions                | 12,178,310 | 16,604,490 | 13,407,254 |
+//
+// * **A condition over five cells is one mask and one comparison** in the
+//   machine code of `joined`, as in that of `mask`. Of the 14 instructions of
+//   `leaps` eight make the next row, two ask the bound, and four read the
+//   number, mask it, compare it and branch.
+// * The group is held to 2 instructions a row above the mask by hand where one
+//   row is asked, and to one and a half times its instructions where many are.
+//   It takes 0.00 more and 1.28 times as many: in `rows` it asks the bound at
+//   every row, and the list by hand is its own bound.
+// * **A group is for the row that is asked by itself.** `apart` asks one cell
+//   after the other and stops at the first that says no, which a processor
+//   guesses wrong at 296 of 1,000 rows. Which rows a question holds for is the
+//   cheaper one in `apart`: a word of yes is 64 rows.
+// * The same rows by the words of the group (`joined-words`), each cell for
+//   itself, take 37.00 instructions a row. A question over several cells of
+//   one group asks `row(n)`; `word` is for a cell of a group beside another
+//   column.
+// * A group of 11 bits stands in 32, and a column each takes 22.
+//
 // **After each item of #6406** (instructions, this table; where two stand,
 // the first is the dependency's and the second the own crate's). Before item
 // 8 the stores had no question about many rows: it was asked by `read(row)`.
@@ -182,7 +235,10 @@
 // | 10         | 15,184,392 / 15,070,002 | 13,712,221 | 11,295,729 |          18,624 |  69,528 |       21.43 |
 // | 11         | 15,184,396 / 15,070,000 | 13,712,221 | 11,295,729 | 18,624 / 18,630 |  69,803 |       21.43 |
 // | 12         | 15,156,298 / 15,070,898 | 13,107,327 | 11,015,523 | 17,759 / 17,765 |  68,664 |       21.43 |
+// | #6408      | 15,127,244 / 14,518,833 | 13,107,308 | 11,015,503 | 17,738 / 17,734 |  69,914 |       21.43 |
 //
+// * #6408 is the small cells. No line of the stores of the table changed with
+//   it: a newer compiler had brought filling to 15,129,201 and 14,520,788.
 // * Item 5 took the rare paths out of a read and a fill: before it, with the
 //   columns in the stores of item 4, filling took 17,424,454 and 18,166,460,
 //   reading by the row 22,605,845 and 23,991,731, in order 26,529,226 and
@@ -211,7 +267,10 @@
 // three find the same; `inputs` only makes the table up; `FORM-fill` also
 // fills one form from it, `plain`, `stores` or `hand`; and `FORM-WAY`, with
 // one of the names above, fills it and asks it that. A run that asks prints
-// what it found, the same for all three forms.
+// what it found, the same for all three forms. The small cells have modes of
+// their own: `small-fill` only makes them up, `joined-fill`, `apart-fill` and
+// `mask-fill` fill a form, and behind each of the three names stand `leaps`,
+// `rows` and `words`, which is `rows` once more in `apart` and `mask`.
 //
 //     cd benches/columns && nikaia build --release
 //     NIKAIA_RUNTIME_CONFIG=F valgrind --tool=callgrind --cache-sim=yes \
@@ -219,45 +278,59 @@
 //
 // and the same in `benches/columns/own`, whose program is
 // `columns-bench-own`. F holds the line `io-method = "blocking"`. Filling is
-// the count of `FORM-fill` less that of `inputs`, and a question that of its
-// mode less that of `FORM-fill`. The counts themselves:
+// the count of `FORM-fill` less that of `inputs`, for a form of the small cells
+// less that of `small-fill`, and a question that of its mode less that of
+// `FORM-fill`. The branches guessed wrong are counted with `--branch-sim=yes`
+// beside it, which changes no other count: the conditional ones and those to an
+// address that is read. The counts themselves:
 //
 // | mode            | a dependency |  own crate |
 // | :-------------- | -----------: | ---------: |
-// | `inputs`        |   25,834,937 | 25,834,448 |
-// | `plain-fill`    |   47,925,867 | 47,925,382 |
-// | `plain-read`    |   58,293,591 | 58,293,106 |
-// | `plain-pass`    |   57,306,963 | 57,306,478 |
-// | `plain-number`  |   49,014,666 | 49,014,175 |
-// | `plain-state`   |   48,938,614 | 48,938,123 |
-// | `plain-flag`    |   49,150,622 | 49,150,137 |
-// | `plain-three`   |   50,496,661 | 50,496,170 |
-// | `plain-any`     |   47,943,625 | 47,943,140 |
-// | `plain-both`    |   48,846,627 | 48,846,142 |
-// | `plain-only`    |   49,289,335 | 49,288,850 |
-// | `plain-moves`   |   48,753,293 | 48,752,802 |
-// | `stores-fill`   |   40,991,235 | 40,905,346 |
-// | `stores-read`   |   54,098,562 | 54,012,673 |
-// | `stores-pass`   |   52,006,758 | 51,920,869 |
-// | `stores-number` |   42,152,036 | 42,066,147 |
-// | `stores-state`  |   41,987,985 | 41,902,096 |
-// | `stores-flag`   |   42,569,996 | 42,484,107 |
-// | `stores-three`  |   44,072,035 | 43,986,146 |
-// | `stores-any`    |   41,008,994 | 40,923,111 |
-// | `stores-both`   |   41,059,899 | 40,974,010 |
-// | `stores-only`   |   41,268,729 | 41,182,840 |
-// | `stores-moves`  |   41,279,888 | 41,193,999 |
-// | `hand-fill`     |   38,066,120 | 38,065,635 |
-// | `hand-read`     |   49,456,299 | 49,455,814 |
-// | `hand-pass`     |   47,275,967 | 47,275,482 |
-// | `hand-number`   |   39,226,919 | 39,226,428 |
-// | `hand-state`    |   39,034,882 | 39,034,397 |
-// | `hand-flag`     |   39,590,879 | 39,590,394 |
-// | `hand-three`    |   40,910,932 | 40,910,447 |
-// | `hand-any`      |   38,085,084 | 38,084,599 |
-// | `hand-both`     |   38,124,851 | 38,124,366 |
-// | `hand-only`     |   38,365,501 | 38,365,016 |
-// | `hand-moves`    |   38,332,436 | 38,331,951 |
+// | `inputs`        |   25,834,386 | 25,833,707 |
+// | `plain-fill`    |   47,925,111 | 47,924,432 |
+// | `plain-read`    |   58,292,812 | 58,292,133 |
+// | `plain-pass`    |   57,306,184 | 57,305,505 |
+// | `plain-number`  |   49,013,879 | 49,013,204 |
+// | `plain-state`   |   48,937,837 | 48,937,162 |
+// | `plain-flag`    |   49,149,843 | 49,149,164 |
+// | `plain-three`   |   50,495,884 | 50,495,209 |
+// | `plain-any`     |   47,942,842 | 47,942,163 |
+// | `plain-both`    |   48,845,848 | 48,845,169 |
+// | `plain-only`    |   49,288,556 | 49,287,877 |
+// | `plain-moves`   |   48,752,516 | 48,751,841 |
+// | `stores-fill`   |   40,961,630 | 40,352,540 |
+// | `stores-read`   |   54,068,938 | 53,459,848 |
+// | `stores-pass`   |   51,977,133 | 51,368,043 |
+// | `stores-number` |   42,122,406 | 41,513,316 |
+// | `stores-state`  |   41,958,365 | 41,349,275 |
+// | `stores-flag`   |   42,540,370 | 41,931,280 |
+// | `stores-three`  |   44,042,415 | 43,433,325 |
+// | `stores-any`    |   40,979,368 | 40,370,274 |
+// | `stores-both`   |   41,031,544 | 40,422,454 |
+// | `stores-only`   |   41,240,667 | 40,631,577 |
+// | `stores-moves`  |   41,298,985 | 40,687,228 |
+// | `hand-fill`     |   38,064,358 | 38,063,679 |
+// | `hand-read`     |   49,454,526 | 49,453,847 |
+// | `hand-pass`     |   47,274,194 | 47,273,515 |
+// | `hand-number`   |   39,225,138 | 39,224,463 |
+// | `hand-state`    |   39,033,115 | 39,032,436 |
+// | `hand-flag`     |   39,589,106 | 39,588,427 |
+// | `hand-three`    |   40,909,165 | 40,908,486 |
+// | `hand-any`      |   38,083,307 | 38,082,628 |
+// | `hand-both`     |   38,123,078 | 38,122,399 |
+// | `hand-only`     |   38,363,728 | 38,363,049 |
+// | `hand-moves`    |   38,330,669 | 38,329,990 |
+// | `small-fill`    |   15,454,331 | 15,453,962 |
+// | `joined-fill`   |   27,632,641 | 27,632,276 |
+// | `joined-leaps`  |   29,034,205 | 29,033,839 |
+// | `joined-rows`   |   28,534,195 | 28,533,829 |
+// | `apart-fill`    |   32,058,821 | 30,075,566 |
+// | `apart-leaps`   |   33,647,292 | 31,664,040 |
+// | `apart-rows`    |   32,614,307 | 30,631,051 |
+// | `mask-fill`     |   28,861,585 | 28,861,216 |
+// | `mask-leaps`    |   30,263,430 | 30,263,060 |
+// | `mask-rows`     |   29,563,422 | 29,563,052 |
+// | `joined-words`  |   31,332,263 | 31,331,897 |
 //
 // A count moves by a few hundred with the length of the program's path; the
 // differences move by a few.
@@ -267,6 +340,10 @@ use std::cli
 use std::mem
 
 comptime ROWS: i64 = 100000
+
+/// How far the next row lies that is asked by itself. It shares no divisor
+/// with `ROWS`, so the leaps come to every row once.
+comptime LEAP: i64 = 7919
 
 /// One of five states, as a column of the compiler's table has them.
 enum State {
@@ -1332,6 +1409,290 @@ fn hand_moves(table: ref HandTable) -> Read sync {
 	return read
 }
 
+// --- the small cells of a row -----------------------------------------------
+
+/// The fills of five small cells of a row, which a pass asks together.
+struct SmallMade {
+	how: Fills[State],
+	place: Fills[u8],
+	fails: Fills[bool],
+	waits: Fills[bool],
+	moves: Fills[bool],
+}
+
+/// A `bool` in 98 of 100 rows, true in the first of them: a counter as in
+/// `has`, which leaves the cell open below 2 and holds yes up to `share`.
+fn small_flags(step: i64, share: i64) -> Fills[bool] sync {
+	let mut rows: Vec[i64] = []
+	let mut values: Vec[bool] = []
+	for row in 0..<ROWS {
+		if !has(row, 2, step) {
+			rows.push(row)
+			values.push(has(row, share, step))
+		}
+	}
+	return Fills { rows: rows, values: values }
+}
+
+/// One of five states in 10 of 11 rows, and one of three places in 10 of 13.
+fn small_made() -> SmallMade sync {
+	let mut how_rows: Vec[i64] = []
+	let mut hows: Vec[State] = []
+	let mut place_rows: Vec[i64] = []
+	let mut places: Vec[u8] = []
+	for row in 0..<ROWS {
+		let how = (row * 7) % 11
+		if how != 0 {
+			how_rows.push(row)
+			hows.push(State::of((how % 5).bits_as_u64()))
+		}
+		let place = (row * 5) % 13
+		if place > 2 {
+			place_rows.push(row)
+			places.push((place % 3).truncating_u8())
+		}
+	}
+	return SmallMade {
+		how: Fills { rows: how_rows, values: hows },
+		place: Fills { rows: place_rows, values: places },
+		fails: small_flags(91, 54),
+		waits: small_flags(29, 30),
+		moves: small_flags(53, 40),
+	}
+}
+
+/// How many small cells the made-up rows fill.
+fn small_cells(made: ref SmallMade) -> i64 sync {
+	return made.how.rows.len()
+		+ made.place.rows.len()
+		+ made.fails.rows.len()
+		+ made.waits.rows.len()
+		+ made.moves.rows.len()
+}
+
+comptime HOW: columns::Cell[State, u32] = columns::first_u32(5)
+comptime PLACE: columns::Cell[u8, u32] = columns::after(HOW, 3)
+comptime FAILS: columns::Cell[bool, u32] = columns::after(PLACE, 2)
+comptime WAITS: columns::Cell[bool, u32] = columns::after(FAILS, 2)
+comptime MOVES: columns::Cell[bool, u32] = columns::after(WAITS, 2)
+
+/// Fills `cell` of a group, as a pass does that asks one thing at a time.
+fn joined_cell[T: columns::Coded + Clone](
+	mut column: columns::Joined[u32],
+	cell: columns::Cell[T, u32],
+	fills: ref Fills[T],
+) sync throws {
+	for at in 0..<fills.rows.len() {
+		column.fill(cell, fills.rows[at], fills.values[at].clone(), 0)
+	}
+}
+
+fn joined_filled(made: ref SmallMade) -> columns::Joined[u32] sync throws {
+	let mut column: columns::Joined[u32] = columns::Joined(0)
+	joined_cell(column, HOW, made.how)
+	joined_cell(column, PLACE, made.place)
+	joined_cell(column, FAILS, made.fails)
+	joined_cell(column, WAITS, made.waits)
+	joined_cell(column, MOVES, made.moves)
+	column.settle()
+	return column
+}
+
+/// The question over five cells, asked of a row of the group.
+@inline
+fn joined_asked(row: ref columns::JoinedRow[u32]) -> bool sync {
+	return row.holds(HOW, State::Move)
+		&& row.holds(PLACE, 0)
+		&& row.holds(FAILS, true)
+		&& row.holds(WAITS, true)
+		&& row.holds(MOVES, true)
+}
+
+/// One row, then one far from it: the question of each row once, in leaps.
+fn joined_leaps(column: ref columns::Joined[u32]) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	let mut row = 0
+	for _ in 0..<ROWS {
+		row = row + LEAP
+		if row >= ROWS { row = row - ROWS }
+		if joined_asked(column.row(row)) {
+			read.cells = read.cells + 1
+			read.sum = read.sum + row
+		}
+	}
+	return read
+}
+
+/// The rows the question holds for, one after the other.
+fn joined_rows(column: ref columns::Joined[u32]) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	for row in 0..<ROWS {
+		if joined_asked(column.row(row)) {
+			read.cells = read.cells + 1
+			read.sum = read.sum + row
+		}
+	}
+	return read
+}
+
+/// The same rows, asked 64 at a time, each cell for itself.
+fn joined_words(column: ref columns::Joined[u32]) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	let mut rows = columns::Matches()
+	while true {
+		let row = rows.next(ROWS, fn(word) {
+			column.word(word, HOW, State::Move)
+				& column.word(word, PLACE, 0)
+				& column.word(word, FAILS, true)
+				& column.word(word, WAITS, true)
+				& column.word(word, MOVES, true)
+		})
+		if row == null { break }
+		read.cells = read.cells + 1
+		read.sum = read.sum + row
+	}
+	return read
+}
+
+/// The five cells in a column each.
+struct ApartTable {
+	how: columns::Full[State, u8],
+	place: columns::Full[u8, u8],
+	fails: columns::Flags,
+	waits: columns::Flags,
+	moves: columns::Flags,
+}
+
+fn apart_filled(made: ref SmallMade) -> ApartTable sync throws {
+	return ApartTable {
+		how: stores_full(made.how),
+		place: stores_full(made.place),
+		fails: stores_flags(made.fails),
+		waits: stores_flags(made.waits),
+		moves: stores_flags(made.moves),
+	}
+}
+
+fn apart_bytes(table: ref ApartTable) -> i64 sync {
+	return table.how.bytes()
+		+ table.place.bytes()
+		+ table.fails.bytes()
+		+ table.waits.bytes()
+		+ table.moves.bytes()
+}
+
+/// The question over the five columns at `row`. What an open cell is taken
+/// for is not what is asked.
+@inline
+fn apart_asked(table: ref ApartTable, row: i64) -> bool sync {
+	return (table.how.read(row) ?? State::Read) == State::Move
+		&& (table.place.read(row) ?? 1) == 0
+		&& (table.fails.read(row) ?? false)
+		&& (table.waits.read(row) ?? false)
+		&& (table.moves.read(row) ?? false)
+}
+
+fn apart_leaps(table: ref ApartTable) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	let mut row = 0
+	for _ in 0..<ROWS {
+		row = row + LEAP
+		if row >= ROWS { row = row - ROWS }
+		if apart_asked(table, row) {
+			read.cells = read.cells + 1
+			read.sum = read.sum + row
+		}
+	}
+	return read
+}
+
+/// The rows the question holds for, 64 at a time.
+fn apart_rows(table: ref ApartTable) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	let hows = table.how
+	let places = table.place
+	let fails = table.fails.yes()
+	let waits = table.waits.yes()
+	let moves = table.moves.yes()
+	let mut rows = columns::Matches()
+	while true {
+		let row = rows.next(ROWS, fn(word) {
+			hows.word(word, State::Move)
+				& places.word(word, 0)
+				& fails.word(word)
+				& waits.word(word)
+				& moves.word(word)
+		})
+		if row == null { break }
+		read.cells = read.cells + 1
+		read.sum = read.sum + row
+	}
+	return read
+}
+
+/// Sets the bits of `value` at bit `at` of each row of `rows`, one value a
+/// row.
+fn mask_cell(mut numbers: Vec[u32], at: i64, rows: ref Vec[i64], values: ref Vec[u32]) sync {
+	for place in 0..<rows.len() {
+		let row = rows[place]
+		while numbers.len() <= row {
+			numbers.push(0)
+		}
+		numbers[row] = numbers[row] | (values[place] << at)
+	}
+}
+
+/// The same five cells in a list of numbers, each in the bits written here: 0
+/// is open, the state stands in the bits 0 to 2, the place in 3 and 4, and the
+/// three `bool` in two bits each, 1 for no and 2 for yes.
+fn mask_filled(made: ref SmallMade) -> Vec[u32] sync {
+	let mut numbers: Vec[u32] = []
+	let hows: Vec[u32] = made.how.values.iter().map(fn(how) { how.code() as u32 + 1 }).collect()
+	let places: Vec[u32] = made.place.values.iter().map(fn(place) { place as u32 + 1 }).collect()
+	mask_cell(numbers, 0, made.how.rows, hows)
+	mask_cell(numbers, 3, made.place.rows, places)
+	mask_cell(numbers, 5, made.fails.rows, mask_answers(made.fails.values))
+	mask_cell(numbers, 7, made.waits.rows, mask_answers(made.waits.values))
+	mask_cell(numbers, 9, made.moves.rows, mask_answers(made.moves.values))
+	return numbers
+}
+
+fn mask_answers(values: ref Vec[bool]) -> Vec[u32] sync {
+	return values.iter().map(fn(value) { if value { 2 } else { 1 } }).collect()
+}
+
+/// The question over the five cells as one mask of 11 bits and one value: 3
+/// for `Move`, 1 for place 0, and three times 2 for yes.
+@inline(always)
+fn mask_asked(number: u32) -> bool sync {
+	return (number & 2047) == 3 + (1 << 3) + (2 << 5) + (2 << 7) + (2 << 9)
+}
+
+fn mask_leaps(numbers: ref Vec[u32]) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	let mut row = 0
+	for _ in 0..<ROWS {
+		row = row + LEAP
+		if row >= ROWS { row = row - ROWS }
+		if row < numbers.len() && mask_asked(numbers[row]) {
+			read.cells = read.cells + 1
+			read.sum = read.sum + row
+		}
+	}
+	return read
+}
+
+fn mask_rows(numbers: ref Vec[u32]) -> Read sync {
+	let mut read = Read { cells: 0, sum: 0 }
+	for row in 0..<numbers.len() {
+		if mask_asked(numbers[row]) {
+			read.cells = read.cells + 1
+			read.sum = read.sum + row
+		}
+	}
+	return read
+}
+
 // --- what runs --------------------------------------------------------------
 
 /// `bytes` a row, to two places.
@@ -1472,6 +1833,90 @@ fn hand_way(way: Way, table: ref HandTable) -> Read {
 	return read
 }
 
+/// What a form of the small cells is asked.
+enum SmallWay {
+	/// Nothing: the form is only filled.
+	Fill,
+	/// Every row once, each far from the one before it.
+	Leaps,
+	/// Which rows the question holds for.
+	Rows,
+	/// The same of the group, 64 rows at a time and each cell for itself. The
+	/// two other forms have one way to ask it.
+	Words,
+}
+
+/// Every way a filled form of the small cells is asked.
+fn all_small_ways() -> Vec[SmallWay] {
+	return [SmallWay::Leaps, SmallWay::Rows, SmallWay::Words]
+}
+
+fn small_way_word(way: SmallWay) -> String {
+	return match way {
+		SmallWay::Fill => "fill",
+		SmallWay::Leaps => "leaps",
+		SmallWay::Rows => "rows",
+		SmallWay::Words => "words",
+	}
+}
+
+fn small_way_of(word: String) -> SmallWay? {
+	return match word {
+		"fill" => SmallWay::Fill,
+		"leaps" => SmallWay::Leaps,
+		"rows" => SmallWay::Rows,
+		"words" => SmallWay::Words,
+		else => null,
+	}
+}
+
+fn joined_way(way: SmallWay, column: ref columns::Joined[u32]) -> Read {
+	return match way {
+		SmallWay::Fill => Read { cells: 0, sum: 0 },
+		SmallWay::Leaps => joined_leaps(column),
+		SmallWay::Rows => joined_rows(column),
+		SmallWay::Words => joined_words(column),
+	}
+}
+
+fn apart_way(way: SmallWay, table: ref ApartTable) -> Read {
+	return match way {
+		SmallWay::Fill => Read { cells: 0, sum: 0 },
+		SmallWay::Leaps => apart_leaps(table),
+		SmallWay::Rows => apart_rows(table),
+		SmallWay::Words => apart_rows(table),
+	}
+}
+
+fn mask_way(way: SmallWay, numbers: ref Vec[u32]) -> Read {
+	return match way {
+		SmallWay::Fill => Read { cells: 0, sum: 0 },
+		SmallWay::Leaps => mask_leaps(numbers),
+		SmallWay::Rows => mask_rows(numbers),
+		SmallWay::Words => mask_rows(numbers),
+	}
+}
+
+/// Runs a mode of the small cells: fills `form` and asks it one thing at most.
+fn small_run(form: String, way: SmallWay) throws {
+	let made = small_made()
+	println(f"{ROWS} rows, {small_cells(made)} filled small cells")
+	let mut read = Read { cells: 0, sum: 0 }
+	match form {
+		"joined" => { read = joined_way(way, joined_filled(made)) }
+		"apart" => { read = apart_way(way, apart_filled(made)) }
+		"mask" => { read = mask_way(way, mask_filled(made)) }
+		else => {}
+	}
+	if way != SmallWay::Fill { println(f"{small_way_word(way)}: {read.cells}, sum {read.sum}") }
+}
+
+/// Whether `word` names a form of the small cells, or `small`, which fills
+/// none.
+fn small_form(word: String) -> bool sync {
+	return word == "joined" || word == "apart" || word == "mask" || word == "small"
+}
+
 /// Whether two forms found the same.
 fn same(one: ref Read, other: ref Read) -> bool sync {
 	return one.cells == other.cells && one.sum == other.sum
@@ -1489,12 +1934,17 @@ fn main() throws {
 		if seen == 1 { mode = arg }
 		seen = seen + 1
 	}
+	let words: Vec[String] = mode.split("-").collect()
+	let small = if words.len() == 2 { small_way_of(words[1]) } else { null }
+	if small != null && small_form(words[0]) {
+		small_run(words[0], small)
+		return
+	}
 	let made = made()
 	println(f"{ROWS} rows, {made_cells(made)} filled cells")
 	if mode == "inputs" { return }
 
 	// A run fills one form, and asks it at most one thing.
-	let words: Vec[String] = mode.split("-").collect()
 	let way = if words.len() == 2 { way_of(words[1]) } else { null }
 	if way != null {
 		let form = words[0]
@@ -1515,9 +1965,10 @@ fn main() throws {
 		}
 	}
 	if mode != "sizes" {
-		println("usage: columns-bench [sizes | inputs | FORM-WAY]")
+		println("usage: columns-bench [sizes | inputs | FORM-WAY | small-fill | SMALL-WAY]")
 		println("FORM: plain, stores or hand")
 		println("WAY: fill, read, pass, number, state, flag, three, any, both, only or moves")
+		println("SMALL: joined, apart or mask, with the WAY fill, leaps, rows or words")
 		return
 	}
 
@@ -1543,6 +1994,20 @@ fn main() throws {
 		let all_same = same(read, stores_way(way, stores)) && same(read, hand_way(way, hand))
 		println(f"{way_word(way)}: {read.cells}, sum {read.sum}, the same in all three forms: {all_same}")
 	}
+
+	let small_rows = small_made()
+	let joined = joined_filled(small_rows)
+	let apart = apart_filled(small_rows)
+	let mask = mask_filled(small_rows)
+	println(f"{small_cells(small_rows)} filled small cells")
+	println(f"joined: {a_row(joined.bytes())} bytes a row")
+	println(f"apart:  {a_row(apart_bytes(apart))} bytes a row")
+	println(f"mask:   {a_row(mask.len() * 4)} bytes a row")
+	for way in all_small_ways() {
+		let read = joined_way(way, joined)
+		let all_same = same(read, apart_way(way, apart)) && same(read, mask_way(way, mask))
+		println(f"{small_way_word(way)}: {read.cells}, sum {read.sum}, the same in all three forms: {all_same}")
+	}
 }
 
 test "the three forms give the same in every way they are read, and the pass the same as the rows" {
@@ -1559,4 +2024,33 @@ test "the three forms give the same in every way they are read, and the pass the
 	let by_row = plain_way(Way::Read, plain)
 	let in_order = plain_way(Way::Pass, plain)
 	assert(same(by_row, in_order) && by_row.cells == made_cells(made))
+}
+
+test "a question over five small cells gives the same rows in all three forms, one by one and many at a time" {
+	let made = small_made()
+	let joined = joined_filled(made)
+	let apart = apart_filled(made)
+	let mask = mask_filled(made)
+	// The rows by the cells themselves, each read for itself.
+	let mut cells = 0
+	let mut sum = 0
+	for row in 0..<ROWS {
+		let how = joined.read(HOW, row) ?? State::Read
+		let place = joined.read(PLACE, row) ?? 1
+		let fails = joined.read(FAILS, row) ?? false
+		let waits = joined.read(WAITS, row) ?? false
+		let moves = joined.read(MOVES, row) ?? false
+		if how == State::Move && place == 0 && fails && waits && moves {
+			cells = cells + 1
+			sum = sum + row
+		}
+	}
+	assert(cells > 0)
+	for way in all_small_ways() {
+		let of_group = joined_way(way, joined)
+		let of_columns = apart_way(way, apart)
+		let by_hand = mask_way(way, mask)
+		assert(of_group.cells == cells && of_group.sum == sum)
+		assert(same(of_group, of_columns) && same(of_group, by_hand))
+	}
 }
