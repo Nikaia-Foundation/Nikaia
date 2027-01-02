@@ -11,6 +11,7 @@
 
 use std::collections
 use std::node_id
+use std::parsing
 use std::text
 
 /// A type by its bare name.
@@ -468,7 +469,7 @@ fn check_core_field[H: CheckHost](
 	expr: ref Expr,
 	safe: bool,
 	base: ref Expr,
-	name: winnow_grammar::Symbol,
+	name: parsing::Symbol,
 	span: ref Span,
 ) -> Ty sync {
 	let mut read = check_core_expr(state, world, host, base, span)
@@ -514,7 +515,7 @@ fn check_core_field_walked[H: CheckHost](
 	safe: bool,
 	base: ref Expr,
 	read: ref Ty,
-	name: winnow_grammar::Symbol,
+	name: parsing::Symbol,
 	span: ref Span,
 ) -> Ty sync {
 	// **A `Seen[T]` reads like the `T` it carries, and its parts are seen
@@ -822,6 +823,36 @@ fn check_core_places_code_keys(
 	return keys
 }
 
+/// What code by this name can be, added to `stored`: a function of this
+/// program, what a name of this function was given, or its parameter's place.
+/// `false`: a name of this function nothing is known of.
+fn check_core_places_named_into(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	written: String,
+	mut stored: CheckStoredCode,
+) -> bool sync {
+	if state.lookup(written) == null {
+		stored.free.insert(written.clone())
+		return true
+	}
+	let current: String = state.current?.clone() ?? ""
+	let key = f"{current}::{written}"
+	if state.stored_code.contains_key(key) {
+		let entry: CheckStoredCode = state.stored_code[key]?.clone() ?? CheckStoredCode::empty()
+		stored.meet(entry)
+		return true
+	}
+	if check_core_call_a_param_of(world, current, written) {
+		// **A parameter of code handed on is that parameter's place**
+		// (ADR-351 D4): `@F::p`, so `g(f)` chains `g`'s `from(q)` to `F`'s
+		// `from(f)`.
+		stored.free.insert(f"@{key}")
+		return true
+	}
+	return false
+}
+
 /// **Where code values meet, their sets meet** (ADR-351 D1, D4): what an
 /// expression that gives a function value can give, added to `stored` - a
 /// lambda's calls, a named function, the place a name was given, each element
@@ -835,7 +866,13 @@ fn check_core_places_code_into[H: CheckHost](
 ) sync {
 	match v {
 		Expr::Closure { body, .. } => {
-			stored.free.extend(host.free_calls(body))
+			// **A call of code this function was given is that name's place**
+			// (ADR-351 D4, #6333), as the name handed on by itself is.
+			for called in host.free_calls(body) {
+				if !check_core_places_named_into(state, world, called, stored) {
+					stored.unresolved = true
+				}
+			}
 			// **And what its body throws itself** (Part I 7.1, #1627): a
 			// `throw` fails the code as a failing call does.
 			let thrown = thrown_by(
@@ -850,6 +887,8 @@ fn check_core_places_code_into[H: CheckHost](
 						errors: [],
 						fatal: [],
 						result: state.facts.thrown_types[id_of(expr) as i64]?.clone(),
+						ordinary: false,
+						handed: false,
 					}
 				},
 			)
@@ -859,23 +898,8 @@ fn check_core_places_code_into[H: CheckHost](
 		// function that was given code passes on what it was given.
 		Expr::Variable(named, _) => {
 			let written: String = f"{world.words.resolve(named)}"
-			if state.lookup(written) == null {
-				stored.free.insert(written)
-			} else {
-				let current: String = state.current?.clone() ?? ""
-				let key = f"{current}::{written}"
-				if state.stored_code.contains_key(key) {
-					let entry: CheckStoredCode = state.stored_code[key]?.clone()
-						?? CheckStoredCode::empty()
-					stored.meet(entry)
-				} else if check_core_call_a_param_of(world, current, written) {
-					// **A parameter of code handed on is that parameter's
-					// place** (ADR-351 D4): `@F::p`, so `g(f)` chains `g`'s
-					// `from(q)` to `F`'s `from(f)`.
-					stored.free.insert(f"@{key}")
-				} else {
-					stored.unresolved = true
-				}
+			if !check_core_places_named_into(state, world, written, stored) {
+				stored.unresolved = true
 			}
 		},
 		Expr::ListLit { items, .. } => {
@@ -933,6 +957,38 @@ fn check_core_places_tail_into[H: CheckHost](
 	}
 }
 
+/// **The `String` that text is in a thrown literal** (ADR-generic-enums-v1 D8),
+/// where the field or part `declared` is a type variable, or an optional one,
+/// and `at` is the literal being thrown; `null` anywhere else.
+fn check_core_places_thrown_text(
+	state: ref CheckState,
+	at: i64,
+	declared: ref Ty,
+	given: ref Ty,
+) -> Ty? sync {
+	if at < 0 || at != state.flow.thrown_literal {
+		return null
+	}
+	return match declared {
+		Ty::Nullable(inner) => {
+			let text = match given {
+				Ty::Nullable(held) => is_text_type(held),
+				else => is_text_type(given),
+			}
+			if !text || check_arguments_var_name(inner) == null {
+				return null
+			}
+			Ty::Nullable(string_ty())
+		},
+		else => {
+			if !is_text_type(given) || check_arguments_var_name(declared) == null {
+				return null
+			}
+			string_ty()
+		},
+	}
+}
+
 /// **One field of a struct literal or a `with` against its declaration**: what it binds,
 /// what it hands over, and the type it must have. `false` where the
 /// declaration has no such field.
@@ -964,7 +1020,10 @@ fn check_core_places_a_declared_field[H: CheckHost](
 		return false
 	}
 	let found_field = declared[at]
-	let want: Ty = found_field.ty.clone()
+	// **A thrown error owns its text** (ADR-generic-enums-v1 D8): text at a type
+	// variable of the literal is a `String` kept, as at a field declared so.
+	let kept_text = check_core_places_thrown_text(state, id_of(expr) as i64, found_field.ty, given)
+	let want: Ty = kept_text?.clone() ?? found_field.ty.clone()
 	// **A text literal at a type variable the struct bounds by the
 	// program's own trait is the `String` its `impl` is for** (Part I: a
 	// text literal is a `String`; #3619), as at a call's argument.
@@ -978,7 +1037,11 @@ fn check_core_places_a_declared_field[H: CheckHost](
 			binding = string_ty()
 		}
 	}
-	bind(want, binding, bound)
+	if kept_text != null {
+		bind(found_field.ty, want, bound)
+	} else {
+		bind(want, binding, bound)
+	}
 	// **A shorthand over a lambda an untyped `let` bound keeps it** before
 	// it is stored (#3248), as `P { f: g }` does.
 	if value == null {
@@ -1240,8 +1303,8 @@ fn check_core_places_assigned_lent(
 	if already
 		|| (!check_core_places_a_local_lent(state, world, value)
 				&& !check_core_stmt_a_place(state, value)) {
-					return null
-				}
+		return null
+	}
 	let key = node_key(value)
 	if check_core_places_lent_field(want, given) {
 		state.facts.lent_fields.insert(key)
@@ -1598,7 +1661,7 @@ fn check_core_struct_literal[H: CheckHost](
 	world: ref CheckWorld,
 	host: ref H,
 	expr: ref Expr,
-	written: winnow_grammar::Symbol,
+	written: parsing::Symbol,
 	fields: ref Vec[FieldInit],
 	span: ref Span,
 ) -> Ty sync {
@@ -1750,7 +1813,7 @@ fn check_core_with[H: CheckHost](
 	if !kept_views && !of_views {
 		state.facts.copied_apart.insert(id_of(base) as i64)
 	}
-	// **The type, for the emitter** (ADR-grammar-lowering-v1 D2).
+	// **The type, for the emitter** (ADR-grammar-lowering-v2 D2).
 	state.facts.with_types.insert(id_of(expr) as i64, name)
 	// **And for the prover, by the base's node** as a field read gives it: a
 	// copy of another package's type keeps its rule (ADR-contracts-v1 D19, #714).
@@ -2392,7 +2455,7 @@ fn check_pos_text_param(params: ref Vec[(String, Ty)]) -> i64 sync {
 /// A position parameter the body uses with none is left out. With one text
 /// parameter or none the list is empty: D5 follows each position there.
 pub fn check_pos_sources(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	params: ref Vec[(String, Ty)],
 	args: ref Vec[FnArg],
 	body: ref Block,
@@ -2445,7 +2508,7 @@ pub fn check_pos_sources(
 /// `a.between(p, q)`, `a.split_at(p)`, `a.find(…; from: p)`, or `p` compared
 /// with `a.start()`, `a.end()` or a match of `a`; `null` for anything else.
 fn check_pos_used_with(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	texts: ref Vec[String],
 	position: String,
 	expr: ref Expr,
@@ -2501,7 +2564,7 @@ fn check_pos_used_with(
 
 /// The name of `expr` where it is one of the text parameters `texts`.
 fn check_pos_text_parameter(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	texts: ref Vec[String],
 	expr: ref Expr,
 ) -> String? sync {
@@ -2520,7 +2583,7 @@ fn check_pos_text_parameter(
 /// Whether `expr` is the position parameter `position`, a match's `start`
 /// or `end` of it, a move of one, or one with a fallback.
 fn check_pos_of_parameter(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	position: String,
 	expr: ref Expr,
 ) -> bool sync {
@@ -2553,7 +2616,7 @@ fn check_pos_of_parameter(
 /// `start()` or `end()`, a match of its `find`, `rfind`, a field of one, a
 /// move of one, or one with a fallback.
 fn check_pos_of_text_parameter(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	texts: ref Vec[String],
 	expr: ref Expr,
 ) -> String? sync {
@@ -2801,7 +2864,7 @@ fn check_pos_written_from(
 			i += 1
 			continue
 		}
-		let source: winnow_grammar::Symbol = arg.from_param ?? continue
+		let source: parsing::Symbol = arg.from_param ?? continue
 		let named = world.words.resolve(source)
 		let own = world.words.resolve(arg.name)
 		let quoted: Vec[String] = texts.iter().map(fn(text) { f"`{text}`" }).collect()
@@ -3541,6 +3604,15 @@ fn check_core_index_of(
 			}
 			// A view into `b` below (#1345).
 			state.facts.bytes_cuts.insert(id_of(expr) as i64)
+			// **What a call hands back as a view of a `Bytes` is a run with
+			// no owner to count** (ADR-views-v5 D8, D35, #6265), as a field
+			// that views one is. **So is a name bound to such a run**, noted
+			// at its read: the cut may be the last value of a block, asked
+			// for once the block's names are gone.
+			if (first.is_a_view() && check_core_places_a_call(base))
+				|| state.a_lent_cut_name(world, base) {
+				state.facts.lent_bytes_fields.insert(node_key(base))
+			}
 			return check_core_places_named("Bytes")
 		}
 		return Ty::Unknown

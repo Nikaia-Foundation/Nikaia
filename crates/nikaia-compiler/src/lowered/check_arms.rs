@@ -63,6 +63,29 @@ pub(crate) fn an_arm_is_a_text_literal(arm: &CheckArm<'_>) -> bool {
     matches!(tail, Expr::LitStr { .. })
 }
 
+pub(crate) fn an_arm_ends_in_text_literals(arm: &CheckArm<'_>) -> bool {
+    let tail = match arm.tail { Some(__nikaia_value) => __nikaia_value, None => return false };
+    the_ends_are_text_literals(tail)
+}
+
+pub(crate) fn the_ends_are_text_literals(expr: &Expr) -> bool {
+    match expr {
+        Expr::LitStr { .. } => true,
+        Expr::If { then_branch, else_branch, .. } => {
+            let otherwise = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return false };
+            the_block_ends_in_text_literals(then_branch) && the_block_ends_in_text_literals(otherwise)
+        },
+        Expr::Match { arms, .. } => !arms.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match arms.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arm| { the_ends_are_text_literals(&arm.body) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        Expr::Block(block, _) => the_block_ends_in_text_literals(block),
+        _ => false,
+    }
+}
+
+pub(crate) fn the_block_ends_in_text_literals(block: &Block) -> bool {
+    let ends = block_tail(block);
+    ends.len() == 1 && the_ends_are_text_literals(*unsafe { nikaia_std::proven::read(&ends, (0) as usize) })
+}
+
 pub(crate) fn an_arm_is_owned_text(arm: &CheckArm<'_>, text: &Ty) -> bool {
     if arm.ty == *text { return true; }
     if an_arm_is_a_text_literal(arm) { return false; }
@@ -182,7 +205,7 @@ impl CheckState {
                 whole = whole || an_integer_literal(tail);
                 continue;
             }
-            if literals_own && an_arm_is_a_text_literal(arm) {
+            if literals_own && an_arm_ends_in_text_literals(arm) {
                 literals = true;
                 continue;
             }
@@ -305,7 +328,7 @@ impl CheckState {
     pub(crate) fn an_arm_beside_a_null(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arm: &CheckArm<'_>, literals: bool, text: &Ty) {
         let tail = match arm.tail { Some(__nikaia_value) => __nikaia_value, None => return };
         if an_arm_is_a_nullable(arm) || ends_in_null_literal(tail) { return; }
-        if literals && an_arm_is_a_text_literal(arm) { self.text_literal(world, text, tail, true); }
+        if literals && an_arm_ends_in_text_literals(arm) { self.text_literal(world, text, tail, true); }
         self.some_at_the_tails(tail);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

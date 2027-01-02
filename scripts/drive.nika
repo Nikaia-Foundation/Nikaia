@@ -7543,6 +7543,10 @@ fn drive_package_dir() -> String { return "target/package" }
 // (drive_queue_take) or as the cause of a red run (drive_integ_out): the collector takes none of them at that commit again.
 fn drive_package_left() -> String { return f"{drive_package_dir()}/left" }
 
+// The lanes the integrator holds back whatever their mark, a name a line: the
+// collector takes none of them until the line goes. Written by hand.
+fn drive_package_held() -> String { return f"{drive_package_dir()}/hold" }
+
 // The red steps of the package check that runs, a line `title<TAB>command`
 // each; there only while one runs (drive_package_green).
 fn drive_package_reds() -> String { return f"{drive_package_dir()}/red" }
@@ -7597,7 +7601,7 @@ fn drive_package_land(name: String, commands: Vec[String]) -> i64 throws {
 
 // What HEAD changes since develop that a check cannot judge: the workflows, a
 // baseline (raised by the owner only; the warnings census only where a line of
-// it rose), more claims in an unproved ledger, a moved winnow-grammar pin.
+// it rose), more claims in an unproved ledger.
 fn drive_package_look() -> Vec[String] throws {
 	let mut look: Vec[String] = []
 	let stat = process::command(
@@ -7610,7 +7614,10 @@ fn drive_package_look() -> Vec[String] throws {
 		let path = part[2]
 		if path.starts_with(".github/") { look.push(f"{path} changed") }
 		if path == "docs/warnings.baseline" {
-			let was = process::command("git", ["show", f"refs/remotes/origin/develop:{path}"]).run().stdout
+			let was = process::command(
+				"git",
+				["show", f"refs/remotes/origin/develop:{path}"],
+			).run().stdout
 			let now = process::command("git", ["show", f"HEAD:{path}"]).run().stdout
 			for l in drive_census_rose(was, now) { look.push(f"{path} rose: {l}") }
 		} else if path.ends_with(".baseline") {
@@ -7619,23 +7626,6 @@ fn drive_package_look() -> Vec[String] throws {
 		let more = (text::parse_i64(part[0]) ?? 0) - (text::parse_i64(part[1]) ?? 0)
 		if path.ends_with("nikaia.unproved") && more > 0 {
 			look.push(f"{path} has {more} lines more")
-		}
-	}
-	let pins = process::command(
-		"git",
-		[
-			"diff",
-			"-U0",
-			"refs/remotes/origin/develop",
-			"HEAD",
-			"--",
-			"Cargo.toml",
-			"crates/unsafe/task-block/Cargo.toml",
-		],
-	).run().stdout
-	for line in pins.split("\n") {
-		if line.starts_with("+") && line.contains("winnow-grammar") {
-			look.push(f"the pin moved: {line}")
 		}
 	}
 	return look
@@ -7667,7 +7657,8 @@ fn drive_census_rose(was: String, now: String) -> Vec[String] {
 // already (an earlier package's), nor a mark over a day old: its lane stands
 // still, and whether it still belongs in is a decision. Asked every five minutes
 // (NIKAIA_DRIVE_COLLECT_WAIT seconds; 0: once, no lanes where it is not enough).
-// Nor is a state left out of the last package (drive_package_left). ONCE, the
+// Nor is a state left out of the last package (drive_package_left) or a lane
+// the integrator holds back (drive_package_held). ONCE, the
 // integrator's: one wait and no lanes, so that it looks at the rest too.
 fn drive_package_collect(name: String, once: bool) -> (String, Vec[String]) throws {
 	let wait = drive_check_number("NIKAIA_DRIVE_COLLECT_WAIT", 300)
@@ -7678,13 +7669,19 @@ fn drive_package_collect(name: String, once: bool) -> (String, Vec[String]) thro
 		let mut rows: Vec[(i64, i64, i64, String)] = []
 		let mut old: Vec[String] = []
 		let mut out: Vec[String] = []
+		let mut held: Vec[String] = []
 		let left: Vec[String] = drive_read(drive_package_left()).split("\n").collect()
+		let hold: Vec[String] = drive_read(drive_package_held()).split("\n").collect()
 		let mut enough = false
 		for lane in names {
 			let (sha, kind, at, _) = drive_check_marked(lane)
 			if sha == ""
 				|| kind == "package"
 				|| drive_package_holds("HEAD", drive_operand(sha.clone())) {
+				continue
+			}
+			if hold.contains(lane.clone()) {
+				held.push(lane.clone())
 				continue
 			}
 			if left.contains(f"{sha} {lane}") {
@@ -7714,6 +7711,7 @@ fn drive_package_collect(name: String, once: bool) -> (String, Vec[String]) thro
 			if out.len() > 0 {
 				println(f"PACKAGE-COLLECT left out last time and not marked anew, not taken: {out.join(" ")}")
 			}
+			if held.len() > 0 { println(f"PACKAGE-COLLECT held back, not taken: {held.join(" ")}") }
 			return (took, lanes)
 		}
 		let past = if old.len() == 0 { "" } else {
@@ -7722,7 +7720,8 @@ fn drive_package_collect(name: String, once: bool) -> (String, Vec[String]) thro
 		let conflict = if out.len() == 0 { "" } else {
 			f"; left out last time, not marked anew: {out.join(" ")}"
 		}
-		let said = f"PACKAGE-WAITS: {lanes.len()} marked, not enough for a package yet: {lanes.join(" ")}{past}{conflict}"
+		let back = if held.len() == 0 { "" } else { f"; held back: {held.join(" ")}" }
+		let said = f"PACKAGE-WAITS: {lanes.len()} marked, not enough for a package yet: {lanes.join(" ")}{past}{conflict}{back}"
 		if said != told { println(said) }
 		if wait == 0 { return (name.clone(), []) }
 		if once { fs::write(waits, drive_here(), said + "\n") }

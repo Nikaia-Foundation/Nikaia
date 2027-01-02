@@ -20,23 +20,35 @@
 use std::backtrace::{Backtrace, BacktraceStatus};
 use std::error::Error;
 use std::fmt;
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use ref_or_box::{Either, RefOrBox};
 
 // One joined failure under the one it joined (ADR-292 D8), in Nikaia.
 use crate::runtime::error::{indented, long_head, trace_note};
 
+/// Whether this process captures a trace when an error is raised: not read yet,
+/// or what [`tracing`] read. One byte, so that the site of a `throw` tests it
+/// with one comparison.
+static TRACING: AtomicU8 = AtomicU8::new(TRACING_UNREAD);
+const TRACING_UNREAD: u8 = 0;
+const TRACING_OFF: u8 = 1;
+const TRACING_ON: u8 = 2;
+
 /// Whether this process captures a trace when an error is raised.
 ///
-/// Read once. A program that never asks pays this check once rather than per
-/// error, and pays nothing for the capture itself.
+/// Read from the environment once. A program that never asks pays one
+/// comparison per error, and nothing for the capture itself.
 fn tracing() -> bool {
-    static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| match std::env::var("NIKAIA_TRACE") {
-        Ok(v) => v != "0" && !v.is_empty(),
-        Err(_) => false,
-    })
+    match TRACING.load(Ordering::Relaxed) {
+        TRACING_OFF => return false,
+        TRACING_ON => return true,
+        _ => {}
+    }
+    let on = std::env::var("NIKAIA_TRACE").is_ok_and(|v| v != "0" && !v.is_empty());
+    let read = if on { TRACING_ON } else { TRACING_OFF };
+    TRACING.store(read, Ordering::Relaxed);
+    on
 }
 
 /// Where a `throw` was, as the compiler wrote it: **a reference to the text**
@@ -102,6 +114,7 @@ struct Crossing {
 
 impl<S> Tail<S> {
     /// The site alone, in the word itself. No allocation.
+    #[inline]
     fn site(origin: Origin) -> Tail<S> {
         Tail {
             word: RefOrBox::from_ref(origin),
@@ -117,7 +130,22 @@ impl<S> Tail<S> {
 
     /// What a `throw` attaches: the site, and a trace where this process was
     /// asked for one.
+    ///
+    /// The site alone is an address with a bit set, so it is built where the
+    /// `throw` stands; everything else is out of line (ADR-failure-return-1 D1).
+    #[inline]
     fn raised(origin: Origin) -> Tail<S> {
+        match TRACING.load(Ordering::Relaxed) {
+            TRACING_OFF => Tail::site(origin),
+            _ => Tail::raised_asked(origin),
+        }
+    }
+
+    /// [`Tail::raised`] where the environment was not read yet, or asked for a
+    /// trace.
+    #[cold]
+    #[inline(never)]
+    fn raised_asked(origin: Origin) -> Tail<S> {
         match tracing() {
             // `force_capture`, not `capture`: `capture` additionally requires
             // `RUST_BACKTRACE`, so `NIKAIA_TRACE=1` alone would capture nothing.
@@ -422,6 +450,7 @@ impl<E> Thrown<E> {
         &self.inner
     }
 
+    #[inline]
     pub fn split(self) -> (E, Site<E>) {
         (self.inner, Site { tail: self.tail })
     }
@@ -654,14 +683,13 @@ impl<E: Error + 'static> From<Thrown<E>> for Box<dyn Error> {
 /// Part I 7.1's own example — has a lifetime, and boxing it into a
 /// `Box<dyn Error>` asks it to outlive the program (`E0521`).
 ///
-/// **Cold and never inlined**, as is every envelope constructor on the throw
-/// path ([ADR-failure-return-1](../../../docs/specification/adr/adr-failure-return-1.md)
-/// D1): inlined, the trace machinery gave every call of a failing function,
-/// failing or not, two pushes and a 168-byte frame. Out of line, the failing
-/// function's body is a compare, a branch and a jump here, and it stays a good
-/// candidate for inlining itself.
-#[cold]
-#[inline(never)]
+/// **Inlined, with the trace machinery out of line**
+/// ([ADR-failure-return-1](../../../docs/specification/adr/adr-failure-return-1.md)
+/// D1): inlined whole, that machinery gave every call of a failing function,
+/// failing or not, two pushes and a 168-byte frame. What is left here is the
+/// error itself and one word beside it, which a parser that fails to try its
+/// next alternative pays per failure.
+#[inline]
 pub fn throwing<E>(error: E, origin: Origin) -> Thrown<E> {
     Thrown {
         inner: error,
@@ -682,8 +710,7 @@ pub fn throwing<E>(error: E, origin: Origin) -> Thrown<E> {
 ///
 /// The site stays absent, which [`Full`] already has words for.
 impl<E> From<E> for Thrown<E> {
-    #[cold]
-    #[inline(never)]
+    #[inline]
     fn from(error: E) -> Thrown<E> {
         Thrown {
             inner: error,
@@ -1382,5 +1409,247 @@ pub fn reopened<E: Error + 'static>(error: Box<dyn Error>) -> Thrown<E> {
             Ok(member) => reopened::<E>(member),
             Err(error) => Thrown::from(opened::<E>(error)),
         },
+    }
+}
+
+/// `value` as a `B`, where that is the type it has; itself back otherwise.
+/// It moves through the stack, so nothing is allocated.
+fn moved<A: 'static, B: 'static>(value: A) -> Result<B, A> {
+    let mut slot = Some(value);
+    let here: &mut dyn std::any::Any = &mut slot;
+    if let Some(found) = here.downcast_mut::<Option<B>>()
+        && let Some(value) = found.take()
+    {
+        return Ok(value);
+    }
+    match slot {
+        Some(value) => Err(value),
+        None => unreachable!("the value is taken only where it is handed back"),
+    }
+}
+
+/// **What the code a function is handed can fail with** (ADR-351 D8, #6300):
+/// the caller's set, which the function knows as a type parameter alone. The
+/// envelope of one error, the sum the compiler writes for several
+/// (`write_error_sums`), and the box where nobody can name the set.
+///
+/// A member is looked at, taken out and put in by its type, in place.
+pub trait Held: fmt::Display + fmt::Debug + Sized + 'static {
+    /// The error itself, read in place.
+    fn error(&self) -> &(dyn Error + 'static);
+    /// Whether it is an `M`.
+    fn holds<M: Error + 'static>(&self) -> bool;
+    /// The `M` it is, in its envelope; itself back where it is another.
+    fn taken<M: Error + 'static>(self) -> Result<Thrown<M>, Self>;
+    /// An `M` as one of its members; the `M` back where it has none.
+    fn put<M: Error + 'static>(thrown: Thrown<M>) -> Result<Self, Thrown<M>>;
+    /// What a box holds as one of its members; the box back where it has none.
+    fn unboxed(error: Box<dyn Error>) -> Result<Self, Box<dyn Error>>;
+    /// The same error in another set, which has every member of this one.
+    fn passed<S: Held>(self) -> S;
+    /// The error in the box, for a place that has no name for the set.
+    fn boxed(self) -> Box<dyn Error>;
+}
+
+#[cold]
+fn outside_its_set() -> ! {
+    unreachable!("an error outside the set of the code that was handed (ADR-351)")
+}
+
+impl<E: Error + 'static> Held for Thrown<E> {
+    fn error(&self) -> &(dyn Error + 'static) {
+        &self.inner
+    }
+    fn holds<M: Error + 'static>(&self) -> bool {
+        std::any::TypeId::of::<M>() == std::any::TypeId::of::<E>()
+    }
+    fn taken<M: Error + 'static>(self) -> Result<Thrown<M>, Self> {
+        moved(self)
+    }
+    fn put<M: Error + 'static>(thrown: Thrown<M>) -> Result<Self, Thrown<M>> {
+        moved(thrown)
+    }
+    fn unboxed(error: Box<dyn Error>) -> Result<Self, Box<dyn Error>> {
+        if holds::<E>(&*error) {
+            return Ok(reopened(error));
+        }
+        Err(error)
+    }
+    fn passed<S: Held>(self) -> S {
+        S::put(self).unwrap_or_else(|_| outside_its_set())
+    }
+    fn boxed(self) -> Box<dyn Error> {
+        self.into()
+    }
+}
+
+/// `Held` and [`Members`] for a sum the compiler writes, by its variants.
+#[macro_export]
+#[doc(hidden)]
+macro_rules! __nikaia_held_sum {
+    ($sum:ident { $($variant:ident: $held:ty,)+ }) => {
+        impl $crate::error::Held for $sum {
+            fn error(&self) -> &(dyn ::std::error::Error + 'static) {
+                match self {
+                    $($sum::$variant(e) => $crate::error::Held::error(e),)+
+                }
+            }
+            fn holds<M: ::std::error::Error + 'static>(&self) -> bool {
+                match self {
+                    $($sum::$variant(e) => $crate::error::Held::holds::<M>(e),)+
+                }
+            }
+            fn taken<M: ::std::error::Error + 'static>(
+                self,
+            ) -> ::std::result::Result<$crate::error::Thrown<M>, Self> {
+                match self {
+                    $($sum::$variant(e) => $crate::error::Held::taken::<M>(e).map_err($sum::$variant),)+
+                }
+            }
+            fn put<M: ::std::error::Error + 'static>(
+                thrown: $crate::error::Thrown<M>,
+            ) -> ::std::result::Result<Self, $crate::error::Thrown<M>> {
+                $(let thrown = match <$held as $crate::error::Held>::put(thrown) {
+                    Ok(e) => return Ok($sum::$variant(e)),
+                    Err(other) => other,
+                };)+
+                Err(thrown)
+            }
+            fn unboxed(
+                error: ::std::boxed::Box<dyn ::std::error::Error>,
+            ) -> ::std::result::Result<Self, ::std::boxed::Box<dyn ::std::error::Error>> {
+                $(let error = match <$held as $crate::error::Held>::unboxed(error) {
+                    Ok(e) => return Ok($sum::$variant(e)),
+                    Err(other) => other,
+                };)+
+                Err(error)
+            }
+            fn passed<S: $crate::error::Held>(self) -> S {
+                match self {
+                    $($sum::$variant(e) => $crate::error::Held::passed(e),)+
+                }
+            }
+            fn boxed(self) -> ::std::boxed::Box<dyn ::std::error::Error> {
+                match self {
+                    $($sum::$variant(e) => $crate::error::Held::boxed(e),)+
+                }
+            }
+        }
+        impl $crate::error::Members for $sum {
+            fn member(&self) -> &(dyn ::std::error::Error + 'static) {
+                $crate::error::Held::error(self)
+            }
+            fn into_member(
+                self: ::std::boxed::Box<Self>,
+            ) -> ::std::boxed::Box<dyn ::std::error::Error> {
+                $crate::error::Held::boxed(*self)
+            }
+        }
+    };
+}
+
+impl Held for Box<dyn Error> {
+    fn error(&self) -> &(dyn Error + 'static) {
+        &**self
+    }
+    fn holds<M: Error + 'static>(&self) -> bool {
+        holds::<M>(&**self)
+    }
+    fn taken<M: Error + 'static>(self) -> Result<Thrown<M>, Self> {
+        if holds::<M>(&*self) {
+            return Ok(reopened(self));
+        }
+        Err(self)
+    }
+    fn put<M: Error + 'static>(thrown: Thrown<M>) -> Result<Self, Thrown<M>> {
+        Ok(thrown.into())
+    }
+    fn unboxed(error: Box<dyn Error>) -> Result<Self, Box<dyn Error>> {
+        Ok(error)
+    }
+    fn passed<S: Held>(self) -> S {
+        S::unboxed(self).unwrap_or_else(|_| outside_its_set())
+    }
+    fn boxed(self) -> Box<dyn Error> {
+        self
+    }
+}
+
+/// Whether the caught `error` is an `M`: what an arm of a `match error` asks.
+pub fn holds_in<M: Error + 'static, S: Held>(error: &S) -> bool {
+    error.holds::<M>()
+}
+
+/// The `M` that [`holds_in`] found, in its envelope.
+pub fn taken<M: Error + 'static, S: Held>(error: S) -> Thrown<M> {
+    error.taken().unwrap_or_else(|_| outside_its_set())
+}
+
+/// The error in the box, for a channel that has no name for the set.
+pub fn boxed<S: Held>(error: S) -> Box<dyn Error> {
+    error.boxed()
+}
+
+/// The error of code that is handed on, in the set of the call it goes to.
+pub fn passed<S: Held, T: Held>(error: S) -> T {
+    match moved(error) {
+        Ok(same) => same,
+        Err(error) => error.passed(),
+    }
+}
+
+/// **The failure channel of a function that hands on what its code fails
+/// with** (#6300): `S` in a type of `std`, so that a `?` puts into it both
+/// the code's own failure, an `S`, and an error the function names itself.
+/// The call takes the `S` out again with [`Entering::held`].
+pub struct Entering<S>(S);
+
+impl<S> Entering<S> {
+    pub fn held(self) -> S {
+        self.0
+    }
+}
+
+/// An error a `?` or a `throw` can put into an [`Entering`].
+pub trait Enters {
+    fn enter<S: Held>(self) -> S;
+}
+
+impl<T: Held> Enters for T {
+    fn enter<S: Held>(self) -> S {
+        passed(self)
+    }
+}
+
+impl<S: Held, E: Enters> From<E> for Entering<S> {
+    fn from(error: E) -> Entering<S> {
+        Entering(error.enter())
+    }
+}
+
+/// A library's error arrives bare, and enters in an envelope (ADR-280 D13).
+macro_rules! enters_bare {
+    ($($error:ty),* $(,)?) => {
+        $(impl Enters for $error {
+            fn enter<S: Held>(self) -> S {
+                Thrown::from(self).passed()
+            }
+        })*
+    };
+}
+
+enters_bare!(
+    crate::io::IoError,
+    crate::io::LineTooLong,
+    crate::process::Exit,
+    crate::task::TimedOut,
+);
+
+impl Enters for crate::io::ReadFailed {
+    fn enter<S: Held>(self) -> S {
+        match self {
+            crate::io::ReadFailed::Io(error) => error.enter(),
+            crate::io::ReadFailed::TimedOut(error) => error.enter(),
+        }
     }
 }

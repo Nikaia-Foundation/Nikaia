@@ -1,0 +1,50 @@
+// The bytes a method hands out `from self` are a view of what lies behind them,
+// so their text is one as well and may be handed on (#5898). `copied` writes
+// no `from`: the text of what it makes is read where it was made.
+struct In[C] {
+	source: Bytes,
+	at: i64,
+	state: C,
+}
+
+impl[C] In[C] {
+	fn new(source: Bytes, keep state: C) -> In[C] sync {
+		return In { source: source, at: 0, state: state }
+	}
+
+	fn cut(mut self, n: i64) -> Bytes from self {
+		let start = self.at
+		self.at += n
+		return self.source[start..<start + n]
+	}
+
+	fn copied(mut self, n: i64) -> Bytes {
+		return self.cut(n).clone()
+	}
+
+	fn two(mut self) -> String throws {
+		return self.cut(2).text()
+	}
+}
+
+fn at_once[C](mut input: In[C], n: i64) -> String throws {
+	return input.cut(n).text()
+}
+
+fn by_name[C](mut input: In[C], n: i64) -> String from input throws {
+	let b = input.cut(n)
+	return b.text()
+}
+
+fn counted[C](mut input: In[C], n: i64) -> i64 throws {
+	let b = input.copied(n)
+	return b.text().scalars.count()
+}
+
+fn main() throws {
+	let mut input = In("abcdefgh".bytes, 7)
+	println(f"{at_once(input, 2)}")
+	println(f"{by_name(input, 2)}")
+	println(f"{input.two()}")
+	println(f"{counted(input, 2)}")
+}

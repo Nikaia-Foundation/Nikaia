@@ -2,15 +2,15 @@
 // D10, D12, #1198): the names of two parses land in one table, so a `Symbol` of the
 // result reads back as its text, and a spelling interned twice is one name.
 
-use std::winnow_grammar
+use std::parsing
 
 grammar Names {
     rule WS = " "* -> { }
-    entry rule names -> Vec[winnow_grammar::Symbol] = ns:ident+ eof -> { ns }
+    entry rule names -> Vec[parsing::Symbol] = ns:ident+ eof -> { ns }
     entry rule count -> i64 = ns:ident+ eof -> { ns.len() }
 }
 
-fn parse(words: ref winnow_grammar::InternerContext, source: String) -> Vec[winnow_grammar::Symbol] throws {
+fn parse(words: ref parsing::InternerContext, source: String) -> Vec[parsing::Symbol] throws {
     let input = Bytes(source.bytes().collect())
     return Names::names(input; words: words) catch {
         println(f"{source}: refused")
@@ -19,7 +19,7 @@ fn parse(words: ref winnow_grammar::InternerContext, source: String) -> Vec[winn
 }
 
 fn main() throws {
-    let words = winnow_grammar::InternerContext()
+    let words = parsing::InternerContext()
     let first = parse(words, "ab cd ab")
     let second = parse(words, "cd ef")
     for s in first {

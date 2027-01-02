@@ -376,6 +376,8 @@ fn method_entry(
 		result: method.function.result.clone(),
 		pauses: method.function.pauses,
 		parameters: parameters.clone(),
+		receiver: method.receiver.clone(),
+		bounds: method.function.bounds.clone(),
 	}
 	let mut entry = contract(written, crate_word, types, mentioned)
 	let mut opaque: Vec[String] = []
@@ -496,6 +498,8 @@ fn contract_of(
 		result: function.result.clone(),
 		pauses: function.pauses,
 		parameters: function.parameters.clone(),
+		receiver: "",
+		bounds: function.bounds.clone(),
 	}
 	return contract(written, crate_word, types, mentioned)
 }

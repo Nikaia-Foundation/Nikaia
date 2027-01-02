@@ -1,0 +1,5 @@
+/// The numbers come out of a tuple taken by value: they are copied, so the
+/// result views `b` alone.
+pub fn numbered_cut(b: Bytes, at: (i64, i64)) -> NumberedCut from b sync {
+	return NumberedCut { bytes: b, dropped: at.0, lines: at.1 }
+}

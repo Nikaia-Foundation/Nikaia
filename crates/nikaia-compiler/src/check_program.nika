@@ -6,6 +6,7 @@
 // functions over the state, the world and the host.
 
 use std::collections
+use std::parsing
 
 /// **A test or a bench is code**, and nothing about it is exempt from the
 /// language's rules (Part III, 14.1 and 13.4): nothing produces these yet, so
@@ -31,6 +32,8 @@ fn check_program_body[H: CheckHost](
 	state.flow.grown_only_text = grown_only_text_of(world.here.words, body)
 	let outer_kept = state.flow.kept_names.clone()
 	state.flow.kept_names = check_function_kept_names(state, world, body)
+	let outer_recut = state.flow.recut_names.clone()
+	state.flow.recut_names = check_function_recut_names(world, body)
 	let outer_homes = state.flow.homes.clone()
 	let outer_home_types = state.flow.home_types.clone()
 	check_function_homes(state, world, body, null)
@@ -44,6 +47,7 @@ fn check_program_body[H: CheckHost](
 	state.flow.grown_text = outer_grown
 	state.flow.grown_only_text = outer_grown_only
 	state.flow.kept_names = outer_kept
+	state.flow.recut_names = outer_recut
 	state.flow.homes = outer_homes
 	state.flow.home_types = outer_home_types
 	state.flow.mixed_text = outer_mixed
@@ -274,6 +278,77 @@ fn check_program_trait_methods(world: ref CheckWorld) -> collections::BTreeMap[S
 	return groups
 }
 
+/// **The names `file`'s shape walks are called by**: a function's own, and
+/// for a method the type's too, which `Type::method(…)` starts with.
+fn check_program_walkers_in(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	file: ref ParsedView,
+) -> collections::BTreeSet[String] {
+	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in file.items {
+		match item.node {
+			Item::Fn { name, .. } => {
+				let spelled = file.text(name ?? continue)
+				if state.walks_fields.contains_key(spelled)
+					|| check_core_takes_a_field(world, spelled) {
+					names.insert(spelled)
+				}
+			},
+			Item::Impl { trait_name, target, methods, .. } if trait_name == null => {
+				let owner = file.text(target.name)
+				for method in methods {
+					match method.node {
+						Item::Fn { name, .. } => {
+							let called = file.text(name ?? continue)
+							if state.walks_fields.contains_key(f"{owner}::{called}") {
+								names.insert(owner.clone())
+								names.insert(called)
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return names
+}
+
+/// **The package's other files a copy of one of the walks `mine` can come
+/// from**, by their place in `beside`: each that names one, and each that
+/// names a walk of such a file, whose copy calls it with its own type (#5012).
+/// Asking a file is a whole check of it, so one that names none is not asked.
+fn check_program_files_reaching(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	mine: ref collections::BTreeSet[String],
+) -> collections::BTreeSet[i64] {
+	let mut read: collections::BTreeMap[i64, collections::BTreeSet[String]] = collections::BTreeMap()
+	for (place, file) in world.beside.iter().enumerate() {
+		let at = place as i64
+		if at != world.here_at && file.package == world.here.package {
+			read.insert(at, check_core_names_read_in(file))
+		}
+	}
+	let mut reaching: collections::BTreeSet[i64] = collections::BTreeSet()
+	let mut names = mine.clone()
+	while names.len() > 0 {
+		let mut next: collections::BTreeSet[String] = collections::BTreeSet()
+		for (at, own) in read {
+			if reaching.contains(at) || !names.iter().any(fn(name) { own.contains(name) }) {
+				continue
+			}
+			reaching.insert(at)
+			let file = world.beside.get(at) ?? continue
+			next.extend(check_program_walkers_in(state, world, file))
+		}
+		names = next
+	}
+	return reaching
+}
+
 /// **The instantiations that stand in the program's other files**
 /// (ADR-304 D6): a copy is written by the unit that declares the function,
 /// and which copies there are is decided at the **call**, which may stand in
@@ -287,45 +362,16 @@ fn check_program_instantiations_beside[H: CheckHost](
 	if state.flow.harvesting || world.beside.len() == 0 {
 		return
 	}
-	let mut writes = false
-	for item in world.here.items {
-		match item.node {
-			Item::Fn { name, .. } => {
-				let written = name ?? continue
-				let spelled = world.here.text(written)
-				if state.walks_fields.contains_key(spelled)
-					|| check_core_takes_a_field(world, spelled) {
-					writes = true
-				}
-			},
-			Item::Impl { trait_name, target, methods, .. } if trait_name == null => {
-				for method in methods {
-					match method.node {
-						Item::Fn { name, .. } => {
-							let written = name ?? continue
-							let key = f"{world.here.text(target.name)}::{world.here.text(written)}"
-							if state.walks_fields.contains_key(key) {
-								writes = true
-							}
-						},
-						else => {},
-					}
-				}
-			},
-			else => {},
-		}
-	}
-	if !writes {
+	let mine = check_program_walkers_in(state, world, world.here)
+	if mine.len() == 0 {
 		return
 	}
+	let asked = check_program_files_reaching(state, world, mine)
 	// **This unit's own calls win**, because they were typed by the walk that
 	// also holds the spans: the two agree, and a harvest that disagreed would
 	// be a second answer to a question already answered. A copy of another
 	// file's walk is kept too: it may call one of this unit's (#5012).
-	for at in 0..<world.beside.len() as i64 {
-		if at == world.here_at || world.beside[at].package != world.here.package {
-			continue
-		}
+	for at in asked {
 		let said = host.instantiations_beside(at, state.modules, collections::BTreeMap())
 		for (key, fields) in said.unrolled {
 			// A grammar entered beside is no copy of a walk (#4977).
@@ -756,7 +802,7 @@ fn check_program_unroll[H: CheckHost](
 					== null => {
 					let owner = world.here.text(target.name)
 					for method in methods {
-						let named: winnow_grammar::Symbol? = match method.node {
+						let named: parsing::Symbol? = match method.node {
 							Item::Fn { name: written, .. } => written,
 							else => null,
 						}
@@ -854,7 +900,7 @@ fn check_program_value_copies[H: CheckHost](
 					Item::Impl { target, methods, trait_name, bounds, generics, .. } => {
 						let owner = world.here.text(target.name)
 						for method in methods {
-							let named: winnow_grammar::Symbol? = match method.node {
+							let named: parsing::Symbol? = match method.node {
 								Item::Fn { name: written, .. } => written,
 								else => null,
 							}

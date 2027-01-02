@@ -77,7 +77,7 @@ pub(crate) fn room_empty_text(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_,
                 Expr::Call { func, args, config, .. } => { let func = nikaia_std::boxed::open(func); args.is_empty() && config.is_empty() && room_named(world, func) == "String" },
                 _ => false,
             };
-            if empty { return Some(nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string())); }
+            if empty { return Some(nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string())); }
         },
         _ => { },
     }
@@ -105,8 +105,8 @@ pub(crate) fn room_edit(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '
 // this was written - see `contracts::sync`.
 pub(crate) fn room_named(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> String {
     match expr {
-        Expr::Variable(symbol, _) => { let symbol = *symbol; return nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()); },
-        Expr::Path(segments, _) => { if segments.len() == 1 { return nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string()); } },
+        Expr::Variable(symbol, _) => { let symbol = *symbol; return nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string()); },
+        Expr::Path(segments, _) => { if segments.len() == 1 { return nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string()); } },
         _ => { },
     }
     String::from("")
@@ -120,7 +120,7 @@ pub(crate) fn room_binds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, 
         Stmt::Let { names, .. } => {
             for one in names.iter() {
                 let one = *one;
-                if world.words.resolve(one) == name { return true; }
+                if world.words.resolve(&one) == name { return true; }
             }
         },
         _ => { },
@@ -165,7 +165,7 @@ pub(crate) fn room_loop_source(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
             }
             if bindings.len() != 1 { return None; }
             let name = match room_view_of(world, block, upto, iter) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            return Some(RoomSource { name, item: nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }).to_string()), kind: "for" });
+            return Some(RoomSource { name, item: nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }).to_string()), kind: "for" });
         },
         Stmt::While { cond, .. } => {
             match cond {
@@ -198,7 +198,7 @@ pub(crate) fn room_length_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, 
         Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return break '__nikaia_again (upto, expr); },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if !args.is_empty() || world.words.resolve(method) != "len" { return None; }
+            if !args.is_empty() || world.words.resolve(&method) != "len" { return None; }
             return nikaia_std::index::or_maybe(room_view_of(world, block, upto, receiver), || room_source_name(world, block, upto, receiver));
         },
         Expr::Variable(..) => {
@@ -229,7 +229,7 @@ pub(crate) fn room_view_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_
     match expr {
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
-            let view = world.words.resolve(name);
+            let view = world.words.resolve(&name);
             if view == "bytes" || view == "scalars" || view == "graphemes" {
                 let source = room_named(world, base);
                 if source != "" { return Some(source); }
@@ -270,7 +270,7 @@ pub(crate) fn room_let_at(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_,
         match &stmt.node {
             Stmt::Let { names, mutable, .. } => {
                 let mutable = *mutable;
-                if names.len() == 1 && world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }) == name { found = if mutable { -1 } else { at }; }
+                if names.len() == 1 && world.words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }) == name { found = if mutable { -1 } else { at }; }
             },
             _ => { },
         }
@@ -303,7 +303,7 @@ pub(crate) fn room_pushes_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, 
     match value {
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            let name = world.words.resolve(method);
+            let name = world.words.resolve(&method);
             if room_named(world, receiver) != out || name != "push" && name != "push_str" || args.len() != 1 || !config.is_empty() { return -1; }
             let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
             names_in(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, world.words, &mut named);
@@ -339,7 +339,7 @@ pub(crate) fn room_part_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); return room_rooted(world, block, upto, base, source); },
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            let name = world.words.resolve(method);
+            let name = world.words.resolve(&method);
             if name == "between" || name == "before" || name == "after" { return room_named(world, receiver) == source.name; }
             if name == "text" {
                 return match receiver {

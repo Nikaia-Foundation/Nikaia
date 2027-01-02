@@ -1,0 +1,18 @@
+// `text::parse_f32` reads the shape of `text::parse_f64` (ADR-285 D35) and
+// rounds the text once: `1.00000017881393421515` lies just below the middle of
+// two `f32` and goes to the lower one; rounded to an `f64` first it would lie
+// on the middle and go to the upper one.
+use std::text
+
+fn main() throws {
+	for t in ["1", "-1.5", "+2e10", "0.1", "16777217", "NaN", "-Inf", ".5", "1.", "1e", " 1", "1_0", "infinity", ""] {
+		let said = match text::parse_f32(t) {
+			null => "none",
+			number => f"{number}",
+		}
+		println(f"[{t}]: {said}")
+	}
+	let once = text::parse_f32("1.00000017881393421515") ?? 0.0
+	let twice = (text::parse_f64("1.00000017881393421515") ?? 0.0) as f32
+	println(f"{once} {twice} {once == twice}")
+}

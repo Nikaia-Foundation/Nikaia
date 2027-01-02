@@ -12,6 +12,7 @@
 // through it.
 
 use std::collections
+use std::parsing
 
 /// The `:name` holes of a body, each once, in the order the body first names
 /// them - empty where there are none.
@@ -99,7 +100,7 @@ pub fn is_deferred(target: String, body: String) -> bool sync {
 /// the program and calls nothing when it runs. A template and a statement with
 /// `:name` holes are code; a block over a language nobody declares is refused
 /// where it is lowered.
-pub fn dsl_is_a_value(words: ref winnow_grammar::InternerContext, expr: ref Expr) -> bool {
+pub fn dsl_is_a_value(words: ref parsing::InternerContext, expr: ref Expr) -> bool {
 	return match expr {
 		Expr::Dsl { target, context, content, .. } => {
 			let named = words.resolve(target)
@@ -123,7 +124,7 @@ pub fn type_name(parameters: ref Vec[String]) -> String sync {
 /// Every distinct shadow type a program needs, with the field order of the
 /// body that first asked for it.
 fn shadow_types(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 ) -> collections::BTreeMap[String, Vec[String]] {
 	let mut statements: Vec[(String, String)] = []
@@ -162,7 +163,7 @@ fn shadow_types(
 /// call carrying a `;` is an ordinary options call unless the callee declared
 /// the typed spread, and this is what tells the two apart.
 fn drivers(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 ) -> Vec[String] {
 	let mut names: Vec[String] = []
@@ -179,7 +180,7 @@ fn drivers(
 	return names
 }
 
-fn a_driver(item: ref Item, words: ref winnow_grammar::InternerContext, mut names: Vec[String]) {
+fn a_driver(item: ref Item, words: ref parsing::InternerContext, mut names: Vec[String]) {
 	match item {
 		Item::Fn { name, spread, .. } => {
 			if spread != null {
@@ -197,7 +198,7 @@ fn a_driver(item: ref Item, words: ref winnow_grammar::InternerContext, mut name
 /// to something that is not a driver (`NK1109`). Reported against the
 /// `.nika` statement they are in (ADR-300).
 pub fn check(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 ) -> Vec[Finding] {
 	let takers = drivers(words, items)
@@ -227,7 +228,7 @@ pub fn check(
 // bound to one (ADR-patterns-v1) - and any other value unbinds it.
 fn checked_body(
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	takers: ref Vec[String],
 	mut found: Vec[Finding],
 ) {
@@ -255,7 +256,7 @@ fn checked_body(
 // What a deferred statement takes, or nothing where `value` is not one.
 fn deferred_parameters(
 	value: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[String]? {
 	return match value {
 		Expr::Dsl { target, content, .. } => if is_deferred(
@@ -272,7 +273,7 @@ fn deferred_parameters(
 fn calls_in_statement(
 	stmt: ref Stmt,
 	span: ref Span,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	bound: ref collections::BTreeMap[String, Vec[String]],
 	takers: ref Vec[String],
 	mut found: Vec[Finding],
@@ -296,7 +297,7 @@ fn calls_in_statement(
 fn calls_in_block(
 	block: ref Block,
 	span: ref Span,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	bound: ref collections::BTreeMap[String, Vec[String]],
 	takers: ref Vec[String],
 	mut found: Vec[Finding],
@@ -315,7 +316,7 @@ fn calls_in_block(
 fn calls_in(
 	expr: ref Expr,
 	span: ref Span,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	bound: ref collections::BTreeMap[String, Vec[String]],
 	takers: ref Vec[String],
 	mut found: Vec[Finding],
@@ -375,7 +376,7 @@ fn calls_in(
 // same walk, asked a different question.
 fn statements_in_block(
 	block: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: Vec[(String, String)],
 ) {
 	for stmt in block.stmts {
@@ -406,7 +407,7 @@ fn statements_in_block(
 
 fn statements_in(
 	expr: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: Vec[(String, String)],
 ) {
 	match expr {
@@ -466,7 +467,7 @@ fn a_statement(target: String, content: String) -> (String, String) {
 fn a_call(
 	expr: ref Expr,
 	span: ref Span,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	bound: ref collections::BTreeMap[String, Vec[String]],
 	takers: ref Vec[String],
 	mut found: Vec[Finding],
@@ -514,7 +515,7 @@ fn a_call(
 }
 
 // The name a call is made by, or nothing for a call of anything else.
-fn callee_name(func: ref Expr, words: ref winnow_grammar::InternerContext) -> String {
+fn callee_name(func: ref Expr, words: ref parsing::InternerContext) -> String {
 	return match func {
 		Expr::Variable(name, _) => words.resolve(name).clone(),
 		else => "",
@@ -524,7 +525,7 @@ fn callee_name(func: ref Expr, words: ref winnow_grammar::InternerContext) -> St
 // A subject that names a bound statement.
 fn bound_subject(
 	subject: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	bound: ref collections::BTreeMap[String, Vec[String]],
 ) -> String? {
 	return match subject {
@@ -539,7 +540,7 @@ fn bound_subject(
 
 fn bound_argument(
 	args: ref Vec[Expr],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	bound: ref collections::BTreeMap[String, Vec[String]],
 ) -> String? {
 	for arg in args {
@@ -620,7 +621,7 @@ fn a_parameter_call(
 // The names a call's options are passed under, after its `;`.
 fn option_names(
 	config: ref Vec[ConfigArg],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[String] {
 	let mut passed: Vec[String] = []
 	for setting in config {

@@ -1,0 +1,74 @@
+// A `let mut` over a cut of a lent `Bytes` that the body only cuts on, in a
+// loop or handed to a function that looks at it, copies nothing (ADR-views-v5
+// D23, #6147).
+use std::mem
+
+fn in_loop(hay: Bytes) -> i64 {
+	let mut n = 0
+	let mut rest = hay[0..]
+	while rest.len() >= 16 {
+		rest = rest[16..]
+		n += 1
+	}
+	return n
+}
+
+fn length(b: Bytes) -> i64 {
+	return b.len()
+}
+
+fn handed(hay: Bytes) -> i64 {
+	let mut rest = hay[0..]
+	let mut sum: i64 = 0
+	for i in 0..<3 {
+		sum += length(rest) + length(rest[1..])
+		rest = hay[i..]
+	}
+	return sum
+}
+
+fn summed(hay: Bytes) -> i64 {
+	let mut rest = hay[0..<8]
+	let mut sum: i64 = 0
+	for _ in 0..<3 {
+		for x in rest {
+			sum += x
+		}
+		if rest.len() > 2 && rest[0] == 7 {
+			rest = rest[1..<rest.len()]
+		}
+	}
+	return sum
+}
+
+fn two_roots(a: Bytes, b: Bytes) -> i64 {
+	let mut rest = a[1..]
+	let first = rest.len()
+	rest = b[2..<9]
+	return first + rest.len()
+}
+
+fn twice(a: Bytes) -> i64 {
+	let mut n = 0
+	if a.len() > 3 {
+		let mut rest = a[1..]
+		rest = rest[1..]
+		n += rest.len()
+	}
+	let mut rest = a[2..]
+	rest = rest[2..]
+	return n + rest.len()
+}
+
+fn main() throws {
+	let big = Bytes([7; 100000])
+	let start = mem::allocations()
+	let a = in_loop(big)
+	let b = handed(big)
+	let c = summed(big)
+	let d = two_roots(big, big)
+	let e = twice(big)
+	let end = mem::allocations()
+	println(f"{a} {b} {c} {d} {e}")
+	println(end - start)
+}

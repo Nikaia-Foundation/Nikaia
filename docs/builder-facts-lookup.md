@@ -455,10 +455,6 @@ Paths: `reflection`, `F::result`, `F::params`, `check_reflect_fn.nika`, `check_c
 
 Paths: `grammar`, `parser`
 
-* **Check the baked winnow-grammar rev before the first probe** (y12): `grep -c
-  "$(grep -o 'rev = "[0-9a-f]*"' Cargo.toml | grep -o '[0-9a-f]\{7,\}' | head -1)"
-  target/fast/nikaia` prints 1 or more; if 0, `touch crates/nikaia/build.rs`
-  and rebuild. Otherwise rustc says "multiple different versions of crate".
 * **A grammar probe to copy** (y2b). It prints `42`; the generated Rust is
   under `~/.cache/nikaia/run/main-*/target/nikaia/gen/` (`ls -dt`). A lowercase
   rule skips whitespace before each element; `rule WS = "" -> { }` turns that off.
@@ -854,6 +850,12 @@ Paths: `wip/`, `draft`
 * A wip branch whose single commit sits on an ancestor of HEAD is applied with `git diff HEAD...wip/X | git apply`, after `git diff --stat BASE HEAD` shows HEAD has not touched its files; after `lower-std`, an empty `git diff --stat wip/X -- crates/nikaia-compiler/src/lowered` shows its lowered files are current. (issue-1470)
 * The fixpoint check after applying a wip is `git diff --stat wip/X -- crates/nikaia-compiler/src/lowered` after `lower-std`: empty means the lowered files committed on the wip are current. (issue-1470)
 * When a wip draft was built before your run, `target/fast/nikaia` already holds it; build the before binary by checking out HEAD's version of only your own files, building, then `git apply` your saved patch. (issue-1473)
+* the parser generator is `packages/parser-generator` (Nikaia; it came from winnow-grammar), and what a generated parser runs on is its `runtime/`, lowered into `nikaia_std::parser_runtime`. (issue-5902)
+* Never edit a `.nika` under `crates/` while `lower-std` runs: it reads the files as it goes and writes a mix of the two states. (issue-6299)
+* `nikaia check` accepts programs rustc then refuses (NK1343), so try a probe with `nikaia run`. (issue-6299)
+* After a compiler change that alters what a ledger infers, run `nikaia run scripts/ledgers.nika -- --refresh` before the commit, then `--check`; its diff belongs to the commit. (issue-6300)
+* A new `CheckFacts` table or a new file that reads the tree needs its line in `scripts/body-steps.txt` naming a step, staged before pre-push, which reads what is staged. (issue-6300)
+* When a merge brings sources with a form the old binary cannot lower: join the generated `lowered/` files and the `mod` list of `lowered.rs` by hand, build once, then run `lower-std` and build until nothing changes. (issue-6300)
 
 ## Moving Rust into Nikaia (self-hosting, ADR-294, #125)
 

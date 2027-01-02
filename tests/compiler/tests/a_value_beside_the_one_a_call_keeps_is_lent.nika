@@ -1,7 +1,8 @@
 // What a call is lent beside a value it takes as its own is accepted where it
 // is no view into that value (ADR-views-v5 D6): a copy, another value, another
-// field, a view the list only holds, and what copies by itself. The copy that
-// makes `keep_all(first.clone(), names)` right is not reported as needless.
+// field, a view a field beside it holds, a view the list only holds, and what
+// copies by itself. The copy that makes `keep_all(first.clone(), names)` right
+// is not reported as needless.
 
 struct Got { names: Vec[String], shown: i64 }
 
@@ -43,6 +44,20 @@ fn first_kept() -> Got? {
 	return keep_all(first.clone(), names)
 }
 
+struct Input[C] { source: Bytes, state: C }
+
+impl[C] Input[C] {
+	fn new(source: Bytes, keep state: C) -> Input[C] {
+		return Input { source: source, state: state }
+	}
+}
+
+struct Around[C] { inner: C, depth: i64 }
+
+fn unwrapped[C](keep input: Input[Around[C]]) -> Input[C] {
+	return Input(input.source, input.state.inner)
+}
+
 fn main() throws {
 	println(first_kept()?.shown ?? 0)
 	let names = made()
@@ -65,4 +80,7 @@ fn main() throws {
 	let mut far: Vec[Pos] = []
 	put_far(far, p, p)
 	println(far.len())
+	let given = Input("ab".bytes, Around { inner: made(), depth: 1 })
+	let inner = unwrapped(given)
+	println(inner.source.len() + inner.state.len())
 }

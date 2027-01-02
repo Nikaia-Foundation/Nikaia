@@ -1,0 +1,45 @@
+// #5899: a lambda bound by a `let` takes its type from its first use (Part I
+// 5.3, ADR-lambdas-v2 D5), also where that use writes its types in brackets,
+// `counted[i64, bool](…, wide)`. The call was not read, so the lambda was lent
+// as one kept and rustc refused it.
+trait Named {
+	fn named() -> String sync
+}
+
+struct Loud { n: i64 }
+
+impl Named for Loud {
+	fn named() -> String sync {
+		return "loud"
+	}
+}
+
+struct Soft { n: i64 }
+
+impl Named for Soft {
+	fn named() -> String sync {
+		return "soft"
+	}
+}
+
+fn counted[A: Named, B: Named](text: String, wide: fn(scalar) -> bool sync) -> String sync {
+	let mut n = 0
+	for c in text.scalars {
+		if wide(c) {
+			n += 1
+		}
+	}
+	return f"{A::named()} {B::named()} {n}"
+}
+
+fn one[A: Named](n: i64, step: fn(i64) -> i64 sync) -> String sync {
+	return f"{A::named()} {step(n)}"
+}
+
+fn main() throws {
+	let letter = fn(c: scalar) { return c.is_alphabetic() }
+	println(counted[Loud, Soft]("größe=1", letter))
+	println(counted[Soft, Loud]("a1", letter))
+	let twice = fn(n) { n * 2 }
+	println(one[Loud](4, twice))
+}

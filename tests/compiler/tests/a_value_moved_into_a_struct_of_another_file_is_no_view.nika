@@ -1,0 +1,16 @@
+use compiler_tests
+
+// A parameter taken by value and given whole to a field that holds no view
+// belongs to the struct, wherever the package declares it: the result is a view
+// of the step's text, not of `shelf`. Nor of the room its sink was made from: a
+// constructor whose parameters say nothing about `E` puts none of them in there,
+// so the room is free again while the step is held.
+fn main() throws {
+	let text = "abc"
+	let mut step = compiler_tests::WrappedStep(text.bytes, 7)
+	step.at = 2
+	let mut room = compiler_tests::WrappedRoom { free: [1] }
+	let out: compiler_tests::WrappedStep[compiler_tests::WrappedState[i64, i64, i64]] = compiler_tests::wrapped_beside(step, room, 4)
+	room.free = [5, 6]
+	println(f"{out.source.len()} {out.at} {out.state.cx} {out.state.sink.more.len()} {room.free.len()} {out.state.shelf}")
+}

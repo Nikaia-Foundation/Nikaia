@@ -1,0 +1,62 @@
+// A generic function hands a lambda to a parameter `fn(i64) -> Slot[T]`: what
+// the lambda's body comes to says what `T` is, though the parameter names it
+// only inside `Slot`. The parallel walk then asks of `T` that it may cross a
+// thread in the function around it too.
+
+enum Slot[T] {
+	Free,
+	Held(T, i64),
+}
+
+fn both[T](keep before: Slot[T], keep after: Slot[T], join: fn(T, T) -> T sync) -> Slot[T] sync {
+	return match before {
+		Slot::Free => after,
+		Slot::Held(a, n) => match after {
+			Slot::Free => Slot::Held(a, n),
+			Slot::Held(b, more) => Slot::Held(join(a, b), n.saturating_add(more)),
+		},
+	}
+}
+
+fn gathered[T](
+	items: ref Vec[i64],
+	make: fn(i64) -> Slot[T] sync,
+	join: fn(T, T) -> T sync,
+) -> (T, i64) sync {
+	let all: Slot[T] = items.par_iter(piece: 1).fold(
+		fn { Slot::Free },
+		fn(all, n) { both(all, make(n), join) },
+		fn(all, more) { both(all, more, join) },
+	)
+	return match all {
+		Slot::Held(value, count) => (value, count),
+		Slot::Free => panic("nothing was gathered"),
+	}
+}
+
+fn held[T](n: i64, make: fn(i64) -> T sync) -> Slot[T] sync {
+	return Slot::Held(make(n), 1)
+}
+
+fn counted[N](
+	items: ref Vec[i64],
+	make: fn(i64) -> N sync,
+	join: fn(N, N) -> N sync,
+) -> (N, i64) sync {
+	return gathered(items, fn(n) { held(n, make) }, join)
+}
+
+fn value_of[T](make: fn(i64) -> Slot[T] sync) -> T? sync {
+	return match make(3) {
+		Slot::Held(value, _) => value,
+		Slot::Free => null,
+	}
+}
+
+fn main() throws {
+	let (sum, n) = counted([1, 2, 3], fn(n) { n * 2 }, fn(a, b) { a + b })
+	println(f"{sum} of {n}")
+	let (text, m) = counted([1, 2, 3], fn(n) { f"{n};" }, fn(a, b) { f"{a}{b}" })
+	println(f"{text} of {m}")
+	println(value_of(fn(n) { held(n, fn(x) { f"<{x}>" }) }) ?? "none")
+}

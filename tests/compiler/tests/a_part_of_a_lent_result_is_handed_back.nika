@@ -1,0 +1,94 @@
+// A part of what a call hands back as a view of a loan is handed back as a
+// view, read off the call or off a name bound to it (#5962).
+use std::lock
+
+struct Kept { value: String }
+
+struct Row { kept: Kept, all: Vec[Kept] }
+
+struct Rows { rows: Vec[Row] }
+
+impl Rows {
+	fn row(self, n: i64) -> ref Row sync {
+		return self.rows[n]
+	}
+
+	fn off_the_call(self, n: i64) -> ref Kept sync {
+		return self.row(n).kept
+	}
+
+	fn off_a_name(self, n: i64) -> ref Kept sync {
+		let row = self.row(n)
+		return row.kept
+	}
+
+	fn an_element(self, n: i64) -> ref Kept sync {
+		return self.row(n).all[0]
+	}
+
+	fn as_the_last_value(self, n: i64) -> ref Kept sync {
+		self.row(n).kept
+	}
+
+	fn off_a_second_call(self, n: i64) -> ref String sync {
+		return self.off_a_name(n).value
+	}
+}
+
+struct Filled[T] { value: T, rule: i64 }
+
+struct Column[T] { cells: Vec[Filled[T]?] }
+
+impl[T] Column[T] {
+	fn filled(self, n: i64) -> ref Filled[T] throws {
+		let found = self.cells.get(n)
+		if found == null {
+			panic("open")
+		}
+		return found
+	}
+
+	fn read(self, n: i64) -> ref T throws {
+		let found = self.filled(n)
+		return found.value
+	}
+}
+
+fn same(row: ref Row) -> ref Row {
+	return row
+}
+
+fn off_a_function(row: ref Row) -> ref Kept {
+	return same(row).kept
+}
+
+fn off_a_functions_name(row: ref Row) -> ref Kept {
+	let found = same(row)
+	return found.kept
+}
+
+struct Facts { n: i64 }
+
+struct Summed { facts: Facts, k: i64 }
+
+fn summed(all: ref Vec[lock::Once[Summed]], at: i64) -> ref Facts {
+	let one = all[at].get(fn() { Summed { facts: Facts { n: 2 }, k: 1 } })
+	return one.facts
+}
+
+fn main() throws {
+	let rows = Rows {
+		rows: [Row { kept: Kept { value: "kept" }, all: [Kept { value: "element" }] }],
+	}
+	println(rows.off_the_call(0).value)
+	println(rows.off_a_name(0).value)
+	println(rows.an_element(0).value)
+	println(rows.as_the_last_value(0).value)
+	println(rows.off_a_second_call(0))
+	println(off_a_function(rows.row(0)).value)
+	println(off_a_functions_name(rows.row(0)).value)
+	let column = Column { cells: [Filled { value: "generic", rule: 1 }] }
+	println(column.read(0))
+	let all: Vec[lock::Once[Summed]] = [lock::Once()]
+	println(f"{summed(all, 0).n}")
+}

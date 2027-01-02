@@ -1,0 +1,1139 @@
+# Written and read by scripts/body-steps.nika, whose head says what each line means.
+construct BinaryOp::Add old
+construct BinaryOp::And old
+construct BinaryOp::BitAnd old
+construct BinaryOp::BitOr old
+construct BinaryOp::BitXor old
+construct BinaryOp::Div old
+construct BinaryOp::Eq old
+construct BinaryOp::Ge old
+construct BinaryOp::Gt old
+construct BinaryOp::Le old
+construct BinaryOp::Lt old
+construct BinaryOp::Mul old
+construct BinaryOp::Ne old
+construct BinaryOp::Or old
+construct BinaryOp::Rem old
+construct BinaryOp::Shl old
+construct BinaryOp::Shr old
+construct BinaryOp::Sub old
+construct Expr::Asm old
+construct Expr::Async old
+construct Expr::AsyncGroup old
+construct Expr::Binary old
+construct Expr::Block old
+construct Expr::Break old
+construct Expr::Call old
+construct Expr::Cast old
+construct Expr::Closure old
+construct Expr::Coalesce old
+construct Expr::Continue old
+construct Expr::Dsl old
+construct Expr::Field old
+construct Expr::If old
+construct Expr::Index old
+construct Expr::ListLit old
+construct Expr::ListRepeat old
+construct Expr::LitBool old
+construct Expr::LitChar old
+construct Expr::LitFloat old
+construct Expr::LitInt old
+construct Expr::LitInterpolated old
+construct Expr::LitNull old
+construct Expr::LitStr old
+construct Expr::Match old
+construct Expr::MethodCall old
+construct Expr::Path old
+construct Expr::Range old
+construct Expr::Return old
+construct Expr::SafeField old
+construct Expr::SafeMethod old
+construct Expr::Select old
+construct Expr::Spawn old
+construct Expr::StructLit old
+construct Expr::Throw old
+construct Expr::Try old
+construct Expr::TryCatch old
+construct Expr::Tuple old
+construct Expr::TypeArgument old
+construct Expr::Unary old
+construct Expr::Unsafe old
+construct Expr::Variable old
+construct Expr::With old
+construct FPart::Hole old
+construct FPart::Text old
+construct MatchPattern::List old
+construct MatchPattern::Literal old
+construct MatchPattern::Named old
+construct MatchPattern::Or old
+construct MatchPattern::Otherwise old
+construct MatchPattern::Path old
+construct MatchPattern::Range old
+construct MatchPattern::Rest old
+construct MatchPattern::RestNamed old
+construct MatchPattern::Tuple old
+construct Pattern::Bind old
+construct Pattern::Call old
+construct Pattern::Choice old
+construct Pattern::Choose old
+construct Pattern::Counted old
+construct Pattern::Cut old
+construct Pattern::Fold old
+construct Pattern::Group old
+construct Pattern::Guard old
+construct Pattern::Literal old
+construct Pattern::Members old
+construct Pattern::Ref old
+construct Pattern::Repeat old
+construct Pattern::Seq old
+construct Repeat::AtLeast old
+construct Repeat::Between old
+construct Repeat::Exactly old
+construct Repeat::Optional old
+construct Repeat::Plus old
+construct Repeat::Star old
+construct Stmt::Assign old
+construct Stmt::Break old
+construct Stmt::Comptime old
+construct Stmt::Continue old
+construct Stmt::Emit old
+construct Stmt::Expr old
+construct Stmt::For old
+construct Stmt::Let old
+construct Stmt::Return old
+construct Stmt::While old
+construct UnaryOp::Neg old
+construct UnaryOp::Not old
+construct UnaryOp::Ref old
+defect 5145 ownership
+defect 5146 ownership
+defect 5152 ownership
+defect 5199 ownership
+defect 5215 ownership
+defect 5239 ownership
+defect 5248 types
+defect 5249 ownership
+defect 5250 ownership
+defect 5251 ownership
+defect 5293 ownership
+defect 5295 ownership
+defect 5296 types
+defect 5297 ownership
+defect 5307 types
+defect 5308 types
+defect 5309 types
+defect 5346 ownership
+defect 5488 ownership
+defect 5847 ownership
+file assets.nika tree 23
+file ast.nika tree 48
+file boundaries.nika none -
+file bounds_basic.nika tree 46
+file bounds_body.nika tree 46
+file bounds_callers.nika tree 46
+file bounds_derived.nika tree 46
+file bounds_frame.nika tree 46
+file bounds_height.nika tree 46
+file bounds_interval.nika none -
+file bounds_kept.nika none -
+file bounds_matched.nika none -
+file bounds_order.nika tree 46
+file bounds_proven.nika tree 46
+file bounds_reasons.nika tree 46
+file bounds_report.nika tree 46
+file bounds_rules.nika tree 46
+file bounds_shape.nika tree 46
+file bounds_walk.nika tree 46
+file buffers.nika tree 32
+file build_eval.nika tree 23
+file build_values.nika none -
+file calls.nika tree 36
+file cargo_json.nika none -
+file cexport.nika none -
+file cexport_java.nika none -
+file cexport_mirror.nika none -
+file cexport_model.nika none -
+file cexport_node.nika none -
+file cexport_node_text.nika none -
+file cexport_python.nika none -
+file cexport_wasm_js.nika none -
+file cexport_wasm_js_text.nika none -
+file check_access.nika tree 17
+file check_arguments.nika tree 21
+file check_arith.nika tree 18
+file check_arm_leaves.nika tree 20
+file check_arms.nika tree 20
+file check_attributes.nika tree 17
+file check_binds.nika tree 17
+file check_boundary.nika tree 31
+file check_boxes.nika tree 22
+file check_buildtime.nika none -
+file check_buildtime2.nika none -
+file check_bytes.nika none -
+file check_calls.nika none -
+file check_claims.nika none -
+file check_collect.nika none -
+file check_collect_reread.nika tree 29
+file check_compare.nika tree 19
+file check_consts.nika none -
+file check_copies.nika tree 35
+file check_core_args.nika tree 21
+file check_core_call.nika tree 21
+file check_core_call_on.nika tree 21
+file check_core_comptime.nika tree 23
+file check_core_expr.nika tree 18
+file check_core_flow.nika tree 20
+file check_core_leaves.nika tree 18
+file check_core_method.nika tree 21
+file check_core_ops.nika tree 18
+file check_core_pilot.nika tree 22
+file check_core_places.nika tree 18
+file check_core_stmt.nika tree 20
+file check_core_wide.nika none -
+file check_crossings.nika tree 22
+file check_declared.nika tree 17
+file check_decls.nika tree 17
+file check_defaults.nika tree 21
+file check_doors.nika tree 21
+file check_expect.nika tree 19
+file check_exprs.nika tree 18
+file check_extern.nika none -
+file check_facts.nika none -
+file check_fallible.nika none -
+file check_fields.nika tree 18
+file check_flow.nika none -
+file check_function.nika tree 21
+file check_glue.nika none -
+file check_grammar.nika tree 22
+file check_handed.nika tree 30
+file check_host.nika tree 23
+file check_imports.nika none -
+file check_items.nika tree 17
+file check_keep_marks.nika tree 30
+file check_kinds.nika tree 22
+file check_lambdas.nika tree 35
+file check_literals.nika tree 18
+file check_lookups.nika tree 17
+file check_main.nika tree 17
+file check_may_fail.nika tree 22
+file check_members.nika tree 17
+file check_name_in_text.nika tree 17
+file check_named_walk.nika tree 35
+file check_names.nika tree 17
+file check_narrow.nika tree 20
+file check_notes.nika tree 22
+file check_numbers.nika none -
+file check_numbers2.nika tree 18
+file check_numbers3.nika none -
+file check_numbers4.nika tree 18
+file check_numbers5.nika tree 18
+file check_overflow.nika tree 18
+file check_parts.nika tree 21
+file check_pattern_arguments.nika tree 20
+file check_patterns.nika tree 20
+file check_pauses.nika none -
+file check_places.nika tree 22
+file check_program.nika tree 22
+file check_reads.nika tree 35
+file check_references.nika tree 31
+file check_reflect_fn.nika tree 23
+file check_refusals.nika tree 22
+file check_reports.nika none -
+file check_result_from.nika none -
+file check_room_ahead.nika tree 32
+file check_scope.nika tree 17
+file check_send.nika none -
+file check_shapes.nika tree 19
+file check_simd.nika tree 18
+file check_spread.nika tree 21
+file check_state.nika tree 22
+file check_steps.nika none -
+file check_takes.nika tree 30
+file check_task_pauses.nika tree 35
+file check_texts.nika tree 18
+file check_tree.nika tree 48
+file check_tree_files.nika none -
+file check_types.nika tree 18
+file check_values.nika tree 35
+file check_view_ends.nika tree 31
+file check_visit.nika tree 22
+file check_walk.nika tree 22
+file check_walk_files.nika none -
+file check_walked.nika tree 22
+file check_walks.nika tree 22
+file check_widen.nika tree 19
+file check_with.nika tree 21
+file check_words.nika none -
+file claim_names.nika tree 47
+file cli_commands.nika none -
+file comptime_bundle.nika tree 23
+file comptime_driver.nika none -
+file comptime_tree.nika tree 23
+file construct_table.nika none -
+file constructs.nika tree 48
+file contract_changes.nika none -
+file contracts_core.nika none -
+file copy_run.nika tree 30
+file crossing.nika none -
+file declared.nika tree 17
+file describe.nika none -
+file diagnostics.nika none -
+file diffs.nika none -
+file directories.nika none -
+file dsl.nika tree 16
+file dump.nika none -
+file emit_below.nika tree 45
+file emit_build.nika none -
+file emit_calls.nika tree 45
+file emit_contracts.nika tree 45
+file emit_core_args.nika tree 45
+file emit_core_below.nika tree 45
+file emit_core_calls.nika tree 45
+file emit_core_caught.nika tree 45
+file emit_core_flow.nika tree 45
+file emit_core_leaves.nika tree 45
+file emit_core_match.nika tree 45
+file emit_core_places.nika tree 45
+file emit_core_reads.nika tree 45
+file emit_core_types.nika none -
+file emit_core_wide.nika none -
+file emit_entry.nika none -
+file emit_expand.nika none -
+file emit_expr.nika tree 45
+file emit_exprs.nika tree 45
+file emit_fold.nika tree 45
+file emit_function.nika tree 45
+file emit_function_body.nika tree 45
+file emit_grammar.nika tree 45
+file emit_holes.nika tree 45
+file emit_host.nika tree 45
+file emit_item.nika tree 45
+file emit_items.nika tree 45
+file emit_keeps.nika tree 45
+file emit_kinds.nika none -
+file emit_locals.nika tree 45
+file emit_match_texts.nika tree 45
+file emit_misc.nika tree 45
+file emit_needs.nika none -
+file emit_noticed.nika tree 45
+file emit_ops.nika tree 45
+file emit_order.nika tree 45
+file emit_out.nika none -
+file emit_pattern.nika none -
+file emit_program.nika none -
+file emit_reach.nika tree 45
+file emit_seeds.nika tree 45
+file emit_state.nika none -
+file emit_stmt.nika tree 45
+file emit_sums.nika tree 21
+file emit_tables.nika none -
+file emit_tail_adds.nika tree 45
+file emit_tail_calls.nika tree 45
+file emit_tail_holes.nika tree 45
+file emit_text.nika none -
+file emit_types.nika tree 45
+file emit_walk.nika tree 45
+file escapes.nika none -
+file facts_kept.nika none -
+file findings.nika none -
+file fix.nika none -
+file fixed.nika none -
+file fmt.nika none -
+file fold.nika tree 20
+file fold_bound.nika tree 47
+file foreign.nika tree 21
+file given_up.nika tree 29
+file grammar_decode.nika none -
+file grammar_inside.nika tree 22
+file grammar_packages.nika tree 22
+file grammar_run.nika none -
+file grammar_types.nika tree 22
+file handed_kept.nika none -
+file handed_proof.nika none -
+file integers.nika none -
+file interpreter.nika tree 23
+file keep.nika tree 30
+file keeps.nika tree 30
+file landed.nika tree 30
+file leaves.nika tree 36
+file ledger.nika none -
+file ledger_defaults.nika tree 36
+file ledger_items.nika tree 36
+file ledger_ops.nika none -
+file ledger_text.nika none -
+file lends.nika none -
+file libraries.nika none -
+file locks.nika none -
+file lsp.nika none -
+file manifest.nika none -
+file maps.nika tree 36
+file measures_walk.nika tree 37
+file migrate_print_throws.nika none -
+file migrate_views3.nika none -
+file modules.nika tree 17
+file named_steps.nika tree 15
+file names.nika tree 17
+file node_numbers.nika tree 15
+file once.nika tree 30
+file one_variant.nika tree 16
+file order.nika tree 36
+file owner_check.nika none -
+file owner_check_tests.nika none -
+file owner_parts.nika none -
+file owner_report.nika none -
+file owners.nika none -
+file owners_steps.nika none -
+file owners_tests.nika none -
+file package_graph.nika tree 47
+file package_plan.nika tree 17
+file panics.nika tree 36
+file parse_errors.nika none -
+file parse_findings.nika none -
+file parse_notes.nika none -
+file parse_numbers.nika none -
+file parsed_tree.nika tree 48
+file parsed_view.nika none -
+file parser_grammar.nika tree 14
+file paths.nika none -
+file project_batch.nika none -
+file project_check.nika none -
+file project_drive.nika none -
+file project_features.nika none -
+file project_git.nika none -
+file project_lower.nika none -
+file project_members.nika none -
+file project_pins.nika none -
+file project_settings.nika none -
+file project_test_runs.nika none -
+file project_tests.nika none -
+file project_write.nika none -
+file proofs_answers.nika none -
+file proofs_book.nika none -
+file prove_kept.nika none -
+file prove_run.nika none -
+file prove_terms.nika tree 47
+file prove_text.nika none -
+file proven_lowerings.nika none -
+file prover_calls.nika tree 46
+file prover_claims.nika none -
+file prover_loops.nika tree 46
+file prover_passes.nika none -
+file prover_results.nika none -
+file prover_scope.nika none -
+file prover_solver.nika none -
+file prover_state.nika tree 46
+file prover_walk.nika tree 46
+file rebuild_trees.nika tree 33
+file rebuilds.nika tree 33
+file recursion.nika tree 37
+file recursion_code.nika tree 37
+file recursion_depth.nika tree 37
+file recursion_parts.nika tree 37
+file recursion_seen.nika tree 37
+file recursion_stack.nika none -
+file render.nika none -
+file reuse_report.nika tree 33
+file row_forms.nika none -
+file rows.nika none -
+file rows_cells.nika none -
+file rows_emit.nika none -
+file rows_emit_tests.nika none -
+file rows_kept.nika none -
+file rows_names.nika none -
+file rows_print.nika none -
+file rows_report.nika none -
+file rows_run.nika none -
+file rows_types.nika none -
+file rows_types_made.nika none -
+file rows_types_ops.nika none -
+file rust.nika none -
+file rustc_words.nika none -
+file sharing.nika tree 33
+file signature.nika none -
+file source_place.nika tree 48
+file sources.nika none -
+file specbook.nika none -
+file spelling.nika none -
+file spread.nika tree 15
+file surface.nika none -
+file sync.nika tree 36
+file sysroot_cache.nika none -
+file sysroot_package.nika none -
+file tail_adds.nika tree 37
+file tail_calls.nika tree 37
+file tail_holes.nika tree 37
+file tasks_view.nika none -
+file template.nika none -
+file tether.nika tree 32
+file text_tiers.nika tree 34
+file text_tiers_write.nika tree 34
+file threads.nika none -
+file throws.nika tree 36
+file tiers.nika none -
+file toml.nika none -
+file touch.nika tree 36
+file traits.nika none -
+file tree_build.nika tree 14
+file trust.nika tree 36
+file tuple_assign.nika tree 15
+file ty.nika none -
+file type_rules.nika tree 18
+file types.nika tree 17
+file view_changes.nika tree 29
+file views.nika tree 31
+file wait_order.nika tree 36
+file walk_view.nika none -
+file walker_digest.nika none -
+file walker_kept.nika tree 47
+file written.nika tree 48
+file written_choice.nika tree 16
+later changed old
+later copies_in_the_package old
+later mut_arg_bindings old
+later mut_args old
+later owned_args old
+later read_seq old
+later relent_args old
+later taken_parts old
+later taking_arms old
+later view_holders old
+later ways_out old
+limit construct 106
+limit later 11
+limit table 483
+limit unproved 135
+limit walk 3
+measured E 2363 of 1098546
+measured L 768 M, 935 M, 1,190 M
+table action_interns old
+table appended_texts old
+table arithmetic old
+table arm_subjects old
+table array_lengths old
+table array_literals old
+table async_abandoned old
+table async_in_loop old
+table async_lone old
+table async_pool_handles old
+table async_pool_shared old
+table async_pooled old
+table async_pooled_lent old
+table async_received old
+table async_shared old
+table async_shared_copies old
+table async_waits old
+table awaited_stream_entries old
+table block_sum_loops old
+table blocked_lambdas old
+table bound_at old
+table bound_calls old
+table box_sites old
+table boxed_fn_values old
+table boxed_moves old
+table boxed_reads old
+table boxed_step_loops old
+table boxes_handed old
+table boxes_kept old
+table boxes_lent old
+table boxes_movable old
+table boxes_moved_in old
+table boxes_opened_at old
+table boxes_passed old
+table boxes_peeked_at old
+table bracket_texts old
+table budgeted_lambdas old
+table byte_copies old
+table byte_extends old
+table byte_literals old
+table bytes_cuts old
+table bytes_entries old
+table bytes_splits old
+table c_owned_lets old
+table call_edges 21
+table caught_arms 36
+table caught_errors old
+table caught_steps old
+table changed_bindings old
+table changed_captures old
+table changed_copies old
+table changed_elements old
+table changed_reaches old
+table changing_code_args old
+table changing_lambdas old
+table channel_items old
+table char_codes old
+table char_patterns old
+table claims old
+table cloned_bindings old
+table code_alias_chains old
+table code_alias_lets old
+table code_alias_reads old
+table code_alias_rebound old
+table code_aliases old
+table code_choices old
+table code_hidden_by old
+table code_option_args old
+table collected_into old
+table collection_clones old
+table compared_formats old
+table compared_numbers old
+table compared_parts old
+table compared_views old
+table compares_outside old
+table comptime_uses old
+table comptime_values old
+table concatenations old
+table constant_divisions old
+table consumed_last_uses old
+table contained_parts old
+table copied_apart old
+table copied_args old
+table copied_bindings old
+table copied_doors old
+table copied_entry_lambdas old
+table copied_item_params old
+table copied_jump_reads old
+table copied_loop_bindings old
+table copied_method_results old
+table copied_mut_item_params old
+table copied_reaches old
+table copied_reads old
+table copied_receivers old
+table copied_results old
+table copied_slots old
+table copied_tuple_parts old
+table copied_view_bindings old
+table copied_views old
+table copied_walks old
+table count_args old
+table counted old
+table counted_cuts old
+table crashing_fallbacks old
+table cut_gives old
+table cut_writes old
+table declared old
+table declared_at old
+table defaulted_entries old
+table divisions old
+table door_copies old
+table dropped_catches old
+table dsl_refused old
+table dsl_values old
+table entry_copies old
+table entry_views old
+table errors_read_again 25
+table failing_item_receivers old
+table failing_lambdas old
+table failing_through_calls old
+table failing_through_lambdas old
+table failure_leaves old
+table fallible_loops old
+table fallible_methods old
+table fatal_passing old
+table field_calls old
+table field_owners old
+table filled_beside old
+table filter_patterns old
+table fitted_code old
+table fitted_code_fields old
+table fitted_run_code old
+table flat_reads old
+table flattened_reaches old
+table float_maps old
+table fold_text_inits old
+table fold_value_inits old
+table format_rooms old
+table fused_maps old
+table future_lambdas old
+table generic_fn_slots old
+table given_back_early old
+table given_cuts old
+table given_names old
+table grown_in_block old
+table grown_in_turn old
+table grown_outside old
+table grown_views old
+table guards_inside_boxes old
+table guards_reading_boxes old
+table handed_as old
+table handed_code 21
+table handed_joins old
+table handed_lambdas 21
+table handed_sets 21
+table hasher_adds old
+table held_across_a_pause old
+table held_copies old
+table held_reaches old
+table held_reads old
+table held_tasks old
+table held_views old
+table in_place_bindings old
+table in_place_boxes old
+table in_place_folds old
+table infallible_fn_values old
+table jump_calls 21
+table jump_lefts old
+table kept_args old
+table kept_by_calls old
+table kept_byte_fields old
+table kept_calls old
+table kept_code_types old
+table kept_copies old
+table kept_drains old
+table kept_failure_ends old
+table kept_fn_copies old
+table kept_fn_fields old
+table kept_fn_reads old
+table kept_functions old
+table kept_hulls old
+table kept_lambdas old
+table kept_owned old
+table kept_paused_steps old
+table kept_ranges old
+table kept_results old
+table kept_runs old
+table kept_stream_steps old
+table kept_text_bytes old
+table kept_to_end old
+table kind_compares old
+table kind_constructors old
+table kind_handed old
+table kind_matches old
+table kind_narrowed old
+table kind_tests old
+table lambda_lent_code old
+table lambda_params_by_use old
+table lambda_runs old
+table landed_pushes old
+table landed_reads old
+table lending_let_lambdas old
+table lent_args old
+table lent_arm_leaves old
+table lent_arms old
+table lent_bindings old
+table lent_bytes old
+table lent_bytes_fields old
+table lent_coalesces old
+table lent_concatenated old
+table lent_cut_names old
+table lent_fields old
+table lent_fixed_arrays old
+table lent_heads old
+table lent_lambda_params old
+table lent_lets old
+table lent_list_reads old
+table lent_literals old
+table lent_map_fallbacks old
+table lent_option_results old
+table lent_options old
+table lent_reaches old
+table lent_reads old
+table lent_returns old
+table lent_run_views old
+table lent_runs old
+table lent_scrutinees old
+table lent_slot_runs old
+table lent_stream_loops old
+table lent_text_parts old
+table lent_text_rebound old
+table lent_text_views old
+table lent_texts old
+table lent_walks old
+table let_kept_lambdas old
+table let_lambdas old
+table let_types old
+table library_error_words old
+table list_indices old
+table list_views_slotted old
+table listed_calls old
+table listed_views old
+table lookup_keys old
+table map_clones old
+table map_drains old
+table map_gets old
+table map_indices old
+table map_keys old
+table map_read_views old
+table matched_references old
+table method_callees old
+table method_options old
+table method_type_arguments old
+table mixed_choices old
+table mixed_comparisons old
+table mixed_leaves old
+table moved_handles old
+table moved_reads old
+table moved_stream_entries old
+table moving_lambdas old
+table mut_arg_bindings old
+table mut_args old
+table mut_arm_reads old
+table mut_parameters old
+table mut_reaches old
+table mut_receivers old
+table mut_view_gets old
+table mut_view_reads old
+table named_fn_values old
+table narrated old
+table narrowed_reads old
+table narrowing_casts old
+table negations old
+table nested_texts 41
+table never_fn_values old
+table never_values old
+table null_calls old
+table nullable_args old
+table nullable_catches old
+table nullable_fields old
+table nullable_sites old
+table number_lets old
+table open_copies old
+table opened_arms old
+table opened_fields old
+table optional_fallbacks old
+table optional_text_bytes old
+table optioned_functions old
+table ordered_texts old
+table outside_indices old
+table owned_args old
+table owned_catches old
+table owned_clones old
+table owned_copies old
+table owned_entry_keys old
+table owned_loops old
+table owned_patterns old
+table owned_stream_answers old
+table owned_texts old
+table par_folds old
+table parallel_lambdas old
+table path_comparisons old
+table path_holes old
+table path_methods old
+table pausing_lambdas old
+table pausing_loops old
+table pausing_methods old
+table pausing_walks old
+table placed_in_block old
+table placed_in_turn old
+table placed_maps old
+table plain_bracket_calls old
+table plain_reaches old
+table pointer_operations old
+table pos_cursor_moves old
+table pos_cuts old
+table pos_input_bytes old
+table pos_input_scalars old
+table pos_moves old
+table pos_texts old
+table pos_views old
+table printed_bytes old
+table printed_text old
+table privates_reached old
+table pushed_cuts old
+table race_first_ok old
+table race_values old
+table raw_calls old
+table raw_indices old
+table raw_methods old
+table raw_mut_cuts old
+table raw_paths old
+table read_ahead old
+table read_tuple_parts old
+table reborrowed_args old
+table reborrowed_captures old
+table reborrowed_stream_entries old
+table rebuilt_sites old
+table receiver_loops old
+table receiver_views old
+table reflected_accesses old
+table reflected_docs old
+table reflected_names old
+table relent_args old
+table replaced_assigns old
+table replaced_in_place old
+table replayed_loops old
+table resuming_arms old
+table resuming_loops old
+table retaken_arms old
+table retaken_names old
+table reuse_arms old
+table reuse_notes old
+table run_code_calls 21
+table run_code_fails old
+table run_collects old
+table run_lambda_calls old
+table run_lambda_captures old
+table run_lambdas old
+table run_let_types old
+table run_option_args old
+table run_option_results old
+table run_typed_lets old
+table run_views old
+table runs_in_lists old
+table sent_results old
+table sequence_indices old
+table set_alternatives old
+table set_positions old
+table settle_lets old
+table shadowing_reads old
+table shared_ahead old
+table shared_elements old
+table shifts old
+table short_formats old
+table shrunk_leaves old
+table simd_lanes old
+table simd_loads old
+table single_step_errors old
+table sized_lengths old
+table slice_extends old
+table slice_indices old
+table slot_fallbacks old
+table some_tails old
+table span_arithmetic old
+table spreads old
+table standard_compares old
+table static_field_reads old
+table static_runs old
+table std_helpers_reached old
+table std_lengths old
+table std_receivers old
+table step_text_clones old
+table stored_handle_fields old
+table stored_handles old
+table stream_entries old
+table stream_let_loops old
+table stream_lets old
+table stream_read_loops old
+table struct_copies old
+table summed old
+table sure_calls old
+table sync_functions_run_async old
+table take_drains old
+table taken_after_target 40
+table taken_parts old
+table taking_arms old
+table taking_guard_copies old
+table task_handles old
+table task_takes old
+table text_as_is old
+table text_bytes old
+table text_bytes_typed_lets old
+table text_copies old
+table text_entries old
+table text_equalities old
+table text_extends old
+table text_finds old
+table text_formats old
+table text_graphemes old
+table text_in_lists old
+table text_option_results old
+table text_owned_fallbacks old
+table text_parts old
+table text_replaces old
+table text_scalars old
+table text_scrutinees old
+table text_slot_collects old
+table text_view_fallbacks old
+table texts_read_again old
+table thrown_types old
+table timed_ends old
+table timed_loops old
+table tree_arms old
+table tree_boxes old
+table tree_moved old
+table tree_nests old
+table tree_opens old
+table tree_slots old
+table tree_takes old
+table tuple_collects old
+table tuple_copies old
+table turn_comptime_reads old
+table turn_loops old
+table turn_regions old
+table unbuilt_chains old
+table unbuilt_lets old
+table unbuilt_loops old
+table unfit_numbers old
+table unmade_fallbacks old
+table unrolled_calls old
+table unsigned_literals old
+table unwalked_after old
+table unwalked_in_block old
+table unwalked_in_turn old
+table value_copy_calls old
+table valueless_lambdas old
+table view_coalesces old
+table view_derefs old
+table view_fallbacks old
+table view_holders old
+table view_list_assigns old
+table view_list_drops old
+table view_list_ends_at old
+table view_list_ends_before old
+table view_list_rebinds old
+table view_list_rebound old
+table view_patterns old
+table view_reads old
+table viewed_fallbacks old
+table viewed_fn_slots old
+table viewed_numbers old
+table viewed_reaches old
+table viewed_text_calls old
+table viewed_text_scrutinees old
+table views_handed_on old
+table walked_stream_lets old
+table walks old
+table whole_arms old
+table whole_fields old
+table whole_lets old
+table whole_loops old
+table whole_options old
+table whole_parts old
+table whole_types old
+table wide_calls old
+table with_handles old
+table with_types old
+table within_calls old
+table witnessed_sets old
+table word_fallbacks old
+table wrapped old
+table zero_divisors old
+unproved construct BinaryOp::Add old
+unproved construct BinaryOp::And old
+unproved construct BinaryOp::BitAnd old
+unproved construct BinaryOp::BitOr old
+unproved construct BinaryOp::BitXor old
+unproved construct BinaryOp::Div old
+unproved construct BinaryOp::Eq old
+unproved construct BinaryOp::Ge old
+unproved construct BinaryOp::Gt old
+unproved construct BinaryOp::Le old
+unproved construct BinaryOp::Lt old
+unproved construct BinaryOp::Mul old
+unproved construct BinaryOp::Ne old
+unproved construct BinaryOp::Or old
+unproved construct BinaryOp::Rem old
+unproved construct BinaryOp::Shl old
+unproved construct BinaryOp::Shr old
+unproved construct BinaryOp::Sub old
+unproved construct Expr::Asm old
+unproved construct Expr::Async old
+unproved construct Expr::AsyncGroup old
+unproved construct Expr::Binary old
+unproved construct Expr::Block old
+unproved construct Expr::Break old
+unproved construct Expr::Call old
+unproved construct Expr::Cast old
+unproved construct Expr::Closure old
+unproved construct Expr::Coalesce old
+unproved construct Expr::Continue old
+unproved construct Expr::Dsl old
+unproved construct Expr::Field old
+unproved construct Expr::If old
+unproved construct Expr::Index old
+unproved construct Expr::ListLit old
+unproved construct Expr::ListRepeat old
+unproved construct Expr::LitBool old
+unproved construct Expr::LitChar old
+unproved construct Expr::LitFloat old
+unproved construct Expr::LitInt old
+unproved construct Expr::LitInterpolated old
+unproved construct Expr::LitNull old
+unproved construct Expr::LitStr old
+unproved construct Expr::Match old
+unproved construct Expr::MethodCall old
+unproved construct Expr::Path old
+unproved construct Expr::Range old
+unproved construct Expr::Return old
+unproved construct Expr::SafeField old
+unproved construct Expr::SafeMethod old
+unproved construct Expr::Select old
+unproved construct Expr::Spawn old
+unproved construct Expr::StructLit old
+unproved construct Expr::Throw old
+unproved construct Expr::Try old
+unproved construct Expr::TryCatch old
+unproved construct Expr::Tuple old
+unproved construct Expr::TypeArgument old
+unproved construct Expr::Unary old
+unproved construct Expr::Unsafe old
+unproved construct Expr::Variable old
+unproved construct Expr::With old
+unproved construct FPart::Hole old
+unproved construct FPart::Text old
+unproved construct MatchPattern::List old
+unproved construct MatchPattern::Literal old
+unproved construct MatchPattern::Named old
+unproved construct MatchPattern::Or old
+unproved construct MatchPattern::Otherwise old
+unproved construct MatchPattern::Path old
+unproved construct MatchPattern::Range old
+unproved construct MatchPattern::Rest old
+unproved construct MatchPattern::RestNamed old
+unproved construct MatchPattern::Tuple old
+unproved construct Pattern::Bind old
+unproved construct Pattern::Call old
+unproved construct Pattern::Choice old
+unproved construct Pattern::Choose old
+unproved construct Pattern::Counted old
+unproved construct Pattern::Cut old
+unproved construct Pattern::Fold old
+unproved construct Pattern::Group old
+unproved construct Pattern::Guard old
+unproved construct Pattern::Literal old
+unproved construct Pattern::Members old
+unproved construct Pattern::Ref old
+unproved construct Pattern::Repeat old
+unproved construct Pattern::Seq old
+unproved construct Repeat::AtLeast old
+unproved construct Repeat::Between old
+unproved construct Repeat::Exactly old
+unproved construct Repeat::Optional old
+unproved construct Repeat::Plus old
+unproved construct Repeat::Star old
+unproved construct Stmt::Assign old
+unproved construct Stmt::Break old
+unproved construct Stmt::Comptime old
+unproved construct Stmt::Continue old
+unproved construct Stmt::Emit old
+unproved construct Stmt::Expr old
+unproved construct Stmt::For old
+unproved construct Stmt::Let old
+unproved construct Stmt::Return old
+unproved construct Stmt::While old
+unproved construct UnaryOp::Neg old
+unproved construct UnaryOp::Not old
+unproved construct UnaryOp::Ref old
+unproved form Block old
+unproved form Branch old
+unproved form Call old
+unproved form Leave old
+unproved form Loop old
+unproved form Make old
+unproved form Set old
+unproved form Start old
+unproved form Use old
+unproved form Wait old
+unproved form proven::add old
+unproved form proven::array old
+unproved form proven::array_mut old
+unproved form proven::copy old
+unproved form proven::cut old
+unproved form proven::extend old
+unproved form proven::lanes old
+unproved form proven::mul old
+unproved form proven::neg old
+unproved form proven::push old
+unproved form proven::read old
+unproved form proven::shl old
+unproved form proven::shr old
+unproved form proven::slot old
+unproved form proven::sub old
+unproved form proven::text_cut old
+unproved form proven::text_from old
+unproved form proven::write old
+unproved theorem accepted-never-stuck old
+view-type Entry
+walk check_core_expr.nika check_core_expr old
+walk check_visit.nika check_visit_children_into old
+walk check_walk.nika child_exprs_of old

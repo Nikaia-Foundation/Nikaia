@@ -285,7 +285,9 @@ fn function_text(name: String, contract: ref FnContract) -> String {
 		mutates_said = said.mutates_said
 		signature_line = f"signature = \"{ledger_escaped(said.text)}\"\n"
 	}
-	if !contract.returns.is_empty() {
+	if contract.returns_nothing {
+		out.push_str("returns = []\n")
+	} else if !contract.returns.is_empty() {
 		out.push_str(f"returns = \"{contract.returns}\"\n")
 	} else if contract.borrows.len() > 0 && !borrows_said {
 		out.push_str(f"returns = \"from {contract.borrows.join(" | ")}\"\n")
@@ -348,6 +350,11 @@ fn function_text(name: String, contract: ref FnContract) -> String {
 	// value made for the call is warned (`NK1394`).
 	if contract.copies_whole.len() > 0 {
 		out.push_str(f"copies_whole = [{quoted_all(contract.copies_whole)}]\n")
+	}
+	// **The code parameters it runs at most once** (Part III 13.5 `once`,
+	// ADR-lambdas-v2 D2): a lambda handed to one may give away a capture.
+	if contract.once.len() > 0 {
+		out.push_str(f"once = [{quoted_all(contract.once)}]\n")
 	}
 	// **The result points past the receiver** (Part III 13.5
 	// `views_through`, #5897): a caller in another package may change the
@@ -450,6 +457,12 @@ fn function_text(name: String, contract: ref FnContract) -> String {
 	}
 	if contract.throws_sum.len() > 0 {
 		out.push_str(f"throws_sum = [{quoted_all(contract.throws_sum)}]\n")
+	}
+	if contract.boxes.len() > 0 {
+		out.push_str(f"boxes = [{quoted_all(contract.boxes)}]\n")
+	}
+	if contract.crosses.len() > 0 {
+		out.push_str(f"crosses = [{quoted_all(contract.crosses)}]\n")
 	}
 	if contract.resumes.len() > 0 {
 		out.push_str(f"resumes = [{quoted_all(contract.resumes)}]\n")

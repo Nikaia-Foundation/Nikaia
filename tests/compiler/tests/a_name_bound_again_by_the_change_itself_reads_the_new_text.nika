@@ -1,0 +1,44 @@
+// **The `let` that changes a value and binds a view's name again ends the
+// view** (NK2305, #5899): in `let got = cls(input, set, 1)` after an earlier
+// `got`, what follows reads the new `got`, so the earlier one is read no more
+// when `input` changes.
+
+use std::text
+
+struct Input[C] {
+	text: text::Cursor,
+	state: C,
+}
+
+impl[C] Input[C] {
+	fn new(source: String, keep state: C) -> Input[C] sync {
+		return Input { text: text::Cursor(source), state: state }
+	}
+
+	fn take(mut self, n: i64) -> String sync {
+		let start = self.text.at()
+		let end = start.forward(bytes: n) ?? panic("past the end")
+		self.text.go(end)
+		return self.text.text().between(start, end)
+	}
+}
+
+fn cls[C](mut input: Input[C], set: ref Vec[String], min: i64) -> String sync {
+	return input.take(min)
+}
+
+fn main() throws {
+	let mut input = Input("abcdefghij", 1)
+	let set = ["a", "b"]
+	let got = cls(input, set, 2)
+	println(got)
+	let got = cls(input, set, 1)
+	println(got)
+	println(input.state)
+	let kept = cls(input, set, 1)
+	if input.state == 1 {
+		println(kept)
+		let kept = cls(input, set, 1)
+		println(kept)
+	}
+}

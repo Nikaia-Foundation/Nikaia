@@ -1,0 +1,25 @@
+// Known defect: A text field of what a call hands back as a `ref` is refused in a function `-> String from self` (NK1104) (#6287)
+struct Filled { value: String, rule: i64 }
+
+struct Column { one: Filled }
+
+impl Column {
+	fn filled(self) -> ref Filled {
+		return self.one
+	}
+
+	fn off_the_call(self) -> String from self {
+		return self.filled().value
+	}
+
+	fn off_a_name(self) -> String from self {
+		let filled = self.filled()
+		return filled.value
+	}
+}
+
+fn main() throws {
+	let column = Column { one: Filled { value: "text", rule: 1 } }
+	println(column.off_the_call())
+	println(column.off_a_name())
+}

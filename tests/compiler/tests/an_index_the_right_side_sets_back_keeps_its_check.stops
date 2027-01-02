@@ -1,0 +1,1 @@
+tests/an_index_the_right_side_sets_back_keeps_its_check.nika:9: the program stopped: index out of bounds: the len is 3 but the index is 90000

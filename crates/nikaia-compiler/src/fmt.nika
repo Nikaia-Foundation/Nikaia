@@ -722,7 +722,9 @@ impl FmtPrinter {
 		// `item*`, which is the whole body of an `@stream` entry
 		// (ADR-grammar-typed-read-v2 D7) and only looks like an operator left hanging.
 		let main = first.text == "main" && line.toks.len() > 1 && line.toks[1].text == "entry"
-		let starts_rule = main || fmt_starts_rule(first.text)
+		// Whatever stands first in the body goes on with no rule: the line
+		// `output Row` stands there (ADR-grammar-syntax-v1 D23).
+		let starts_rule = main || self.tail_kind == FmtKind::Open || fmt_starts_rule(first.text)
 		if self.in_grammar() && starts_rule {
 			return inner
 		}
@@ -802,7 +804,10 @@ impl FmtPrinter {
 				self.frames.push(FmtFrame { open: t.text.clone(), inner, commas: 0, rules })
 			} else if t.kind == FmtKind::Close {
 				self.frames.pop()
-			} else if t.kind == FmtKind::Punct && t.text == "," && !shape.barred[k] && self.frames.len() > 0 {
+			} else if t.kind == FmtKind::Punct
+				&& t.text == ","
+				&& !shape.barred[k]
+				&& self.frames.len() > 0 {
 				let n = self.frames.len()
 				self.frames[n - 1].commas += 1
 			}

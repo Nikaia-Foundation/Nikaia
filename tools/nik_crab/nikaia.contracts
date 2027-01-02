@@ -128,6 +128,7 @@ signature = "(c: u8) -> bool"
 
 [fn."json::kind_of"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "(v: json::Value) -> ref String"
@@ -153,6 +154,7 @@ pub = true
 sync = true
 throws = ["json::Error"]
 panics = true
+reaches = ["stack"]
 touches = []
 views = ["text: borrowed"]
 height = ["512"]
@@ -177,6 +179,7 @@ signature = "(mut r: json::Reader) -> String"
 pub = true
 sync = true
 panics = false
+reaches = ["stack"]
 touches = []
 views = ["v: borrowed"]
 signature = "(v: ref json::Value) -> String"
@@ -185,6 +188,7 @@ signature = "(v: ref json::Value) -> String"
 sync = "inferred"
 throws = ["json::Error"]
 panics = true
+reaches = ["stack"]
 touches = []
 views = ["r: borrowed"]
 signature = "(mut r: json::Reader, depth: i64) -> json::Value"
@@ -207,6 +211,7 @@ signature = "(s: String, mut out: String)"
 [fn."json::write_value"]
 sync = "inferred"
 panics = false
+reaches = ["stack"]
 touches = []
 views = ["v: borrowed"]
 signature = "(v: ref json::Value, mut out: String)"
@@ -220,7 +225,7 @@ signature = "(text: String) -> String?"
 
 [fn."line_at"]
 sync = "inferred"
-panics = false
+panics = true
 touches = []
 signature = "(begins: Vec[i64], at: i64) -> i64"
 
@@ -237,6 +242,7 @@ throws = ["io::IoError", "process::Exit"]
 locks = true
 panics = true
 places = true
+reaches = ["stack"]
 signature = "()"
 
 [fn."needed"]
@@ -273,6 +279,7 @@ signature = "(mir: String, name: String) -> Plan"
 sync = "inferred"
 mixed = ["s"]
 panics = false
+reaches = ["stack"]
 touches = []
 views = ["s: borrowed"]
 signature = "(s: String) -> String"

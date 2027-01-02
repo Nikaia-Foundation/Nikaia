@@ -6,6 +6,8 @@
 // (`NK1102`, `NK1157`, `NK1200`), moved from the compiler's checker (ADR-294,
 // #125, #558). Each answers from the types alone.
 
+use std::parsing
+
 /// The integer types a program writes (Part I 2.2), as the names they have.
 fn integer_rank(name: String) -> i64 {
 	if name == "u8" {
@@ -421,7 +423,7 @@ fn a_repeat_count_unknown_for_its_array(
 /// `NK1280`: a `[v; n]` whose `v` does not copy (ADR-362 D3). The help writes
 /// each copy where it is made, with the program's own `v` and `n`.
 fn a_repeated_value_that_does_not_copy(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	value: ref Expr,
 	count: ref Expr,
 	ty: ref Ty,

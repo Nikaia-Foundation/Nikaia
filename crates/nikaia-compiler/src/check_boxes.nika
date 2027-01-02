@@ -7,6 +7,7 @@
 // that names too few variants is `NK1151` (ADR-patterns-v1).
 
 use std::collections
+use std::parsing
 
 /// Where a pattern stands, for what the lowering of a boxed part reaches
 /// (ADR-246 D5).
@@ -49,7 +50,7 @@ impl CheckState {
 		at: CheckDepth,
 	) sync {
 		match pattern {
-			MatchPattern::Tuple { path, parts } => {
+			MatchPattern::Tuple { path, parts, .. } => {
 				for index in 0..<parts.len() {
 					let part = parts[index]
 					if !self.boxed_part(world, path, index) || binds_a_part(part) {
@@ -99,7 +100,7 @@ impl CheckState {
 	fn a_boxed_part_looked_into(
 		ref mut self,
 		world: ref CheckWorld,
-		path: ref Vec[winnow_grammar::Symbol],
+		path: ref Vec[parsing::Symbol],
 		what: String,
 		part: ref MatchPattern,
 		span: ref Span,
@@ -138,11 +139,11 @@ impl CheckState {
 	fn boxed_names(ref self, world: ref CheckWorld, pattern: ref MatchPattern) -> Vec[String] sync {
 		let mut out: Vec[String] = []
 		match pattern {
-			MatchPattern::Tuple { path, parts } => {
+			MatchPattern::Tuple { path, parts, .. } => {
 				for at in 0..<parts.len() {
 					let part = parts[at]
 					match part {
-						MatchPattern::Path(one) => {
+						MatchPattern::Path(one, ..) => {
 							if one.len() == 1 && self.boxed_part(world, path, at) {
 								out.push(world.words.resolve(one[0]).clone())
 							}
@@ -173,7 +174,7 @@ impl CheckState {
 		mut out: collections::BTreeMap[String, Ty],
 	) sync {
 		match pattern {
-			MatchPattern::Tuple { path, parts } => {
+			MatchPattern::Tuple { path, parts, .. } => {
 				for at in 0..<parts.len() {
 					let part = parts[at]
 					if self.boxed_part(world, path, at) && !binds_a_part(part) {
@@ -240,7 +241,7 @@ impl CheckState {
 		mut out: Vec[String],
 	) sync {
 		match pattern {
-			MatchPattern::Tuple { path, parts } => {
+			MatchPattern::Tuple { path, parts, .. } => {
 				for at in 0..<parts.len() {
 					let part = parts[at]
 					if self.boxed_part(world, path, at) && !binds_a_part(part) {
@@ -276,7 +277,7 @@ impl CheckState {
 	fn boxed_part(
 		ref self,
 		world: ref CheckWorld,
-		path: ref Vec[winnow_grammar::Symbol],
+		path: ref Vec[parsing::Symbol],
 		at: i64,
 	) -> bool sync {
 		if path.len() < 2 {
@@ -296,8 +297,8 @@ impl CheckState {
 	fn boxed_field(
 		ref self,
 		world: ref CheckWorld,
-		path: ref Vec[winnow_grammar::Symbol],
-		field: winnow_grammar::Symbol,
+		path: ref Vec[parsing::Symbol],
+		field: parsing::Symbol,
 	) -> bool sync {
 		if path.len() < 2 {
 			return false
@@ -316,7 +317,7 @@ impl CheckState {
 	/// no variant on its own (`NK1151`).
 	fn looks_inside_a_box(ref self, world: ref CheckWorld, pattern: ref MatchPattern) -> bool sync {
 		match pattern {
-			MatchPattern::Tuple { path, parts } => {
+			MatchPattern::Tuple { path, parts, .. } => {
 				for at in 0..<parts.len() {
 					let part = parts[at]
 					if self.boxed_part(world, path, at) && !binds_a_part(part) {
@@ -518,7 +519,7 @@ impl CheckState {
 	) -> String? sync {
 		let mut parts: Vec[String] = []
 		match pattern {
-			MatchPattern::Path(path) => {
+			MatchPattern::Path(path, ..) => {
 				for symbol in path {
 					parts.push(world.words.resolve(symbol).clone())
 				}
@@ -585,29 +586,37 @@ impl CheckState {
 		arms: ref Vec[MatchArm],
 		span: ref Span,
 	) sync {
-		let mut named: collections::BTreeSet[String] = collections::BTreeSet()
-		for arm in arms {
-			if arm.guard == null {
-				check_boxes_qualified(world, arm.pattern, named)
-			}
-		}
+		let brackets = arms.iter().any(fn(arm) {
+			pattern_alternatives(arm.pattern).iter().any(fn(one) {
+				pattern_written_arguments(one) != null
+			})
+		})
 		let mut missing: Vec[String] = []
 		for member in members {
 			let name: String = match member {
 				Ty::Named { name, .. } => name.clone(),
 				else => continue,
 			}
+			// **An arm that writes a type's arguments names that member
+			// alone** (ADR-generic-enums-v1 D9), so each is asked by itself.
+			let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+			for arm in arms {
+				if arm.guard == null {
+					check_boxes_qualified(world, arm.pattern, member, named)
+				}
+			}
+			let shown = if brackets { pattern_type_text(member) } else { name.clone() }
 			if named.contains(name) {
 				continue
 			}
 			if !self.enums.contains_key(name) {
-				missing.push(name.clone())
+				missing.push(shown.clone())
 				continue
 			}
 			let variants = self.enums[name]?.clone() ?? collections::BTreeSet()
 			for variant in variants {
 				if !named.contains(f"{name}::{variant}") {
-					missing.push(f"{name}::{variant}")
+					missing.push(f"{shown}::{variant}")
 				}
 			}
 		}
@@ -618,20 +627,29 @@ impl CheckState {
 	}
 }
 
-// What an arm names, qualified: `Type::Variant` for a variant, `Type` for a
-// binding of a whole member (`Type(e)`, `Type { .. }`).
+// What an arm names of `member`, qualified: `Type::Variant` for a variant,
+// `Type` for a binding of a whole member (`Type(e)`, `Type { .. }`).
 fn check_boxes_qualified(
 	world: ref CheckWorld,
 	pattern: ref MatchPattern,
+	member: ref Ty,
 	mut out: collections::BTreeSet[String],
 ) sync {
+	match pattern_own_type(world.words, world.here.aliases, pattern) {
+		null => {},
+		own => {
+			if !pattern_type_fits(own, member) {
+				return
+			}
+		},
+	}
 	match pattern {
-		MatchPattern::Path(path) => check_boxes_path(world, path, out),
+		MatchPattern::Path(path, ..) => check_boxes_path(world, path, out),
 		MatchPattern::Tuple { path, .. } => check_boxes_path(world, path, out),
 		MatchPattern::Named { path, .. } => check_boxes_path(world, path, out),
 		MatchPattern::Or(alternatives) => {
 			for alternative in alternatives {
-				check_boxes_qualified(world, alternative, out)
+				check_boxes_qualified(world, alternative, member, out)
 			}
 		}
 		else => {},
@@ -640,7 +658,7 @@ fn check_boxes_qualified(
 
 fn check_boxes_path(
 	world: ref CheckWorld,
-	path: ref Vec[winnow_grammar::Symbol],
+	path: ref Vec[parsing::Symbol],
 	mut out: collections::BTreeSet[String],
 ) sync {
 	let n = path.len() as i64
@@ -863,10 +881,10 @@ impl CheckState {
 	) -> Vec[String] sync {
 		let mut out: Vec[String] = []
 		match pattern {
-			MatchPattern::Tuple { path, parts } => {
+			MatchPattern::Tuple { path, parts, .. } => {
 				for at in 0..<parts.len() {
 					match parts[at] {
-						MatchPattern::Path(one) => {
+						MatchPattern::Path(one, ..) => {
 							if one.len() == 1 && self.boxed_part(world, path, at) {
 								out.push(world.words.resolve(one.get(0) ?? continue).clone())
 							}
@@ -878,7 +896,7 @@ impl CheckState {
 			MatchPattern::Named { path, fields, .. } => {
 				for field in fields {
 					match field.pat {
-						MatchPattern::Path(one) => {
+						MatchPattern::Path(one, ..) => {
 							if one.len() == 1 && self.boxed_field(world, path, field.name) {
 								out.push(world.words.resolve(one.get(0) ?? continue).clone())
 							}

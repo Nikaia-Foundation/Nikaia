@@ -202,9 +202,8 @@ from outside; and the decision for a registry of Nikaia's own
   type overflows the stack" ([#4595](https://github.com/Nikaia-Foundation/Nikaia/issues/4595)).
 * **Self-hosting** (owner, 2026-10-27): until the compiler holds no logic in
   Rust, every round moves code into Nikaia, largest files first: "Stage 1:
-  `main`'s pipeline (read, check, lower) runs Nikaia end to end" ([#125](https://github.com/Nikaia-Foundation/Nikaia/issues/125))
-  and "the compiler's own grammar (`parser/mod.rs`) moves to Nikaia" after the grammar language gets `span(p)`, `here` and `same_line` ([ADR-grammar-syntax-v1](specification/adr/adr-grammar-syntax-v1.md)) ([#557](https://github.com/Nikaia-Foundation/Nikaia/issues/557),
-  decision). The road: [`bootstrap.md`](bootstrap.md),
+  `main`'s pipeline (read, check, lower) runs Nikaia end to end" ([#125](https://github.com/Nikaia-Foundation/Nikaia/issues/125)).
+  The compiler's own grammar is Nikaia ([ADR-grammar-syntax-v1](specification/adr/adr-grammar-syntax-v1.md), [#557](https://github.com/Nikaia-Foundation/Nikaia/issues/557)). The road: [`bootstrap.md`](bootstrap.md),
   [`selfhosting-plan.md`](selfhosting-plan.md) and the issues.
 * **The `yaml` package**, also as a drop-in Rust crate, with streaming input
   ("Official package `yaml`", [#928](https://github.com/Nikaia-Foundation/Nikaia/issues/928)).

@@ -9,6 +9,7 @@
 // `EmitState`; `EmitWorld` is the file's names and items.
 
 use std::collections
+use std::parsing
 
 /// Whether a rule is a `par_fold`: the only body the backend generates a piece
 /// driver for.
@@ -96,7 +97,7 @@ impl EmitState {
 		ref self,
 		world: ref EmitWorld,
 		receiver: ref Expr,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 	) -> bool {
 		match receiver {
 			Expr::Variable(name, _) => {
@@ -601,7 +602,7 @@ impl EmitState {
 		ref self,
 		world: ref EmitWorld,
 		owner: String,
-		field: winnow_grammar::Symbol,
+		field: parsing::Symbol,
 	) -> bool {
 		let wanted = world.words.resolve(field)
 		// **A field another package's ledger lists as `mixed`** (Part III
@@ -760,7 +761,7 @@ impl EmitState {
 		world: ref EmitWorld,
 		statement: i64,
 		receiver: ref Expr,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		args: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
 	) -> bool {

@@ -2011,6 +2011,7 @@ signature = "(ref self, n: i64, order: ref Vec[i64]) -> Vec[i64]"
 
 [fn."SvMiter::compared"]
 sync = "inferred"
+returns = []
 panics = true
 places = true
 touches = []
@@ -2019,6 +2020,7 @@ signature = "(ref mut self, clauses: ref SvClauses, n: i64) -> ref String"
 
 [fn."SvMiter::factors"]
 sync = "inferred"
+returns = []
 panics = true
 places = true
 touches = []
@@ -4732,10 +4734,9 @@ signature = "(ref mut self, c: i64)"
 
 [fn."SvSat::yield_note"]
 sync = "inferred"
-keeps = ["before"]
 panics = true
 touches = []
-signature = "(ref mut self, pass: i64, keep before: SvYieldRound)"
+signature = "(ref mut self, pass: i64, before: SvYieldRound)"
 
 [fn."SvSat::yield_so_far"]
 sync = "inferred"
@@ -8074,6 +8075,7 @@ signature = "(name: String, a: ref collections::BTreeMap[String, bigint::BigInt]
 
 [fn."lg_meaning_test_truth"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "(b: bool) -> ref String"
@@ -8914,6 +8916,7 @@ signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref 
 
 [fn."sv_ask_fm_kind"]
 sync = "inferred"
+returns = []
 locks = "?"
 panics = true
 places = true
@@ -8924,6 +8927,7 @@ signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, fm: ref LgAn
 
 [fn."sv_ask_new_kind"]
 sync = "inferred"
+returns = []
 locks = "?"
 panics = true
 places = true
@@ -9012,11 +9016,10 @@ signature = "(x: ref SvBigRow, mx: ref bigint::BigInt, y: ref SvBigRow, my: ref 
 
 [fn."sv_big_delta_add"]
 sync = "inferred"
-keeps = ["b"]
 panics = true
 touches = []
 views = ["a: borrowed", "b: borrowed"]
-signature = "(a: ref SvBigDelta, keep b: ref SvBigDelta) -> SvBigDelta"
+signature = "(a: ref SvBigDelta, b: ref SvBigDelta) -> SvBigDelta"
 
 [fn."sv_big_delta_cmp"]
 sync = "inferred"
@@ -9103,11 +9106,10 @@ signature = "(keep n: bigint::BigInt, d: bigint::BigInt) -> SvBigRat"
 
 [fn."sv_big_rat_add"]
 sync = "inferred"
-keeps = ["b"]
 panics = true
 touches = []
 views = ["a: borrowed", "b: borrowed"]
-signature = "(a: ref SvBigRat, keep b: ref SvBigRat) -> SvBigRat"
+signature = "(a: ref SvBigRat, b: ref SvBigRat) -> SvBigRat"
 
 [fn."sv_big_rat_cmp"]
 sync = "inferred"
@@ -10833,6 +10835,7 @@ signature = "(mut book: SvBook, l: u32, k: i64) -> SvSrc?"
 
 [fn."sv_fast_shape"]
 sync = "inferred"
+returns = []
 panics = true
 touches = []
 views = ["book: borrowed", "cnf: borrowed"]
@@ -11855,6 +11858,7 @@ signature = "(name: String, a: ref Vec[bigint::BigInt]) -> String"
 
 [fn."sv_meaning_test_truth"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "(b: bool) -> ref String"
@@ -12353,6 +12357,7 @@ signature = "() -> SvOwned"
 
 [fn."sv_owner_names"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "() -> Vec[ref String]"
@@ -13514,6 +13519,7 @@ signature = "(x: i64) -> i64"
 
 [fn."sv_sat_test_answer_text"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "(a: SvSatAnswer) -> ref String"

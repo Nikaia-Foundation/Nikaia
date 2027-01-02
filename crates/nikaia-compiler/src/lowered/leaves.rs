@@ -67,7 +67,7 @@ pub(crate) fn leaves_block_at(block: &Block, throwing: &mut dyn ::core::ops::FnM
     false
 }
 
-pub(crate) fn leaves_here(e: &Expr, throwing: &mut impl ::core::ops::FnMut(&Expr) -> bool, ways: &LeaveWays, in_loop: bool) -> bool {
+pub(crate) fn leaves_here(e: &Expr, throwing: impl ::core::ops::FnOnce(&Expr) -> bool, ways: &LeaveWays, in_loop: bool) -> bool {
     match e {
         Expr::Throw(_, _) => ways.out(),
         Expr::Return(_, _) => ways.out(),

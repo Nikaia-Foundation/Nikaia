@@ -106,10 +106,10 @@ pub fn handed_differ(asked: &HandedAsked, own: &Ledger, library: &Ledger) -> Opt
     handed_own_differ(&asked.own, own)
 }
 
-pub(crate) fn handed_comptimes_alike(before: &ProveComptimes, now: &ProveComptimes, words: &mut impl ::core::ops::FnMut() -> collections::BTreeSet<String>) -> bool {
+pub(crate) fn handed_comptimes_alike(before: &ProveComptimes, now: &ProveComptimes, words: impl ::core::ops::FnOnce() -> collections::BTreeSet<String>) -> bool {
     if before == now { return true; }
     let results = &before.outside.results;
-    if !outside_alike_where_named(results, &now.outside.results, &now.method_callees, &mut *words) { return false; }
+    if !outside_alike_where_named(results, &now.outside.results, &now.method_callees, words) { return false; }
     let mut same = now.clone();
     same.outside.results = results.copy_owned();
     *before == same
@@ -130,7 +130,7 @@ pub(crate) fn handed_own_differ(before: &Ledger, now: &Ledger) -> Option<HandedD
     Some(HandedDiffer { claims, failing })
 }
 
-pub(crate) fn handed_differ_reaches(differ: &HandedDiffer, contracts: &collections::BTreeSet<String>, methods: &collections::BTreeMap<i64, String>, words: &mut impl ::core::ops::FnMut() -> collections::BTreeSet<String>) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match differ.claims.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |key| { contracts.contains(nikaia_std::index::as_text(&key)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) || !differ.failing.is_empty() && a_unit_names(&differ.failing, methods, &words()) }
+pub(crate) fn handed_differ_reaches(differ: &HandedDiffer, contracts: &collections::BTreeSet<String>, methods: &collections::BTreeMap<i64, String>, words: impl ::core::ops::FnOnce() -> collections::BTreeSet<String>) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match differ.claims.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |key| { contracts.contains(nikaia_std::index::as_text(&key)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) || !differ.failing.is_empty() && a_unit_names(&differ.failing, methods, &words()) }
 
 pub(crate) fn handed_library_alike(before: &Ledger, now: &Ledger) -> bool { before.types == now.types && before.functions == now.functions }
 
@@ -155,7 +155,7 @@ pub(crate) fn handed_failures_alike(old: &FnContract, new: &FnContract) -> bool 
 
 pub(crate) fn handed_function_alike(old: &FnContract, new: &FnContract) -> bool {
     match old {
-        FnContract { public, twin_of, twin, rust_signature, default_body, sync_claim: _, pauses_on, pauses_here, fails_with: _, throws_from, touches: _, touches_known: _, provenance, trusted: _, provenance_by, trusted_by, trusted_below, signature, borrows: _, returns: _, stores: _, by_value: _, lends, keeps: _, copies_whole: _, copies_run: _, rebuilds: _, lands: _, held_whole: _, at_once, in_nikaia, par_iter, os_text, mixed, mutates, touches_a_lock: _, panics: _, places: _, reaches: _, adds_up: _, threads, views: _, views_through: _, sharing: _, maps: _, ends_by_length, pieces, interns, height: _, streams, step_throws, throws_sum, resumes, consumers, requires: _, ensures: _, ensures_each, inferred, parameter_attributes, attributes, from: _, described } => { let default_body = *default_body; let described = *described; let ends_by_length = *ends_by_length; let in_nikaia = *in_nikaia; let interns = *interns; let mutates = *mutates; let pieces = *pieces; let public = *public; let streams = *streams; public == new.public && *twin_of == new.twin_of && *twin == new.twin && *rust_signature == new.rust_signature && default_body == new.default_body && *pauses_on == new.pauses_on && *pauses_here == new.pauses_here && *throws_from == new.throws_from && (match (&(provenance), &(new.provenance)) { (__left, __right) => (match (__left, __right) { (Some(__x0), Some(__y0)) => ({ let [__q, __p] = [__y0, __x0]; __p == __q }), (None, None) => true, _ => false }) }) && *provenance_by == new.provenance_by && *trusted_by == new.trusted_by && *trusted_below == new.trusted_below && (match (&(signature), &(new.signature)) { (__left, __right) => (match (__left, __right) { (Some(__x0), Some(__y0)) => ({ let [__q, __p] = [__y0, __x0]; __p == __q }), (None, None) => true, _ => false }) }) && *lends == new.lends && *at_once == new.at_once && in_nikaia == new.in_nikaia && *par_iter == new.par_iter && *os_text == new.os_text && *mixed == new.mixed && mutates == new.mutates && *threads == new.threads && ends_by_length == new.ends_by_length && pieces == new.pieces && interns == new.interns && streams == new.streams && *step_throws == new.step_throws && *throws_sum == new.throws_sum && *resumes == new.resumes && *consumers == new.consumers && *ensures_each == new.ensures_each && *inferred == new.inferred && *parameter_attributes == new.parameter_attributes && *attributes == new.attributes && described == new.described },
+        FnContract { public, twin_of, twin, rust_signature, default_body, sync_claim: _, pauses_on, pauses_here, fails_with: _, throws_from, touches: _, touches_known: _, provenance, trusted: _, provenance_by, trusted_by, trusted_below, signature, borrows: _, returns: _, returns_nothing: _, stores: _, by_value: _, lends, keeps: _, once: _, boxes: _, crosses: _, copies_whole: _, copies_run: _, rebuilds: _, lands: _, held_whole: _, at_once, in_nikaia, par_iter, os_text, mixed, mutates, touches_a_lock: _, panics: _, places: _, reaches: _, adds_up: _, threads, views: _, views_through: _, sharing: _, maps: _, ends_by_length, pieces, interns, height: _, streams, step_throws, throws_sum, resumes, consumers, requires: _, ensures: _, ensures_each, inferred, parameter_attributes, attributes, from: _, described } => { let default_body = *default_body; let described = *described; let ends_by_length = *ends_by_length; let in_nikaia = *in_nikaia; let interns = *interns; let mutates = *mutates; let pieces = *pieces; let public = *public; let streams = *streams; public == new.public && *twin_of == new.twin_of && *twin == new.twin && *rust_signature == new.rust_signature && default_body == new.default_body && *pauses_on == new.pauses_on && *pauses_here == new.pauses_here && *throws_from == new.throws_from && (match (&(provenance), &(new.provenance)) { (__left, __right) => (match (__left, __right) { (Some(__x0), Some(__y0)) => ({ let [__q, __p] = [__y0, __x0]; __p == __q }), (None, None) => true, _ => false }) }) && *provenance_by == new.provenance_by && *trusted_by == new.trusted_by && *trusted_below == new.trusted_below && (match (&(signature), &(new.signature)) { (__left, __right) => (match (__left, __right) { (Some(__x0), Some(__y0)) => ({ let [__q, __p] = [__y0, __x0]; __p == __q }), (None, None) => true, _ => false }) }) && *lends == new.lends && *at_once == new.at_once && in_nikaia == new.in_nikaia && *par_iter == new.par_iter && *os_text == new.os_text && *mixed == new.mixed && mutates == new.mutates && *threads == new.threads && ends_by_length == new.ends_by_length && pieces == new.pieces && interns == new.interns && streams == new.streams && *step_throws == new.step_throws && *throws_sum == new.throws_sum && *resumes == new.resumes && *consumers == new.consumers && *ensures_each == new.ensures_each && *inferred == new.inferred && *parameter_attributes == new.parameter_attributes && *attributes == new.attributes && described == new.described },
     }
 }
 
@@ -184,10 +184,10 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn test_own_alike(before: &Ledger, now: &Ledger, methods: &collections::BTreeMap<i64, String>, words: &mut impl ::core::ops::FnMut() -> collections::BTreeSet<String>) -> bool {
+pub(crate) fn test_own_alike(before: &Ledger, now: &Ledger, methods: &collections::BTreeMap<i64, String>, words: impl ::core::ops::FnOnce() -> collections::BTreeSet<String>) -> bool {
     let none: collections::BTreeSet<String> = collections::BTreeSet::new();
     let differ = match handed_own_differ(before, now) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    !handed_differ_reaches(&differ, &none, methods, &mut *words)
+    !handed_differ_reaches(&differ, &none, methods, words)
 }
 
 pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
@@ -201,13 +201,13 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     let mut methods: collections::BTreeMap<i64, String> = collections::BTreeMap::new();
     let mut words: collections::BTreeSet<String> = collections::BTreeSet::new();
     words.insert(String::from("part"));
-    let unnamed = test_own_alike(&before, &now, &methods, &mut || { words.copy_owned() });
+    let unnamed = test_own_alike(&before, &now, &methods, || { words.copy_owned() });
     if !(unnamed) { nikaia_std::abort::assertion_failed("assert(unnamed)", None, &[]) };
     words.insert(String::from("main"));
-    let named = test_own_alike(&before, &now, &methods, &mut || { words.copy_owned() });
+    let named = test_own_alike(&before, &now, &methods, || { words.copy_owned() });
     if !(!named) { nikaia_std::abort::assertion_failed("assert(!named)", None, &[]) };
     methods.insert(1, String::from("main"));
-    let called = test_own_alike(&before, &now, &methods, &mut || { none.copy_owned() });
+    let called = test_own_alike(&before, &now, &methods, || { none.copy_owned() });
     if !(!called) { nikaia_std::abort::assertion_failed("assert(!called)", None, &[]) };
     Ok(())
 }
@@ -223,10 +223,10 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
     let mut asked: collections::BTreeSet<String> = collections::BTreeSet::new();
     let words: collections::BTreeSet<String> = collections::BTreeSet::new();
     let methods: collections::BTreeMap<i64, String> = collections::BTreeMap::new();
-    let unasked = handed_differ_reaches(&differ, &asked, &methods, &mut || { words.copy_owned() });
+    let unasked = handed_differ_reaches(&differ, &asked, &methods, || { words.copy_owned() });
     if !(!unasked) { nikaia_std::abort::assertion_failed("assert(!unasked)", None, &[]) };
     asked.insert(String::from("f"));
-    let read = handed_differ_reaches(&differ, &asked, &methods, &mut || { words.copy_owned() });
+    let read = handed_differ_reaches(&differ, &asked, &methods, || { words.copy_owned() });
     if !(read) { nikaia_std::abort::assertion_failed("assert(read)", None, &[]) };
     Ok(())
 }
@@ -247,10 +247,10 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
     contract.touches_known = true;
     now.functions.insert(String::from("is_plain"), contract.clone());
     let methods: collections::BTreeMap<i64, String> = collections::BTreeMap::new();
-    let unread = test_own_alike(&before, &now, &methods, &mut || { none.copy_owned() });
+    let unread = test_own_alike(&before, &now, &methods, || { none.copy_owned() });
     if !(unread) { nikaia_std::abort::assertion_failed("assert(unread)", None, &[]) };
     now.functions.insert(String::from("html::is_plain"), contract);
-    let read = test_own_alike(&before, &now, &methods, &mut || { none.copy_owned() });
+    let read = test_own_alike(&before, &now, &methods, || { none.copy_owned() });
     if !(!read) { nikaia_std::abort::assertion_failed("assert(!read)", None, &[]) };
     Ok(())
 }

@@ -6,8 +6,10 @@
 // merge. An expression, a statement and the owner's type are written by the
 // host.
 
+use std::parsing
+
 /// Whether `expr` is the variable `root`.
-fn emit_is_variable(expr: ref Expr, root: winnow_grammar::Symbol) -> bool {
+fn emit_is_variable(expr: ref Expr, root: parsing::Symbol) -> bool {
 	return match expr {
 		Expr::Variable(name, _) => name == root,
 		else => false,
@@ -16,7 +18,7 @@ fn emit_is_variable(expr: ref Expr, root: winnow_grammar::Symbol) -> bool {
 
 /// Whether `target` is a field or an element of the name `root`, at any
 /// depth: `acc.lines`, `acc.rows[i].n`. The name itself is not a part.
-fn emit_a_part_of(target: ref Expr, root: winnow_grammar::Symbol) -> bool {
+fn emit_a_part_of(target: ref Expr, root: parsing::Symbol) -> bool {
 	return match target {
 		Expr::Field { base, .. } => emit_is_variable(base, root) || emit_a_part_of(base, root),
 		Expr::Index { base, .. } => emit_is_variable(base, root) || emit_a_part_of(base, root),
@@ -103,7 +105,7 @@ impl EmitState {
 	/// A fold's step, adapted where the program's own declarations say it has
 	/// to be.
 	///
-	/// ADR-grammar-lowering-v1 D2 refused to infer this from the shape of the body, and was
+	/// ADR-grammar-lowering-v2 D2 refused to infer this from the shape of the body, and was
 	/// right to: `acc.record(m)` and `acc.merged(m)` look identical. What
 	/// changed is that `impl` blocks are lowered now, so this is a lookup in
 	/// what the program declares - `record` takes `&mut self` and returns
@@ -148,8 +150,8 @@ impl EmitState {
 						},
 						else => {},
 					}
-					// **Changed in place, not threaded** (`winnow-grammar` ADR 24
-					// §11): a step whose accumulator is written `&mut` is run by a
+					// **Changed in place, not threaded** (#5902): a
+					// step whose accumulator is written `&mut` is run by a
 					// fold that never moves it. Handed in and back by value, an
 					// accumulator that holds a table was copied in and out once per
 					// item - 7 instructions a row of 1BRC. `&mut _` is all the

@@ -36,6 +36,13 @@
 # what makes the column worth having: a caller that had to assume the worst
 # about `str::len` would have to own everything it ever passes.
 #
+# **A result that can look into something says into what** (ADR-body-steps-v1
+# D4): `returns = "from self"`, or `ref(self)` in the signature. A parameter
+# handed over whole counts as what it looks into itself: a step of a sequence is
+# `from self | f`, since it goes on over the sequence and holds the lambda.
+# `returns = []` says that it looks into nothing the call was given, and only
+# such a line says so: no line means that nobody has said it.
+#
 # **Present, `sync` says which kind of promise it is** (ADR-288). `sync = true`
 # is one the source made and the compiler checked; `sync = "inferred"` is one
 # the body implies, derived from the calls it makes. A caller uses them
@@ -724,6 +731,7 @@ sync = true
 touches = ["stdout write"]
 locks = true
 in_nikaia = true
+once = ["body"]
 signature = "(self: ref io::Stdout, body: fn() sync throws)"
 
 # The four Rust primitives under `io::Stdout` (ADR-platform-layer-v1): the
@@ -942,6 +950,7 @@ pub = false
 panics = false
 sync = true
 touches = []
+returns = []
 signature = "() -> ref rt::Runtime"
 
 # One line naming what started and how, for `--runtime`. `std`'s own (#2304).
@@ -1054,6 +1063,7 @@ iterates = "stream"
 step_throws = ["io::IoError"]
 resumes = ["io::IoError::NotText"]
 touches = ["stdin write"]
+returns = []
 signature = "(; numbered: bool = true) -> Seq[ref String] pauses throws"
 
 # Standard input, one line at a time, **as bytes** (Part III 17.1,
@@ -1081,6 +1091,7 @@ provenance = "untrusted"
 step_throws = ["io::IoError", "io::LineTooLong"]
 resumes = ["io::LineTooLong"]
 touches = ["stdin write"]
+returns = []
 signature = "(; line_cap: i64 = 1048576) -> Seq[io::ByteLine] pauses throws"
 
 # Standard input in chunks as they arrive (Part III 17.1, ADR-019 D1, #3457),
@@ -1100,6 +1111,7 @@ sync = true
 provenance = "untrusted"
 step_throws = ["io::IoError"]
 touches = ["stdin write"]
+returns = []
 signature = "() -> Seq[Bytes] throws"
 
 # **The walks of standard input with a deadline per step**
@@ -1117,6 +1129,7 @@ iterates = "stream"
 step_throws = ["io::IoError", "task::TimedOut"]
 resumes = ["io::IoError::NotText", "task::TimedOut"]
 touches = ["stdin write"]
+returns = []
 signature = "(within: time::Duration; numbered: bool = true) -> Seq[ref String] pauses throws"
 
 [fn."io::byte_lines(within)"]
@@ -1126,6 +1139,7 @@ provenance = "untrusted"
 step_throws = ["io::IoError", "task::TimedOut", "io::LineTooLong"]
 resumes = ["task::TimedOut", "io::LineTooLong"]
 touches = ["stdin write"]
+returns = []
 signature = "(within: time::Duration; line_cap: i64 = 1048576) -> Seq[io::ByteLine] pauses throws"
 
 [fn."io::bytes(within)"]
@@ -1139,6 +1153,7 @@ step_throws = ["io::IoError", "task::TimedOut"]
 throws_sum = ["io::IoError", "task::TimedOut"]
 resumes = ["task::TimedOut"]
 touches = ["stdin write"]
+returns = []
 signature = "(within: time::Duration) -> Seq[Bytes] throws"
 
 # The whole of standard input, as text.
@@ -3088,6 +3103,147 @@ reaches = ["counts"]
 # No `touches` line (ADR-touch-kinds-v2 D6): it reports on the run itself, which every allocation changes; a `memory` kind would only pretend to be finer than everything.
 signature = "() -> i64"
 
+# The room of an emptied list, kept without the type of its items, and one mark
+# per thread (ADR-platform-layer-v1 D2, #6263): primitives of the parser runtime's
+# `Spare` and `KeptSpare`, which decide what is kept. No program names them.
+[type."mem::Room"]
+pub = false
+crosses = true
+
+[fn."mem::Room::new"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "() -> mem::Room"
+
+[fn."mem::Room::bytes"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "(self: ref mem::Room) -> i64"
+
+[fn."mem::Room::take"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "[T](mut self: ref mem::Room) -> Vec[T]"
+
+[fn."mem::Room::put"]
+pub = false
+panics = false
+sync = true
+touches = []
+keeps = ["list"]
+signature = "[T](mut self: ref mem::Room, list: Vec[T])"
+
+[fn."mem::Room::swap_with_thread"]
+pub = false
+panics = false
+sync = true
+# No `touches` line (ADR-touch-kinds-v2 D6): the thread's state is the run's own, as `thread::id`.
+signature = "(mut self: ref mem::Room)"
+
+[fn."mem::thread_is_marked"]
+pub = false
+panics = false
+sync = true
+# No `touches` line (ADR-touch-kinds-v2 D6): the thread's state is the run's own, as `thread::id`.
+signature = "() -> bool"
+
+[fn."mem::mark_thread"]
+pub = false
+panics = false
+sync = true
+# No `touches` line (ADR-touch-kinds-v2 D6): the thread's state is the run's own, as `thread::id`.
+signature = "()"
+
+# Texts that stay where they were put while more are (ADR-platform-layer-v1 D1-D3,
+# ADR-tether-v1): `tether`'s keep, a primitive of the parser runtime's `Texts`,
+# which decides what is kept. `put` appends and moves nothing, so it takes a plain
+# `self`; its view is of the store, and `clear` waits for it. No program names it.
+[type."mem::Texts"]
+pub = false
+crosses = true
+
+[fn."mem::Texts::new"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "() -> mem::Texts"
+
+[fn."mem::Texts::put"]
+pub = false
+panics = false
+sync = true
+touches = []
+keeps = ["text"]
+returns = "from self"
+signature = "(self: ref mem::Texts, text: String) -> ref(self) String"
+
+[fn."mem::Texts::len"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "(self: ref mem::Texts) -> i64"
+
+[fn."mem::Texts::clear"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "(mut self: ref mem::Texts)"
+
+# Bytes of which one stretch was checked as UTF-8, and text cut out of it without
+# checking it again (ADR-platform-layer-v1 D1-D3): `checked-text`'s run, a
+# primitive of the parser runtime's stream. `check` says how far the text goes;
+# changing the bytes takes them out and forgets what was checked.
+[type."mem::Checked"]
+pub = false
+crosses = true
+
+[fn."mem::Checked::new"]
+pub = false
+panics = false
+sync = true
+touches = []
+keeps = ["bytes"]
+signature = "(bytes: Vec[u8]) -> mem::Checked"
+
+[fn."mem::Checked::bytes"]
+pub = false
+panics = false
+sync = true
+touches = []
+returns = "from self"
+signature = "(self: ref mem::Checked) -> ref(self) Array[u8]"
+
+[fn."mem::Checked::check"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "(mut self: ref mem::Checked, start: i64, end: i64) -> i64"
+
+[fn."mem::Checked::text"]
+pub = false
+panics = false
+sync = true
+touches = []
+returns = "from self"
+signature = "(self: ref mem::Checked, start: i64, end: i64) -> ref(self) String?"
+
+[fn."mem::Checked::take_bytes"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "(mut self: ref mem::Checked) -> Vec[u8]"
+
 # ## The name of the calling thread (ADR-401)
 #
 # **`thread::id()` names the thread that calls it with a `thread::Id`**: two
@@ -4019,6 +4175,7 @@ panics = false
 sync = true
 touches = []
 keeps = ["key"]
+returns = "from self"
 signature = "[K, V](mut self: ref collections::HashMap[K, V], key: ?) -> Entry[V]"
 
 # Take every entry out of the map, keeping it.
@@ -4092,7 +4249,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "[K, V](self: ref collections::HashMap[K, V]) -> Seq[ref K] sync sized"
+signature = "[K, V](self: ref collections::HashMap[K, V]) -> Seq[ref(self) K] sync sized"
 
 # How many pairs the map holds.
 [fn."collections::HashMap::len"]
@@ -4394,6 +4551,7 @@ panics = false
 sync = true
 touches = []
 keeps = ["key"]
+returns = "from self"
 signature = "[K, V](mut self: ref collections::BTreeMap[K, V], key: ?) -> Entry[V]"
 
 # What this key names, or nothing where the key is not there.
@@ -4449,7 +4607,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "[K, V](self: ref collections::BTreeMap[K, V]) -> Seq[ref K] sync sized"
+signature = "[K, V](self: ref collections::BTreeMap[K, V]) -> Seq[ref(self) K] sync sized"
 
 # The values, one at a time, in the order of their keys.
 [fn."collections::BTreeMap::values"]
@@ -4457,7 +4615,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "[K, V](self: ref collections::BTreeMap[K, V]) -> Seq[ref V] sync sized"
+signature = "[K, V](self: ref collections::BTreeMap[K, V]) -> Seq[ref(self) V] sync sized"
 
 # The pairs, one at a time, lent, in the order of their keys.
 [fn."collections::BTreeMap::iter"]
@@ -4465,7 +4623,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "[K, V](self: ref collections::BTreeMap[K, V]) -> Seq[(ref K, ref V)] sync sized"
+signature = "[K, V](self: ref collections::BTreeMap[K, V]) -> Seq[(ref(self) K, ref(self) V)] sync sized"
 
 # How many pairs the map holds.
 [fn."collections::BTreeMap::len"]
@@ -4573,7 +4731,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "[K, V](self: ref collections::HashMap[K, V]) -> Seq[ref V] sync sized"
+signature = "[K, V](self: ref collections::HashMap[K, V]) -> Seq[ref(self) V] sync sized"
 
 # The pairs, one at a time, lent: the order is the map's, which is none, as
 # `keys`'s.
@@ -4582,7 +4740,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "[K, V](self: ref collections::HashMap[K, V]) -> Seq[(ref K, ref V)] sync sized"
+signature = "[K, V](self: ref collections::HashMap[K, V]) -> Seq[(ref(self) K, ref(self) V)] sync sized"
 
 # Runs the lambda it is given, so what it does is what the lambda does - which
 # is what `sync(f)` says (ADR-288). Sound because the lambda runs *during* the
@@ -4596,6 +4754,9 @@ pub = true
 panics = false
 sync = "sync(f)"
 # No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v2 §6).
+returns = "from self"
+# Runs `f` at most once: there is one entry, and it has one value (ADR-lambdas-v2 D2).
+once = ["f"]
 signature = "[V](self: Entry[V], f: fn(ref V)) -> Entry[V]"
 
 # The value that is there, putting this one in first where there is none.
@@ -4607,7 +4768,7 @@ panics = false
 sync = true
 touches = []
 keeps = ["value"]
-signature = "[V](self: Entry[V], value: V) -> ref V"
+signature = "[V](self: Entry[V], value: V) -> ref(self) V"
 
 # Also runs its lambda, before it returns.
 # The same as `or_insert`, with the value built only where one is needed.
@@ -4618,7 +4779,9 @@ pub = true
 panics = false
 sync = "sync(f)"
 # No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v2 §6).
-signature = "[V](self: Entry[V], f: fn() -> V) -> ref V"
+# Runs `f` at most once: only where the entry is empty (ADR-lambdas-v2 D2).
+once = ["f"]
+signature = "[V](self: Entry[V], f: fn() -> V) -> ref(self) V"
 
 # The same as `or_insert_with(fn { V() })`: the value that is there, putting in
 # first the one `V()` makes where there is none ([ADR-collections-v4](../../docs/specification/adr/adr-collections-v4.md) D10).
@@ -4632,7 +4795,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "[V](self: Entry[V]) -> ref V"
+signature = "[V](self: Entry[V]) -> ref(self) V"
 
 # `Shared[T]` is the type several parts of a program own at once (Part I 6.2).
 # It is here rather than inferred for the reason the whole of this section is
@@ -4670,7 +4833,7 @@ signature = "[T](self: ref Shared[T]) -> ref(self) T"
 # `examples/` named it as the callee nobody had described, which is what asked
 # for the entry. **The key stays `String::new`** and the spelling is `String()`
 # (ADR-140 D2): the key is what the lowering writes, and the lowering is name
-# for name (ADR-grammar-lowering-v1 D2).
+# for name (ADR-grammar-lowering-v2 D2).
 # Text with nothing in it. It is written `String()`, and `String(capacity: n)`
 # holds room for `n` bytes ahead (#2114). The room is a count: a negative one
 # stops the program, as every count `std` takes (ADR-285 D15).
@@ -5124,6 +5287,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+returns = "from self"
 signature = "[T](self: Vec[T]) -> Seq[T] sync ends sized"
 
 # The pairs, one at a time, **taken out** of the map.
@@ -5136,6 +5300,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+returns = "from self"
 signature = "[K, V](self: collections::HashMap[K, V]) -> Seq[(K, V)] sync sized"
 
 # The same for a `BTreeMap`, in key order (ADR-386).
@@ -5144,6 +5309,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+returns = "from self"
 signature = "[K, V](self: collections::BTreeMap[K, V]) -> Seq[(K, V)] sync ends sized"
 
 # The elements, one at a time, **taken out** of the set (ADR-386).
@@ -5152,6 +5318,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+returns = "from self"
 signature = "[T](self: collections::HashSet[T]) -> Seq[T] sync sized"
 
 # The same for a `BTreeSet`, in order (ADR-386).
@@ -5160,6 +5327,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+returns = "from self"
 signature = "[T](self: collections::BTreeSet[T]) -> Seq[T] sync ends sized"
 
 # --- What is produced step by step, and what walks it ------------------------
@@ -5264,6 +5432,7 @@ panics = false
 sync = "sync(f)"
 throws = "throws(f)"
 touches = []
+returns = "from self | f"
 signature = "[T, U](self: Seq[T], f: fn(T) -> U) -> Seq[U] ends sized"
 
 # A copy of each element, the program's own ([ADR-collections-v4](../../docs/specification/adr/adr-collections-v4.md) D11):
@@ -5277,6 +5446,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+returns = "from self"
 signature = "[T](self: Seq[T]) -> Seq[T] ends sized"
 
 # Only the elements the function says yes to.
@@ -5291,6 +5461,7 @@ throws = "throws(f)"
 touches = []
 # The element type survives a filter. Its function says yes or no: a function
 # type without a result would hand back nothing (#1395).
+returns = "from self | f"
 signature = "[T](self: Seq[T], f: fn(T) -> bool) -> Seq[T] ends"
 
 # --- Reductions and searches over a sequence (self-hosting, LANGUAGE).
@@ -5335,6 +5506,7 @@ pub = true
 panics = false
 sync = "sync(f)"
 touches = []
+returns = "from self | f"
 signature = "[T, U](self: Seq[T], f: fn(T) -> (U?)) -> Seq[U] ends"
 
 # The first value the function gives that is not `null`, or nothing; it stops
@@ -5352,6 +5524,7 @@ pub = true
 panics = false
 sync = "sync(f)"
 touches = []
+returns = "from self | f"
 signature = "[T](self: Seq[T], f: fn(T) -> bool) -> Seq[T] ends"
 
 # The elements from the first one the function says no to.
@@ -5360,6 +5533,7 @@ pub = true
 panics = false
 sync = "sync(f)"
 touches = []
+returns = "from self | f"
 signature = "[T](self: Seq[T], f: fn(T) -> bool) -> Seq[T] ends"
 
 # The last element, or nothing where the sequence is empty. It walks all of it.
@@ -5418,6 +5592,7 @@ pub = true
 panics = false
 sync = "sync(f)"
 touches = []
+returns = "from self | f"
 signature = "[T, U](self: Seq[T], f: fn(T) -> Vec[U]) -> Seq[U]"
 
 # The elements added up; `0` for an empty sequence.
@@ -5459,6 +5634,7 @@ panics = false
 sync = true
 touches = []
 # `ends` on the receiver is the demand: `io::lines().rev()` is `NK2703`.
+returns = "from self"
 signature = "[T](self: Seq[T] ends) -> Seq[T] ends sized"
 
 # Each item with its position, counted from 0, as an `i64`.
@@ -5467,6 +5643,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+returns = "from self"
 signature = "[T](self: Seq[T]) -> Seq[(i64, T)] sync ends sized"
 
 # The items, then the other walk's.
@@ -5475,6 +5652,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+returns = "from self | other"
 signature = "[T](self: Seq[T], other: Seq[T]) -> Seq[T] sync sized"
 
 # One value made of all the items: the lambda is handed what was made so far
@@ -5493,6 +5671,7 @@ panics = false
 sync = true
 touches = []
 ends_by_length = true
+returns = "from self | other"
 signature = "[T, U](self: Seq[T], other: Seq[U]) -> Seq[(T, U)] ends sized"
 
 # The first `n` elements, or all of them where there are fewer.
@@ -5502,6 +5681,7 @@ panics = false
 sync = true
 touches = []
 ends_by_length = true
+returns = "from self"
 signature = "[T](self: Seq[T], n: i64) -> Seq[T] ends sized"
 
 # Everything after the first `n` elements.
@@ -5511,6 +5691,7 @@ panics = false
 sync = true
 touches = []
 ends_by_length = true
+returns = "from self"
 signature = "[T](self: Seq[T], n: i64) -> Seq[T] ends sized"
 
 # The first element, and then every `step`-th after it.
@@ -5522,6 +5703,7 @@ panics = true
 sync = true
 touches = []
 ends_by_length = true
+returns = "from self"
 signature = "[T](self: Seq[T], step: i64) -> Seq[T] ends sized"
 
 # **The list's elements on every core at once** (Part II 12.6,
@@ -5913,6 +6095,8 @@ panics = true
 touches = ["lock read"]
 sync = "sync(f)"
 locks = true
+# The block runs once (Part II 12.2, ADR-lambdas-v2 D2).
+once = ["f"]
 signature = "[T, R](self: ref Locked[T], f: fn(ref T) -> R) -> R"
 
 # **Pause until the block answers `true` of the value** (ADR-281 D39). Each try
@@ -6035,6 +6219,8 @@ panics = true
 touches = ["lock read"]
 sync = "sync(f)"
 locks = true
+# The block runs once (Part II 12.2, ADR-lambdas-v2 D2).
+once = ["f"]
 signature = "[T, R](self: ref SharedMut[T], f: fn(ref T) -> R) -> R"
 
 # **Pause until the block answers `true` of the value** (ADR-281 D39). Each try
@@ -6857,6 +7043,14 @@ sync = true
 touches = []
 views = ["text: borrowed"]
 signature = "(text: ref String) -> f64?"
+
+[fn."text::parse_f32"]
+pub = true
+panics = false
+sync = true
+touches = []
+views = ["text: borrowed"]
+signature = "(text: ref String) -> f32?"
 
 # What the program was started with, and the one type here that says it **may
 # cross a thread** (`crosses`, ADR-005 §1 Group B). Its parts are Rust, so
@@ -9758,6 +9952,7 @@ sync = true
 touches = []
 consumers = ["count", "nth", "last"]
 ensures_each = ["from <= item", "item < self.len()", "turn <= item"]
+returns = "from self"
 signature = "(ref self, set: bytes::ByteSet; from: i64 = 0, scan: bytes::Scan = bytes::Scan::ByBlock) -> Seq[i64] sync"
 
 # How `find_all` goes from one hit to the next (ADR-375 D6): by block, or
@@ -9880,6 +10075,18 @@ sync = true
 touches = []
 ensures = ["result == null || (0 <= result && result < hay.len())"]
 signature = "(hay: ref Bytes, a: u8, b: u8, c: u8) -> i64?"
+
+# **Where the bytes of `needle` first stand in `hay`** (#5898): a platform
+# primitive (ADR-platform-layer-v1 D2), one `memmem::find`, whose search at the
+# machine's width is chosen when the program runs. Not `std`'s surface: the
+# parser runtime's (`parser_runtime`, `bytes.nika`).
+[fn."bytes::first_run"]
+pub = false
+panics = false
+sync = true
+touches = []
+ensures = ["result == null || (0 <= result && result <= hay.len())"]
+signature = "(hay: ref Bytes, needle: ref Bytes) -> i64?"
 
 # A `Bytes` made from a `Vec[u8]`, which is handed over (ADR-373 D2): the
 # vector's memory becomes the buffer and nothing is copied.
@@ -10771,6 +10978,7 @@ panics = false
 sync = true
 touches = []
 ensures_each = ["0 <= item", "item < 64"]
+returns = []
 signature = "(self) -> Seq[i64] sync"
 
 # How many lanes hold.
@@ -11175,6 +11383,16 @@ sync = true
 touches = []
 signature = "(ref mut self, p: text::Pos)"
 
+# **The next `bytes` bytes of the text**, the cursor moved past them; `null`, the
+# cursor where it was, past the end or inside a scalar.
+[fn."text::Cursor::take"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(ref mut self, bytes: i64) -> ref(self) String?"
+views_through = true
+
 # **The text from the cursor to the next `needle`**, the cursor moved past it;
 # `null`, the cursor where it was, where none follows. `needle` is a text or
 # one scalar, as `find`'s is.
@@ -11323,34 +11541,34 @@ signature = "(ref self) -> ref(self) String"
 
 # **The table a grammar interns its names into** (ADR-grammar-input-v1 D10, D12): the caller
 # makes it and hands it to an entry that reaches `ident` or `intern(p)` as
-# `words:`; every `winnow_grammar::Symbol` the parse yields reads its text
+# `words:`; every `parsing::Symbol` the parse yields reads its text
 # here after the call. One table handed to several parses gives one spelling
 # one symbol across all of them. The toolchain's own Nikaia takes it as a
-# parameter too (`words: ref winnow_grammar::InternerContext`).
-[type."winnow_grammar::InternerContext"]
+# parameter too (`words: ref parsing::InternerContext`).
+[type."parsing::InternerContext"]
 pub = true
 
 # An empty table.
-[fn."winnow_grammar::InternerContext::new"]
+[fn."parsing::InternerContext::new"]
 pub = true
 panics = false
 sync = true
 touches = []
-signature = "() -> winnow_grammar::InternerContext"
+signature = "() -> parsing::InternerContext"
 
 # The text a name was interned from.
-[fn."winnow_grammar::InternerContext::resolve"]
+[fn."parsing::InternerContext::resolve"]
 pub = true
 panics = true
 sync = true
 touches = []
-signature = "(self: ref winnow_grammar::InternerContext, symbol: winnow_grammar::Symbol) -> ref(self) String"
+signature = "(self: ref parsing::InternerContext, symbol: ref parsing::Symbol) -> ref(self) String"
 
 # **What an error's position says** (ADR-grammar-variants-v1 D3): the build
 # option `positions:` of a grammar entry. `Lines`, the default, names the line
 # and column; `Offsets` the byte offset and column, for which a stream counts
-# no newlines. The engine's own `winnow_grammar::Positions`.
-[type."winnow_grammar::Positions"]
+# no newlines. The engine's own `parsing::Positions`.
+[type."parsing::Positions"]
 pub = true
 crosses = true
 compares = true
@@ -11360,7 +11578,7 @@ variants = ["Lines", "Offsets"]
 
 # An interned name: the compiler's tree holds one wherever the source wrote a
 # name. A `Copy` handle of one `u32`, compared as that number.
-[type."winnow_grammar::Symbol"]
+[type."parsing::Symbol"]
 pub = true
 crosses = true
 compares = true
@@ -11371,12 +11589,12 @@ hashes = true
 copies = true
 
 # A copy of the handle, which is the handle (0.0.325).
-[fn."winnow_grammar::Symbol::clone"]
+[fn."parsing::Symbol::clone"]
 pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self: ref winnow_grammar::Symbol) -> winnow_grammar::Symbol"
+signature = "(self: ref parsing::Symbol) -> parsing::Symbol"
 
 # An exact signed integer of any size (Part I 2.2, #2706): `std::bigint`,
 # written in Nikaia (`src/bigint.nika`). Not in the prelude.

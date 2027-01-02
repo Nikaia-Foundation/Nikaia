@@ -1,8 +1,8 @@
-# The reference: winnow-grammar's own reader, checks and generator run on
-# every `grammar! { }` of a Rust file, and what Nikaia's port writes compared
-# with it token by token. A workspace of its own. `oracle/crate` is a link to
-# a checkout of keywan-ghadami/winnow-grammar (the macro it compares with),
-# which `compare.sh` makes; it is not committed.
+# The reference: winnow-grammar's own reader and checks run on every
+# `grammar! { }` of a Rust file, whose verdicts Nikaia's port is compared
+# with. A workspace of its own. `oracle/crate` is a link to a checkout of
+# keywan-ghadami/winnow-grammar, which `compare.sh` makes; it is not
+# committed.
 [package]
 name = "oracle"
 version = "0.0.0"

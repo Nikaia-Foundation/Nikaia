@@ -1,0 +1,10 @@
+// #6292 (ADR-platform-layer-v1 D2, ADR-tether-v1 D7): the store of texts that
+// stay where they were put is a primitive of the parser runtime's `Texts`. There
+// is no arena for a program, and it cannot name this one.
+use std::mem
+
+fn main() {
+	let mut texts = mem::Texts()
+	let first = texts.put(f"first")
+	texts.clear()
+}

@@ -11,6 +11,7 @@
 // The ledger is read through `emit_fn_*` helpers that take the function's key,
 // so no contract is held across a call.
 use std::collections
+use std::parsing
 
 /// What the seed table says at the start of a function (ADR-010 D9): where its
 /// hidden type parameters begin, whether it declares any, and whether the
@@ -64,10 +65,10 @@ pub struct EmitSig {
 	pub has_kept: bool,
 	pub kept: EmitLifetimes,
 	pub stores: Vec[EmitPair],
-	pub inner_views: Vec[winnow_grammar::Symbol],
+	pub inner_views: Vec[parsing::Symbol],
 	pub carries_input: collections::BTreeSet[String],
 	pub source_kept: bool,
-	pub source_name: winnow_grammar::Symbol?,
+	pub source_name: parsing::Symbol?,
 }
 
 /// `<'a, T>`, or nothing at all where there is nothing to declare.
@@ -155,7 +156,7 @@ fn emit_code_over_one(params: ref Vec[String]) -> (Vec[String], String) {
 // Whether the function carries `modules_test_only_mark`, which `lower-std`
 // puts on what only a tools file's tests reach (#1160).
 fn emit_fn_only_in_tests(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	attributes: ref Vec[Attribute],
 ) -> bool {
 	let mark = modules_test_only_mark()
@@ -167,7 +168,7 @@ fn emit_fn_only_in_tests(
 	return false
 }
 
-fn emit_same_symbol(one: winnow_grammar::Symbol?, other: winnow_grammar::Symbol) -> bool {
+fn emit_same_symbol(one: parsing::Symbol?, other: parsing::Symbol) -> bool {
 	return match one {
 		symbol => symbol == other,
 		null => false,
@@ -253,13 +254,6 @@ fn emit_a_lock(world: ref EmitWorld, ty: ref Type) -> bool {
 fn emit_is_elided(lifetimes: EmitLifetimes) -> bool {
 	return match lifetimes {
 		EmitLifetimes::Elided => true,
-		else => false,
-	}
-}
-
-fn emit_is_named(lifetimes: EmitLifetimes) -> bool {
-	return match lifetimes {
-		EmitLifetimes::Named => true,
 		else => false,
 	}
 }
@@ -560,6 +554,12 @@ impl EmitState {
 		return c.borrows.clone()
 	}
 
+	/// Whether the result points only into what a parameter views.
+	fn emit_fn_views_through(ref self, key: String) -> bool {
+		let c = self.own_contracts.functions.get(key) ?? return false
+		return c.views_through
+	}
+
 	fn emit_fn_returns(ref self, key: String) -> String? {
 		let c = self.own_contracts.functions.get(key) ?? return null
 		return c.returns.clone()
@@ -656,7 +656,7 @@ impl EmitState {
 	fn emit_how(
 		ref self,
 		sig: ref EmitSig,
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		text: String,
 		viewed: bool,
 		read_only: bool,
@@ -811,7 +811,9 @@ impl EmitState {
 		for each in visited_in_block(body) {
 			match each {
 				Expr::MethodCall { method, args, .. } => {
-					if !args.iter().any(fn(a) { emit_rooted_at(world.words, world.items, a, param) }) {
+					if !args.iter().any(fn(a) {
+						emit_rooted_at(world.words, world.items, a, param)
+					}) {
 						continue
 					}
 					for key in method_keys(world.own_methods, world.words.resolve(method)) {
@@ -827,9 +829,11 @@ impl EmitState {
 					match func {
 						Expr::Variable(callee, _) => {
 							if params.iter().any(fn(p) { p.name == callee })
-								&& args.iter().any(fn(a) { emit_rooted_at(world.words, world.items, a, param) }) {
-								return true
-							}
+								&& args.iter().any(fn(a) {
+									emit_rooted_at(world.words, world.items, a, param)
+								}) {
+									return true
+								}
 						},
 						else => {},
 					}
@@ -1080,7 +1084,7 @@ impl EmitState {
 
 				// **A view handed back out of a parameter that holds views**
 				// (ADR-text-representation-v2 D20).
-				let mut inner_views: Vec[winnow_grammar::Symbol] = []
+				let mut inner_views: Vec[parsing::Symbol] = []
 				if emit_is_elided(lifetimes) && !has_declared_by && !has_kept {
 					match ret_type {
 						ty => {
@@ -1131,6 +1135,20 @@ impl EmitState {
 										&& (lent || changed) {
 										inner_views.push(args[one].name)
 									}
+								} else if carrying.len() > 1
+									&& receiver == null
+									&& self.emit_fn_views_through(key) {
+									// **One changed parameter the result reads past
+									// beside others that hold views** (#5899): the
+									// ledger says every way out is text of what it
+									// views (`keeps_views_through`), so it is over
+									// `'a` as one alone is, and not over its loan.
+									let from = self.emit_fn_borrows(key) ?? []
+									for each in args {
+										if from.contains(emit_text(world, each.name)) {
+											inner_views.push(each.name)
+										}
+									}
 								} else if carrying.len() > 1 {
 									// **Several lent parameters that hold views**
 									// (ADR-views-v5 D16, #3197): a result that
@@ -1146,7 +1164,7 @@ impl EmitState {
 									// views all handed over are `several_at`'s
 									// below (#1523). A method's `self` holds no
 									// views here, so the result is not from it.
-									let mut all: Vec[winnow_grammar::Symbol] = []
+									let mut all: Vec[parsing::Symbol] = []
 									let mut names: Vec[String] = []
 									let mut listed = false
 									let mut handed = false
@@ -1633,7 +1651,7 @@ impl EmitState {
 						}
 					}
 				}
-				let mut source_name: winnow_grammar::Symbol? = null
+				let mut source_name: parsing::Symbol? = null
 				if source_at != null {
 					source_name = args[source_at ?? 0].name
 				} else if !several_at.is_empty() {
@@ -1846,14 +1864,14 @@ impl EmitState {
 						} else if emit_is_inner(sig.lifetimes)
 							&& !self.carries_a_view(world, ty)
 							&& self.emit_fn_result_points_into(key, pname) {
-								// **A lent parameter the `impl`'s `'a` points into**
-								// (#945, #5897): `fn new(source: String) -> Q`
-								// building a `Q<'a>` with a written view field over
-								// `source` is written `source: &'a str`.
-								reference = "&'a "
-							} else {
-								reference = "&"
-							}
+							// **A lent parameter the `impl`'s `'a` points into**
+							// (#945, #5897): `fn new(source: String) -> Q`
+							// building a `Q<'a>` with a written view field over
+							// `source` is written `source: &'a str`.
+							reference = "&'a "
+						} else {
+							reference = "&"
+						}
 					}
 					if is_source && shared && emit_store_source(stores, pname) {
 						source_stored = true
@@ -1941,6 +1959,8 @@ impl EmitState {
 						let runs = !self.emit_fn_keeps(key, pname)
 						let held = walk.code_parameter_runs
 						walk.code_parameter_runs = runs
+						let passes = self.passes_in(world, key, pname)
+						walk.code_parameter_fails = if passes { HELD.clone() } else { "" }
 						let inside = walk.in_parameter
 						walk.in_parameter = true
 						let mut position = how
@@ -2000,6 +2020,16 @@ impl EmitState {
 							let bound = (spelled.strip_prefix("impl ") ?? "").clone()
 							spelled = f"dyn {bound}"
 						}
+						// **Code run at most once is given to the function**
+						// (ADR-lambdas-v2 D2): `impl FnOnce`.
+						if runs
+							&& ty.code != null
+							&& !ty.is_nullable
+							&& !on_a_cycle
+							&& self.emit_fn_code_once(key, pname) {
+							spelled = emit_fn_code_that_runs_once(spelled)
+							reference = ""
+						}
 						// **Code run one call at a time changes what it
 						// captures** (ADR-views-v5 D17), whoever calls:
 						// `&mut impl FnMut`, `&mut impl AsyncFnMut`. Code run
@@ -2025,6 +2055,7 @@ impl EmitState {
 						}
 						walk.in_parameter = inside
 						walk.code_parameter_runs = held
+						walk.code_parameter_fails = ""
 					}
 					// **A `String` the body only reads is a `&str`**
 					// (ADR-text-representation-v2 D5), a list a slice, a `Bytes` a `&[u8]`
@@ -2068,11 +2099,11 @@ impl EmitState {
 						&& plain_list
 						&& !walk.kept_by_trait.contains(pname)
 						&& (spelled.starts_with("&Vec<") || spelled.starts_with("&'r Vec<")) {
-							// `&Vec<T>`, or `&'r Vec<T>` where the result shares
-							// a lifetime with it (#1016); a stored `&'a` and a
-							// kept `&'k` stay as the field or keep spells them.
-							spelled = a_list_read_as_a_slice(spelled)
-						}
+						// `&Vec<T>`, or `&'r Vec<T>` where the result shares
+						// a lifetime with it (#1016); a stored `&'a` and a
+						// kept `&'k` stay as the field or keep spells them.
+						spelled = a_list_read_as_a_slice(spelled)
+					}
 					// **A `ref Bytes` the body keeps takes the `Bytes` with its
 					// owner** (ADR-373 D1, D4).
 					if plain_bytes && self.emit_fn_keeps_bytes(key, at) {
@@ -2218,6 +2249,11 @@ impl EmitState {
 				for each in open {
 					declared.push(each.clone())
 				}
+				// **What the code it is handed fails with** (#6300): the one
+				// hidden type parameter its caller settles.
+				if !self.passing_params(world, key).is_empty() {
+					declared.push(f"{HELD}: nikaia_std::error::Held")
+				}
 				if has_kept && emit_is_kept(kept_lt) {
 					// **What the body made and what it was lent, kept in one
 					// place** (#5128, ADR-tether-v1 D9, D27): the place views
@@ -2318,7 +2354,10 @@ impl EmitState {
 								result = EmitLifetimes::Static
 							} else if !inner_views.is_empty() || self_views {
 								result = EmitLifetimes::Named
-							} else if emit_is_elided(lifetimes) && receiver == null && publishes_either && !lifetimes_of_args {
+							} else if emit_is_elided(lifetimes)
+								&& receiver == null
+								&& publishes_either
+								&& !lifetimes_of_args {
 								// **A published parameter's `'e` is the one
 								// lifetime there is** (ADR-text-representation-v2 D23).
 								result = EmitLifetimes::Each
@@ -2476,6 +2515,30 @@ impl EmitState {
 						clauses.push(f"{each}: nikaia_std::block::DeepSize")
 					}
 				}
+				// **A type parameter whose error goes into the box shows itself
+				// and views nothing** (#6290). A method of a trait may not ask
+				// more than its declaration: its `impl` asks (`emit_item_boxes`).
+				let at_the_impl = self.answers_a_trait(world, key)
+				// So does one whose values a parallel walk takes to other threads.
+				let contract = self.own_contracts.functions.get(key)
+				let asked = [
+					(contract?.boxes?.clone() ?? [], "::core::fmt::Debug + 'static"),
+					(
+						contract?.crosses?.clone() ?? [],
+						"::core::marker::Send + ::core::marker::Sync",
+					),
+				]
+				for (names, bound) in asked {
+					for each in names {
+						let its_own = generics.iter().any(fn(one) {
+							world.words.resolve(one.name) == each
+						})
+						if (!at_the_impl || its_own)
+							&& (!substitutes || walk.specialised_for(each) == null) {
+							clauses.push(f"{each}: {bound}")
+						}
+					}
+				}
 				if !clauses.is_empty() {
 					let joined = clauses.join(", ")
 					ret = f"{ret} where {joined}"
@@ -2602,6 +2665,11 @@ impl EmitState {
 				if owned_version {
 					emitted = f"{emitted}{REBUILDS_OWNED}"
 				}
+				// **The synchronous form of a function written `sync(f)`**
+				// (ADR-288 D31).
+				if world.sync_form {
+					emitted = f"{emitted}__sync"
+				}
 				if emitted == "__nikaia_main" {
 					host.set_main_params(params)
 				}
@@ -2617,7 +2685,7 @@ impl EmitState {
 				let mut pausing: String = ""
 				if call_pauses(self.own_contracts, key)
 					|| declared_pausing
-					|| self.lambda_decides(key) {
+					|| (self.lambda_decides(key) && !world.sync_form) {
 					pausing = "async "
 				}
 				// **What only a tools file's tests reach is built with them**
@@ -2644,6 +2712,10 @@ impl EmitState {
 					// its tests', and one of them may not call it.
 					out.push("#[allow(non_snake_case, dead_code)]\n")
 					out.push(pad)
+				} else if world.sync_form {
+					// A program may hold calls of the other form alone.
+					out.push("#[allow(non_snake_case, dead_code)]\n")
+					out.push(pad)
 				} else if walk.instance || walk.value_copy != null || owned_version {
 					out.push("#[allow(non_snake_case)]\n")
 					out.push(pad)
@@ -2657,6 +2729,12 @@ impl EmitState {
 				// **A copy of a run its callers may read in place** (ADR-views-v5
 				// D35, #4059): where every call is a view, nothing calls it.
 				if !(self.own_contracts.functions.get(key)?.copies_run?.is_empty() ?? true) {
+					out.push("#[allow(dead_code)]\n")
+					out.push(pad)
+				}
+				// **Where every call takes the synchronous form**, nothing calls
+				// the one written `async` (ADR-288 D31).
+				if !world.sync_form && !has_owner && self.lambda_decides(key) {
 					out.push("#[allow(dead_code)]\n")
 					out.push(pad)
 				}
@@ -2793,6 +2871,7 @@ impl EmitState {
 					&& !walk.instance
 					&& !owned_version
 					&& pausing == ""
+					&& !world.sync_form
 					&& checks.is_empty()
 					&& params.len() == args.len()
 					&& emitted == escaped_name(own_name)
@@ -3339,7 +3418,7 @@ fn emit_holds_viewed_text(
 /// generics or a field of a struct of this file. A view read out of such text
 /// points into the value, not into what the value views (#3185).
 pub fn emit_holds_own_text(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	ty: ref Type,
 	mut seen: collections::BTreeSet[String],
@@ -3397,7 +3476,7 @@ fn emit_names_param(ty: ref Type, generics: ref Vec[GenericParam]) -> bool {
 /// The type of the struct of this file named `target`, its own parameters
 /// not written; `null` for any other owner (#3363).
 pub fn emit_struct_named(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	target: String,
 ) -> Type? {
@@ -3428,7 +3507,7 @@ pub fn emit_struct_named(
 
 /// Whether `expr` is the parameter `param` or a chain of fields read off it.
 fn emit_rooted_at(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	expr: ref Expr,
 	param: String,
@@ -3444,7 +3523,7 @@ fn emit_rooted_at(
 /// `null` where it is not known, as of a field whose type names a parameter
 /// of its struct (#5897).
 fn emit_rooted_type(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	expr: ref Expr,
 	param_ty: ref Type,
@@ -3486,7 +3565,7 @@ fn emit_rooted_type(
 /// (`.clone()`, `.len()`, an f-string's hole, a comparison), and the bases of
 /// longer chains of fields, which are judged on their own.
 fn emit_only_looked_at(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	all: ref Vec[ref Expr],
 ) -> collections::BTreeSet[u32] {
 	let mut fine: collections::BTreeSet[u32] = collections::BTreeSet()
@@ -3541,7 +3620,7 @@ fn emit_only_looked_at(
 /// the parameter views (ADR-text-representation-v2 D21): `fn ev_text<'r>(s:
 /// &Sc<'r, 'r>) -> EitherText<'r>`.
 pub fn emit_lends_own_text(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	body: ref Block,
 	param: String,
@@ -3736,7 +3815,7 @@ fn emit_bound_or_assigned_here(block: ref Block) -> Vec[u32] {
 /// Whether a variant's pattern `E::V(a, b)` over an enum of this file binds a
 /// part whose uses in `body` lend text it holds itself (#2417).
 fn emit_arm_lends_own_text(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	body: ref Block,
 	pattern: ref MatchPattern,
@@ -3744,7 +3823,7 @@ fn emit_arm_lends_own_text(
 	mut callers: collections::BTreeSet[String],
 ) -> bool {
 	match pattern {
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, parts, .. } => {
 			if path.is_empty() || !scrutinee.generics.is_empty() || scrutinee.is_nullable {
 				return false
 			}
@@ -3761,7 +3840,7 @@ fn emit_arm_lends_own_text(
 											let mut at = 0
 											while at < parts.len() && at < types.len() {
 												match parts[at] {
-													MatchPattern::Path(segments) => {
+													MatchPattern::Path(segments, ..) => {
 														if segments.len() == 1 {
 															let bound = words
 																.resolve(segments[0])
@@ -3817,7 +3896,7 @@ fn emit_arm_lends_own_text(
 /// taken for one on the way to itself (#2417). A `false` found while a cycle
 /// was cut (`|cut`) is not kept, since the cut call may still lend.
 fn emit_callee_lends_own_text(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	callee: String,
 	at: i64,
@@ -3917,7 +3996,7 @@ fn emit_callee_lends_own_text(
 /// type this file does not declare, other than the scalars and the
 /// collections, whose elements decide.
 pub fn emit_may_hold_a_view(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	ty: ref Type,
 	mut seen: collections::BTreeSet[String],
@@ -3977,9 +4056,6 @@ pub fn emit_may_hold_a_view(
 	return true
 }
 
-/// **The trait of code that may change what it captures** (ADR-views-v5 D17):
-/// `impl Fn(..)` is `impl FnMut(..)`, `impl AsyncFn(..)` `impl AsyncFnMut(..)`,
-/// and the same behind `dyn` or `for<'call>`.
 impl EmitState {
 	/// **Whether a function runs its parameter of code `param` from tasks at
 	/// once** (ADR-views-v5 D17): the file's own walk, or the function's ledger
@@ -3990,6 +4066,13 @@ impl EmitState {
 		}
 		let contract = self.own_contracts.functions.get(key) ?? return false
 		return contract.at_once.contains(param)
+	}
+
+	/// **Whether a function runs its parameter of code `param` at most once**
+	/// (ADR-lambdas-v2 D2): it takes the code whole, as `impl FnOnce`.
+	fn emit_fn_code_once(ref self, key: String, param: String) -> bool {
+		let contract = self.own_contracts.functions.get(key) ?? return false
+		return contract.once.contains(param)
 	}
 }
 
@@ -4131,18 +4214,31 @@ fn emit_fn_code_that_crosses(spelled: String) -> String {
 	return f"({spelled} + std::marker::Send + std::marker::Sync)"
 }
 
+/// **The trait of code that may change what it captures** (ADR-views-v5 D17):
+/// `impl Fn(..)` is `impl FnMut(..)`, `impl AsyncFn(..)` `impl AsyncFnMut(..)`,
+/// and the same behind `dyn` or `for<'call>`.
 fn emit_fn_code_that_changes(spelled: String) -> String {
+	return emit_fn_code_as(spelled, "FnMut")
+}
+
+/// **The trait of code run at most once** (ADR-lambdas-v2 D2), which may give
+/// away what it captures: `impl FnOnce(..)`, `impl AsyncFnOnce(..)`.
+fn emit_fn_code_that_runs_once(spelled: String) -> String {
+	return emit_fn_code_as(spelled, "FnOnce")
+}
+
+fn emit_fn_code_as(spelled: String, kind: String) -> String {
 	let async_at = spelled.find("AsyncFn(")
 	if async_at != null {
 		let at = async_at ?? return spelled.clone()
 		let before = spelled.before(at.start)
 		let after = spelled.after(at.end)
-		return f"{before}AsyncFnMut({after}"
+		return f"{before}Async{kind}({after}"
 	}
 	let at = spelled.find("Fn(") ?? return spelled.clone()
 	let before = spelled.before(at.start)
 	let after = spelled.after(at.end)
-	return f"{before}FnMut({after}"
+	return f"{before}{kind}({after}"
 }
 
 /// **A `text::Match` taken by value has a lifetime of its own** (#3166): below

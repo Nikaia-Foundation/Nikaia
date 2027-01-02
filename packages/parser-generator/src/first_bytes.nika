@@ -42,7 +42,7 @@
 // what follows is known, the byte is in both sets. `not(p)` says nothing:
 // `not("ab")` matches at an `a` too.
 //
-// Only the fast pass consults the sets (see `rt::first_byte`): an
+// Only the fast pass consults the sets (see `choice_of`): an
 // alternative that was not tried contributes nothing to `expected one of: …`,
 // so the diagnosing pass tries them all, as it always has.
 
@@ -153,12 +153,12 @@ fn one_byte(b: i64) -> ByteSet {
 }
 
 // What may stand at a position: one of these bytes, or the end of the input.
-struct Next {
-	bytes: ByteSet,
-	end: bool,
+pub struct Next {
+	pub bytes: ByteSet,
+	pub end: bool,
 }
 
-fn next_nothing() -> Next {
+pub fn next_nothing() -> Next {
 	return Next { bytes: byte_set(), end: false }
 }
 
@@ -168,19 +168,19 @@ fn next_anything() -> Next {
 }
 
 impl Next {
-	fn or(ref self, other: ref Next) -> Next {
+	pub fn or(ref self, other: ref Next) -> Next {
 		let mut bytes = self.bytes.clone()
 		bytes.union(other.bytes)
 		return Next { bytes: bytes, end: self.end || other.end }
 	}
 
-	fn and(ref self, other: ref Next) -> Next {
+	pub fn and(ref self, other: ref Next) -> Next {
 		let mut bytes = self.bytes.clone()
 		bytes.intersect(other.bytes)
 		return Next { bytes: bytes, end: self.end && other.end }
 	}
 
-	fn same(ref self, other: ref Next) -> bool {
+	pub fn same(ref self, other: ref Next) -> bool {
 		return self.end == other.end && self.bytes.same(other.bytes)
 	}
 }
@@ -302,19 +302,20 @@ pub fn first_bytes_new(g: ref GrammarDefinition) -> FirstBytes {
 }
 
 impl FirstBytes {
-	// The bytes an alternative can begin with, or `null` if it may begin
-	// with anything or match nothing at all.
+	// What an alternative can begin with, or `null` if it may begin with any
+	// byte. `eof` begins at the end alone, so one that matches nothing but
+	// there is known too.
 	//
 	// `trivia_skipped`: the alternative begins where a whitespace skip has
 	// just run - a syntactic rule's alternatives, whose skip is hoisted out of
 	// them. Only there does a syntactic rule called first begin at its own
 	// first token: anywhere else its skip may consume whitespace first.
-	pub fn alternative(ref self, pattern: ref Vec[ModelPattern], trivia_skipped: bool) -> ByteSet? {
+	pub fn alternative(ref self, pattern: ref Vec[ModelPattern], trivia_skipped: bool) -> Next? {
 		let begins = self.sequence(pattern, trivia_skipped).any()
-		if begins.end || begins.bytes.is_full() {
+		if begins.bytes.is_full() {
 			return null
 		}
-		return begins.bytes
+		return begins
 	}
 
 	fn sequence(ref self, pattern: ref Vec[ModelPattern], trivia_skipped: bool) -> Start {
@@ -406,6 +407,117 @@ impl FirstBytes {
 		}
 	}
 
+	// **The bytes the grammar's whitespace begins with**, where at any other
+	// byte a skip finds nothing, does nothing and matches: the fast pass then
+	// goes on without calling it. `null` where that is not certain.
+	pub fn blanks(ref self) -> ByteSet? {
+		if !self.rules.contains_key("WS") {
+			return byte_set_of(['\t' as i64, '\r' as i64, ' ' as i64, ' ' as i64])
+		}
+		if !self.finds_nothing("WS", []) || !self.is_quiet("WS") {
+			return null
+		}
+		let begins = self.known("WS").unskipped.consuming.bytes
+		if begins.is_full() {
+			return null
+		}
+		return begins
+	}
+
+	// Whether a call of the rule `name` matches nothing where it has nothing to
+	// consume: one of its alternatives only asks for what may be missing.
+	// `within` are the rules the question is asked for already.
+	fn finds_nothing(ref self, name: String, within: ref Vec[String]) -> bool {
+		if within.contains(name) {
+			return false
+		}
+		let rule = self.rules[name] ?? return false
+		if rule.params.len() > 0 {
+			return false
+		}
+		let mut inside = within.clone()
+		inside.push(name.clone())
+		return rule.variants.iter().any(fn(v) { self.may_be_missing(v.pattern, inside) })
+	}
+
+	fn may_be_missing(
+		ref self,
+		pattern: ref Vec[ModelPattern],
+		within: ref Vec[String],
+	) -> bool {
+		for p in pattern {
+			let missing = match p {
+				ModelPattern::Optional(_) => true
+				ModelPattern::Repeat(_) => true
+				ModelPattern::Bounded(_, min, _, _) => min == 0
+				ModelPattern::Group(_, alts) => alts.iter().any(fn(a) {
+					self.may_be_missing(a.seq, within)
+				})
+				ModelPattern::RuleCall(_, path, generics, args) => {
+					let name = path_ident(path) ?? return false
+					if generics.len() > 0 || args.len() > 0 {
+						return false
+					}
+					if self.rules.contains_key(name) {
+						self.finds_nothing(name, within)
+					} else {
+						name == "multispace0" || name == "space0" || name == "empty"
+					}
+				}
+				else => false
+			}
+			if !missing {
+				return false
+			}
+		}
+		return true
+	}
+
+	// Whether no action runs in a call of the rule `name`, whatever it matches.
+	fn is_quiet(ref self, name: String) -> bool {
+		let mut asked: collections::HashSet[String] = collections::HashSet()
+		let mut names: Vec[String] = [name.clone()]
+		while names.len() > 0 {
+			let next = names.pop() ?? ""
+			if !asked.insert(next.clone()) {
+				continue
+			}
+			match self.rules[next] {
+				rule => {
+					let mut inside: Vec[ModelPattern] = []
+					for v in rule.variants {
+						if !does_nothing(v.action) {
+							return false
+						}
+						for p in v.pattern {
+							inside.push(p.clone())
+						}
+					}
+					while inside.len() > 0 {
+						let p = inside.pop() ?? ModelPattern::Cut
+						match p {
+							ModelPattern::RuleCall(_, path, _, _) => {
+								names.push(path_ident(path) ?? return false)
+							}
+							ModelPattern::Group(_, alts) => {
+								if alts.iter().any(fn(a) { a.action != null }) {
+									return false
+								}
+							}
+							ModelPattern::Guard(_, _) => return false
+							else => {}
+						}
+						for q in children(p) {
+							inside.push(q)
+						}
+					}
+				}
+				null => {}
+			}
+		}
+		return true
+	}
+
 	// What is known so far of a call of the grammar's rule `name`.
 	fn known(ref self, name: String) -> RuleStarts {
 		return self.starts[name]?.clone()
@@ -476,9 +588,9 @@ fn fb_is_template(rule: ref Rule) -> bool {
 	return false
 }
 
-// The builtins whose first byte is known, and `empty`, which consumes
-// nothing. Every other one - `any`, `eof`, the `*0` runs, the numbers with a
-// sign - says nothing.
+// The builtins whose first byte is known, `empty`, which consumes nothing, and
+// `eof`, which consumes nothing either and matches at the end alone. Every
+// other one - `any`, the `*0` runs, the numbers with a sign - says nothing.
 fn fb_builtin(name: String) -> Start {
 	// `raw_ident` is the ASCII class or a wide alphanumeric character, whose
 	// first byte is a UTF-8 lead byte.
@@ -509,6 +621,8 @@ fn fb_builtin(name: String) -> Start {
 		['\t' as i64, '\t' as i64, ' ' as i64, ' ' as i64]
 	} else if name == "multispace1" {
 		['\t' as i64, '\r' as i64, ' ' as i64, ' ' as i64]
+	} else if name == "line_ending" {
+		['\n' as i64, '\n' as i64, '\r' as i64, '\r' as i64]
 	} else if name == "string" {
 		['"' as i64, '"' as i64]
 	} else if name == "char" {
@@ -518,6 +632,18 @@ fn fb_builtin(name: String) -> Start {
 	}
 	if name == "empty" {
 		return start_transparent()
+	}
+	if name == "eof" {
+		return Start {
+			consuming: next_nothing(),
+			empty: Next { bytes: byte_set(), end: true },
+		}
+	}
+	if name == "multispace0" {
+		return fb_builtin("multispace1").optional()
+	}
+	if name == "space0" {
+		return fb_builtin("space1").optional()
 	}
 	if ranges.len() == 0 {
 		return start_unknown()

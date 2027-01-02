@@ -15,6 +15,7 @@
 // loop's again until nothing changes.
 
 use std::collections
+use std::parsing
 
 /// What a value is of the parameter `of`, by its **size** and by its
 /// **height**, each `PART_NONE`, `PART_KEPT` (no larger) or `PART_SMALLER`.
@@ -131,7 +132,7 @@ struct PartsAround {
 pub fn recursion_parts(
 	mut graph: RecGraph,
 	programs: ref Vec[ref Program],
-	words: ref Vec[ref winnow_grammar::InternerContext],
+	words: ref Vec[ref parsing::InternerContext],
 	facts: ref Vec[ref CheckFacts],
 	own: ref Ledger,
 	library: ref Ledger,
@@ -284,7 +285,7 @@ pub fn recursion_parts(
 /// The whole numbers the package names, each name that stands for one alone.
 fn parts_constants(
 	programs: ref Vec[ref Program],
-	words: ref Vec[ref winnow_grammar::InternerContext],
+	words: ref Vec[ref parsing::InternerContext],
 ) -> collections::BTreeMap[String, i64] {
 	let mut out: collections::BTreeMap[String, i64] = collections::BTreeMap()
 	let mut several: collections::BTreeSet[String] = collections::BTreeSet()
@@ -331,7 +332,7 @@ fn parts_literal(expr: ref Expr) -> i64? {
 fn parts_constant(
 	walk: ref PartsWalk,
 	expr: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	around: ref PartsAround,
 ) -> i64? {
 	return match expr {
@@ -507,7 +508,7 @@ fn parts_function(
 	item: ref Item,
 	owner: String,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	facts: ref CheckFacts,
 	own: ref Ledger,
 	library: ref Ledger,
@@ -603,7 +604,7 @@ fn parts_function(
 fn parts_built(
 	ty: ref Type,
 	own: ref Ledger,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return !ty.is_nullable
 		&& (own.types.contains_key(words.resolve(ty.name)) || ty.is_tuple && ty.generics.iter().any(fn(part) {
@@ -699,7 +700,7 @@ fn parts_change(
 	effect: ref PartsEffect,
 	env: ref collections::BTreeMap[String, i64],
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	facts: ref CheckFacts,
 	own: ref Ledger,
 	library: ref Ledger,
@@ -868,7 +869,7 @@ fn parts_type_holds(ty: ref Ty, wanted: String, own: ref Ledger) -> i64 {
 /// other.
 fn parts_lowest(
 	value: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 ) -> String {
 	let written = match value {
@@ -900,7 +901,7 @@ fn parts_assign(
 	op: bool,
 	env: ref collections::BTreeMap[String, i64],
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	facts: ref CheckFacts,
 	own: ref Ledger,
 	library: ref Ledger,
@@ -954,7 +955,7 @@ fn parts_lent(
 	expr: ref Expr,
 	env: ref collections::BTreeMap[String, i64],
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	facts: ref CheckFacts,
 	own: ref Ledger,
 	library: ref Ledger,
@@ -1023,7 +1024,7 @@ fn parts_lent(
 fn parts_lent_block(
 	block: ref Block,
 	env: ref collections::BTreeMap[String, i64],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[i64],
 ) {
 	for stmt in block.stmts {
@@ -1106,7 +1107,7 @@ fn parts_put(
 	handed: ref Vec[RecHanded],
 	env: ref collections::BTreeMap[String, i64],
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	facts: ref CheckFacts,
 	own: ref Ledger,
 	library: ref Ledger,
@@ -1171,7 +1172,7 @@ fn parts_block(
 	block: ref Block,
 	env: ref collections::BTreeMap[String, i64],
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	facts: ref CheckFacts,
 	own: ref Ledger,
 	library: ref Ledger,
@@ -1489,7 +1490,7 @@ fn parts_returned(mut walk: PartsWalk, given: ref Vec[RecPart]) {
 }
 
 /// Whether a `for` walks the fields of a type at compile time.
-fn parts_walks_fields(iter: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+fn parts_walks_fields(iter: ref Expr, words: ref parsing::InternerContext) -> bool {
 	return match iter {
 		Expr::Path(segments, _) => words.resolve(segments.last() ?? return false) == "fields",
 		else => false,
@@ -1498,7 +1499,7 @@ fn parts_walks_fields(iter: ref Expr, words: ref winnow_grammar::InternerContext
 
 /// Whether what is walked numbers its elements: a pair of a number and an
 /// element is a new value, as large as its list may be.
-fn parts_numbered(iter: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+fn parts_numbered(iter: ref Expr, words: ref parsing::InternerContext) -> bool {
 	return match iter {
 		Expr::MethodCall { receiver, method, .. } => words.resolve(method) == "enumerate"
 			|| parts_numbered(receiver, words),
@@ -1514,18 +1515,18 @@ fn parts_pattern(
 	on: ref Vec[RecPart],
 	roots: ref collections::BTreeSet[i64],
 	kind: bool,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut env: collections::BTreeMap[String, i64],
 	mut bound: collections::BTreeSet[String],
 ) {
 	match pattern {
-		MatchPattern::Path(segments) => {
+		MatchPattern::Path(segments, ..) => {
 			// A bare name is the value itself.
 			if segments.len() == 1 {
 				parts_named(walk, words.resolve(segments.first() ?? return), on, roots, env, bound)
 			}
 		},
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, parts, .. } => {
 			let mut inside = parts_within(on, !path.is_empty())
 			// **A type taken apart**: what a list, a map or an option is of is
 			// smaller, and a struct's name hands no part out, since its fields
@@ -1709,7 +1710,7 @@ fn parts_argument(
 	soon: bool,
 	env: ref collections::BTreeMap[String, i64],
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	facts: ref CheckFacts,
 	own: ref Ledger,
 	library: ref Ledger,
@@ -1776,7 +1777,7 @@ fn parts_expr(
 	expr: ref Expr,
 	env: ref collections::BTreeMap[String, i64],
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	facts: ref CheckFacts,
 	own: ref Ledger,
 	library: ref Ledger,
@@ -2166,7 +2167,7 @@ fn parts_expr(
 				let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
 				parts_pattern(walk, arm.pattern, on, lent, kind, words, inside, bound)
 				match arm.pattern {
-					MatchPattern::Path(segments) => {
+					MatchPattern::Path(segments, ..) => {
 						if segments.len() == 1 {
 							let found = seen_value(
 								walk,
@@ -2491,7 +2492,7 @@ fn parts_method_call(
 	config: ref Vec[ConfigArg],
 	env: ref collections::BTreeMap[String, i64],
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	facts: ref CheckFacts,
 	own: ref Ledger,
 	library: ref Ledger,

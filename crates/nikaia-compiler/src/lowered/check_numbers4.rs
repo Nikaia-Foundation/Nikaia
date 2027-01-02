@@ -92,7 +92,7 @@ impl CheckState {
         match expr {
             Expr::Field { base, name, .. } => {
                 let base = nikaia_std::boxed::open(base); let name = *name;
-                let field: String = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
+                let field: String = nikaia_std::block::Text::from(world.words.resolve(&name).to_string());
                 { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.open_tuple_of(world, base).iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                     let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, part) = __nikaia_item; 
                     if nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 20, "{}", __nikaia_f0) == field { return part; }
@@ -147,7 +147,7 @@ impl CheckState {
         match expr {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let local = match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+                let local = match self.binding(world.words.resolve(&name)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
                 self.open_part_roots(&nikaia_std::index::or(match *nikaia_std::index::get(&self.flow.open_parts, &local.id) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
@@ -193,7 +193,7 @@ impl CheckState {
         match expr {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let local = match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+                let local = match self.binding(world.words.resolve(&name)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
                 self.open_part_roots(&nikaia_std::index::or(match *nikaia_std::index::get(&self.flow.open_tuple_lists, &local.id) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
@@ -202,7 +202,7 @@ impl CheckState {
             Expr::MethodCall { receiver, method, types, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 if !args.is_empty() || !types.is_empty() { return vec![]; }
-                let word = world.words.resolve(method);
+                let word = world.words.resolve(&method);
                 if word == "clone" { return break '__nikaia_again receiver; }
                 if word != "collect" { return vec![]; }
                 let walked = self.walk_node(world, receiver);
@@ -225,10 +225,10 @@ impl CheckState {
     pub(crate) fn open_part_roots(&self, parts: &[i64]) -> Vec<i64> { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, move |part| { if an_open_part(part) { self.open_root(part) } else { part } }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn open_tuples_written(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, items: &[Expr], name: &str, span: &Span) -> Vec<i64> { self.open_tuples_in(world, ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}[…]", __nikaia_f0), span) }
+    pub(crate) fn open_tuples_written(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, items: &[Expr], name: &str, span: &Span) -> Vec<i64> { self.open_tuples_in(world, &::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}[…]", __nikaia_f0), span) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn open_tuples_in(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, items: Vec<&Expr>, name: &str, span: &Span) -> Vec<i64> {
+    pub(crate) fn open_tuples_in(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, items: &[&Expr], name: &str, span: &Span) -> Vec<i64> {
         let mut out: Vec<i64> = vec![];
         let first = match items.first() { Some(__nikaia_value) => __nikaia_value, None => return out };
         let width = self.open_tuple_width(world, first);
@@ -267,7 +267,7 @@ impl CheckState {
                     let held = match item {
                         Expr::Tuple(parts, _) => {
                             let part = match parts.get::<usize>(nikaia_std::count::of(i)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            self.open_tuples_in(world, vec![part], &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = i] 21 + nikaia_std::block::room(__nikaia_f0), "{}.{}", __nikaia_f0, __nikaia_f1), span)
+                            self.open_tuples_in(world, &vec![part], &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = i] 21 + nikaia_std::block::room(__nikaia_f0), "{}.{}", __nikaia_f0, __nikaia_f1), span)
                         },
                         _ => self.open_nest_of(nikaia_std::index::or(self.open_tuple_of(world, item).get::<usize>(nikaia_std::count::of(i)).copied(), || -1)),
                     };
@@ -399,7 +399,7 @@ impl CheckState {
         match expr {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let local = match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let local = match self.binding(world.words.resolve(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 let at: i64 = match (*nikaia_std::index::get(&self.flow.open_elements, &local.id)).copied() { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None };
                 let levels: i64 = nikaia_std::index::or(*nikaia_std::index::get(&self.flow.open_levels, &local.id), || 1);
                 return Some((at, levels));
@@ -414,12 +414,12 @@ impl CheckState {
             Expr::Field { base, name: field, .. } => {
                 let base = nikaia_std::boxed::open(base); let field = *field;
                 let held: String = match base {
-                    Expr::Variable(name, _) => { let name = *name; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(name)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0) },
+                    Expr::Variable(name, _) => { let name = *name; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(&name)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0) },
                     _ => return None,
                 };
                 let local = match self.binding(&held) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 let opens = match self.flow.open_fields.get(&local.id) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                let wanted: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(field)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+                let wanted: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(&field)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
                 for open in opens.iter() { if open.0 == wanted { return Some((open.1, open.2)); } }
                 return None;
             },
@@ -427,11 +427,11 @@ impl CheckState {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 let collected = self.open_collected(world, expr);
                 if collected.is_some() { return Some((nikaia_std::index::or(collected, || 0), 1)); }
-                if !args.is_empty() || world.words.resolve(method) != "get" { return None; }
+                if !args.is_empty() || world.words.resolve(&method) != "get" { return None; }
                 let held: String = match receiver {
                     Expr::Variable(name, _) => {
                         let name = *name;
-                        let local = match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                        let local = match self.binding(world.words.resolve(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
                         nikaia_std::index::or(a_named_type(&local.ty), || "".into())
                     },
                     _ => return None,
@@ -473,8 +473,8 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn element_of_a_name(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: winnow_grammar::Symbol, index: &Expr) -> Option<CheckConstant> {
-        let local = match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    pub(crate) fn element_of_a_name(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: parsing::Symbol, index: &Expr) -> Option<CheckConstant> {
+        let local = match self.binding(world.words.resolve(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let elements = match *nikaia_std::index::get(&self.flow.list_constants, &local.id) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let at = match self.constant_of(world, index) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if at.value.negative || at.value.magnitude >= elements.len() as i64 as u64 { return None; }
@@ -493,7 +493,7 @@ impl CheckState {
         match expr {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let found = self.binding(world.words.resolve(name));
+                let found = self.binding(world.words.resolve(&name));
                 if found.is_some() {
                     let local = match found { Some(__nikaia_value) => __nikaia_value, None => return out };
                     if local.open_number.is_some() { out.push(self.open_root(nikaia_std::index::or(local.open_number, || 0))); }
@@ -582,7 +582,7 @@ impl CheckState {
             Expr::Index { .. } => self.open_element_of(world, expr).is_some() && !self.a_read_of_a_map(world, expr),
             Expr::Field { .. } => self.open_part_of(world, expr).is_some(),
             Expr::Call { args, .. } => self.a_call_of_numbers(world, args),
-            Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; self.a_method_of_a_number(receiver) && self.number_shaped(world, receiver) || self.flow.open_items.contains_key(&(id_of(expr) as i64)) || world.words.resolve(method) == "or_insert" && check_core_call_on_entry_values(self, world, receiver) >= 0 },
+            Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; self.a_method_of_a_number(receiver) && self.number_shaped(world, receiver) || self.flow.open_items.contains_key(&(id_of(expr) as i64)) || world.words.resolve(&method) == "or_insert" && check_core_call_on_entry_values(self, world, receiver) >= 0 },
             Expr::If { .. } => self.a_choice_of_numbers(world, expr),
             Expr::Match { .. } => self.a_choice_of_numbers(world, expr),
             Expr::Async(..) => self.a_choice_of_numbers(world, expr),
@@ -597,7 +597,7 @@ impl CheckState {
     pub(crate) fn a_read_of_a_map(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         let base: String = match expr {
             Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); match base {
-                Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
+                Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(&name).to_string()) },
                 _ => return false,
             } },
             _ => return false,
@@ -619,8 +619,8 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_name_of_an_open_number(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: winnow_grammar::Symbol, node: i64) -> bool {
-        let local = match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    pub(crate) fn a_name_of_an_open_number(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: parsing::Symbol, node: i64) -> bool {
+        let local = match self.binding(world.words.resolve(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         local.open_number.is_some() && (!check_core_ops_nullable(&local.ty) || self.facts.narrowed_reads.contains_key(&node))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -632,7 +632,7 @@ impl CheckState {
                 if !view && is_hull(name) && args.len() == 1 && (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_open() {
                     return match value {
                         Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); match func {
-                            Expr::Variable(called, _) => { let called = *called; is_hull(world.words.resolve(called)) && args.len() == 1 && self.number_shaped(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) },
+                            Expr::Variable(called, _) => { let called = *called; is_hull(world.words.resolve(&called)) && args.len() == 1 && self.number_shaped(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) },
                             _ => false,
                         } },
                         _ => false,
@@ -649,16 +649,16 @@ impl CheckState {
         match expr {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let local = match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                let local = match self.binding(world.words.resolve(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 self.flow.open_hulls.contains(&local.id) && !is_a_hull_type(&local.ty)
             },
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                if !args.is_empty() || world.words.resolve(method) != "get" { return false; }
+                if !args.is_empty() || world.words.resolve(&method) != "get" { return false; }
                 return match receiver {
                     Expr::Variable(name, _) => {
                         let name = *name;
-                        let local = match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                        let local = match self.binding(world.words.resolve(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
                         self.flow.open_hulls.contains(&local.id) && is_a_hull_type(&local.ty)
                     },
                     _ => false,
@@ -770,7 +770,7 @@ pub(crate) fn number_variable_name(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
     match expr {
         Expr::Variable(name, _) => {
             let name = *name;
-            return Some(nikaia_std::block::Text::from(world.words.resolve(name).to_string()));
+            return Some(nikaia_std::block::Text::from(world.words.resolve(&name).to_string()));
         },
         _ => { return None; },
     }
@@ -780,7 +780,7 @@ pub(crate) fn number_variable_name(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
 // this was written - see `contracts::sync`.
 pub(crate) fn number_collected_walk<'r>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &'r Expr) -> Option<&'r Expr> {
     match expr {
-        Expr::MethodCall { receiver, method, types, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; if args.is_empty() && types.is_empty() && world.words.resolve(method) == "collect" { Some(receiver) } else { None } },
+        Expr::MethodCall { receiver, method, types, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; if args.is_empty() && types.is_empty() && world.words.resolve(&method) == "collect" { Some(receiver) } else { None } },
         _ => None,
     }
 }
@@ -791,13 +791,13 @@ pub(crate) fn number_list_name(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
     match value {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            let word = world.words.resolve(method);
+            let word = world.words.resolve(&method);
             if word == "clone" { return number_variable_name(world, receiver); }
             if word == "collect" && args.is_empty() {
                 match receiver {
                     Expr::MethodCall { receiver: list, method: step, args: none, .. } => {
                         let list = nikaia_std::boxed::open(list); let step = *step;
-                        if world.words.resolve(step) == "iter" && none.is_empty() { return number_variable_name(world, list); }
+                        if world.words.resolve(&step) == "iter" && none.is_empty() { return number_variable_name(world, list); }
                     },
                     _ => { },
                 }
@@ -972,7 +972,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_number_typed(&mut self, number: i64) {
-        let entry = match self.flow.open_numbers.get_mut(&self.open_root(number)) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let entry = match ({ let __nikaia_arg0 = &self.open_root(number); self.flow.open_numbers.get_mut(__nikaia_arg0) }) { Some(__nikaia_value) => __nikaia_value, None => return };
         entry.typed = true;
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1007,13 +1007,13 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn open_number_let(&mut self, number: i64, value: i64, at: i64) {
-        let entry = match self.flow.open_numbers.get_mut(&self.open_root(number)) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let entry = match ({ let __nikaia_arg0 = &self.open_root(number); self.flow.open_numbers.get_mut(__nikaia_arg0) }) { Some(__nikaia_value) => __nikaia_value, None => return };
         entry.lets.push((value, at));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn open_number_arm(&mut self, number: i64, body: i64, name: String) {
-        let entry = match self.flow.open_numbers.get_mut(&self.open_root(number)) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let entry = match ({ let __nikaia_arg0 = &self.open_root(number); self.flow.open_numbers.get_mut(__nikaia_arg0) }) { Some(__nikaia_value) => __nikaia_value, None => return };
         entry.arms.push((body, name));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1025,7 +1025,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn an_open_number_where_none_fits(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty, value: &Expr, span: &Span, what: &str, message: &mut impl ::core::ops::FnMut(&str, &str) -> String) -> bool {
+    pub(crate) fn an_open_number_where_none_fits(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty, value: &Expr, span: &Span, what: &str, message: impl ::core::ops::FnOnce(&str, &str) -> String) -> bool {
         let hulled = found.unseen().is_open() && self.a_read_of_an_open_hull(world, value);
         if !hulled && (!found.is_open() || !self.number_shaped(world, value)) { return false; }
         let asked = if hulled { want.unseen() } else { want.clone() };
@@ -1234,7 +1234,7 @@ pub(crate) fn open_part_type(ty: &Ty, i: i64, width: i64) -> Ty {
 // this was written - see `contracts::sync`.
 pub(crate) fn open_walk_param_names(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, lambda: &Expr) -> Vec<String> {
     match lambda {
-        Expr::Closure { params, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |p| { nikaia_std::block::Text::from(world.words.resolve(*p).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }),
+        Expr::Closure { params, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |p| { nikaia_std::block::Text::from(world.words.resolve(p).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }),
         _ => vec![],
     }
 }
@@ -1252,7 +1252,7 @@ pub(crate) fn open_walk_item_params(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
             let mut at: i64 = 0;
             for p in params.iter() {
                 let p = *p;
-                if at < types.len() as i64 && open_walk_an_item(unsafe { nikaia_std::proven::read(&types, (at) as usize) }, held) { out.push(nikaia_std::block::Text::from(world.words.resolve(p).to_string())); }
+                if at < types.len() as i64 && open_walk_an_item(unsafe { nikaia_std::proven::read(&types, (at) as usize) }, held) { out.push(nikaia_std::block::Text::from(world.words.resolve(&p).to_string())); }
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             } ::core::mem::drop(types);
         },
@@ -1269,7 +1269,7 @@ impl CheckState {
         match walk {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let local = match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return node };
+                let local = match self.binding(world.words.resolve(&name)) { Some(__nikaia_value) => __nikaia_value, None => return node };
                 nikaia_std::index::or(*nikaia_std::index::get(&self.flow.walk_lets, &local.id), || node)
             },
             _ => node,
@@ -1329,7 +1329,7 @@ impl CheckState {
         match list {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let local = match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let local = match self.binding(world.words.resolve(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 (*nikaia_std::index::get(&self.flow.open_option_lists, &local.id)).copied()
             },
             _ => None,
@@ -1402,8 +1402,8 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn open_items_named(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: winnow_grammar::Symbol) -> Option<i64> {
-        let local = match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    pub(crate) fn open_items_named(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: parsing::Symbol) -> Option<i64> {
+        let local = match self.binding(world.words.resolve(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let element = match *nikaia_std::index::get(&self.flow.open_elements, &local.id) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None };
         if self.flow.open_levels.contains_key(&local.id) { return None; }
         if is_a_hull_type(&local.ty) { return None; }
@@ -1415,7 +1415,7 @@ impl CheckState {
         match receiver {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let local = match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                let local = match self.binding(world.words.resolve(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 self.flow.open_hulls.contains(&local.id) && is_a_hull_type(&local.ty)
             },
             _ => false,

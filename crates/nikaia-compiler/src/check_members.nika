@@ -6,6 +6,7 @@
 // nothing it has, and the same asked of a `match` arm's pattern.
 
 use std::collections
+use std::parsing
 
 /// The names this language offers as types of its own (`OFFERED`, widened by the
 /// containers a program may write).
@@ -134,7 +135,7 @@ fn mem_unit_provides(
 fn mem_an_impl_provides(
 	world: ref CheckWorld,
 	unit: ref ParsedView,
-	trait_name: winnow_grammar::Symbol?,
+	trait_name: parsing::Symbol?,
 	target: ref Type,
 	head: String,
 	member: String,
@@ -403,7 +404,7 @@ impl CheckState {
 	fn a_path_in_a_pattern(
 		ref mut self,
 		world: ref CheckWorld,
-		path: ref Vec[winnow_grammar::Symbol],
+		path: ref Vec[parsing::Symbol],
 		span: ref Span,
 	) sync {
 		if path.len() != 2 {
@@ -424,7 +425,7 @@ impl CheckState {
 	fn a_variant_pattern_with_other_parts(
 		ref mut self,
 		world: ref CheckWorld,
-		path: ref Vec[winnow_grammar::Symbol],
+		path: ref Vec[parsing::Symbol],
 		written: i64,
 		span: ref Span,
 	) sync {
@@ -468,7 +469,7 @@ impl CheckState {
 	fn a_pattern_of_the_other_shape(
 		ref mut self,
 		world: ref CheckWorld,
-		path: ref Vec[winnow_grammar::Symbol],
+		path: ref Vec[parsing::Symbol],
 		positional: bool,
 		span: ref Span,
 	) -> bool sync {
@@ -521,7 +522,7 @@ impl CheckState {
 	fn a_rest_pattern(
 		ref mut self,
 		world: ref CheckWorld,
-		path: ref Vec[winnow_grammar::Symbol],
+		path: ref Vec[parsing::Symbol],
 		parts: ref Vec[MatchPattern],
 		span: ref Span,
 	) sync {
@@ -588,7 +589,7 @@ impl CheckState {
 		span: ref Span,
 	) sync {
 		match pattern {
-			MatchPattern::Path(path) => {
+			MatchPattern::Path(path, ..) => {
 				self.a_path_in_a_pattern(world, path, span)
 				// A bare `E::A` names no part of a variant that carries some
 				// (#3726: `io::IoError::NotText` drew NK1343).
@@ -604,7 +605,7 @@ impl CheckState {
 					self.a_pattern_naming_a_member_a_type_does_not_have(world, field.pat, span)
 				}
 			},
-			MatchPattern::Tuple { path, parts } => {
+			MatchPattern::Tuple { path, parts, .. } => {
 				self.a_path_in_a_pattern(world, path, span)
 				if self.a_pattern_of_the_other_shape(world, path, true, span) {
 					return

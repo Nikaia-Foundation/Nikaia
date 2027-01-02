@@ -32,7 +32,7 @@ pub fn project_test_runs_var() -> String {
 /// none reads a file, the network, a process, the environment, the clock or a
 /// source of randomness. **A module not listed counts as reaching outside**,
 /// so one added to `std` costs a run until it is named here.
-comptime PROJECT_TEST_RUNS_PURE: Array[ref String, 47] = [
+comptime PROJECT_TEST_RUNS_PURE: Array[ref String, 48] = [
 	"abort",
 	"arm",
 	"bigint",
@@ -67,6 +67,7 @@ comptime PROJECT_TEST_RUNS_PURE: Array[ref String, 47] = [
 	"node_id",
 	"num",
 	"par",
+	"parsing",
 	"prelude",
 	"proven",
 	"range",
@@ -152,8 +153,8 @@ comptime PROJECT_TEST_RUNS_RUST: Array[ref String, 33] = [
 ]
 
 /// The first segments of a path that name no module: Rust's own types, its
-/// lints, and the grammar crates the emitter writes, which `std` holds.
-comptime PROJECT_TEST_RUNS_PLAIN: Array[ref String, 22] = [
+/// lints.
+comptime PROJECT_TEST_RUNS_PLAIN: Array[ref String, 20] = [
 	"bool",
 	"char",
 	"clippy",
@@ -174,8 +175,6 @@ comptime PROJECT_TEST_RUNS_PLAIN: Array[ref String, 22] = [
 	"u64",
 	"u8",
 	"usize",
-	"winnow",
-	"winnow_grammar",
 ]
 
 /// Text no path shows: foreign code, a file read by the build, the build's

@@ -60,7 +60,7 @@ pub(crate) fn mem_unit_provides(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
     false
 }
 
-pub(crate) fn mem_an_impl_provides(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, trait_name: Option<winnow_grammar::Symbol>, target: &Type, head: &str, member: &str) -> bool {
+pub(crate) fn mem_an_impl_provides(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, trait_name: Option<parsing::Symbol>, target: &Type, head: &str, member: &str) -> bool {
     let symbol = match trait_name { Some(__nikaia_value) => __nikaia_value, None => return false };
     if unit.text(target.name) != head { return false; }
     let written = unit.text(symbol);
@@ -166,21 +166,21 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_path_in_a_pattern(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], span: &Span) {
+    pub(crate) fn a_path_in_a_pattern(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[parsing::Symbol], span: &Span) {
         if path.len() != 2 { return; }
-        let ty = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string());
-        let member = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (1) as usize) }).to_string());
+        let ty = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string());
+        let member = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&path, (1) as usize) }).to_string());
         if self.is_variant(&ty, &member) { return; }
         self.a_member_this_type_does_not_have(world, &ty, &member, span);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_variant_pattern_with_other_parts(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], written: i64, span: &Span) {
+    pub(crate) fn a_variant_pattern_with_other_parts(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[parsing::Symbol], written: i64, span: &Span) {
         if path.len() < 2 { return; }
         let mut segments: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         segments.reserve_in(path.iter().size_hint().0, nikaia_std::block::place::Block); for segment in path.iter() {
             let segment = *segment;
-            segments.push_in(nikaia_std::block::Text::from(world.words.resolve(segment).to_string()), nikaia_std::block::place::Block);
+            segments.push_in(nikaia_std::block::Text::from(world.words.resolve(&segment).to_string()), nikaia_std::block::place::Block);
         }
         let key = nikaia_std::block::Text::from(segments.join("::"));
         if !self.variant_parts.contains_key(nikaia_std::index::as_text(&key)) { return; }
@@ -196,12 +196,12 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_pattern_of_the_other_shape(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], positional: bool, span: &Span) -> bool {
+    pub(crate) fn a_pattern_of_the_other_shape(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[parsing::Symbol], positional: bool, span: &Span) -> bool {
         if path.is_empty() { return false; }
         let mut segments: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         segments.reserve_in(path.iter().size_hint().0, nikaia_std::block::place::Block); for segment in path.iter() {
             let segment = *segment;
-            segments.push_in(nikaia_std::block::Text::from(world.words.resolve(segment).to_string()), nikaia_std::block::place::Block);
+            segments.push_in(nikaia_std::block::Text::from(world.words.resolve(&segment).to_string()), nikaia_std::block::place::Block);
         }
         let key = nikaia_std::block::Text::from(segments.join("::"));
         if positional {
@@ -221,10 +221,10 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_rest_pattern(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], parts: &[MatchPattern], span: &Span) {
+    pub(crate) fn a_rest_pattern(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[parsing::Symbol], parts: &[MatchPattern], span: &Span) {
         if !self.one_rest_at_most(parts, span) || path.len() != 2 { return; }
-        let ty = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string());
-        let member = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (1) as usize) }).to_string());
+        let ty = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string());
+        let member = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&path, (1) as usize) }).to_string());
         let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = member] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
         if self.is_variant(&ty, &member) && !self.variant_parts.contains_key(nikaia_std::index::as_text(&key)) && !self.structs.contains_key(nikaia_std::index::as_text(&key)) {
             self.findings.push(check_refusal("NK1255", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = key] 65 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` carries no values, so `..` in `{}(..)` has nothing to stand for.", __nikaia_f0, __nikaia_f1), vec![String::from("`..` matches the values of a variant that has some.")], Some(nikaia_std::block::Text::from(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 9 + nikaia_std::block::room(__nikaia_f0), "Write `{}`.", __nikaia_f0).to_string()))));
@@ -253,7 +253,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_pattern_naming_a_member_a_type_does_not_have(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, span: &Span) {
         match pattern {
-            MatchPattern::Path(path) => {
+            MatchPattern::Path(path, ..) => {
                 self.a_path_in_a_pattern(world, path, span);
                 self.a_variant_pattern_with_other_parts(world, path, 0, span);
             },
@@ -262,7 +262,7 @@ impl CheckState {
                 if !fields.is_empty() { self.a_pattern_of_the_other_shape(world, path, false, span); }
                 for field in fields.iter() { self.a_pattern_naming_a_member_a_type_does_not_have(world, &field.pat, span); }
             },
-            MatchPattern::Tuple { path, parts } => {
+            MatchPattern::Tuple { path, parts, .. } => {
                 self.a_path_in_a_pattern(world, path, span);
                 if self.a_pattern_of_the_other_shape(world, path, true, span) { return; }
                 if parts_hold_a_rest(parts) { self.a_rest_pattern(world, path, parts, span); } else { self.a_variant_pattern_with_other_parts(world, path, parts.len() as i64, span); }

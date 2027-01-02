@@ -125,14 +125,14 @@ impl nikaia_std::block::DeepSize for DerivedMet {
     }
 }
 
-pub(crate) fn derived_defined(program: &Program, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+pub(crate) fn derived_defined(program: &Program, words: &parsing::InternerContext) -> collections::BTreeSet<String> {
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
     for item in program.items.iter() {
         match &item.node {
             Item::Fn { name, .. } => {
                 let name = *name;
                 let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                names.insert(nikaia_std::block::Text::from(words.resolve(named).to_string()));
+                names.insert(nikaia_std::block::Text::from(words.resolve(&named).to_string()));
             },
             Item::Impl { methods, .. } => {
                 for method in methods.iter() {
@@ -140,7 +140,7 @@ pub(crate) fn derived_defined(program: &Program, words: &winnow_grammar::Interne
                         Item::Fn { name, .. } => {
                             let name = *name;
                             let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            names.insert(nikaia_std::block::Text::from(words.resolve(named).to_string()));
+                            names.insert(nikaia_std::block::Text::from(words.resolve(&named).to_string()));
                         },
                         _ => { },
                     }
@@ -152,7 +152,7 @@ pub(crate) fn derived_defined(program: &Program, words: &winnow_grammar::Interne
     names
 }
 
-pub(crate) fn derived_met(program: &Program, beside: &[&BoundsBeside], around: &Around, words: &winnow_grammar::InternerContext) -> DerivedMet {
+pub(crate) fn derived_met(program: &Program, beside: &[&BoundsBeside], around: &Around, words: &parsing::InternerContext) -> DerivedMet {
     let mut met = DerivedMet { called: collections::BTreeSet::new(), valued: collections::BTreeSet::new() };
     let at = around.shared_at;
     for name in derived_defined(program, words) {
@@ -170,7 +170,7 @@ pub(crate) fn derived_met(program: &Program, beside: &[&BoundsBeside], around: &
     met
 }
 
-pub(crate) fn derived_of(program: &Program, met: &DerivedMet, foreign: &[&DerivedFunction], taken: &collections::BTreeMap<String, Vec<String>>, ledgers: &[&Ledger], words: &winnow_grammar::InternerContext) -> Derived {
+pub(crate) fn derived_of(program: &Program, met: &DerivedMet, foreign: &[&DerivedFunction], taken: &collections::BTreeMap<String, Vec<String>>, ledgers: &[&Ledger], words: &parsing::InternerContext) -> Derived {
     let mut derived = no_derived();
     let mut everywhere = derived_scan();
     let mut called: Vec<collections::BTreeSet<String>> = vec![];
@@ -181,7 +181,7 @@ pub(crate) fn derived_of(program: &Program, met: &DerivedMet, foreign: &[&Derive
                 let name = *name;
                 called.push(derived_body(args, config, body, words, &mut everywhere));
                 let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let text = nikaia_std::block::Text::from(words.resolve(named).to_string());
+                let text = nikaia_std::block::Text::from(words.resolve(&named).to_string());
                 defined.insert(nikaia_std::block::Text::from(text.to_string()), nikaia_std::index::or(*nikaia_std::index::get(&defined, &text), || 0) + 1);
             },
             Item::Impl { methods, .. } => {
@@ -191,7 +191,7 @@ pub(crate) fn derived_of(program: &Program, met: &DerivedMet, foreign: &[&Derive
                             let name = *name;
                             called.push(derived_body(args, config, body, words, &mut everywhere));
                             let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            let text = nikaia_std::block::Text::from(words.resolve(named).to_string());
+                            let text = nikaia_std::block::Text::from(words.resolve(&named).to_string());
                             defined.insert(nikaia_std::block::Text::from(text.to_string()), nikaia_std::index::or(*nikaia_std::index::get(&defined, &text), || 0) + 1);
                         },
                         _ => { called.push(collections::BTreeSet::new()); },
@@ -216,7 +216,7 @@ pub(crate) fn derived_of(program: &Program, met: &DerivedMet, foreign: &[&Derive
             Item::Fn { name, .. } => {
                 let name = *name;
                 let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let text = nikaia_std::block::Text::from(words.resolve(named).to_string());
+                let text = nikaia_std::block::Text::from(words.resolve(&named).to_string());
                 if derived_gate(&item.node, &text, false, &defined, &everywhere) == "" { gated.insert(text); }
             },
             _ => { },
@@ -315,7 +315,7 @@ pub fn bounds_mentions(files: &[&BoundsBeside]) -> BoundsMentions {
     BoundsMentions { called, valued }
 }
 
-pub fn bounds_offered(program: &Program, own: &BoundsBeside, mentions: &BoundsMentions, words: &winnow_grammar::InternerContext) -> Vec<DerivedFunction> {
+pub fn bounds_offered(program: &Program, own: &BoundsBeside, mentions: &BoundsMentions, words: &parsing::InternerContext) -> Vec<DerivedFunction> {
     let mut taken: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
     let mut met = DerivedMet { called: collections::BTreeSet::new(), valued: collections::BTreeSet::new() };
     for name in derived_defined(program, words) {
@@ -400,12 +400,12 @@ pub fn derived_asks(offered: &[Vec<DerivedFunction>], beside: &BoundsBeside, at:
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn derived_candidate(derived: &mut Derived, item: &Item, position: i64, method: bool, defined: &collections::BTreeMap<String, i64>, everywhere: &DerivedScan, steps: &collections::BTreeMap<String, (i64, DerivedStep)>, counts: &collections::BTreeMap<String, Vec<DerivedCounted>>, passed: &[DerivedClaim], words: &winnow_grammar::InternerContext) {
+pub(crate) fn derived_candidate(derived: &mut Derived, item: &Item, position: i64, method: bool, defined: &collections::BTreeMap<String, i64>, everywhere: &DerivedScan, steps: &collections::BTreeMap<String, (i64, DerivedStep)>, counts: &collections::BTreeMap<String, Vec<DerivedCounted>>, passed: &[DerivedClaim], words: &parsing::InternerContext) {
     match item {
         Item::Fn { name, args, body, .. } => {
             let name = *name;
             let named = match name { Some(__nikaia_value) => __nikaia_value, None => return };
-            let text = nikaia_std::block::Text::from(words.resolve(named).to_string());
+            let text = nikaia_std::block::Text::from(words.resolve(&named).to_string());
             let gate = derived_gate(item, &text, method, defined, everywhere);
             if gate != "" {
                 let counted = nikaia_std::index::or(match *nikaia_std::index::get(&counts, &text) {
@@ -451,7 +451,7 @@ pub(crate) fn derived_candidate(derived: &mut Derived, item: &Item, position: i6
             let key = match derived_key(args, body) { Some(__nikaia_value) => __nikaia_value, None => return };
             if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match claims.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |c| { c.room }) { __nikaia_found = false; break; } } __nikaia_found } } }) { derived.gates.insert(nikaia_std::block::Text::from(text.to_string()), derived_unread()); }
             let mut params: Vec<String> = vec![]; #[allow(clippy::redundant_locals)] let across = across;
-            params.reserve(args.iter().size_hint().0); for arg in args.iter() { params.push(nikaia_std::block::Text::from(words.resolve(arg.name).to_string())); }
+            params.reserve(args.iter().size_hint().0); for arg in args.iter() { params.push(nikaia_std::block::Text::from(words.resolve(&arg.name).to_string())); }
             let leaves = derived_leaves(&claims, &counted);
             derived.functions.insert(nikaia_std::block::Text::from(text.to_string()), DerivedFunction { name: text, key, position, params, claims, sites, leaves, across });
         },
@@ -461,7 +461,7 @@ pub(crate) fn derived_candidate(derived: &mut Derived, item: &Item, position: i6
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn derived_again(derived: &mut Derived, item: &Item, position: i64, method: bool, handed: &[(String, Vec<String>)], was: &mut Vec<String>, defined: &collections::BTreeMap<String, i64>, everywhere: &DerivedScan, steps: &collections::BTreeMap<String, (i64, DerivedStep)>, counts: &collections::BTreeMap<String, Vec<DerivedCounted>>, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn derived_again(derived: &mut Derived, item: &Item, position: i64, method: bool, handed: &[(String, Vec<String>)], was: &mut Vec<String>, defined: &collections::BTreeMap<String, i64>, everywhere: &DerivedScan, steps: &collections::BTreeMap<String, (i64, DerivedStep)>, counts: &collections::BTreeMap<String, Vec<DerivedCounted>>, words: &parsing::InternerContext) -> bool {
     if handed.is_empty() { return false; }
     let passed = derived_passed(handed, &derived);
     let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -470,7 +470,7 @@ pub(crate) fn derived_again(derived: &mut Derived, item: &Item, position: i64, m
     if now == *(&was[(position) as usize]) { return false; }
     { let __nikaia_stored = now; unsafe { nikaia_std::proven::write(&mut *was, (position) as usize, __nikaia_stored) }; }
     let text = match item {
-        Item::Fn { name, .. } => { let name = *name; nikaia_std::block::Text::from(words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => return false }).to_string()) },
+        Item::Fn { name, .. } => { let name = *name; nikaia_std::block::Text::from(words.resolve(&match name { Some(__nikaia_value) => __nikaia_value, None => return false }).to_string()) },
         _ => return false,
     };
     let gate = nikaia_std::index::or(*nikaia_std::index::get(&derived.gates, &text), || "");
@@ -481,13 +481,13 @@ pub(crate) fn derived_again(derived: &mut Derived, item: &Item, position: i64, m
     true
 }
 
-pub(crate) fn derived_handed(item: &Item, defined: &collections::BTreeMap<String, i64>, words: &winnow_grammar::InternerContext) -> Vec<(String, Vec<String>)> {
+pub(crate) fn derived_handed(item: &Item, defined: &collections::BTreeMap<String, i64>, words: &parsing::InternerContext) -> Vec<(String, Vec<String>)> {
     let mut out: Vec<(String, Vec<String>)> = vec![];
     match item {
         Item::Fn { args, body, .. } => {
             let mut kept: collections::BTreeSet<String> = collections::BTreeSet::new();
             for arg in args.iter() {
-                let name = nikaia_std::block::Text::from(words.resolve(arg.name).to_string());
+                let name = nikaia_std::block::Text::from(words.resolve(&arg.name).to_string());
                 if !rebinds(body, &name, words) { kept.insert(name); }
             }
             if kept.is_empty() { return out; }
@@ -496,7 +496,7 @@ pub(crate) fn derived_handed(item: &Item, defined: &collections::BTreeMap<String
                     Expr::Call { func, args, .. } => {
                         let func = nikaia_std::boxed::open(func);
                         let callee = match func {
-                            Expr::Variable(n, _) => { let n = *n; nikaia_std::block::Text::from(words.resolve(n).to_string()) },
+                            Expr::Variable(n, _) => { let n = *n; nikaia_std::block::Text::from(words.resolve(&n).to_string()) },
                             _ => continue,
                         };
                         if !defined.contains_key(nikaia_std::index::as_text(&callee)) { continue; }
@@ -550,7 +550,7 @@ pub(crate) fn derived_ungathered() -> String { String::from("a function another 
 
 pub(crate) fn derived_named_beside() -> String { String::from("a function whose name another file of the package writes other than as a call of it, a value the derivation cannot tell from the function (ADR-prover-found-facts-v1 D11)") }
 
-pub(crate) fn derived_names_it(program: &Program, words: &winnow_grammar::InternerContext, name: &str) -> bool {
+pub(crate) fn derived_names_it(program: &Program, words: &parsing::InternerContext, name: &str) -> bool {
     let mut scan = derived_scan();
     for item in program.items.iter() {
         match &item.node {
@@ -591,7 +591,7 @@ pub(crate) fn derived_key(args: &[FnArg], body: &Block) -> Option<i64> {
     Some(unsafe { nikaia_std::proven::read(&body.stmts, (0) as usize) }.span.start as i64)
 }
 
-pub(crate) fn derived_body(args: &[FnArg], config: &[ConfigParam], body: &Block, words: &winnow_grammar::InternerContext, scan: &mut DerivedScan) -> collections::BTreeSet<String> {
+pub(crate) fn derived_body(args: &[FnArg], config: &[ConfigParam], body: &Block, words: &parsing::InternerContext, scan: &mut DerivedScan) -> collections::BTreeSet<String> {
     let mut defaults = derived_scan();
     for param in config.iter() { derived_expr(&param.default, 0, words, &mut defaults); }
     for (name, _) in defaults.calls.iter() { scan.values.insert(nikaia_std::block::Text::from(name.to_string())); }
@@ -668,13 +668,13 @@ pub(crate) fn derived_in_cycle(derived: &Derived, called: &[collections::BTreeSe
     None
 }
 
-pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: &collections::BTreeMap<String, (i64, DerivedStep)>, counted: &[DerivedCounted], words: &winnow_grammar::InternerContext) -> Vec<DerivedClaim> {
+pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: &collections::BTreeMap<String, (i64, DerivedStep)>, counted: &[DerivedCounted], words: &parsing::InternerContext) -> Vec<DerivedClaim> {
     #[allow(unused_mut)] let mut ints: Vec<String> = vec![];
     let mut unsigned: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut ints = ints;
     #[allow(unused_mut)] let mut lists: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut ints = ints;
     for arg in args.iter() {
-        let name = nikaia_std::block::Text::from(words.resolve(arg.name).to_string());
-        let ty = nikaia_std::block::Text::from(words.resolve(arg.ty.name).to_string());
+        let name = nikaia_std::block::Text::from(words.resolve(&arg.name).to_string());
+        let ty = nikaia_std::block::Text::from(words.resolve(&arg.ty.name).to_string());
         if arg.ty.generics.is_empty() && is_whole_number(&ty) {
             if ty.starts_with('u') { unsigned.insert(nikaia_std::block::Text::from(name.to_string())); }
             ints.push(name);
@@ -687,7 +687,7 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
                 let mutable = *mutable;
                 if names.len() == 1 && !mutable {
                     match value {
-                        Expr::ListLit { items, .. } => { literals.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), items.len() as i64); },
+                        Expr::ListLit { items, .. } => { literals.insert(nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), items.len() as i64); },
                         _ => { },
                     }
                 }
@@ -702,7 +702,7 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
                 if names.len() == 1 {
                     let none: collections::BTreeMap<String, DerivedStep> = collections::BTreeMap::new();
                     let step = match derived_step(value, &ints, &none, steps, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    lets.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), step);
+                    lets.insert(nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), step);
                 }
             },
             _ => { },
@@ -724,7 +724,7 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
             Expr::StructLit { fields, .. } => {
                 let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                 for field in fields.iter() {
-                    let n = match rules_named_list((field.value).as_ref(), words.resolve(field.name), words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    let n = match rules_named_list((field.value).as_ref(), words.resolve(&field.name), words) { Some(__nikaia_value) => __nikaia_value, None => continue };
                     if nikaia_std::list::contains(&lists, &n) && !n.starts_with("self.") && !nikaia_std::list::contains(&named, &n) { named.push_in(n, nikaia_std::block::place::Block); }
                 }
                 for a in named.iter() { for b in named.iter() { if a != b { given.push_in((nikaia_std::block::Text::from(a.to_string()), nikaia_std::block::Text::from(b.to_string())), nikaia_std::block::place::Block); } } }
@@ -747,7 +747,7 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
                 match base {
                     Expr::Variable(name, _) => {
                         let name = *name;
-                        indexed.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                        indexed.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
                     },
                     Expr::Field { .. } => {
                         let path = nikaia_std::index::or(path_of(base, words), || "".into());
@@ -770,7 +770,7 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
                 names_in(index, words, &mut compared);
                 names_in(index, words, &mut positions);
                 let list = match base {
-                    Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
+                    Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(&name).to_string()) },
                     Expr::Field { .. } => if method { nikaia_std::index::or(path_of(base, words), || "".into()) } else { String::from("") },
                     _ => String::from(""),
                 };
@@ -792,7 +792,7 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
     }
     if !started.is_empty() && !positions.is_empty() {
         for (walked, binding) in loops_in_block(body) {
-            if !positions.contains(nikaia_std::index::as_text(&(words.resolve(binding)))) { continue; }
+            if !positions.contains(nikaia_std::index::as_text(&(words.resolve(&binding)))) { continue; }
             for (range, p, taken) in started.iter() {
                 let range = *range;let taken = *taken;
                 if range == walked {
@@ -805,20 +805,20 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
     for stmt in body.stmts.iter() {
         match &stmt.node {
             Stmt::Let { names, value, .. } => {
-                if names.len() == 1 && compared.contains(nikaia_std::index::as_text(&(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })))) {
+                if names.len() == 1 && compared.contains(nikaia_std::index::as_text(&(words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) })))) {
                     match value {
                         Expr::Variable(name, _) => {
                             let name = *name;
-                            compared.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                            compared.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
                         },
                         Expr::MethodCall { receiver, method, args, .. } => {
                             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                            let m = words.resolve(method);
+                            let m = words.resolve(&method);
                             if args.len() == 1 && (m == "max" || m == "min") {
                                 match receiver {
                                     Expr::Variable(name, _) => {
                                         let name = *name;
-                                        compared.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                                        compared.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
                                     },
                                     _ => { },
                                 }
@@ -832,7 +832,7 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
                                     Expr::Variable(name, _) => {
                                         let name = *name;
                                         match number {
-                                            Expr::LitInt { .. } => { compared.insert(nikaia_std::block::Text::from(words.resolve(name).to_string())); },
+                                            Expr::LitInt { .. } => { compared.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string())); },
                                             _ => { },
                                         }
                                     },
@@ -843,7 +843,7 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
                         _ => { },
                     }
                 }
-                if names.len() == 1 && positions.contains(nikaia_std::index::as_text(&(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })))) {
+                if names.len() == 1 && positions.contains(nikaia_std::index::as_text(&(words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) })))) {
                     let (p, taken) = match derived_started(value, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
                     if taken > 0 && nikaia_std::list::contains(&ints, &p) { lowered.insert((p, taken)); }
                 }
@@ -936,14 +936,14 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
     claims
 }
 
-pub(crate) fn derived_pair_claims(args: &[FnArg], body: &Block, method: bool, words: &winnow_grammar::InternerContext) -> Vec<DerivedClaim> {
+pub(crate) fn derived_pair_claims(args: &[FnArg], body: &Block, method: bool, words: &parsing::InternerContext) -> Vec<DerivedClaim> {
     let mut out: Vec<DerivedClaim> = vec![];
     let mut lists: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut fixed: collections::BTreeSet<String> = collections::BTreeSet::new();
     if method { fixed.insert(String::from("self")); }
     for arg in args.iter() {
-        let name = nikaia_std::block::Text::from(words.resolve(arg.name).to_string());
-        let ty = words.resolve(arg.ty.name);
+        let name = nikaia_std::block::Text::from(words.resolve(&arg.name).to_string());
+        let ty = words.resolve(&arg.ty.name);
         if ty == "Vec" || ty == "List" || ty == "Array" || ty == "Bytes" { lists.insert(nikaia_std::block::Text::from(name.to_string())); }
         if !arg.mutable { fixed.insert(name); }
     }
@@ -968,7 +968,7 @@ pub(crate) fn derived_pair_claims(args: &[FnArg], body: &Block, method: bool, wo
                 let mutable = *mutable;
                 if names.len() == 1 && !mutable {
                     let end = match derived_length_end(value, &none, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    lets.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), end);
+                    lets.insert(nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), end);
                 }
             },
             _ => { },
@@ -1006,7 +1006,7 @@ pub(crate) fn derived_pair_claims(args: &[FnArg], body: &Block, method: bool, wo
         for (walked, binding) in loops_in_block(body) {
             for (range, list, taken) in ranges.iter() {
                 let range = *range;let taken = *taken;
-                if range == walked { below.push_in((nikaia_std::block::Text::from(words.resolve(binding).to_string()), nikaia_std::block::Text::from(list.to_string()), taken), nikaia_std::block::place::Block); }
+                if range == walked { below.push_in((nikaia_std::block::Text::from(words.resolve(&binding).to_string()), nikaia_std::block::Text::from(list.to_string()), taken), nikaia_std::block::place::Block); }
             }
         }
     }
@@ -1034,18 +1034,18 @@ pub(crate) fn derived_pair_side(path: &str, lists: &collections::BTreeSet<String
     if root == path { lists.contains(nikaia_std::index::as_text(&path)) } else { fixed.contains(nikaia_std::index::as_text(&root)) }
 }
 
-pub(crate) fn derived_name_of(expr: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
+pub(crate) fn derived_name_of(expr: &Expr, words: &parsing::InternerContext) -> Option<String> {
     match expr {
-        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
+        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(&name).to_string())) },
         _ => None,
     }
 }
 
 pub(crate) fn most_pair_number() -> i64 { 64 }
 
-pub(crate) fn derived_linear(expr: &Expr, words: &winnow_grammar::InternerContext) -> Option<(String, i64, i64)> {
+pub(crate) fn derived_linear(expr: &Expr, words: &parsing::InternerContext) -> Option<(String, i64, i64)> {
     match expr {
-        Expr::Variable(name, _) => { let name = *name; return Some((nikaia_std::block::Text::from(words.resolve(name).to_string()), 1, 0)) },
+        Expr::Variable(name, _) => { let name = *name; return Some((nikaia_std::block::Text::from(words.resolve(&name).to_string()), 1, 0)) },
         Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             let swapped = *op == BinaryOp::Mul && derived_number(lhs).is_some();
@@ -1061,15 +1061,15 @@ pub(crate) fn derived_linear(expr: &Expr, words: &winnow_grammar::InternerContex
     }
 }
 
-pub(crate) fn derived_length_end(expr: &Expr, lets: &collections::BTreeMap<String, (String, i64)>, words: &winnow_grammar::InternerContext) -> Option<(String, i64)> {
+pub(crate) fn derived_length_end(expr: &Expr, lets: &collections::BTreeMap<String, (String, i64)>, words: &parsing::InternerContext) -> Option<(String, i64)> {
     match expr {
-        Expr::Variable(name, _) => { let name = *name; return match *nikaia_std::index::get(&lets, words.resolve(name)) {
+        Expr::Variable(name, _) => { let name = *name; return match *nikaia_std::index::get(&lets, words.resolve(&name)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if !args.is_empty() || words.resolve(method) != "len" { return None; }
+            if !args.is_empty() || words.resolve(&method) != "len" { return None; }
             return Some((match path_of(receiver, words) { Some(__nikaia_value) => __nikaia_value, None => return None }, 0));
         },
         Expr::Binary { op, lhs, rhs, .. } => {
@@ -1088,13 +1088,13 @@ pub(crate) fn derived_length_end(expr: &Expr, lets: &collections::BTreeMap<Strin
 
 pub(crate) fn most_fixed() -> i64 { 4 }
 
-pub(crate) fn derived_fixed_claims(args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext) -> Vec<DerivedClaim> {
+pub(crate) fn derived_fixed_claims(args: &[FnArg], body: &Block, words: &parsing::InternerContext) -> Vec<DerivedClaim> {
     let mut lists: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut fixed: collections::BTreeSet<String> = collections::BTreeSet::new();
     for arg in args.iter() {
-        let name = nikaia_std::block::Text::from(words.resolve(arg.name).to_string());
+        let name = nikaia_std::block::Text::from(words.resolve(&arg.name).to_string());
         if rebinds(body, &name, words) { continue; }
-        let ty = words.resolve(arg.ty.name);
+        let ty = words.resolve(&arg.ty.name);
         if ty == "Vec" || ty == "List" || ty == "Bytes" { lists.insert(nikaia_std::block::Text::from(name.to_string())); }
         if !arg.mutable { fixed.insert(name); }
     }
@@ -1125,15 +1125,15 @@ pub(crate) fn most_lowered() -> i64 { 4 }
 
 pub(crate) fn most_pairs() -> i64 { 4 }
 
-pub(crate) fn derived_measured_in(expr: &Expr, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
+pub(crate) fn derived_measured_in(expr: &Expr, words: &parsing::InternerContext, out: &mut collections::BTreeSet<String>) {
     match expr {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if args.is_empty() && words.resolve(method) == "len" {
+            if args.is_empty() && words.resolve(&method) == "len" {
                 match receiver {
                     Expr::Variable(name, _) => {
                         let name = *name;
-                        out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                        out.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
                     },
                     _ => { },
                 }
@@ -1143,9 +1143,9 @@ pub(crate) fn derived_measured_in(expr: &Expr, words: &winnow_grammar::InternerC
     }
 }
 
-pub(crate) fn derived_started(start: &Expr, words: &winnow_grammar::InternerContext) -> Option<(String, i64)> {
+pub(crate) fn derived_started(start: &Expr, words: &parsing::InternerContext) -> Option<(String, i64)> {
     match start {
-        Expr::Variable(name, _) => { let name = *name; return Some((nikaia_std::block::Text::from(words.resolve(name).to_string()), 0)) },
+        Expr::Variable(name, _) => { let name = *name; return Some((nikaia_std::block::Text::from(words.resolve(&name).to_string()), 0)) },
         Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             if *op != BinaryOp::Add && *op != BinaryOp::Sub { return None; }
@@ -1154,7 +1154,7 @@ pub(crate) fn derived_started(start: &Expr, words: &winnow_grammar::InternerCont
             match term {
                 Expr::Variable(name, _) => {
                     let name = *name;
-                    return Some((nikaia_std::block::Text::from(words.resolve(name).to_string()), if *op == BinaryOp::Sub { k } else { 0 }));
+                    return Some((nikaia_std::block::Text::from(words.resolve(&name).to_string()), if *op == BinaryOp::Sub { k } else { 0 }));
                 },
                 _ => return None,
             }
@@ -1170,23 +1170,23 @@ pub(crate) fn derived_positive_literal(expr: &Expr) -> bool {
     }
 }
 
-pub fn derived_floored_params(args: &[FnArg], body: &Block, held: &[DerivedClaim], words: &winnow_grammar::InternerContext) -> Vec<winnow_grammar::Symbol> {
+pub fn derived_floored_params(args: &[FnArg], body: &Block, held: &[DerivedClaim], words: &parsing::InternerContext) -> Vec<parsing::Symbol> {
     let mut floored: collections::BTreeSet<String> = collections::BTreeSet::new();
     for claim in held.iter() { if claim.left == "" && !claim.strict && !claim.length && !claim.each && claim.fixed.is_none() && !claim.apart && !claim.room && claim.at == "" && !claim.flipped { floored.insert(nikaia_std::block::Text::from(claim.right.to_string())); } }
-    let mut out: Vec<winnow_grammar::Symbol> = vec![];
+    let mut out: Vec<parsing::Symbol> = vec![];
     if floored.is_empty() { return out; }
     let bound = nonnegative_rebound(body);
     out.reserve(args.iter().size_hint().0); for arg in args.iter() {
-        let name = words.resolve(arg.name);
+        let name = words.resolve(&arg.name);
         if arg.mutable || !floored.contains(nikaia_std::index::as_text(&name)) || bound.contains(&arg.name) || pattern_binds(body, name, words) { continue; }
         out.push(arg.name);
     }
     out
 }
 
-pub(crate) fn derived_room_claims(args: &[FnArg], body: &Block, ints: &[String], counted: &[DerivedCounted], words: &winnow_grammar::InternerContext) -> Vec<DerivedClaim> {
+pub(crate) fn derived_room_claims(args: &[FnArg], body: &Block, ints: &[String], counted: &[DerivedCounted], words: &parsing::InternerContext) -> Vec<DerivedClaim> {
     let mut out: Vec<DerivedClaim> = vec![];
-    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { arg.mutable && derived_list_type(words.resolve(arg.ty.name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return out; }
+    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { arg.mutable && derived_list_type(words.resolve(&arg.ty.name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return out; }
     let mut compared: collections::BTreeSet<String> = collections::BTreeSet::new();
     for e in visited_in_block(body) {
         match e {
@@ -1202,8 +1202,8 @@ pub(crate) fn derived_room_claims(args: &[FnArg], body: &Block, ints: &[String],
     }
     for k in 0..args.len() as i64 {
         let arg = unsafe { nikaia_std::proven::read(&args, (k) as usize) };
-        if !arg.mutable || !derived_list_type(words.resolve(arg.ty.name)) { continue; }
-        let list = nikaia_std::block::Text::from(words.resolve(arg.name).to_string());
+        if !arg.mutable || !derived_list_type(words.resolve(&arg.ty.name)) { continue; }
+        let list = nikaia_std::block::Text::from(words.resolve(&arg.name).to_string());
         if !derived_appends_in(&visited_in_block(body), &list, words) { continue; }
         let mut found = false;
         for c in counted.iter() {
@@ -1238,19 +1238,19 @@ pub(crate) fn derived_leaves(claims: &[DerivedClaim], counted: &[DerivedCounted]
     out
 }
 
-pub(crate) fn derived_only_grows(block: &Block, list: &str, counts: &collections::BTreeMap<String, Vec<DerivedCounted>>, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn derived_only_grows(block: &Block, list: &str, counts: &collections::BTreeMap<String, Vec<DerivedCounted>>, words: &parsing::InternerContext) -> bool {
     let mut named = 0;
     let mut kept = 0;
     for e in visited_in_block(block) {
         match e {
             Expr::Variable(name, _) => {
                 let name = *name;
-                if words.resolve(name) == list { named += 1; }
+                if words.resolve(&name) == list { named += 1; }
             },
             Expr::MethodCall { receiver, method, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 if derived_names(receiver, list, words) {
-                    let m = words.resolve(method);
+                    let m = words.resolve(&method);
                     if m == "push" || m == "extend" || keeps_length(m) && m != "reserve" { kept += 1; }
                 }
             },
@@ -1261,7 +1261,7 @@ pub(crate) fn derived_only_grows(block: &Block, list: &str, counts: &collections
             Expr::Call { func, args, .. } => {
                 let func = nikaia_std::boxed::open(func);
                 let callee = match func {
-                    Expr::Variable(n, _) => { let n = *n; nikaia_std::block::Text::from(words.resolve(n).to_string()) },
+                    Expr::Variable(n, _) => { let n = *n; nikaia_std::block::Text::from(words.resolve(&n).to_string()) },
                     _ => continue,
                 };
                 let counted = match *nikaia_std::index::get(&counts, &callee) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -1277,14 +1277,14 @@ pub(crate) fn derived_list_type(ty: &str) -> bool { ty == "Vec" || ty == "List" 
 
 pub(crate) fn most_room_claims() -> i64 { 4 }
 
-pub(crate) fn derived_appends_in(exprs: &[&Expr], list: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn derived_appends_in(exprs: &[&Expr], list: &str, words: &parsing::InternerContext) -> bool {
     for e in exprs.iter() {
         let e = *e;
         match e {
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 if derived_names(receiver, list, words) {
-                    let m = words.resolve(method);
+                    let m = words.resolve(&method);
                     if m == "push" || m == "extend" || m == "insert" || m == "append" || m == "resize" { return true; }
                 }
                 for a in args.iter() { if derived_names(a, list, words) { return true; } }
@@ -1296,9 +1296,9 @@ pub(crate) fn derived_appends_in(exprs: &[&Expr], list: &str, words: &winnow_gra
     false
 }
 
-pub(crate) fn derived_names(expr: &Expr, list: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn derived_names(expr: &Expr, list: &str, words: &parsing::InternerContext) -> bool {
     match expr {
-        Expr::Variable(name, _) => { let name = *name; words.resolve(name) == list },
+        Expr::Variable(name, _) => { let name = *name; words.resolve(&name) == list },
         _ => false,
     }
 }
@@ -1369,7 +1369,7 @@ pub(crate) fn derived_count_times(turns: &DerivedCount, each: i64) -> Option<Der
     Some(DerivedCount { by: nikaia_std::block::Text::from(turns.by.to_string()), scale: turns.scale * each, offset: turns.offset * each })
 }
 
-pub(crate) fn derived_counts(program: &Program, called: &[collections::BTreeSet<String>], gated: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, Vec<DerivedCounted>> {
+pub(crate) fn derived_counts(program: &Program, called: &[collections::BTreeSet<String>], gated: &collections::BTreeSet<String>, words: &parsing::InternerContext) -> collections::BTreeMap<String, Vec<DerivedCounted>> {
     let mut counts: collections::BTreeMap<String, Vec<DerivedCounted>> = collections::BTreeMap::new();
     let mut takers: collections::BTreeMap<String, (i64, i64)> = collections::BTreeMap::new();
     let mut position: i64 = 0;
@@ -1380,8 +1380,8 @@ pub(crate) fn derived_counts(program: &Program, called: &[collections::BTreeSet<
                 let here: i64 = position;
                 position += 1;
                 let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let text = words.resolve(named);
-                if gated.contains(nikaia_std::index::as_text(&text)) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { arg.mutable && derived_list_type(words.resolve(arg.ty.name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { takers.insert(nikaia_std::block::Text::from(text.to_string()), (at as i64, here)); }
+                let text = words.resolve(&named);
+                if gated.contains(nikaia_std::index::as_text(&text)) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { arg.mutable && derived_list_type(words.resolve(&arg.ty.name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { takers.insert(nikaia_std::block::Text::from(text.to_string()), (at as i64, here)); }
             },
             Item::Impl { methods, .. } => { position += methods.len() as i64; },
             _ => { },
@@ -1431,26 +1431,26 @@ pub(crate) fn derived_counts(program: &Program, called: &[collections::BTreeSet<
 }
 
 #[inline(always)]
-pub(crate) fn derived_counted_of(args: &[FnArg], body: &Block, counts: &collections::BTreeMap<String, Vec<DerivedCounted>>, words: &winnow_grammar::InternerContext) -> Vec<DerivedCounted> {
+pub(crate) fn derived_counted_of(args: &[FnArg], body: &Block, counts: &collections::BTreeMap<String, Vec<DerivedCounted>>, words: &parsing::InternerContext) -> Vec<DerivedCounted> {
     let mut out: Vec<DerivedCounted> = vec![];
     let mut fixed: collections::BTreeSet<String> = collections::BTreeSet::new();
     for arg in args.iter() {
-        let name = words.resolve(arg.name);
-        if arg.ty.generics.is_empty() && is_whole_number(words.resolve(arg.ty.name)) && !rebinds(body, name, words) { fixed.insert(nikaia_std::block::Text::from(name.to_string())); }
+        let name = words.resolve(&arg.name);
+        if arg.ty.generics.is_empty() && is_whole_number(words.resolve(&arg.ty.name)) && !rebinds(body, name, words) { fixed.insert(nikaia_std::block::Text::from(name.to_string())); }
     }
     for k in 0..args.len() as i64 {
         let arg = unsafe { nikaia_std::proven::read(&args, (k) as usize) };
-        if !arg.mutable || !derived_list_type(words.resolve(arg.ty.name)) { continue; }
-        let list = nikaia_std::block::Text::from(words.resolve(arg.name).to_string());
+        if !arg.mutable || !derived_list_type(words.resolve(&arg.ty.name)) { continue; }
+        let list = nikaia_std::block::Text::from(words.resolve(&arg.name).to_string());
         let tally = match derived_tally(body, derived_none(), &list, &fixed, counts, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let most = if tally.through { match derived_count_max(&tally.at, &tally.out) { Some(__nikaia_value) => __nikaia_value, None => continue } } else { tally.out };
         if most.scale == 0 && most.offset == 0 { continue; }
         let mut by_param: i64 = -1;
         let mut by_signed = false;
         if most.by != "" {
-            let at = match args.iter().position(|a| { words.resolve(a.name) == most.by }).map(|at| at as i64) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let at = match args.iter().position(|a| { words.resolve(&a.name) == most.by }).map(|at| at as i64) { Some(__nikaia_value) => __nikaia_value, None => continue };
             by_param = at as i64;
-            by_signed = !words.resolve((&args[nikaia_std::index::at(at)]).ty.name).starts_with('u');
+            by_signed = !words.resolve(&(&args[nikaia_std::index::at(at)]).ty.name).starts_with('u');
         }
         let grows = derived_only_grows(body, &list, counts, words);
         out.push(DerivedCounted { param: k as i64, list, count: most, by_param, by_signed, grows });
@@ -1458,7 +1458,7 @@ pub(crate) fn derived_counted_of(args: &[FnArg], body: &Block, counts: &collecti
     out
 }
 
-pub(crate) fn derived_tally(block: &Block, start: DerivedCount, list: &str, fixed: &collections::BTreeSet<String>, counts: &collections::BTreeMap<String, Vec<DerivedCounted>>, words: &winnow_grammar::InternerContext) -> Option<DerivedTally> {
+pub(crate) fn derived_tally(block: &Block, start: DerivedCount, list: &str, fixed: &collections::BTreeSet<String>, counts: &collections::BTreeMap<String, Vec<DerivedCounted>>, words: &parsing::InternerContext) -> Option<DerivedTally> {
     let mut tally = DerivedTally { through: true, at: start, out: derived_none() };
     let mut counters: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     for stmt in block.stmts.iter() {
@@ -1492,13 +1492,13 @@ pub(crate) fn derived_tally(block: &Block, start: DerivedCount, list: &str, fixe
                 }
                 for name in names.iter() {
                     let name = *name;
-                    counters.remove(nikaia_std::index::as_text(&(words.resolve(name))));
+                    counters.remove(nikaia_std::index::as_text(&(words.resolve(&name))));
                 }
                 if mutable && names.len() == 1 {
                     match value {
                         Expr::LitInt { value, negative, .. } => {
                             let negative = *negative; let value = *value;
-                            if !negative && value < u64::try_from(derived_count_cap()).unwrap_or_else(|_| panic!("the value does not fit in an `u64`")) { counters.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), i64::try_from(value).unwrap_or_else(|_| panic!("the value does not fit in an `i64`"))); }
+                            if !negative && value < u64::try_from(derived_count_cap()).unwrap_or_else(|_| panic!("the value does not fit in an `u64`")) { counters.insert(nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), i64::try_from(value).unwrap_or_else(|_| panic!("the value does not fit in an `i64`"))); }
                         },
                         _ => { },
                     }
@@ -1531,20 +1531,20 @@ pub(crate) fn derived_tally(block: &Block, start: DerivedCount, list: &str, fixe
     Some(tally)
 }
 
-pub(crate) fn derived_turn(body: &Block, list: &str, fixed: &collections::BTreeSet<String>, counts: &collections::BTreeMap<String, Vec<DerivedCounted>>, words: &winnow_grammar::InternerContext) -> Option<i64> {
+pub(crate) fn derived_turn(body: &Block, list: &str, fixed: &collections::BTreeSet<String>, counts: &collections::BTreeMap<String, Vec<DerivedCounted>>, words: &parsing::InternerContext) -> Option<i64> {
     let tally = match derived_tally(body, derived_none(), list, fixed, counts, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let most = if tally.through { match derived_count_max(&tally.at, &tally.out) { Some(__nikaia_value) => __nikaia_value, None => return None } } else { tally.out };
     if most.by != "" { return None; }
     Some(most.offset)
 }
 
-pub(crate) fn derived_tally_expr(expr: &Expr, tally: DerivedTally, list: &str, fixed: &collections::BTreeSet<String>, counts: &collections::BTreeMap<String, Vec<DerivedCounted>>, words: &winnow_grammar::InternerContext) -> Option<DerivedTally> {
+pub(crate) fn derived_tally_expr(expr: &Expr, tally: DerivedTally, list: &str, fixed: &collections::BTreeSet<String>, counts: &collections::BTreeMap<String, Vec<DerivedCounted>>, words: &parsing::InternerContext) -> Option<DerivedTally> {
     let mut next = tally;
     match expr {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if derived_names(receiver, list, words) && args.len() == 1 && !derived_appends_in(&visited_in_expr(unsafe { nikaia_std::proven::read(&args, (0) as usize) }), list, words) {
-                let m = words.resolve(method);
+                let m = words.resolve(&method);
                 let mut added: i64 = -1;
                 if m == "push" { added = 1; } else if m == "extend" {
                     match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
@@ -1587,12 +1587,12 @@ pub(crate) fn derived_tally_expr(expr: &Expr, tally: DerivedTally, list: &str, f
     Some(next)
 }
 
-pub(crate) fn derived_call_count(func: &Expr, args: &[Expr], list: &str, fixed: &collections::BTreeSet<String>, counts: &collections::BTreeMap<String, Vec<DerivedCounted>>, words: &winnow_grammar::InternerContext) -> Option<DerivedCount> {
+pub(crate) fn derived_call_count(func: &Expr, args: &[Expr], list: &str, fixed: &collections::BTreeSet<String>, counts: &collections::BTreeMap<String, Vec<DerivedCounted>>, words: &parsing::InternerContext) -> Option<DerivedCount> {
     let mut handed = false;
     for a in args.iter() { if derived_appends_in(&visited_in_expr(a), list, words) || derived_mentions(a, list, words) { handed = true; } }
     if !handed { return Some(derived_none()); }
     let name = match func {
-        Expr::Variable(n, _) => { let n = *n; nikaia_std::block::Text::from(words.resolve(n).to_string()) },
+        Expr::Variable(n, _) => { let n = *n; nikaia_std::block::Text::from(words.resolve(&n).to_string()) },
         _ => return None,
     };
     let counted = match *nikaia_std::index::get(&counts, &name) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -1619,7 +1619,7 @@ pub(crate) fn derived_call_count(func: &Expr, args: &[Expr], list: &str, fixed: 
                 },
                 Expr::Variable(n, _) => {
                     let n = *n;
-                    let given = words.resolve(n);
+                    let given = words.resolve(&n);
                     if !fixed.contains(nikaia_std::index::as_text(&given)) { return None; }
                     DerivedCount { by: nikaia_std::block::Text::from(given.to_string()), scale: c.count.scale, offset: c.count.offset }
                 },
@@ -1632,12 +1632,12 @@ pub(crate) fn derived_call_count(func: &Expr, args: &[Expr], list: &str, fixed: 
 }
 
 #[inline(always)]
-pub(crate) fn derived_mentions(expr: &Expr, list: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn derived_mentions(expr: &Expr, list: &str, words: &parsing::InternerContext) -> bool {
     for e in visited_in_expr(expr) { if derived_names(e, list, words) { return true; } }
     false
 }
 
-pub(crate) fn derived_range_turns(iter: &Expr, fixed: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> Option<DerivedCount> {
+pub(crate) fn derived_range_turns(iter: &Expr, fixed: &collections::BTreeSet<String>, words: &parsing::InternerContext) -> Option<DerivedCount> {
     match iter {
         Expr::Range { start, end, inclusive, .. } => {
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end); let inclusive = *inclusive;
@@ -1655,7 +1655,7 @@ pub(crate) fn derived_range_turns(iter: &Expr, fixed: &collections::BTreeSet<Str
     }
 }
 
-pub(crate) fn derived_bound_turns(bound: &Expr, from: i64, inclusive: bool, fixed: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> Option<DerivedCount> {
+pub(crate) fn derived_bound_turns(bound: &Expr, from: i64, inclusive: bool, fixed: &collections::BTreeSet<String>, words: &parsing::InternerContext) -> Option<DerivedCount> {
     let extra: i64 = if inclusive { 1 } else { 0 };
     match bound {
         Expr::LitInt { value, negative, .. } => {
@@ -1664,14 +1664,14 @@ pub(crate) fn derived_bound_turns(bound: &Expr, from: i64, inclusive: bool, fixe
         },
         Expr::Variable(name, _) => {
             let name = *name;
-            let p = words.resolve(name);
+            let p = words.resolve(&name);
             if fixed.contains(nikaia_std::index::as_text(&p)) { Some(DerivedCount { by: nikaia_std::block::Text::from(p.to_string()), scale: 1, offset: extra }) } else { None }
         },
         _ => None,
     }
 }
 
-pub(crate) fn derived_while_turns(cond: &Expr, body: &Block, counters: &collections::BTreeMap<String, i64>, fixed: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> Option<DerivedCount> {
+pub(crate) fn derived_while_turns(cond: &Expr, body: &Block, counters: &collections::BTreeMap<String, i64>, fixed: &collections::BTreeSet<String>, words: &parsing::InternerContext) -> Option<DerivedCount> {
     match cond {
         Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
@@ -1683,9 +1683,9 @@ pub(crate) fn derived_while_turns(cond: &Expr, body: &Block, counters: &collecti
     None
 }
 
-pub(crate) fn derived_counter_turns(counter: &Expr, bound: &Expr, inclusive: bool, body: &Block, counters: &collections::BTreeMap<String, i64>, fixed: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> Option<DerivedCount> {
+pub(crate) fn derived_counter_turns(counter: &Expr, bound: &Expr, inclusive: bool, body: &Block, counters: &collections::BTreeMap<String, i64>, fixed: &collections::BTreeSet<String>, words: &parsing::InternerContext) -> Option<DerivedCount> {
     let i = match counter {
-        Expr::Variable(n, _) => { let n = *n; nikaia_std::block::Text::from(words.resolve(n).to_string()) },
+        Expr::Variable(n, _) => { let n = *n; nikaia_std::block::Text::from(words.resolve(&n).to_string()) },
         _ => return None,
     };
     let from = match *nikaia_std::index::get(&counters, &i) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None };
@@ -1716,14 +1716,14 @@ pub(crate) fn derived_counter_turns(counter: &Expr, bound: &Expr, inclusive: boo
 
 pub(crate) fn most_widened() -> i64 { 8 }
 
-pub(crate) fn derived_widened(args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext) -> Vec<DerivedClaim> {
+pub(crate) fn derived_widened(args: &[FnArg], body: &Block, words: &parsing::InternerContext) -> Vec<DerivedClaim> {
     let mut ints: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut signed: collections::BTreeSet<String> = collections::BTreeSet::new();
     #[allow(unused_mut)] let mut lists: Vec<String> = vec![];
     let mut fixed: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut lists = lists;
     for arg in args.iter() {
-        let name = nikaia_std::block::Text::from(words.resolve(arg.name).to_string());
-        let ty = nikaia_std::block::Text::from(words.resolve(arg.ty.name).to_string());
+        let name = nikaia_std::block::Text::from(words.resolve(&arg.name).to_string());
+        let ty = nikaia_std::block::Text::from(words.resolve(&arg.ty.name).to_string());
         if rebinds(body, &name, words) { continue; }
         if !arg.mutable { fixed.insert(nikaia_std::block::Text::from(name.to_string())); }
         if arg.ty.generics.is_empty() && is_whole_number(&ty) {
@@ -1761,7 +1761,7 @@ pub(crate) fn derived_widened(args: &[FnArg], body: &Block, words: &winnow_gramm
                     match rhs {
                         Expr::Variable(name, _) => {
                             let name = *name;
-                            let g = nikaia_std::block::Text::from(words.resolve(name).to_string());
+                            let g = nikaia_std::block::Text::from(words.resolve(&name).to_string());
                             if ints.contains(nikaia_std::index::as_text(&g)) && !nikaia_std::list::contains(&divisors, &g) {
                                 if signed.contains(nikaia_std::index::as_text(&g)) && !nikaia_std::list::contains(&floors, &g) { floors.push_in(nikaia_std::block::Text::from(g.to_string()), nikaia_std::block::place::Block); }
                                 divisors.push_in(g, nikaia_std::block::place::Block);
@@ -1773,7 +1773,7 @@ pub(crate) fn derived_widened(args: &[FnArg], body: &Block, words: &winnow_gramm
                 if *op == BinaryOp::Add || *op == BinaryOp::Sub {
                     let (term, number) = derived_sum(op, lhs, rhs);
                     let p = match term {
-                        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
+                        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(&name).to_string()) },
                         _ => continue,
                     };
                     let k = match derived_number(number) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -1803,7 +1803,7 @@ pub(crate) fn derived_widened(args: &[FnArg], body: &Block, words: &winnow_gramm
     out
 }
 
-pub(crate) fn derived_first_or_last(index: &Expr, list: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn derived_first_or_last(index: &Expr, list: &str, words: &parsing::InternerContext) -> bool {
     match index {
         Expr::LitInt { value, .. } => { let value = *value; return value == 0u64; },
         Expr::Binary { op, lhs, rhs, .. } => {
@@ -1812,7 +1812,7 @@ pub(crate) fn derived_first_or_last(index: &Expr, list: &str, words: &winnow_gra
             match lhs {
                 Expr::MethodCall { receiver, method, args, .. } => {
                     let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                    return args.is_empty() && words.resolve(method) == "len" && nikaia_std::index::or(path_of(receiver, words), || "".into()) == list;
+                    return args.is_empty() && words.resolve(&method) == "len" && nikaia_std::index::or(path_of(receiver, words), || "".into()) == list;
                 },
                 _ => { },
             }
@@ -1823,7 +1823,7 @@ pub(crate) fn derived_first_or_last(index: &Expr, list: &str, words: &winnow_gra
 }
 
 #[inline(always)]
-pub(crate) fn derived_scaled(scaled: &mut Vec<DerivedClaim>, list: &str, index: &Expr, ints: &[String], lets: &collections::BTreeMap<String, DerivedStep>, steps: &collections::BTreeMap<String, (i64, DerivedStep)>, words: &winnow_grammar::InternerContext) {
+pub(crate) fn derived_scaled(scaled: &mut Vec<DerivedClaim>, list: &str, index: &Expr, ints: &[String], lets: &collections::BTreeMap<String, DerivedStep>, steps: &collections::BTreeMap<String, (i64, DerivedStep)>, words: &parsing::InternerContext) {
     let step = match derived_step(index, ints, lets, steps, words) { Some(__nikaia_value) => __nikaia_value, None => return };
     if step.scale == 1 && step.steps <= 0 { return; }
     let claim = DerivedClaim { left: nikaia_std::block::Text::from(step.param.to_string()), strict: true, right: nikaia_std::block::Text::from(list.to_string()), length: true, each: false, fixed: None, scale: step.scale, offset: 0 - step.scale * step.steps, apart: false, room: false, at: String::from(""), flipped: false, measured: false };
@@ -1831,7 +1831,7 @@ pub(crate) fn derived_scaled(scaled: &mut Vec<DerivedClaim>, list: &str, index: 
     scaled.push(claim);
 }
 
-pub(crate) fn derived_step(expr: &Expr, ints: &[String], lets: &collections::BTreeMap<String, DerivedStep>, steps: &collections::BTreeMap<String, (i64, DerivedStep)>, words: &winnow_grammar::InternerContext) -> Option<DerivedStep> {
+pub(crate) fn derived_step(expr: &Expr, ints: &[String], lets: &collections::BTreeMap<String, DerivedStep>, steps: &collections::BTreeMap<String, (i64, DerivedStep)>, words: &parsing::InternerContext) -> Option<DerivedStep> {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -1839,7 +1839,7 @@ pub(crate) fn derived_step(expr: &Expr, ints: &[String], lets: &collections::BTr
     match expr {
         Expr::Variable(name, _) => {
             let name = *name;
-            let text = words.resolve(name);
+            let text = words.resolve(&name);
             if nikaia_std::list::contains(&ints, &text) { return Some(DerivedStep { param: nikaia_std::block::Text::from(text.to_string()), scale: 1, steps: 0 }); }
             return match *nikaia_std::index::get(&lets, text) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -1848,7 +1848,7 @@ pub(crate) fn derived_step(expr: &Expr, ints: &[String], lets: &collections::BTr
         },
         Expr::Cast { expr, ty, .. } => {
             let expr = nikaia_std::boxed::open(expr);
-            if ty.generics.is_empty() && is_whole_number(words.resolve(ty.name)) { return break '__nikaia_again expr; }
+            if ty.generics.is_empty() && is_whole_number(words.resolve(&ty.name)) { return break '__nikaia_again expr; }
         },
         Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
@@ -1868,7 +1868,7 @@ pub(crate) fn derived_step(expr: &Expr, ints: &[String], lets: &collections::BTr
             let func = nikaia_std::boxed::open(func);
             if !config.is_empty() { return None; }
             let callee = match func {
-                Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
+                Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(&name).to_string()) },
                 _ => return None,
             };
             let found = match *nikaia_std::index::get(&steps, &callee) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -1900,7 +1900,7 @@ pub(crate) fn derived_number(expr: &Expr) -> Option<i64> {
     }
 }
 
-pub(crate) fn derived_step_functions(program: &Program, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, (i64, DerivedStep)> {
+pub(crate) fn derived_step_functions(program: &Program, words: &parsing::InternerContext) -> collections::BTreeMap<String, (i64, DerivedStep)> {
     let mut out: collections::BTreeMap<String, (i64, DerivedStep)> = collections::BTreeMap::new();
     let none: collections::BTreeMap<String, DerivedStep> = collections::BTreeMap::new();
     let nothing: collections::BTreeMap<String, (i64, DerivedStep)> = collections::BTreeMap::new();
@@ -1911,14 +1911,14 @@ pub(crate) fn derived_step_functions(program: &Program, words: &winnow_grammar::
                 if receiver.is_some() || !config.is_empty() || body.stmts.len() != 1 { continue; }
                 let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let mut params: Vec<String> = vec![];
-                params.reserve(args.iter().size_hint().0); for arg in args.iter() { params.push(nikaia_std::block::Text::from(words.resolve(arg.name).to_string())); }
+                params.reserve(args.iter().size_hint().0); for arg in args.iter() { params.push(nikaia_std::block::Text::from(words.resolve(&arg.name).to_string())); }
                 for only in body.stmts.iter() {
                     match &only.node {
                         Stmt::Return(returned) => {
                             let value = match returned { Some(__nikaia_value) => __nikaia_value, None => continue };
                             let step = match derived_step(value, &params, &none, &nothing, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
                             if step.scale == 1 && step.steps == 0 { continue; }
-                            for k in 0..params.len() as i64 { if *unsafe { nikaia_std::proven::read(&params, (k) as usize) } == step.param { out.insert(nikaia_std::block::Text::from(words.resolve(named).to_string()), (k as i64, step.clone())); } }
+                            for k in 0..params.len() as i64 { if *unsafe { nikaia_std::proven::read(&params, (k) as usize) } == step.param { out.insert(nikaia_std::block::Text::from(words.resolve(&named).to_string()), (k as i64, step.clone())); } }
                         },
                         _ => { },
                     }
@@ -1930,10 +1930,10 @@ pub(crate) fn derived_step_functions(program: &Program, words: &winnow_grammar::
     out
 }
 
-pub(crate) fn derived_element_claims(args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext) -> Vec<DerivedClaim> {
+pub(crate) fn derived_element_claims(args: &[FnArg], body: &Block, words: &parsing::InternerContext) -> Vec<DerivedClaim> {
     let pinned = pinned_in(body, words);
     let mut params: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for arg in args.iter() { params.insert(nikaia_std::block::Text::from(words.resolve(arg.name).to_string())); }
+    for arg in args.iter() { params.insert(nikaia_std::block::Text::from(words.resolve(&arg.name).to_string())); }
     let mut read: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     let mut bound: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     derived_element_lets(body, words, &mut read, &mut bound);
@@ -1958,7 +1958,7 @@ pub(crate) fn derived_element_claims(args: &[FnArg], body: &Block, words: &winno
                 let s = match rules_uncast(index) {
                     Expr::Variable(name, _) => {
                         let name = *name;
-                        let text = words.resolve(name);
+                        let text = words.resolve(&name);
                         if nikaia_std::index::or(*nikaia_std::index::get(&bound, text), || 0) != 1 { continue; }
                         nikaia_std::block::Text::from(match *nikaia_std::index::get(&read, text) { Some(__nikaia_value) => __nikaia_value, None => continue }.to_string())
                     },
@@ -1968,11 +1968,11 @@ pub(crate) fn derived_element_claims(args: &[FnArg], body: &Block, words: &winno
                         match of {
                             Expr::Variable(v, _) => {
                                 let v = *v;
-                                if nikaia_std::index::or(*nikaia_std::index::get(&bound, words.resolve(v)), || 0) != 1 { continue; }
+                                if nikaia_std::index::or(*nikaia_std::index::get(&bound, words.resolve(&v)), || 0) != 1 { continue; }
                             },
                             _ => { },
                         }
-                        match derived_element_part(of, words.resolve(name), words, &read) { Some(__nikaia_value) => __nikaia_value, None => continue }
+                        match derived_element_part(of, words.resolve(&name), words, &read) { Some(__nikaia_value) => __nikaia_value, None => continue }
                     },
                     _ => continue,
                 };
@@ -1994,9 +1994,9 @@ pub(crate) fn derived_element_claims(args: &[FnArg], body: &Block, words: &winno
     out
 }
 
-pub(crate) fn derived_element_part(of: &Expr, f: &str, words: &winnow_grammar::InternerContext, read: &collections::BTreeMap<String, String>) -> Option<String> {
+pub(crate) fn derived_element_part(of: &Expr, f: &str, words: &parsing::InternerContext, read: &collections::BTreeMap<String, String>) -> Option<String> {
     let list = match of {
-        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(match *nikaia_std::index::get(&read, words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None }.to_string()) },
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(match *nikaia_std::index::get(&read, words.resolve(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None }.to_string()) },
         Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); match index {
             Expr::Range { .. } => return None,
             _ => match path_of(base, words) { Some(__nikaia_value) => __nikaia_value, None => return None },
@@ -2006,13 +2006,13 @@ pub(crate) fn derived_element_part(of: &Expr, f: &str, words: &winnow_grammar::I
     if list.contains(".each()") { None } else { Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bounding_element_of(&list), __nikaia_f1 = f] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1)) }
 }
 
-pub(crate) fn derived_element_lets(block: &Block, words: &winnow_grammar::InternerContext, read: &mut collections::BTreeMap<String, String>, bound: &mut collections::BTreeMap<String, i64>) {
+pub(crate) fn derived_element_lets(block: &Block, words: &parsing::InternerContext, read: &mut collections::BTreeMap<String, String>, bound: &mut collections::BTreeMap<String, i64>) {
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::Let { names, value, .. } => {
                 for symbol in names.iter() {
                     let symbol = *symbol;
-                    let text = nikaia_std::block::Text::from(words.resolve(symbol).to_string());
+                    let text = nikaia_std::block::Text::from(words.resolve(&symbol).to_string());
                     bound.insert(nikaia_std::block::Text::from(text.to_string()), nikaia_std::index::or(*nikaia_std::index::get(&bound, &text), || 0) + 1);
                 }
                 if names.len() == 1 {
@@ -2020,20 +2020,20 @@ pub(crate) fn derived_element_lets(block: &Block, words: &winnow_grammar::Intern
                         Expr::Index { base, .. } => {
                             let base = nikaia_std::boxed::open(base);
                             let list = match path_of(base, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            read.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), list);
+                            read.insert(nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), list);
                         },
                         Expr::Variable(name, _) => {
                             let name = *name;
-                            let list = match match *nikaia_std::index::get(&read, words.resolve(name)) {
+                            let list = match match *nikaia_std::index::get(&read, words.resolve(&name)) {
                                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                                 None => None,
                             } { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            read.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), list);
+                            read.insert(nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), list);
                         },
                         Expr::Field { base: of, name, .. } => {
                             let of = nikaia_std::boxed::open(of); let name = *name;
-                            let part = match derived_element_part(of, words.resolve(name), words, &read) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            read.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), part);
+                            let part = match derived_element_part(of, words.resolve(&name), words, &read) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                            read.insert(nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), part);
                         },
                         _ => { },
                     }
@@ -2043,7 +2043,7 @@ pub(crate) fn derived_element_lets(block: &Block, words: &winnow_grammar::Intern
                 let mutable = *mutable;
                 let list = path_of(iter, words);
                 if bindings.len() == 1 && !mutable && !mut_names.contains(&true) && list.is_some() {
-                    let text = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }).to_string());
+                    let text = nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }).to_string());
                     bound.insert(nikaia_std::block::Text::from(text.to_string()), nikaia_std::index::or(*nikaia_std::index::get(&bound, &text), || 0) + 1);
                     read.insert(text, nikaia_std::index::or(list, || "".into()));
                 }
@@ -2289,13 +2289,13 @@ pub(crate) fn derived_gates(derived: &Derived) -> collections::BTreeMap<String, 
     out
 }
 
-pub(crate) fn derived_block(block: &Block, words: &winnow_grammar::InternerContext, scan: &mut DerivedScan) { derived_bound_block(block, &vec![], words, scan); }
+pub(crate) fn derived_block(block: &Block, words: &parsing::InternerContext, scan: &mut DerivedScan) { derived_bound_block(block, &vec![], words, scan); }
 
-pub(crate) fn derived_bound_block(block: &Block, bound: &[winnow_grammar::Symbol], words: &winnow_grammar::InternerContext, scan: &mut DerivedScan) {
+pub(crate) fn derived_bound_block(block: &Block, bound: &[parsing::Symbol], words: &parsing::InternerContext, scan: &mut DerivedScan) {
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
     for name in bound.iter() {
         let name = *name;
-        names.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+        names.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
     }
     scan.locals.push(names);
     for stmt in block.stmts.iter() { derived_statement(&stmt.node, stmt.span.start as i64, words, scan); }
@@ -2303,8 +2303,8 @@ pub(crate) fn derived_bound_block(block: &Block, bound: &[winnow_grammar::Symbol
 }
 
 #[inline(always)]
-pub(crate) fn derived_arg_names(args: &[FnArg]) -> Vec<winnow_grammar::Symbol> {
-    let mut names: Vec<winnow_grammar::Symbol> = vec![];
+pub(crate) fn derived_arg_names(args: &[FnArg]) -> Vec<parsing::Symbol> {
+    let mut names: Vec<parsing::Symbol> = vec![];
     names.reserve(args.iter().size_hint().0); for arg in args.iter() { names.push(arg.name); }
     names
 }
@@ -2316,7 +2316,7 @@ pub(crate) fn derived_a_local(scan: &DerivedScan, name: &str) -> bool {
 }
 
 #[inline(always)]
-pub(crate) fn derived_statement(stmt: &Stmt, at: i64, words: &winnow_grammar::InternerContext, scan: &mut DerivedScan) {
+pub(crate) fn derived_statement(stmt: &Stmt, at: i64, words: &parsing::InternerContext, scan: &mut DerivedScan) {
     match stmt {
         Stmt::Let { names, value, .. } => {
             derived_expr(value, at, words, scan);
@@ -2324,7 +2324,7 @@ pub(crate) fn derived_statement(stmt: &Stmt, at: i64, words: &winnow_grammar::In
             if last >= 0 {
                 for name in names.iter() {
                     let name = *name;
-                    (*unsafe { nikaia_std::proven::slot(&mut scan.locals, (last) as usize) }).insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                    (*unsafe { nikaia_std::proven::slot(&mut scan.locals, (last) as usize) }).insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
                 }
             }
         },
@@ -2351,21 +2351,21 @@ pub(crate) fn derived_statement(stmt: &Stmt, at: i64, words: &winnow_grammar::In
     }
 }
 
-pub(crate) fn derived_maybe(expr: Option<&Expr>, at: i64, words: &winnow_grammar::InternerContext, scan: &mut DerivedScan) { derived_expr(match expr { Some(__nikaia_value) => __nikaia_value, None => return }, at, words, scan); }
+pub(crate) fn derived_maybe(expr: Option<&Expr>, at: i64, words: &parsing::InternerContext, scan: &mut DerivedScan) { derived_expr(match expr { Some(__nikaia_value) => __nikaia_value, None => return }, at, words, scan); }
 
-pub(crate) fn derived_maybe_block(block: Option<&Block>, at: i64, words: &winnow_grammar::InternerContext, scan: &mut DerivedScan) { derived_block(match block { Some(__nikaia_value) => __nikaia_value, None => return }, words, scan); }
+pub(crate) fn derived_maybe_block(block: Option<&Block>, at: i64, words: &parsing::InternerContext, scan: &mut DerivedScan) { derived_block(match block { Some(__nikaia_value) => __nikaia_value, None => return }, words, scan); }
 
-pub(crate) fn derived_all(all: &[Expr], at: i64, words: &winnow_grammar::InternerContext, scan: &mut DerivedScan) { for each in all.iter() { derived_expr(each, at, words, scan); } }
+pub(crate) fn derived_all(all: &[Expr], at: i64, words: &parsing::InternerContext, scan: &mut DerivedScan) { for each in all.iter() { derived_expr(each, at, words, scan); } }
 
-pub(crate) fn derived_settings(config: &[ConfigArg], at: i64, words: &winnow_grammar::InternerContext, scan: &mut DerivedScan) { for setting in config.iter() { derived_expr(&setting.value, at, words, scan); } }
+pub(crate) fn derived_settings(config: &[ConfigArg], at: i64, words: &parsing::InternerContext, scan: &mut DerivedScan) { for setting in config.iter() { derived_expr(&setting.value, at, words, scan); } }
 
-pub(crate) fn derived_symbol(name: Option<winnow_grammar::Symbol>, words: &winnow_grammar::InternerContext, scan: &mut DerivedScan) {
+pub(crate) fn derived_symbol(name: Option<parsing::Symbol>, words: &parsing::InternerContext, scan: &mut DerivedScan) {
     let named = match name { Some(__nikaia_value) => __nikaia_value, None => return };
-    scan.values.insert(nikaia_std::block::Text::from(words.resolve(named).to_string()));
+    scan.values.insert(nikaia_std::block::Text::from(words.resolve(&named).to_string()));
 }
 
-pub(crate) fn derived_method_site(call: &Expr, receiver: &Expr, method: winnow_grammar::Symbol, at: i64, words: &winnow_grammar::InternerContext, scan: &mut DerivedScan) {
-    let text = nikaia_std::block::Text::from(words.resolve(method).to_string());
+pub(crate) fn derived_method_site(call: &Expr, receiver: &Expr, method: parsing::Symbol, at: i64, words: &parsing::InternerContext, scan: &mut DerivedScan) {
+    let text = nikaia_std::block::Text::from(words.resolve(&method).to_string());
     if scan.answered.contains(nikaia_std::index::as_text(&text)) && derived_on_self(receiver, words) { return; }
     let mut sites = nikaia_std::index::or(match *nikaia_std::index::get(&scan.calls, &text) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -2375,14 +2375,14 @@ pub(crate) fn derived_method_site(call: &Expr, receiver: &Expr, method: winnow_g
     scan.calls.insert(text, sites);
 }
 
-pub(crate) fn derived_on_self(receiver: &Expr, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn derived_on_self(receiver: &Expr, words: &parsing::InternerContext) -> bool {
     match receiver {
-        Expr::Variable(name, _) => { let name = *name; words.resolve(name) == "self" },
+        Expr::Variable(name, _) => { let name = *name; words.resolve(&name) == "self" },
         _ => false,
     }
 }
 
-pub fn derived_answered(item: &Item, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+pub fn derived_answered(item: &Item, words: &parsing::InternerContext) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     match item {
         Item::Impl { trait_name, methods, .. } => {
@@ -2393,7 +2393,7 @@ pub fn derived_answered(item: &Item, words: &winnow_grammar::InternerContext) ->
                     Item::Fn { name, receiver, .. } => {
                         let name = *name;
                         let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                        if receiver.is_some() { out.insert(nikaia_std::block::Text::from(words.resolve(named).to_string())); }
+                        if receiver.is_some() { out.insert(nikaia_std::block::Text::from(words.resolve(&named).to_string())); }
                     },
                     _ => { },
                 }
@@ -2404,17 +2404,17 @@ pub fn derived_answered(item: &Item, words: &winnow_grammar::InternerContext) ->
     out
 }
 
-pub(crate) fn derived_field(name: winnow_grammar::Symbol, value: Option<&Expr>, at: i64, words: &winnow_grammar::InternerContext, scan: &mut DerivedScan) {
+pub(crate) fn derived_field(name: parsing::Symbol, value: Option<&Expr>, at: i64, words: &parsing::InternerContext, scan: &mut DerivedScan) {
     match value {
         Some(given) => { derived_expr(given, at, words, scan); },
         None => {
-            let text = nikaia_std::block::Text::from(words.resolve(name).to_string());
+            let text = nikaia_std::block::Text::from(words.resolve(&name).to_string());
             if !derived_a_local(&scan, &text) { scan.values.insert(text); }
         },
     }
 }
 
-pub(crate) fn derived_expr(expr: &Expr, at: i64, words: &winnow_grammar::InternerContext, scan: &mut DerivedScan) {
+pub(crate) fn derived_expr(expr: &Expr, at: i64, words: &parsing::InternerContext, scan: &mut DerivedScan) {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -2422,13 +2422,13 @@ pub(crate) fn derived_expr(expr: &Expr, at: i64, words: &winnow_grammar::Interne
     match expr {
         Expr::Variable(name, _) => {
             let name = *name;
-            let text = nikaia_std::block::Text::from(words.resolve(name).to_string());
+            let text = nikaia_std::block::Text::from(words.resolve(&name).to_string());
             if !derived_a_local(&scan, &text) { scan.values.insert(text); }
         },
         Expr::Path(segments, _) => {
             for segment in segments.iter() {
                 let segment = *segment;
-                scan.values.insert(nikaia_std::block::Text::from(words.resolve(segment).to_string()));
+                scan.values.insert(nikaia_std::block::Text::from(words.resolve(&segment).to_string()));
             }
         },
         Expr::Call { func, args, config, .. } => {
@@ -2436,7 +2436,7 @@ pub(crate) fn derived_expr(expr: &Expr, at: i64, words: &winnow_grammar::Interne
             match func {
                 Expr::Variable(name, _) => {
                     let name = *name;
-                    let text = nikaia_std::block::Text::from(words.resolve(name).to_string());
+                    let text = nikaia_std::block::Text::from(words.resolve(&name).to_string());
                     let mut sites = nikaia_std::index::or(match *nikaia_std::index::get(&scan.calls, &text) {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
@@ -2498,7 +2498,7 @@ pub(crate) fn derived_expr(expr: &Expr, at: i64, words: &winnow_grammar::Interne
         },
         Expr::StructLit { name, fields, .. } => {
             let name = *name;
-            scan.values.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+            scan.values.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
             for field in fields.iter() { derived_field(field.name, (field.value).as_ref(), at, words, scan); }
         },
         Expr::With { base, fields, .. } => {
@@ -2571,9 +2571,9 @@ pub(crate) fn derived_expr(expr: &Expr, at: i64, words: &winnow_grammar::Interne
     }
 }
 
-pub(crate) fn derived_item_names(item: &Item, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) { derived_names_beside(item, &collections::BTreeSet::new(), words, out); }
+pub(crate) fn derived_item_names(item: &Item, words: &parsing::InternerContext, out: &mut collections::BTreeSet<String>) { derived_names_beside(item, &collections::BTreeSet::new(), words, out); }
 
-pub fn derived_names_beside(item: &Item, answered: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
+pub fn derived_names_beside(item: &Item, answered: &collections::BTreeSet<String>, words: &parsing::InternerContext, out: &mut collections::BTreeSet<String>) {
     let mut scan = derived_scan();
     scan.answered = answered.copy_owned();
     match item {
@@ -2605,14 +2605,14 @@ pub fn derived_names_beside(item: &Item, answered: &collections::BTreeSet<String
 }
 
 #[inline(always)]
-pub(crate) fn derived_alts(alts: &[GrammarAlt], words: &winnow_grammar::InternerContext, scan: &mut DerivedScan) {
+pub(crate) fn derived_alts(alts: &[GrammarAlt], words: &parsing::InternerContext, scan: &mut DerivedScan) {
     for alt in alts.iter() {
         derived_pattern(&alt.pattern.node, words, scan);
         derived_maybe_block((alt.action).as_ref(), 0, words, scan);
     }
 }
 
-pub(crate) fn derived_pattern(pattern: &Pattern, words: &winnow_grammar::InternerContext, scan: &mut DerivedScan) {
+pub(crate) fn derived_pattern(pattern: &Pattern, words: &parsing::InternerContext, scan: &mut DerivedScan) {
     let mut pattern = pattern;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -2636,7 +2636,7 @@ pub(crate) fn derived_pattern(pattern: &Pattern, words: &winnow_grammar::Interne
         },
         Pattern::Call { name, args, config, .. } => {
             let name = *name;
-            scan.values.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+            scan.values.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
             derived_all(args, 0, words, scan);
             derived_settings(config, 0, words, scan);
         },
@@ -2694,7 +2694,7 @@ impl nikaia_std::block::DeepSize for DerivedGuard {
     }
 }
 
-pub(crate) fn derived_guards(program: &Program, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, Vec<DerivedClaim>> {
+pub(crate) fn derived_guards(program: &Program, words: &parsing::InternerContext) -> collections::BTreeMap<String, Vec<DerivedClaim>> {
     let mut out: collections::BTreeMap<String, Vec<DerivedClaim>> = collections::BTreeMap::new();
     for item in program.items.iter() {
         match &item.node {
@@ -2714,7 +2714,7 @@ pub(crate) fn derived_guards(program: &Program, words: &winnow_grammar::Interner
 }
 
 #[inline(always)]
-pub(crate) fn derived_guards_in(body: &Block, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeMap<String, Vec<DerivedClaim>>) {
+pub(crate) fn derived_guards_in(body: &Block, words: &parsing::InternerContext, out: &mut collections::BTreeMap<String, Vec<DerivedClaim>>) {
     let mut guards: Vec<DerivedGuard> = vec![];
     for e in visited_in_block(body) {
         match e {
@@ -2743,7 +2743,7 @@ pub(crate) fn derived_guards_in(body: &Block, words: &winnow_grammar::InternerCo
                 match func {
                     Expr::Variable(n, _) => {
                         let n = *n;
-                        derived_guards_at(words.resolve(n), "", args, &guards, words, out);
+                        derived_guards_at(words.resolve(&n), "", args, &guards, words, out);
                     },
                     _ => { },
                 }
@@ -2751,14 +2751,14 @@ pub(crate) fn derived_guards_in(body: &Block, words: &winnow_grammar::InternerCo
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 let on = match path_of(receiver, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                derived_guards_at(words.resolve(method), &on, args, &guards, words, out);
+                derived_guards_at(words.resolve(&method), &on, args, &guards, words, out);
             },
             _ => { },
         }
     }
 }
 
-pub(crate) fn derived_guards_at(callee: &str, receiver: &str, args: &[Expr], guards: &[DerivedGuard], words: &winnow_grammar::InternerContext, out: &mut collections::BTreeMap<String, Vec<DerivedClaim>>) {
+pub(crate) fn derived_guards_at(callee: &str, receiver: &str, args: &[Expr], guards: &[DerivedGuard], words: &parsing::InternerContext, out: &mut collections::BTreeMap<String, Vec<DerivedClaim>>) {
     let mut handed: Vec<String> = vec![];
     handed.reserve(args.iter().size_hint().0); for arg in args.iter() { handed.push(nikaia_std::index::or(path_of(arg, words), || nikaia_std::index::or(element_index(arg, words), || "".into()).into())); }
     let mut claims = nikaia_std::index::or(match *nikaia_std::index::get(&out, callee) {
@@ -2795,7 +2795,7 @@ pub(crate) fn derived_guards_at(callee: &str, receiver: &str, args: &[Expr], gua
     if !claims.is_empty() { out.insert(nikaia_std::block::Text::from(callee.to_string()), claims); }
 }
 
-pub(crate) fn derived_guard_of(read: &Expr, op: BinaryOp, other: &Expr, words: &winnow_grammar::InternerContext) -> Option<DerivedGuard> {
+pub(crate) fn derived_guard_of(read: &Expr, op: BinaryOp, other: &Expr, words: &parsing::InternerContext) -> Option<DerivedGuard> {
     let (list, index) = match read {
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
@@ -2826,7 +2826,7 @@ pub(crate) fn derived_guard_of(read: &Expr, op: BinaryOp, other: &Expr, words: &
         },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if words.resolve(method) != "len" || !args.is_empty() { return None; }
+            if words.resolve(&method) != "len" || !args.is_empty() { return None; }
             return Some(DerivedGuard { list, index, op, fixed: None, other: match path_of(receiver, words) { Some(__nikaia_value) => __nikaia_value, None => return None }, length: true });
         },
         _ => { return Some(DerivedGuard { list, index, op, fixed: None, other: match path_of(other, words) { Some(__nikaia_value) => __nikaia_value, None => return None }, length: false }); },
@@ -2869,15 +2869,15 @@ pub(crate) fn derived_guard_claims(guard: &DerivedGuard, list: &str, at: &str, r
 }
 
 #[inline(always)]
-pub(crate) fn derived_read_claims(args: &[FnArg], body: &Block, method: bool, reads: &[DerivedClaim], words: &winnow_grammar::InternerContext) -> Vec<DerivedClaim> {
+pub(crate) fn derived_read_claims(args: &[FnArg], body: &Block, method: bool, reads: &[DerivedClaim], words: &parsing::InternerContext) -> Vec<DerivedClaim> {
     let mut out: Vec<DerivedClaim> = vec![];
     if reads.is_empty() { return out; }
     #[allow(unused_mut)] let mut params: Vec<String> = vec![];
     let mut ints: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
     let mut kept: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
     params.reserve(args.iter().size_hint().0); for arg in args.iter() {
-        let name = nikaia_std::block::Text::from(words.resolve(arg.name).to_string());
-        let ty = nikaia_std::block::Text::from(words.resolve(arg.ty.name).to_string());
+        let name = nikaia_std::block::Text::from(words.resolve(&arg.name).to_string());
+        let ty = nikaia_std::block::Text::from(words.resolve(&arg.ty.name).to_string());
         if !rebinds(body, &name, words) {
             if !arg.mutable && arg.ty.generics.is_empty() && is_whole_number(&ty) { ints.insert(nikaia_std::block::Text::from(name.to_string())); }
             kept.insert(nikaia_std::block::Text::from(name.to_string()));

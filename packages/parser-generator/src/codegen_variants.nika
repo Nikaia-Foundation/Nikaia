@@ -9,8 +9,6 @@ impl Codegen {
 		is_rule_start: bool,
 		label: String?,
 	) -> Vec[Tok] {
-		let ws = self.ws()
-
 		// A rule-level `# "…"` substitutes for the expectations of *every*
 		// alternative, and only when the rule failed where it began. So the
 		// whitespace a syntactic rule skips at its start has to happen outside
@@ -32,27 +30,32 @@ impl Codegen {
 			return self.wrap_in_rule_label(body, label, is_rule_start, is_lexical)
 		}
 		let mut variant_parsers: Vec[Vec[Tok]] = []
+		// An alternative that cannot begin with the next byte is not tried in
+		// the fast pass - see `first_bytes`. Only where the position is known:
+		// a lexical rule's own, or a syntactic rule's after its hoisted skip.
+		let mut sets: Vec[Next?] = []
 		for v in variants {
+			if is_lexical || hoist {
+				sets.push(self.first_bytes.alternative(v.pattern, !is_lexical))
+			}
 			variant_parsers.push(self.alternative_parser(
 				v,
 				ret_type,
 				is_lexical,
-				hoist,
 				skip_inside,
 			))
 		}
-		let alt = alt_of(variant_parsers)
-		let mut body = q("#alt.parse_next(input)", [("alt", alt)])
+		let mut body = choice_of(variant_parsers, sets)
 		// Hoisted without a label to wrap it: the skip still happens once,
 		// before the alternation, rather than once inside each of its
 		// arms.
 		if hoist && label == null && !is_lexical && !self.ws_empty {
 			body = q("
 				{
-					::winnow_grammar::rt::skip_trivia(#ws, input)?;
+					#skip
 					#body
 				}
-			", [("ws", ws), ("body", body)])
+			", [("skip", self.skip_stmt(false)), ("body", body)])
 		}
 		return self.wrap_in_rule_label(body, label, is_rule_start, is_lexical)
 	}
@@ -66,13 +69,12 @@ impl Codegen {
 		is_lexical: bool,
 		skip_inside: bool,
 	) -> Vec[Tok] {
-		let ws = self.ws()
 		let here = self.here()
 		let mut steps_code: Vec[Tok] = []
 
 		// 1. Optional Leading WS
-		if skip_inside && !is_lexical && !self.ws_empty {
-			append(steps_code, q("::winnow_grammar::rt::skip_trivia(#ws, input)?;", [("ws", ws)]))
+		if skip_inside && !is_lexical {
+			append(steps_code, self.skip_stmt(false))
 		}
 
 		// 2. Capture Start
@@ -86,10 +88,7 @@ impl Codegen {
 		// 4. Capture End and Define _span
 		if v.with_span {
 			append(steps_code, q("let __wgl_end = #here;", [("here", here)]))
-			append(
-				steps_code,
-				q("#[allow(unused_variables)] let _span = __wgl_start..__wgl_end;", []),
-			)
+			append(steps_code, span_binding())
 		}
 		return steps_code
 	}
@@ -99,80 +98,51 @@ impl Codegen {
 	// the action's token text for `_state` - fired on the word inside a
 	// string literal or a comment and made the binding's name a hidden part
 	// of the API. `&mut` so that an action can both read the context and
-	// intern into it (ADR 18 §2). `Stateful` keeps its state in a public
-	// field; it has no `state_mut()`.
+	// intern into it (ADR 18 §2).
 	fn state_injection(ref self) -> Vec[Tok] {
 		return self.state_binding(ident("input"))
 	}
 
-	// One alternative of several, as the parser `alt` tries: labelled,
-	// guarded by the bytes it can begin with, and kept when it had begun.
+	// One alternative of several, as the parser `alt` tries: labelled, and
+	// kept when it had begun.
 	fn alternative_parser(
 		mut self,
 		v: ref RuleVariant,
 		ret_type: ref Vec[Tok],
 		is_lexical: bool,
-		hoist: bool,
 		skip_inside: bool,
 	) -> Vec[Tok] {
-		let input_ty = self.input_ty()
 		let steps_code = self.variant_steps(v, is_lexical, skip_inside)
-		let action = v.action.clone()
 		let state_injection = self.state_injection()
 
 		let mut final_expr: Vec[Tok] = []
 		if v.with_span && !v.is_explicit {
 			// Implicit action -> use WithSpan
-			final_expr = q(
-				"::core::result::Result::Ok(<#ret_type as ::winnow_grammar::WithSpan<_>>::with_span({ #action }, _span))",
-				[("ret_type", ty_toks(ret_type)), ("action", action)],
-			)
+			final_expr = spanned(ret_type, v.action, ident("__wgl_start"))
 		} else {
 			// Explicit action (user handles _span if needed) OR no span requested
-			final_expr = q("::core::result::Result::Ok({ #action })", [("action", action)])
+			final_expr = ok(q("{ #action }", [("action", v.action.clone())]))
 		}
 
-		let closure = q("
-			|input: &mut #input_ty| {
+		let body = q("
+			{
 				#steps_code
 				#state_injection
 				#final_expr
 			}
-		", [("input_ty", input_ty), ("steps_code", steps_code), ("state_injection", state_injection), ("final_expr", final_expr)])
+		", [("steps_code", steps_code), ("state_injection", state_injection), ("final_expr", final_expr)])
 		// `# "…"`: if the alternative fails at its starting position, its
-		// name counts as the expectation. Until now the label was parsed
-		// and discarded.
+		// name counts as the expectation.
 		let labelled = match v.label {
-			label => q(
-				"::winnow_grammar::rt::labelled(#label, #closure)",
-				[("label", str_lit(label)), ("closure", closure)],
-			)
-			null => closure
-		}
-		// An alternative that cannot begin with the next byte is not tried
-		// in the fast pass - see `first_bytes`. Only where the position is
-		// known: a lexical rule's own, or a syntactic rule's after its
-		// hoisted skip.
-		let mut guard: ByteSet? = null
-		if is_lexical || hoist {
-			guard = self.first_bytes.alternative(v.pattern, !is_lexical)
-		}
-		let guarded = match guard {
-			set => q(
-				"::winnow_grammar::rt::first_byte(::winnow_grammar::rt::ByteSet([#a, #b, #c, #d]), #labelled)",
-				[
-					("a", u64_lit(set.w0)),
-					("b", u64_lit(set.w1)),
-					("c", u64_lit(set.w2)),
-					("d", u64_lit(set.w3)),
-					("labelled", labelled),
-				],
-			)
-			null => labelled
+			label => labelled_as(label, body)
+			null => body
 		}
 		// What an alternative found is kept when it had begun - see
 		// `rt::alternative`.
-		return q("::winnow_grammar::rt::alternative(#guarded)", [("guarded", guarded)])
+		return entered(q(
+			"__wg::alternative__sync::<_, _, __WgEr, _>(input, #labelled)",
+			[("labelled", called(labelled))],
+		))
 	}
 
 	// The body of a rule of one alternative: its steps and action inline,
@@ -184,17 +154,13 @@ impl Codegen {
 		is_lexical: bool,
 		skip_inside: bool,
 	) -> Vec[Tok] {
-		let input_ty = self.input_ty()
 		let steps_code = self.variant_steps(v, is_lexical, skip_inside)
 		let action = v.action.clone()
 		let state_injection = self.state_injection()
 
 		let mut final_expr: Vec[Tok] = []
 		if v.with_span && !v.is_explicit {
-			final_expr = q(
-				"::core::result::Result::Ok(<#ret_type as ::winnow_grammar::WithSpan<_>>::with_span({ #action }, _span))",
-				[("ret_type", ty_toks(ret_type)), ("action", action)],
-			)
+			final_expr = spanned(ret_type, action, ident("__wgl_start"))
 		} else if v.is_explicit {
 			// An action written by the user comes without its braces and
 			// may contain statements (`-> { let x = …; x }`); it gets the
@@ -203,9 +169,9 @@ impl Codegen {
 			// statement"). An action synthesized by the parser is always a
 			// single expression (`()`, a binding, a tuple) and stays
 			// unbraced - `{ () }` would be a Clippy finding.
-			final_expr = q("::core::result::Result::Ok({ #action })", [("action", action)])
+			final_expr = ok(q("{ #action }", [("action", action)]))
 		} else {
-			final_expr = q("::core::result::Result::Ok(#action)", [("action", action)])
+			final_expr = ok(action)
 		}
 
 		let body = q("
@@ -218,15 +184,7 @@ impl Codegen {
 		// A single-variant rule may be labelled too (`# "…"`): if it fails
 		// at its starting position, its name is the expectation.
 		return match v.label {
-			label => q("
-				{
-					let mut __labelled = ::winnow_grammar::rt::labelled(
-						#label,
-						|input: &mut #input_ty| #body,
-					);
-					::winnow::Parser::parse_next(&mut __labelled, input)
-				}
-			", [("label", str_lit(label)), ("input_ty", input_ty), ("body", body)])
+			label => labelled_as(label, body)
 			null => body
 		}
 	}
@@ -247,23 +205,12 @@ impl Codegen {
 		is_rule_start: bool,
 		is_lexical: bool,
 	) -> Vec[Tok] {
-		let ws = self.ws()
-		let input_ty = self.input_ty()
 		let l = label ?? return body
 		let mut lead: Vec[Tok] = []
-		if is_rule_start && !is_lexical && !self.ws_empty {
-			lead = q("::winnow_grammar::rt::skip_trivia(#ws, input)?;", [("ws", ws)])
+		if is_rule_start && !is_lexical {
+			lead = self.skip_stmt(false)
 		}
-		return q("
-			{
-				#lead
-				let mut __rule_labelled = ::winnow_grammar::rt::labelled(
-					#label,
-					|input: &mut #input_ty| { #body },
-				);
-				::winnow::Parser::parse_next(&mut __rule_labelled, input)
-			}
-		", [("lead", lead), ("label", str_lit(l)), ("input_ty", input_ty), ("body", body)])
+		return q("{ #lead #body }", [("lead", lead), ("body", labelled_as(l, body))])
 	}
 
 	pub fn generate_recursive_loop_body(
@@ -273,8 +220,10 @@ impl Codegen {
 		lhs_ident: ref Vec[Tok],
 		is_lexical: bool,
 	) -> Vec[Tok] {
-		let ws = self.ws()
 		let here = self.here()
+		let attempted = ok_type(ret_type)
+		let context = self.context_of(ident("input"))
+		let refused = thrown(ident("__wgl_e"))
 
 		let mut arms: Vec[Tok] = []
 		for v in variants {
@@ -303,11 +252,8 @@ impl Codegen {
 			// In recursive step, LHS is already parsed.
 			// pattern[1] follows LHS.
 			// If !is_lexical, we must consume ws between LHS and pattern[1].
-			if !is_lexical && !self.ws_empty {
-				append(
-					steps_code,
-					q("::winnow_grammar::rt::skip_trivia(#ws, input)?;", [("ws", ws.clone())]),
-				)
+			if !is_lexical {
+				append(steps_code, self.skip_stmt(false))
 			}
 
 			append(steps_code, self.generate_sequence_steps(patterns, false, is_lexical))
@@ -316,10 +262,7 @@ impl Codegen {
 			if use_with_span {
 				append(steps_code, q("let __wgl_end = #here;", [("here", here.clone())]))
 				// For recursive steps, _span refers to the suffix extension.
-				append(
-					steps_code,
-					q("#[allow(unused_variables)] let _span = __wgl_start..__wgl_end;", []),
-				)
+				append(steps_code, span_binding())
 			}
 
 			let action = v.action.clone()
@@ -328,9 +271,8 @@ impl Codegen {
 			// searching the action's token text for `_state` - fired on the
 			// word inside a string literal or a comment and made the binding's
 			// name a hidden part of the API. `&mut` so that an action can both
-			// read the context and intern into it (ADR 18 §2). `Stateful`
-			// keeps its state in a public field; it has no `state_mut()`.
-			let state_injection = self.state_binding(ident("input"))
+			// read the context and intern into it (ADR 18 §2).
+			let mut state_injection = self.state_binding(ident("input"))
 
 			let mut final_expr: Vec[Tok] = []
 			if use_with_span && !is_explicit {
@@ -339,10 +281,11 @@ impl Codegen {
 				// But _span is just Suffix.
 				// We rely on lhs_ident.span (if it exists) to get full span.
 				// This assumes implicit action types implement .span().
-				final_expr = q("
-					let __wgl_full_span = #lhs.span.start .. __wgl_end;
-					::core::result::Result::Ok(<#ret_type as ::winnow_grammar::WithSpan<_>>::with_span({ #action }, __wgl_full_span))
-				", [("lhs", lhs_ident.clone()), ("ret_type", ty_toks(ret_type)), ("action", action)])
+				append(state_injection, q(
+					"let __wgl_from = #lhs.span.start as i64;",
+					[("lhs", lhs_ident.clone())],
+				))
+				final_expr = spanned(ret_type, action, ident("__wgl_from"))
 			} else if v.is_explicit {
 				// An action written by the user comes without its braces and
 				// may contain statements (`-> { let x = …; x }`); it gets the
@@ -351,9 +294,9 @@ impl Codegen {
 				// statement"). An action synthesized by the parser is always a
 				// single expression (`()`, a binding, a tuple) and stays
 				// unbraced - `{ () }` would be a Clippy finding.
-				final_expr = q("::core::result::Result::Ok({ #action })", [("action", action)])
+				final_expr = ok(q("{ #action }", [("action", action)]))
 			} else {
-				final_expr = q("::core::result::Result::Ok(#action)", [("action", action)])
+				final_expr = ok(action)
 			}
 
 			// Start capture needs to happen before steps_code
@@ -365,10 +308,10 @@ impl Codegen {
 
 			append(arms, q("
 				{
-					let __wgl_checkpoint = ::winnow::stream::Stream::checkpoint(input);
-					let __wgl_lr_start = ::winnow::stream::Location::current_token_start(& * input);
+					let __wgl_checkpoint = __wg::ParserInput::kept(input);
+					let __wgl_lr_start = __wg::ParserInput::offset(input);
 					#start_capture
-					let __wgl_attempt = (|| {
+					let __wgl_attempt: #attempted = (|| {
 						#steps_code
 						#bind_lhs
 						#state_injection
@@ -380,15 +323,43 @@ impl Codegen {
 							#lhs = __wgl_val;
 							continue;
 						},
-						::core::result::Result::Err(::winnow::error::ErrMode::Backtrack(__wgl_e)) => {
-							<__WgEr as ::winnow_grammar::Diagnostics>::record_if_begun(&__wgl_e, ::winnow_grammar::Ctx::cx_mut(&mut input.state), __wgl_lr_start);
-							::winnow::stream::Stream::reset(input, &__wgl_checkpoint);
-						}
-						::core::result::Result::Err(__wgl_e) => return ::core::result::Result::Err(__wgl_e),
+						::core::result::Result::Err(__wgl_e) => match __wgl_e.split().0 {
+							__wg::ErrMode::Backtrack(__wgl_e) => {
+								<__WgEr as __wg::Diagnostics>::record_if_begun(&__wgl_e, #context, __wgl_lr_start);
+								__wg::ParserInput::reset(input, &__wgl_checkpoint);
+							}
+							__wgl_e => return #refused,
+						},
 					}
 				}
-			", [("start_capture", start_capture), ("steps_code", steps_code), ("bind_lhs", bind_lhs), ("state_injection", state_injection), ("final_expr", final_expr), ("lhs", lhs_ident.clone())]))
+			", [("start_capture", start_capture), ("steps_code", steps_code), ("bind_lhs", bind_lhs), ("state_injection", state_injection), ("final_expr", final_expr), ("lhs", lhs_ident.clone()), ("attempted", attempted.clone()), ("context", context.clone()), ("refused", refused.clone())]))
 		}
 		return arms
 	}
+}
+
+// `body` under a label: where it fails at the place it began, `label` is what
+// was expected.
+fn labelled_as(label: String, body: Vec[Tok]) -> Vec[Tok] {
+	return entered(q(
+		"__wg::labelled__sync::<_, _, __WgEr, _>(input, #label, #body)",
+		[("label", str_lit(label)), ("body", called(body))],
+	))
+}
+
+// The span an alternative asked for, under the name its action reads it by.
+fn span_binding() -> Vec[Tok] {
+	return q(
+		"#[allow(unused_variables)] let _span = (__wgl_start as usize)..(__wgl_end as usize);",
+		[],
+	)
+}
+
+// What an implicit action made, with the span from `start` to the
+// alternative's end put into it.
+fn spanned(ret_type: ref Vec[Tok], action: ref Vec[Tok], start: Vec[Tok]) -> Vec[Tok] {
+	return ok(q(
+		"<#ret_type as __wg::WithSpan<_>>::with_span({ #action }, #start, __wgl_end)",
+		[("ret_type", ty_toks(ret_type)), ("action", action.clone()), ("start", start)],
+	))
 }

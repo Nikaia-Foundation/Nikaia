@@ -1,0 +1,57 @@
+// `while` (Part I 3.3): the section's first example, run by Nikaia and by the
+// rules of `packages/semantics`. Its other `while` is left by a `break`,
+// which the three constructs do not hold.
+use semantics
+
+fn number(n: i64) -> semantics::Expr {
+	return semantics::Expr::Number(n)
+}
+
+fn name(n: String) -> semantics::Expr {
+	return semantics::Expr::Name(n)
+}
+
+/// The example as a value: `count += 1` is written `count = count + 1`.
+fn example(limit: i64) -> Vec[semantics::Stmt] {
+	return [
+		semantics::Stmt::Let { name: "count", value: number(0) },
+		semantics::Stmt::While {
+			condition: semantics::Expr::Two {
+				op: semantics::Op::Less,
+				left: name("count"),
+				right: number(limit),
+			},
+			body: [
+				semantics::Stmt::Run(semantics::Expr::Print([
+					semantics::Part::Text("Count is "),
+					semantics::Part::Hole(name("count")),
+				])),
+				semantics::Stmt::Assign {
+					name: "count",
+					value: semantics::Expr::Two {
+						op: semantics::Op::Add,
+						left: name("count"),
+						right: number(1),
+					},
+				},
+			],
+		},
+	]
+}
+
+fn main() throws {
+	println("runs")
+	let mut count = 0
+	while count < 5 {
+		println(f"Count is {count}")
+		count += 1
+	}
+	println("means")
+	for line in semantics::run_shown(example(5)) {
+		println(line)
+	}
+	// A condition that is false from the start: no turn at all.
+	println(f"means {semantics::run_shown(example(0)).len()} lines")
+	// Many turns: the rule calls itself last, which takes no stack (5.7).
+	println(f"means {semantics::run_shown(example(20000)).len()} lines")
+}

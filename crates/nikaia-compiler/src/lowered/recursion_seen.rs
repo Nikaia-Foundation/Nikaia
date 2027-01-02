@@ -151,11 +151,11 @@ pub(crate) fn seen_bare(name: &str) -> String {
 
 pub(crate) fn seen_keeps_names(name: &str) -> bool { matches!(&*(seen_bare(name)), "Vec" | "HashSet" | "BTreeSet" | "HashMap" | "BTreeMap") }
 
-pub(crate) fn seen_parameter(walk: &mut PartsWalk, param: i64, ty: &Type, own: &Ledger, words: &winnow_grammar::InternerContext) {
-    let name = words.resolve(ty.name);
+pub(crate) fn seen_parameter(walk: &mut PartsWalk, param: i64, ty: &Type, own: &Ledger, words: &parsing::InternerContext) {
+    let name = words.resolve(&ty.name);
     if ty.is_nullable || own.types.contains_key(nikaia_std::index::as_text(&name)) || !seen_keeps_names(name) { return; }
     let of = match ty.generics.first() { Some(__nikaia_value) => __nikaia_value, None => return };
-    let element = words.resolve(of.name);
+    let element = words.resolve(&of.name);
     let number = is_whole_number(element);
     if of.is_nullable || !number && element != "String" && element != "str" { return; }
     walk.seen.push(PartsSeen { param, list: name == "Vec", number, lost: false, own: 0, fresh: -1, keys: vec![], absent: vec![], any: false });
@@ -172,9 +172,9 @@ pub(crate) fn seen_summary(walk: &PartsWalk, mutable: &[bool]) -> Vec<i64> {
     out
 }
 
-pub(crate) fn seen_named(walk: &PartsWalk, expr: &Expr, env: &collections::BTreeMap<String, i64>, words: &winnow_grammar::InternerContext) -> i64 {
+pub(crate) fn seen_named(walk: &PartsWalk, expr: &Expr, env: &collections::BTreeMap<String, i64>, words: &parsing::InternerContext) -> i64 {
     match expr {
-        Expr::Variable(name, _) => { let name = *name; seen_slot(walk, match env.get(nikaia_std::index::as_text(&(words.resolve(name)))) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return -1 }) },
+        Expr::Variable(name, _) => { let name = *name; seen_slot(walk, match env.get(nikaia_std::index::as_text(&(words.resolve(&name)))) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return -1 }) },
         _ => -1,
     }
 }
@@ -185,7 +185,7 @@ pub(crate) fn seen_slot(walk: &PartsWalk, slot: i64) -> i64 {
     nikaia_std::index::or(walk.seen.iter().position(|state| { state.param == param }).map(|at| at as i64), || -1)
 }
 
-pub(crate) fn seen_path(walk: &PartsWalk, expr: &Expr, env: &collections::BTreeMap<String, i64>, words: &winnow_grammar::InternerContext, around: &PartsAround) -> Option<PartsAbsent> {
+pub(crate) fn seen_path(walk: &PartsWalk, expr: &Expr, env: &collections::BTreeMap<String, i64>, words: &parsing::InternerContext, around: &PartsAround) -> Option<PartsAbsent> {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -193,18 +193,18 @@ pub(crate) fn seen_path(walk: &PartsWalk, expr: &Expr, env: &collections::BTreeM
     match expr {
         Expr::Variable(name, _) => {
             let name = *name;
-            let slot = match env.get(nikaia_std::index::as_text(&(words.resolve(name)))) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None };
+            let slot = match env.get(nikaia_std::index::as_text(&(words.resolve(&name)))) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None };
             let held = match walk.slots.get::<usize>(nikaia_std::count::of(slot)) { Some(__nikaia_value) => __nikaia_value, None => return None };
             if held.grows { None } else { Some(PartsAbsent { slot, path: String::from(""), given: false }) }
         },
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             let on = match seen_path(walk, base, env, words, around) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            Some(PartsAbsent { slot: on.slot, path: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = on.path, __nikaia_f1 = words.resolve(name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1), given: false })
+            Some(PartsAbsent { slot: on.slot, path: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = on.path, __nikaia_f1 = words.resolve(&name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1), given: false })
         },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if words.resolve(method) != "clone" || !args.is_empty() || !around.copies { return None; }
+            if words.resolve(&method) != "clone" || !args.is_empty() || !around.copies { return None; }
             break '__nikaia_again receiver
         },
         _ => None,
@@ -362,7 +362,7 @@ pub(crate) fn seen_ends_in(expr: &Expr, jumps: bool) -> bool {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn seen_when(walk: &mut PartsWalk, cond: &Expr, truth: bool, quiet: bool, env: &collections::BTreeMap<String, i64>, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround) {
+pub(crate) fn seen_when(walk: &mut PartsWalk, cond: &Expr, truth: bool, quiet: bool, env: &collections::BTreeMap<String, i64>, program: &Program, words: &parsing::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround) {
     let mut cond = cond;
     let mut truth = truth;
     loop {
@@ -411,7 +411,7 @@ pub(crate) fn seen_when(walk: &mut PartsWalk, cond: &Expr, truth: bool, quiet: b
                 return;
             }
             if i < 0 || i >= walk.seen.len() as i64 || !parts_of_std(&key, around) { return; }
-            let called = words.resolve(method);
+            let called = words.resolve(&method);
             let owner = seen_bare(&rec_owner(&key));
             if called == "insert" && truth && (owner == "HashSet" || owner == "BTreeSet") {
                 if unsafe { nikaia_std::proven::read(&walk.seen, (i) as usize) }.fresh < 0 && walk.later == 0 {
@@ -445,12 +445,12 @@ pub(crate) fn seen_when(walk: &mut PartsWalk, cond: &Expr, truth: bool, quiet: b
 pub(crate) fn seen_equal(walk: &mut PartsWalk, from: &PartsAbsent, to: &PartsAbsent) { for i in 0..walk.seen.len() as i64 { for one in unsafe { nikaia_std::proven::read(&walk.seen, (i) as usize) }.absent.copy_owned() { if one.slot == from.slot && one.path == from.path { seen_missing(walk, i, PartsAbsent { slot: to.slot, path: nikaia_std::block::Text::from(to.path.to_string()), given: one.given }); } } } }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn seen_callee(walk: &PartsWalk, expr: &Expr, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround) -> Option<i64> {
+pub(crate) fn seen_callee(walk: &PartsWalk, expr: &Expr, program: &Program, words: &parsing::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround) -> Option<i64> {
     match expr {
         Expr::Call { func, .. } => {
             let func = nikaia_std::boxed::open(func);
             match func {
-                Expr::Variable(name, _) => { let name = *name; if walk.locals.contains(nikaia_std::index::as_text(&(words.resolve(name)))) { return None; }; },
+                Expr::Variable(name, _) => { let name = *name; if walk.locals.contains(nikaia_std::index::as_text(&(words.resolve(&name)))) { return None; }; },
                 _ => { },
             }
             match callee_of(words, expr, own, library, &program.items) {
@@ -489,14 +489,14 @@ pub(crate) fn seen_argument(expr: &Expr, k: i64) -> Option<&Expr> {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn seen_answered(walk: &mut PartsWalk, call: &Expr, truth: bool, quiet: bool, env: &collections::BTreeMap<String, i64>, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround) {
+pub(crate) fn seen_answered(walk: &mut PartsWalk, call: &Expr, truth: bool, quiet: bool, env: &collections::BTreeMap<String, i64>, program: &Program, words: &parsing::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround) {
     if !quiet { return; }
     let at = match seen_callee(&walk, call, program, words, facts, own, library, around) { Some(__nikaia_value) => __nikaia_value, None => return };
     let told = match around.told.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return };
     seen_told(walk, call, if truth { &told.yes } else { &told.no }, env, words, around);
 }
 
-pub(crate) fn seen_told(walk: &mut PartsWalk, call: &Expr, told: &PartsFacts, env: &collections::BTreeMap<String, i64>, words: &winnow_grammar::InternerContext, around: &PartsAround) -> Vec<PartsBound> {
+pub(crate) fn seen_told(walk: &mut PartsWalk, call: &Expr, told: &PartsFacts, env: &collections::BTreeMap<String, i64>, words: &parsing::InternerContext, around: &PartsAround) -> Vec<PartsBound> {
     let mut out: Vec<PartsBound> = vec![];
     if !told.comes {
         for i in 0..walk.seen.len() as i64 {
@@ -519,7 +519,7 @@ pub(crate) fn seen_told(walk: &mut PartsWalk, call: &Expr, told: &PartsFacts, en
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn seen_value(walk: &mut PartsWalk, expr: &Expr, quiet: bool, there: bool, env: &collections::BTreeMap<String, i64>, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround) -> Vec<PartsBound> {
+pub(crate) fn seen_value(walk: &mut PartsWalk, expr: &Expr, quiet: bool, there: bool, env: &collections::BTreeMap<String, i64>, program: &Program, words: &parsing::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround) -> Vec<PartsBound> {
     let mut expr = expr;
     let mut there = there;
     loop {
@@ -573,7 +573,7 @@ pub(crate) fn seen_bind(walk: &mut PartsWalk, slot: i64, found: &[PartsBound], m
     for one in found.iter() { seen_missing(walk, one.seen, PartsAbsent { slot, path: nikaia_std::block::Text::from(one.path.to_string()), given: one.given }); }
 }
 
-pub(crate) fn seen_made(expr: &Expr, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger) -> bool {
+pub(crate) fn seen_made(expr: &Expr, program: &Program, words: &parsing::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger) -> bool {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -673,7 +673,7 @@ pub(crate) fn seen_tail(walk: &mut PartsWalk, block: &Block) {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn seen_tells(walk: &mut PartsWalk, expr: &Expr, given: &[RecPart], quiet: bool, env: &collections::BTreeMap<String, i64>, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround) {
+pub(crate) fn seen_tells(walk: &mut PartsWalk, expr: &Expr, given: &[RecPart], quiet: bool, env: &collections::BTreeMap<String, i64>, program: &Program, words: &parsing::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround) {
     if walk.seen.is_empty() || walk.lambdas > 0 || parts_leaves(given) || seen_branches(expr) { return; }
     let here = walk.seen.copy_owned();
     let literal = match expr {
@@ -746,13 +746,13 @@ pub(crate) fn seen_entry(entry: &PartsEntry, handed: &[RecHanded], count: i64) -
     PartsEntry { asked: true, apart }
 }
 
-pub(crate) fn seen_searched(walk: &mut PartsWalk, bindings: &[winnow_grammar::Symbol], iter: &Expr, body: &Block, env: &collections::BTreeMap<String, i64>, words: &winnow_grammar::InternerContext, around: &PartsAround) {
+pub(crate) fn seen_searched(walk: &mut PartsWalk, bindings: &[parsing::Symbol], iter: &Expr, body: &Block, env: &collections::BTreeMap<String, i64>, words: &parsing::InternerContext, around: &PartsAround) {
     if walk.seen.is_empty() || bindings.len() != 1 || body.stmts.len() != 1 { return; }
-    let each = words.resolve(match bindings.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return });
+    let each = words.resolve(&match bindings.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return });
     let walked = match iter {
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if words.resolve(method) != "iter" { return; }
+            if words.resolve(&method) != "iter" { return; }
             seen_named(&walk, receiver, env, words)
         },
         _ => seen_named(&walk, iter, env, words),
@@ -779,14 +779,14 @@ pub(crate) fn seen_searched(walk: &mut PartsWalk, bindings: &[winnow_grammar::Sy
     }
 }
 
-pub(crate) fn seen_is_name(expr: &Expr, wanted: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn seen_is_name(expr: &Expr, wanted: &str, words: &parsing::InternerContext) -> bool {
     match expr {
-        Expr::Variable(name, _) => { let name = *name; words.resolve(name) == wanted },
+        Expr::Variable(name, _) => { let name = *name; words.resolve(&name) == wanted },
         _ => false,
     }
 }
 
-pub(crate) fn seen_handed(walk: &PartsWalk, args: &[&Expr], handed: &mut Vec<RecHanded>, env: &collections::BTreeMap<String, i64>, words: &winnow_grammar::InternerContext, around: &PartsAround) {
+pub(crate) fn seen_handed(walk: &PartsWalk, args: &[&Expr], handed: &mut Vec<RecHanded>, env: &collections::BTreeMap<String, i64>, words: &parsing::InternerContext, around: &PartsAround) {
     if walk.seen.is_empty() || walk.later > 0 { return; }
     for k in 0..args.len() as i64 {
         let i = seen_named(walk, *unsafe { nikaia_std::proven::read(&args, (k) as usize) }, env, words);
@@ -805,7 +805,7 @@ pub(crate) fn seen_handed(walk: &PartsWalk, args: &[&Expr], handed: &mut Vec<Rec
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn seen_touched(walk: &mut PartsWalk, expr: &Expr, but: i64, env: &collections::BTreeMap<String, i64>, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround) {
+pub(crate) fn seen_touched(walk: &mut PartsWalk, expr: &Expr, but: i64, env: &collections::BTreeMap<String, i64>, program: &Program, words: &parsing::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround) {
     let mut lent: collections::BTreeSet<i64> = collections::BTreeSet::new();
     parts_lent(expr, env, program, words, facts, own, library, around, &mut lent);
     let mut todo: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match lent.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
@@ -823,7 +823,7 @@ pub(crate) fn seen_touched(walk: &mut PartsWalk, expr: &Expr, but: i64, env: &co
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn seen_call(walk: &mut PartsWalk, key: &str, args: &[&Expr], handed: &[RecHanded], env: &collections::BTreeMap<String, i64>, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround) {
+pub(crate) fn seen_call(walk: &mut PartsWalk, key: &str, args: &[&Expr], handed: &[RecHanded], env: &collections::BTreeMap<String, i64>, program: &Program, words: &parsing::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround) {
     if walk.seen.is_empty() { return; }
     for k in 0..args.len() as i64 {
         let does = seen_does(key, k, own, library, around);
@@ -855,7 +855,7 @@ pub(crate) fn seen_call(walk: &mut PartsWalk, key: &str, args: &[&Expr], handed:
     }
 }
 
-pub(crate) fn seen_put(walk: &mut PartsWalk, i: i64, args: &[&Expr], handed: &[RecHanded], env: &collections::BTreeMap<String, i64>, words: &winnow_grammar::InternerContext, around: &PartsAround) {
+pub(crate) fn seen_put(walk: &mut PartsWalk, i: i64, args: &[&Expr], handed: &[RecHanded], env: &collections::BTreeMap<String, i64>, words: &parsing::InternerContext, around: &PartsAround) {
     let given = match args.get(1) { Some(__nikaia_value) => __nikaia_value, None => return };
     let name = seen_path(&walk, given, env, words, around);
     seen_add(walk, i, (name).as_ref(), &nikaia_std::index::or(match handed.get(1).map(|__nikaia_it| &__nikaia_it.parts) {
@@ -878,7 +878,7 @@ pub(crate) fn seen_does(key: &str, k: i64, own: &Ledger, library: &Ledger, aroun
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn seen_assign(walk: &mut PartsWalk, target: &Expr, env: &collections::BTreeMap<String, i64>, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) {
+pub(crate) fn seen_assign(walk: &mut PartsWalk, target: &Expr, env: &collections::BTreeMap<String, i64>, program: &Program, words: &parsing::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) {
     if walk.seen.is_empty() { return; }
     match target {
         Expr::Index { base, index, .. } => {

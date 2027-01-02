@@ -7,6 +7,7 @@
 // are the compiler's `contracts`' answers, handed in.
 
 use std::collections
+use std::parsing
 
 // The bounds `T: Struct`, `T: Enum` and `F: Fn` name a shape, not a trait.
 comptime SHAPE_BOUNDS: Array[ref String, 3] = ["Struct", "Enum", "Fn"]
@@ -78,7 +79,7 @@ comptime STD_MODULES: Array[ref String, 7] = [
 /// `impl_parameters` holds, beside each item, what an `impl`'s target makes a
 /// type parameter (empty for every other item).
 pub fn types_checked(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	own: ref Ledger,
 	library: ref Ledger,
@@ -124,7 +125,7 @@ pub fn types_checked(
 // and one written with a module in front; a bare name nothing declares is
 // `NK1135`'s.
 fn inherent_at_home(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	item: ref Item,
 	library: ref Ledger,
 	declared: ref collections::BTreeSet[String],
@@ -158,7 +159,7 @@ fn inherent_at_home(
 // Every trait a bound may name: the shapes, the traits a ledger knows - by
 // key and by its last segment - and the ones this file declares.
 fn known_traits(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	own: ref Ledger,
 	library: ref Ledger,
@@ -253,7 +254,7 @@ fn library_module(key: String, mut known: collections::BTreeSet[String]) {
 }
 
 // The type parameters a function, a struct or an enum declares.
-fn generic_names(names: ref winnow_grammar::InternerContext, item: ref Item) -> Vec[String] {
+fn generic_names(names: ref parsing::InternerContext, item: ref Item) -> Vec[String] {
 	let mut out: Vec[String] = []
 	match item {
 		Item::Fn { generics, .. } => {
@@ -293,7 +294,7 @@ fn generic_names(names: ref winnow_grammar::InternerContext, item: ref Item) -> 
 
 // A bound with no `::` in it names a trait this file can see.
 fn bounds_of(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	item: ref Item,
 	traits: ref collections::BTreeSet[String],
 	span: ref Span,
@@ -313,7 +314,7 @@ fn bounds_of(
 }
 
 fn bounds_in(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	generics: ref Vec[GenericParam],
 	traits: ref collections::BTreeSet[String],
 	span: ref Span,
@@ -337,8 +338,8 @@ fn bounds_in(
 
 // **A trait requires declared traits only** (ADR-required-traits-v1 D1).
 fn required_in(
-	names: ref winnow_grammar::InternerContext,
-	requiring: ref winnow_grammar::Symbol,
+	names: ref parsing::InternerContext,
+	requiring: ref parsing::Symbol,
 	requires: ref Vec[GenericParam],
 	traits: ref collections::BTreeSet[String],
 	span: ref Span,
@@ -365,7 +366,7 @@ fn required_in(
 // slot of the `impl`'s target. Any other name is `NK1135`, so `impl Store[T]
 // for T` is refused at its head. `known` holds the item's own parameters.
 fn trait_arguments_written(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	item: ref Item,
 	known: ref collections::BTreeSet[String],
 	span: ref Span,
@@ -394,7 +395,7 @@ fn trait_arguments_written(
 }
 
 fn bound_arguments_written(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	generics: ref Vec[GenericParam],
 	known: ref collections::BTreeSet[String],
 	span: ref Span,
@@ -411,7 +412,7 @@ fn bound_arguments_written(
 
 // A type written where no C type can stand, asked everything a declaration's is.
 fn argument_written(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	ty: ref Type,
 	known: ref collections::BTreeSet[String],
 	a_parameter: bool,
@@ -426,7 +427,7 @@ fn argument_written(
 // `trait` and a `grammar` declare a name, and the second declaration of one
 // is refused where it stands.
 fn declared_once_in(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	mut out: Vec[Finding],
 ) {
@@ -472,7 +473,7 @@ fn kind_declared(item: ref Item) -> String {
 }
 
 // The name an item declares, or nothing.
-fn name_declared(names: ref winnow_grammar::InternerContext, item: ref Item) -> String {
+fn name_declared(names: ref parsing::InternerContext, item: ref Item) -> String {
 	return match item {
 		Item::Fn { name, .. } => a_symbols_text(names, name),
 		Item::Struct { name, .. } => names.resolve(name).clone(),
@@ -485,8 +486,8 @@ fn name_declared(names: ref winnow_grammar::InternerContext, item: ref Item) -> 
 
 // What a name that may be missing says, or nothing.
 fn a_symbols_text(
-	names: ref winnow_grammar::InternerContext,
-	name: winnow_grammar::Symbol?,
+	names: ref parsing::InternerContext,
+	name: parsing::Symbol?,
 ) -> String {
 	let symbol = name ?? return ""
 	return names.resolve(symbol).clone()
@@ -494,7 +495,7 @@ fn a_symbols_text(
 
 // Every type an item writes.
 fn item_types(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	item: ref Item,
 	known: ref collections::BTreeSet[String],
 	plain: ref collections::BTreeSet[String],
@@ -756,6 +757,14 @@ fn item_types(
 		// (ADR-grammar-actions-v1 D7): `ref` on a word says nothing there either, and on
 		// text says what plain text says.
 		Item::Grammar(def) => {
+			// What `output Row` names is what a list holds.
+			match def.output {
+				output => {
+					written_at(names, output.node, known, false, output.span, out)
+					widths_written(names, output.node, false, output.span, out)
+				},
+				null => {},
+			}
 			for rule in def.rules {
 				let mut here = known.clone()
 				for parameter in rule.generics {
@@ -812,7 +821,7 @@ fn item_types(
 // walk over copied values yields the values (ADR-231 D1), and a list of views
 // of them would be written in the language below as one the walk never made.
 fn types_word_by_ref(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	ty: ref Type,
 	plain: ref collections::BTreeSet[String],
 	position: String,
@@ -833,7 +842,7 @@ fn types_word_by_ref(
 
 // The type itself, not its arguments.
 fn types_word_by_ref_here(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	ty: ref Type,
 	plain: ref collections::BTreeSet[String],
 	position: String,
@@ -890,7 +899,7 @@ fn types_word_by_ref_here(
 }
 
 fn types_word_by_ref_maybe(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	ty: ref Type?,
 	plain: ref collections::BTreeSet[String],
 	span: ref Span,
@@ -921,7 +930,7 @@ fn declared_label(at: ref Span, word: String, text: String) -> Vec[CheckLabel] {
 // still held to the view.
 @inline(never)
 fn types_text_by_ref(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	ty: ref Type,
 	position: String,
 	views: ref collections::BTreeSet[String],
@@ -963,7 +972,7 @@ fn types_text_by_ref(
 }
 
 fn types_text_by_ref_maybe(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	ty: ref Type?,
 	position: String,
 	views: ref collections::BTreeSet[String],
@@ -992,7 +1001,7 @@ fn ref_may_change_the_keep(own: ref Ledger, key: String, parameter: String) -> b
 // name bound again counts as the parameter where the keep is inferred
 // (`KeepsWalk`), so the plain form may keep what the `ref` form does not.
 fn ref_may_change_the_body(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	ty: ref Type,
 	body: ref Block,
 	parameter: String,
@@ -1011,7 +1020,7 @@ fn ref_may_change_the_body(
 // and the name handed to a function of this file whose body does one of these
 // with it. `seen` holds the functions asked, each once.
 fn a_body_takes_text(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	body: ref Block,
 	parameter: String,
 	items: ref Vec[Spanned[Item]],
@@ -1042,7 +1051,7 @@ fn a_body_takes_text(
 }
 
 fn a_name_is(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	expr: ref Expr,
 	name: String,
 ) -> bool {
@@ -1055,7 +1064,7 @@ fn a_name_is(
 // `a_body_takes_text` of the parameter at `at` of the function `func` names,
 // where this file declares it.
 fn a_callee_takes_text(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	func: ref Expr,
 	at: i64,
 	items: ref Vec[Spanned[Item]],
@@ -1086,7 +1095,7 @@ fn a_callee_takes_text(
 }
 
 // A type written `ref String` or `ref String?`.
-fn a_ref_text(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
+fn a_ref_text(names: ref parsing::InternerContext, ty: ref Type) -> bool {
 	return ty.is_view && names.resolve(ty.name) == "String"
 }
 
@@ -1096,7 +1105,7 @@ fn a_ref_text(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool 
 // call's result and a cut are a view by the `ref` alone, and the plain form
 // is refused (`NK1104`), so `NK1261` is silent there.
 fn ref_result_is_a_view_without(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	args: ref Vec[FnArg],
 	result: ref Type?,
 	body: ref Block,
@@ -1136,7 +1145,7 @@ fn ref_result_is_a_view_without(
 }
 
 fn types_text_parameter(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	args: ref Vec[FnArg],
 	body: ref Block,
 	word: String,
@@ -1148,7 +1157,7 @@ fn types_text_parameter(
 }
 
 fn types_lent_parameter(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	args: ref Vec[FnArg],
 	body: ref Block,
 	word: String,
@@ -1161,7 +1170,7 @@ fn types_lent_parameter(
 // `views`: a value made while the program is built owns no memory (`NK1167`),
 // so a field written `String` there is refused and its `ref` says something.
 fn types_built_in_text(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	mut views: collections::BTreeSet[String],
 ) {
@@ -1226,7 +1235,7 @@ fn types_built_in_text(
 
 // Every name a written type holds, its arguments' too.
 fn types_named_in(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	ty: ref Type,
 	mut out: Vec[String],
 ) {
@@ -1237,7 +1246,7 @@ fn types_named_in(
 }
 
 fn types_named_in_maybe(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	ty: ref Type?,
 	mut out: Vec[String],
 ) {
@@ -1246,7 +1255,7 @@ fn types_named_in_maybe(
 
 // The program's enums whose variants hold nothing: words by their kind too.
 fn types_plain_enums(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 ) -> collections::BTreeSet[String] {
 	let mut plain: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1278,7 +1287,7 @@ fn types_plain_enums(
 // `str`**, the compiler's own noun for a view of text (ADR-184 D2), by the
 // same rule; `written_ty` reads it as `String`, so nothing follows from it.
 fn widths_written(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	ty: ref Type,
 	at_c: bool,
 	span: ref Span,
@@ -1329,7 +1338,7 @@ fn widths_written(
 }
 
 fn widths_written_maybe(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	ty: ref Type?,
 	at_c: bool,
 	span: ref Span,
@@ -1342,7 +1351,7 @@ fn widths_written_maybe(
 // wherever it stands in the type, so it needs no length (ADR-views-v5 D11,
 // D15).
 fn comptime_written(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	ty: ref Type?,
 	known: ref collections::BTreeSet[String],
 	span: ref Span,
@@ -1352,7 +1361,7 @@ fn comptime_written(
 }
 
 fn maybe_written(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	ty: ref Type?,
 	known: ref collections::BTreeSet[String],
 	span: ref Span,
@@ -1362,7 +1371,7 @@ fn maybe_written(
 }
 
 fn maybe_written_foreign(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	ty: ref Type?,
 	known: ref collections::BTreeSet[String],
 	span: ref Span,
@@ -1374,7 +1383,7 @@ fn maybe_written_foreign(
 // **A result**, the one place `never` stands (ADR-never-v1 D1): a function's,
 // a method's, a function type's. Anything else it is part of is `written_at`'s.
 fn result_written(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	ty: ref Type?,
 	known: ref collections::BTreeSet[String],
 	span: ref Span,
@@ -1388,7 +1397,7 @@ fn result_written(
 }
 
 /// `never`, written alone: no `?`, no `ref`, no arguments.
-fn a_plain_never(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
+fn a_plain_never(names: ref parsing::InternerContext, ty: ref Type) -> bool {
 	return names.resolve(ty.name) == "never"
 		&& !ty.is_tuple
 		&& ty.code == null
@@ -1402,7 +1411,7 @@ fn a_plain_never(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bo
 
 // The types a body writes on its `let`s, its nested blocks included.
 fn block_types(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	block: ref Block,
 	known: ref collections::BTreeSet[String],
 	views: ref collections::BTreeSet[String],
@@ -1466,7 +1475,7 @@ fn block_types(
 
 // Every type written inside a value.
 fn value_types(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	value: ref Expr,
 	known: ref collections::BTreeSet[String],
 	views: ref collections::BTreeSet[String],
@@ -1480,7 +1489,7 @@ fn value_types(
 // The types a statement's expressions write: a lambda's parameters (Part I
 // 5.3), and what the blocks they hold declare, a task's lambda included.
 fn nodes_types(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	nodes: ref Vec[ref Expr],
 	known: ref collections::BTreeSet[String],
 	views: ref collections::BTreeSet[String],
@@ -1509,7 +1518,7 @@ fn nodes_types(
 // A type written at the C boundary: a slice is its element, and a `&mut`
 // the boundary's own is checked as the type it points at.
 fn written_foreign(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	ty: ref Type,
 	known: ref collections::BTreeSet[String],
 	a_parameter: bool,
@@ -1526,7 +1535,7 @@ fn written_foreign(
 // One written type, and the types inside it. A parameter is the one place an
 // `Array[T]` with no length may stand: each call supplies the length.
 fn written_at(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	ty: ref Type,
 	known: ref collections::BTreeSet[String],
 	a_parameter: bool,
@@ -1540,7 +1549,7 @@ fn written_at(
 // there is the boundary's own, and checked as the type it points at.
 // `a_comptime` says it stands in the type of a `comptime`.
 fn written_at_the_boundary(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	ty: ref Type,
 	known: ref collections::BTreeSet[String],
 	a_parameter: bool,

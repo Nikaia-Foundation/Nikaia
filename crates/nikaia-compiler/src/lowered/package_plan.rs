@@ -36,7 +36,7 @@ impl nikaia_std::block::DeepSize for BoundsSaid {
     }
 }
 
-pub fn bounds_free_functions(program: &Program, words: &winnow_grammar::InternerContext) -> Vec<String> {
+pub fn bounds_free_functions(program: &Program, words: &parsing::InternerContext) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     for item in program.items.iter() {
         match &item.node {
@@ -44,7 +44,7 @@ pub fn bounds_free_functions(program: &Program, words: &winnow_grammar::Interner
                 let name = *name;
                 if receiver.is_some() { continue; }
                 let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                out.push(nikaia_std::block::Text::from(words.resolve(named).to_string()));
+                out.push(nikaia_std::block::Text::from(words.resolve(&named).to_string()));
             },
             _ => { },
         }
@@ -52,7 +52,7 @@ pub fn bounds_free_functions(program: &Program, words: &winnow_grammar::Interner
     out
 }
 
-pub fn bounds_methods(program: &Program, words: &winnow_grammar::InternerContext) -> Vec<String> {
+pub fn bounds_methods(program: &Program, words: &parsing::InternerContext) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     for item in program.items.iter() {
         match &item.node {
@@ -61,7 +61,7 @@ pub fn bounds_methods(program: &Program, words: &winnow_grammar::InternerContext
                 if trait_name.is_some() { continue; }
                 for method in methods.iter() {
                     match &method.node {
-                        Item::Fn { name, .. } => { let name = *name; out.push(nikaia_std::block::Text::from(words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string())); },
+                        Item::Fn { name, .. } => { let name = *name; out.push(nikaia_std::block::Text::from(words.resolve(&match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string())); },
                         _ => { },
                     }
                 }
@@ -72,7 +72,7 @@ pub fn bounds_methods(program: &Program, words: &winnow_grammar::InternerContext
     out
 }
 
-pub fn bounds_publishes_height(program: &Program, words: &winnow_grammar::InternerContext) -> bool {
+pub fn bounds_publishes_height(program: &Program, words: &parsing::InternerContext) -> bool {
     let given = tall_types(program, &vec![], words).gives;
     if given.is_empty() { return false; }
     for item in program.items.iter() {
@@ -80,7 +80,7 @@ pub fn bounds_publishes_height(program: &Program, words: &winnow_grammar::Intern
             Item::Fn { name, receiver, is_public, .. } => {
                 let is_public = *is_public; let name = *name;
                 let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if is_public && receiver.is_none() && given.contains_key(nikaia_std::index::as_text(&(words.resolve(named)))) { return true; }
+                if is_public && receiver.is_none() && given.contains_key(nikaia_std::index::as_text(&(words.resolve(&named)))) { return true; }
             },
             _ => { },
         }
@@ -99,8 +99,8 @@ pub fn bounds_package_heights(ledger: &mut Ledger, founds: &[Option<BoundsFound>
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if !contract.public || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple4123| {
-                let (param, _) = __nikaia_tuple4123;
+            if !contract.public || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple4119| {
+                let (param, _) = __nikaia_tuple4119;
                 ::core::convert::AsRef::<str>::as_ref(&(param)) == ::core::convert::AsRef::<str>::as_ref(&("self"))
             }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
             let mut held: Vec<String> = vec![];

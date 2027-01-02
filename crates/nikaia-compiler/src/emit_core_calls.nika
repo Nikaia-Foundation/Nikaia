@@ -12,6 +12,7 @@
 // until U10.
 
 use std::collections
+use std::parsing
 
 /// The failure text of one precondition check, written in front of a call that
 /// does not prove it (ADR-contracts-v1 D16).
@@ -1279,7 +1280,7 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		receiver: ref Expr,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		args: ref Vec[Expr],
 		depth: i64,
 		flow: EmitFlow,
@@ -1409,7 +1410,7 @@ impl EmitState {
 		if leaves {
 			out.push("match ")
 		}
-		let boxed = self.closes_a_pausing_cycle(scope.function, key)
+		let boxed = self.closes_a_pausing_cycle(scope.caller(), key)
 		if boxed {
 			out.push("std::boxed::Box::pin(")
 		}
@@ -1823,7 +1824,7 @@ impl EmitState {
 			let width: String = if loaded < 0 { "{ simd::WIDTH }" } else { f"{loaded}" }
 			out.push("simd::load_proven(")
 			out.open_unsafe(walk.in_program_unsafe)
-			out.push(f"nikaia_std::proven::lanes::<u8, {width}>(&")
+			out.push(f"{proven_call(ProvenOp::Lanes)}::<u8, {width}>(&")
 			self.emit_core_nested(world, walk, out, host, args[0], 255, depth, flow, scope)
 			out.push(", (")
 			if only_literals(args[1]) {
@@ -1853,7 +1854,7 @@ impl EmitState {
 			out.push(if big { "simd::store_be_proven(" } else { "simd::store_proven(" })
 			out.open_unsafe(walk.in_program_unsafe)
 			let lent = if lent_on { "&mut *" } else { "&mut " }
-			out.push(f"nikaia_std::proven::array_mut::<u8, {width}>({lent}")
+			out.push(f"{proven_call(ProvenOp::ArrayMut)}::<u8, {width}>({lent}")
 			self.emit_core_nested(world, walk, out, host, args[0], 255, depth, flow, scope)
 			out.push(", (")
 			if only_literals(args[1]) {
@@ -2458,6 +2459,13 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
+		let told: String = call_asked_name(
+			world.words,
+			world.aliases,
+			self.facts.bound_calls,
+			func,
+		)?.clone() ?? ""
+		let handed_fails = self.emit_args_told(world, walk, told, node_key(func), args)
 		// **An `assert` is a claim checked here** (ADR-contracts-v1 D1, D3) unless it was
 		// proved, and the failure is written with what only this compiler knew -
 		// the claim as written and its operands by name.
@@ -2573,7 +2581,7 @@ impl EmitState {
 		// hands back a boxed future, so it is awaited - and it is never *boxed*
 		// here: a parameter is not a name the recursion graph knows, and what it
 		// holds is already behind a pointer.
-		let awaits_a_parameter = self.emit_call_awaits_a_parameter(func)
+		let awaits_a_parameter = self.emit_call_awaits_a_parameter(world, func)
 		if awaits_a_parameter && flow.in_lambda {
 			let callee = self.called_name(world.words, func)
 			throw EmitRefused {
@@ -2586,7 +2594,15 @@ impl EmitState {
 		// then proved the lambda handed to it does not pause, so neither does the
 		// call.
 		let decided = pausing == null && self.decided_by_its_lambda(world, func)
-		let settled = decided && (flow.in_lambda || !self.lowered_pausing(scope.function))
+		let decided_name = if decided {
+			unaliased_in(world.aliases, emit_callee_text(world, func) ?? "")
+		} else {
+			""
+		}
+		let settled = decided && (flow.in_lambda || !self.awaits_here(world, scope))
+		// **The function's synchronous form** (ADR-288 D31), where it has one: a
+		// call that is not awaited has no future to make and to drive.
+		let synchronous = settled && self.has_a_sync_form(decided_name)
 		// **A `Vec` or `String` a described Rust crate hands back is wrapped
 		// as it is** (ADR-327 D8, #1541): the list or text the program goes on
 		// with holds Rust's memory, outside the block, with no copy. Around
@@ -2614,7 +2630,7 @@ impl EmitState {
 		}
 		out.push(result_open)
 		let opened = out.mark()
-		if settled {
+		if settled && !synchronous {
 			out.push("nikaia_std::rt::exec::settled(")
 		}
 		let sends = (pausing != null || awaits_a_parameter)
@@ -2622,11 +2638,12 @@ impl EmitState {
 		if sends {
 			out.push("(std::boxed::Box::pin(")
 		}
-		let boxed = pausing != null && match self.facts.bound_calls.get(node_key(func)) {
-			// Which type's function it is, nothing says here (#5871).
-			key => self.method_closes_a_pausing_cycle(scope.function, type_last_segment(key)),
-			null => self.closes_a_pausing_cycle(scope.function, pausing ?? ""),
-		}
+		let boxed = (pausing != null || (decided && !synchronous))
+			&& match self.facts.bound_calls.get(node_key(func)) {
+				// Which type's function it is, nothing says here (#5871).
+				key => self.method_closes_a_pausing_cycle(scope.caller(), type_last_segment(key)),
+				null => self.closes_a_pausing_cycle(scope.caller(), pausing ?? decided_name),
+			}
 		if boxed {
 			out.push("std::boxed::Box::pin(")
 		}
@@ -2643,6 +2660,17 @@ impl EmitState {
 				out.push(f"{handle}::from_c(\"{self.called_name(world.words, func)}\", ")
 			}
 		}
+		// The nodes are said for this call alone: the function may be written again
+		// in a form that awaits it.
+		if synchronous {
+			walk.sync_args.insert(node_key(func))
+			for arg in args {
+				walk.sync_args.insert(node_key(arg))
+			}
+			for each in config {
+				walk.sync_args.insert(node_key(each.value))
+			}
+		}
 		self.emit_core_called(
 			world,
 			walk,
@@ -2655,6 +2683,15 @@ impl EmitState {
 			flow,
 			scope,
 		)
+		if synchronous {
+			walk.sync_args.remove(node_key(func))
+			for arg in args {
+				walk.sync_args.remove(node_key(arg))
+			}
+			for each in config {
+				walk.sync_args.remove(node_key(each.value))
+			}
+		}
 		if hull {
 			out.push(")")
 		}
@@ -2684,7 +2721,7 @@ impl EmitState {
 				pausing ?? self.called_name(world.words, func).clone(),
 			))
 		}
-		if settled {
+		if settled && !synchronous {
 			out.push(")")
 		}
 		// **A dependency's sum becomes this crate's** (#3007): its `catch`
@@ -2702,6 +2739,12 @@ impl EmitState {
 			if asked == SUPERVISED && !self.own_contracts.functions.contains_key(asked) {
 				out.push(".map_err(nikaia_std::supervisor::Stopped::itself)")
 			}
+		}
+		out.push(self.held_settled(handed_fails, flow, scope))
+		// **The function's own code, called**, fails with the caller's type.
+		let own_code = self.emit_call_of_own_code(world, walk, func)
+		if own_code {
+			out.push(self.held_boxed(HELD, flow, scope))
 		}
 		out.push(self.emit_sure_opened(node_key(func)))
 		// ADR-023 D8: `throws` propagates on its own, so a call to something that
@@ -2727,9 +2770,15 @@ impl EmitState {
 				self.described,
 				func,
 			)) {
-				let mut boxes = code_fails
-				if !boxes && asked != "" {
-					boxes = self.fails_in_the_box(world, asked)
+				let mut boxes = code_fails && !own_code
+				if !boxes && asked != "" && !own_code {
+					boxes = handed_fails == BOXED || self.fails_in_the_box(world, asked)
+				}
+				// Taken into the box above, where the channel is another type.
+				if (own_code || handed_fails == HELD)
+					&& scope.channel != ENTERING
+					&& scope.channel != HELD {
+					boxes = true
 				}
 				if boxes {
 					out.push(self.box_into_channel(world, scope))
@@ -2749,7 +2798,11 @@ impl EmitState {
 		world: ref EmitWorld,
 		func: ref Expr,
 	) -> (String, String)? sync {
-		let name = call_written_name(world.words, func) ?? return null
+		return self.emit_rust_owner_result(call_written_name(world.words, func) ?? return null)
+	}
+
+	/// The same of the function or method the ledger names `name`.
+	fn emit_rust_owner_result(ref self, name: String) -> (String, String)? sync {
 		if self.own_contracts.functions.contains_key(name) {
 			return null
 		}
@@ -2853,7 +2906,7 @@ impl EmitState {
 		layers: i64,
 	) {
 		let leaves = "?".repeat(layers)
-		if scope.channel == "std::boxed::Box<dyn std::error::Error>"
+		if (scope.channel == BOXED || scope.channel == ENTERING || scope.channel == HELD)
 			&& walk.async_pausing
 			&& host.overlaps_user_code() {
 			out.insert_at(opened, "(match ")
@@ -2881,11 +2934,34 @@ impl EmitState {
 		}
 		let callee = self.caught_callee(world, node) ?? return false
 		return self.fails_in_the_box(world, callee)
+			|| !self.passing_params(world, callee).is_empty()
+	}
+
+	/// Whether `func` is code the function being written was handed, which
+	/// fails with that function's caller's type (#6300).
+	fn emit_call_of_own_code(
+		ref self,
+		world: ref EmitWorld,
+		walk: ref EmitWalk,
+		func: ref Expr,
+	) -> bool {
+		if !self.facts.run_code_fails.contains(node_key(func)) {
+			return false
+		}
+		return match func {
+			Expr::Variable(name, _) => self.passes_in(
+				world,
+				walk.keep_function,
+				self.code_parameter_read(func, emit_text(world, name)),
+			),
+			else => false,
+		}
 	}
 
 	/// Whether a call runs code in place that may pause (`run_lambda_calls`).
-	fn emit_call_awaits_a_parameter(ref self, func: ref Expr) -> bool {
-		return self.facts.run_lambda_calls.contains(node_key(func))
+	fn emit_call_awaits_a_parameter(ref self, world: ref EmitWorld, func: ref Expr) -> bool {
+		return !world.sync_form
+			&& self.facts.run_lambda_calls.contains(node_key(func))
 	}
 
 	/// A kept function value called by name. `true` where it has been written.
@@ -3130,7 +3206,7 @@ impl EmitState {
 						if !table
 							&& emit_text(world, c.name) == "words"
 							&& !options.contains("words") {
-							out.push(", ::std::option::Option::Some(nikaia_std::winnow_grammar::InternerContext::clone(&")
+							out.push(", ::std::option::Option::Some(nikaia_std::parser_runtime::InternerContext::clone(&")
 							self.emit_expr(world, walk, out, host, c.value, depth, flow, scope)
 							out.push("))")
 							table = true
@@ -3179,16 +3255,37 @@ impl EmitState {
 						table = c.value.clone()
 					}
 				}
+				let entry_name = f"{package}{book}::{rule}"
 				match table {
 					words => {
-						out.push(f"nikaia_std::grammar::parse{over}_in(&*")
-						self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
+						out.push(f"nikaia_std::grammar::parse{over}_in(")
+						self.emit_grammar_input(
+							world,
+							walk,
+							out,
+							host,
+							entry_name,
+							args[0],
+							depth,
+							flow,
+							scope,
+						)
 						out.push(", &")
 						self.emit_expr(world, walk, out, host, words, depth, flow, scope)
 					},
 					null => {
-						out.push(f"nikaia_std::grammar::parse{over}(&*")
-						self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
+						out.push(f"nikaia_std::grammar::parse{over}(")
+						self.emit_grammar_input(
+							world,
+							walk,
+							out,
+							host,
+							entry_name,
+							args[0],
+							depth,
+							flow,
+							scope,
+						)
 					},
 				}
 				out.push(f", {package}{lowered}::parse_{rule}()){question}")
@@ -3291,7 +3388,7 @@ impl EmitState {
 		host: ref H,
 		receiver: ref Expr?,
 		on_node: i64,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		args: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
 		depth: i64,
@@ -3315,6 +3412,18 @@ impl EmitState {
 		if in_scope != "" {
 			out.push(f"{{ #[allow(unused_imports)] use nikaia_std::{in_scope} as _; ")
 		}
+		// **Text a described Rust method hands back is Rust's** and crosses as
+		// a function's does (ADR-327 D8, #6259): a trait's reached through a
+		// bound, a described type's. Not where the call is still a `Result`.
+		let mut result_open: String = String()
+		let mut result_close: String = String()
+		if (flow.can_throw && !flow.caught) || !self.method_can_fail(on_node) {
+			let named = self.facts.method_callees.get(on_node) ?? ""
+			let (open, close) = self.emit_rust_owner_result(named) ?? ("", "")
+			result_open = open
+			result_close = close
+		}
+		out.push(result_open)
 		self.emit_core_method_call_placed(
 			world,
 			walk,
@@ -3329,6 +3438,7 @@ impl EmitState {
 			flow,
 			scope,
 		)
+		out.push(result_close)
 		// **An option lent whole is the option of a view** (#4183).
 		out.push(self.facts.whole_options.get(on_node) ?? "")
 		if in_scope != "" {
@@ -3350,7 +3460,7 @@ impl EmitState {
 		host: ref H,
 		receiver: ref Expr?,
 		on_node: i64,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		args: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
 		depth: i64,
@@ -3376,7 +3486,13 @@ impl EmitState {
 					)
 				}
 				if lent != "" && bound.len() == 0 {
-					let hoisted = self.emit_method_hoisted(world, host, receiver, args)
+					let hoisted = self.emit_method_hoisted(
+						world,
+						host,
+						receiver,
+						args,
+						self.emit_call_lends_ahead(on_node),
+					)
 					self.emit_core_bind_indices(
 						world,
 						walk,
@@ -3668,7 +3784,7 @@ impl EmitState {
 		host: ref H,
 		receiver: ref Expr?,
 		on_node: i64,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		args: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
 		depth: i64,
@@ -3794,14 +3910,20 @@ impl EmitState {
 		host: ref H,
 		receiver: ref Expr?,
 		on_node: i64,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		args: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
-		let hoisted = self.emit_method_hoisted(world, host, receiver, args)
+		let hoisted = self.emit_method_hoisted(
+			world,
+			host,
+			receiver,
+			args,
+			self.emit_call_lends_ahead(on_node),
+		)
 		if hoisted.len() == 0 {
 			walk.hoisted_args = null
 			self.emit_core_method_call_body(
@@ -3850,6 +3972,18 @@ impl EmitState {
 		out.push(" })")
 	}
 
+	/// Whether a call lends its receiver to be changed **before** its
+	/// arguments are worked out: a list's method that Rust's slice has and its
+	/// `Vec` or array has not, which goes through `deref_mut` first. `push(xs.len())`
+	/// lends the list only once its argument stands.
+	fn emit_call_lends_ahead(ref self, on_node: i64) -> bool sync {
+		if self.facts.mut_view_gets.contains(on_node) {
+			return true
+		}
+		let key = self.facts.method_callees[on_node] ?? ""
+		return key == "Vec::swap" || key == "Vec::fill" || key == "Array::swap" || key == "Array::fill"
+	}
+
 	/// The arguments of a method call bound before it: none, unless one is
 	/// made in the call and lends the local the receiver, or an earlier
 	/// argument lent to a `mut` parameter, is rooted in to a `mut`
@@ -3862,12 +3996,17 @@ impl EmitState {
 	/// argument, so `w[0].push(w[1][1])` is `({ let a = w[1][1];
 	/// w[0].push(a) })`. So is one that reads it through a view, `x[0]` with
 	/// `let x = w[1]` (`view_reads`, #4925).
+	///
+	/// **And one that only reads the receiver's root, where the call lends it
+	/// `ahead`** (`emit_call_lends_ahead`): `rows.get(rows.len() - 1)` as a
+	/// changeable view is `({ let a = rows.len() - 1; rows.get_mut(a) })`.
 	fn emit_method_hoisted[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
 		host: ref H,
 		receiver: ref Expr?,
 		args: ref Vec[Expr],
+		ahead: bool,
 	) -> Vec[i64] sync {
 		let lent = match receiver {
 			on => self.emit_place_lent(world, on),
@@ -3885,7 +4024,8 @@ impl EmitState {
 					if name != ""
 						&& made_in_the_call(later)
 						&& !emit_arg_is_closure(later)
-						&& self.emit_lends_mut(world, later, name) {
+						&& (self.emit_lends_mut(world, later, name)
+								|| (ahead && emit_mentions(world, later, name))) {
 						last = j
 					}
 					j += 1
@@ -3896,7 +4036,7 @@ impl EmitState {
 		}
 		let mut i = 0
 		for arg in args {
-			if self.facts.mut_args.contains(node_key(arg)) {
+			if self.emit_arg_lent_mut(arg) {
 				let lent_root = root_of(world.words, arg)
 				if lent_root != null {
 					let lent_name = lent_root ?? ""
@@ -3920,7 +4060,7 @@ impl EmitState {
 			let mut j = 0
 			for arg in args {
 				if !emit_arg_is_closure(arg)
-					&& !self.facts.mut_args.contains(node_key(arg))
+					&& !self.emit_arg_lent_mut(arg)
 					&& (self.facts.view_reads.contains(node_key(arg))
 							|| self.emit_reads_place(world, host, arg, lent)) {
 					reading.push(j)
@@ -3937,12 +4077,20 @@ impl EmitState {
 			if k <= last
 				&& (made_in_the_call(arg) || reading.contains(k))
 				&& !emit_arg_is_closure(arg)
-				&& !self.facts.mut_args.contains(node_key(arg)) {
+				&& !self.emit_arg_lent_mut(arg) {
 				hoisted.push(k)
 			}
 			k += 1
 		}
 		return hoisted
+	}
+
+	/// Whether an argument is handed to a `mut` parameter: its `&mut` is
+	/// written there, or it is one already and is lent on as it is
+	/// (`relent_args`). Both hold their root from there to the call.
+	fn emit_arg_lent_mut(ref self, arg: ref Expr) -> bool sync {
+		return self.facts.mut_args.contains(node_key(arg))
+			|| self.facts.relent_args.contains(node_key(arg))
 	}
 
 	/// Whether a call is `String`'s `push_str`, or the `write` of an
@@ -4067,8 +4215,8 @@ impl EmitState {
 			self.emit_core_args(world, walk, out, host, name, args, [], depth, flow, scope)
 			out.push("; ")
 			out.open_unsafe(walk.in_program_unsafe)
-			out.push(if lent_on { "nikaia_std::proven::push(&mut *" } else {
-				"nikaia_std::proven::push(&mut "
+			out.push(if lent_on { f"{proven_call(ProvenOp::Push)}(&mut *" } else {
+				f"{proven_call(ProvenOp::Push)}(&mut "
 			})
 			self.emit_core_postfix_base(world, walk, out, host, target, depth, flow.place(), scope)
 			out.push(", __nikaia_pushed)")
@@ -4079,8 +4227,8 @@ impl EmitState {
 			self.emit_expr_written(world, walk, out, host, args[0], depth, flow, scope)
 			out.push("; ")
 			out.open_unsafe(walk.in_program_unsafe)
-			out.push(if lent_on { "nikaia_std::proven::extend(&mut *" } else {
-				"nikaia_std::proven::extend(&mut "
+			out.push(if lent_on { f"{proven_call(ProvenOp::Extend)}(&mut *" } else {
+				f"{proven_call(ProvenOp::Extend)}(&mut "
 			})
 			self.emit_core_postfix_base(world, walk, out, host, target, depth, flow.place(), scope)
 			out.push(", __nikaia_items)")
@@ -4214,7 +4362,7 @@ impl EmitState {
 		host: ref H,
 		receiver: ref Expr?,
 		on_node: i64,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		args: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
 		depth: i64,
@@ -5190,7 +5338,7 @@ impl EmitState {
 		// settles it, and one that pauses awaits it.
 		let decided_key = self.facts.method_callees[on_node] ?? ""
 		let decided = !self.method_pauses(on_node) && self.lambda_decides(decided_key)
-		let settled = decided && (flow.in_lambda || !self.lowered_pausing(scope.function))
+		let settled = decided && (flow.in_lambda || !self.awaits_here(world, scope))
 		if settled {
 			out.push("nikaia_std::rt::exec::settled(")
 		}
@@ -5198,7 +5346,10 @@ impl EmitState {
 		if sends {
 			out.push("(std::boxed::Box::pin(")
 		}
-		let boxed = self.method_closes_a_pausing_cycle(scope.function, name)
+		// The reach goes by the name, so the call itself says whether it pauses:
+		// one that does not has no future to box (#5900).
+		let boxed = (self.method_pauses(on_node) || decided)
+			&& self.method_closes_a_pausing_cycle(scope.caller(), name)
 		if boxed {
 			out.push("std::boxed::Box::pin(")
 		}
@@ -5774,6 +5925,13 @@ impl EmitState {
 						EmitLifetimes::Elided,
 					))
 				}
+				let hidden = self.passing_params(
+					world,
+					self.facts.method_callees[on_node]?.clone() ?? "",
+				)
+				if !hidden.is_empty() {
+					types.push("_")
+				}
 				out.push(f"::<{types.join(", ")}>")
 			}
 			out.push("(")
@@ -5789,6 +5947,13 @@ impl EmitState {
 		// keeper's widest value needs, so that every element is one type (D15).
 		self.emit_call_hold(world, walk, host, receiver, scope, flow)
 		walk.method_callee = self.facts.method_callees[on_node]?.clone()
+		let told_fails = self.emit_args_told(
+			world,
+			walk,
+			walk.method_callee?.clone() ?? "",
+			on_node,
+			args,
+		)
 		walk.kept_fold = kind == 0
 			&& name == "fold"
 			&& args.len() == 3
@@ -6039,11 +6204,13 @@ impl EmitState {
 		// function's call.
 		if fails {
 			out.push(self.dependency_sum_opened(world, callee))
+			out.push(self.held_settled(told_fails, flow, scope))
 		}
 		if flow.can_throw && !flow.caught && fails {
 			// **What fails in the box is opened into the channel** (ADR-351
 			// D4, #3835): a trait's method, or one whose set has `from(p)`.
-			if self.fails_in_the_box(world, callee) {
+			let left = told_fails == HELD && scope.channel != ENTERING && scope.channel != HELD
+			if left || told_fails == BOXED || self.fails_in_the_box(world, callee) {
 				out.push(self.box_into_channel(world, scope))
 			}
 			out.push(emit_async_settle(walk))
@@ -9578,7 +9745,7 @@ impl EmitState {
 				out.push("; &__nikaia_text[__nikaia_start..__nikaia_end] }")
 				return
 			}
-			out.push("); unsafe { nikaia_std::proven::text_cut(&")
+			out.push(f"); unsafe {{ {proven_call(ProvenOp::TextCut)}(&")
 			self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
 			out.push(", __nikaia_start, __nikaia_end) } }")
 			return
@@ -9602,20 +9769,20 @@ impl EmitState {
 			return
 		}
 		if name == "before" {
-			out.push("unsafe { nikaia_std::proven::text_cut(&")
+			out.push(f"unsafe {{ {proven_call(ProvenOp::TextCut)}(&")
 			self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
 			out.push(", 0, __nikaia_at) } }")
 			return
 		}
 		if name == "after" {
-			out.push("unsafe { nikaia_std::proven::text_from(&")
+			out.push(f"unsafe {{ {proven_call(ProvenOp::TextFrom)}(&")
 			self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
 			out.push(", __nikaia_at) } }")
 			return
 		}
-		out.push("unsafe { (nikaia_std::proven::text_cut(&")
+		out.push(f"unsafe {{ ({proven_call(ProvenOp::TextCut)}(&")
 		self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
-		out.push(", 0, __nikaia_at), nikaia_std::proven::text_from(&")
+		out.push(f", 0, __nikaia_at), {proven_call(ProvenOp::TextFrom)}(&")
 		self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
 		out.push(", __nikaia_at)) } }")
 	}
@@ -9679,7 +9846,7 @@ impl EmitState {
 		host: ref H,
 		node: ref Expr,
 		receiver: ref Expr,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		args: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
 		depth: i64,
@@ -9908,7 +10075,7 @@ impl EmitState {
 			let order = if name.ends_with("_be") { "be" } else { "le" }
 			out.push(f"{kind}::from_{order}_bytes(*")
 			out.open_unsafe(walk.in_program_unsafe)
-			out.push(f"nikaia_std::proven::array::<u8, {width}>(&")
+			out.push(f"{proven_call(ProvenOp::Array)}::<u8, {width}>(&")
 			self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
 			out.push(", (")
 			if only_literals(args[0]) {

@@ -11,8 +11,7 @@ source of randomness Rust knows. The generated `.js` loader supplies
 `env.nikaia_random` with `crypto.getRandomValues` on the module's memory, at
 most 65536 bytes per call (ADR-284 D22: a plain loader, no wasm-bindgen).
 What asks for the bytes is `nikaia-std`'s `hash::Keyed` (through
-`hash::random_keys`, ADR-platform-layer-v1) and `winnow-grammar`'s `ahash`
-(#276). Stable Rust exports every `#[no_mangle]` symbol of a cdylib, so the
+`hash::random_keys`, ADR-platform-layer-v1, #276). Stable Rust exports every `#[no_mangle]` symbol of a cdylib, so the
 backend, and with it the import, is in every `wasm32-unknown` library that
 links `nikaia-std`, whether its code asks or not (supervisor decision,
 2026-12-20, #4267): the import is part of the module's interface.

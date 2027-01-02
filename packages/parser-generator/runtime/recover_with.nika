@@ -1,0 +1,688 @@
+// packages/parser-generator/runtime/recover_with.nika
+//
+// **`recover(body, onto, |e, at| …)`**: a `recover` that makes a value of what
+// failed (#6292, step 3b of #3931): winnow-grammar's
+// `winnow-grammar-rt/src/rt/recover_with.rs`. Nothing calls it yet; the engine
+// switches to it in step 5 of #3931.
+//
+// The fast pass carries no error, and a parse that recovers succeeds, so no
+// second pass over the input comes to say what was wrong. An item that failed
+// is therefore diagnosed on its own, there and then: once the parse is known
+// to go on, the body runs once more from its start with `ParseError`, and that
+// error goes to the closure. An item that matches costs what it costs under a
+// plain `recover`.
+//
+// What has no form here: `made_by`, which gives a closure's parameters their
+// types in Rust. The range skipped is two offsets, `start` and `end`, as every
+// span of this runtime is (`span.nika`).
+
+/// **Which failures of its body a `recover(…)` goes on from.**
+pub enum Recovers {
+	/// There is no cut `=>` in the body: where it backtracks.
+	Backtracks,
+	/// There is one, and no action may end the parse with a cut of its own:
+	/// every cut failure too, but that of a byte that is not UTF-8.
+	Cuts,
+	/// An action may: only a cut that says it is a `=>`'s.
+	NotedCuts,
+}
+
+impl Recovers {
+	/// Whether a cut that `by` made is gone on from.
+	fn from_cut(self, by: CutBy) -> bool sync {
+		return match (self, by) {
+			(Recovers::Backtracks, _) => false,
+			(_, CutBy::Arrow) => true,
+			(Recovers::Cuts, CutBy::Unnoted) => true,
+			else => false,
+		}
+	}
+}
+
+/// **`recover(body, onto, make)`** in the rule `rule`: `body`, or where it
+/// fails the skip to `onto` and the value `make` gives for the error and the
+/// span skipped, from where `body` began to where the parse goes on, both at
+/// the whole input's positions.
+///
+/// `again` is `body` over `ParseError`. The pass that says what failed has the
+/// error already and does not run it. `books` says that this pass keeps what
+/// the cuts set aside.
+@inline
+pub fn recover_with[O, I: ParserInput + Ctx, E: RtError](
+	mut input: I,
+	recovers: Recovers,
+	books: bool,
+	rule: String,
+	body: fn(mut input: I) -> O throws,
+	again: fn(mut input: I) -> Again[O],
+	skip: fn(mut input: I) throws,
+	onto: fn(mut input: I) throws,
+	make: fn(keep e: ParseError, start: i64, end: i64, input: I) -> O,
+) -> O sync(body, again, skip, onto, make) throws {
+	let start = input.kept()
+	let at = input.offset()
+	let depth = if books { cut_begin(input) } else { 0 }
+	input.with_context(fn(mut cx) { cx.cut_by = CutBy::Unnoted })
+	if E::recording() {
+		return diagnosing[O, I, E](input, recovers, rule, body, skip, onto, make)
+	}
+	return body(input) catch {
+		match error {
+			ErrMode[E]::Backtrack(_) => {},
+			ErrMode[E]::Cut(_) => if !recovers.from_cut(input.cx().cut_by) {
+				throw error
+			},
+			else => throw error,
+		}
+		input.reset(start)
+		input.with_context(fn(mut cx) {
+			cx.cut_by = CutBy::Unnoted
+			if books {
+				cx.cut_stash.truncate(depth)
+			}
+		})
+		// Nothing is diagnosed before the parse is known to go on.
+		skip(input)
+		onto(input)
+		if place_wanted(input) {
+			throw ErrMode::Cut(missed[I, E](input))
+		}
+		let end = input.kept()
+		input.reset(start)
+		match diagnosed(input, recovers, rule, again) {
+			Again::Failed(e) => {
+				input.reset(end)
+				input.with_context(fn(mut cx) { cx.record_recovery(null) })
+				return made(input, e, at, make)
+			}
+			// It matches the second time, or ends the parse: the body reads a
+			// state its first run changed.
+			Again::Matched(value) => return value,
+			Again::Ended(e) => throw ErrMode::Cut(E::from_parse_error(e)),
+		}
+	}
+}
+
+// `recover_with` in the pass that says what failed: the error the body fails
+// with is the one the closure gets.
+fn diagnosing[O, I: ParserInput + Ctx, E: RtError](
+	mut input: I,
+	recovers: Recovers,
+	rule: String,
+	body: fn(mut input: I) -> O throws,
+	skip: fn(mut input: I) throws,
+	onto: fn(mut input: I) throws,
+	make: fn(keep e: ParseError, start: i64, end: i64, input: I) -> O,
+) -> O sync(body, skip, onto, make) throws {
+	let start = input.kept()
+	let at = input.offset()
+	let outer = Outer::set_aside(input)
+	let value = body(input) catch {
+		let (cut, own) = match error {
+			ErrMode[E]::Backtrack(e) => (false, e.into_parse_error()),
+			ErrMode[E]::Cut(e) => if recovers.from_cut(input.cx().cut_by) {
+				(true, e.into_parse_error())
+			} else {
+				outer.rejoin_open(input)
+				throw ErrMode::Cut(e)
+			},
+			else => {
+				outer.rejoin_open(input)
+				throw error
+			},
+		}
+		input.with_context(fn(mut cx) { cx.cut_by = CutBy::Unnoted })
+		let e = own ?? ParseError::from_input(input)
+		let said = best_of(input, cut, e.clone(), rule)
+		// What it fails with where `onto` never comes: what the body did, as a
+		// plain `recover` has it.
+		let failed = if cut { said.clone() } else { e }
+		outer.rejoin(input)
+		input.reset(start)
+		{
+			skip(input)
+			onto(input)
+		} catch {
+			match error {
+				ErrMode[E]::Backtrack(_) => {
+					throw ErrMode::Backtrack(E::from_parse_error(failed))
+				}
+				else => throw error,
+			}
+		}
+		input.with_context(fn(mut cx) { cx.record_recovery(said.clone()) })
+		return made(input, said, at, make)
+	}
+	outer.rejoin(input)
+	return value
+}
+
+/// What came of running a body once more to say why it failed.
+pub enum Again[O] {
+	/// It failed, and this is why.
+	Failed(ParseError),
+	/// It matched this time.
+	Matched(O),
+	/// It failed in a way that is not gone on from.
+	Ended(ParseError),
+}
+
+// Why the body failed, by running it once more over `ParseError`.
+fn diagnosed[O, I: ParserInput + Ctx](
+	mut input: I,
+	recovers: Recovers,
+	rule: String,
+	again: fn(mut input: I) -> Again[O],
+) -> Again[O] sync(again) {
+	// What the body recovered from within itself was counted by the first run.
+	let recoveries = input.cx().recoveries
+	let recovered = input.cx().recovered.len()
+	let outer = Outer::set_aside(input)
+	let came = match again(input) {
+		Again::Matched(value) => Again::Matched(value),
+		Again::Failed(e) => Again::Failed(best_of(input, false, e, rule)),
+		Again::Ended(e) => if recovers.from_cut(input.cx().cut_by) {
+			Again::Failed(best_of(input, true, e, rule))
+		} else {
+			Again::Ended(e)
+		},
+	}
+	outer.put_back(input)
+	input.with_context(fn(mut cx) {
+		cx.cut_by = CutBy::Unnoted
+		cx.recoveries = recoveries
+		cx.recovered.truncate(recovered)
+	})
+	return came
+}
+
+// The body's failure as the parse would say it, had it ended there: the best
+// of what came out and what was recorded on the way, in the rule the `recover`
+// is written in.
+fn best_of[I: Ctx](input: I, cut: bool, keep e: ParseError, rule: String) -> ParseError sync {
+	let mut said = if cut { input.cx().best_after_cut(e) } else { input.cx().best(e) }
+	said.push_rule(rule)
+	return said
+}
+
+// The closure's value for the failure `e`, both it and the span from `at` to
+// here moved to the whole input's positions.
+fn made[O, I: ParserInput + Ctx](
+	mut input: I,
+	keep e: ParseError,
+	at: i64,
+	make: fn(keep e: ParseError, start: i64, end: i64, input: I) -> O,
+) -> O sync(make) {
+	let said = located(input, e)
+	let start = input.cx().pos(at)
+	let end = input.cx().pos(input.offset())
+	return make(said, start, end, input)
+}
+
+/// What the parse around a body has recorded, set aside while the body runs:
+/// the failure of the item is judged by what the item found, the same in both
+/// passes, whatever the parse before it tried.
+struct Outer {
+	rules: Vec[String],
+	furthest: ParseError?,
+	cut_stash: Vec[ParseError?],
+	in_trivia: bool,
+	in_lookahead: bool,
+}
+
+impl Outer {
+	fn set_aside[I: Ctx](mut input: I) -> Outer sync {
+		return input.with_context(fn(mut cx) {
+			// A skip already made records nothing when it is asked for again.
+			cx.trivia_memo = (0, i64::MAX, i64::MAX)
+			cx.last_trivia = (i64::MAX, i64::MAX)
+			let outer = Outer {
+				rules: cx.rules,
+				furthest: cx.furthest,
+				cut_stash: cx.cut_stash,
+				in_trivia: cx.in_trivia,
+				in_lookahead: cx.in_lookahead,
+			}
+			cx.rules = []
+			cx.furthest = null
+			cx.cut_stash = []
+			cx.in_trivia = false
+			cx.in_lookahead = false
+			outer
+		})
+	}
+
+	/// Back as it was, without what the body recorded.
+	fn put_back[I: Ctx](keep self, mut input: I) sync {
+		input.with_context(fn(mut cx) {
+			cx.rules = self.rules
+			cx.furthest = self.furthest
+			cx.cut_stash = self.cut_stash
+			cx.in_trivia = self.in_trivia
+			cx.in_lookahead = self.in_lookahead
+		})
+	}
+
+	/// A record of the body as it would have been made with the rules around it
+	/// on the stack.
+	fn seen_from_here(self, keep e: ParseError?) -> ParseError? sync {
+		// What a lookahead records is not kept at all.
+		if self.in_lookahead {
+			return null
+		}
+		let mut noted = e ?? return null
+		if self.in_trivia && noted.core != null {
+			noted.core.trivia = true
+		}
+		for rule in self.rules.iter().rev() {
+			noted.push_rule(rule)
+		}
+		return noted
+	}
+
+	/// What the body recorded, taken out of the context: one entry before each
+	/// cut it left open, and what came last.
+	fn records_of[I: Ctx](self, mut input: I) -> Vec[ParseError?] sync {
+		return input.with_context(fn(mut cx) {
+			let mut all: Vec[ParseError?] = []
+			for e in cx.cut_stash.drain() {
+				all.push(self.seen_from_here(e))
+			}
+			let last = cx.furthest
+			cx.furthest = null
+			all.push(self.seen_from_here(last))
+			all
+		})
+	}
+
+	/// The body is done with: what it recorded competes with the rest.
+	fn rejoin[I: Ctx](keep self, mut input: I) sync {
+		let mut all: ParseError? = null
+		let mut mine = self.records_of(input)
+		for e in mine.drain() {
+			all = join(all, e)
+		}
+		self.put_back(input)
+		input.with_context(fn(mut cx) {
+			let before = cx.furthest
+			cx.furthest = join(before, all)
+		})
+	}
+
+	/// The body ends the parse: the cuts it left open stay open, and what was
+	/// recorded before them does not compete.
+	fn rejoin_open[I: Ctx](keep self, mut input: I) sync {
+		let mut mine = self.records_of(input)
+		self.put_back(input)
+		input.with_context(fn(mut cx) {
+			// The first of them goes on from what the parse around had.
+			for (i, e) in mine.drain().enumerate() {
+				let before = cx.furthest
+				if i == 0 {
+					cx.furthest = join(before, e)
+				} else {
+					cx.furthest = e
+					cx.cut_stash.push(before)
+				}
+			}
+		})
+	}
+}
+
+// The bytes of a window from `from` to `to`. A place in it that does not lie
+// there is a mistake of the stream.
+fn stretch(window: Bytes, from: i64, to: i64) -> Bytes from window sync {
+	if from < 0 || from > to || to > window.len() {
+		panic("a place lies in the window it was found in")
+	}
+	return window[from..<to]
+}
+
+// Two records, the earlier first.
+fn join(keep earlier: ParseError?, keep later: ParseError?) -> ParseError? sync {
+	let first = earlier ?? return later
+	let second = later ?? return first
+	return first.merge(second)
+}
+
+impl Place {
+	/// The place `start` bytes into what `lines` has; `hole` is what a drop
+	/// behind it holds of lines, if there is one: how many line ends, and where
+	/// the line after them begins (`i64::MAX` where it holds none).
+	pub fn at(lines: Lines, start: i64, hole: (i64, i64)?) -> Place sync {
+		let bytes = lines.bytes
+		if start < 0 || start > bytes.len() {
+			panic("a window begins in what was read")
+		}
+		let before = bytes[0..<start]
+		let mut from = 0
+		let mut line_start = lines.line_start
+		let last = last_newline(before)
+		if last != null {
+			from = last.saturating_add(1).min(before.len())
+			line_start = lines.dropped.saturating_add(from)
+		}
+		return Place {
+			lines: lines.lines.saturating_add(count_lines(before)),
+			line_start: line_start,
+			prefix: before.iter().skip(from).collect(),
+			hole: hole,
+			seen: (0, 0),
+		}
+	}
+
+	/// The line of the byte at `at` of `window`, which begins at `origin` in
+	/// the stream; `hole` is the drop inside the window (`StepDrops.hole`).
+	fn excerpt(mut self, window: Bytes, origin: i64, hole: (i64, i64), at: i64) -> Excerpt? sync {
+		let (from, gone) = hole
+		if at >= from {
+			return self.past_hole(window, origin, from, gone, at)
+		}
+		// The lines counted for the last error are not counted again.
+		let (known, counted) = if at >= self.seen.0 { self.seen } else { (0, 0) }
+		let line = match last_newline(stretch(window, known, at)) {
+			null => known,
+			i => known.saturating_add(i).saturating_add(1),
+		}
+		let lines = counted.saturating_add(count_lines(stretch(window, known, line)))
+		self.seen = (line, lines)
+		if line == 0 && !self.prefix.is_empty() {
+			let end = window.find(10; from: at) ?? window.len()
+			let mut bytes = self.prefix.clone()
+			bytes.extend(stretch(window, 0, end).iter())
+			let line = Bytes(bytes)
+			return Lines {
+				bytes: line[0..],
+				dropped: origin.saturating_sub(self.prefix.len()),
+				lines: self.lines.saturating_add(lines),
+				line_start: self.line_start,
+			}.excerpt(origin.saturating_add(at))
+		}
+		let begins = origin.saturating_add(line)
+		let line_start = if line == 0 { self.line_start } else { begins }
+		return lines_of(
+			stretch(window, line, window.len()),
+			(begins, self.lines.saturating_add(lines), line_start),
+		).excerpt(origin.saturating_add(at))
+	}
+
+	/// `excerpt` past the drop: a line that began in it or before it is shown
+	/// from the drop on.
+	fn past_hole(self, window: Bytes, origin: i64, from: i64, gone: i64, at: i64) -> Excerpt? sync {
+		let before = stretch(window, 0, from)
+		let (hole_lines, after) = self.hole ?? (0, i64::MAX)
+		let dropped = origin.saturating_add(from).saturating_add(gone)
+		let line_start = if after != i64::MAX {
+			after
+		} else {
+			match last_newline(before) {
+				null => self.line_start,
+				i => origin.saturating_add(i).saturating_add(1),
+			}
+		}
+		let lines = self.lines.saturating_add(count_lines(before)).saturating_add(hole_lines)
+		return lines_of(
+			stretch(window, from, window.len()),
+			(dropped, lines, line_start),
+		).excerpt(dropped.saturating_add(at.saturating_sub(from)))
+	}
+}
+
+/// Before a parse in memory of a grammar with such a `recover(…)`: what an
+/// earlier parse on this context counted of the lines of its input means
+/// nothing in this one.
+pub fn forget_place[I: Ctx](mut input: I) sync {
+	input.with_context(fn(mut cx) {
+		if cx.drops != null {
+			cx.drops.places = false
+			cx.drops.place = null
+			cx.drops.place_wanted = false
+		}
+	})
+}
+
+// Whether the step has to be parsed again before an error can be made in it:
+// the stream has not said where its window lies. It does where this asks, so a
+// stream whose items match never works it out.
+fn place_wanted[I: Ctx](mut input: I) -> bool sync {
+	return input.with_context(fn(mut cx) {
+		if cx.drops == null || !cx.drops.places || cx.drops.place != null {
+			return false
+		}
+		cx.drops.place_wanted = true
+		cx.touched = true
+		return true
+	})
+}
+
+// `e`, an error in this window, at its place in the whole input and with the
+// line it is on: a stream has dropped it when the error is read, and in memory
+// the closure need not have the source at hand.
+fn located[I: ParserInput + Ctx](mut input: I, keep e: ParseError) -> ParseError sync {
+	let given = e.core ?? return ParseError { core: null }
+	let mut core = given
+	if core.undiagnosed {
+		return ParseError { core: core }
+	}
+	let at = core.offset.min(input.whole_bytes().len())
+	// The word found there, or its line, may go on past what a stream has
+	// read; outside of one nobody asks.
+	let open = input.whole_bytes().len().saturating_sub(at) < 64 &&
+		input.whole_bytes().find(10; from: at) == null
+	// Out of the context while it is changed: the bytes are the input's.
+	let mut drops = input.with_context(fn(mut cx) {
+		if open {
+			cx.touched = true
+		}
+		let drops = cx.drops
+		cx.drops = null
+		drops
+	}) ?? StepDrops()
+	let hole = drops.hole
+	let mut place = drops.place ?? Place()
+	core.excerpt = place.excerpt(input.whole_bytes(), input.cx().origin, hole, at)
+	if core.excerpt != null && !input.cx().positions.counts_lines() {
+		core.excerpt.line = 0
+	}
+	drops.place = place
+	input.with_context(fn(mut cx) { cx.drops = drops })
+	core.offset = input.cx().pos(core.offset)
+	core.begun_at = match core.begun_at {
+		null => null,
+		begun => input.cx().pos(begun),
+	}
+	return ParseError { core: core }
+}
+
+/// `a`, a digit and `;`, the digit behind a cut where `sure` says so. `!` where
+/// the digit should be ends the parse, and what it throws is no `=>`'s cut.
+fn item[E: RtError](mut i: ParseInputOf[ParseContext[i64]], sure: bool) -> i64 throws {
+	lit_byte[ParseContext[i64], E](i, 97, "`a`")
+	let digits = fn(mut i: ParseInputOf[ParseContext[i64]]) {
+		if i.rest().starts_with("!") {
+			throw ErrMode::Cut(E::from_parse_error(ParseError::from_input(i)))
+		}
+		let from = i.offset()
+		expected[scalar, ParseInputOf[ParseContext[i64]], E](
+			i,
+			"a digit",
+			fn(mut i) { digit[ParseContext[i64], E](i) },
+		)
+		lit_byte[ParseContext[i64], E](i, 59, "`;`")
+		from
+	}
+	if !sure {
+		return digits(i)
+	}
+	recorded_commit[ParseInputOf[ParseContext[i64]], E](i)
+	return cut[i64, ParseInputOf[ParseContext[i64]], E](i, digits)
+}
+
+/// `item` run once more, as `recover_with` asks for it.
+fn item_again(mut i: ParseInputOf[ParseContext[i64]], sure: bool) -> Again[String] {
+	let at = item[ParseError](i, sure) catch {
+		ErrMode[ParseError]::Backtrack(e) => return Again::Failed(e)
+		ErrMode[ParseError]::Cut(e) => return Again::Ended(e)
+		else => return Again::Failed(ParseError::from_input(i))
+	}
+	return Again::Matched(f"item at {at}")
+}
+
+/// What a `recover(…)` with a closure gives behind `-`, in an engine over `E`:
+/// the value or how it failed, then where the parse is, how often it went on
+/// and what is still set aside.
+fn valued[E: RtError](source: String, recovers: Recovers, sure: bool) -> String {
+	let mut input = ParseInputOf(source, ParseContext(0))
+	input.with_context(fn(mut cx) {
+		cx.rules.push("list")
+		cx.diagnosing = E::recording()
+	})
+	input.advance(1)
+	let depth = input.cx().cut_stash.len()
+	let said = recover_with[String, ParseInputOf[ParseContext[i64]], E](
+		input,
+		recovers,
+		E::recording(),
+		"list",
+		fn(mut i) {
+			let at = item[E](i, sure)
+			f"item at {at}"
+		},
+		fn(mut i) {
+			i.with_context(fn(mut cx) { cx.diagnosing = true })
+			item_again(i, sure)
+		},
+		fn(mut i) { scan_to_literal(i, ";") },
+		fn(mut i) { lit_byte[ParseContext[i64], E](i, 59, "`;`") },
+		fn(e, start, end, _i) {
+			let line = e.core?.excerpt
+			f"{e.headline()} at {e.core?.offset ?? -1}, {line?.line ?? -1}:{line?.column ?? -1} of {start}..{end}"
+		},
+	) catch {
+		match error {
+			ErrMode[E]::Backtrack(_) => "back".clone(),
+			ErrMode[E]::Cut(_) => "cut".clone(),
+			else => "else".clone(),
+		}
+	}
+	return f"{said}; {input.offset()}, {input.cx().recoveries}, {input.cx().rules.len()}, {depth}"
+}
+
+test "a body that failed is what the closure makes of it, in both passes" {
+	let digit = "expected a digit; found unexpected token"
+	let cases: Vec[(String, Recovers, bool, String)] = [
+		("-a1;", Recovers::Backtracks, false, "item at 2; 4, 0, 1, 0"),
+		("-ax;a", Recovers::Backtracks, false, f"{digit} `x` at 2, 1:3 of 1..4; 4, 1, 1, 0"),
+		("-ax;a", Recovers::Cuts, true, f"{digit} `x` at 2, 1:3 of 1..4; 4, 1, 1, 0"),
+		("-ax;a", Recovers::NotedCuts, true, f"{digit} `x` at 2, 1:3 of 1..4; 4, 1, 1, 0"),
+		("-\nä;", Recovers::Backtracks, false, "expected `a`; found unexpected token `newline` at 1, 1:2 of 1..5; 5, 1, 1, 0"),
+		("-ax", Recovers::Backtracks, false, "back; 3, 0, 1, 0"),
+		("-ax", Recovers::Cuts, true, "back; 3, 0, 1, 0"),
+		("-ax;a", Recovers::Backtracks, true, "cut; 2, 0, 1, 0"),
+		("-a!;a", Recovers::NotedCuts, true, "cut; 2, 0, 1, 0"),
+		("-a!;a", Recovers::Cuts, true, "unexpected token `!` at 2, 1:3 of 1..4; 4, 1, 1, 0"),
+	]
+	for (source, recovers, sure, want) in cases {
+		let seen = valued[EmptyError](source, recovers, sure)
+		assert(seen == want; message: f"{source} {sure}: {seen}")
+		let seen = valued[ParseError](source, recovers, sure)
+		assert(seen == want; message: f"{source} {sure} told: {seen}")
+	}
+}
+
+/// The lines of the bytes at `offsets` of a window that begins behind `before`,
+/// in the middle of the stream's third line, with `hole` in it.
+fn placed(before: Bytes, window: Bytes, hole: (i64, i64), of_lines: (i64, i64)?, offsets: Vec[i64]) -> String {
+	let mut place = Place::at(
+		Lines { bytes: before, dropped: 100, lines: 7, line_start: 90 },
+		before.len(),
+		of_lines,
+	)
+	let mut said: Vec[String] = []
+	for at in offsets {
+		let shown = place.excerpt(window, 114, hole, at)
+		said.push(match shown {
+			null => "none".clone(),
+			e => f"{e.line}:{e.column} {e.text}",
+		})
+	}
+	return said.join(", ")
+}
+
+test "a line of a stream's window is shown with what came before the window" {
+	let none = (i64::MAX, 0)
+	let before = "one\ntwo\nthree ".bytes
+	let seen = placed(before, "ab\ncd\nef".bytes, none, null, [1, 3, 7, 4])
+	assert(seen == "10:8 three ab, 11:1 cd, 12:2 ef, 11:2 cd"; message: seen)
+	let seen = placed(before, "ab\ncdef".bytes, (5, 20), (0, i64::MAX), [4, 6])
+	assert(seen == "11:2 cdef, 11:24 ef"; message: seen)
+	let seen = placed(before, "ab\ncdef".bytes, (5, 20), (3, 130), [6])
+	assert(seen == "14:11 ef"; message: seen)
+}
+
+test "a step whose window has no place yet is asked for again" {
+	let mut input = ParseInputOf("ab", ParseContext(0))
+	let before = place_wanted(input)
+	assert(!before)
+	let mut drops = StepDrops()
+	drops.places = true
+	input.with_context(fn(mut cx) { cx.drops = drops })
+	let asked = place_wanted(input)
+	let touched = input.cx().touched
+	let noted = input.cx().drops?.place_wanted ?? false
+	assert(asked && touched && noted)
+	forget_place(input)
+	let after = place_wanted(input)
+	let kept = input.cx().drops?.place_wanted ?? true
+	assert(!after && !kept)
+}
+
+fn runs_of(cx: ParseContext[i64]) -> i64 {
+	return cx.user_state
+}
+
+test "the lines are counted over many failures, and only a failed body runs twice" {
+	let mut text = "{\n".clone()
+	for at in 0..<50 {
+		text += " ".repeat(at)
+		text += if at % 3 == 0 { "ax;\n" } else { "a1;\n" }
+	}
+	let mut input = ParseInputOf(text, ParseContext(0))
+	input.advance(2)
+	let mut failed: Vec[String] = []
+	for at in 0..<50 {
+		while input.rest().starts_with(" ") || input.rest().starts_with("\n") {
+			input.advance(1)
+		}
+		let said = recover_with[String, ParseInputOf[ParseContext[i64]], EmptyError](
+			input,
+			Recovers::Backtracks,
+			false,
+			"list",
+			fn(mut i) {
+				i.with_context(fn(mut cx) { cx.user_state += 1 })
+				item[EmptyError](i, false)
+				"".clone()
+			},
+			fn(mut i) {
+				i.with_context(fn(mut cx) { cx.user_state += 1 })
+				item_again(i, false)
+			},
+			fn(mut i) { scan_to_literal(i, ";") },
+			fn(mut i) { lit_byte[ParseContext[i64], EmptyError](i, 59, "`;`") },
+			fn(e, _start, _end, _i) {
+				let shown = e.core?.excerpt
+				f"{shown?.line ?? -1}:{shown?.column ?? -1}"
+			},
+		)
+		if said != "" {
+			assert(said == f"{at + 2}:{at + 2}"; message: f"{at}: {said}")
+			failed.push(said)
+		}
+	}
+	assert(failed.len() == 17)
+	let recoveries = input.cx().recoveries
+	let runs = runs_of(input.cx())
+	assert(recoveries == 17)
+	assert(runs == 67)
+}

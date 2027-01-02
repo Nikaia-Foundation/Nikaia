@@ -48,7 +48,7 @@ impl nikaia_std::block::DeepSize for PanicsGraph {
     }
 }
 
-pub fn unit_panics(program: &Program, names: &winnow_grammar::InternerContext, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger, graph: &mut PanicsGraph) -> Vec<String> {
+pub fn unit_panics(program: &Program, names: &parsing::InternerContext, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger, graph: &mut PanicsGraph) -> Vec<String> {
     let mut walked: Vec<String> = vec![];
     for item in program.items.iter() {
         match &item.node {
@@ -59,7 +59,7 @@ pub fn unit_panics(program: &Program, names: &winnow_grammar::InternerContext, h
                 walked.push(key);
             },
             Item::Impl { target, methods, .. } => {
-                let owner = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
+                let owner = nikaia_std::block::Text::from(names.resolve(&target.name).to_string());
                 for method in methods.iter() {
                     match &method.node {
                         Item::Fn { name, body, .. } => {
@@ -367,7 +367,7 @@ pub(crate) fn panics_worth_proving(graph: &PanicsGraph, answers: &collections::B
     false
 }
 
-pub fn panics_of_task(task: &Expr, items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger) -> bool {
+pub fn panics_of_task(task: &Expr, items: &[Spanned<Item>], names: &parsing::InternerContext, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger) -> bool {
     let mut reach = PanicReach { sure: false, unknown: false, checks: false, places: false, reaches: collections::BTreeSet::new(), calls: collections::BTreeSet::new() };
     match task {
         Expr::Closure { body, .. } => { panics_block(body, items, names, &mut *holes_of, facts, own, library, &mut reach); },
@@ -384,7 +384,7 @@ pub fn panics_of_task(task: &Expr, items: &[Spanned<Item>], names: &winnow_gramm
     false
 }
 
-pub fn places_of_task(task: &Expr, items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger) -> bool {
+pub fn places_of_task(task: &Expr, items: &[Spanned<Item>], names: &parsing::InternerContext, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger) -> bool {
     let mut reach = PanicReach { sure: false, unknown: false, checks: false, places: false, reaches: collections::BTreeSet::new(), calls: collections::BTreeSet::new() };
     match task {
         Expr::Closure { body, .. } => { panics_block(body, items, names, &mut *holes_of, facts, own, library, &mut reach); },
@@ -402,7 +402,7 @@ pub(crate) fn panics_own(reach: &PanicReach) -> Panics {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn panics_function(key: &str, body: &Block, items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger, graph: &mut PanicsGraph) {
+pub(crate) fn panics_function(key: &str, body: &Block, items: &[Spanned<Item>], names: &parsing::InternerContext, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger, graph: &mut PanicsGraph) {
     let mut reach = PanicReach { sure: false, unknown: false, checks: false, places: false, reaches: collections::BTreeSet::new(), calls: collections::BTreeSet::new() };
     panics_block(body, items, names, &mut *holes_of, facts, own, library, &mut reach);
     panics_methods(*nikaia_std::index::get(&graph.methods, key), own, library, &mut reach);
@@ -466,10 +466,10 @@ pub(crate) fn panics_check(proved: bool, facts: &PanicFacts, reach: &mut PanicRe
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn panics_block(block: &Block, items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger, reach: &mut PanicReach) { for stmt in block.stmts.iter() { panics_stmt(&stmt.node, &stmt.span, items, names, &mut &mut *holes_of, facts, own, library, reach); } }
+pub(crate) fn panics_block(block: &Block, items: &[Spanned<Item>], names: &parsing::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger, reach: &mut PanicReach) { for stmt in block.stmts.iter() { panics_stmt(&stmt.node, &stmt.span, items, names, &mut &mut *holes_of, facts, own, library, reach); } }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn panics_stmt(stmt: &Stmt, span: &Span, items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger, reach: &mut PanicReach) {
+pub(crate) fn panics_stmt(stmt: &Stmt, span: &Span, items: &[Spanned<Item>], names: &parsing::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger, reach: &mut PanicReach) {
     match stmt {
         Stmt::Let { value, .. } => { panics_expr(value, items, names, &mut &mut *holes_of, facts, own, library, reach); },
         Stmt::Comptime { .. } => { },
@@ -519,7 +519,7 @@ pub(crate) fn panics_division(divisor: &Expr, reach: &mut PanicReach) {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn panics_expr(expr: &Expr, items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger, reach: &mut PanicReach) {
+pub(crate) fn panics_expr(expr: &Expr, items: &[Spanned<Item>], names: &parsing::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger, reach: &mut PanicReach) {
     if facts.placed.contains(&node_key(expr)) { reach.places = true; }
     match expr {
         Expr::Async(_, _, within, _, _) => {
@@ -539,7 +539,7 @@ pub(crate) fn panics_expr(expr: &Expr, items: &[Spanned<Item>], names: &winnow_g
         Expr::Select(_, _, _, _, _, _) => { reaches_every_part(reach); },
         Expr::MethodCall { method, .. } => {
             let method = *method;
-            let called = names.resolve(method);
+            let called = names.resolve(&method);
             if called == "par_iter" || called == "par_fold" { reach.reaches.insert(String::from("tasks")); }
         },
         Expr::Call { func, .. } => {
@@ -593,11 +593,11 @@ pub(crate) fn panics_blocks(expr: &Expr) -> Vec<&Block> {
     out
 }
 
-pub(crate) fn panics_call(expr: &Expr, func: &Expr, items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, reach: &mut PanicReach) {
+pub(crate) fn panics_call(expr: &Expr, func: &Expr, items: &[Spanned<Item>], names: &parsing::InternerContext, own: &Ledger, library: &Ledger, reach: &mut PanicReach) {
     match func {
         Expr::Variable(symbol, _) => {
             let symbol = *symbol;
-            let written = names.resolve(symbol);
+            let written = names.resolve(&symbol);
             if !own.functions.contains_key(nikaia_std::index::as_text(&written)) {
                 if written == "panic" || written == "assume" {
                     reach.sure = true;
@@ -689,7 +689,7 @@ pub fn only_requires_changed(before: &Ledger, now: &Ledger) -> Option<collection
     Some(changed)
 }
 
-pub fn outside_alike_where_named(before: &collections::BTreeMap<String, String>, now: &collections::BTreeMap<String, String>, methods: &collections::BTreeMap<i64, String>, words: &mut impl ::core::ops::FnMut() -> collections::BTreeSet<String>) -> bool {
+pub fn outside_alike_where_named(before: &collections::BTreeMap<String, String>, now: &collections::BTreeMap<String, String>, methods: &collections::BTreeMap<i64, String>, words: impl ::core::ops::FnOnce() -> collections::BTreeSet<String>) -> bool {
     let mut other: Vec<String> = vec![];
     for (key, source) in before.iter() { if nikaia_std::index::or(now.get(nikaia_std::index::as_text(&key)), || "") != source || !now.contains_key(nikaia_std::index::as_text(&key)) { other.push(nikaia_std::block::Text::from(key.to_string())); } }
     for key in now.keys() { if !before.contains_key(nikaia_std::index::as_text(&key)) { other.push(nikaia_std::block::Text::from(key.to_string())); } }
@@ -738,19 +738,19 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     read.insert(String::from("Row"));
     read.insert(String::from("read"));
-    let same = outside_alike_where_named(&before, &before, &methods, &mut || { next.copy_owned() });
+    let same = outside_alike_where_named(&before, &before, &methods, || { next.copy_owned() });
     if !(same) { nikaia_std::abort::assertion_failed("assert(same)", None, &[]) };
-    let unnamed = outside_alike_where_named(&before, &now, &methods, &mut || { read.copy_owned() });
+    let unnamed = outside_alike_where_named(&before, &now, &methods, || { read.copy_owned() });
     if !(unnamed) { nikaia_std::abort::assertion_failed("assert(unnamed)", None, &[]) };
-    let named = outside_alike_where_named(&before, &now, &methods, &mut || { next.copy_owned() });
+    let named = outside_alike_where_named(&before, &now, &methods, || { next.copy_owned() });
     if !(!named) { nikaia_std::abort::assertion_failed("assert(!named)", None, &[]) };
-    let gone = outside_alike_where_named(&now, &before, &methods, &mut || { next.copy_owned() });
+    let gone = outside_alike_where_named(&now, &before, &methods, || { next.copy_owned() });
     if !(!gone) { nikaia_std::abort::assertion_failed("assert(!gone)", None, &[]) };
     now.insert(String::from("Row::read"), String::from("env"));
-    let other = outside_alike_where_named(&before, &now, &methods, &mut || { read.copy_owned() });
+    let other = outside_alike_where_named(&before, &now, &methods, || { read.copy_owned() });
     if !(!other) { nikaia_std::abort::assertion_failed("assert(!other)", None, &[]) };
     methods.insert(1, String::from("Row::next"));
-    let called = outside_alike_where_named(&before, &now, &methods, &mut || { collections::BTreeSet::new() });
+    let called = outside_alike_where_named(&before, &now, &methods, || { collections::BTreeSet::new() });
     if !(!called) { nikaia_std::abort::assertion_failed("assert(!called)", None, &[]) };
     Ok(())
 }

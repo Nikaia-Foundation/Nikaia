@@ -3,7 +3,7 @@
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn lambda_names(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, params: &[winnow_grammar::Symbol], body: &Block) -> collections::BTreeSet<String> {
+pub(crate) fn lambda_names(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, params: &[parsing::Symbol], body: &Block) -> collections::BTreeSet<String> {
     let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
     outside_in_block(world.words, body, false, &bound_too(world.words, &vec![], params), &mut named);
     named
@@ -19,11 +19,11 @@ pub(crate) fn task_body_names(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn bound_too(words: &winnow_grammar::InternerContext, own: &[String], names: &[winnow_grammar::Symbol]) -> Vec<String> {
+pub(crate) fn bound_too(words: &parsing::InternerContext, own: &[String], names: &[parsing::Symbol]) -> Vec<String> {
     let mut out = own.copy_owned();
     out.reserve(names.iter().size_hint().0); for name in names.iter() {
         let name = *name;
-        out.push(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+        out.push(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
     }
     out
 }
@@ -34,7 +34,7 @@ pub(crate) fn outside_name(name: &str, own: &[String], out: &mut collections::BT
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn outside_in_block(words: &winnow_grammar::InternerContext, block: &Block, raw: bool, own: &[String], out: &mut collections::BTreeSet<String>) {
+pub(crate) fn outside_in_block(words: &parsing::InternerContext, block: &Block, raw: bool, own: &[String], out: &mut collections::BTreeSet<String>) {
     let mut bound = own.copy_owned();
     for stmt in block.stmts.iter() {
         match &stmt.node {
@@ -45,7 +45,7 @@ pub(crate) fn outside_in_block(words: &winnow_grammar::InternerContext, block: &
             Stmt::Comptime { name, value, .. } => {
                 let name = *name;
                 outside_in_expr(words, value, raw, &bound, out);
-                bound.push(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                bound.push(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
             },
             Stmt::For { bindings, iter, body, handler, caught, .. } => {
                 let caught = *caught;
@@ -53,7 +53,7 @@ pub(crate) fn outside_in_block(words: &winnow_grammar::InternerContext, block: &
                 outside_in_block(words, body, raw, &bound_too(words, &bound, bindings), out);
                 if handler.is_some() {
                     let mut own_error = bound.copy_owned();
-                    if caught.is_none() { own_error.push(String::from("error")); } else { own_error.push(nikaia_std::block::Text::from(words.resolve(match caught { Some(__nikaia_value) => __nikaia_value, None => return }).to_string())); }
+                    if caught.is_none() { own_error.push(String::from("error")); } else { own_error.push(nikaia_std::block::Text::from(words.resolve(&match caught { Some(__nikaia_value) => __nikaia_value, None => return }).to_string())); }
                     outside_in_block(words, match handler { Some(__nikaia_value) => __nikaia_value, None => return }, raw, &own_error, out);
                 }
             },
@@ -76,17 +76,17 @@ pub(crate) fn outside_in_block(words: &winnow_grammar::InternerContext, block: &
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn outside_in_maybe(words: &winnow_grammar::InternerContext, expr: Option<&Expr>, raw: bool, own: &[String], out: &mut collections::BTreeSet<String>) { outside_in_expr(words, match expr { Some(__nikaia_value) => __nikaia_value, None => return }, raw, own, out); }
+pub(crate) fn outside_in_maybe(words: &parsing::InternerContext, expr: Option<&Expr>, raw: bool, own: &[String], out: &mut collections::BTreeSet<String>) { outside_in_expr(words, match expr { Some(__nikaia_value) => __nikaia_value, None => return }, raw, own, out); }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn outside_in_expr(words: &winnow_grammar::InternerContext, expr: &Expr, raw: bool, own: &[String], out: &mut collections::BTreeSet<String>) {
+pub(crate) fn outside_in_expr(words: &parsing::InternerContext, expr: &Expr, raw: bool, own: &[String], out: &mut collections::BTreeSet<String>) {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
-        Expr::Variable(name, _) => { let name = *name; outside_name(words.resolve(name), own, out); },
+        Expr::Variable(name, _) => { let name = *name; outside_name(words.resolve(&name), own, out); },
         Expr::Closure { params, body, .. } => {
             outside_in_block(words, body, raw, &bound_too(words, own, params), out);
             return;
@@ -112,7 +112,7 @@ pub(crate) fn outside_in_expr(words: &winnow_grammar::InternerContext, expr: &Ex
             for arm in arms.iter() {
                 outside_in_expr(words, &arm.value, raw, own, out);
                 let mut inner = own.copy_owned();
-                if arm.binding.is_some() { inner.push(nikaia_std::block::Text::from(words.resolve(match arm.binding { Some(__nikaia_value) => __nikaia_value, None => return }).to_string())); }
+                if arm.binding.is_some() { inner.push(nikaia_std::block::Text::from(words.resolve(&match arm.binding { Some(__nikaia_value) => __nikaia_value, None => return }).to_string())); }
                 outside_in_block(words, &arm.body, raw, &inner, out);
             }
             return;
@@ -175,11 +175,11 @@ pub(crate) fn outside_in_expr(words: &winnow_grammar::InternerContext, expr: &Ex
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn outside_in_labels(words: &winnow_grammar::InternerContext, fields: &[FieldInit], own: &[String], out: &mut collections::BTreeSet<String>) { for field in fields.iter() { if field.value.is_none() { outside_name(words.resolve(field.name), own, out); } } }
+pub(crate) fn outside_in_labels(words: &parsing::InternerContext, fields: &[FieldInit], own: &[String], out: &mut collections::BTreeSet<String>) { for field in fields.iter() { if field.value.is_none() { outside_name(words.resolve(&field.name), own, out); } } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn outside_in_raw(words: &winnow_grammar::InternerContext, expr: &Expr, raw: bool, own: &[String], out: &mut collections::BTreeSet<String>) {
+pub(crate) fn outside_in_raw(words: &parsing::InternerContext, expr: &Expr, raw: bool, own: &[String], out: &mut collections::BTreeSet<String>) {
     if !raw { return; }
     let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in(expr, words, &mut named);
@@ -188,11 +188,11 @@ pub(crate) fn outside_in_raw(words: &winnow_grammar::InternerContext, expr: &Exp
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn lambda_own(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, params: &[winnow_grammar::Symbol]) -> collections::BTreeSet<String> {
+pub(crate) fn lambda_own(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, params: &[parsing::Symbol]) -> collections::BTreeSet<String> {
     let mut own: collections::BTreeSet<String> = collections::BTreeSet::new();
     for p in params.iter() {
         let p = *p;
-        own.insert(nikaia_std::block::Text::from(world.words.resolve(p).to_string()));
+        own.insert(nikaia_std::block::Text::from(world.words.resolve(&p).to_string()));
     }
     own
 }
@@ -284,7 +284,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn hulls_of_a_lambda(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, params: &[winnow_grammar::Symbol], body: &Block) {
+    pub(crate) fn hulls_of_a_lambda(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, params: &[parsing::Symbol], body: &Block) {
         let own = lambda_own(world, params);
         let named = lambda_names(world, params, body);
         let mut hulls: Vec<String> = vec![];
@@ -296,7 +296,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_run_lambdas_captures(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, id: i64, params: &[winnow_grammar::Symbol], body: &Block) {
+    pub(crate) fn a_run_lambdas_captures(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, id: i64, params: &[parsing::Symbol], body: &Block) {
         let own = lambda_own(world, params);
         let named = lambda_names(world, params, body);
         let mut captured: Vec<String> = vec![];
@@ -309,7 +309,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_lambda_a_step_moves(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, params: &[winnow_grammar::Symbol], body: &Block) -> Option<Vec<String>> {
+    pub(crate) fn a_lambda_a_step_moves(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, params: &[parsing::Symbol], body: &Block) -> Option<Vec<String>> {
         let own = lambda_own(world, params);
         let mut reads = false;
         let mut texts: Vec<String> = vec![];
@@ -367,7 +367,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn takes_of_a_lambda(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, params: &[winnow_grammar::Symbol], body: &Block, pauses: bool, who: &str, span: &Span) {
+    pub(crate) fn takes_of_a_lambda(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, params: &[parsing::Symbol], body: &Block, pauses: bool, who: &str, span: &Span) {
         let named = lambda_names(world, params, body);
         #[allow(unused_mut)] let mut owned: Vec<String> = vec![];
         let mut copies: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut owned = owned;
@@ -502,7 +502,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn state_of_a_child(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, params: &[winnow_grammar::Symbol], block: &Block, span: &Span) {
+    pub(crate) fn state_of_a_child(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, params: &[parsing::Symbol], block: &Block, span: &Span) {
         let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
         outside_in_block(world.words, block, true, &bound_too(world.words, &vec![], params), &mut named);
         for name in named.iter() {
@@ -518,7 +518,7 @@ impl CheckState {
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_lambda_hands_back_text_it_does_not_own(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, code: &Ty, params: &[winnow_grammar::Symbol], body: &Block, tail: &Ty, span: &Span) {
+    pub(crate) fn a_lambda_hands_back_text_it_does_not_own(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, code: &Ty, params: &[parsing::Symbol], body: &Block, tail: &Ty, span: &Span) {
         let result: Ty = match code {
             Ty::Fn { result, .. } => { let result = nikaia_std::boxed::open(result); match match result {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
@@ -554,7 +554,7 @@ impl CheckState {
             return;
         }
         let name: String = match value {
-            Expr::Variable(written, _) => { let written = *written; nikaia_std::block::Text::from(world.words.resolve(written).to_string()) },
+            Expr::Variable(written, _) => { let written = *written; nikaia_std::block::Text::from(world.words.resolve(&written).to_string()) },
             _ => return,
         };
         if own.contains(nikaia_std::index::as_text(&name)) || lambda_binds(world, body, &name) { return; }
@@ -615,7 +615,7 @@ impl CheckState {
             Expr::Variable(name, _) => {
                 let name = *name;
                 a_name = true;
-                let (a_value, a_view) = self.a_made_name(world.words.resolve(name));
+                let (a_value, a_view) = self.a_made_name(world.words.resolve(&name));
                 made = a_value;
                 viewed = a_view;
             },
@@ -702,7 +702,7 @@ impl CheckState {
         let key = match self.facts.method_callees.get(&node_key(receiver)) { Some(__nikaia_value) => __nikaia_value, None => return (false, false) };
         let contract = match ledger_function(world, key) { Some(__nikaia_value) => __nikaia_value, None => return (false, false) };
         let on_a_view = self.flow.made_views.contains_key(&node_key(receiver));
-        if contract.borrows.is_empty() {
+        if contract.borrows.is_empty() || check_lambdas_hands_on(world, key, contract) {
             let lazy = matches!(ty, Ty::Seq { .. });
             let one_type = nikaia_std::index::or(match contract.signature.as_ref().map(|__nikaia_it| &__nikaia_it.type_params) {
                 Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
@@ -720,7 +720,7 @@ impl CheckState {
     pub(crate) fn its_items_point_in(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, args: &[Expr]) -> bool {
         let key = match self.facts.method_callees.get(&node_key(receiver)) { Some(__nikaia_value) => __nikaia_value, None => return true };
         let contract = match ledger_function(world, key) { Some(__nikaia_value) => __nikaia_value, None => return true };
-        if !contract.borrows.is_empty() { return true; }
+        if !contract.borrows.is_empty() && !check_lambdas_hands_on(world, key, contract) { return true; }
         if self.flow.made_walks.contains(&node_key(receiver)) { return false; }
         if nikaia_std::index::or(match contract.signature.as_ref().map(|__nikaia_it| &__nikaia_it.type_params) {
             Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
@@ -761,11 +761,11 @@ impl CheckState {
         match stmt {
             Stmt::Let { names, shape, value, .. } => {
                 let name = match names.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return };
-                if names.len() == 1 && shape.is_empty() { self.a_made_binding(world.words.resolve(name), value); }
+                if names.len() == 1 && shape.is_empty() { self.a_made_binding(world.words.resolve(&name), value); }
             },
             Stmt::Assign { target, value, .. } => {
                 let name = match target {
-                    Expr::Variable(name, _) => { let name = *name; world.words.resolve(name) },
+                    Expr::Variable(name, _) => { let name = *name; world.words.resolve(&name) },
                     _ => return,
                 };
                 let id = match self.binding_id(name) { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -783,11 +783,11 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_made_walk(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, bindings: &[winnow_grammar::Symbol], iter: &Expr) {
+    pub(crate) fn a_made_walk(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, bindings: &[parsing::Symbol], iter: &Expr) {
         if self.flow.lambda_frames.is_empty() { return; }
         for name in bindings.iter() {
             let name = *name;
-            self.a_made_binding(world.words.resolve(name), iter);
+            self.a_made_binding(world.words.resolve(&name), iter);
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -819,6 +819,14 @@ impl CheckState {
             self.findings.push(check_refusal("NK1104", &check_span_at(world, leaf, span), made_view_said(&ty), vec![String::from("What a lambda makes is gone when the lambda ends, so nothing it returns may point into it.")], Some(made_view_help(&ty))));
         }
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_lambdas_hands_on(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, contract: &FnContract) -> bool {
+    if world.own.functions.contains_key(nikaia_std::index::as_text(&key)) { return false; }
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    signature.takes_its_receiver_whole()
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -871,14 +879,14 @@ pub(crate) fn made_parts(expr: &Expr) -> Vec<&Expr> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn made_rooted_at(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, params: &[winnow_grammar::Symbol]) -> bool {
+pub(crate) fn made_rooted_at(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, params: &[parsing::Symbol]) -> bool {
     let mut value = value;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::Variable(name, _) => { let name = *name; params.contains(&name) },
-        Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; world.words.resolve(method) != "clone" && made_rooted_at(world, receiver, params) },
+        Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; world.words.resolve(&method) != "clone" && made_rooted_at(world, receiver, params) },
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         _ => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match made_sides(value).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |side| { made_rooted_at(world, side, params) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
@@ -930,7 +938,7 @@ pub(crate) fn lambda_binds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_
             Stmt::Let { names, .. } => {
                 for bound in names.iter() {
                     let bound = *bound;
-                    if world.words.resolve(bound) == name { return true; }
+                    if world.words.resolve(&bound) == name { return true; }
                 }
             },
             _ => { },

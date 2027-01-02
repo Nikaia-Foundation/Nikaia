@@ -1,0 +1,26 @@
+trait Source {
+	fn read(mut self, mut into: Array[u8]) -> i64 sync
+	fn size(self, of: Array[u8]) -> i64 sync
+}
+
+struct Given { at: i64 }
+
+impl Source for Given {
+	fn read(mut self, mut into: Array[u8]) -> i64 {
+		into.fill(7)
+		self.at += into.len()
+		return self.at
+	}
+	fn size(self, of: Array[u8]) -> i64 { return of.len() + self.at }
+}
+
+fn through[S: Source](mut s: S) -> i64 sync {
+	let mut data: Vec[u8] = [1, 2, 3, 4]
+	let n = s.read(data[1..<3])
+	return n * 1000 + data[1] + data[3] + s.size(data[0..<3]) * 100
+}
+
+fn main() throws {
+	let mut g = Given { at: 0 }
+	println(f"{through(g)}")
+}

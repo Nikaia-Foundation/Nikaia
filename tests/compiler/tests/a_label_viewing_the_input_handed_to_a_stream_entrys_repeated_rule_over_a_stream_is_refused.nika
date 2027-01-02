@@ -1,8 +1,8 @@
 // **A label that views the input is not handed to a `@stream` entry's
 // repeated rule over a stream** (#3321, NK2309): over an `io::Stream` the
 // entry reads a block at a time, and `d:Dirs Run(d)*` keeps `d` from one
-// block to the next, so a `d` that views the input would outlive its block
-// (winnow-grammar ADR 27 §3). Nikaia refuses it at the walk, in its own words,
+// block to the next, so a `d` that views the input would outlive its block.
+// Nikaia refuses it at the walk, in its own words,
 // for a label of a struct that views the input and for a list of them; a
 // label of an owned type crosses (`counted`).
 

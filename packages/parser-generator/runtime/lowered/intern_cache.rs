@@ -21,7 +21,7 @@ pub(crate) const MIN_BITS: i64 = 6;
 
 pub(crate) const MAX_BITS: i64 = 16;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct InternCache {
     pub(crate) slots: Vec<InternSlot>,
     pub(crate) interner: Option<InternerContext>,
@@ -36,11 +36,12 @@ impl nikaia_std::block::DeepSize for InternCache {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline]
 pub(crate) fn cache_key(bytes: &[u8]) -> (u64, u64) {
     let len = bytes.len() as i64;
     if len > 8 { return (u64::from_le_bytes(*unsafe { nikaia_std::proven::array::<u8, 8>(&bytes, (0) as usize) }), u64::from_le_bytes(*unsafe { nikaia_std::proven::array::<u8, 8>(&bytes, (nikaia_std::proven::sub::<i64>(len, 8)) as usize) })); }
-    let head = bytes.iter().copied().enumerate().map(|(at, item)| (at as i64, item)).fold(0u64, |head, __nikaia_tuple2271| {
-        let (at, byte) = __nikaia_tuple2271;
+    let head = bytes.iter().copied().enumerate().map(|(at, item)| (at as i64, item)).fold(0u64, |head, __nikaia_tuple2279| {
+        let (at, byte) = __nikaia_tuple2279;
         head | (byte as u64) << at * 8
     });
     (head, 0u64)
@@ -66,6 +67,7 @@ impl InternCache {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline]
     pub(crate) fn index(&self, head: u64, tail: u64) -> i64 {
         let tag = head ^ tail.rotate_left((31) as i64 as u32);
         i64::try_from(tag.wrapping_mul(11400714819323198485u64) >> 64 - self.bits).unwrap_or_else(|_| panic!("the value does not fit in an `i64`"))
@@ -84,7 +86,8 @@ impl InternCache {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn fill(&mut self, interner: &InternerContext) {
+    #[inline(never)]
+    pub fn fill(&mut self, interner: &InternerContext) {
         self.slots = self.empty_table();
         self.interner = Some(interner.clone());
     }
@@ -93,30 +96,52 @@ impl InternCache {
     pub(crate) fn empty_table(&self) -> Vec<InternSlot> { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match 0..1 << self.bits { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |_| { InternSlot { head: 0u64, tail: 0u64, len: 0, sym: 0 } }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline]
     pub fn lookup_bytes(&mut self, interner: &InternerContext, bytes: &[u8]) -> Option<Symbol> {
         if self.slots.is_empty() { self.fill(&interner); }
-        let (head, tail) = cache_key(&bytes);
-        self.held(&interner, self.index(head, tail), head, tail, &bytes)
+        self.lookup_bound(&bytes)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn held(&self, interner: &InternerContext, at: i64, head: u64, tail: u64, bytes: &[u8]) -> Option<Symbol> {
+    #[inline]
+    pub fn is_empty(&self) -> bool { self.slots.is_empty() }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline]
+    pub fn lookup_bound(&self, bytes: &[u8]) -> Option<Symbol> {
+        let (head, tail) = cache_key(&bytes);
+        self.held(self.index(head, tail), head, tail, &bytes)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn names(&self) -> &InternerContext { match self.interner.as_ref() { Some(__nikaia_value) => __nikaia_value, None => panic("a cache without an interner") } }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline]
+    pub(crate) fn held(&self, at: i64, head: u64, tail: u64, bytes: &[u8]) -> Option<Symbol> {
         let slot = *(&self.slots[nikaia_std::index::at(at)]);
         if slot.sym == 0 || slot.head != head || slot.tail != tail || slot.len != bytes.len() as i64 { return None; }
         let symbol = Symbol::from_index((slot.sym - 1) as u32);
-        if slot.len <= 16 || interner.resolve(&symbol).as_bytes() == bytes { return Some(symbol); }
+        if slot.len <= 16 || self.names().resolve(&symbol).as_bytes() == bytes { return Some(symbol); }
         None
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline]
     pub fn intern(&mut self, interner: &InternerContext, text: &str) -> Symbol {
         if self.slots.is_empty() { self.fill(&interner); }
+        self.intern_bound(text)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline]
+    pub fn intern_bound(&mut self, text: &str) -> Symbol {
         let bytes = text.as_bytes();
         let (head, tail) = cache_key(&bytes);
         let at = self.index(head, tail);
-        let held = self.held(&interner, at, head, tail, &bytes);
+        let held = self.held(at, head, tail, &bytes);
         if held.is_some() { return held.unwrap(); }
-        let symbol = interner.intern_string(text);
+        let symbol = self.names().intern_string(text);
         { let __nikaia_stored = InternSlot { head, tail, len: bytes.len() as i64, sym: i64::from(symbol.index()) + 1i64 }; (self.slots)[nikaia_std::index::at(at)] = __nikaia_stored; }
         symbol
     }

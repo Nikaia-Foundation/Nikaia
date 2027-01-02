@@ -274,7 +274,7 @@ fn reuse_a_part(view: ref ParsedView, arms: ref Vec[ref MatchArm], expr: ref Exp
 	for arm in arms {
 		let parts = match arm.pattern {
 			MatchPattern::Tuple { parts, .. } => parts,
-			MatchPattern::Path(one) => {
+			MatchPattern::Path(one, ..) => {
 				if base != "" && one.len() == 1 && view.text(one[0]) == base {
 					return true
 				}
@@ -284,7 +284,7 @@ fn reuse_a_part(view: ref ParsedView, arms: ref Vec[ref MatchArm], expr: ref Exp
 		}
 		for part in parts {
 			match part {
-				MatchPattern::Path(one) => if one.len() == 1 && view.text(one[0]) == named {
+				MatchPattern::Path(one, ..) => if one.len() == 1 && view.text(one[0]) == named {
 					return true
 				},
 				else => {},
@@ -344,7 +344,7 @@ fn reuse_part_named(view: ref ParsedView, arm: ref MatchArm, tree: String, slot:
 	let unnamed = f"the box of part {slot.wrapping_add(1)} of the pattern"
 	let parts = match arm.pattern {
 		MatchPattern::Tuple { parts, .. } => parts,
-		MatchPattern::Path(one) => {
+		MatchPattern::Path(one, ..) => {
 			let own = rebuild_own_fields(view, tree)
 			let field = own.get(slot) ?? return unnamed
 			return f"the box of `{view.text(one.first() ?? return unnamed)}.{field}`"
@@ -353,7 +353,7 @@ fn reuse_part_named(view: ref ParsedView, arm: ref MatchArm, tree: String, slot:
 	}
 	let part = parts.get(slot) ?? return unnamed
 	match part {
-		MatchPattern::Path(one) => {
+		MatchPattern::Path(one, ..) => {
 			if one.len() == 1 {
 				return f"the box of `{view.text(one.first() ?? return unnamed)}`"
 			}

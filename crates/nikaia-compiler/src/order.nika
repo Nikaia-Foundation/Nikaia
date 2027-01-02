@@ -12,6 +12,7 @@
 // worth the same; the reason is the whole point (D9).
 
 use std::collections
+use std::parsing
 
 /// One statement, reduced to what deciding an order needs.
 pub struct Operation {
@@ -400,7 +401,7 @@ pub fn bound_owner(ty: String) -> String? {
 /// name without binding one, so the data-dependency test would miss it.
 pub fn accounted(
 	stmt: ref Stmt,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	walking: ref Walking,
 ) -> Accounted {
 	let typed: collections::BTreeMap[String, String] = collections::BTreeMap()
@@ -416,7 +417,7 @@ pub fn accounted(
 /// is that type's entry, not every entry of its name (#3219).
 fn accounted_beside(
 	stmt: ref Stmt,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	walking: ref Walking,
 	typed: ref collections::BTreeMap[String, String],
 ) -> Accounted {
@@ -425,7 +426,7 @@ fn accounted_beside(
 
 fn accounted_as(
 	stmt: ref Stmt,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	walking: ref Walking,
 	beside: bool,
 	typed: ref collections::BTreeMap[String, String],
@@ -457,7 +458,7 @@ fn accounted_as(
 fn accounted_value(
 	binds: String?,
 	value: ref Expr,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	walking: ref Walking,
 	beside: bool,
 	typed: ref collections::BTreeMap[String, String],
@@ -744,7 +745,7 @@ fn stopped(mut reduced: Reduced, why: Accounted) {
 // walk can take apart are read.
 fn reduce_handler(
 	block: ref Block,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	mut reduced: Reduced,
 ) {
 	for stmt in block.stmts {
@@ -762,7 +763,7 @@ fn reduce_handler(
 // Take a statement's value apart into the calls it performs: literals, calls
 // and operators over them. Everything else records a reason and stops, which
 // makes adding a shape a deliberate act.
-fn reduce(node: ref Expr, names: ref winnow_grammar::InternerContext, mut reduced: Reduced) {
+fn reduce(node: ref Expr, names: ref parsing::InternerContext, mut reduced: Reduced) {
 	match node {
 		Expr::LitInt { .. } => {}
 		Expr::LitFloat(_, _) => {}
@@ -923,10 +924,10 @@ fn reduce(node: ref Expr, names: ref winnow_grammar::InternerContext, mut reduce
 
 fn reduce_method(
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	args: ref Vec[Expr],
 	config: ref Vec[ConfigArg],
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	mut reduced: Reduced,
 ) {
 	reduce(receiver, names, reduced)
@@ -943,7 +944,7 @@ fn reduce_method(
 	reduced.methods.push((names.resolve(method).clone(), on))
 }
 
-fn reduce_maybe(expr: ref Expr?, names: ref winnow_grammar::InternerContext, mut reduced: Reduced) {
+fn reduce_maybe(expr: ref Expr?, names: ref parsing::InternerContext, mut reduced: Reduced) {
 	reduce(expr ?? return, names, reduced)
 }
 
@@ -957,7 +958,7 @@ fn a_short_circuit(op: ref BinaryOp) -> bool {
 
 // The ledger key of the call an expression performs: a bare name, or a path
 // joined by `::`.
-fn called_key(func: ref Expr, names: ref winnow_grammar::InternerContext) -> String? {
+fn called_key(func: ref Expr, names: ref parsing::InternerContext) -> String? {
 	return match func {
 		Expr::Variable(name, _) => names.resolve(name).clone(),
 		Expr::Path(segments, _) => joined_segments(segments, names),
@@ -966,8 +967,8 @@ fn called_key(func: ref Expr, names: ref winnow_grammar::InternerContext) -> Str
 }
 
 fn joined_segments(
-	segments: ref Vec[winnow_grammar::Symbol],
-	names: ref winnow_grammar::InternerContext,
+	segments: ref Vec[parsing::Symbol],
+	names: ref parsing::InternerContext,
 ) -> String {
 	let mut parts: Vec[String] = []
 	for segment in segments {
@@ -1054,7 +1055,7 @@ fn padded_right(text: String, width: i64) -> String {
 /// `""` where the program starts no task.
 pub fn task_report(
 	items: ref Vec[Spanned[Item]],
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	source: String,
 	waits: ref collections::BTreeMap[i64, CheckAsyncWait],
 	pauses: fn(ref Expr) -> bool sync,
@@ -1318,7 +1319,7 @@ fn tasks_in_block(block: ref Block, mut walk: TaskWalk, pauses: fn(ref Expr) -> 
 /// one-task-per-element entry; `pauses` whether an expression may pause.
 pub fn par_report(
 	items: ref Vec[Spanned[Item]],
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	source: String,
 	fanned: fn(i64) -> bool sync,
 	pauses: fn(ref Expr) -> bool sync,
@@ -1379,7 +1380,7 @@ pub struct ParPause {
 /// entry; `pauses` whether an expression may pause.
 pub fn par_sites(
 	items: ref Vec[Spanned[Item]],
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	fanned: fn(i64) -> bool sync,
 	pauses: fn(ref Expr) -> bool sync,
 ) -> Vec[ParSite] {
@@ -1422,7 +1423,7 @@ pub fn par_sites(
 /// `own` or `library`, a method call by what the check said of it.
 pub fn par_sites_checked(
 	items: ref Vec[Spanned[Item]],
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	facts: ref CheckFacts,
 	own: ref Ledger,
@@ -1445,7 +1446,7 @@ fn par_fanned(facts: ref CheckFacts, lambda: i64) -> bool sync {
 }
 
 fn par_call_pauses(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	facts: ref CheckFacts,
 	own: ref Ledger,
@@ -1478,7 +1479,7 @@ struct ParWalkSite {
 fn par_walks_of_function(
 	key: String,
 	body: ref Block,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	fanned: fn(i64) -> bool sync,
 	pauses: fn(ref Expr) -> bool sync,
 	mut out: Vec[ParSite],
@@ -1500,7 +1501,7 @@ fn par_walks_of_function(
 fn par_walks_in_block(
 	block: ref Block,
 	mut sites: collections::BTreeMap[i64, ParWalkSite],
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	fanned: fn(i64) -> bool sync,
 	pauses: fn(ref Expr) -> bool sync,
 ) {
@@ -1555,7 +1556,7 @@ fn par_walks_in_block(
 /// that call and the step's lambda.
 fn par_lambda_step(
 	each: ref Expr,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 ) -> (ref Expr, ref Expr)? {
 	let (receiver, method, args) = match each {
 		Expr::MethodCall { receiver, method, args, .. } => (receiver, names.resolve(method), args),
@@ -1584,7 +1585,7 @@ fn par_lambda_step(
 /// statement of the lambda's body it stands in.
 fn par_pausing_call(
 	lambda: ref Expr,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	pauses: fn(ref Expr) -> bool sync,
 ) -> ParPause? {
 	let body: ref Block = match lambda {

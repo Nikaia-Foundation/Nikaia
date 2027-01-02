@@ -1,5 +1,5 @@
 //! **Whether a key type is text or a run of bytes, decided per type when
-//! compiling**, and the key's bytes where it is ([ADR-grammar-lowering-v1](../../../../docs/specification/adr/adr-grammar-lowering-v1.md)
+//! compiling**, and the key's bytes where it is ([ADR-grammar-lowering-v2](../../../../docs/specification/adr/adr-grammar-lowering-v2.md)
 //! D5).
 //!
 //! The caller is `nikaia-std`'s map (`map.rs`): one type for every key, which

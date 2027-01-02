@@ -1,0 +1,19 @@
+// Known defect: A `match` on an optional tuple with an `else` and no arm for `null` stops as an internal compiler error (#6321)
+enum How { Move, Copy }
+
+fn at(n: i64) -> (How, i64)? {
+	if n == 0 { return null }
+	if n == 1 { return (How::Move, n) }
+	return (How::Copy, n)
+}
+
+fn moved(n: i64) -> bool {
+	return match at(n) {
+		(How::Move, _) => true
+		else => false
+	}
+}
+
+fn main() throws {
+	println(f"{moved(0)} {moved(1)} {moved(2)}")
+}

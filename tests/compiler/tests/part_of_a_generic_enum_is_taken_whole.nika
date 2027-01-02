@@ -1,0 +1,106 @@
+// **A method that takes its receiver whole, called on what an arm binds out
+// of a generic `enum`, takes the parameter apart** (ADR-views-v5 D1, #5900):
+// `e` of `Mode::Back(e)` over a `Mode[Err]` is an `Err`, over a `Mode[E]` it
+// is what `E` is bound by. A part only read leaves the parameter lent.
+trait Told {
+	fn told(keep self) -> String? sync
+	fn shown(ref self) -> String sync
+}
+
+struct Err { what: String }
+
+impl Told for Err {
+	fn told(keep self) -> String? {
+		return self.what
+	}
+
+	fn shown(ref self) -> String {
+		return f"shown {self.what}"
+	}
+}
+
+impl Err {
+	fn own(keep self) -> String? sync {
+		return self.what
+	}
+}
+
+enum Mode[E] {
+	Back(E),
+	Named { by: E },
+}
+
+fn by_trait(keep m: Mode[Err]) -> String? sync {
+	return match m {
+		Mode::Back(e) => e.told(),
+		Mode::Named { by } => by.told(),
+	}
+}
+
+fn by_type(keep m: Mode[Err]) -> String? sync {
+	return match m {
+		Mode::Back(e) => e.own(),
+		Mode::Named { by } => by.own(),
+	}
+}
+
+fn by_bound[E: Told](keep m: Mode[E]) -> String? sync {
+	return match m {
+		Mode::Back(e) => e.told(),
+		Mode::Named { by } => by.told(),
+	}
+}
+
+struct Asked[E] { last: E }
+
+impl[E: Told] Asked[E] {
+	fn by_impl(self, keep m: Mode[E]) -> String? sync {
+		return match m {
+			Mode::Back(e) => e.told(),
+			Mode::Named { by } => by.told(),
+		}
+	}
+}
+
+fn of_option[E: Told](keep held: E?) -> String? sync {
+	return match held {
+		null => null,
+		e => e.told(),
+	}
+}
+
+fn handed_back(m: Mode[Err]) -> Err sync {
+	return match m {
+		Mode::Back(e) => e,
+		Mode::Named { by } => by,
+	}
+}
+
+fn only_read[E: Told](m: Mode[E]) -> String sync {
+	return match m {
+		Mode::Back(e) => e.shown(),
+		Mode::Named { by } => by.shown(),
+	}
+}
+
+fn number(m: Mode[i64]) -> i64 sync {
+	return match m {
+		Mode::Back(n) => n,
+		Mode::Named { by } => by + 1,
+	}
+}
+
+fn main() throws {
+	println(by_trait(Mode::Back(Err { what: f"trait" })) ?? "-")
+	println(by_type(Mode::Named { by: Err { what: f"type" } }) ?? "-")
+	println(by_bound(Mode::Back(Err { what: f"bound" })) ?? "-")
+	let asked = Asked { last: Err { what: f"last" } }
+	println(asked.by_impl(Mode::Back(Err { what: f"impl" })) ?? "-")
+	println(of_option(Err { what: f"option" }) ?? "-")
+	println(handed_back(Mode::Back(Err { what: f"back" })).what)
+	let lent = Mode::Back(Err { what: f"lent" })
+	println(only_read(lent))
+	println(only_read(lent))
+	let two = Mode::Named { by: 2 }
+	println(f"{number(two)} {number(two)}")
+}

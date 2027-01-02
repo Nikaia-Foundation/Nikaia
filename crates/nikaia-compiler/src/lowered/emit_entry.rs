@@ -9,7 +9,7 @@ impl EmitState {
                 Item::Fn { name, receiver, spread, ret_type, can_throw, .. } => {
                     let can_throw = *can_throw; let name = *name; let spread = *spread;
                     let called = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    if world.words.resolve(called) == "main" && receiver.is_none() && spread.is_none() && (ret_type.is_none() || main_never(world, Option::as_ref(ret_type))) { return Some(can_throw); }
+                    if world.words.resolve(&called) == "main" && receiver.is_none() && spread.is_none() && (ret_type.is_none() || main_never(world, Option::as_ref(ret_type))) { return Some(can_throw); }
                 },
                 _ => { },
             }
@@ -22,7 +22,7 @@ impl EmitState {
                 Item::Fn { name, receiver, ret_type, .. } => {
                     let name = *name;
                     let called = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    if world.words.resolve(called) == "main" && receiver.is_none() { return main_never(world, (ret_type).as_ref()); }
+                    if world.words.resolve(&called) == "main" && receiver.is_none() { return main_never(world, (ret_type).as_ref()); }
                 },
                 _ => { },
             }
@@ -87,7 +87,7 @@ impl EmitState {
                 Item::Fn { name, receiver, args, config, .. } => {
                     let name = *name;
                     let called = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    if receiver.is_some() || world.words.resolve(called) != "main" { continue; }
+                    if receiver.is_some() || world.words.resolve(&called) != "main" { continue; }
                     if args.is_empty() && config.is_empty() { return (String::from(""), String::from("")); }
                     let about = nikaia_std::block::Text::from(nikaia_std::index::or(item.doc.as_deref(), || "").to_string());
                     return self.main_words_of(world, args, config, &about, types, passing);
@@ -114,7 +114,7 @@ impl EmitState {
         #[allow(unused_mut)] let mut passed: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
         for index in 0..args.len() as i64 {
             let arg = unsafe { nikaia_std::proven::read(&args, (index) as usize) };
-            let param = nikaia_std::block::Text::from(world.words.resolve(arg.name).to_string());
+            let param = nikaia_std::block::Text::from(world.words.resolve(&arg.name).to_string());
             let local = escaped_name(&param);
             let ty = main_written_type(&arg.ty, world.words);
             let mut rust: String = String::from("_");
@@ -139,7 +139,7 @@ impl EmitState {
         for k in 0..config.len() as i64 {
             let option = unsafe { nikaia_std::proven::read(&config, (k) as usize) };
             let at = unsafe { nikaia_std::proven::add::<i64>(args.len() as i64, k) };
-            let param = nikaia_std::block::Text::from(world.words.resolve(option.name).to_string());
+            let param = nikaia_std::block::Text::from(world.words.resolve(&option.name).to_string());
             let local = escaped_name(&param);
             let ty = main_written_type(&option.ty, world.words);
             let mut rust: String = String::from("_");
@@ -175,7 +175,7 @@ impl EmitState {
             let mut borrows = false;
             for member in members.iter() {
                 if emit_is_fatal(&self.own_contracts, member) || emit_is_fatal(world.library, member) { fatal_member = true; }
-                if self.borrows_named(world, member) { borrows = true; }
+                if member.contains('$') || self.borrows_named(world, member) { borrows = true; }
             }
             if fatal_member && !borrows { text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text, __nikaia_f1 = self.sum_root(), __nikaia_f2 = name] 39 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}    nikaia_std::process::fatal::<{}{}>();\n", __nikaia_f0, __nikaia_f1, __nikaia_f2); }
             if !borrows { text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text, __nikaia_f1 = self.sum_root(), __nikaia_f2 = name] 35 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}    nikaia_std::error::sum::<{}{}>();\n", __nikaia_f0, __nikaia_f1, __nikaia_f2); }
@@ -204,7 +204,7 @@ impl EmitState {
             match &item.node {
                 Item::Struct { name, generics, fields, .. } => {
                     let name = *name;
-                    let bare = world.words.resolve(name);
+                    let bare = world.words.resolve(&name);
                     if self.borrowing.contains(nikaia_std::index::as_text(&bare)) && generics.is_empty() { text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text, __nikaia_f1 = self.emit_held_struct(world, &escaped_name(bare), &self.lifetime_args(bare, "'a"), &self.lifetime_args(bare, "'_"), &self.lifetime_args(bare, "'long"), &self.lifetime_args(bare, "'s"), fields)] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1); }
                 },
                 _ => { },
@@ -220,7 +220,7 @@ impl EmitState {
         let mut at: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut parts = parts; #[allow(unused_mut, clippy::redundant_locals)] let mut near = near;
         let mut k = 0;
         for field in fields.iter() {
-            let field_name = escaped_name(world.words.resolve(field.name));
+            let field_name = escaped_name(world.words.resolve(&field.name));
             if holds_view(&field.ty) || self.names_borrowing(world, &field.ty) {
                 parts.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field_name, __nikaia_f1 = field_name] 50 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: nikaia_std::tether::Rebase::rebase(self.{}, keeps)", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
                 near.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field_name, __nikaia_f1 = field_name] 59 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: nikaia_std::tether::Rebase::rebase_near(self.{}, keeps, at)", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
@@ -282,8 +282,8 @@ pub(crate) fn main_exits(own: &Ledger) -> bool {
     false
 }
 
-pub(crate) fn main_written_type(ty: &Type, words: &winnow_grammar::InternerContext) -> String {
-    let mut text = nikaia_std::block::Text::from(words.resolve(ty.name).to_string());
+pub(crate) fn main_written_type(ty: &Type, words: &parsing::InternerContext) -> String {
+    let mut text = nikaia_std::block::Text::from(words.resolve(&ty.name).to_string());
     if !ty.generics.is_empty() {
         let mut inner: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         inner.reserve_in(ty.generics.iter().size_hint().0, nikaia_std::block::place::Block); for arg in ty.generics.iter() { inner.push_in(main_written_type(arg, words), nikaia_std::block::place::Block); }
@@ -293,7 +293,7 @@ pub(crate) fn main_written_type(ty: &Type, words: &winnow_grammar::InternerConte
     text
 }
 
-pub(crate) fn words_vec(ty: &Type, words: &winnow_grammar::InternerContext) -> bool { words.resolve(ty.name) == "Vec" && !ty.is_nullable }
+pub(crate) fn words_vec(ty: &Type, words: &parsing::InternerContext) -> bool { words.resolve(&ty.name) == "Vec" && !ty.is_nullable }
 
 pub(crate) fn main_claim(written: &str) -> String { nikaia_std::block::Text::from(nikaia_std::index::or(written.strip_prefix("precondition of `main`: "), || std::convert::AsRef::<str>::as_ref(written)).to_string()) }
 
@@ -310,6 +310,6 @@ pub(crate) fn main_claims_of(checks: &[PreconditionCheck], param: &str) -> Strin
 
 pub(crate) fn main_never(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ret_type: Option<&Type>) -> bool {
     let ty = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return false };
-    world.words.resolve(ty.name) == "never" && ty.generics.is_empty() && !ty.is_nullable && !ty.is_view && !ty.is_tuple
+    world.words.resolve(&ty.name) == "never" && ty.generics.is_empty() && !ty.is_nullable && !ty.is_view && !ty.is_tuple
 }
 

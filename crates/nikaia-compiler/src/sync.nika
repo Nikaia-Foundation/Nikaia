@@ -23,6 +23,7 @@
 // whole-package fixpoint, stays as the reference.
 
 use std::collections
+use std::parsing
 
 /// What one function's body does to its own claim, as the walk found it.
 pub struct SyncReach {
@@ -316,7 +317,9 @@ pub fn sync_infer(
 				resolved: entry.1.resolved.clone(),
 				unseen: entry.1.unresolved || entry.1.code_pauses,
 				fields: collections::BTreeSet(),
+				fields_swallowed: collections::BTreeMap(),
 				swallowed: collections::BTreeMap(),
+				bound: collections::BTreeMap(),
 			},
 		)
 	}).collect()
@@ -410,7 +413,7 @@ pub struct SyncGraph {
 /// into `graph`, by the key the ledger records it under.
 pub fn unit_sync(
 	items: ref Vec[Spanned[Item]],
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	unaliased: fn(ref String) -> String sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	own: ref Ledger,
@@ -514,7 +517,7 @@ pub fn unit_sync(
 // function would take the claim away from every caller, which would then be
 // lowered `async` around a call that never pauses. One that holds only where
 // its code parameters do (`sync_by`) is left to its body.
-fn declared_sync(is_sync: bool, sync_by: ref Vec[winnow_grammar::Symbol], mut node: SyncNode) {
+fn declared_sync(is_sync: bool, sync_by: ref Vec[parsing::Symbol], mut node: SyncNode) {
 	if !is_sync || sync_by.len() > 0 {
 		return
 	}
@@ -543,9 +546,9 @@ fn leaf(blocked: bool) -> SyncNode {
 // the trait: an edge to a name the graph has no entry for reads as *pauses*,
 // which would make every error type's methods `async`.
 fn declared_by(
-	trait_name: ref winnow_grammar::Symbol?,
+	trait_name: ref parsing::Symbol?,
 	method: String,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	mut node: SyncNode,
@@ -571,7 +574,7 @@ fn code_of(
 	generics: ref Vec[GenericParam],
 	args: ref Vec[FnArg],
 	body: ref Block,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 ) -> collections::BTreeMap[String, bool] {
 	let mut code: collections::BTreeMap[String, bool] = collections::BTreeMap()
 	for arg in args {
@@ -613,7 +616,7 @@ fn code_called_of(
 // By name, whether the code may pause.
 fn code_bound_in(
 	block: ref Block,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	mut code: collections::BTreeMap[String, bool],
 ) {
 	for stmt in block.stmts {
@@ -645,7 +648,7 @@ fn code_bound_in(
 					let from = code_source(value, names, code) ?? continue
 					for arm in arms {
 						match arm.pattern {
-							MatchPattern::Path(segments) => {
+							MatchPattern::Path(segments, ..) => {
 								if segments.len() == 1 {
 									code.insert(names.resolve(segments[0]).clone(), from)
 								}
@@ -674,7 +677,7 @@ fn code_written(ty: ref Type?) -> bool? {
 // option with a fallback (`run ?? return n`); null where it is no such value.
 fn code_source(
 	value: ref Expr,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	code: ref collections::BTreeMap[String, bool],
 ) -> bool? {
 	return match value {
@@ -692,7 +695,7 @@ fn sync_node(
 	items: ref Vec[Spanned[Item]],
 	code: ref collections::BTreeMap[String, bool],
 	called: ref collections::BTreeMap[i64, CheckCodeCalled]?,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	unit: i64,
@@ -897,7 +900,7 @@ pub fn sync_violations(
 /// pause, in the order the walk meets them.
 fn unit_violations(
 	items: ref Vec[Spanned[Item]],
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	unaliased: fn(ref String) -> String sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	own: ref Ledger,
@@ -999,7 +1002,7 @@ fn once_per_site(found: Vec[Violation]) -> Vec[Violation] sync {
 /// so the emitter can make a pausing one an `async fn`.
 pub fn unit_pausing(
 	program: ref Program,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	unaliased: fn(ref String) -> String sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	own: ref Ledger,
@@ -1047,9 +1050,9 @@ fn promise_of(
 	args: ref Vec[FnArg],
 	body: ref Block,
 	is_sync: bool,
-	sync_by: ref Vec[winnow_grammar::Symbol],
+	sync_by: ref Vec[parsing::Symbol],
 	called: ref collections::BTreeMap[i64, CheckCodeCalled]?,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 ) -> Promise? {
 	if !is_sync && sync_by.len() == 0 {
 		return null
@@ -1097,7 +1100,7 @@ fn violations_in(
 	seen: ref Vec[Seen],
 	promise: ref Promise,
 	items: ref Vec[Spanned[Item]],
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	mut found: Vec[Violation],

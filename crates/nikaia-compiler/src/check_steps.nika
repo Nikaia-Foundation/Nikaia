@@ -12,6 +12,7 @@
 
 use std::collections
 use std::fs
+use std::parsing
 
 /// **One thing worked out at a step** (D3), each type as a message prints it.
 pub enum CheckCalc {
@@ -401,7 +402,7 @@ impl CheckProving {
 /// it with, and the grammar rule whose action it is; `null` for a `test`.
 fn check_steps_body_of(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	body: ref Block,
 ) -> (String, String?)? sync {
 	let first = body.stmts.first() ?? return null
@@ -442,8 +443,8 @@ fn check_steps_body_of(
 
 /// A function's own name, the anonymous constructor's `new`.
 fn check_steps_fn_name(
-	name: winnow_grammar::Symbol?,
-	words: ref winnow_grammar::InternerContext,
+	name: parsing::Symbol?,
+	words: ref parsing::InternerContext,
 ) -> String sync {
 	let named = name ?? return "new"
 	return words.resolve(named).clone()

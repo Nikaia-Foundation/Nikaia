@@ -82,20 +82,10 @@ impl nikaia_std::error::Full for __NikaiaThrows_CheckWalkFailed__io_IoError {
     }
 }
 
-impl nikaia_std::error::Members for __NikaiaThrows_CheckWalkFailed__io_IoError {
-    fn member(&self) -> &(dyn std::error::Error + 'static) {
-        match self {
-            __NikaiaThrows_CheckWalkFailed__io_IoError::CheckWalkFailed(e) => e.held() as &(dyn std::error::Error + 'static),
-            __NikaiaThrows_CheckWalkFailed__io_IoError::io_IoError(e) => e.held() as &(dyn std::error::Error + 'static),
-        }
-    }
-    fn into_member(self: std::boxed::Box<Self>) -> std::boxed::Box<dyn std::error::Error> {
-        match *self {
-            __NikaiaThrows_CheckWalkFailed__io_IoError::CheckWalkFailed(e) => std::boxed::Box::<dyn std::error::Error>::from(e),
-            __NikaiaThrows_CheckWalkFailed__io_IoError::io_IoError(e) => std::boxed::Box::<dyn std::error::Error>::from(e),
-        }
-    }
-}
+nikaia_std::__nikaia_held_sum! { __NikaiaThrows_CheckWalkFailed__io_IoError {
+    CheckWalkFailed: nikaia_std::error::Thrown<CheckWalkFailed>,
+    io_IoError: nikaia_std::error::Thrown<nikaia_std::io::IoError>,
+} }
 
 
 

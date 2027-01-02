@@ -1,0 +1,53 @@
+// `nikaia describe` writes what a result looks into, read from the lifetimes
+// of the Rust signature (#6180, ADR-body-steps-v1 D4): a lifetime left out is
+// the only borrowed parameter's, a named one is that of each parameter that
+// has it, `&'static` is `returns = []`. The program builds and runs against
+// the draft as it stands, and nothing in it is silent (`NK2736`).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{at}/rs/src", f"{at}/app/src"]).run()
+	fs::write(
+		"rs/Cargo.toml",
+		tmp,
+		"[package]\nname = \"looker\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\n\n[workspace]\n",
+	)
+	let left_out = "pub fn first(text: &str, at: u64) -> &str {\n    &text[..at as usize]\n}\n"
+	let one = "pub fn before<'x>(text: &'x str, mark: &str) -> &'x str {\n    text.split(mark).next().unwrap_or(text)\n}\n"
+	let two = "pub fn longer<'x>(a: &'x str, b: &'x str) -> &'x str {\n    if a.len() > b.len() { a } else { b }\n}\n"
+	let fixed = "pub fn label(on: bool) -> &'static str {\n    if on { \"on\" } else { \"off\" }\n}\n"
+	let number = "pub fn length(text: &str) -> u64 {\n    text.len() as u64\n}\n"
+	fs::write("rs/src/lib.rs", tmp, f"{left_out}{one}{two}{fixed}{number}")
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlooker = { type = \"rust\", path = \"../rs\" }\n",
+	)
+	let calls = "\tprintln(looker::first(\"abcd\", 2))\n\tprintln(looker::before(\"left=right\", \"=\"))\n\tprintln(looker::longer(\"ab\", \"abc\"))\n\tprintln(looker::label(true))\n\tprintln(f\"{looker::length(\"four\")}\")\n"
+	fs::write("app/src/main.nika", tmp, f"use looker\n\nfn main() throws {{\n{calls}}}\n")
+	let out = process::command(toolchain(), ["describe", "looker"]).dir(f"{at}/app").run()
+	println(f"describe {out.code}")
+	for line in fs::read_to_string("app/contracts/looker.contracts", tmp).lines() {
+		if ["[fn.", "returns", "signature"].iter().any(fn(word) { line.starts_with(word) }) {
+			println(line)
+		}
+	}
+	let ran = process::command(toolchain(), ["run"]).dir(f"{at}/app").run()
+	println(f"run {ran.code}")
+	print(ran.stdout)
+	if ran.code != 0 || ran.stderr.contains("NK2736") {
+		print(ran.stderr.replace(at, "TMP"))
+	}
+}

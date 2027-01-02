@@ -47,7 +47,7 @@ impl CheckState {
                         if chain.is_some() && self.flow.listed_collects.contains(&(id_of(value) as i64)) {
                             let start = stmt.span.start as i64;
                             let typed = ty.is_some() || self.facts.number_lets.contains_key(&start);
-                            self.a_named_list_at(world, host, block, at, &nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), match chain { Some(__nikaia_value) => __nikaia_value, None => return }, typed);
+                            self.a_named_list_at(world, host, block, at, &nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), match chain { Some(__nikaia_value) => __nikaia_value, None => return }, typed);
                         }
                     }
                 },
@@ -91,7 +91,7 @@ impl CheckState {
             Stmt::For { bindings, mutable, mut_names, iter, handler, .. } => {
                 let mutable = *mutable;
                 if mutable || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match mut_names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |one| { one }) { __nikaia_found = true; break; } } __nikaia_found } } }) || handler.is_some() { return; }
-                let name = nikaia_std::block::Text::from(world.words.resolve(match bindings.get(0).copied() { Some(__nikaia_value) => __nikaia_value, None => return }).to_string());
+                let name = nikaia_std::block::Text::from(world.words.resolve(&match bindings.get(0).copied() { Some(__nikaia_value) => __nikaia_value, None => return }).to_string());
                 let direct = named_walk_is(world, iter, list) || named_walk_iter_of(world, iter, list);
                 if direct && bindings.len() != 1 { return; }
                 if direct {
@@ -122,7 +122,7 @@ impl CheckState {
         match expr {
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                let name = world.words.resolve(method);
+                let name = world.words.resolve(&method);
                 if nikaia_std::list::contains(&vec!["sum", "count", "fold", "min", "max", "collect"], &name) {
                     let callee: String = nikaia_std::block::Text::from(nikaia_std::index::or(*nikaia_std::index::get(&self.facts.method_callees, &(id_of(receiver) as i64)), || "").to_string());
                     let ends = callee.starts_with("Seq::") && (name != "collect" || self.flow.listed_collects.contains(&(id_of(expr) as i64)));
@@ -180,7 +180,7 @@ impl CheckState {
                     if self.facts.counted.contains(&from) { self.facts.counted.insert(to); }
                     return Some(chain.clone());
                 }
-                if !nikaia_std::list::contains(&vec!["map", "filter", "enumerate"], &world.words.resolve(method)) { return None; }
+                if !nikaia_std::list::contains(&vec!["map", "filter", "enumerate"], &world.words.resolve(&method)) { return None; }
                 let over = match self.a_named_spine(world, receiver, list, chain) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 return Some(named_walk_on(expr, &over));
             },
@@ -221,7 +221,7 @@ impl CheckState {
             Expr::MethodCall { receiver, method, args, config, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 if !config.is_empty() { return false; }
-                let name = world.words.resolve(method);
+                let name = world.words.resolve(&method);
                 if name == "map" || name == "filter" { return args.len() == 1 && named_walk_steps_on(receiver) && self.a_named_chain_reads(world, receiver, reads) && self.a_named_lambda_reads(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, reads); }
                 if name == "enumerate" { return args.is_empty() && named_walk_steps_on(receiver) && self.a_named_chain_reads(world, receiver, reads); }
                 let callee = nikaia_std::index::or(*nikaia_std::index::get(&self.facts.method_callees, &(id_of(receiver) as i64)), || "");
@@ -229,7 +229,7 @@ impl CheckState {
                 match receiver {
                     Expr::Variable(root, _) => {
                         let root = *root;
-                        reads.outer.insert(nikaia_std::block::Text::from(world.words.resolve(root).to_string()));
+                        reads.outer.insert(nikaia_std::block::Text::from(world.words.resolve(&root).to_string()));
                         return true;
                     },
                     _ => return false,
@@ -248,7 +248,7 @@ impl CheckState {
                 reads.bound = collections::BTreeSet::new();
                 for param in params.iter() {
                     let param = *param;
-                    if !self.a_named_bound(&nikaia_std::block::Text::from(world.words.resolve(param).to_string()), reads) { return false; }
+                    if !self.a_named_bound(&nikaia_std::block::Text::from(world.words.resolve(&param).to_string()), reads) { return false; }
                 }
                 return self.a_named_block_reads(world, body, reads);
             },
@@ -269,7 +269,7 @@ impl CheckState {
             match &stmt.node {
                 Stmt::Let { names, mutable, value, .. } => {
                     let mutable = *mutable;
-                    if mutable || names.len() != 1 || !self.a_named_part_reads(world, value, reads) || !self.a_named_bound(&nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), reads) { return false; }
+                    if mutable || names.len() != 1 || !self.a_named_part_reads(world, value, reads) || !self.a_named_bound(&nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), reads) { return false; }
                 },
                 Stmt::Expr(value) => { if !self.a_named_part_reads(world, value, reads) { return false; } },
                 _ => { return false; },
@@ -291,7 +291,7 @@ impl CheckState {
             Expr::LitChar(_, _) => return true,
             Expr::Variable(name, _) => {
                 let name = *name;
-                let read = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
+                let read = nikaia_std::block::Text::from(world.words.resolve(&name).to_string());
                 if !reads.bound.contains(nikaia_std::index::as_text(&read)) { reads.outer.insert(read); }
                 return true;
             },
@@ -315,7 +315,7 @@ impl CheckState {
             Expr::MethodCall { receiver, method, args, config, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 let callee: String = nikaia_std::block::Text::from(nikaia_std::index::or(*nikaia_std::index::get(&self.facts.method_callees, &(id_of(receiver) as i64)), || "").to_string());
-                if !config.is_empty() || !named_walk_steady(&callee, world.words.resolve(method)) || !self.a_named_part_reads(world, receiver, reads) { return false; }
+                if !config.is_empty() || !named_walk_steady(&callee, world.words.resolve(&method)) || !self.a_named_part_reads(world, receiver, reads) { return false; }
                 let known = match resolve_method(world, &callee) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 if check_not_pure_because(known.contract).is_some() { return false; }
                 for arg in args.iter() { if !self.a_named_part_reads(world, arg, reads) { return false; } }
@@ -341,16 +341,16 @@ pub(crate) fn named_walk_bound(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
         Expr::LitInt { .. } => return true,
         Expr::Variable(name, _) => {
             let name = *name;
-            reads.outer.insert(nikaia_std::block::Text::from(world.words.resolve(name).to_string()));
+            reads.outer.insert(nikaia_std::block::Text::from(world.words.resolve(&name).to_string()));
             return true;
         },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if !args.is_empty() || world.words.resolve(method) != "len" { return false; }
+            if !args.is_empty() || world.words.resolve(&method) != "len" { return false; }
             match receiver {
                 Expr::Variable(name, _) => {
                     let name = *name;
-                    reads.outer.insert(nikaia_std::block::Text::from(world.words.resolve(name).to_string()));
+                    reads.outer.insert(nikaia_std::block::Text::from(world.words.resolve(&name).to_string()));
                     return true;
                 },
                 _ => return false,
@@ -383,7 +383,7 @@ pub(crate) fn named_walk_typed_chain(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
     match chain {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            let name = world.words.resolve(method);
+            let name = world.words.resolve(&method);
             if name == "iter" { return true; }
             if !named_walk_typed_chain(world, receiver) { return false; }
             if name != "map" { return true; }
@@ -393,7 +393,7 @@ pub(crate) fn named_walk_typed_chain(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
                     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
                     for param in params.iter() {
                         let param = *param;
-                        names.insert(nikaia_std::block::Text::from(world.words.resolve(param).to_string()));
+                        names.insert(nikaia_std::block::Text::from(world.words.resolve(&param).to_string()));
                     }
                     if body.stmts.len() != 1 { return false; }
                     match &unsafe { nikaia_std::proven::read(&body.stmts, (0) as usize) }.node {
@@ -416,7 +416,7 @@ pub(crate) fn named_walk_typed_part(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
-        Expr::Variable(name, _) => { let name = *name; names.contains(nikaia_std::index::as_text(&(world.words.resolve(name)))) },
+        Expr::Variable(name, _) => { let name = *name; names.contains(nikaia_std::index::as_text(&(world.words.resolve(&name)))) },
         Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
         Expr::Binary { op, lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); op.is_comparison() || *op == BinaryOp::And || *op == BinaryOp::Or || named_walk_typed_part(world, lhs, names) || *op != BinaryOp::Shl && *op != BinaryOp::Shr && named_walk_typed_part(world, rhs, names) },
         _ => false,
@@ -437,8 +437,8 @@ pub(crate) fn named_walk_rebound(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
     let mut next = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     while next < count {
         let again = match &unsafe { nikaia_std::proven::read(&block.stmts, (next) as usize) }.node {
-            Stmt::Let { names, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { world.words.resolve(*one) == name }) { __nikaia_found = true; break; } } __nikaia_found } } }),
-            Stmt::Comptime { name: one, .. } => { let one = *one; world.words.resolve(one) == name },
+            Stmt::Let { names, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { world.words.resolve(one) == name }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+            Stmt::Comptime { name: one, .. } => { let one = *one; world.words.resolve(&one) == name },
             _ => false,
         };
         if again { return true; }
@@ -468,7 +468,7 @@ pub(crate) fn named_walk_only(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_,
 // this was written - see `contracts::sync`.
 pub(crate) fn named_walk_is(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, list: &str) -> bool {
     match expr {
-        Expr::Variable(name, _) => { let name = *name; world.words.resolve(name) == list },
+        Expr::Variable(name, _) => { let name = *name; world.words.resolve(&name) == list },
         _ => false,
     }
 }
@@ -477,7 +477,7 @@ pub(crate) fn named_walk_is(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '
 // this was written - see `contracts::sync`.
 pub(crate) fn named_walk_iter_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, list: &str) -> bool {
     match expr {
-        Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; args.is_empty() && world.words.resolve(method) == "iter" && named_walk_is(world, receiver, list) },
+        Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; args.is_empty() && world.words.resolve(&method) == "iter" && named_walk_is(world, receiver, list) },
         _ => false,
     }
 }
@@ -518,16 +518,16 @@ pub(crate) fn named_walk_look_at<H: CheckHost>(world: &CheckWorld<'_, '_, '_, '_
     match expr {
         Expr::Variable(name, _) => {
             let name = *name;
-            let read = world.words.resolve(name);
+            let read = world.words.resolve(&name);
             if read == look.list { look.uses = look.uses.wrapping_add(1); }
             if look.strict.contains(nikaia_std::index::as_text(&read)) { look.seen = look.seen.wrapping_add(1); }
         },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            let name = world.words.resolve(method);
+            let name = world.words.resolve(&method);
             if args.is_empty() && (name == "len" || name == "is_empty") {
                 match receiver {
-                    Expr::Variable(of, _) => { let of = *of; if look.strict.contains(nikaia_std::index::as_text(&(world.words.resolve(of)))) { look.allowed = look.allowed.wrapping_add(1); }; },
+                    Expr::Variable(of, _) => { let of = *of; if look.strict.contains(nikaia_std::index::as_text(&(world.words.resolve(&of)))) { look.allowed = look.allowed.wrapping_add(1); }; },
                     _ => { },
                 }
             }
@@ -536,7 +536,7 @@ pub(crate) fn named_walk_look_at<H: CheckHost>(world: &CheckWorld<'_, '_, '_, '_
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             let one = !matches!(index, Expr::Range { .. });
             match base {
-                Expr::Variable(of, _) => { let of = *of; if one && look.fixed.contains(nikaia_std::index::as_text(&(world.words.resolve(of)))) { look.allowed = look.allowed.wrapping_add(1); }; },
+                Expr::Variable(of, _) => { let of = *of; if one && look.fixed.contains(nikaia_std::index::as_text(&(world.words.resolve(&of)))) { look.allowed = look.allowed.wrapping_add(1); }; },
                 _ => { },
             }
         },

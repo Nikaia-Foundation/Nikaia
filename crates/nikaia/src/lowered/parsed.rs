@@ -8,20 +8,20 @@ use compiler::{BtHost as _, CheckHost as _, CheckTreeHost as _, CheckWalkedPasse
 #[derive(Debug)]
 pub struct Parsed {
     pub program: compiler::Program,
-    pub interner: winnow_grammar::InternerContext,
+    pub interner: parsing::InternerContext,
     pub aliases: collections::BTreeMap<String, String>,
     pub text_tiers: Vec<String>,
     pub text_views: collections::BTreeSet<String>,
     pub package: Option<String>,
     pub package_root: Option<fs::Path>,
-    pub hole_wraps: collections::BTreeMap<u32, Vec<(i64, winnow_grammar::Symbol)>>,
+    pub hole_wraps: collections::BTreeMap<u32, Vec<(i64, parsing::Symbol)>>,
     pub viewed_arms: collections::BTreeSet<i64>,
     pub given_pushes: collections::BTreeSet<i64>,
     pub grown_lets: collections::BTreeSet<i64>,
     pub dropped_views: collections::BTreeSet<i64>,
     pub refused_moves: collections::BTreeMap<i64, compiler::TierRefusal>,
     pub(crate) holes: nikaia_std::lock::Crossing<collections::BTreeMap<(u32, String), compiler::Expr>>,
-    pub(crate) kept_calls: nikaia_std::lock::Crossing<collections::BTreeMap<(String, i64), (Vec<winnow_grammar::Symbol>, compiler::Expr)>>,
+    pub(crate) kept_calls: nikaia_std::lock::Crossing<collections::BTreeMap<(String, i64), (Vec<parsing::Symbol>, compiler::Expr)>>,
     pub(crate) bounds_beside: lock::Once<compiler::BoundsBeside>,
     pub bounds: BoundsHeld,
     pub(crate) proof_handed: lock::Once<compiler::HandedProof>,
@@ -33,13 +33,12 @@ pub struct Parsed {
     pub origin: compiler::SourceOrigin,
     pub spreads: collections::BTreeMap<i64, compiler::SpreadCall>,
     pub spread_left: bool,
-    pub comments: Vec<compiler::Span>,
     pub dumped_source: Option<String>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for Parsed {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.program) + nikaia_std::__nikaia_deep_size!(self.interner) + nikaia_std::__nikaia_deep_size!(self.aliases) + nikaia_std::__nikaia_deep_size!(self.text_tiers) + nikaia_std::__nikaia_deep_size!(self.text_views) + nikaia_std::__nikaia_deep_size!(self.package) + nikaia_std::__nikaia_deep_size!(self.package_root) + nikaia_std::__nikaia_deep_size!(self.hole_wraps) + nikaia_std::__nikaia_deep_size!(self.viewed_arms) + nikaia_std::__nikaia_deep_size!(self.given_pushes) + nikaia_std::__nikaia_deep_size!(self.grown_lets) + nikaia_std::__nikaia_deep_size!(self.dropped_views) + nikaia_std::__nikaia_deep_size!(self.refused_moves) + nikaia_std::__nikaia_deep_size!(self.holes) + nikaia_std::__nikaia_deep_size!(self.kept_calls) + nikaia_std::__nikaia_deep_size!(self.bounds_beside) + nikaia_std::__nikaia_deep_size!(self.bounds) + nikaia_std::__nikaia_deep_size!(self.proof_handed) + nikaia_std::__nikaia_deep_size!(self.next_id) + nikaia_std::__nikaia_deep_size!(self.typed_rules) + nikaia_std::__nikaia_deep_size!(self.copied_from) + nikaia_std::__nikaia_deep_size!(self.expr_spans) + nikaia_std::__nikaia_deep_size!(self.weights) + nikaia_std::__nikaia_deep_size!(self.origin) + nikaia_std::__nikaia_deep_size!(self.spreads) + nikaia_std::__nikaia_deep_size!(self.spread_left) + nikaia_std::__nikaia_deep_size!(self.comments) + nikaia_std::__nikaia_deep_size!(self.dumped_source)
+        nikaia_std::__nikaia_deep_size!(self.program) + nikaia_std::__nikaia_deep_size!(self.interner) + nikaia_std::__nikaia_deep_size!(self.aliases) + nikaia_std::__nikaia_deep_size!(self.text_tiers) + nikaia_std::__nikaia_deep_size!(self.text_views) + nikaia_std::__nikaia_deep_size!(self.package) + nikaia_std::__nikaia_deep_size!(self.package_root) + nikaia_std::__nikaia_deep_size!(self.hole_wraps) + nikaia_std::__nikaia_deep_size!(self.viewed_arms) + nikaia_std::__nikaia_deep_size!(self.given_pushes) + nikaia_std::__nikaia_deep_size!(self.grown_lets) + nikaia_std::__nikaia_deep_size!(self.dropped_views) + nikaia_std::__nikaia_deep_size!(self.refused_moves) + nikaia_std::__nikaia_deep_size!(self.holes) + nikaia_std::__nikaia_deep_size!(self.kept_calls) + nikaia_std::__nikaia_deep_size!(self.bounds_beside) + nikaia_std::__nikaia_deep_size!(self.bounds) + nikaia_std::__nikaia_deep_size!(self.proof_handed) + nikaia_std::__nikaia_deep_size!(self.next_id) + nikaia_std::__nikaia_deep_size!(self.typed_rules) + nikaia_std::__nikaia_deep_size!(self.copied_from) + nikaia_std::__nikaia_deep_size!(self.expr_spans) + nikaia_std::__nikaia_deep_size!(self.weights) + nikaia_std::__nikaia_deep_size!(self.origin) + nikaia_std::__nikaia_deep_size!(self.spreads) + nikaia_std::__nikaia_deep_size!(self.spread_left) + nikaia_std::__nikaia_deep_size!(self.dumped_source)
     }
 }
 
@@ -55,7 +54,7 @@ impl Parsed {
     pub fn kept_function_text(&self, func: &compiler::Expr) -> String { compiler::parsed_kept_function_text(func, &self.interner) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn text(&self, sym: winnow_grammar::Symbol) -> &str { self.interner.resolve(sym) }
+    pub fn text(&self, sym: parsing::Symbol) -> &str { self.interner.resolve(&sym) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn unaliased(&self, name: &str) -> String { compiler::unaliased_in(&self.aliases, name) }
@@ -77,7 +76,7 @@ impl Parsed {
     // this was written - see `contracts::sync`.
     pub fn walk_read(&self, words: u32) -> String {
         match self {
-            Parsed { program: read, interner: names, aliases: called, text_tiers: tiers, text_views: views, package: part_of, hole_wraps: wraps, viewed_arms: arms, given_pushes: pushes, grown_lets: lets, expr_spans: spans, weights: weighed, copied_from: library, package_root: _, origin: _, refused_moves: _, dropped_views: _, holes: _, kept_calls: _, bounds_beside: _, proof_handed: _, bounds: _, next_id: _, typed_rules: _, spreads: _, spread_left: _, comments: _, dumped_source: _ } => {
+            Parsed { program: read, interner: names, aliases: called, text_tiers: tiers, text_views: views, package: part_of, hole_wraps: wraps, viewed_arms: arms, given_pushes: pushes, grown_lets: lets, expr_spans: spans, weights: weighed, copied_from: library, package_root: _, origin: _, refused_moves: _, dropped_views: _, holes: _, kept_calls: _, bounds_beside: _, proof_handed: _, bounds: _, next_id: _, typed_rules: _, spreads: _, spread_left: _, dumped_source: _ } => {
                 let mut said: String = String::from("");
                 match read {
                     compiler::Program { items, set_aside, bare_ranges: _ } => {
@@ -197,8 +196,8 @@ impl compiler::EmitHolesHost for Parsed {
     // this was written - see `contracts::sync`.
     fn cached_holes(&self) -> collections::BTreeMap<(i64, String), compiler::Expr> {
         self.holes.access(|holes| {
-            let all: collections::BTreeMap<(i64, String), compiler::Expr> = holes.iter().map(|__nikaia_tuple15414| {
-                let ((site, text), expr) = __nikaia_tuple15414; let site = nikaia_std::num::value(site);
+            let all: collections::BTreeMap<(i64, String), compiler::Expr> = holes.iter().map(|__nikaia_tuple15228| {
+                let ((site, text), expr) = __nikaia_tuple15228; let site = nikaia_std::num::value(site);
                 ((site as i64, nikaia_std::block::Text::from(text.to_string())), expr.clone())
             }).collect();
             all
@@ -208,8 +207,8 @@ impl compiler::EmitHolesHost for Parsed {
     // this was written - see `contracts::sync`.
     fn cached_kept_calls(&self) -> collections::BTreeMap<(String, i64), compiler::EmitKeptCall> {
         self.kept_calls.access(|kept| {
-            let all: collections::BTreeMap<(String, i64), compiler::EmitKeptCall> = kept.iter().map(|__nikaia_tuple15772| {
-                let (key, (names, call)) = __nikaia_tuple15772;
+            let all: collections::BTreeMap<(String, i64), compiler::EmitKeptCall> = kept.iter().map(|__nikaia_tuple15586| {
+                let (key, (names, call)) = __nikaia_tuple15586;
                 (key.clone(), compiler::EmitKeptCall { names: names.copy_owned(), call: call.clone() })
             }).collect();
             all

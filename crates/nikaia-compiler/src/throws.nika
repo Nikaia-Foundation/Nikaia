@@ -16,6 +16,7 @@
 // the sets only grow, and there are finitely many names to grow by.
 
 use std::collections
+use std::parsing
 
 /// The name for an error nobody can name (ADR-280): what a call that cannot
 /// be seen contributes, because "I cannot see it" may never be read as "it
@@ -49,9 +50,16 @@ pub struct MethodsCalled {
 	pub unseen: bool,
 	/// The function fields it calls through, as `Type.field` (ADR-351 D2).
 	pub fields: collections::BTreeSet[String],
+	/// Those of `fields` called only inside a `catch` that keeps what it
+	/// caught, with the fatal types its handler names.
+	pub fields_swallowed: collections::BTreeMap[String, collections::BTreeSet[String]],
 	/// Those of `resolved` called only inside a `catch` that keeps what it
 	/// caught, with the fatal types its handler names (#725).
 	pub swallowed: collections::BTreeMap[String, collections::BTreeSet[String]],
+	/// **The edges of those whose type parameters a call binds**
+	/// (ADR-generic-enums-v1 D8), one for each set of arguments
+	/// (`bound_edge`), by the entry reached.
+	pub bound: collections::BTreeMap[String, collections::BTreeSet[String]],
 }
 
 /// The graph the walk builds - what each `throws` function throws itself and
@@ -75,6 +83,9 @@ pub struct ThrowsGraph {
 	/// **The names of code a function calls whose type cannot fail**, per
 	/// function, as `F::name` (#5044).
 	pub sure: collections::BTreeMap[String, collections::BTreeSet[String]],
+	/// **The functions whose pattern over `error` names their own type
+	/// parameter** (ADR-generic-enums-v1 D9).
+	pub catches_its_own: collections::BTreeSet[String],
 }
 
 /// **The graph before any unit is walked**: the type checker's method calls
@@ -88,12 +99,23 @@ pub fn throws_graph(
 	let mut methods: collections::BTreeMap[String, MethodsCalled] = collections::BTreeMap()
 	let mut joined: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
 	let mut sure: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+	let mut catches_its_own: collections::BTreeSet[String] = collections::BTreeSet()
 	for (key, calls) in resolved {
+		if calls.catches_its_own {
+			catches_its_own.insert(key.clone())
+		}
+		let mut bound: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+		for (callee, edges) in calls.bound {
+			let each: collections::BTreeSet[String] = edges.values().cloned().collect()
+			bound.insert(callee.clone(), each)
+		}
 		let called = MethodsCalled {
 			resolved: calls.resolved.clone(),
 			unseen: calls.unresolved || calls.code_fails,
 			fields: calls.fields_called.clone(),
+			fields_swallowed: calls.fields_swallowed.clone(),
 			swallowed: calls.swallowed.clone(),
+			bound: bound,
 		}
 		methods.insert(key.clone(), called)
 		if calls.joined.len() > 0 {
@@ -111,6 +133,7 @@ pub fn throws_graph(
 		fatal: fatal_types(own, library),
 		joined: joined,
 		sure: sure,
+		catches_its_own: catches_its_own,
 	}
 }
 
@@ -126,7 +149,9 @@ fn fatal_types(own: ref Ledger, library: ref Ledger) -> collections::BTreeSet[St
 /// **Each function field, name and parameter of code is a place of the
 /// graph** (ADR-351 D1, D3, D4), given the checker's stored code: each goes
 /// into `graph`, and a parameter whose callers this package does not all see
-/// starts as `from(F::p)`, which its callers replace with what they hand.
+/// starts as `from(F::p)`, which its callers replace with what they hand. So
+/// does one of a function that catches an error of its own type parameter
+/// (ADR-generic-enums-v1 D9).
 /// A place whose type says its code never fails throws nothing, whoever
 /// fills it (#5157). Returns the places, which `error_sets` takes.
 pub fn throws_places(
@@ -135,7 +160,7 @@ pub fn throws_places(
 	mut stored: collections::BTreeMap[String, CheckStoredCode],
 	mut graph: ThrowsGraph,
 ) -> collections::BTreeSet[String] {
-	let open = params_as_places(own, library, stored)
+	let open = params_as_places(own, library, graph.catches_its_own, stored)
 	let mut places: collections::BTreeSet[String] = collections::BTreeSet()
 	for (field, code) in stored {
 		places.insert(field.clone())
@@ -150,6 +175,7 @@ pub fn throws_places(
 			code.unresolved,
 			code.free,
 			code.thrown,
+			code.bound,
 			own,
 			library,
 			graph,
@@ -263,8 +289,9 @@ fn passes_what_catches(
 	named: ref collections::BTreeSet[String],
 	fatal: ref collections::BTreeSet[String],
 ) -> bool {
-	return fatal.contains(error) && !named.contains(error)
-		|| (name == SUPERVISED || callee == SUPERVISED) && error == UNNAMED
+	let declared = without_arguments(error)
+	return fatal.contains(declared) && !named.contains(declared)
+		|| (name == SUPERVISED || edge_callee(callee) == SUPERVISED) && error == UNNAMED
 }
 
 /// **The answer written into the ledger**: a place's union into
@@ -285,7 +312,10 @@ pub fn throws_record(
 	)
 	for (name, errors) in answer {
 		if places.contains(name) {
-			ledger.code_throws.insert(name.clone(), errors.clone())
+			// One call's own place answers its call, not the ledger.
+			if !name.contains("@") {
+				ledger.code_throws.insert(name.clone(), errors.clone())
+			}
 			continue
 		}
 		let mut contract = ledger.functions.get(name) ?? continue
@@ -297,7 +327,7 @@ pub fn throws_record(
 /// records it under, into `graph`, which `error_sets` takes.
 pub fn unit_throws(
 	program: ref Program,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	contribution_of: fn(ref Expr) -> Contribution sync,
@@ -405,33 +435,58 @@ fn methods_into(
 	mut fatal_calls: collections::BTreeMap[String, collections::BTreeSet[String]],
 ) {
 	let known = resolved ?? return
-	called.extend(known.fields.clone())
+	for place in known.fields {
+		match known.fields_swallowed[place] {
+			null => called.insert(place.clone()),
+			taken => fatal_calls.insert(place.clone(), taken.clone()),
+		}
+	}
 	if known.unseen {
 		named.insert(UNNAMED.clone())
 	}
 	for callee in known.resolved {
+		let edges = method_edges(known, callee)
 		if known.swallowed.contains_key(callee) {
 			let taken: collections::BTreeSet[String] = known.swallowed[callee]?.clone()
 				?? collections::BTreeSet()
 			if own.functions.contains_key(callee) {
-				if !fatal_calls.contains_key(callee) {
-					fatal_calls.insert(callee.clone(), taken)
+				for edge in edges {
+					if !fatal_calls.contains_key(edge) {
+						fatal_calls.insert(edge.clone(), taken.clone())
+					}
 				}
 			} else {
-				for error in fails_with_of(library, callee) {
-					if fatal.contains(error) && !taken.contains(error) {
-						named.insert(error)
+				let errors = fails_with_of(library, callee)
+				for edge in edges {
+					for error in bound_errors(edge, errors) {
+						let declared = without_arguments(error)
+						if fatal.contains(declared) && !taken.contains(declared) {
+							named.insert(error)
+						}
 					}
 				}
 			}
 			continue
 		}
 		if own.functions.contains_key(callee) {
-			called.insert(callee.clone())
+			called.extend(edges)
 		} else {
-			named.extend(fails_with_of(library, callee))
+			let errors = fails_with_of(library, callee)
+			for edge in edges {
+				named.extend(bound_errors(edge, errors))
+			}
 		}
 	}
+}
+
+/// The edges to one method: those its calls bind, else the entry itself.
+fn method_edges(known: ref MethodsCalled, callee: String) -> collections::BTreeSet[String] {
+	if known.bound.contains_key(callee) {
+		return known.bound[callee]?.clone() ?? collections::BTreeSet()
+	}
+	let mut plain: collections::BTreeSet[String] = collections::BTreeSet()
+	plain.insert(callee.clone())
+	return plain
 }
 
 /// **A function field is a place in the graph** (ADR-351 D1, D3): it calls
@@ -445,6 +500,7 @@ fn stored_throws(
 	unresolved: bool,
 	free: ref collections::BTreeSet[String],
 	thrown: ref collections::BTreeSet[String],
+	bound: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	own: ref Ledger,
 	library: ref Ledger,
 	mut graph: ThrowsGraph,
@@ -454,14 +510,25 @@ fn stored_throws(
 	if unresolved {
 		named.insert(UNNAMED.clone())
 	}
+	let one_call = field.contains("@")
 	for callee in free {
-		// **A parameter of code handed on** (ADR-351 D4): the place it is.
+		// **A parameter of code handed on** (ADR-351 D4): the place it is, and
+		// at one call `from(F::p)`, which only the callers of the function
+		// around that call replace (ADR-error-sets-1 D1).
 		if callee.starts_with("@") {
-			called.insert((callee.strip_prefix("@") ?? "").clone())
+			let place: String = (callee.strip_prefix("@") ?? "").clone()
+			if one_call {
+				named.insert(f"from({place})")
+			} else {
+				called.insert(place)
+			}
 		} else if own.functions.contains_key(callee) {
-			called.insert(callee.clone())
+			match bound[callee] {
+				null => called.insert(callee.clone()),
+				edges => called.extend(edges.clone()),
+			}
 		} else if library.functions.contains_key(callee) {
-			named.extend(fails_with_of(library, callee))
+			named.extend(bound_errors(callee, fails_with_of(library, callee)))
 			if callee == SUPERVISED {
 				called.insert(callee.clone())
 			}
@@ -471,7 +538,9 @@ fn stored_throws(
 		resolved: resolved.clone(),
 		unseen: false,
 		fields: collections::BTreeSet(),
+		fields_swallowed: collections::BTreeMap(),
 		swallowed: collections::BTreeMap(),
+		bound: bound.clone(),
 	}
 	let mut fatal_calls: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
 	methods_into(known, own, library, graph.fatal, named, called, fatal_calls)
@@ -487,6 +556,7 @@ fn stored_throws(
 fn params_as_places(
 	own: ref Ledger,
 	library: ref Ledger,
+	catches_its_own: ref collections::BTreeSet[String],
 	mut stored: collections::BTreeMap[String, CheckStoredCode],
 ) -> collections::BTreeSet[String] {
 	let mut open: collections::BTreeSet[String] = collections::BTreeSet()
@@ -522,6 +592,7 @@ fn params_as_places(
 			let entry: CheckStoredCode = stored.remove(key) ?? CheckStoredCode::empty()
 			if contract.public
 				|| kept.contains(name)
+				|| catches_its_own.contains(name)
 				|| throws_answers_a_trait(own, library, name) {
 				open.insert(key.clone())
 			}
@@ -658,7 +729,7 @@ fn error_sets(
 		}
 		throws_grow(sets, calls, fatal_calls, fatal, own)
 	}
-	return throws_settled(sets, calls, own, places)
+	return throws_settled(sets, own, places)
 }
 
 /// The nodes of `sets` whose set is empty while the ledger declares them
@@ -737,11 +808,11 @@ fn throws_grow_unit(
 			let mut grown = before.clone()
 			let callees = calls[name]?.clone() ?? collections::BTreeSet()
 			for callee in callees {
-				grown.extend(theirs_stored(sets, stored, own, callee))
+				grown.extend(theirs_called(name, sets, stored, own, callee))
 			}
 			let caught = fatal_calls[name]?.clone() ?? collections::BTreeMap()
 			for (callee, named) in caught {
-				for error in theirs_stored(sets, stored, own, callee) {
+				for error in theirs(sets, stored, own, callee) {
 					if passes_what_catches(name, callee, error, named, fatal) {
 						grown.insert(error)
 					}
@@ -755,17 +826,30 @@ fn throws_grow_unit(
 	}
 }
 
-/// What a callee fails with, from the unit's sets, then the stored ones.
-fn theirs_stored(
+/// **What a call made by `name` adds to its set**: a call of its own code
+/// parameter is `from(F::p)`, whatever this package hands it
+/// (ADR-error-sets-1 D1); of anything else, what the callee fails with.
+fn theirs_called(
+	name: String,
 	sets: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	stored: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	own: ref Ledger,
-	callee: String,
+	edge: String,
 ) -> Vec[String] {
-	if sets.contains_key(callee) {
-		return theirs(sets, own, callee)
+	let param = edge.strip_prefix(f"{name}::") ?? return theirs(sets, stored, own, edge)
+	if a_code_parameter(own, name, param) {
+		return [f"from({edge})"]
 	}
-	return theirs(stored, own, callee)
+	return theirs(sets, stored, own, edge)
+}
+
+/// Whether `param` is a parameter of code of the function `name`.
+fn a_code_parameter(own: ref Ledger, name: String, param: String) -> bool {
+	let contract = own.functions.get(name) ?? return false
+	let signature: ref Signature = contract.signature ?? return false
+	return signature.params.iter().any(fn(one) {
+		one.0 == param && check_core_stmt_holds_code(one.1)
+	})
 }
 
 /// **The whole package, callees first** (ADR-100 D7): the graph's strongly
@@ -781,11 +865,11 @@ fn error_sets_callees_first(
 	places: ref collections::BTreeSet[String],
 ) -> collections::BTreeMap[String, Vec[String]] {
 	let mut stored: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
-	for unit in throws_callees_first(direct, calls, fatal_calls) {
+	for unit in throws_callees_first(direct, calls, fatal_calls, own) {
 		let column = throws_of_unit(unit, direct, calls, fatal_calls, fatal, stored, own, places)
 		stored.extend(column)
 	}
-	return throws_settled(stored, calls, own, places)
+	return throws_settled(stored, own, places)
 }
 
 /// Tarjan's walk over the throws graph: each node's visit number and lowest
@@ -807,6 +891,7 @@ fn throws_callees_first(
 	direct: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	calls: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	fatal_calls: ref collections::BTreeMap[String, collections::BTreeMap[String, collections::BTreeSet[String]]],
+	own: ref Ledger,
 ) -> Vec[Vec[String]] {
 	let mut walk = ThrowsComponents {
 		index: collections::BTreeMap(),
@@ -818,7 +903,7 @@ fn throws_callees_first(
 	}
 	for (name, _) in direct {
 		if !walk.index.contains_key(name) {
-			throws_connect(direct, calls, fatal_calls, name, walk)
+			throws_connect(direct, calls, fatal_calls, own, name, walk)
 		}
 	}
 	return walk.units
@@ -828,6 +913,7 @@ fn throws_connect(
 	direct: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	calls: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	fatal_calls: ref collections::BTreeMap[String, collections::BTreeMap[String, collections::BTreeSet[String]]],
+	own: ref Ledger,
 	name: String,
 	mut walk: ThrowsComponents,
 ) {
@@ -840,13 +926,14 @@ fn throws_connect(
 	for (callee, _) in (fatal_calls[name]?.clone() ?? collections::BTreeMap()) {
 		edges.insert(callee.clone())
 	}
-	for to in edges {
+	let reads: Vec[String] = edges.iter().flat_map(fn(edge) { edge_reads(edge, own) }).collect()
+	for to in reads {
 		if !direct.contains_key(to) {
 			continue
 		}
 		let mut reached = -1
 		if !walk.index.contains_key(to) {
-			throws_connect(direct, calls, fatal_calls, to, walk)
+			throws_connect(direct, calls, fatal_calls, own, to, walk)
 			reached = walk.low[to] ?? -1
 		} else if walk.open.contains(to) {
 			reached = walk.index[to] ?? -1
@@ -877,7 +964,6 @@ fn throws_connect(
 /// on named by its own parameter, `?` where it names nothing.
 fn throws_settled(
 	sets: ref collections::BTreeMap[String, collections::BTreeSet[String]],
-	calls: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	own: ref Ledger,
 	places: ref collections::BTreeSet[String],
 ) -> collections::BTreeMap[String, Vec[String]] {
@@ -908,12 +994,10 @@ fn throws_settled(
 				continue
 			}
 			let mut through: String = error.clone()
-			for callee in (calls[name]?.clone() ?? collections::BTreeSet()) {
-				if places.contains(callee) && callee.starts_with(f"{name}::") {
-					let held = sets[callee]?.clone() ?? collections::BTreeSet()
-					if held.contains(error) {
-						through = f"from({callee})"
-					}
+			for (param, _) in contract.signature?.params ?? [] {
+				let place = f"{name}::{param}"
+				if places.contains(place) && (sets[place]?.contains(error) ?? false) {
+					through = f"from({place})"
 				}
 			}
 			mapped.insert(through)
@@ -947,11 +1031,11 @@ fn throws_grow(
 			let before = sets[name]?.clone() ?? collections::BTreeSet()
 			let mut grown = before.clone()
 			for callee in callees {
-				grown.extend(theirs(sets, own, callee))
+				grown.extend(theirs_called(name, sets, sets, own, callee))
 			}
 			let caught = fatal_calls[name]?.clone() ?? collections::BTreeMap()
 			for (callee, named) in caught {
-				for error in theirs(sets, own, callee) {
+				for error in theirs(sets, sets, own, callee) {
 					if passes_what_catches(name, callee, error, named, fatal) {
 						grown.insert(error)
 					}
@@ -970,29 +1054,163 @@ fn throws_grow(
 /// is written straight into the ledger (ADR-grammar-syntax-v1 D5). Read as nothing, what a
 /// parse throws reached no caller, and the caller's channel was inferred
 /// without it - a file `rustc` refused.
+///
+/// `sets` are the sets still growing, `stored` the final ones of the callees
+/// outside them.
 fn theirs(
 	sets: ref collections::BTreeMap[String, collections::BTreeSet[String]],
+	stored: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	own: ref Ledger,
-	callee: String,
+	edge: String,
 ) -> Vec[String] {
+	let callee = edge_callee(edge)
 	let mut errors: Vec[String] = []
-	// **A callee's own `from(F::p)` is what its callers hand it** (ADR-351
-	// D4): the caller's arguments already reached the place `F::p`.
+	let mut handed: Vec[String] = []
+	// **A callee's own `from(F::p)` is what this call hands it**
+	// (ADR-error-sets-1 D1): the place of the call, and for a call that does
+	// not say, what every caller of the package hands it.
 	let prefix = f"from({callee}::"
-	if sets.contains_key(callee) {
-		let set = sets[callee] ?? return errors
-		for error in set {
-			if !error.starts_with(prefix) {
-				errors.push(error.clone())
-			}
+	if !sets.contains_key(callee) && !stored.contains_key(callee) {
+		let contract = own.functions[callee] ?? return errors
+		return bound_errors(edge, contract.fails_with)
+	}
+	let set = sets.get(callee) ?? stored.get(callee) ?? return errors
+	for error in set {
+		let inner = error.strip_prefix(prefix) ?? {
+			errors.push(error.clone())
+			continue
 		}
-		return errors
+		let param = inner.strip_suffix(")") ?? inner
+		let place = edge_handed(edge, param) ?? f"{callee}::{param}"
+		let given = sets.get(place) ?? stored.get(place) ?? continue
+		handed.extend(given.iter().filter(fn(each) { each != error }).cloned())
 	}
-	let contract = own.functions[callee] ?? return errors
-	for error in contract.fails_with {
-		errors.push(error.clone())
+	let mut all = bound_errors(edge, errors)
+	all.extend(handed)
+	return all
+}
+
+/// **The nodes an edge of the graph reads**: the callee, and the places of
+/// what it is handed, this call's or every caller's.
+fn edge_reads(edge: String, own: ref Ledger) -> Vec[String] {
+	let callee = edge_callee(edge)
+	let mut reads: Vec[String] = [callee.clone()]
+	for line in edge.split("\n").skip(1) {
+		let (name, place) = line.split_once("=") ?? continue
+		if name.starts_with("@") {
+			reads.push(place.clone())
+		}
 	}
-	return errors
+	let contract = own.functions.get(callee) ?? return reads
+	let signature: ref Signature = contract.signature ?? return reads
+	for (param, ty) in signature.params {
+		if check_core_stmt_holds_code(ty) {
+			reads.push(f"{callee}::{param}")
+		}
+	}
+	return reads
+}
+
+/// **The place of one call's argument** (ADR-error-sets-1 D1): what the call
+/// at `node` in the function `current` hands the parameter `param`.
+pub fn handed_place(current: String, node: i64, param: String) -> String sync {
+	return f"{current}@{node}::{param}"
+}
+
+/// The line of an edge that says which place the call hands `param`.
+pub fn edge_handing(param: String, place: String) -> String sync {
+	return f"\n@{param}={place}"
+}
+
+/// The place this call hands `param`, where its edge says one.
+pub fn edge_handed(edge: String, param: String) -> String? sync {
+	let marker = f"@{param}"
+	for line in edge.split("\n").skip(1) {
+		let (name, place) = line.split_once("=") ?? continue
+		if name == marker {
+			return place.clone()
+		}
+	}
+	return null
+}
+
+/// **The function an edge of the graph goes to**: a call that binds type
+/// parameters writes them behind the callee's key (`bound_edge`).
+pub fn edge_callee(edge: String) -> String {
+	let parts: Vec[ref String] = edge.splitn(2, "\n").collect()
+	return (parts.first() ?? "").clone()
+}
+
+/// **The edge of a call that binds type parameters** (ADR-generic-enums-v1
+/// D8): the callee's key and a line `E=ParseError` for each parameter whose
+/// type is known in full. The caller's own parameters stand as `$E`, since
+/// its callers bind them in turn.
+pub fn bound_edge(
+	callee: String,
+	bound: ref collections::BTreeMap[String, Ty],
+	own: ref collections::BTreeSet[String],
+) -> String sync {
+	let mut edge: String = callee.clone()
+	for (name, ty) in bound {
+		// An integer literal is `i64` where nothing else says it (#6290).
+		let settled = parse(ty.text())
+		if !settled.holds_unknown() {
+			let written = settled.parameterise(own).text()
+			edge = f"{edge}\n{name}={written}"
+		}
+	}
+	return edge
+}
+
+/// **What a call lets through of its callee's errors** (ADR-generic-enums-v1
+/// D8): `Mode[$E]` with what the call binds `E` to put in. One whose
+/// arguments the call does not tell is an error nobody can name.
+pub fn bound_errors(edge: String, errors: ref Vec[String]) -> Vec[String] sync {
+	if !errors.iter().any(fn(error) { error.contains("$") }) {
+		return errors.clone()
+	}
+	let mut bound: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+	for line in edge.split("\n").skip(1) {
+		let (name, written) = line.split_once("=") ?? continue
+		if !name.starts_with("@") {
+			bound.insert(name.clone(), parse(written))
+		}
+	}
+	let mut put: Vec[String] = []
+	for error in errors {
+		put.push(bound_error(error, bound))
+	}
+	return put
+}
+
+/// How deep the arguments of an error may nest before it is one nobody can
+/// name: a function that calls itself with `Mode[E]` for its own `E` would
+/// name a new type at every turn.
+comptime DEEPEST_ERROR: i64 = 8
+
+fn bound_error(error: String, bound: ref collections::BTreeMap[String, Ty]) -> String sync {
+	if !error.contains("$") {
+		return error.clone()
+	}
+	for name in variables(error) {
+		if !bound.contains_key(name) {
+			return UNNAMED.clone()
+		}
+	}
+	let put = substitute(parse(error), bound).text()
+	if put.split("[").count() as i64 > DEEPEST_ERROR {
+		return UNNAMED.clone()
+	}
+	return put
+}
+
+/// **The type an error set's member names**: with its arguments where it has
+/// some (ADR-generic-enums-v1 D8).
+pub fn error_named(error: String) -> Ty sync {
+	if error.contains("[") {
+		return parse(error)
+	}
+	return Ty::Named { name: error.clone(), args: [], view: false }
 }
 
 /// The type a `throw` raises. `ConfigError::NotFound(p)` and
@@ -1007,7 +1225,7 @@ fn theirs(
 /// holds the type the checker gave the value (`CheckFacts::thrown_types`) asks
 /// that first.
 pub fn error_type(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	thrown: ref Expr,
 ) -> String? {
@@ -1016,7 +1234,7 @@ pub fn error_type(
 }
 
 /// `error_type` as the file spells it.
-fn written_error_type(names: ref winnow_grammar::InternerContext, thrown: ref Expr) -> String? {
+fn written_error_type(names: ref parsing::InternerContext, thrown: ref Expr) -> String? {
 	return match thrown {
 		Expr::Path(segments, _) => if segments.len() > 1 {
 			all_but_the_last(names, segments)
@@ -1031,8 +1249,8 @@ fn written_error_type(names: ref winnow_grammar::InternerContext, thrown: ref Ex
 
 /// `io::IoError::NotFound` read as the path of its type.
 fn all_but_the_last(
-	names: ref winnow_grammar::InternerContext,
-	segments: ref Vec[winnow_grammar::Symbol],
+	names: ref parsing::InternerContext,
+	segments: ref Vec[parsing::Symbol],
 ) -> String {
 	let mut written: String = ""
 	for k in 0..<segments.len() - 1 {
@@ -1095,6 +1313,10 @@ pub struct Thrown {
 	/// `catch` is not, so it keeps what held outside it; the task the `catch`
 	/// is written directly after is its fallback's.
 	task_caught: bool,
+	/// **Whether what is walked is a lambda handed to a parameter of code**
+	/// (ADR-351 D4, #6333): its callee says with `from(p)` what of it goes on,
+	/// so only a fatal error, which passes the callee's `catch`, counts here.
+	handed: bool,
 }
 
 /// What an expression contributes, as the compiler resolved it: a function of
@@ -1111,12 +1333,17 @@ pub struct Contribution {
 	/// The type the callee is declared to return, where the expression is a
 	/// call the compiler resolved: what `throw` of it throws.
 	pub result: String?,
+	/// Whether `result` is known to be no fatal error (ADR-345 D1).
+	pub ordinary: bool,
+	/// Whether the expression is a lambda written as the argument at a
+	/// parameter of code (`CheckFacts::handed_lambdas`).
+	pub handed: bool,
 }
 
 /// What a function's body throws itself, and whom in this package it calls.
 fn thrown_by(
 	body: ref Block,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	contribution_of: fn(ref Expr) -> Contribution sync,
@@ -1127,7 +1354,7 @@ fn thrown_by(
 /// `thrown_by`, with whether the build is at `raw-sinks = "warn"`.
 fn thrown_by_at(
 	body: ref Block,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	contribution_of: fn(ref Expr) -> Contribution sync,
@@ -1142,6 +1369,7 @@ fn thrown_by_at(
 		raw_sinks_warn: raw_sinks_warn,
 		aliases: aliases.clone(),
 		task_caught: false,
+		handed: false,
 	}
 	thrown_in_block(body, names, holes_of, contribution_of, false, out)
 	return out
@@ -1156,7 +1384,7 @@ fn thrown_by_at(
 fn raw_sink_thrown(
 	func: ref Expr,
 	args: ref Vec[Expr],
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> String? {
@@ -1175,7 +1403,7 @@ fn raw_sink_thrown(
 pub fn raw_sink_error(
 	func: ref Expr,
 	count: i64,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 ) -> (String, i64)? {
 	let callee = match func {
@@ -1225,7 +1453,7 @@ fn raw_sink_has_a_part(expr: ref Expr, holes_of: fn(ref Expr) -> Vec[Expr] sync)
 // the guarded half threw rather than naming something new.
 fn thrown_in_block(
 	block: ref Block,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	contribution_of: fn(ref Expr) -> Contribution sync,
 	in_a_handler: bool,
@@ -1253,6 +1481,7 @@ fn thrown_in_block(
 			raw_sinks_warn: out.raw_sinks_warn,
 			aliases: out.aliases.clone(),
 			task_caught: false,
+			handed: false,
 		}
 		match block.stmts[shared].node {
 			Stmt::Let { value, .. } => thrown_in(
@@ -1403,7 +1632,7 @@ fn thrown_in_block(
 // the handler and nowhere else.
 fn thrown_in(
 	expr: ref Expr,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	contribution_of: fn(ref Expr) -> Contribution sync,
 	in_a_handler: bool,
@@ -1446,8 +1675,8 @@ fn thrown_in(
 			if !caught
 				&& names.resolve(method) == "par_iter"
 				&& config.iter().any(fn(setting) { names.resolve(setting.name) == "within" }) {
-					out.direct.insert("task::TimedOut")
-				}
+				out.direct.insert("task::TimedOut")
+			}
 			// **`xs.par_iter(race: p).map(f)`** (ADR-async-v7 D48): the race
 			// throws `task::AllFailed` over no elements, and under `FirstOk`
 			// where every element fails; there a lambda's failure waits.
@@ -1460,7 +1689,15 @@ fn thrown_in(
 			let first_ok = raced && raced_first_ok(policy, names)
 			thrown_in(receiver, names, holes_of, contribution_of, in_a_handler, caught, out)
 			for arg in args {
-				thrown_in(arg, names, holes_of, contribution_of, in_a_handler, caught || first_ok, out)
+				thrown_in(
+					arg,
+					names,
+					holes_of,
+					contribution_of,
+					in_a_handler,
+					caught || first_ok,
+					out,
+				)
 			}
 			for setting in config {
 				thrown_in(
@@ -1723,7 +1960,7 @@ fn thrown_in(
 
 fn maybe_thrown_in(
 	expr: ref Expr?,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	contribution_of: fn(ref Expr) -> Contribution sync,
 	in_a_handler: bool,
@@ -1735,7 +1972,7 @@ fn maybe_thrown_in(
 
 fn maybe_thrown_in_blocks(
 	expr: ref Expr?,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	contribution_of: fn(ref Expr) -> Contribution sync,
 	in_a_handler: bool,
@@ -1748,7 +1985,7 @@ fn maybe_thrown_in_blocks(
 // included - and a `catch`'s handler, walked as one.
 fn thrown_in_blocks(
 	expr: ref Expr,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	contribution_of: fn(ref Expr) -> Contribution sync,
 	in_a_handler: bool,
@@ -1779,14 +2016,12 @@ fn thrown_in_blocks(
 			in_a_handler,
 			out,
 		),
-		Expr::Closure { body, .. } => thrown_in_block(
-			body,
-			names,
-			holes_of,
-			contribution_of,
-			in_a_handler,
-			out,
-		),
+		Expr::Closure { body, .. } => {
+			let outer = out.handed
+			out.handed = outer || contribution_of(expr).handed
+			thrown_in_block(body, names, holes_of, contribution_of, in_a_handler, out)
+			out.handed = outer
+		}
 		// ADR-346 D5, ADR-async-v7 D40: a task's errors reach whoever joins
 		// it, through its handle's set; the start site counts none of them.
 		Expr::Spawn { .. } => {}
@@ -2014,7 +2249,7 @@ fn thrown_in_blocks(
 // wherever it stands, caught or not, for `passes_on`.
 fn a_contribution(
 	expr: ref Expr,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	contribution_of: fn(ref Expr) -> Contribution sync,
 	in_a_handler: bool,
 	caught: bool,
@@ -2034,7 +2269,7 @@ fn a_contribution(
 			else => {
 				let given = contribution_of(expr)
 				for error in given.fatal {
-					if !out.named.contains(error) {
+					if !out.named.contains(without_arguments(error)) {
 						out.direct.insert(error.clone())
 					}
 				}
@@ -2055,10 +2290,16 @@ fn a_contribution(
 		// a module from a variant (#4035).
 		Expr::Throw(thrown, _) => {
 			let given = contribution_of(thrown)
-			out.direct.insert(given.result ?? error_type(names, out.aliases, thrown) ?? "?")
+			if !out.handed || !given.ordinary {
+				out.direct.insert(given.result ?? error_type(names, out.aliases, thrown) ?? "?")
+			}
 		}
 		else => {
 			let given = contribution_of(expr)
+			if out.handed {
+				a_handed_contribution(given, out)
+				return
+			}
 			let call = given.call ?? ""
 			if !call.is_empty() {
 				out.calls.insert(call)
@@ -2069,8 +2310,29 @@ fn a_contribution(
 	}
 }
 
+// **What an expression in a handed lambda adds to the function around it**
+// (ADR-351 D4, #6333): the lambda's place holds what its calls fail with, and
+// the call it is handed to takes on `from(p)` of it. Past a `catch` there goes
+// a fatal error (ADR-345 D2). A task's crash is in no place, so it is said
+// here, and code a library is handed is asked as a call.
+fn a_handed_contribution(given: ref Contribution, mut out: Thrown) {
+	for error in given.errors {
+		let bare = without_arguments(error)
+		let a_task_s = bare == "task::Crashed" || bare == "task::OverBudget"
+		let goes_on = given.fatal.contains(error) && !out.named.contains(bare)
+		if a_task_s || goes_on {
+			out.direct.insert(error.clone())
+		}
+	}
+	out.calls.extend(given.given.clone())
+	let call = given.call?.clone() ?? ""
+	if !call.is_empty() {
+		out.fatal_calls.entry(call).or_insert_with(fn() { out.named.clone() })
+	}
+}
+
 // `throw error`, the caught error handed on.
-fn the_caught_error(expr: ref Expr, names: ref winnow_grammar::InternerContext) -> bool {
+fn the_caught_error(expr: ref Expr, names: ref parsing::InternerContext) -> bool {
 	return match expr {
 		Expr::Throw(thrown, _) => match thrown {
 			Expr::Variable(name, _) => names.resolve(name) == "error",
@@ -2084,7 +2346,7 @@ fn the_caught_error(expr: ref Expr, names: ref winnow_grammar::InternerContext) 
 // (ADR-280 D10).
 fn passes_on(
 	handler: ref Block,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	contribution_of: fn(ref Expr) -> Contribution sync,
 ) -> bool {
@@ -2097,6 +2359,7 @@ fn passes_on(
 		raw_sinks_warn: false,
 		aliases: collections::BTreeMap(),
 		task_caught: false,
+		handed: false,
 	}
 	thrown_in_block(handler, names, holes_of, contribution_of, false, seen)
 	return seen.passes_on
@@ -2107,7 +2370,7 @@ fn passes_on(
 /// checker asks it before the guarded half is walked (#725).
 fn throws_handler_passes_on(
 	handler: ref Block,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 ) -> bool {
 	for stmt in handler.stmts {
 		for expr in check_visit_stmt(stmt.node) {
@@ -2128,7 +2391,7 @@ fn throws_handler_passes_on(
 /// `error` names, itself or by a variant, at the handler's top level.
 fn fatal_named(
 	handler: ref Block,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
 	for stmt in handler.stmts {
@@ -2144,7 +2407,7 @@ fn fatal_named(
 
 fn named_in_match(
 	expr: ref Expr,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
 	match expr {
@@ -2164,7 +2427,7 @@ fn named_in_match(
 // alternative (#5516).
 fn named_in_pattern(
 	pattern: ref MatchPattern,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
 	match pattern {
@@ -2192,16 +2455,16 @@ fn named_in_pattern(
 	out.insert(parts.join("::"))
 }
 
-fn the_error(expr: ref Expr, names: ref winnow_grammar::InternerContext) -> bool {
+fn the_error(expr: ref Expr, names: ref parsing::InternerContext) -> bool {
 	return match expr {
 		Expr::Variable(name, _) => names.resolve(name) == "error",
 		else => false,
 	}
 }
 
-fn pattern_path(pattern: ref MatchPattern) -> Vec[winnow_grammar::Symbol]? {
+fn pattern_path(pattern: ref MatchPattern) -> Vec[parsing::Symbol]? {
 	match pattern {
-		MatchPattern::Path(path) => {
+		MatchPattern::Path(path, ..) => {
 			return path.clone()
 		},
 		MatchPattern::Tuple { path, .. } => {
@@ -2217,7 +2480,7 @@ fn pattern_path(pattern: ref MatchPattern) -> Vec[winnow_grammar::Symbol]? {
 
 // The `race:` policy of a `par_iter` call (ADR-async-v7 D48), `null` for
 // any other receiver.
-fn raced_walk_policy(walk: ref Expr, names: ref winnow_grammar::InternerContext) -> Expr? {
+fn raced_walk_policy(walk: ref Expr, names: ref parsing::InternerContext) -> Expr? {
 	return match walk {
 		Expr::MethodCall { method, config, .. } => {
 			if names.resolve(method) != "par_iter" {
@@ -2235,7 +2498,7 @@ fn raced_walk_policy(walk: ref Expr, names: ref winnow_grammar::InternerContext)
 }
 
 // `race: task::Race::FirstOk` written as the path (ADR-async-v7 D44).
-fn raced_first_ok(policy: ref Expr?, names: ref winnow_grammar::InternerContext) -> bool {
+fn raced_first_ok(policy: ref Expr?, names: ref parsing::InternerContext) -> bool {
 	let p = policy ?? return false
 	return match p {
 		Expr::Path(segments, _) => segments.len() > 0
@@ -2248,7 +2511,7 @@ fn raced_first_ok(policy: ref Expr?, names: ref winnow_grammar::InternerContext)
 // `task::TimedOut` its running out ends the task with.
 fn thrown_by_a_deadline(
 	within: ref Expr?,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	contribution_of: fn(ref Expr) -> Contribution sync,
 	in_a_handler: bool,
@@ -2307,8 +2570,11 @@ test "the per-function throws entry gives the whole-package column" {
 	throws_test_node(direct, calls, "m", null, "n")
 	throws_test_node(direct, calls, "h", "G", "h::f")
 	throws_test_node(direct, calls, "h::f", "from(h::f)", null)
+	throws_test_node(direct, calls, "g", "Mode[$E]", null)
+	throws_test_node(direct, calls, "k", null, "g\nE=Lost")
+	throws_test_node(direct, calls, "v", null, "g")
 	let mut own = Ledger::blank()
-	for name in ["a", "b", "c", "p", "q", "s", "t", "u", "n", "m", "h"] {
+	for name in ["a", "b", "c", "p", "q", "s", "t", "u", "n", "m", "h", "g", "k", "v"] {
 		let mut contract = FnContract::empty()
 		contract.fails_with = ["?"]
 		own.functions.insert(name.clone(), contract)
@@ -2325,7 +2591,10 @@ test "the per-function throws entry gives the whole-package column" {
 	assert((first["s"]?.clone() ?? []) == ["Boom"])
 	assert((first["m"]?.clone() ?? []) == ["?"])
 	assert((first["h"]?.clone() ?? []) == ["G", "from(h::f)"])
-	let units = throws_callees_first(direct, calls, fatal_calls)
+	// What the call binds is put in; a call that tells nothing names nothing.
+	assert((first["k"]?.clone() ?? []) == ["Mode[Lost]"])
+	assert((first["v"]?.clone() ?? []) == ["?"])
+	let units = throws_callees_first(direct, calls, fatal_calls, own)
 	let mut groups = 0
 	for unit in units {
 		if unit.len() > 1 {

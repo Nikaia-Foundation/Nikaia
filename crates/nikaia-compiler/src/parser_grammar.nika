@@ -1,18 +1,14 @@
 // crates/nikaia-compiler/src/parser_grammar.nika
 //
-// **The compiler's grammar, in Nikaia** (#557 step 4c, #4032): every rule of
-// the `grammar!` block of `crates/nikaia/src/parser/mod.rs`. The Rust block
-// stays what the compiler parses with until the switch (#557); until then
-// `parser_compare.nika` holds the two trees equal, over every `.nika` file
-// of the tests and of this crate.
+// **The compiler's grammar, in Nikaia** (#557, #4784): every rule the compiler
+// parses a file with. `crates/nikaia/src/parser/mod.rs` calls its entries
+// (`program`, `hole`) and turns a refusal into findings.
 //
-// **What the Rust grammar needed from outside, and how this one says it**
-// (ADR-grammar-syntax-v1):
+// **What it leans on in the grammar language** (ADR-grammar-syntax-v1):
 //
-// * `same_line` and `here` are built-ins of the grammar language (D1, D2):
-//   the lowering keeps the line breaks the trivia ran over, so no rule here
-//   records them. One difference from the Rust `Trivia`: a line break inside
-//   a block comment counts as one here.
+// * `same_line` and `here` are built-ins (D1, D2): the lowering keeps the line
+//   breaks the trivia ran over, so no rule here records them. A line break
+//   inside a block comment counts as one.
 // * A `///` doc is an ordinary rule (D4): `WS` skips `//` and `////` but not
 //   `///`, so a doc where no rule asks for one is a parse error.
 // * A span ends at the last element's end (ADR-383): the generator skips
@@ -21,13 +17,12 @@
 // * The grammar has no state (D3), so `WS` collects no comments: the comment
 //   list of ADR-337 D2 is a scan of its own (`ParserComments`) over the
 //   comments and the literals, so a `//` inside a string is text.
-// * What the Rust grammar noted in its state and refused once the parse was
-//   through, a rule refuses where it stands with `fail` (D18): `async` before
-//   a declaration, a `let` or a loop (`NK2115`), `limit:` on one task
-//   (`NK2112`), `mut` in a lambda's tuple pattern (`NK1307`). Such a `fail`
-//   says its code alone, at the byte the finding points at:
-//   `parse_findings_coded` holds the words. The cut before it makes it the
-//   refusal, whatever another reading of the text reached.
+// * What stands where the language refuses it, a rule refuses with `fail`
+//   (D18): `async` before a declaration, a `let` or a loop (`NK2115`),
+//   `limit:` on one task (`NK2112`), `mut` in a lambda's tuple pattern
+//   (`NK1307`). Such a `fail` says its code alone, at the byte the finding
+//   points at: `parse_findings_coded` holds the words. The cut before it makes
+//   it the refusal, whatever another reading of the text reached.
 // * A bare range `a..b` is `a..=b` whose node keeps where its dots stand
 //   (`dots`), for the checker's warning (`NK1434`).
 // * An action cannot read a symbol's text, so a name built from parts takes
@@ -35,57 +30,9 @@
 
 use std::node_id
 use std::text
-use std::winnow_grammar
-
-// One token of the `tokens` scan: what it is and where it starts.
-pub struct PgToken {
-	pub kind: PgKind,
-	pub start: u32,
-	// A line break stands before it
-	// (ADR-135 D3).
-	pub broke: bool,
-}
-
-pub enum PgKind {
-	// A word only some places read as a keyword: `entry`, `fold`, `type`.
-	Keyword(String),
-	// A word no name may be (`RESERVED`).
-	Reserved(String),
-	Name(String),
-	Underscore,
-	// A string literal's body as written, escapes whole.
-	Str(String),
-	// A character literal's body as written.
-	Char(String),
-	// A run of decimal digits, its separators left out (ADR-285 D3).
-	Digits(String),
-	// A `///` run, its lines joined.
-	Doc(String),
-	Other(String),
-}
+use std::parsing
 
 grammar ParserGrammar {
-
-	// ---- the scan ------------------------------------------------------
-
-	// Every token of a source, trivia skipped: what a test reads the lexical
-	// rules through.
-	entry rule tokens -> Vec[PgToken] = ts:token* eof -> { ts }
-
-	rule token -> PgToken = b:BREAK at:here k:kind -> { PgToken { kind: k, start: at, broke: b } }
-
-	rule BREAK -> bool = same_line -> { false } | "" -> { true }
-
-	rule kind -> PgKind =
-		d:docs -> { PgKind::Doc(d) }
-		| s:STRING -> { PgKind::Str(s) }
-		| c:CHAR -> { PgKind::Char(c) }
-		| n:DIGITS -> { PgKind::Digits(n) }
-		| w:text(RESERVED) -> { PgKind::Reserved(w.clone()) }
-		| w:text(KEYWORD) -> { PgKind::Keyword(w.clone()) }
-		| UNDERSCORE -> { PgKind::Underscore }
-		| w:text(NAME) -> { PgKind::Name(w.clone()) }
-		| c:text(any) -> { PgKind::Other(c.clone()) }
 
 	// ---- trivia (ADR-135 D3, ADR-307, ADR-grammar-syntax-v1 D19) -----------------------
 
@@ -117,63 +64,6 @@ grammar ParserGrammar {
 	rule docs -> String = lines:DOC_LINE+ -> { lines.join("\n") }
 
 	// ---- words -----------------------------------------------------------
-
-	rule KEYWORD =
-		KW_AS -> { }
-		| KW_ASYNC -> { }
-		| KW_BOUNDARY -> { }
-		| KW_ENTRY -> { }
-		| KW_BREAK -> { }
-		| KW_CATCH -> { }
-		| KW_COMPTIME -> { }
-		| KW_TEST -> { }
-		| KW_CONTINUE -> { }
-		| KW_DSL -> { }
-		| KW_ELSE -> { }
-		| KW_EMIT -> { }
-		| KW_ENUM -> { }
-		| KW_EXTERN -> { }
-		| KW_FALSE -> { }
-		| KW_FN -> { }
-		| KW_FOLD -> { }
-		| KW_FOR -> { }
-		| KW_FROM -> { }
-		| KW_GRAMMAR -> { }
-		| KW_IF -> { }
-		| KW_IMMUTABLE -> { }
-		| KW_IMPL -> { }
-		| KW_IN -> { }
-		| KW_LET -> { }
-		| KW_MATCH -> { }
-		| KW_MUT -> { }
-		| KW_NULL -> { }
-		| KW_PAR_FOLD -> { }
-		| KW_PUB -> { }
-		| KW_RETURN -> { }
-		| KW_RULE -> { }
-		| KW_SELECT -> { }
-		| KW_SELF -> { }
-		| KW_STRUCT -> { }
-		| KW_SYNC -> { }
-		| KW_THROW -> { }
-		| KW_THROWS -> { }
-		| KW_TRAIT -> { }
-		| KW_TRUE -> { }
-		| KW_UNCHECKED -> { }
-		| KW_UNSAFE -> { }
-		| KW_REF -> { }
-		| KW_KEEP -> { }
-		| KW_OPAQUE -> { }
-		| KW_TYPE -> { }
-		| KW_RELEASED -> { }
-		| KW_BY -> { }
-		| KW_OF -> { }
-		| KW_LEN -> { }
-		| KW_GROWN -> { }
-		| KW_LIBRARY -> { }
-		| KW_USE -> { }
-		| KW_WHILE -> { }
-		| KW_WITH -> { }
 
 	rule KW_AS = "as" not(ident) -> { }
 	rule KW_ASYNC = "async" not(ident) -> { }
@@ -220,11 +110,13 @@ grammar ParserGrammar {
 	rule KW_UNSAFE = "unsafe" not(ident) -> { }
 	rule KW_REF = "ref" not(ident) -> { }
 	rule KW_KEEP = "keep" not(ident) -> { }
+	rule KW_ONCE = "once" not(ident) -> { }
 	rule KW_OPAQUE = "opaque" not(ident) -> { }
 	rule KW_TYPE = "type" not(ident) -> { }
 	rule KW_RELEASED = "released" not(ident) -> { }
 	rule KW_BY = "by" not(ident) -> { }
 	rule KW_OF = "of" not(ident) -> { }
+	rule KW_OUTPUT = "output" not(ident) -> { }
 	rule KW_LEN = "len" not(ident) -> { }
 	rule KW_GROWN = "grown" not(ident) -> { }
 	rule KW_LIBRARY = "library" not(ident) -> { }
@@ -283,20 +175,20 @@ grammar ParserGrammar {
 
 	// `_name`, `_0` and the `_000` of `1_000` stay names: a bare `_` is one
 	// not followed by an identifier or a digit.
-	rule NAME -> winnow_grammar::Symbol = not(digit) not(RESERVED) not(UNDERSCORE) n:ident -> { n }
+	rule NAME -> parsing::Symbol = not(digit) not(RESERVED) not(UNDERSCORE) n:ident -> { n }
 
 	rule UNDERSCORE = "_" not(raw_ident) not(digit) -> { }
 
 	// A path's segment: any identifier but one that starts with a digit,
 	// a reserved word included (a path names what its spelling names).
-	rule SEGMENT -> winnow_grammar::Symbol = not(digit) n:ident -> { n }
+	rule SEGMENT -> parsing::Symbol = not(digit) n:ident -> { n }
 
 	// The name of a grammar built-in, where a pattern names one.
-	rule G_BUILTIN -> winnow_grammar::Symbol = peek(G_BUILTIN_WORD) n:NAME -> { n }
+	rule G_BUILTIN -> parsing::Symbol = peek(G_BUILTIN_WORD) n:NAME -> { n }
 
 	rule G_BUILTIN_WORD =
 		("until" | "text" | "bytes" | "peek" | "not" | "list" | "dec" | "span"
-				| "count" | "recover" | "paren" | "fail" | "intern") not(ident) -> { }
+				| "count" | "recover" | "paren" | "fail" | "intern" | "output") not(ident) -> { }
 
 	// ---- literals (Part I 2.2 to 2.5) -----------------------------------
 
@@ -352,9 +244,8 @@ grammar ParserGrammar {
 
 	// What may not follow a float's digits (ADR-322): a scale, which stands
 	// on a whole number, and an exponent written `E`. Consumes nothing; the
-	// words are `parse_numbers.nika`'s. The Rust grammar's `float_end`, in
-	// capitals here: a lowercase rule skips trivia first, and `1.5 G` is a
-	// float and a name.
+	// words are `parse_numbers.nika`'s. Named in capitals:
+	// a lowercase rule skips trivia first, and `1.5 G` is a float and a name.
 	rule FLOAT_END = p:peek(text(NUMBER_PREFIX)) -> { pg_float_end(p) }
 
 	// Part I 2.2's number in its four spellings (ADR-285 D16): `255`,
@@ -424,7 +315,7 @@ grammar ParserGrammar {
 	// **`sync` and `throws` stand after the result type** (ADR-140 D4), in
 	// the order ADR-277 D6 fixes for a function type: `sync` first. The
 	// first alternative is the old order refused with a sentence.
-	rule promise_after_the_type -> (bool, Vec[winnow_grammar::Symbol], bool) =
+	rule promise_after_the_type -> (bool, Vec[parsing::Symbol], bool) =
 		kw_throws kw_sync fail("`sync` comes before `throws`. Write `sync throws`.") -> {
 			(true, [], true)
 		}
@@ -432,13 +323,13 @@ grammar ParserGrammar {
 
 	// **`sync` or `sync(f, g)`** (ADR-288 D4): the second promises that the
 	// function pauses only where the lambdas handed to those parameters do.
-	rule sync_promise -> Vec[winnow_grammar::Symbol] = kw_sync by:sync_by? -> { by ?? [] }
+	rule sync_promise -> Vec[parsing::Symbol] = kw_sync by:sync_by? -> { by ?? [] }
 
-	rule sync_by -> Vec[winnow_grammar::Symbol] = "(" head:NAME tail:sync_by_tail* ")" -> {
+	rule sync_by -> Vec[parsing::Symbol] = "(" head:NAME tail:sync_by_tail* ")" -> {
 		pg_cons(head, tail)
 	}
 
-	rule sync_by_tail -> winnow_grammar::Symbol = "," n:NAME -> { n }
+	rule sync_by_tail -> parsing::Symbol = "," n:NAME -> { n }
 
 	// A promise before the arrow is the form of a version ago; the cut
 	// after the arrow keeps `fn tick() sync { … }` legal.
@@ -488,20 +379,20 @@ grammar ParserGrammar {
 
 	// **`p: text::Pos from a`** (ADR-text-positions-v3 D10): `from` is no
 	// reserved word, and means the source only after a parameter's type.
-	rule param_from -> winnow_grammar::Symbol = KW_FROM name:NAME -> { name }
+	rule param_from -> parsing::Symbol = KW_FROM name:NAME -> { name }
 
 	rule return_type_arrow -> Type = "->" ty:type_ref -> { ty }
 
 	// **`-> String from a | b`** (ADR-views-v5 D8): the parameters the
 	// result's views point into.
-	rule result_with_from -> (Type?, Vec[winnow_grammar::Symbol]) =
+	rule result_with_from -> (Type?, Vec[parsing::Symbol]) =
 		ty:return_type_arrow from:result_from? -> { (ty, from ?? []) }
 
-	rule result_from -> Vec[winnow_grammar::Symbol] = KW_FROM head:NAME tail:result_from_tail* -> {
+	rule result_from -> Vec[parsing::Symbol] = KW_FROM head:NAME tail:result_from_tail* -> {
 		pg_cons(head, tail)
 	}
 
-	rule result_from_tail -> winnow_grammar::Symbol = "|" name:NAME -> { name }
+	rule result_from_tail -> parsing::Symbol = "|" name:NAME -> { name }
 
 	rule generic_list -> Vec[GenericParam] = "[" params:generic_params? "]" -> { params ?? [] }
 
@@ -526,10 +417,10 @@ grammar ParserGrammar {
 		pg_bounds(pg_cons(head, tail))
 	}
 
-	rule generic_bound_one -> (winnow_grammar::Symbol, Vec[(Type?, FixedType?)]) =
+	rule generic_bound_one -> (parsing::Symbol, Vec[(Type?, FixedType?)]) =
 		n:type_name args:bound_type_args? -> { (n, args ?? []) }
 
-	rule generic_bound_tail -> (winnow_grammar::Symbol, Vec[(Type?, FixedType?)]) =
+	rule generic_bound_tail -> (parsing::Symbol, Vec[(Type?, FixedType?)]) =
 		"+" b:generic_bound_one -> { b }
 
 	// A type: a name with its arguments, `ref` and `?` (Part II 10.6,
@@ -570,8 +461,8 @@ grammar ParserGrammar {
 	rule generic_type_args -> Vec[Type] = "[" args:type_refs? "]" -> { args ?? [] }
 
 	// A type named by a path is one name, the whole path interned
-	// (ADR-grammar-lowering-v1 D2, ADR-grammar-syntax-v1 D22).
-	rule type_name -> winnow_grammar::Symbol = path:type_path -> { intern(path) }
+	// (ADR-grammar-lowering-v2 D2, ADR-grammar-syntax-v1 D22).
+	rule type_name -> parsing::Symbol = path:type_path -> { intern(path) }
 
 	rule type_path -> String = head:text(NAME) tail:path_segment* -> { f"{head}{tail.join("")}" }
 
@@ -587,21 +478,18 @@ grammar ParserGrammar {
 	// `is_mut` without `is_view` (#1134), `fn(keep r: Row)` keeps what it
 	// is handed (#1466); `keep` is no reserved word, so `fn(keep: i64)`
 	// names a parameter `keep`.
-	rule code_params -> Vec[(winnow_grammar::Symbol?, Type, bool)] =
+	rule code_params -> Vec[(parsing::Symbol?, Type, bool)] =
 		head:code_param tail:code_param_tail* -> { pg_cons(head, tail) }
 
-	rule code_param_tail -> (winnow_grammar::Symbol?, Type, bool) = "," t:code_param -> { t }
+	rule code_param_tail -> (parsing::Symbol?, Type, bool) = "," t:code_param -> { t }
 
-	rule code_param -> (winnow_grammar::Symbol?, Type, bool) =
+	rule code_param -> (parsing::Symbol?, Type, bool) =
 		KW_KEEP n:code_param_name? t:type_ref -> { (n, t, true) }
 		| m:kw_mut? n:code_param_name? t:type_ref -> { (n, pg_mut_type(t, m != null), false) }
 
 	// `s:` in `fn(s: String)` (ADR-views-v5 D14); `not(":")` keeps a
 	// path's `::` a type.
-	rule code_param_name -> winnow_grammar::Symbol = n:NAME ":" not(":") -> { n }
-
-	// What may stand between two tokens, for `parser_compare.nika`.
-	entry rule trivia = docs* eof -> { }
+	rule code_param_name -> parsing::Symbol = n:NAME ":" not(":") -> { n }
 
 	// ---- items -------------------------------------------------------------
 
@@ -694,11 +582,11 @@ grammar ParserGrammar {
 	// back, what gives it back, what grows it and where its length comes from.
 	// None of the words is reserved. After `len` stands any expression, so that
 	// the checker says which it takes (`NK1407`).
-	rule extern_result_of -> winnow_grammar::Symbol = KW_OF name:NAME -> { name }
+	rule extern_result_of -> parsing::Symbol = KW_OF name:NAME -> { name }
 
-	rule extern_result_released -> winnow_grammar::Symbol = KW_RELEASED KW_BY name:NAME -> { name }
+	rule extern_result_released -> parsing::Symbol = KW_RELEASED KW_BY name:NAME -> { name }
 
-	rule extern_result_grown -> winnow_grammar::Symbol = KW_GROWN KW_BY name:NAME -> { name }
+	rule extern_result_grown -> parsing::Symbol = KW_GROWN KW_BY name:NAME -> { name }
 
 	rule extern_result_len -> Expr = KW_LEN source:expr -> { source }
 
@@ -739,12 +627,13 @@ grammar ParserGrammar {
 		}
 
 	// An impl fixes each associated type beside its methods
-	// (ADR-associated-types-v1 D2).
+	// (ADR-associated-types-v1 D2). The method is tried first, so its prose is
+	// read once; an associated type may carry prose, which nothing keeps yet.
 	rule impl_entry -> PgImplEntry =
-		KW_TYPE name:NAME "=" ty:type_ref -> {
+		m:impl_method -> { PgImplEntry::Method(m) }
+		| docs? KW_TYPE name:NAME "=" ty:type_ref -> {
 			PgImplEntry::Fixed(FixedType { name: name, ty: ty })
 		}
-		| m:impl_method -> { PgImplEntry::Method(m) }
 
 	rule impl_for_target -> (Type, Vec[GenericParam]) = KW_FOR t:impl_type -> { t }
 
@@ -800,12 +689,12 @@ grammar ParserGrammar {
 		}
 
 	// `type Slice: Eq` (ADR-associated-types-v1 D1): a name with the bounds a
-	// parameter takes.
+	// parameter takes; the order is `impl_entry`'s.
 	rule trait_entry -> PgTraitEntry =
-		KW_TYPE name:NAME bounds:generic_bound? -> {
+		m:trait_method -> { PgTraitEntry::Method(m) }
+		| docs? KW_TYPE name:NAME bounds:generic_bound? -> {
 			PgTraitEntry::Declared(pg_generic_param(name, bounds))
 		}
-		| m:trait_method -> { PgTraitEntry::Method(m) }
 
 	// A trait method's `sync(f)` is not built: it reads as a method that may
 	// pause, the promise's weaker side.
@@ -873,7 +762,7 @@ grammar ParserGrammar {
 
 	// A named function without parameters may omit the parentheses (Part I
 	// 5.1); the constructor `pub fn(…)` may not.
-	rule fn_head -> (winnow_grammar::Symbol?, Vec[GenericParam], FnParams) =
+	rule fn_head -> (parsing::Symbol?, Vec[GenericParam], FnParams) =
 		name:NAME generics:generic_list? params:fn_params? -> {
 			(name, generics ?? [], params ?? FnParams::none())
 		}
@@ -965,7 +854,7 @@ grammar ParserGrammar {
 		| KW_USE path:pattern_path alias:use_alias? -> { Item::Import { path: path, alias: alias } }
 
 	// `use http as h` (ADR-286 D12).
-	rule use_alias -> winnow_grammar::Symbol = KW_AS n:NAME -> { n }
+	rule use_alias -> parsing::Symbol = KW_AS n:NAME -> { n }
 
 	// `extern` before it gives it C's layout (ADR-284 D14).
 	rule struct_item -> Item =
@@ -1093,6 +982,15 @@ grammar ParserGrammar {
 
 	rule fn_arg_def_tail -> FnArg = "," arg:fn_arg_def -> { arg }
 
+	// `keep` and `once` before a parameter's name (ADR-lambdas-v2 D6), neither
+	// a reserved word. Both together are read, so that the checker can say why
+	// they do not go together.
+	rule param_mark -> (bool, bool) =
+		KW_KEEP KW_ONCE peek(NAME) -> { (true, true) }
+		| KW_ONCE KW_KEEP peek(NAME) -> { (true, true) }
+		| KW_KEEP -> { (true, false) }
+		| KW_ONCE -> { (false, true) }
+
 	// `keep item: Item` (ADR-views-v5 D2), `comptime? n` (ADR-specialization-1
 	// D1), `comptime n` (ADR-333 D3), `ref stmt: T`, a C
 	// declaration's claim that the call only reads (ADR-c-boundary-v2 D20, the
@@ -1101,13 +999,14 @@ grammar ParserGrammar {
 	// slot has the empty name no program can write. `keep` is no reserved word
 	// (D13).
 	rule fn_arg_def -> FnArg =
-		range:span(attributes:attribute* KW_KEEP name:NAME ":" ty:type_ref) -> {
+		range:span(attributes:attribute* mark:param_mark name:NAME ":" ty:type_ref) -> {
 			FnArg {
 				name: name,
 				ty: ty,
 				mutable: false,
 				is_ref: false,
-				keep: true,
+				keep: mark.0,
+				once: mark.1,
 				is_comptime: false,
 				maybe_comptime: false,
 				from_param: null,
@@ -1122,6 +1021,7 @@ grammar ParserGrammar {
 				mutable: false,
 				is_ref: false,
 				keep: false,
+				once: false,
 				is_comptime: false,
 				maybe_comptime: true,
 				from_param: null,
@@ -1136,6 +1036,7 @@ grammar ParserGrammar {
 				mutable: false,
 				is_ref: false,
 				keep: false,
+				once: false,
 				is_comptime: true,
 				maybe_comptime: false,
 				from_param: null,
@@ -1150,6 +1051,7 @@ grammar ParserGrammar {
 				mutable: false,
 				is_ref: true,
 				keep: false,
+				once: false,
 				is_comptime: false,
 				maybe_comptime: false,
 				from_param: null,
@@ -1165,6 +1067,7 @@ grammar ParserGrammar {
 				mutable: mutable != null,
 				is_ref: false,
 				keep: false,
+				once: false,
 				is_comptime: false,
 				maybe_comptime: false,
 				from_param: from_param,
@@ -1179,6 +1082,7 @@ grammar ParserGrammar {
 				mutable: false,
 				is_ref: false,
 				keep: false,
+				once: false,
 				is_comptime: false,
 				maybe_comptime: false,
 				from_param: null,
@@ -1193,6 +1097,7 @@ grammar ParserGrammar {
 				mutable: false,
 				is_ref: false,
 				keep: false,
+				once: false,
 				is_comptime: false,
 				maybe_comptime: false,
 				from_param: null,
@@ -1207,6 +1112,7 @@ grammar ParserGrammar {
 				mutable: false,
 				is_ref: false,
 				keep: false,
+				once: false,
 				is_comptime: false,
 				maybe_comptime: false,
 				from_param: null,
@@ -1233,12 +1139,30 @@ grammar ParserGrammar {
 	// ---- grammars (Part II 10) ---------------------------------------------
 
 	rule grammar_item -> Item =
-		KW_PUB KW_GRAMMAR name:NAME "{" rules:grammar_rule* "}" -> {
-			Item::Grammar(GrammarDef { name: name, rules: rules, public: true, closed: [] })
+		KW_PUB KW_GRAMMAR name:NAME "{" output:grammar_output? rules:grammar_rule* "}" -> {
+			Item::Grammar(GrammarDef {
+				name: name,
+				output: output,
+				rules: rules,
+				public: true,
+				closed: [],
+			})
 		}
-		| KW_GRAMMAR name:NAME "{" rules:grammar_rule* "}" -> {
-			Item::Grammar(GrammarDef { name: name, rules: rules, public: false, closed: [] })
+		| KW_GRAMMAR name:NAME "{" output:grammar_output? rules:grammar_rule* "}" -> {
+			Item::Grammar(GrammarDef {
+				name: name,
+				output: output,
+				rules: rules,
+				public: false,
+				closed: [],
+			})
 		}
+
+	// `output Row`, first in the grammar: what its actions write
+	// (ADR-grammar-syntax-v1 D23).
+	rule grammar_output -> Spanned[Type] = range:span(KW_OUTPUT => ty:type_ref) -> {
+		Spanned(ty, pg_span(range))
+	}
 
 	// A rule is not `pub` on its own (ADR-grammar-syntax-v1 D6), only an entry
 	// streams (ADR-grammar-typed-read-v2 D7), and a rule takes values as a
@@ -1523,7 +1447,7 @@ grammar ParserGrammar {
 		range:span("members" not(ident) "[" => ty:type_ref "]" "(" key:g_choice "," value:g_members_value "," sep:g_choice options:g_members_options? ","? ")") -> {
 			let mut on_null: Spanned[Pattern]? = null
 			let mut on_unknown: Spanned[Pattern]? = null
-			let mut on_name: winnow_grammar::Symbol? = null
+			let mut on_name: parsing::Symbol? = null
 			for option in options ?? [] {
 				match option {
 					PgMembersOption::Null(r) => { on_null = r }
@@ -1615,7 +1539,7 @@ grammar ParserGrammar {
 	// The built-ins that take no patterns and no type arguments
 	// (`check_grammar.nika`'s `grammar_built_ins`, less `G_BUILTIN_WORD`,
 	// `members`, `fold` and `par_fold`).
-	rule G_PLAIN_BUILTIN -> winnow_grammar::Symbol = peek(G_PLAIN_BUILTIN_WORD) n:NAME -> { n }
+	rule G_PLAIN_BUILTIN -> parsing::Symbol = peek(G_PLAIN_BUILTIN_WORD) n:NAME -> { n }
 
 	rule G_PLAIN_BUILTIN_WORD = ("here" | "same_line" | "ident" | "raw_ident" | "string" | "char" | "any" | "digit" | "alpha1" | "hex_digit" | "multispace0" | "multispace1" | "line_ending" | "empty" | "eof" | "frame_end" | "refuse" | "byte" | "WS" | "i32" | "i64" | "u8" | "u32" | "u64" | "f32" | "f64") not(ident) -> { }
 
@@ -1802,7 +1726,7 @@ grammar ParserGrammar {
 
 	// One name, or a tuple of names nested as deep as it is written (ADR-patterns-v1,
 	// ADR-patterns-v1); `_` is a position of it.
-	rule let_names -> (Vec[winnow_grammar::Symbol], Vec[i64], Vec[bool]) =
+	rule let_names -> (Vec[parsing::Symbol], Vec[i64], Vec[bool]) =
 		v:variant_head -> { v }
 		| p:tuple_pattern -> {
 			let (names, shape, marks) = p
@@ -1811,7 +1735,7 @@ grammar ParserGrammar {
 		}
 
 	// A variant in a head, kept only to be refused (`NK1259`): shape `[-1]`.
-	rule variant_head -> (Vec[winnow_grammar::Symbol], Vec[i64], Vec[bool]) =
+	rule variant_head -> (Vec[parsing::Symbol], Vec[i64], Vec[bool]) =
 		pattern_path "(" first:tuple_pattern rest:tuple_pattern_tail* ")" -> {
 			let (names, _, marks) = pg_tuple_names(first, rest)
 			(names, [-1], marks.iter().map(fn(m) { false }).collect())
@@ -1820,19 +1744,19 @@ grammar ParserGrammar {
 	// Names in written order, the shape in prefix order (a tuple's width, `0`
 	// for a name), and for each name whether a `mut` stood in front of it
 	// (ADR-views-v5 D24, section 6, #1133). `(p)` is `p`.
-	rule tuple_pattern -> (Vec[winnow_grammar::Symbol], Vec[i64], Vec[bool]) =
+	rule tuple_pattern -> (Vec[parsing::Symbol], Vec[i64], Vec[bool]) =
 		n:let_name -> { ([n], [0], [false]) }
 		| "(" first:tuple_name_part rest:tuple_pattern_tail* ")" -> { pg_tuple_names(first, rest) }
 
-	rule tuple_name_part -> (Vec[winnow_grammar::Symbol], Vec[i64], Vec[bool]) =
+	rule tuple_name_part -> (Vec[parsing::Symbol], Vec[i64], Vec[bool]) =
 		p:tuple_pattern -> { p }
 		| KW_MUT n:let_name -> { ([n], [0], [true]) }
 
-	rule tuple_pattern_tail -> (Vec[winnow_grammar::Symbol], Vec[i64], Vec[bool]) = "," p:tuple_name_part -> {
+	rule tuple_pattern_tail -> (Vec[parsing::Symbol], Vec[i64], Vec[bool]) = "," p:tuple_name_part -> {
 		p
 	}
 
-	rule let_name -> winnow_grammar::Symbol =
+	rule let_name -> parsing::Symbol =
 		n:NAME -> { n }
 		| UNDERSCORE -> { intern("_") }
 
@@ -1883,7 +1807,7 @@ grammar ParserGrammar {
 			Block { stmts: [Spanned(Stmt::Expr(matched), pg_span(range))] }
 		}
 
-	rule ident_tail -> winnow_grammar::Symbol = "," n:NAME -> { n }
+	rule ident_tail -> parsing::Symbol = "," n:NAME -> { n }
 
 	rule assign_stmt -> Stmt =
 		target:target_tuple "=" value:expr -> {
@@ -1943,6 +1867,10 @@ grammar ParserGrammar {
 		}
 
 	// ---- expressions -------------------------------------------------------
+
+	// The expression in a hole of an `f"…"`, and the byte up to which the text
+	// is read: what stands after it isn't part of the expression.
+	entry rule hole -> (Expr, u32) = e:expr at:here -> { (e, at) }
 
 	entry rule expr -> Expr # "expression" = range:span(e:expr_bare) -> { pg_at(e, range) }
 
@@ -2024,13 +1952,13 @@ grammar ParserGrammar {
 			}
 		}
 
-	rule closure_params -> Vec[(bool, winnow_grammar::Symbol, ((Vec[winnow_grammar::Symbol], Vec[i64]), Span)?, Type?)] = head:closure_param tail:closure_param_tail
+	rule closure_params -> Vec[(bool, parsing::Symbol, ((Vec[parsing::Symbol], Vec[i64]), Span)?, Type?)] = head:closure_param tail:closure_param_tail
 		* -> { pg_cons(head, tail) }
 
 	// `_` is a lambda's argument (ADR-patterns-v1 D6), and so is a tuple pattern
 	// (ADR-patterns-v1): its parameter is named `__nikaia_tuple` and the byte it
 	// starts at, and `lambda` takes it apart first in the body.
-	rule closure_param -> (bool, winnow_grammar::Symbol, ((Vec[winnow_grammar::Symbol], Vec[i64]), Span)?, Type?) =
+	rule closure_param -> (bool, parsing::Symbol, ((Vec[parsing::Symbol], Vec[i64]), Span)?, Type?) =
 		mutable:kw_mut? name:NAME ty:closure_param_type? -> { (mutable != null, name, null, ty) }
 		| UNDERSCORE ty:closure_param_type? -> { (false, intern("_"), null, ty) }
 		| range:span(peek("(") pattern:closure_pattern ty:closure_param_type?) -> {
@@ -2043,18 +1971,18 @@ grammar ParserGrammar {
 
 	// A `tuple_pattern` with no `mut` in it, which is `NK1307`'s (ADR-views-v5
 	// D24).
-	rule closure_pattern -> (Vec[winnow_grammar::Symbol], Vec[i64], Vec[bool]) =
+	rule closure_pattern -> (Vec[parsing::Symbol], Vec[i64], Vec[bool]) =
 		n:let_name -> { ([n], [0], [false]) }
 		| "(" first:closure_pattern rest:closure_pattern_tail* ")" -> {
 			pg_tuple_names(first, rest)
 		}
 		| peek(KW_MUT let_name) => fail("NK1307: `mut` before one name") -> { ([], [], []) }
 
-	rule closure_pattern_tail -> (Vec[winnow_grammar::Symbol], Vec[i64], Vec[bool]) = "," p:closure_pattern -> {
+	rule closure_pattern_tail -> (Vec[parsing::Symbol], Vec[i64], Vec[bool]) = "," p:closure_pattern -> {
 		p
 	}
 
-	rule closure_param_tail -> (bool, winnow_grammar::Symbol, ((Vec[winnow_grammar::Symbol], Vec[i64]), Span)?, Type?) = "," p:closure_param -> {
+	rule closure_param_tail -> (bool, parsing::Symbol, ((Vec[parsing::Symbol], Vec[i64]), Span)?, Type?) = "," p:closure_param -> {
 		p
 	}
 
@@ -2853,7 +2781,7 @@ grammar ParserGrammar {
 			}
 		}
 
-	rule dsl_segment -> winnow_grammar::Symbol = "::" name:NAME -> { name }
+	rule dsl_segment -> parsing::Symbol = "::" name:NAME -> { name }
 
 	// The form that is gone (D5).
 	rule dsl_from_expr -> Expr = KW_DSL name:NAME KW_FROM fail("`dsl X from e` is no longer supported. Write `X::rule(e)`, naming the rule you want to start from.") -> {
@@ -2919,17 +2847,25 @@ grammar ParserGrammar {
 			let parts = pg_cons(head, tail)
 			MatchPattern::List(parts)
 		}
-		| "(" parts:match_part_list ")" -> { MatchPattern::Tuple { path: [], parts: parts } }
-		| path:pattern_path "(" parts:match_part_list ")" -> {
-			MatchPattern::Tuple { path: path, parts: parts }
+		| "(" parts:match_part_list ")" -> {
+			MatchPattern::Tuple { path: [], args: null, parts: parts }
 		}
-		| path:pattern_path "{" fields:pattern_fields rest:named_rest? ","? "}" -> {
-			MatchPattern::Named { path: path, fields: fields, rest: rest != null }
+		| head:pattern_head "(" parts:match_part_list ")" -> {
+			let (path, args) = head
+			MatchPattern::Tuple { path: path, args: args, parts: parts }
 		}
-		| path:pattern_path "{" ".." "}" -> {
-			MatchPattern::Named { path: path, fields: [], rest: true }
+		| head:pattern_head "{" fields:pattern_fields rest:named_rest? ","? "}" -> {
+			let (path, args) = head
+			MatchPattern::Named { path: path, args: args, fields: fields, rest: rest != null }
 		}
-		| path:pattern_path -> { MatchPattern::Path(path) }
+		| head:pattern_head "{" ".." "}" -> {
+			let (path, args) = head
+			MatchPattern::Named { path: path, args: args, fields: [], rest: true }
+		}
+		| head:pattern_head -> {
+			let (path, args) = head
+			MatchPattern::Path(path, args)
+		}
 
 	rule pattern_range_tail -> (bool, u32?, Expr) =
 		"..<" e:pattern_lit -> { (false, null, e) }
@@ -2945,7 +2881,7 @@ grammar ParserGrammar {
 	rule pattern_field -> PatternField =
 		name:NAME ":" pat:match_part -> { PatternField { name: name, pat: pat } }
 		| name:NAME -> {
-			PatternField { name: name, pat: MatchPattern::Path([name]) }
+			PatternField { name: name, pat: MatchPattern::Path([name], null) }
 		}
 
 	rule named_rest = "," ".." -> { }
@@ -2978,13 +2914,27 @@ grammar ParserGrammar {
 		| c:char_lit -> { c }
 		| n:int_lit -> { n }
 
-	rule pattern_path -> Vec[winnow_grammar::Symbol] = head:NAME tail:path_member
+	rule pattern_path -> Vec[parsing::Symbol] = head:NAME tail:path_member
 		* -> { pg_cons(head, tail) }
 
-	// A path's segment after `::`, a reserved word included.
-	rule path_member -> winnow_grammar::Symbol = "::" n:SEGMENT -> { n }
+	// A pattern may write its type's arguments after the name (ADR-generic-enums-v1 D9):
+	// `Mode[E]::Back(p)`, `lib::Mode[E]::Quiet`, `Slow[E] { n }`.
+	rule pattern_head -> (Vec[parsing::Symbol], PatternArguments?) =
+		path:pattern_path written:pattern_arguments? -> {
+			let (types, tail) = written ?? return (path, null)
+			let after = path.len()
+			let mut whole = path
+			whole.extend(tail)
+			(whole, PatternArguments { after: after, types: types })
+		}
 
-	rule ident_list -> Vec[winnow_grammar::Symbol] = head:NAME tail:ident_tail
+	rule pattern_arguments -> (Vec[Type], Vec[parsing::Symbol]) =
+		types:generic_type_args tail:path_member* -> { (types, tail) }
+
+	// A path's segment after `::`, a reserved word included.
+	rule path_member -> parsing::Symbol = "::" n:SEGMENT -> { n }
+
+	rule ident_list -> Vec[parsing::Symbol] = head:NAME tail:ident_tail
 		* -> { pg_cons(head, tail) }
 
 	// ---- brace-led forms ---------------------------------------------------
@@ -3025,7 +2975,7 @@ grammar ParserGrammar {
 			}
 		}
 
-	rule select_binding -> winnow_grammar::Symbol? =
+	rule select_binding -> parsing::Symbol? =
 		UNDERSCORE -> { null }
 		| n:NAME -> { n }
 
@@ -3142,25 +3092,6 @@ grammar ParserGrammar {
 	rule int_lit -> Expr = n:number_lit -> { pg_int(n) }
 
 	rule digits -> String = d:DIGIT_RUN -> { d }
-
-	// ---- the pieces the scan does not reach, one entry each, for the tests
-
-	entry rule exponent -> String = e:EXPONENT eof -> { e }
-	entry rule segment -> String = s:text(SEGMENT) eof -> { s.clone() }
-	entry rule g_builtin -> String = s:text(G_BUILTIN) eof -> { s.clone() }
-	entry rule f_text -> String = t:F_TEXT eof -> { t }
-	entry rule f_spec -> String = s:F_SPEC eof -> { s }
-	entry rule float -> String = f:FLOAT eof -> { f }
-	entry rule number -> String = n:number_lit eof -> { pg_number_text(n) }
-	entry rule negative_number -> String = n:negative_number_lit eof -> { pg_number_text(n) }
-	entry rule a_type -> Type = t:type_ref eof -> { t }
-	entry rule a_receiver -> Receiver = r:receiver eof -> { r }
-	entry rule generics -> Vec[GenericParam] = g:generic_list eof -> { g }
-	entry rule a_from -> winnow_grammar::Symbol = f:param_from eof -> { f }
-	// What follows a function's parameters, up to its body.
-	entry rule fn_tail -> ((Type?, Vec[winnow_grammar::Symbol])?, (bool, Vec[winnow_grammar::Symbol], bool)) =
-		promise_before_the_arrow? r:result_with_from? p:promise_after_the_type eof -> { (r, p) }
-	entry rule fn_word = async_before_fn? KW_FN eof -> { }
 }
 
 // Every comment of a source the grammar above reads, a `///` line among them,
@@ -3178,9 +3109,10 @@ grammar ParserComments {
 		range:span("//" until(line_ending)) -> { [pg_span(range)] }
 		| range:span(block_comment) -> { [pg_span(range)] }
 		| "f\"" found:f_part* "\"" -> { pg_joined(found) }
-		| "\"" string_char* "\"" -> { [] }
+		| "\"" ("\\" any | not("\"") not("\\") any)* "\"" -> { [] }
 		| "'" char_char+ "'" -> { [] }
 		| "dsl" not(ident) (not("{") any)* "{" until("} eod") "} eod" -> { [] }
+		| multispace1 -> { [] }
 		| ident -> { [] }
 		| any -> { [] }
 
@@ -3215,7 +3147,7 @@ grammar ParserComments {
 }
 
 // The spans of a source's comments, in order.
-fn pg_comments(source: String) -> Vec[Span] sync throws {
+pub fn pg_comments(source: String) -> Vec[Span] sync throws {
 	return ParserComments::comments(Bytes(source.bytes().collect()))
 }
 
@@ -3278,71 +3210,6 @@ fn pg_number_taken(n: ref Number) -> (u64, bool) sync throws {
 	}
 }
 
-fn pg_number_text(n: (u64, bool)) -> String sync {
-	let sign = if n.1 { "-" } else { "" }
-	return f"{sign}{n.0}"
-}
-
-// **The scan as text**, for the tests and for comparing with the Rust
-// grammar: each token as `kind word@start`, a `\n` before one a line break
-// stands in front of, or the refusal.
-pub fn pg_render(source: String) -> String sync {
-	let input = Bytes(source.bytes().collect())
-	let ts = ParserGrammar::tokens(input) catch {
-		return f"refused: {error}"
-	}
-	let mut parts: Vec[String] = Vec()
-	for t in ts {
-		let b = if t.broke { "\\n" } else { "" }
-		parts.push(f"{b}{pg_kind_text(t.kind)}@{t.start}")
-	}
-	return parts.join(" | ")
-}
-
-// **The scan counted**, for a whole program: how many tokens of each kind,
-// and how many stand after a line break.
-pub fn pg_count(source: String) -> String sync {
-	let input = Bytes(source.bytes().collect())
-	let ts = ParserGrammar::tokens(input) catch {
-		return f"refused: {error}"
-	}
-	let mut words = 0
-	let mut names = 0
-	let mut docs = 0
-	let mut literals = 0
-	let mut other = 0
-	let mut breaks = 0
-	for t in ts {
-		if t.broke { breaks += 1 }
-		match t.kind {
-			PgKind::Keyword(_) => { words += 1 }
-			PgKind::Reserved(_) => { words += 1 }
-			PgKind::Name(_) => { names += 1 }
-			PgKind::Underscore => { names += 1 }
-			PgKind::Doc(_) => { docs += 1 }
-			PgKind::Str(_) => { literals += 1 }
-			PgKind::Char(_) => { literals += 1 }
-			PgKind::Digits(_) => { literals += 1 }
-			PgKind::Other(_) => { other += 1 }
-		}
-	}
-	return f"{words} words, {names} names, {docs} docs, {literals} literals, {other} other, {breaks} after a line break"
-}
-
-fn pg_kind_text(kind: ref PgKind) -> String {
-	return match kind {
-		PgKind::Keyword(w) => f"kw {w}",
-		PgKind::Reserved(w) => f"res {w}",
-		PgKind::Name(w) => f"name {w}",
-		PgKind::Underscore => "_",
-		PgKind::Str(t) => f"str {t}",
-		PgKind::Char(t) => f"char {t}",
-		PgKind::Digits(t) => f"digits {t}",
-		PgKind::Doc(d) => f"doc {d.replace("\n", "\\n")}",
-		PgKind::Other(c) => f"other {c}",
-	}
-}
-
 // ---- what the function-head rules build -----------------------------------
 
 // A list from its first item and the rest, as `head tail*` reads one.
@@ -3355,16 +3222,16 @@ fn pg_cons[T](head: T, tail: Vec[T]) -> Vec[T] sync {
 // `sync` alone promises the function never pauses; `sync(f)` that it
 // pauses only where `f` does (ADR-288 D4).
 fn pg_promise(
-	s: Vec[winnow_grammar::Symbol]?,
+	s: Vec[parsing::Symbol]?,
 	can_throw: bool,
-) -> (bool, Vec[winnow_grammar::Symbol], bool) sync {
+) -> (bool, Vec[parsing::Symbol], bool) sync {
 	let by = s ?? return (false, [], can_throw)
 	return (by.is_empty(), by, can_throw)
 }
 
 // The `3` of `Array[f64, 3]` (ADR-152 D1): named by its digits, counted
 // where the value fits an `i64`.
-fn pg_count_type(name: winnow_grammar::Symbol, count: i64?) -> Type sync {
+fn pg_count_type(name: parsing::Symbol, count: i64?) -> Type sync {
 	return Type {
 		name: name,
 		generics: [],
@@ -3382,7 +3249,7 @@ fn pg_count_type(name: winnow_grammar::Symbol, count: i64?) -> Type sync {
 
 // `(A, B)`, its parts where a named type's arguments go; `(T)` is `T`,
 // which is how a function type takes a `?` of its own (#1117).
-fn pg_tuple(parts: Vec[Type], nullable: bool, name: winnow_grammar::Symbol) -> Type sync {
+fn pg_tuple(parts: Vec[Type], nullable: bool, name: parsing::Symbol) -> Type sync {
 	if parts.len() == 1 {
 		let mut inner = parts[0].clone()
 		inner.is_nullable = inner.is_nullable || nullable
@@ -3406,13 +3273,13 @@ fn pg_tuple(parts: Vec[Type], nullable: bool, name: winnow_grammar::Symbol) -> T
 // `fn(A, B) -> R sync throws` (ADR-277 D6): the parameters go where a
 // tuple's parts go, the rest into its `Code`.
 fn pg_code_type(
-	name: winnow_grammar::Symbol,
-	params: Vec[(winnow_grammar::Symbol?, Type, bool)],
-	result: (Type?, Vec[winnow_grammar::Symbol])?,
+	name: parsing::Symbol,
+	params: Vec[(parsing::Symbol?, Type, bool)],
+	result: (Type?, Vec[parsing::Symbol])?,
 	is_sync: bool,
 	can_throw: bool,
 ) -> Type sync {
-	let mut names: Vec[winnow_grammar::Symbol?] = Vec()
+	let mut names: Vec[parsing::Symbol?] = Vec()
 	let mut generics: Vec[Type] = Vec()
 	let mut keeps: Vec[bool] = Vec()
 	for p in params {
@@ -3452,148 +3319,6 @@ fn pg_mut_type(t: Type, written: bool) -> Type sync {
 	return out
 }
 
-// **One function-head rule run on a source, as text**, for the tests:
-// `kind` names the entry (`type`, `receiver`, `generics`, `from`, `tail`,
-// `fn`), and a refusal comes back as `refused: …`.
-pub fn pg_head(kind: String, source: String) -> String {
-	let input = Bytes(source.bytes().collect())
-	let words = winnow_grammar::InternerContext()
-	if kind == "type" {
-		let t = ParserGrammar::a_type(input; words: words) catch {
-			return pg_refused(f"{error}")
-		}
-		return pg_type_text(t, words)
-	}
-	if kind == "receiver" {
-		let r = ParserGrammar::a_receiver(input; words: words) catch {
-			return pg_refused(f"{error}")
-		}
-		return pg_receiver_text(r)
-	}
-	if kind == "generics" {
-		let gs = ParserGrammar::generics(input; words: words) catch {
-			return pg_refused(f"{error}")
-		}
-		let mut parts: Vec[String] = Vec()
-		for g in gs {
-			let mut bounds: Vec[String] = Vec()
-			for b in g.bounds {
-				bounds.push(words.resolve(b).clone())
-			}
-			let name = words.resolve(g.name)
-			parts.push(if bounds.is_empty() { f"{name}" } else { f"{name}: {bounds.join(" + ")}" })
-		}
-		return f"[{parts.join(", ")}]"
-	}
-	if kind == "from" {
-		let f = ParserGrammar::a_from(input; words: words) catch {
-			return pg_refused(f"{error}")
-		}
-		return f"from {words.resolve(f)}"
-	}
-	if kind == "tail" {
-		let (r, p) = ParserGrammar::fn_tail(input; words: words) catch {
-			return pg_refused(f"{error}")
-		}
-		let (ret, from) = r ?? (null, [])
-		return f"{pg_result_text(ret, from, words)}{pg_promise_text(p.0, p.1, p.2, words)}"
-	}
-	ParserGrammar::fn_word(input; words: words) catch {
-		return pg_refused(f"{error}")
-	}
-	return "fn"
-}
-
-fn pg_receiver_text(r: Receiver) -> String {
-	if r.is_keep {
-		return "keep self"
-	}
-	let m = if r.is_mut { "mut " } else { "" }
-	let v = if r.is_ref { "ref " } else { "" }
-	return f"{v}{m}self"
-}
-
-fn pg_result_text(
-	ret: Type?,
-	from: Vec[winnow_grammar::Symbol],
-	words: ref winnow_grammar::InternerContext,
-) -> String {
-	let t = ret ?? return ""
-	let mut names: Vec[String] = Vec()
-	for f in from {
-		names.push(words.resolve(f).clone())
-	}
-	let tail = if names.is_empty() { "" } else { f" from {names.join(" | ")}" }
-	return f" -> {pg_type_text(t, words)}{tail}"
-}
-
-fn pg_promise_text(
-	is_sync: bool,
-	by: Vec[winnow_grammar::Symbol],
-	can_throw: bool,
-	words: ref winnow_grammar::InternerContext,
-) -> String {
-	let mut names: Vec[String] = Vec()
-	for b in by {
-		names.push(words.resolve(b).clone())
-	}
-	let s = if is_sync { " sync" } else if names.is_empty() { "" } else {
-		f" sync({names.join(", ")})"
-	}
-	let t = if can_throw { " throws" } else { "" }
-	return f"{s}{t}"
-}
-
-// A type as it is written, a count (ADR-152 D1) as `#3`.
-fn pg_type_text(t: Type, words: ref winnow_grammar::InternerContext) -> String {
-	let mut args: Vec[String] = Vec()
-	for g in t.generics {
-		args.push(pg_type_text(g, words))
-	}
-	let code = t.code ?? return pg_plain_type_text(t, args, words)
-	let mut params: Vec[String] = Vec()
-	let mut i = 0
-	for a in args {
-		let k = if code.param_keeps[i] { "keep " } else { "" }
-		let n = match code.param_names[i] {
-			null => "",
-			name => f"{words.resolve(name)}: ",
-		}
-		params.push(f"{k}{n}{a}")
-		i += 1
-	}
-	let tail = pg_result_text(code.result, code.result_from, words)
-	let s = if code.is_sync { " sync" } else { "" }
-	let c = if code.can_throw { " throws" } else { "" }
-	let code_text = f"fn({params.join(", ")}){tail}{s}{c}"
-	return if t.is_nullable { f"({code_text})?" } else { code_text }
-}
-
-// A type that is no function type: a tuple, a count or a name.
-fn pg_plain_type_text(
-	t: Type,
-	args: Vec[String],
-	words: ref winnow_grammar::InternerContext,
-) -> String {
-	let q = if t.is_nullable { "?" } else { "" }
-	if t.is_tuple {
-		return f"({args.join(", ")}){q}"
-	}
-	let view = if t.is_view { "ref " } else { "" }
-	let m = if t.is_mut { "mut " } else { "" }
-	let list = if args.is_empty() { "" } else { f"[{args.join(", ")}]" }
-	return match t.count {
-		null => f"{view}{m}{words.resolve(t.name)}{list}{q}",
-		n => f"#{n}",
-	}
-}
-
-// A refusal's first line: the message and where.
-fn pg_refused(message: String) -> String {
-	let at = message.find("\n") ?? return f"refused: {message}"
-	return f"refused: {message.before(at.start)}"
-}
-
 // ---- what the syntactic rules build ----------------------------------------
 
 // One entry of an `impl`'s body: a method, or an associated type fixed
@@ -3613,7 +3338,7 @@ enum PgTraitEntry {
 // A parameter's bounds, their arguments and the associated types they fix,
 // one list a bound.
 struct PgBounds {
-	names: Vec[winnow_grammar::Symbol],
+	names: Vec[parsing::Symbol],
 	args: Vec[Vec[Type]],
 	fixes: Vec[Vec[FixedType]],
 }
@@ -3630,12 +3355,12 @@ impl PgBounds {
 enum PgMembersOption {
 	Null(Spanned[Pattern]),
 	Unknown(Spanned[Pattern]),
-	Name(winnow_grammar::Symbol),
+	Name(parsing::Symbol),
 }
 
 // A rule `members` is given by its name, with the values it is called with.
 fn pg_members_rule(
-	name: winnow_grammar::Symbol,
+	name: parsing::Symbol,
 	values: (Vec[Expr], Vec[ConfigArg])?,
 	at: Span,
 ) -> Spanned[Pattern] {
@@ -3659,7 +3384,7 @@ struct PgBoundEnd {
 // A loop's `catch`: the error's name, its block, and whether the block is
 // arms over `error`.
 struct PgLoopCatch {
-	caught: winnow_grammar::Symbol?,
+	caught: parsing::Symbol?,
 	handler: Block?,
 	armed: bool,
 }
@@ -3683,6 +3408,7 @@ fn pg_joined(lists: Vec[Vec[Span]]) -> Vec[Span] sync {
 	return lists.iter().flat_map(fn(l) { l.iter() }).map(fn(s) { s.clone() }).collect()
 }
 
+@inline
 fn pg_span(range: text::Span) -> Span sync {
 	return Span { start: range.start, end: range.end }
 }
@@ -3960,12 +3686,12 @@ fn pg_choice(
 	return Spanned(Pattern::Choice(pg_cons(head, tail)), span)
 }
 
-fn pg_generic_param(name: winnow_grammar::Symbol, bounds: PgBounds?) -> GenericParam sync {
+fn pg_generic_param(name: parsing::Symbol, bounds: PgBounds?) -> GenericParam sync {
 	let of = bounds ?? PgBounds::none()
 	return GenericParam { name: name, bounds: of.names, bound_args: of.args, fixes: of.fixes }
 }
 
-fn pg_bounds(all: Vec[(winnow_grammar::Symbol, Vec[(Type?, FixedType?)])]) -> PgBounds sync {
+fn pg_bounds(all: Vec[(parsing::Symbol, Vec[(Type?, FixedType?)])]) -> PgBounds sync {
 	let mut bounds = PgBounds::none()
 	for (name, of) in all.drain() {
 		bounds.names.push(name)
@@ -3989,7 +3715,7 @@ fn pg_bounds(all: Vec[(winnow_grammar::Symbol, Vec[(Type?, FixedType?)])]) -> Pg
 
 // A plain type of the name `name` and the arguments `generics`, or the tuple
 // of them.
-fn pg_type(name: winnow_grammar::Symbol, generics: Vec[Type], tuple: bool) -> Type sync {
+fn pg_type(name: parsing::Symbol, generics: Vec[Type], tuple: bool) -> Type sync {
 	return Type {
 		name: name,
 		generics: generics,
@@ -4006,7 +3732,7 @@ fn pg_type(name: winnow_grammar::Symbol, generics: Vec[Type], tuple: bool) -> Ty
 }
 
 fn pg_impl_type(
-	name: winnow_grammar::Symbol,
+	name: parsing::Symbol,
 	head: (Type, PgBounds),
 	tail: Vec[(Type, PgBounds)],
 ) -> (Type, Vec[GenericParam]) sync {
@@ -4026,7 +3752,7 @@ fn pg_impl_type(
 fn pg_impl_types(
 	first: (Type, Vec[GenericParam]),
 	rest: (Type, Vec[GenericParam])?,
-) -> (winnow_grammar::Symbol?, Vec[Type], (Type, Vec[GenericParam])) sync {
+) -> (parsing::Symbol?, Vec[Type], (Type, Vec[GenericParam])) sync {
 	let target = rest ?? return (null, [], first)
 	return (first.0.name, first.0.generics, target)
 }
@@ -4066,13 +3792,13 @@ fn pg_jump(jump: (Stmt, Expr?), span: Span) -> Spanned[Stmt] sync {
 
 // The parts of a tuple of names; `(p)` is `p`.
 fn pg_tuple_names(
-	first: (Vec[winnow_grammar::Symbol], Vec[i64], Vec[bool]),
-	rest: Vec[(Vec[winnow_grammar::Symbol], Vec[i64], Vec[bool])],
-) -> (Vec[winnow_grammar::Symbol], Vec[i64], Vec[bool]) sync {
+	first: (Vec[parsing::Symbol], Vec[i64], Vec[bool]),
+	rest: Vec[(Vec[parsing::Symbol], Vec[i64], Vec[bool])],
+) -> (Vec[parsing::Symbol], Vec[i64], Vec[bool]) sync {
 	if rest.is_empty() {
 		return first
 	}
-	let mut names: Vec[winnow_grammar::Symbol] = []
+	let mut names: Vec[parsing::Symbol] = []
 	let mut shape: Vec[i64] = [1 + rest.len()]
 	let mut marks: Vec[bool] = []
 	for (n, s, m) in pg_cons(first, rest).drain() {
@@ -4191,7 +3917,7 @@ fn pg_one_or_tuple(parts: Vec[Expr]) -> Expr sync {
 // `Summary::new` is a path, `println(…)` a call, `acc` a variable; a trailing
 // lambda is a call's last argument (Part I 5.3), or its only one.
 fn pg_path(
-	path: Vec[winnow_grammar::Symbol],
+	path: Vec[parsing::Symbol],
 	types: Expr?,
 	args: (Vec[Expr], Vec[ConfigArg])?,
 	lambda: Expr?,

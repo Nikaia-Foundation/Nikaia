@@ -24,6 +24,7 @@
 // holes are read by the parser only, so they are asked for (`holes_of`).
 
 use std::collections
+use std::parsing
 
 /// What the lowering does at a give-up: an assignment written as a binding of
 /// its own (by the statement's first byte, with whether that binding is
@@ -71,7 +72,7 @@ pub struct VcAnswer {
 /// the `let`s that lend a place, and the `??`s that lend their left side, by
 /// the id of the `??` or of its fallback (`vc_coalesced`).
 pub struct VcAsk {
-	pub names: ref winnow_grammar::InternerContext,
+	pub names: ref parsing::InternerContext,
 	/// The names a `use` gave the packages, by alias: the ledgers are keyed
 	/// by the package's own (`vc_key`).
 	pub aliases: ref collections::BTreeMap[String, String],
@@ -691,7 +692,7 @@ fn vc_rooted(expr: ref Expr, name: String, ask: ref VcAsk) -> bool {
 
 /// The place a read names, down its fields (`walk.state.summaries` for
 /// `walk.state.summaries[k]`): an element is read as part of its container.
-fn vc_path_of(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> String sync {
+fn vc_path_of(expr: ref Expr, words: ref parsing::InternerContext) -> String sync {
 	return match expr {
 		Expr::Variable(name, _) => words.resolve(name).clone(),
 		Expr::Field { base, name, .. } => f"{vc_path_of(base, words)}.{words.resolve(name)}",
@@ -705,7 +706,7 @@ fn vc_path_of(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> Str
 /// **The place Rust borrows where `expr` is lent** (#4926): an element is
 /// reached through its whole list, so `ps[0].a` and `ps[1].b` both borrow
 /// `ps`, whatever fields follow; `p.a` borrows `p.a` alone.
-fn vc_lent_path(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> String sync {
+fn vc_lent_path(expr: ref Expr, words: ref parsing::InternerContext) -> String sync {
 	let element = vc_element_of(expr, words)
 	return if element == "" { vc_path_of(expr, words) } else { element }
 }
@@ -2124,7 +2125,7 @@ fn vc_walk_part(
 /// A method call, or a call of a field that holds a function, pushed to `out`.
 fn vc_method_call_at(
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	args: ref Vec[Expr],
 	safe: bool,
 	ask: ref VcAsk,
@@ -2461,7 +2462,7 @@ fn vc_mentions_stmt(
 fn stmt_names_name(
 	stmt: ref Stmt,
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> bool {
 	return match stmt {
@@ -2485,7 +2486,7 @@ fn stmt_names_name(
 fn expr_names_name(
 	expr: ref Expr,
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> bool {
 	match expr {
@@ -2524,7 +2525,7 @@ fn expr_names_name(
 fn stmt_mentions_name(
 	stmt: ref Stmt,
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> bool {
 	if stmt_names_name(stmt, name, words, holes_of) {
@@ -2818,7 +2819,7 @@ fn vc_changes_argument(callee: String?, index: i64, ask: ref VcAsk) -> bool {
 fn vc_reads_path(
 	expr: ref Expr,
 	path: String,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> bool {
 	let place = match expr {
@@ -2896,9 +2897,9 @@ fn vc_is_root(name: String, path: String) -> bool {
 
 /// Whether one of `bound` is the variable the place `path` starts at.
 fn vc_binds_root(
-	bound: ref Vec[winnow_grammar::Symbol],
+	bound: ref Vec[parsing::Symbol],
 	path: String,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 ) -> bool {
 	return bound.iter().any(fn(name) { vc_is_root(names.resolve(name), path) })
 }
@@ -2907,7 +2908,7 @@ fn vc_binds_root(
 fn vc_indices_read_path(
 	expr: ref Expr,
 	path: String,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> bool {
 	return match expr {
@@ -2923,7 +2924,7 @@ fn vc_indices_read_path(
 fn vc_block_reads_path(
 	block: ref Block,
 	path: String,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> bool {
 	for each in block.stmts {
@@ -3305,7 +3306,7 @@ fn vc_view_indices(
 
 /// The place Rust borrows to reach the element `expr` is, or lies in: `ps`
 /// for `ps[0].l`, `self.w` for `self.w[a][b]`; `""` where it is in none.
-fn vc_element_of(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> String sync {
+fn vc_element_of(expr: ref Expr, words: ref parsing::InternerContext) -> String sync {
 	return match expr {
 		Expr::Index { base, .. } => {
 			let before = vc_element_of(base, words)
@@ -4149,7 +4150,13 @@ fn vc_view_of(
 			}
 			// **`text.bytes` points into `text`** (ADR-views-v5 D9, #4866).
 			if ask.receiver_views.contains(id_of(value) as i64) {
-				return vc_text_view(at, name, base, outer, ask)
+				// A view a field keeps, `make(input.source, input.state)`, is
+				// copied out of it: it points into what the field views.
+				return if vc_reads_a_text(value, ask) {
+					vc_text_view(at, name, base, outer, ask)
+				} else {
+					vc_field_view(at, name, value, outer, ask)
+				}
 			}
 			if !ask.lent.contains(at.start as i64) {
 				// A struct of views taken out of a struct (#5208).
@@ -4233,6 +4240,22 @@ fn vc_view_of(
 			let key = vc_key(callee, ask)
 			let contract = ask.own.functions[key] ?? ask.library.functions[key] ?? return null
 			let signature = contract.signature ?? return null
+			// **What a function reads out of the text its parameter views**
+			// (`views_through`, #5899), as a method does of its receiver.
+			if contract.views_through && contract.borrows.len() == 1 {
+				let index = vc_param_index(signature, contract.borrows[0])
+				if index >= 0 && index < args.len() {
+					match args[index] {
+						Expr::Variable(given, _) => return vc_kept_past(
+							at,
+							name,
+							ask.names.resolve(given),
+							outer,
+						),
+						else => {},
+					}
+				}
+			}
 			let mut roots: collections::BTreeSet[String] = collections::BTreeSet()
 			let mut parts: collections::BTreeSet[String] = collections::BTreeSet()
 			let mut way_out: collections::BTreeMap[String, String] = collections::BTreeMap()
@@ -4381,12 +4404,7 @@ fn vc_view_of(
 			// the receiver: `let r = c.rest()` is as `let r = c` for a change.
 			let past = vc_past_receiver(value, ask)
 			if past != "" {
-				let mut kept = vc_all_named(past, outer) ?? return null
-				kept.from = f"`{name}` keeps the views of `{past}` here"
-				kept.help = f"Use `{name}` before this change."
-				kept.name = name.clone()
-				kept.made = at.clone()
-				return kept
+				return vc_kept_past(at, name, past, outer)
 			}
 			let mut view = vc_text_view(at, name, receiver, outer, ask) ?? return null
 			view.unsure = view.unsure || ask.view_holders.contains(id_of(receiver) as i64)
@@ -4810,7 +4828,7 @@ fn vc_joined(held: VcView?, part: VcView?, at: ref Span, name: String) -> VcView
 pub fn vc_entry_map(
 	receiver: ref Expr,
 	entries: ref collections::BTreeSet[i64],
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 ) -> ref Expr? sync {
 	if !entries.contains(id_of(receiver) as i64) {
 		return null
@@ -6206,6 +6224,18 @@ fn vc_stored_in(
 	}
 }
 
+/// The view `name` is of what the variable `past` views and not of `past`
+/// itself (`views_through`, #5897): `let r = c.rest()` is as `let r = c` for a
+/// change. None where `past` views nothing the body holds.
+fn vc_kept_past(at: ref Span, name: String, past: String, outer: ref Vec[VcView]) -> VcView? {
+	let mut kept = vc_all_named(past, outer) ?? return null
+	kept.from = f"`{name}` keeps the views of `{past}` here"
+	kept.help = f"Use `{name}` before this change."
+	kept.name = name.clone()
+	kept.made = at.clone()
+	return kept
+}
+
 /// The variable a method call reads past (`views_through`, #5897): `c` of
 /// `c.rest()` and of `c.rest().trim()`, whose result points into what `c`
 /// views and not into `c`. Empty for any other value.
@@ -6542,7 +6572,12 @@ fn vc_block_from(
 				null
 			}
 			let whole = !views[v].exclusive && !views[v].pointer
-			let (read, replaced) = vc_read_after(block, j + 1, name, whole, ask, holes_of)
+			// A `let` of the same name here: what follows reads that one.
+			let (read, replaced) = if vc_lets_name(stmt.node, name, ask) {
+				(null, false)
+			} else {
+				vc_read_after(block, j + 1, name, whole, ask, holes_of)
+			}
 			let mut used = if replaced { null } else { read ?? around }
 			if used == null && !replaced && here && !bound.contains(name) {
 				used = vc_read_beyond(block, name, walk.later)
@@ -7437,7 +7472,7 @@ fn vc_arm_view(
 	ask: ref VcAsk,
 ) -> VcView? {
 	let name = match pattern {
-		MatchPattern::Path(segments) => {
+		MatchPattern::Path(segments, ..) => {
 			if segments.len() != 1 {
 				return null
 			}

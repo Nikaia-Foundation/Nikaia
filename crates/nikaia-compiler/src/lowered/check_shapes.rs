@@ -32,10 +32,10 @@ pub(crate) fn shapes_lends_from_a_binding(world: &CheckWorld<'_, '_, '_, '_, '_,
     match expr {
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            let name = world.words.resolve(method);
+            let name = world.words.resolve(&method);
             if name == "find" {
                 return match receiver {
-                    Expr::MethodCall { receiver: inner, method: iter, .. } => { let inner = nikaia_std::boxed::open(inner); let iter = *iter; world.words.resolve(iter) == "iter" && roots_in_a_binding(inner) },
+                    Expr::MethodCall { receiver: inner, method: iter, .. } => { let inner = nikaia_std::boxed::open(inner); let iter = *iter; world.words.resolve(&iter) == "iter" && roots_in_a_binding(inner) },
                     _ => false,
                 };
             }
@@ -70,7 +70,7 @@ pub(crate) fn shapes_is_otherwise(pattern: &MatchPattern) -> bool { matches!(pat
 pub(crate) fn catches_everything(pattern: &MatchPattern) -> bool {
     match pattern {
         MatchPattern::Otherwise => true,
-        MatchPattern::Path(path) => path.len() == 1,
+        MatchPattern::Path(path, args) => path.len() == 1 && args.is_none(),
         MatchPattern::Or(alternatives) => any_catches_everything(alternatives),
         _ => false,
     }
@@ -223,7 +223,7 @@ impl CheckState {
     pub(crate) fn a_panic(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         let plain = match expr {
             Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
-                Expr::Variable(name, _) => { let name = *name; world.words.resolve(name) == "panic" && self.lookup("panic").is_none() && !world.own.functions.contains_key("panic") },
+                Expr::Variable(name, _) => { let name = *name; world.words.resolve(&name) == "panic" && self.lookup("panic").is_none() && !world.own.functions.contains_key("panic") },
                 _ => false,
             } },
             _ => false,
@@ -239,7 +239,7 @@ impl CheckState {
         };
         let called = match check_core_call_free_callee(world, func) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let local = match func {
-            Expr::Variable(name, _) => { let name = *name; self.lookup(world.words.resolve(name)).is_some() },
+            Expr::Variable(name, _) => { let name = *name; self.lookup(world.words.resolve(&name)).is_some() },
             _ => false,
         };
         if called == "" || local { return false; }

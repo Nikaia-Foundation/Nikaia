@@ -8,10 +8,11 @@
 // constructors, then `std`'s, then a described crate's.
 
 use std::collections
+use std::parsing
 
 /// The name a call's callee is written with: a variable, or a path joined with
 /// `::`. Nothing else is a name.
-fn call_written_name(words: ref winnow_grammar::InternerContext, func: ref Expr) -> String? {
+fn call_written_name(words: ref parsing::InternerContext, func: ref Expr) -> String? {
 	match func {
 		Expr::Variable(name, _) => {
 			return words.resolve(name).clone()
@@ -37,7 +38,7 @@ fn call_written_name(words: ref winnow_grammar::InternerContext, func: ref Expr)
 /// a call on a type parameter goes to (`through`, `bound_calls`, #5871), else
 /// the name written, with this file's aliases resolved.
 fn call_asked_name(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	through: ref collections::BTreeMap[i64, String],
 	func: ref Expr,
@@ -58,7 +59,7 @@ fn call_asked_name(
 /// a function of its name: `null`.
 fn call_pausing_key(
 	code: ref collections::BTreeSet[i64],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	through: ref collections::BTreeMap[i64, String],
 	own: ref Ledger,
@@ -117,7 +118,7 @@ fn call_fails_state(ledger: ref Ledger, name: String) -> i64 {
 /// fails (`run_code_fails`): no.
 fn call_can_fail(
 	code: ref collections::BTreeSet[i64],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	through: ref collections::BTreeMap[i64, String],
 	own: ref Ledger,
@@ -146,7 +147,7 @@ fn call_can_fail(
 /// The name the callee of a call (or of a `?` on one) is written with, with
 /// this file's aliases resolved.
 fn call_callee_name(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	through: ref collections::BTreeMap[i64, String],
 	expr: ref Expr,
@@ -170,7 +171,7 @@ fn call_callee_name(
 /// a call by name adds its callee's `throws`, and any other adds the unnamed
 /// error, which is what the absence of a claim lowers to a box for.
 fn call_joined_throws(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	through: ref collections::BTreeMap[i64, String],
 	own: ref Ledger,
@@ -215,7 +216,7 @@ fn call_throws_of(ledger: ref Ledger, name: String) -> Vec[String]? {
 
 /// Whether the function written `name` or `Type::name` returns an `Either`.
 fn call_returns_either(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	function: String,
 ) -> bool {
@@ -225,7 +226,7 @@ fn call_returns_either(
 /// What the function written `name` or `Type::name` returns: 0 no
 /// `Either`, 1 an `EitherText`, 2 an `EitherText?` (#2417).
 fn call_either_kind(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	function: String,
 ) -> i64 {
@@ -271,8 +272,8 @@ fn call_either_kind(
 }
 
 fn call_fn_either_kind(
-	words: ref winnow_grammar::InternerContext,
-	name: ref winnow_grammar::Symbol?,
+	words: ref parsing::InternerContext,
+	name: ref parsing::Symbol?,
 	ret_type: ref Type?,
 	own: String,
 ) -> i64 {

@@ -3,14 +3,14 @@
 // the symbol in a field or a variant; an entry that interns only on the way,
 // its result holding no symbol, still runs without `words:`.
 
-use std::winnow_grammar
+use std::parsing
 
 struct Named {
-    name: winnow_grammar::Symbol,
+    name: parsing::Symbol,
 }
 
 enum Word {
-    Plain(winnow_grammar::Symbol),
+    Plain(parsing::Symbol),
 }
 
 struct Counted {
@@ -25,7 +25,7 @@ grammar Names {
 }
 
 fn main() throws {
-    let words = winnow_grammar::InternerContext()
+    let words = parsing::InternerContext()
     let named = Names::named(Bytes("ab".bytes().collect()); words: words) catch {
         println("refused")
         return

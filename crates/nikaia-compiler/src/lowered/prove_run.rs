@@ -73,15 +73,15 @@ impl nikaia_std::block::DeepSize for ProveWalked {
 }
 
 pub(crate) fn prove_text_lets(lets: &collections::BTreeMap<i64, String>) -> collections::BTreeMap<i64, String> {
-    lets.iter().map(|__nikaia_tuple5713| {
-        let (at, ty) = __nikaia_tuple5713; let at = nikaia_std::num::value(at);
+    lets.iter().map(|__nikaia_tuple5730| {
+        let (at, ty) = __nikaia_tuple5730; let at = nikaia_std::num::value(at);
         (at, if ::core::convert::AsRef::<str>::as_ref(&(ty)) == ::core::convert::AsRef::<str>::as_ref(&("str")) { String::from("String") } else { nikaia_std::block::Text::from(ty.to_string()) })
     }).collect()
 }
 
 pub(crate) fn prove_text_callees(callees: &collections::BTreeMap<i64, String>, library: &Ledger) -> collections::BTreeMap<i64, String> {
-    callees.iter().map(move |__nikaia_tuple6115| {
-        let (at, callee) = __nikaia_tuple6115; let at = nikaia_std::num::value(at);
+    callees.iter().map(move |__nikaia_tuple6132| {
+        let (at, callee) = __nikaia_tuple6132; let at = nikaia_std::num::value(at);
         (at, prove_text_callee(callee, library))
     }).collect()
 }
@@ -100,7 +100,7 @@ pub(crate) fn prove_text_callee(callee: &str, library: &Ledger) -> String {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn prove_comptimes_of(program: &Program, words: &winnow_grammar::InternerContext, values: &collections::BTreeMap<i64, (String, String)>, whole_lets: &collections::BTreeMap<i64, String>, method_callees: &collections::BTreeMap<i64, String>, field_owners: &collections::BTreeMap<i64, String>, outside: &ProverOutside, zero_divisors: &collections::BTreeSet<i64>, arithmetic: &collections::BTreeMap<i64, String>, divisions: &collections::BTreeMap<i64, String>, unfit_numbers: &collections::BTreeSet<i64>, map_indices: &collections::BTreeSet<i64>, failures: ProveFailures, library: &Ledger) -> ProveComptimes {
+pub fn prove_comptimes_of(program: &Program, words: &parsing::InternerContext, values: &collections::BTreeMap<i64, (String, String)>, whole_lets: &collections::BTreeMap<i64, String>, method_callees: &collections::BTreeMap<i64, String>, field_owners: &collections::BTreeMap<i64, String>, outside: &ProverOutside, zero_divisors: &collections::BTreeSet<i64>, arithmetic: &collections::BTreeMap<i64, String>, divisions: &collections::BTreeMap<i64, String>, unfit_numbers: &collections::BTreeSet<i64>, map_indices: &collections::BTreeSet<i64>, failures: ProveFailures, library: &Ledger) -> ProveComptimes {
     let mut found = ProveComptimes { by_name: collections::BTreeMap::new(), at: collections::BTreeMap::new(), whole_lets: prove_text_lets(whole_lets), method_callees: prove_text_callees(method_callees, library), field_owners: field_owners.copy_owned(), outside: outside.clone(), zero_divisors: zero_divisors.copy_owned(), arithmetic: arithmetic.copy_owned(), divisions: divisions.copy_owned(), unfit_numbers: unfit_numbers.copy_owned(), map_indices: map_indices.copy_owned(), failures };
     for (at, (below, written)) in values.iter() {
         let at = *at;
@@ -113,7 +113,7 @@ pub fn prove_comptimes_of(program: &Program, words: &winnow_grammar::InternerCon
             Item::Comptime { name, .. } => {
                 let name = *name;
                 let value = match found.at.remove(&(item.span.start as i64)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                found.by_name.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()), value);
+                found.by_name.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()), value);
             },
             _ => { },
         }
@@ -126,7 +126,7 @@ pub(crate) fn prove_whole(below: &str) -> bool { nikaia_std::list::contains(&vec
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub fn prove_rounds(program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, claims: &collections::BTreeSet<(i64, i64)>, comptimes: &ProveComptimes, run: &Option<nikaia_std::func::Kept<dyn ::core::ops::Fn(&Expr, &str, &[i64]) -> ProveClaimRun + '_>>, asked_so_far: &mut impl ::core::ops::FnMut() -> ProofsSoFar, invariants_here: &mut impl ::core::ops::FnMut() -> collections::BTreeMap<i64, String>, ask_again_from: &mut impl ::core::ops::FnMut(&ProofsSoFar), record: &mut impl ::core::ops::FnMut(&collections::BTreeMap<i64, String>), searched: &mut impl ::core::ops::FnMut(&ProverState), counted: &mut impl ::core::ops::FnMut(&ProverState), ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, related_of: &mut impl ::core::ops::FnMut() -> ProveRelated) -> ProveWalked {
+pub fn prove_rounds(program: &Program, words: &parsing::InternerContext, own: &Ledger, library: &Ledger, claims: &collections::BTreeSet<(i64, i64)>, comptimes: &ProveComptimes, run: &Option<nikaia_std::func::Kept<dyn ::core::ops::Fn(&Expr, &str, &[i64]) -> ProveClaimRun + '_>>, asked_so_far: &mut impl ::core::ops::FnMut() -> ProofsSoFar, invariants_here: &mut impl ::core::ops::FnMut() -> collections::BTreeMap<i64, String>, ask_again_from: &mut impl ::core::ops::FnMut(&ProofsSoFar), record: &mut impl ::core::ops::FnMut(&collections::BTreeMap<i64, String>), searched: &mut impl ::core::ops::FnMut(&ProverState), counted: &mut impl ::core::ops::FnMut(&ProverState), ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, related_of: &mut impl ::core::ops::FnMut() -> ProveRelated) -> ProveWalked {
     let mut related = ProveRelated { here: collections::BTreeMap::new(), beside: collections::BTreeMap::new() };
     let mut searched_related = false;
     let mut pinned = comptimes.by_name.copy_owned();
@@ -211,7 +211,7 @@ pub(crate) fn prove_state(pinned: &collections::BTreeMap<String, i64>, comptimes
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prove_walked(program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, claims: &collections::BTreeSet<(i64, i64)>, state: ProverState, related: &ProveRelated, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> ProveWalked {
+pub(crate) fn prove_walked(program: &Program, words: &parsing::InternerContext, own: &Ledger, library: &Ledger, claims: &collections::BTreeSet<(i64, i64)>, state: ProverState, related: &ProveRelated, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> ProveWalked {
     let mut walk = ProverWalk { state, arena: logic::TermArena::empty(), held: collections::BTreeMap::new(), reaches: collections::BTreeMap::new(), findings: vec![], claims: claims.copy_owned(), std_claims: collections::BTreeMap::new(), outside: collections::BTreeMap::new(), raw_paths: collections::BTreeMap::new(), raw_sites: vec![], raw_calls: vec![], raw_relays: vec![], leaving: ProverLeaving::of(program, own, words), free_functions: prove_free_functions(program, words), rule_loops: collections::BTreeMap::new(), reshaped: collections::BTreeSet::new(), ordered: collections::BTreeMap::new(), changed_inside: vec![], choosing: -1, choosing_at: 0, chosen: vec![], past_exit: collections::BTreeSet::new(), related: collections::BTreeMap::new(), related_params: collections::BTreeMap::new() };
     prove_related(&mut walk, related, program, words, own);
     prover_pin_cases(&mut walk.state.pinned, program, words);
@@ -220,8 +220,8 @@ pub(crate) fn prove_walked(program: &Program, words: &winnow_grammar::InternerCo
 }
 
 pub fn prove_left_open(walk: &ProverWalk) -> bool {
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walk.held.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple17752| {
-        let (_, how) = __nikaia_tuple17752;
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walk.held.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple17748| {
+        let (_, how) = __nikaia_tuple17748;
         matches!(how, ClaimHeld::AtRunTime(_))
     }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
@@ -239,7 +239,7 @@ impl nikaia_std::block::DeepSize for ProveRelated {
 }
 
 #[inline(always)]
-pub(crate) fn prove_related(walk: &mut ProverWalk, related: &ProveRelated, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger) {
+pub(crate) fn prove_related(walk: &mut ProverWalk, related: &ProveRelated, program: &Program, words: &parsing::InternerContext, own: &Ledger) {
     for (name, found) in related.here.iter() {
         let key = nikaia_std::block::Text::from(name.replace('.', "::"));
         let function = match prover_summed_function(program, words, &key) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -300,7 +300,7 @@ pub(crate) fn prove_relations(walk: &mut ProverWalk, found: &BoundsReturns, para
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn prove_free_functions(program: &Program, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+pub(crate) fn prove_free_functions(program: &Program, words: &parsing::InternerContext) -> collections::BTreeSet<String> {
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
     for item in program.items.iter() {
         match &item.node {
@@ -308,7 +308,7 @@ pub(crate) fn prove_free_functions(program: &Program, words: &winnow_grammar::In
                 let name = *name;
                 if receiver.is_none() {
                     let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    names.insert(nikaia_std::block::Text::from(words.resolve(symbol).to_string()));
+                    names.insert(nikaia_std::block::Text::from(words.resolve(&symbol).to_string()));
                 }
             },
             _ => { },
@@ -317,7 +317,7 @@ pub(crate) fn prove_free_functions(program: &Program, words: &winnow_grammar::In
     names
 }
 
-pub(crate) fn prove_summaries(walk: &ProverWalk, program: &Program, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, Ensured> {
+pub(crate) fn prove_summaries(walk: &ProverWalk, program: &Program, words: &parsing::InternerContext) -> collections::BTreeMap<String, Ensured> {
     let mut out: collections::BTreeMap<String, Ensured> = collections::BTreeMap::new();
     for (key, exits) in walk.state.summaries.iter() {
         let function = match prover_summed_function(program, words, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -347,7 +347,7 @@ pub fn prove_model(held: &logic::TermArena, facts: &[i64], goal: i64, asked: Pro
     if logic::lg_verify_model(held, facts, goal, &model) { Some(model.values) } else { None }
 }
 
-pub fn prove_implies(from: &[String], to: &[String], names: &collections::BTreeSet<String>, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> bool {
+pub fn prove_implies(from: &[String], to: &[String], names: &collections::BTreeSet<String>, ask: impl ::core::ops::FnOnce(&logic::TermArena, &[i64], i64) -> SolverAnswer, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> bool {
     if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match to.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |c| { nikaia_std::list::contains(&from, &c) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return true; }
     let mut arena = logic::TermArena::empty();
     let mut facts: Vec<i64> = vec![];
@@ -394,7 +394,7 @@ pub(crate) fn published_into(contract: &mut FnContract, found: &Published) {
     for required in found.requires.iter() { if !nikaia_std::list::contains(&contract.requires, &required) { contract.requires.push(nikaia_std::block::Text::from(required.to_string())); } }
 }
 
-pub fn prove_outside(program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, method_callees: &collections::BTreeMap<i64, String>, field_owners: &collections::BTreeMap<i64, String>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> ProverOutside {
+pub fn prove_outside(program: &Program, words: &parsing::InternerContext, own: &Ledger, library: &Ledger, method_callees: &collections::BTreeMap<i64, String>, field_owners: &collections::BTreeMap<i64, String>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> ProverOutside {
     let mut state = ProverState::fresh();
     state.method_callees = method_callees.copy_owned();
     state.field_owners = field_owners.copy_owned();

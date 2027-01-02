@@ -2,8 +2,8 @@
 //! generates** — issue #178,
 //! Part II 10.2 A.
 //!
-//! **It is not interpreted, and that is the whole entry.** `winnow-grammar` is
-//! a code generator with no interpreter in it, so walking the grammar tree here
+//! **It is not interpreted, and that is the whole entry.** The parser generator
+//! is a code generator with no interpreter in it, so walking the grammar tree here
 //! would be a *second implementation of the same semantics* — and Part II
 //! 10.2's promise that one grammar means the same thing at both stages would
 //! stop being a property and become a hope. The disagreements would land in the

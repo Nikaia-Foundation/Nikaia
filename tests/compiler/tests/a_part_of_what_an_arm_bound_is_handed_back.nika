@@ -1,0 +1,83 @@
+// A `let mut` over a field of what an arm bound takes the field where the name
+// is handed back: the arm owns it, out of a call, a `let`, a parameter or an
+// option.
+struct World {
+	printed: Vec[String],
+}
+
+enum Out {
+	Fine(World),
+	Stop { why: String, world: World },
+}
+
+fn out(n: i64) -> Out {
+	if n == 0 {
+		return Out::Fine(World { printed: ["fine"] })
+	}
+	return Out::Stop { why: "it had to", world: World { printed: ["one"] } }
+}
+
+fn of_a_call(n: i64) -> Vec[String] {
+	return match out(n) {
+		Out::Fine(world) => world.printed,
+		Out::Stop { why, world } => {
+			let mut lines = world.printed
+			lines.push(f"stopped: {why}")
+			lines
+		},
+	}
+}
+
+fn of_a_let(n: i64) -> Vec[String] {
+	let e = out(n)
+	return match e {
+		Out::Fine(world) => world.printed,
+		Out::Stop { why, world } => {
+			let mut lines = world.printed
+			lines.push(f"stopped: {why}")
+			lines
+		},
+	}
+}
+
+fn of_a_parameter(e: Out) -> Vec[String] {
+	return match e {
+		Out::Fine(world) => world.printed,
+		Out::Stop { why, world } => {
+			let mut lines = world.printed
+			lines.push(f"stopped: {why}")
+			lines
+		},
+	}
+}
+
+fn of_an_option(w: World?) -> Vec[String] {
+	return match w {
+		null => [],
+		world => {
+			let mut lines = world.printed
+			lines.push("more")
+			lines
+		},
+	}
+}
+
+fn only_read(n: i64) -> i64 {
+	return match out(n) {
+		Out::Fine(world) => {
+			let mut lines = world.printed
+			lines.push("more")
+			lines.len() as i64
+		},
+		else => 0,
+	}
+}
+
+fn main() throws {
+	println(of_a_call(0).join(","))
+	println(of_a_call(1).join(","))
+	println(of_a_let(1).join(","))
+	println(of_a_parameter(out(1)).join(","))
+	println(of_an_option(World { printed: ["fine"] }).join(","))
+	println(only_read(0))
+}

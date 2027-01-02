@@ -1,0 +1,14 @@
+// Known defect: A lambda compares an item given as a literal, and rustc refuses it (#6322)
+fn see[T, B](again: bool, item: T, each: fn(item: T) -> B?) -> B? sync(each) {
+	if again {
+		return null
+	}
+	return each(item)
+}
+
+fn main() throws {
+	let got = see(false, 7, fn(item) {
+		if item > 5 { "big" } else { null }
+	})
+	println(f"{got ?? "small"}")
+}

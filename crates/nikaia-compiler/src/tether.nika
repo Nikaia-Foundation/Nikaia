@@ -15,7 +15,7 @@
 use std::collections
 use std::node_id
 use std::text
-use std::winnow_grammar
+use std::parsing
 
 /// The position a function's result occupies in the column - the spelling
 /// `sharing` uses for the same position.
@@ -54,7 +54,7 @@ impl PackageTypes {
 
 /// One unit's declarations, added to the package's.
 fn declare_unit(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	mut package: PackageTypes,
 ) {
@@ -78,7 +78,7 @@ fn declare_unit(
 /// not read a declaration for - it may. One question with two readers, the
 /// `views` column and `keeps`, and the polarity of the second.
 fn a_parse_that_views(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	result: ref Type?,
 	package: ref PackageTypes,
 ) -> bool {
@@ -150,7 +150,7 @@ fn a_type_with_no_room_for_a_view(name: String) -> bool {
 fn function_views(
 	item: ref Item,
 	target: String?,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	borrowing: ref collections::BTreeSet[String],
 ) -> Vec[Held] {
 	let mut held: Vec[Held] = []
@@ -290,7 +290,7 @@ pub fn tether_of_function(
 	item: ref Item,
 	target: String?,
 	key: String,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	borrowing: ref collections::BTreeSet[String],
 	own: ref Ledger,
 	library: ref Ledger,
@@ -302,7 +302,7 @@ pub fn tether_of_function(
 /// **An `entry` rule's column**: its input and result Borrowed where its
 /// result may point into the text it parsed, else nothing.
 fn tether_of_entry_rule(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	result: ref Type?,
 	package: ref PackageTypes,
 ) -> Vec[Held] {
@@ -315,12 +315,12 @@ fn tether_of_entry_rule(
 /// `Type::method`, or the function's own name; `new` for Part I 4.2's
 /// anonymous constructor.
 fn tether_function_key(
-	names: ref winnow_grammar::InternerContext,
-	name: ref winnow_grammar::Symbol?,
+	names: ref parsing::InternerContext,
+	name: ref parsing::Symbol?,
 	target: String?,
 ) -> String {
 	let mut own: String = "new"
-	let symbol: winnow_grammar::Symbol? = name?.clone()
+	let symbol: parsing::Symbol? = name?.clone()
 	if symbol != null {
 		own = names.resolve(symbol ?? return "").clone()
 	}
@@ -338,7 +338,7 @@ fn lent_text(
 	key: String,
 	own: ref Ledger,
 	library: ref Ledger,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 ) -> Vec[Held] {
 	let contract = own.functions[key] ?? return held
 	return match item {
@@ -360,7 +360,7 @@ fn lent_arguments(
 	args: ref Vec[FnArg],
 	contract: ref FnContract,
 	library: ref Ledger,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 ) -> Vec[Held] {
 	let copying: Vec[ref Ledger] = [library]
 	let shift = if has_receiver { 1 } else { 0 }
@@ -392,7 +392,7 @@ fn lent_arguments(
 
 /// A parameter written plain `String`: no view, no argument, no `?`, no run,
 /// not `mut`.
-fn a_plain_text_parameter(arg: ref FnArg, names: ref winnow_grammar::InternerContext) -> bool {
+fn a_plain_text_parameter(arg: ref FnArg, names: ref parsing::InternerContext) -> bool {
 	return names.resolve(arg.ty.name) == "String"
 		&& arg.ty.generics.len() == 0
 		&& !arg.ty.is_view
@@ -407,7 +407,7 @@ fn a_borrowing_target(target: String?, borrowing: ref collections::BTreeSet[Stri
 }
 
 fn result_carries(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	result: ref Type?,
 	borrowing: ref collections::BTreeSet[String],
 ) -> bool {
@@ -417,7 +417,7 @@ fn result_carries(
 /// Whether a written type **carries** a view: it is one, it names a type that
 /// holds one, or one of its arguments does.
 fn carries_a_view(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	ty: ref Type,
 	borrowing: ref collections::BTreeSet[String],
 ) -> bool {
@@ -434,7 +434,7 @@ fn carries_a_view(
 
 /// **A name declared `String` holds text of this frame's own**, whatever its
 /// initialiser was (ADR-text-representation-v2 D4, ADR-text-representation-v2 D3).
-fn declares_text(names: ref winnow_grammar::InternerContext, ty: ref Type?) -> bool {
+fn declares_text(names: ref parsing::InternerContext, ty: ref Type?) -> bool {
 	let written = ty ?? return false
 	return names.resolve(written.name) == "String"
 		&& written.generics.len() == 0
@@ -906,7 +906,7 @@ fn counting_words(counting: String) -> String {
 /// One function of a test package: `name(param: String or ref String) ->
 /// ref String`, whose body calls `callee`.
 fn tether_test_fn(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	name: String,
 	param: String,
 	viewed: bool,
@@ -949,6 +949,7 @@ fn tether_test_fn(
 		mutable: false,
 		is_ref: false,
 		keep: false,
+		once: false,
 		is_comptime: false,
 		maybe_comptime: false,
 		from_param: null,
@@ -979,7 +980,7 @@ fn tether_test_fn(
 /// pair `p <-> q`, each function's column comes from its own declaration and
 /// ledger entry alone, with no callee's column stored.
 test "the per-function tether entry gives the whole-package column" {
-	let words = winnow_grammar::InternerContext()
+	let words = parsing::InternerContext()
 	let items: Vec[Spanned[Item]] = [
 		tether_test_fn(words, "a", "s", true, true, "b"),
 		tether_test_fn(words, "b", "t", false, false, "c"),

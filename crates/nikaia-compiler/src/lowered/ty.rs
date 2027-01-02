@@ -1212,6 +1212,7 @@ impl nikaia_std::block::DeepSize for Signature {
 impl Signature {
     pub fn empty() -> Signature { Signature { type_params: vec![], bounds: vec![], params: vec![], mutable: vec![], reads: vec![], config: vec![], result: None, pos_from: vec![], comptime_params: vec![] } }
     pub(crate) fn takes_a_receiver(&self) -> bool { !self.params.is_empty() && unsafe { nikaia_std::proven::read(&self.params, (0) as usize) }.0 == "self" }
+    pub(crate) fn takes_its_receiver_whole(&self) -> bool { !self.params.is_empty() && unsafe { nikaia_std::proven::read(&self.params, (0) as usize) }.0 == "self" && !unsafe { nikaia_std::proven::read(&self.params, (0) as usize) }.1.is_a_view() }
     pub(crate) fn result_or_unit(&self) -> Ty {
         nikaia_std::index::or(match self.result.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -1310,6 +1311,8 @@ pub struct FnContract {
     pub lends: Vec<String>,
     pub keeps: Vec<String>,
     pub copies_whole: Vec<String>,
+    pub once: Vec<String>,
+    pub returns_nothing: bool,
     pub views_through: bool,
     pub copies_run: Vec<String>,
     pub rebuilds: Vec<String>,
@@ -1337,6 +1340,8 @@ pub struct FnContract {
     pub streams: bool,
     pub step_throws: Vec<String>,
     pub throws_sum: Vec<String>,
+    pub boxes: Vec<String>,
+    pub crosses: Vec<String>,
     pub resumes: Vec<String>,
     pub consumers: Vec<String>,
     pub requires: Vec<String>,
@@ -1351,12 +1356,12 @@ pub struct FnContract {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for FnContract {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.public) + nikaia_std::__nikaia_deep_size!(self.twin_of) + nikaia_std::__nikaia_deep_size!(self.twin) + nikaia_std::__nikaia_deep_size!(self.rust_signature) + nikaia_std::__nikaia_deep_size!(self.default_body) + nikaia_std::__nikaia_deep_size!(self.sync_claim) + nikaia_std::__nikaia_deep_size!(self.pauses_on) + nikaia_std::__nikaia_deep_size!(self.pauses_here) + nikaia_std::__nikaia_deep_size!(self.fails_with) + nikaia_std::__nikaia_deep_size!(self.throws_from) + nikaia_std::__nikaia_deep_size!(self.touches) + nikaia_std::__nikaia_deep_size!(self.touches_known) + nikaia_std::__nikaia_deep_size!(self.provenance) + nikaia_std::__nikaia_deep_size!(self.trusted) + nikaia_std::__nikaia_deep_size!(self.provenance_by) + nikaia_std::__nikaia_deep_size!(self.trusted_by) + nikaia_std::__nikaia_deep_size!(self.trusted_below) + nikaia_std::__nikaia_deep_size!(self.signature) + nikaia_std::__nikaia_deep_size!(self.borrows) + nikaia_std::__nikaia_deep_size!(self.returns) + nikaia_std::__nikaia_deep_size!(self.stores) + nikaia_std::__nikaia_deep_size!(self.by_value) + nikaia_std::__nikaia_deep_size!(self.lends) + nikaia_std::__nikaia_deep_size!(self.keeps) + nikaia_std::__nikaia_deep_size!(self.copies_whole) + nikaia_std::__nikaia_deep_size!(self.views_through) + nikaia_std::__nikaia_deep_size!(self.copies_run) + nikaia_std::__nikaia_deep_size!(self.rebuilds) + nikaia_std::__nikaia_deep_size!(self.lands) + nikaia_std::__nikaia_deep_size!(self.held_whole) + nikaia_std::__nikaia_deep_size!(self.at_once) + nikaia_std::__nikaia_deep_size!(self.in_nikaia) + nikaia_std::__nikaia_deep_size!(self.par_iter) + nikaia_std::__nikaia_deep_size!(self.os_text) + nikaia_std::__nikaia_deep_size!(self.mixed) + nikaia_std::__nikaia_deep_size!(self.mutates) + nikaia_std::__nikaia_deep_size!(self.touches_a_lock) + nikaia_std::__nikaia_deep_size!(self.panics) + nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.reaches) + nikaia_std::__nikaia_deep_size!(self.adds_up) + nikaia_std::__nikaia_deep_size!(self.threads) + nikaia_std::__nikaia_deep_size!(self.views) + nikaia_std::__nikaia_deep_size!(self.sharing) + nikaia_std::__nikaia_deep_size!(self.maps) + nikaia_std::__nikaia_deep_size!(self.ends_by_length) + nikaia_std::__nikaia_deep_size!(self.pieces) + nikaia_std::__nikaia_deep_size!(self.interns) + nikaia_std::__nikaia_deep_size!(self.height) + nikaia_std::__nikaia_deep_size!(self.streams) + nikaia_std::__nikaia_deep_size!(self.step_throws) + nikaia_std::__nikaia_deep_size!(self.throws_sum) + nikaia_std::__nikaia_deep_size!(self.resumes) + nikaia_std::__nikaia_deep_size!(self.consumers) + nikaia_std::__nikaia_deep_size!(self.requires) + nikaia_std::__nikaia_deep_size!(self.ensures) + nikaia_std::__nikaia_deep_size!(self.ensures_each) + nikaia_std::__nikaia_deep_size!(self.inferred) + nikaia_std::__nikaia_deep_size!(self.parameter_attributes) + nikaia_std::__nikaia_deep_size!(self.attributes) + nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.described)
+        nikaia_std::__nikaia_deep_size!(self.public) + nikaia_std::__nikaia_deep_size!(self.twin_of) + nikaia_std::__nikaia_deep_size!(self.twin) + nikaia_std::__nikaia_deep_size!(self.rust_signature) + nikaia_std::__nikaia_deep_size!(self.default_body) + nikaia_std::__nikaia_deep_size!(self.sync_claim) + nikaia_std::__nikaia_deep_size!(self.pauses_on) + nikaia_std::__nikaia_deep_size!(self.pauses_here) + nikaia_std::__nikaia_deep_size!(self.fails_with) + nikaia_std::__nikaia_deep_size!(self.throws_from) + nikaia_std::__nikaia_deep_size!(self.touches) + nikaia_std::__nikaia_deep_size!(self.touches_known) + nikaia_std::__nikaia_deep_size!(self.provenance) + nikaia_std::__nikaia_deep_size!(self.trusted) + nikaia_std::__nikaia_deep_size!(self.provenance_by) + nikaia_std::__nikaia_deep_size!(self.trusted_by) + nikaia_std::__nikaia_deep_size!(self.trusted_below) + nikaia_std::__nikaia_deep_size!(self.signature) + nikaia_std::__nikaia_deep_size!(self.borrows) + nikaia_std::__nikaia_deep_size!(self.returns) + nikaia_std::__nikaia_deep_size!(self.stores) + nikaia_std::__nikaia_deep_size!(self.by_value) + nikaia_std::__nikaia_deep_size!(self.lends) + nikaia_std::__nikaia_deep_size!(self.keeps) + nikaia_std::__nikaia_deep_size!(self.copies_whole) + nikaia_std::__nikaia_deep_size!(self.once) + nikaia_std::__nikaia_deep_size!(self.returns_nothing) + nikaia_std::__nikaia_deep_size!(self.views_through) + nikaia_std::__nikaia_deep_size!(self.copies_run) + nikaia_std::__nikaia_deep_size!(self.rebuilds) + nikaia_std::__nikaia_deep_size!(self.lands) + nikaia_std::__nikaia_deep_size!(self.held_whole) + nikaia_std::__nikaia_deep_size!(self.at_once) + nikaia_std::__nikaia_deep_size!(self.in_nikaia) + nikaia_std::__nikaia_deep_size!(self.par_iter) + nikaia_std::__nikaia_deep_size!(self.os_text) + nikaia_std::__nikaia_deep_size!(self.mixed) + nikaia_std::__nikaia_deep_size!(self.mutates) + nikaia_std::__nikaia_deep_size!(self.touches_a_lock) + nikaia_std::__nikaia_deep_size!(self.panics) + nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.reaches) + nikaia_std::__nikaia_deep_size!(self.adds_up) + nikaia_std::__nikaia_deep_size!(self.threads) + nikaia_std::__nikaia_deep_size!(self.views) + nikaia_std::__nikaia_deep_size!(self.sharing) + nikaia_std::__nikaia_deep_size!(self.maps) + nikaia_std::__nikaia_deep_size!(self.ends_by_length) + nikaia_std::__nikaia_deep_size!(self.pieces) + nikaia_std::__nikaia_deep_size!(self.interns) + nikaia_std::__nikaia_deep_size!(self.height) + nikaia_std::__nikaia_deep_size!(self.streams) + nikaia_std::__nikaia_deep_size!(self.step_throws) + nikaia_std::__nikaia_deep_size!(self.throws_sum) + nikaia_std::__nikaia_deep_size!(self.boxes) + nikaia_std::__nikaia_deep_size!(self.crosses) + nikaia_std::__nikaia_deep_size!(self.resumes) + nikaia_std::__nikaia_deep_size!(self.consumers) + nikaia_std::__nikaia_deep_size!(self.requires) + nikaia_std::__nikaia_deep_size!(self.ensures) + nikaia_std::__nikaia_deep_size!(self.ensures_each) + nikaia_std::__nikaia_deep_size!(self.inferred) + nikaia_std::__nikaia_deep_size!(self.parameter_attributes) + nikaia_std::__nikaia_deep_size!(self.attributes) + nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.described)
     }
 }
 
 impl FnContract {
-    pub fn empty() -> FnContract { FnContract { public: false, twin_of: String::from(""), twin: String::from(""), rust_signature: String::from(""), default_body: false, sync_claim: Sync::No, pauses_on: vec![], pauses_here: String::from(""), fails_with: vec![], throws_from: vec![], touches: vec![], touches_known: false, provenance: None, trusted: vec![], provenance_by: String::from(""), trusted_by: String::from(""), trusted_below: vec![], signature: None, borrows: vec![], returns: String::from(""), stores: vec![], by_value: vec![], lends: vec![], parameter_attributes: vec![], attributes: vec![], keeps: vec![], copies_whole: vec![], views_through: false, copies_run: vec![], rebuilds: vec![], lands: vec![], held_whole: vec![], at_once: vec![], in_nikaia: false, par_iter: vec![], os_text: vec![], mixed: vec![], mutates: false, touches_a_lock: Lock::No, panics: Panics::Unknown, places: false, reaches: vec![], adds_up: false, threads: Threads::Undecided, views: vec![], sharing: vec![], maps: vec![], ends_by_length: false, pieces: false, interns: false, height: vec![], streams: false, step_throws: vec![], throws_sum: vec![], resumes: vec![], consumers: vec![], requires: vec![], ensures: vec![], ensures_each: vec![], inferred: vec![], from: vec![], described: false } }
+    pub fn empty() -> FnContract { FnContract { public: false, twin_of: String::from(""), twin: String::from(""), rust_signature: String::from(""), default_body: false, sync_claim: Sync::No, pauses_on: vec![], pauses_here: String::from(""), fails_with: vec![], throws_from: vec![], touches: vec![], touches_known: false, provenance: None, trusted: vec![], provenance_by: String::from(""), trusted_by: String::from(""), trusted_below: vec![], signature: None, borrows: vec![], returns: String::from(""), stores: vec![], by_value: vec![], lends: vec![], parameter_attributes: vec![], attributes: vec![], keeps: vec![], copies_whole: vec![], once: vec![], returns_nothing: false, views_through: false, copies_run: vec![], rebuilds: vec![], lands: vec![], held_whole: vec![], at_once: vec![], in_nikaia: false, par_iter: vec![], os_text: vec![], mixed: vec![], mutates: false, touches_a_lock: Lock::No, panics: Panics::Unknown, places: false, reaches: vec![], adds_up: false, threads: Threads::Undecided, views: vec![], sharing: vec![], maps: vec![], ends_by_length: false, pieces: false, interns: false, height: vec![], streams: false, step_throws: vec![], throws_sum: vec![], boxes: vec![], crosses: vec![], resumes: vec![], consumers: vec![], requires: vec![], ensures: vec![], ensures_each: vec![], inferred: vec![], from: vec![], described: false } }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -2011,7 +2016,7 @@ pub(crate) fn bind_code(pattern_params: &[Ty], pattern_result: Option<&Ty>, actu
     match actual {
         Ty::Fn { params, result, .. } => {
             let result = nikaia_std::boxed::open(result);
-            for (pattern, actual_param) in pattern_params.iter().zip(params.iter()) { bind(&pattern, actual_param, out); }
+            for (pattern, actual_param) in pattern_params.iter().zip(params.iter()) { bind(pattern, actual_param, out); }
             if pattern_result.is_some() && result.is_some() {
                 let pattern = nikaia_std::index::or(match pattern_result {
                     Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
@@ -2282,9 +2287,20 @@ pub fn method_index(ledger: &Ledger) -> MethodIndex {
     MethodIndex { keys }
 }
 
+pub(crate) fn method_bucket<'r>(index: &'r MethodIndex, method: &str) -> Option<&'r [String]> { (*nikaia_std::index::get(&index.keys, nikaia_std::index::or(method.rsplit(':').next(), || ""))).map(|__nikaia_run| &__nikaia_run[..]) }
+
+pub(crate) fn has_a_method(index: &MethodIndex, method: &str) -> bool {
+    let bucket = match method_bucket(index, method) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match bucket.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |key| {
+        nikaia_std::index::or(match key.strip_suffix(::core::convert::AsRef::<str>::as_ref(method)) {
+            Some(__nikaia_it) => Some(__nikaia_it.ends_with("::")),
+            None => None,
+        }, || false)
+    }) { __nikaia_found = true; break; } } __nikaia_found } } })
+}
+
 pub(crate) fn method_keys(index: &MethodIndex, method: &str) -> Vec<String> {
-    let last = nikaia_std::index::or(method.rsplit(':').next(), || "");
-    let bucket = match *nikaia_std::index::get(&index.keys, last) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+    let bucket = match method_bucket(index, method) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     let suffix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0);
     let mut out: Vec<String> = vec![];
     for key in bucket.iter() { if key.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix)) { out.push(nikaia_std::block::Text::from(key.to_string())); } }

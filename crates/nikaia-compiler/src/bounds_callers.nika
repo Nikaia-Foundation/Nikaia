@@ -11,6 +11,7 @@
 // every reason here is read off the package's files when a report is written.
 
 use std::collections
+use std::parsing
 use std::text
 
 /// **What one file of the package says of its calls** (#5216): its path and
@@ -83,7 +84,7 @@ fn bounds_callers_why(
 	text: String,
 	strict: bool,
 	programs: ref Vec[ref Program],
-	texts: ref Vec[ref winnow_grammar::InternerContext],
+	texts: ref Vec[ref parsing::InternerContext],
 	files: ref Vec[BoundsCallerFile],
 ) -> String {
 	let (said, first) = why.split_once("\t") ?? {
@@ -155,7 +156,7 @@ fn bounds_callers_why(
 /// recursion's own call only fails because another did; else the first.
 fn callers_step(
 	programs: ref Vec[ref Program],
-	texts: ref Vec[ref winnow_grammar::InternerContext],
+	texts: ref Vec[ref parsing::InternerContext],
 	files: ref Vec[BoundsCallerFile],
 	failed: ref Vec[CallersRefusal],
 	visited: ref collections::BTreeSet[(i64, String)],
@@ -340,7 +341,7 @@ fn callers_named(
 	at: i64,
 	function: String,
 	programs: ref Vec[ref Program],
-	texts: ref Vec[ref winnow_grammar::InternerContext],
+	texts: ref Vec[ref parsing::InternerContext],
 	files: ref Vec[BoundsCallerFile],
 ) -> String {
 	let gate = derived_named_beside()
@@ -403,7 +404,7 @@ fn callers_none(
 /// function's body holds it.
 fn callers_call(
 	programs: ref Vec[ref Program],
-	texts: ref Vec[ref winnow_grammar::InternerContext],
+	texts: ref Vec[ref parsing::InternerContext],
 	files: ref Vec[BoundsCallerFile],
 	refusal: ref CallersRefusal,
 	node: i64,
@@ -468,7 +469,7 @@ fn callers_call_in(
 	gate: String,
 	args: ref Vec[FnArg],
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	source: String,
 	refusal: ref CallersRefusal,
 	node: i64,

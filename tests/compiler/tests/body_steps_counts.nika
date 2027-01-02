@@ -1,0 +1,85 @@
+// scripts/body-steps.nika: what it counts as A, B, C, D, G, H, I and K, on
+// sources small enough to count by eye (#6158).
+use std::env
+use std::fs
+use std::process
+
+// The checkout: the working directory, or (under `nikaia test`, which runs a
+// test in a directory of its own) the one `nikaia` was started in.
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+// The toolchain that runs this test, else the one built in the checkout.
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return f"{repo}/target/fast/nikaia"
+}
+
+// One run of scripts/body-steps.nika in the folder TMP.
+fn steps(tmp: ref fs::Root, args: Vec[String]) throws {
+	let repo = root()
+	let mut all: Vec[String] = ["run", f"{repo}/scripts/body-steps.nika"]
+	if args.len() > 0 { all.push("--") }
+	for a in args { all.push(a.clone()) }
+	let ran = process::command(toolchain(repo), all).dir(tmp.path().to_text()).run()
+	println(f"{args.join(" ")} -> {ran.code}")
+	if !ran.stdout.is_empty() { println(ran.stdout.trim_end()) }
+	if !ran.stderr.is_empty() { println(ran.stderr.trim_end()) }
+}
+
+fn folder() -> fs::Root throws {
+	let tmp = fs::scratch()
+	fs::create_dir("crates/nikaia-compiler/src", tmp; recursive: true)
+	fs::create_dir("crates/nikaia-std", tmp; recursive: true)
+	fs::create_dir("scripts", tmp)
+	return tmp
+}
+
+fn main() throws {
+	let tmp = folder()
+	let src = "crates/nikaia-compiler/src"
+	// A: four marked entries, and `Expr::Binary`, which holds a marked one. One
+	// with its rows is none, and neither is `Expr::Unary`, which holds only such,
+	// an entry of another table or a name in quotes.
+	fs::write(
+		f"{src}/construct_table.nika",
+		tmp,
+		"pub fn constructs_of_a_body() -> Vec[ConstructEntry] sync {\n\treturn [\n\t\tConstructEntry {\n\t\t\tconstruct: \"Expr::Null\",\n\t\t\tsays: ConstructSays::Later {\n\t\t\t\tstep: 8,\n\t\t\t\trows: [],\n\t\t\t},\n\t\t},\n\t\tConstructEntry { construct: \"Expr::Call\", says: ConstructSays::Step(10) },\n\t\tConstructEntry {\n\t\t\tconstruct: \"Expr::Unary\",\n\t\t\tsays: ConstructSays::Held {\n\t\t\t\tby: \"UnaryOp\",\n\t\t\t\tsection: \"Part I 2.2\",\n\t\t\t},\n\t\t},\n\t\tConstructEntry {\n\t\t\tconstruct: \"Expr::Binary\",\n\t\t\tsays: ConstructSays::Held {\n\t\t\t\tby: \"BinaryOp\",\n\t\t\t\tsection: \"Part I 2.2\",\n\t\t\t},\n\t\t},\n\t\tConstructEntry {\n\t\t\tconstruct: \"UnaryOp::Neg\",\n\t\t\tsays: ConstructSays::Rows {\n\t\t\t\trows: [],\n\t\t\t},\n\t\t},\n\t\tConstructEntry { construct: \"BinaryOp::Add\", says: ConstructSays::Step(8) },\n\t\tConstructEntry {\n\t\t\tconstruct: \"Expr::If\",\n\t\t\tsays: ConstructSays::Rows {\n\t\t\t\trows: [],\n\t\t\t},\n\t\t},\n\t]\n}\n\npub fn constructs_of_a_grammar() -> Vec[ConstructEntry] sync {\n\treturn [\n\t\tConstructEntry { construct: \"Pattern::Lit\", says: ConstructSays::Step(12) },\n\t]\n}\n\nfn tried() -> Vec[ConstructEntry] {\n\treturn [\n\t\tConstructEntry { construct: \"Try::One\", says: ConstructSays::Step(9) },\n\t]\n}\n",
+	)
+	// B: two tables keyed by a node; one keyed by a name and a list are none.
+	fs::write(
+		f"{src}/check_facts.nika",
+		tmp,
+		"pub struct CheckFacts {\n\tpub moved: collections::BTreeSet[i64],\n\tpub kinds: collections::BTreeMap[(i64, i64), String],\n\tpub names: collections::BTreeMap[String, i64],\n\tpub sites: Vec[i64],\n}\n",
+	)
+	// C: the names in the texts of `rows` read no tree.
+	// H: `moved` is written by the file of step 30 and read by the one of step
+	// 17; `kinds` is written by both, `names` read by the file of step 30 only.
+	fs::write(
+		f"{src}/owns.nika",
+		tmp,
+		"fn o(state: CheckState) {\n\tstate.facts.moved.insert(1)\n\tstate.facts.kinds.insert((1, 2), a)\n\tif state.facts.names.contains_key(a) { Expr::Null(1) }\n}\n\nfn rows() {\n\ttried(\"\n\t\tExpr::Null t=1\n\t\tExpr::Call p=1\")\n\ttried(\"a\\nExpr::Null `Expr::Null`\")\n}\n",
+	)
+	fs::write(
+		f"{src}/types.nika",
+		tmp,
+		"fn walk_all(state: CheckState) {\n\tif state.facts.moved.contains(1) { Expr::Null(1) }\n\tstate.facts.kinds = b\n\tlet k = state.facts.kinds\n\tStmt::Break; Expr::Call\n}\n",
+	)
+	fs::write(
+		"scripts/body-steps.txt",
+		tmp,
+		"construct BinaryOp::Add old\nconstruct Expr::Binary old\nconstruct Expr::Call old\nconstruct Expr::Null old\nconstruct Pattern::Lit old\nfile check_facts.nika none -\nfile construct_table.nika none -\nfile owns.nika tree 30\nfile types.nika tree 17\nlater moved old\nlimit construct 5\nlimit later 1\nlimit table 2\nlimit unproved 8\nlimit walk 1\ntable kinds old\ntable moved old\nunproved construct BinaryOp::Add old\nunproved construct Expr::Binary old\nunproved construct Expr::Call old\nunproved construct Expr::If old\nunproved construct Expr::Null old\nunproved construct Expr::Unary old\nunproved construct Pattern::Lit old\nunproved construct UnaryOp::Neg old\nwalk types.nika walk_all old\n",
+	)
+	steps(tmp, [])
+	// The walk is gone, and with it its line and its place in the limit.
+	fs::write(
+		f"{src}/types.nika",
+		tmp,
+		"fn other(state: CheckState) {\n\tif state.facts.moved.contains(1) { Expr::Null(1) }\n}\n",
+	)
+	steps(tmp, ["--check"])
+	steps(tmp, ["--refresh"])
+	println(fs::read_to_string("scripts/body-steps.txt", tmp).trim_end())
+}

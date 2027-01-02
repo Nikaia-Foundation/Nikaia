@@ -1,0 +1,41 @@
+// A second name of code a function was handed (`let g = f`, #5290) fails as the
+// code itself does, so its failure is the caller's type under either name
+// (#6300): called, caught beside a call that is not, handed on, and called
+// where a `let` hides the first name.
+enum Big { Much }
+
+impl Error for Big {
+	fn message(self) -> String { return "big" }
+}
+
+fn apply(f: fn(i64) -> i64 throws) -> i64 throws { return f(1) }
+
+fn either(f: fn(i64) -> i64 throws) -> i64 throws {
+	let g = f
+	return g(1) + (f(7) catch { 100 }) + (g(8) catch { 1000 })
+}
+
+fn handed_on(f: fn(i64) -> i64 throws) -> i64 throws {
+	let g = f
+	return apply(g) + g(2)
+}
+
+fn hidden(f: fn(i64) -> i64 throws) -> i64 throws {
+	let g = f
+	let f = 3
+	return g(f) + g(1)
+}
+
+fn main() throws {
+	let small = fn(n: i64) {
+		if n > 5 { throw Big::Much }
+		n + 4
+	}
+	println(either(small))
+	println(handed_on(small))
+	println(hidden(small))
+	println(hidden(fn(n) {
+		if n < 2 { throw Big::Much }
+		n
+	}) catch { -1 })
+}

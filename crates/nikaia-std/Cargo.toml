@@ -30,11 +30,6 @@ reentrancy-check = []
 # records, the place before each pause and the SIGQUIT handler. On only where
 # the program's `[build] task-view` is `yes`.
 task-view = ["dep:quit-signal"]
-# The `grammar!` expansion in `src/rust.rs` checks this feature, so it has to
-# exist here as it does on the compiler - a `cfg` naming a feature no manifest
-# declares is a warning about a generated file, which Part III C.1 makes a
-# defect.
-trace = ["winnow-grammar/trace"]
 # **Every part of the runtime, installed on first use** (ADR-threads-v3 D9):
 # a generated `main` installs the parts its program reaches; a host with no
 # generated `main` - the compiler, `crates/nikaia-compiler` (#3660) - turns
@@ -51,7 +46,7 @@ async-io = ["dep:polled", "dep:rustls", "dep:rustls-native-certs", "dep:file-rin
 
 [dependencies]
 # **`Bytes::find` is `memchr`** (ADR-320 D6, #701): a word-wide search for one
-# byte, never a loop over them. Already in every build through `winnow`.
+# byte, never a loop over them.
 memchr = "2"
 # **The key of a `nikaia.proofs` entry in Base85N** (ADR-270 D19 as amended on
 # #2941): the owner's encoding, a platform primitive until its Nikaia port is
@@ -104,8 +99,8 @@ byte-blocks = { path = "../unsafe/byte-blocks" }
 # #3838).
 byte-window = { path = "../unsafe/byte-window" }
 # **The keys of a keyed map** (ADR-010 D5, ADR-platform-layer-v1, #276):
-# `hash::random_keys` is one `getrandom::fill`. Already in every build through
-# `winnow-grammar`'s `ahash`; on `wasm32-unknown` it reaches `host-random`.
+# `hash::random_keys` is one `getrandom::fill`; on `wasm32-unknown` it
+# reaches `host-random`.
 getrandom = "0.3"
 # `x.low_bits(n)` as one `bzhi` where the build has BMI2 (ADR-371 D2).
 low-bits = { path = "../unsafe/low-bits" }
@@ -115,6 +110,9 @@ float-lanes = { path = "../unsafe/float-lanes" }
 # A loop that only adds a list's `i64`s adds them a block at a time with SSE2
 # (ADR-checked-sum-blocks-v1 D5, ADR-platform-layer-v1, #5310).
 sum-blocks = { path = "../unsafe/sum-blocks" }
+# The room of an emptied list, kept without its item type for the parser
+# runtime's `Spare` (ADR-platform-layer-v1 D2, #6263).
+kept-room = { path = "../unsafe/kept-room" }
 # `hint::here(value)`: an empty `asm!` with the value in one register
 # (ADR-hint-here-v1 D2, ADR-platform-layer-v1).
 register-hint = { path = "../unsafe/register-hint" }
@@ -125,12 +123,12 @@ crc32c = { path = "../unsafe/crc32c" }
 sha256-ni = { path = "../unsafe/sha256-ni" }
 # Whether a map's key type is text, decided per type when compiling, and its
 # bytes where it is: a text key is hashed and compared a word at a time
-# (ADR-grammar-lowering-v1 D5).
+# (ADR-grammar-lowering-v2 D5).
 text-key = { path = "../unsafe/text-key" }
 # A task's memory block, 16 pages of 4 KiB each counting what it holds, and
 # the lists and text whose growth it may refuse (ADR-327 D4, D5, D12;
 # `src/block.rs`).
-task-block = { path = "../unsafe/task-block", features = ["collect", "tether", "rayon"] }
+task-block = { path = "../unsafe/task-block", features = ["tether", "rayon"] }
 # A child waited for with `wait4`, so `process::command` reports what that one
 # program used (ADR-368 D3).
 child-usage = { path = "../unsafe/child-usage" }
@@ -141,16 +139,6 @@ privileged-start = { path = "../unsafe/privileged-start" }
 # SIGQUIT wakes the thread that writes the task dump (ADR-tasks-view-v1 D4);
 # only where `[build] task-view` is `yes`.
 quit-signal = { path = "../unsafe/quit-signal", optional = true }
-# The parser backend every generated program runs on. Declared here, on the
-# runtime, so that a program's `std` and its parser are one dependency - and
-# so that the tests can find the parser's rlib by reading this crate's
-# metadata rather than guessing among the copies in the deps directory.
-winnow-grammar = { workspace = true }
-# Named directly because a `grammar` **in this crate** expands to code that
-# writes `winnow::…` (`src/runtime/ip_address.nika`, ADR-rust-boundary-1 D16). A generated program declares
-# it for the same reason; until `std` held a grammar of its own, this crate
-# reached it only through `winnow-grammar` and never by name.
-winnow = { workspace = true }
 # The UTF-8 check `fs::map` owes its `&str` views is chunked across this pool.
 # The same pool the parallel piece driver uses, so a program has one - and the
 # pool ADR-303 D4 starts for user code at a `user-pool` above 1.

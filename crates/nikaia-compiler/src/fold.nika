@@ -25,6 +25,8 @@
 // evaluate, an operator this does not fold, a division by zero. An expression
 // that does not fold is never refused (Part III C.4).
 
+use std::parsing
+
 /// A folded integer, and the integer type an operand's declaration pinned -
 /// empty where none did, since a literal pins nothing (ADR-285).
 pub struct Constant {
@@ -98,7 +100,7 @@ fn stepped(n: Integer?, heading: bool, pinned: String) -> Folded {
 /// The value a constant integer expression comes to, reading a name through
 /// `name_is`: `Folded::Value` for a name whose value the caller knows, and
 /// `Folded::Nothing` for one it does not.
-pub fn constant_of(expr: ref Expr, name_is: fn(winnow_grammar::Symbol) -> Folded sync) -> Folded {
+pub fn constant_of(expr: ref Expr, name_is: fn(parsing::Symbol) -> Folded sync) -> Folded {
 	return match expr {
 		Expr::LitInt { value, negative, .. } => Folded::Value(Constant {
 			value: integer(value, negative),
@@ -115,7 +117,7 @@ pub fn constant_of(expr: ref Expr, name_is: fn(winnow_grammar::Symbol) -> Folded
 fn negated(
 	op: ref UnaryOp,
 	inner: ref Expr,
-	name_is: fn(winnow_grammar::Symbol) -> Folded sync,
+	name_is: fn(parsing::Symbol) -> Folded sync,
 ) -> Folded {
 	return Folded::Nothing if op != UnaryOp::Neg
 	return match constant_of(inner, name_is) {
@@ -139,7 +141,7 @@ fn combined(
 	op: ref BinaryOp,
 	lhs: ref Expr,
 	rhs: ref Expr,
-	name_is: fn(winnow_grammar::Symbol) -> Folded sync,
+	name_is: fn(parsing::Symbol) -> Folded sync,
 ) -> Folded {
 	let a = match constant_of(lhs, name_is) {
 		Folded::Value(c) => c,

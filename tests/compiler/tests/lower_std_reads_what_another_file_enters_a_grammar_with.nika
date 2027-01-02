@@ -1,0 +1,51 @@
+// A grammar whose action takes `span(p)` is entered from another file of its
+// package with a `Bytes`: there the span is a `text::Span` and `lower-std`
+// lowers the grammar for it, as `nikaia check` reads it. The walk of the
+// other file was not handed the grammar's file, so the entry went unseen and
+// the action was refused as one over text (#4784).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let root = tmp.path().to_text()
+	process::command(
+		"mkdir",
+		["-p", f"{root}/root/nikaia-compiler/src", f"{root}/root/nikaia-std/src"],
+	).run()
+	fs::write(
+		"root/nikaia-compiler/src/nikaia.toml",
+		tmp,
+		"[package]\nname = \"compiler\"\nwithin = \"std\"\n",
+	)
+	fs::write(
+		"root/nikaia-compiler/src/words.nika",
+		tmp,
+		"use std::text\n\nfn width(range: text::Span) -> i64 {\n\treturn range.end as i64 - range.start as i64\n}\n\npub grammar Words {\n\tentry rule word -> i64 = range:span(\"ab\") -> { width(range) }\n}\n",
+	)
+	fs::write(
+		"root/nikaia-compiler/src/reads.nika",
+		tmp,
+		"pub fn width_of(source: String) -> i64 sync {\n\treturn Words::word(Bytes(source.bytes().collect())) catch { return -1 }\n}\n",
+	)
+	let out = process::command(
+		toolchain(),
+		["lower-std", "--sysroot", f"{root}/root"],
+	).dir(root).run()
+	for line in out.stderr.lines() {
+		if line.trim_start_matches("Error: ").starts_with("error") {
+			println(line.replace(root, "TMP"))
+		}
+	}
+	let text = fs::read_to_string("root/nikaia-compiler/src/lowered/words.rs", tmp)
+	println(f"lowered over bytes: {text.contains("WordsOverBytes")}")
+}
