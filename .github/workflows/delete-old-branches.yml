@@ -1,0 +1,173 @@
+name: Delete old branches
+
+# Deletes branches whose work is in `develop`. A branch goes only when all of
+# this holds:
+#   * every commit of it is in `develop`;
+#   * its last commit is at least `min_age_days` old;
+#   * no open pull request comes from it or goes into it;
+#   * it is not protected and not one of the names in `keep`.
+# A branch that moved since it was looked at stays: the delete names the
+# commit it expects.
+#
+# Started by hand only. Without further input it lists what it would delete;
+# `dry_run: false` deletes. `branches` narrows it to the named ones, which
+# have to meet the same conditions. The summary of the run holds the commit
+# of each deleted branch, so that it can be made again.
+#
+# `reviewed` is for a branch whose work git does not find in `develop`: it was
+# built again there, or is not wanted any more, and a person has said so. It
+# takes `name@commit` with the whole commit, never a pattern. Of the conditions
+# the first two fall away; the others stay, and a branch that is no longer at
+# that commit stays too.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only list what would be deleted"
+        type: boolean
+        default: true
+      min_age_days:
+        description: "Smallest age of the last commit, in days"
+        required: false
+        default: "14"
+      branches:
+        description: "Only these branches, separated by spaces; empty looks at all"
+        required: false
+        default: ""
+      reviewed:
+        description: "Reviewed branches to delete though not in develop: name@commit, separated by spaces"
+        required: false
+        default: ""
+
+concurrency:
+  group: delete-old-branches
+  cancel-in-progress: false
+
+jobs:
+  delete:
+    runs-on: ubuntu-latest
+    permissions:
+      # to delete the branches; nothing else is written
+      contents: write
+      pull-requests: read
+    steps:
+      - name: Delete the branches
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const inputs = context.payload.inputs || {};
+            const dryRun = String(inputs.dry_run) !== 'false';
+            const rawAge = String(inputs.min_age_days ?? '14').trim();
+            if (!/^\d+$/.test(rawAge)) { core.setFailed(`not a number of days: ${rawAge}`); return; }
+            const newest = Date.now() - Number(rawAge) * 24 * 60 * 60 * 1000;
+            const only = new Set(String(inputs.branches || '').split(/\s+/).filter(Boolean));
+
+            // Reviewed branches: name -> the commit that was reviewed.
+            const reviewed = new Map();
+            for (const entry of String(inputs.reviewed || '').split(/\s+/).filter(Boolean)) {
+              const m = /^(.+)@([0-9a-f]{40})$/.exec(entry);
+              if (!m) { core.setFailed(`not name@commit with the whole commit: ${entry}`); return; }
+              if (reviewed.has(m[1])) { core.setFailed(`named twice: ${m[1]}`); return; }
+              reviewed.set(m[1], m[2]);
+            }
+            if (reviewed.size > 0 && only.size > 0) {
+              core.setFailed('give `branches` or `reviewed`, not both');
+              return;
+            }
+            const named = reviewed.size > 0 ? new Set(reviewed.keys()) : only;
+
+            const keep = new Set(['main', 'stage', 'develop', 'bench-history', 'site-issues']);
+
+            const query = `query($owner: String!, $repo: String!, $after: String) {
+              repository(owner: $owner, name: $repo) {
+                id
+                defaultBranchRef { name }
+                refs(refPrefix: "refs/heads/", first: 100, after: $after) {
+                  pageInfo { hasNextPage endCursor }
+                  nodes {
+                    name
+                    branchProtectionRule { id }
+                    target { oid ... on Commit { committedDate } }
+                  }
+                }
+              }
+            }`;
+            const branches = [];
+            let repositoryId = null;
+            let after = null;
+            do {
+              const r = (await github.graphql(query, { owner, repo, after })).repository;
+              repositoryId = r.id;
+              keep.add(r.defaultBranchRef.name);
+              branches.push(...r.refs.nodes);
+              after = r.refs.pageInfo.hasNextPage ? r.refs.pageInfo.endCursor : null;
+            } while (after);
+
+            const inPull = new Set();
+            const here = `${owner}/${repo}`.toLowerCase();
+            for (const pr of await github.paginate(github.rest.pulls.list, { owner, repo, state: 'open', per_page: 100 })) {
+              inPull.add(pr.base.ref);
+              if (pr.head.repo && pr.head.repo.full_name.toLowerCase() === here) inPull.add(pr.head.ref);
+            }
+
+            // Whether every commit of SHA is in `develop`.
+            async function contained(sha) {
+              try {
+                const { data } = await github.rest.repos.compareCommitsWithBasehead(
+                  { owner, repo, basehead: `develop...${sha}`, per_page: 1 });
+                return data.ahead_by === 0;
+              } catch (e) {
+                if (e.status === 404) return false; // no common history
+                throw e;
+              }
+            }
+
+            for (const name of named) {
+              if (!branches.some(b => b.name === name)) core.warning(`no such branch: ${name}`);
+            }
+
+            const rows = [];
+            let failed = 0;
+            for (const b of branches) {
+              if (named.size > 0 && !named.has(b.name)) continue;
+              const date = b.target.committedDate;
+              let why = null;
+              if (keep.has(b.name) || b.branchProtectionRule) why = 'is kept';
+              else if (inPull.has(b.name)) why = 'has an open pull request';
+              else if (reviewed.size > 0) {
+                if (reviewed.get(b.name) !== b.target.oid) why = `is at ${b.target.oid}, not at the reviewed commit`;
+              } else if (!date || Date.parse(date) > newest) why = `is younger than ${rawAge} days`;
+              else if (!await contained(b.target.oid)) why = 'has commits that are not in develop';
+              if (why) {
+                if (named.size > 0) core.warning(`${b.name} stays: it ${why}`);
+                continue;
+              }
+
+              let result = 'would be deleted';
+              if (!dryRun) {
+                try {
+                  await github.graphql(`mutation($input: UpdateRefsInput!) {
+                    updateRefs(input: $input) { clientMutationId }
+                  }`, { input: { repositoryId, refUpdates: [{
+                    name: `refs/heads/${b.name}`,
+                    beforeOid: b.target.oid,
+                    afterOid: '0'.repeat(40),
+                  }] } });
+                  result = 'deleted';
+                } catch (e) {
+                  failed++;
+                  result = 'not deleted';
+                  core.warning(`${b.name}: ${e.message}`);
+                }
+              }
+              core.info(`${result}: ${b.name} ${b.target.oid} ${date.slice(0, 10)}`);
+              rows.push(`| \`${b.name.replace(/[|`<>]/g, '?')}\` | ${b.target.oid} | ${date.slice(0, 10)} | ${result} |`);
+            }
+
+            core.summary.addHeading(dryRun ? 'Old branches (only listed)' : 'Old branches', 2);
+            core.summary.addRaw(rows.length === 0
+              ? 'None.\n'
+              : `${rows.length} of ${branches.length} branches.\n\n| Branch | Commit | Date | |\n|---|---|---|---|\n${rows.join('\n')}\n`);
+            await core.summary.write();
+            if (failed > 0) core.setFailed(`${failed} branches could not be deleted`);
