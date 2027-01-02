@@ -2787,6 +2787,21 @@ impl EmitState {
 					&& self.loop_callees.contains(own_name) {
 					hint = "#[inline(always)]"
 				}
+				// **A small `pub fn` of a dependency** (#6401, ADR-370 D2's
+				// fourth case): rustc copies a body of another crate into its
+				// caller only where it is marked or tiny, so this one is
+				// marked. In the program's own crate (`counts_heap`) rustc
+				// sees the body; a `comptime`'s run (`counts_steps`) is no
+				// dependency; and `@cold` says that no copy is wanted.
+				if hint == null
+					&& is_public
+					&& pausing == ""
+					&& !host.counts_heap()
+					&& !host.counts_steps()
+					&& !check_attributes_cold_written(world.words, written.attributes)
+					&& emit_walk_small(body) {
+					hint = "#[inline]"
+				}
 				match hint {
 					text => {
 						out.push(text)

@@ -180,6 +180,28 @@ pub(crate) fn visited_in_expr_into<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) 
     }
 }
 
+pub(crate) const EMIT_WALK_SMALL: i64 = 32;
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn emit_walk_small(block: &Block) -> bool {
+    if emit_walk_loops(block) { return false; }
+    let met = visited_in_block(block);
+    (met.len() as i64) <= EMIT_WALK_SMALL && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match met.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |each| { matches!(each, Expr::LitInterpolated { .. } | Expr::Dsl { .. }) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn emit_walk_loops(block: &Block) -> bool {
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |stmt| {
+        match &stmt.node {
+            Stmt::For { .. } => true,
+            Stmt::While { .. } => true,
+            _ => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match check_visit_stmt_blocks(&stmt.node).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |inner| { emit_walk_loops(inner) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        }
+    }) { __nikaia_found = true; break; } } __nikaia_found } } })
+}
+
 pub(crate) fn template_holes_bound(segments: &[Segment]) -> Vec<(String, Vec<(String, String)>)> {
     #[allow(unused_mut)] let mut holes: Vec<(String, Vec<(String, String)>)> = vec![];
     let mut bound: Vec<(String, String)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut holes = holes;
