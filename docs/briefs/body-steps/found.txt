@@ -1,0 +1,8 @@
+issue-6387: Found: `(s:text(d:N) if(d < 5) ";")+` is accepted by the checker and then fails: `error[NK1343]: Internal compiler error.` with ``cannot find value `d` `` (seen on the old compiler, 9bcd26473c)
+issue-6387: Found: `s:text(s:N ",")` in a rule with an `i64` result fails with `error[NK1343]: Internal compiler error.`, mismatched types (seen on the old compiler, 9bcd26473c)
+issue-6387: Found: `s:span(d:N) if(d < 5)` is refused with ``error[NK1117]: `d` isn't declared anywhere``, so the guard does not see a name inside a labelled span (seen on the old compiler, 9bcd26473c)
+issue-6387: Found: `s:(text(d:N)) if(d < 5)` is refused with ``error[NK1117]: `d` isn't declared anywhere``, so the guard does not see the name once the `text(..)` is in parentheses (seen on the old compiler, 9bcd26473c)
+issue-6387: filed #6396
+issue-6387: filed #6397
+issue-6387: filed #6398
+issue-6387: filed #6399
