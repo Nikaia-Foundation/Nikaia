@@ -142,6 +142,12 @@ panics = true
 touches = []
 signature = "(ref self, row: i64) -> u64?"
 
+[fn."Cells::code_along"]
+sync = true
+panics = true
+touches = []
+signature = "(ref self, mut along: Along, row: i64) -> u64?"
+
 [fn."Cells::fill"]
 sync = true
 throws = ["ColumnFault"]
@@ -174,11 +180,23 @@ panics = true
 touches = []
 signature = "(ref self, row: i64) -> i64?"
 
+[fn."Cells::place_along"]
+sync = true
+panics = true
+touches = []
+signature = "(ref self, mut along: Along, row: i64) -> i64?"
+
 [fn."Cells::settle"]
 sync = true
 panics = true
 touches = []
 signature = "(ref mut self)"
+
+[fn."Cells::skip"]
+sync = true
+panics = true
+touches = []
+signature = "(ref self, mut along: Along, row: i64)"
 
 [fn."Coded::code"]
 pub = true
@@ -295,6 +313,13 @@ panics = false
 touches = []
 signature = "(code: u64) -> FullState"
 
+[fn."Marked::along"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "[T](self: ref Marked[T]) -> Along"
+
 [fn."Marked::bytes"]
 pub = true
 sync = true
@@ -343,6 +368,14 @@ panics = true
 reaches = ["readiness", "tasks", "timers"]
 signature = "[T](self: ref Marked[T], row: i64) -> T?"
 
+[fn."Marked::read_along"]
+pub = true
+sync = true
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "[T](self: ref Marked[T], mut along: Along, row: i64) -> T?"
+
 [fn."Marked::rule"]
 pub = true
 sync = true
@@ -380,6 +413,13 @@ sync = true
 panics = true
 touches = []
 signature = "(ref mut self, at: i64, code: u64)"
+
+[fn."Runs::along"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "(ref self) -> Along"
 
 [fn."Runs::bytes"]
 pub = true
@@ -428,6 +468,14 @@ touches = []
 views = ["<result>: borrowed"]
 signature = "(ref self, row: i64) -> Array[u32]? from self"
 
+[fn."Runs::read_along"]
+pub = true
+sync = true
+panics = true
+touches = []
+views = ["<result>: borrowed"]
+signature = "(ref self, mut along: Along, row: i64) -> Array[u32]? from self"
+
 [fn."Runs::rule"]
 pub = true
 sync = true
@@ -442,12 +490,26 @@ panics = true
 touches = []
 signature = "(ref mut self)"
 
+[fn."Runs::stretch"]
+sync = true
+panics = true
+touches = []
+views = ["<result>: borrowed"]
+signature = "(ref self, at: i64) -> Array[u32] from self"
+
 [fn."Runs::take"]
 sync = true
 panics = true
 touches = []
 views = ["items: borrowed"]
 signature = "(ref mut self, row: i64, items: ref Array[u32]?, rule: i64?)"
+
+[fn."Runs::waiting"]
+sync = true
+panics = true
+touches = []
+views = ["<result>: borrowed"]
+signature = "(ref self, row: i64) -> Array[u32]? from self"
 
 [fn."bits_of"]
 sync = true
@@ -545,6 +607,16 @@ panics = false
 touches = []
 signature = "(code: u64) -> i64"
 
+[fn."marked_along_first_wrong"]
+sync = "inferred"
+throws = ["ColumnFault"]
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+requires = ["width >= 1 && width <= 64"]
+from = ["assert(width >= 1 && width <= 64)"]
+signature = "[T: Coded](width: i64, values: Vec[T]) -> i64"
+
 [fn."marked_first_wrong"]
 sync = "inferred"
 throws = ["ColumnFault"]
@@ -562,6 +634,14 @@ panics = true
 reaches = ["readiness", "tasks", "timers"]
 views = ["column: borrowed"]
 signature = "(column: ref Marked[u64], rows: Vec[i64]) -> Vec[i64]"
+
+[fn."marked_reads_along"]
+sync = "inferred"
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+views = ["column: borrowed"]
+signature = "(column: ref Marked[u64], mut along: Along, rows: Vec[i64]) -> Vec[i64]"
 
 [fn."marked_refusal"]
 sync = "inferred"
@@ -595,6 +675,13 @@ panics = true
 touches = []
 views = ["column: borrowed"]
 signature = "(column: ref Runs, row: i64) -> Vec[i64]"
+
+[fn."runs_list_along"]
+sync = true
+panics = true
+touches = []
+views = ["column: borrowed"]
+signature = "(column: ref Runs, mut along: Along, row: i64) -> Vec[i64]"
 
 [fn."runs_refusal"]
 sync = "inferred"
@@ -655,6 +742,14 @@ signature = "(code: u64) -> u8"
 
 [impl."Error for ColumnFault"]
 
+[type."Along"]
+pub = true
+fields = ["next: i64", "before: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
 [type."Aside"]
 fields = ["rows: Vec[u32]", "values: Vec[u64]"]
 compares = true
@@ -713,7 +808,7 @@ fields = ["rule: i64", "cells: Cells", "rules: Cells"]
 compares = true
 equates = true
 hashes = true
-functions = ["fill", "read", "open", "rule", "first_open", "settle", "bytes"]
+functions = ["fill", "read", "along", "read_along", "open", "rule", "first_open", "settle", "bytes"]
 
 [type."Packed"]
 fields = ["width: i64", "words: Vec[u64]"]
@@ -727,4 +822,4 @@ fields = ["starts: Marked[u32]", "items: Vec[u32]", "late: collections::BTreeMap
 compares = true
 equates = true
 hashes = true
-functions = ["fill", "read", "open", "rule", "first_open", "settle", "bytes"]
+functions = ["fill", "read", "along", "read_along", "open", "rule", "first_open", "settle", "bytes"]

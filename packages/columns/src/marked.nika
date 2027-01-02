@@ -16,6 +16,15 @@
 // calls that at its end. A value that does not fit the width stands aside
 // for good (`aside.nika`).
 //
+// **A pass that reads the rows in order asks through a reader that goes
+// along** (D3, D10), and counts nothing: the reader keeps how many filled
+// cells lie before the row it is at.
+//
+//     let mut along = how.along()
+//     for row in 0..<rows {
+//         let value = how.read_along(along, row)     // what `how.read(row)` gives
+//     }
+//
 // The width is handed to `new`: a function that takes a type cannot yet be
 // called with the type parameter of an `impl` (#6402).
 
@@ -23,6 +32,18 @@ use std::collections
 
 /// The highest number of a row: what 32 bits hold.
 comptime LAST_ROW: i64 = 4294967295
+
+/// A reader that goes along a marked column or a column of lists: it keeps
+/// the row after the one it was last asked for, and how many cells filled in
+/// place lie before that row. The column hands it out (`along`), and it reads
+/// that column only. A fill out of order that `settle` puts in its place
+/// makes it stale: the pass takes a new one.
+pub struct Along {
+	/// The row after the one last asked for.
+	next: i64,
+	/// How many rows before `next` are filled in place.
+	before: i64,
+}
 
 /// The numbers of a marked column, before they are values of a type.
 struct Cells {
@@ -77,6 +98,41 @@ impl Cells {
 		return (self.before[word] as i64) + bits.low_bits(shift).count_ones()
 	}
 
+	/// `place` through a reader that goes along. The row it waits for costs no
+	/// count; a later row moves it on first (`skip`); a row before it is found
+	/// by the row, as `place` finds it, and leaves the reader where it is.
+	@inline
+	fn place_along(self, mut along: Along, row: i64) -> i64? sync {
+		if row != along.next {
+			if row < along.next { return self.place(row) }
+			self.skip(along, row)
+		}
+		along.next = row + 1
+		let word = row >> 6
+		if word >= self.before.len() { return null }
+		if ((self.filled.words[word] >> (row & 63)) & 1) == 0 { return null }
+		let at = along.before
+		along.before = at + 1
+		return at
+	}
+
+	/// Moves `along` on to `row`, a later row than the one it waits for. It
+	/// counts the bits between the two where they lie in one word of 64 rows,
+	/// and takes the count kept for the word of `row` otherwise.
+	fn skip(self, mut along: Along, row: i64) sync {
+		let word = row >> 6
+		if word >= self.before.len() {
+			along.before = self.count
+		} else if word == (along.next >> 6) {
+			let between = (self.filled.words[word] >> (along.next & 63)).low_bits(row - along.next)
+			along.before = along.before + between.count_ones()
+		} else {
+			let bits = self.filled.words[word].low_bits(row & 63)
+			along.before = (self.before[word] as i64) + bits.count_ones()
+		}
+		along.next = row
+	}
+
 	/// The number of `row`, which stands at place `at`.
 	@inline
 	fn at(self, at: i64, row: i64) -> u64 sync {
@@ -89,6 +145,17 @@ impl Cells {
 	@inline
 	fn code(self, row: i64) -> u64? sync {
 		let at = self.place(row)
+		if at == null {
+			if self.late.is_empty() { return null }
+			return self.late.get(row)
+		}
+		return self.at(at, row)
+	}
+
+	/// `code` through a reader that goes along.
+	@inline
+	fn code_along(self, mut along: Along, row: i64) -> u64? sync {
+		let at = self.place_along(along, row)
 		if at == null {
 			if self.late.is_empty() { return null }
 			return self.late.get(row)
@@ -210,6 +277,21 @@ impl[T: Coded] Marked[T] {
 		return T::of(code)
 	}
 
+	/// A reader that goes along this column, before its first row.
+	pub fn along(self) -> Along sync {
+		return Along { next: 0, before: 0 }
+	}
+
+	/// The value of `row`, as `read` gives it, through a reader this column
+	/// handed out. Rows asked in rising order cost no count of bits; a row
+	/// before the one last asked for is read by the row.
+	@inline
+	pub fn read_along(self, mut along: Along, row: i64) -> T? sync {
+		let code = self.cells.code_along(along, row)
+		if code == null { return null }
+		return T::of(code)
+	}
+
 	@inline
 	pub fn open(self, row: i64) -> bool sync {
 		return !self.cells.has(row)
@@ -271,6 +353,48 @@ fn marked_first_wrong[T: Coded](width: i64, values: Vec[T]) -> i64 throws {
 		}
 	}
 	return -1
+}
+
+/// Fills the rows of `marked_rows` of a column `width` bits wide with
+/// `values` and reads rows 0 to 100,099 in order through a reader that goes
+/// along, then rows before the last, then goes on. The first row the reader
+/// does not read as `read` does, or -1.
+fn marked_along_first_wrong[T: Coded](width: i64, values: Vec[T]) -> i64 throws {
+	assert(width >= 1 && width <= 64)
+	let rows = marked_rows()
+	let mut column: Marked[T] = Marked(width, 0)
+	let mut filled = 0
+	for value in values {
+		column.fill(rows[filled], value, 0)
+		filled = filled + 1
+	}
+	let mut along = column.along()
+	for row in 0..<100100 {
+		let got = column.read_along(along, row)
+		let by_row = column.read(row)
+		if (got == null) != (by_row == null) { return row }
+		if (got?.code() ?? 0) != (by_row?.code() ?? 0) { return row }
+	}
+	// Rows before the last one asked for, filled and open, and the last
+	// again; then on from where it was.
+	for row in [100000, 64, 0, 99999, 100099, -1, 100100, 100101] {
+		let got = column.read_along(along, row)
+		let by_row = column.read(row)
+		if (got == null) != (by_row == null) { return row }
+		if (got?.code() ?? 0) != (by_row?.code() ?? 0) { return row }
+	}
+	return -1
+}
+
+/// The numbers `column` reads for `rows` through `along`, -1 for an open
+/// cell.
+fn marked_reads_along(column: ref Marked[u64], mut along: Along, rows: Vec[i64]) -> Vec[i64] {
+	let mut read: Vec[i64] = []
+	for row in rows {
+		let got = column.read_along(along, row)
+		if got == null { read.push(-1) } else { read.push((got ?? 0) as i64) }
+	}
+	return read
 }
 
 /// What a fill of `row` is refused with, "" where it is taken.
@@ -510,4 +634,67 @@ test "a column filled from the last row down is settled into the same" {
 			assert(((got ?? 99) as i64) == row % 31)
 		}
 	}
+}
+
+test "a reader that goes along a column a bit wide reads rows 0 to 100,099 as read does, and a row before the last" {
+	let values: Vec[bool] = [true, false, true, true, false]
+	let wrong = marked_along_first_wrong(1, values)
+	assert(wrong == -1)
+}
+
+test "a reader that goes along a column 3 bits wide reads the same rows" {
+	let values: Vec[u8] = [5, 0, 7, 1, 6]
+	let wrong = marked_along_first_wrong(3, values)
+	assert(wrong == -1)
+}
+
+test "a reader that goes along a column 32 bits wide reads the same rows" {
+	let values: Vec[u32] = [4294967295, 0, 1, 65536, 4294967294]
+	let wrong = marked_along_first_wrong(32, values)
+	assert(wrong == -1)
+}
+
+test "a reader that goes along a column 64 bits wide reads the same rows" {
+	let all: u64 = !0
+	let values: Vec[u64] = [all, 0, 1, all - 1, 9223372036854775808]
+	let wrong = marked_along_first_wrong(64, values)
+	assert(wrong == -1)
+}
+
+test "a reader that is asked for a later row counts the bits between the two" {
+	// Two rows of three, as for the count kept for every 64 rows.
+	let mut column: Marked[u64] = Marked(7, 0)
+	for row in 0..<1000 {
+		if row % 3 != 1 { column.fill(row, (row % 127) as u64, 0) }
+	}
+	// Steps of 1, of 5 within a word of 64 rows, of 64 and more to a later
+	// word, and beyond the last filled row.
+	let asked = [0, 1, 2, 7, 12, 17, 62, 63, 64, 65, 129, 130, 131, 500, 998, 999, 1000, 1001, 5000]
+	let mut along = column.along()
+	let through = marked_reads_along(column, along, asked)
+	let by_row = marked_reads(column, asked)
+	assert(through == by_row)
+	// A row before the last leaves the reader where it is: it goes on.
+	let back = marked_reads_along(column, along, [3, 999, 5001, 2])
+	assert(back == [3, 110, -1, 2])
+}
+
+test "a reader that goes along reads a fill out of order and a value aside as read does" {
+	let mut column: Marked[u64] = Marked(16, 0)
+	column.fill(5, 50, 0)
+	column.fill(200, 2000, 0)
+	column.fill(3, 30, 0)
+	// 64 needs more than its 16 bits, and comes out of order too; 201 stands
+	// aside in its place.
+	column.fill(64, 640000, 0)
+	column.fill(201, 70000, 0)
+	let asked = [0, 3, 4, 5, 6, 63, 64, 65, 199, 200, 201, 202]
+	let mut before = column.along()
+	let waiting = marked_reads_along(column, before, asked)
+	assert(waiting == [-1, 30, -1, 50, -1, -1, 640000, -1, -1, 2000, 70000, -1])
+	// `settle` moves the values: a new reader reads the same.
+	column.settle()
+	let mut after = column.along()
+	let settled = marked_reads_along(column, after, asked)
+	assert(settled == waiting)
 }

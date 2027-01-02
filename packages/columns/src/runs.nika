@@ -66,16 +66,41 @@ impl Runs {
 	@inline
 	pub fn read(self, row: i64) -> Array[u32]? from self sync {
 		let at = self.starts.cells.place(row)
-		if at == null {
-			if self.late.is_empty() { return null }
-			let late = self.late.get(row)
-			if late == null { return null }
-			return self.late_items[late.start..<late.end]
-		}
+		if at == null { return self.waiting(row) }
+		return self.stretch(at)
+	}
+
+	/// A reader that goes along this column, before its first row.
+	pub fn along(self) -> Along sync {
+		return self.starts.along()
+	}
+
+	/// The list of `row`, as `read` gives it, through a reader this column
+	/// handed out. Rows asked in rising order cost no count of bits; a row
+	/// before the one last asked for is read by the row.
+	@inline
+	pub fn read_along(self, mut along: Along, row: i64) -> Array[u32]? from self sync {
+		let at = self.starts.cells.place_along(along, row)
+		if at == null { return self.waiting(row) }
+		return self.stretch(at)
+	}
+
+	/// The list of the row whose start stands at place `at`: its stretch ends
+	/// where that of the next filled row begins.
+	@inline
+	fn stretch(self, at: i64) -> Array[u32] from self sync {
 		let start = self.starts.cells.values.get(at) as i64
-		// The stretch ends where that of the next filled row begins.
 		if at + 1 == self.starts.cells.count { return self.items[start..<self.items.len()] }
 		return self.items[start..<(self.starts.cells.values.get(at + 1) as i64)]
+	}
+
+	/// The list of `row` where it was filled out of order and waits for
+	/// `settle`, `null` where its cell is open.
+	fn waiting(self, row: i64) -> Array[u32]? from self sync {
+		if self.late.is_empty() { return null }
+		let late = self.late.get(row)
+		if late == null { return null }
+		return self.late_items[late.start..<late.end]
 	}
 
 	@inline
@@ -150,6 +175,14 @@ impl Runs {
 /// The list `column` reads for `row`, `[-1]` where its cell is open.
 fn runs_list(column: ref Runs, row: i64) -> Vec[i64] sync {
 	let got = column.read(row)
+	if got == null { return [-1] }
+	return got.iter().map(fn(item) { item as i64 }).collect()
+}
+
+/// The list `column` reads for `row` through `along`, `[-1]` where its cell
+/// is open.
+fn runs_list_along(column: ref Runs, mut along: Along, row: i64) -> Vec[i64] sync {
+	let got = column.read_along(along, row)
 	if got == null { return [-1] }
 	return got.iter().map(fn(item) { item as i64 }).collect()
 }
@@ -269,4 +302,30 @@ test "a list filled out of order is read at once, and settle puts it in its plac
 		50,
 		51,
 	])
+}
+
+test "a reader that goes along a column of lists reads what read gives, and a row before the last" {
+	let mut column = Runs(0)
+	let five: Vec[u32] = [10, 20, 30, 40, 4294967295]
+	column.fill(2, [], 0)
+	column.fill(4, [7], 0)
+	column.fill(64, five, 0)
+	column.fill(65, [], 0)
+	column.fill(70, [1, 2], 0)
+	column.fill(100000, [9], 0)
+	// Out of order: it waits for `settle`, and is read all the same.
+	column.fill(66, [660, 661], 0)
+	let mut along = column.along()
+	for row in 0..<100100 {
+		assert(runs_list_along(column, along, row) == runs_list(column, row))
+	}
+	for row in [100000, 66, 64, 3, -1, 100100] {
+		assert(runs_list_along(column, along, row) == runs_list(column, row))
+	}
+	column.settle()
+	let mut settled = column.along()
+	for row in [2, 4, 5, 64, 65, 66, 67, 70, 71, 100000, 100001] {
+		assert(runs_list_along(column, settled, row) == runs_list(column, row))
+	}
+	assert(runs_list_along(column, settled, 66) == [660, 661])
 }
