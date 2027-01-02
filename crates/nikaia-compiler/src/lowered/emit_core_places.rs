@@ -199,7 +199,10 @@ impl EmitState {
             out.push(&emit_tuple_part_copies(&parts));
             out.push(" }");
             done = true;
-        } else if self.emit_wide_reached(world, walk, out, host, node_key(node), args, depth + 1, flow, scope)? { done = true; } else if text_copy {
+        } else if self.emit_wide_reached(world, walk, out, host, node_key(node), args, depth + 1, flow, scope)? { done = true; } else if self.facts.copying_clones.contains(&node_key(node)) && self.a_reach_binds_a_view(world, receiver, lent) {
+            out.push("*__nikaia_it");
+            done = true;
+        } else if text_copy {
             out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = block_text_open(self.on_block_types()), __nikaia_f1 = block_text_close(self.on_block_types())] 23 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}__nikaia_it.to_string(){}", __nikaia_f0, __nikaia_f1));
             done = true;
         } else { done = self.emit_core_a_field_call(world, walk, out, host, receiver, true, method, args, depth + 1, flow, scope)?; }

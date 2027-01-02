@@ -2127,7 +2127,7 @@ impl CheckState {
         let at = check_span_at(world, expr, span);
         if self.a_clone_that_copies(world, copy) && !self.a_clone_needed(expr, copy) && !self.facts.map_read_views.contains(&(id_of(receiver) as i64)) && !clone_type_names_any(copy, &self.flow.copied_for) {
             let what: String = nikaia_std::index::or(dotted_path(world, receiver), || "the value".into());
-            self.a_needless_clone(&at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what, __nikaia_f1 = copy.shown()] 65 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is a `{}`, which copies by itself: `.clone()` makes nothing new.", __nikaia_f0, __nikaia_f1), vec![String::from("A number, a `bool`, a `char` and a type whose every part copies are copied wherever they are read (ADR-294 D9.1).")], String::from("Delete `.clone()`."), clone_deleted(world, expr, receiver));
+            self.a_needless_clone(*&at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what, __nikaia_f1 = copy.shown()] 65 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is a `{}`, which copies by itself: `.clone()` makes nothing new.", __nikaia_f0, __nikaia_f1), vec![String::from("A number, a `bool`, a `char` and a type whose every part copies are copied wherever they are read (ADR-294 D9.1).")], String::from("Delete `.clone()`."), clone_deleted(world, expr, receiver));
             return;
         }
         let name = match receiver {
@@ -2747,7 +2747,7 @@ impl CheckState {
             also.push(CheckEditPart { span: Span { start: end, end }, text: nikaia_std::block::Text::from(written.to_string()), line: -1 });
         }
         let edit: Option<CheckEdit> = Some(CheckEdit { span: at, text: String::from(""), also });
-        self.a_needless_clone(&at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = own, __nikaia_f1 = parameter, __nikaia_f2 = readers] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` hands back a copy of `{}`, and {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![String::from("A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).")], help, edit);
+        self.a_needless_clone(*&at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = own, __nikaia_f1 = parameter, __nikaia_f2 = readers] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` hands back a copy of `{}`, and {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![String::from("A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).")], help, edit);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -2872,7 +2872,7 @@ impl CheckState {
             let mut lent = false;
             for loan in loans.iter() { if loan.1 == one.binding && self.a_view_read_after(&loan.0, &one) { lent = true; } }
             if lent { continue; }
-            self.a_needless_clone(&one.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one.name, __nikaia_f1 = one.name] 68 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This `.clone()` is the last use of `{}`: it copies `{}` only to drop it.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one.name] 59 + nikaia_std::block::room(__nikaia_f0), "Nothing reads `{}` after it, so it can be handed over itself.", __nikaia_f0)], nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one.name, __nikaia_f1 = one.name, __nikaia_f2 = one.name] 40 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Hand `{}` itself: write `{}` for `{}.clone()`.", __nikaia_f0, __nikaia_f1, __nikaia_f2), match one.edit.as_ref() {
+            self.a_needless_clone(*&one.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one.name, __nikaia_f1 = one.name] 68 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This `.clone()` is the last use of `{}`: it copies `{}` only to drop it.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one.name] 59 + nikaia_std::block::room(__nikaia_f0), "Nothing reads `{}` after it, so it can be handed over itself.", __nikaia_f0)], nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one.name, __nikaia_f1 = one.name, __nikaia_f2 = one.name] 40 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Hand `{}` itself: write `{}` for `{}.clone()`.", __nikaia_f0, __nikaia_f1, __nikaia_f2), match one.edit.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             });

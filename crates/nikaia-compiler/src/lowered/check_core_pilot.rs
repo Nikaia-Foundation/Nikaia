@@ -1092,7 +1092,8 @@ pub(crate) fn check_core_a_mut_parameter_given_away<H: CheckHost>(state: &mut Ch
         state.findings.push(check_refusal("NK1131", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 79 + nikaia_std::block::room(__nikaia_f0), "You can't hand back `{}` here: a `mut` parameter that is a view is only borrowed.", __nikaia_f0), notes, Some(help)));
         return;
     }
-    if ty.is_unknown() || state.copied(world, &ty) { return; }
+    let copied_out = !into_a_view && state.a_copy_read_out(world, &ty);
+    if ty.is_unknown() || state.copied(world, &ty) || copied_out { return; }
     let mut way: String = String::from("");
     if what == "handed back" { way = String::from(" to return"); }
     state.findings.push(check_core_a_mut_parameter_kept(&name, &ty, &way, span));

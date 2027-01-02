@@ -6643,7 +6643,7 @@ pub(crate) fn source_refusal(source: &Source, what: &str, why: &str, help: &str)
         Source::Field { span, .. } => span,
     };
     let named = capitalised(&source_named(source));
-    refusal("NK2304", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = what] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {}", __nikaia_f0, __nikaia_f1), vec![nikaia_std::block::Text::from(why.to_string())], nikaia_std::block::Text::from(help.to_string()))
+    refusal("NK2304", *span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = what] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {}", __nikaia_f0, __nikaia_f1), vec![nikaia_std::block::Text::from(why.to_string())], nikaia_std::block::Text::from(help.to_string()))
 }
 
 #[inline(always)]

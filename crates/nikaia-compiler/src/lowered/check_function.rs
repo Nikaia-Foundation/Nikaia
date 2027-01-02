@@ -1435,6 +1435,7 @@ pub(crate) fn check_function_tail_checks<H: CheckHost>(state: &mut CheckState, w
                 if !tail_view {
                     state.narrowed_reads_given_back(value);
                     if !expected.is_a_view() {
+                        state.mut_parameters_copied_out(world, value);
                         state.a_proved_base_given_back(world, value, &shown);
                         state.a_lent_base_given_back(world, value, &shown, span);
                     }
