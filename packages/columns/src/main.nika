@@ -7,8 +7,9 @@
 //
 // * `Marked[T]` (`marked.nika`): a cell some rows have. A bit and a half a
 //   row, and the width for each filled row.
-// * `Full[T]` (`full.nika`): a cell nearly every row has, and every cell of
-//   a few states. A byte or 32 bits a row, one value of which says "open".
+// * `Full[T, C]` (`full.nika`): a cell nearly every row has, and every cell
+//   of a few states. A `C` a row, a byte (`u8`) or 32 bits (`u32`), one value
+//   of which says "open".
 // * `Flags` (`flags.nika`): a cell that is yes or no. Two bits a row, and a
 //   question about many rows is answered 64 at a time.
 // * `Runs` (`runs.nika`): a cell that is a list of numbers. A full or a

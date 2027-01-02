@@ -45,9 +45,9 @@
 //
 // |                               | plain form | stores, a dependency | stores, own crate |
 // | :---------------------------- | ---------: | -------------------: | ----------------: |
-// | to fill it                    | 22,090,660 |           15,601,589 |        15,487,212 |
-// | to read every cell by its row | 10,367,584 |           14,370,239 |        14,370,239 |
-// | to read the rows in order     |  9,380,971 |           11,951,755 |        11,951,755 |
+// | to fill it                    | 22,090,656 |           15,184,392 |        15,070,002 |
+// | to read every cell by its row | 10,367,584 |           13,712,221 |        13,712,221 |
+// | to read the rows in order     |  9,380,971 |           11,295,729 |        11,295,729 |
 // | a yes in each stretch of 100  |     17,597 |               18,624 |            18,624 |
 // | the rows with yes in both     |    920,626 |               69,528 |            69,528 |
 //
@@ -58,11 +58,11 @@
 //
 // |                | plain: first |    last |   together | stores: first |   last |   together |
 // | :------------- | -----------: | ------: | ---------: | ------------: | -----: | ---------: |
-// | fill           |      586,050 | 325,654 | 60,516,560 |       120,785 | 49,793 | 21,674,362 |
-// | by the row     |      364,501 | 114,684 | 25,480,994 |        33,611 | 18,431 | 16,549,449 |
-// | in order       |      364,490 | 114,684 | 24,494,271 |        33,390 | 18,431 | 14,128,755 |
-// | each stretch   |        1,028 |     658 |     93,677 |           210 |      3 |     21,024 |
-// | yes in both    |       41,029 |  26,871 |  4,018,016 |           410 |      3 |     73,928 |
+// | fill           |      586,067 | 325,654 | 60,516,730 |       120,782 | 49,780 | 21,255,822 |
+// | by the row     |      364,500 | 114,683 | 25,480,884 |        33,606 | 18,430 | 15,891,281 |
+// | in order       |      364,489 | 114,683 | 24,494,161 |        33,384 | 18,430 | 13,472,569 |
+// | each stretch   |        1,028 |     657 |     93,577 |           209 |      2 |     20,914 |
+// | yes in both    |       41,029 |  26,871 |  4,018,016 |           409 |      3 |     73,918 |
 //
 // An estimate, not a time: a processor that fetches ahead hides a part of the
 // misses.
@@ -84,20 +84,19 @@
 // * **What a read of a cell costs** (read off the machine code of the loops,
 //   own crate). A cell of a `Full` is one element of a list: a bound, the
 //   element and the test for 0, with no width, no shift and no question for
-//   "aside". Which of the two lists a column has is known only when the
-//   program runs, so a cell of 32 bits asks the bound of the empty list of
-//   bytes first, two instructions more. A cell of `Flags` is a bit in each of
-//   two lists: the row makes the word and the bit there, and a filled cell
-//   asks the bound and the word of the second list too.
+//   "aside". What a cell takes is part of the column's type, so nothing asks
+//   for it. A cell of `Flags` is a bit in each of two lists: the row makes the
+//   word and the bit there, and a filled cell asks the bound and the word of
+//   the second list too.
 //
 //   |                           | by the row, open | filled | in order, open | filled |
 //   | :------------------------ | ---------------: | -----: | -------------: | -----: |
 //   | plain form, a number      |                8 |     12 |              6 |     12 |
-//   | stores, 32 bits           |               10 |     15 |              8 |     13 |
+//   | stores, 32 bits           |                8 |     13 |              6 |     11 |
 //   | plain form, a `bool`      |                9 | 13, 15 |              8 | 12, 14 |
 //   | stores, `Flags`           |               12 | 21, 23 |              8 | 17, 19 |
 //   | plain form, a state       |                9 |     13 |              8 |     12 |
-//   | stores, a byte (a state)  |                8 |     17 |              6 |     16 |
+//   | stores, a byte (a state)  |                8 |     15 |              6 |     14 |
 //
 //   By the row the step to the next row and its bound are three of them. A
 //   `bool` has two counts, for false and for true. In order, the first of
@@ -117,6 +116,7 @@
 // | 6          | 17,893,264 / 17,703,324 | 14,886,166 | 12,659,639 |    18,632 |     850,639 |       19.54 |
 // | 7          | 17,046,327 / 16,908,373 | 12,930,222 | 11,231,722 |    18,632 |     850,639 |       23.68 |
 // | 8 and 9    | 15,601,589 / 15,487,212 | 14,370,239 | 11,951,755 |    18,624 |      69,528 |       21.43 |
+// | 10         | 15,184,392 / 15,070,002 | 13,712,221 | 11,295,729 |    18,624 |      69,528 |       21.43 |
 //
 // * Item 5 took the rare paths out of a read and a fill: before it, with the
 //   columns in the stores of item 4, filling took 17,424,454 and 18,166,460,
@@ -128,7 +128,10 @@
 //   column: 399,996 bytes where the marked one took 102,756. Item 8 put the
 //   three `bool` in bits. A byte is read in fewer instructions, 8 open and 14
 //   or 16 filled by the row; the bits give a quarter of its memory, a cheaper
-//   fill and the question 64 rows at a time.
+//   fill and the question 64 rows at a time. Item 10 made what a full cell
+//   takes a part of the column's type: before it a column held a list of
+//   bytes and one of 32 bits, and a cell of 32 bits asked the bound of the
+//   empty one first.
 // * Before item 4 the table had nine columns, all in a `Marked`: the stores
 //   filled it in 32,631,659 and 39,732,313 and read it by the row in
 //   51,357,342 and 53,837,685, where the plain form took 21,465,043 and
@@ -163,11 +166,11 @@
 // | `plain-pass`  |   57,305,719 | 57,305,058 |
 // | `plain-any`   |   47,942,345 | 47,941,684 |
 // | `plain-both`  |   48,845,374 | 48,844,713 |
-// | `stores-fill` |   41,435,681 | 41,320,639 |
-// | `stores-read` |   55,805,920 | 55,690,878 |
-// | `stores-pass` |   53,387,436 | 53,272,394 |
-// | `stores-any`  |   41,454,305 | 41,339,263 |
-// | `stores-both` |   41,505,209 | 41,390,167 |
+// | `stores-fill` |   41,018,484 | 40,903,429 |
+// | `stores-read` |   54,730,705 | 54,615,650 |
+// | `stores-pass` |   52,314,213 | 52,199,158 |
+// | `stores-any`  |   41,037,108 | 40,922,053 |
+// | `stores-both` |   41,088,012 | 40,972,957 |
 //
 // A count moves by a few hundred with the length of the program's path; the
 // differences move by a few.
@@ -558,10 +561,10 @@ fn plain_both(table: ref PlainTable) -> Read sync {
 // --- the stores -------------------------------------------------------------
 
 struct StoresTable {
-	number72: columns::Full[i64],
-	number38: columns::Full[i64],
-	number25: columns::Full[i64],
-	state28: columns::Full[State],
+	number72: columns::Full[i64, u32],
+	number38: columns::Full[i64, u32],
+	number25: columns::Full[i64, u32],
+	state28: columns::Full[State, u8],
 	flag54: columns::Flags,
 	pair13_a: columns::Flags,
 	pair13_b: columns::Flags,
@@ -570,14 +573,12 @@ struct StoresTable {
 	number2: columns::Marked[i64],
 }
 
-/// A full column whose numbers need `width` bits, filled from `fills` and
-/// settled as a pass settles it at its end.
-fn stores_full[T: columns::Coded + Clone](
-	width: i64,
+/// A full column, filled from `fills` and settled as a pass settles it at its
+/// end.
+fn stores_full[T: columns::Coded + Clone, C: columns::FullCell](
 	fills: ref Fills[T],
-) -> columns::Full[T] sync throws {
-	assert(width >= 1 && width <= 32)
-	let mut column: columns::Full[T] = columns::Full(width, 0)
+) -> columns::Full[T, C] sync throws {
+	let mut column: columns::Full[T, C] = columns::Full(0)
 	for at in 0..<fills.rows.len() {
 		column.fill(fills.rows[at], fills.values[at].clone(), 0)
 	}
@@ -622,10 +623,10 @@ fn stores_lists(read_by_row: bool, fills: ref ListFills) -> columns::Runs sync t
 
 fn stores_filled(made: ref Made) -> StoresTable sync throws {
 	return StoresTable {
-		number72: stores_full(32, made.number72),
-		number38: stores_full(32, made.number38),
-		number25: stores_full(32, made.number25),
-		state28: stores_full(3, made.state28),
+		number72: stores_full(made.number72),
+		number38: stores_full(made.number38),
+		number25: stores_full(made.number25),
+		state28: stores_full(made.state28),
 		flag54: stores_flags(made.flag54),
 		pair13_a: stores_flags(made.pair13_a),
 		pair13_b: stores_flags(made.pair13_b),
@@ -650,7 +651,7 @@ fn stores_bytes(table: ref StoresTable) -> i64 sync {
 
 /// Reads the cell of `row` of a full column of numbers.
 @inline
-fn stores_number(column: ref columns::Full[i64], row: i64, mut read: Read) sync {
+fn stores_number(column: ref columns::Full[i64, u32], row: i64, mut read: Read) sync {
 	let value = column.read(row)
 	if value != null {
 		read.cells = read.cells + 1
@@ -659,7 +660,7 @@ fn stores_number(column: ref columns::Full[i64], row: i64, mut read: Read) sync 
 }
 
 @inline
-fn stores_state(column: ref columns::Full[State], row: i64, mut read: Read) sync {
+fn stores_state(column: ref columns::Full[State, u8], row: i64, mut read: Read) sync {
 	let value = column.read(row)
 	if value != null {
 		read.cells = read.cells + 1
@@ -696,13 +697,13 @@ fn stores_marked_number(value: i64?, mut read: Read) sync {
 	}
 }
 
-fn stores_read_numbers(column: ref columns::Full[i64], mut read: Read) sync {
+fn stores_read_numbers(column: ref columns::Full[i64, u32], mut read: Read) sync {
 	for row in 0..<ROWS {
 		stores_number(column, row, read)
 	}
 }
 
-fn stores_read_states(column: ref columns::Full[State], mut read: Read) sync {
+fn stores_read_states(column: ref columns::Full[State, u8], mut read: Read) sync {
 	for row in 0..<ROWS {
 		stores_state(column, row, read)
 	}

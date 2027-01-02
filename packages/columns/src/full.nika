@@ -2,14 +2,13 @@
 //
 // **A column that is read by its row at any place** (ADR-body-table-v1 D3,
 // D4): a cell a row, one element of a list, read with one index and nothing
-// else. A cell is a byte where the numbers of the values need eight bits or
-// fewer, and 32 bits otherwise. It says itself whether it is filled: it holds
-// 0 where it is open, and otherwise the value's number and one. No bit beside
-// the values says "filled", no width is kept to shift by, and an open cell
-// costs what a filled one does.
+// else. What a cell takes, a byte or 32 bits, is part of the column's type,
+// so no read asks for it. A cell says itself whether it is filled: it holds 0
+// where it is open, and otherwise the value's number and one. No bit beside
+// the values says "filled", and an open cell costs what a filled one does.
 //
-//     let mut how: Full[How] = Full(3, 0)          // a byte a row
-//     let mut target: Full[u32] = Full(32, 0)      // 32 bits a row
+//     let mut how: Full[How, u8] = Full(0)         // a byte a row
+//     let mut target: Full[u32, u32] = Full(0)     // 32 bits a row
 //
 // It is the store of states and of numbers. A column of yes or no stands in a
 // `Flags`, two bits a row.
@@ -22,55 +21,90 @@
 // hold is refused (`ColumnFault::TooWide`): a byte holds the numbers up to
 // 254, 32 bits those up to 4,294,967,294.
 
-/// The highest number a cell of a byte holds: 255 less the value for "open".
-comptime FULL_BYTE_TOP: u64 = 254
+/// What a full column keeps for a row: a byte or 32 bits. It holds 0 where
+/// the cell is open, and otherwise the number of its value and one.
+pub trait FullCell {
+	/// The highest number of a value it holds: all its bits less the value
+	/// for "open".
+	fn top() -> u64 sync
+	/// How many bytes it takes.
+	fn size() -> i64 sync
+	/// What it holds, as a number.
+	fn held(self) -> u64 sync
+	/// The cell that holds `number`, which is at most one above `top()`.
+	fn holding(number: u64) -> Self sync
+}
 
-/// The highest number a cell of 32 bits holds.
-comptime FULL_WORD_TOP: u64 = 4294967294
+impl FullCell for u8 {
+	@inline(always)
+	fn top() -> u64 sync {
+		return 254
+	}
 
-/// A column read by its row at any place: a cell a row, a byte or 32 bits.
-pub struct Full[T] {
+	@inline(always)
+	fn size() -> i64 sync {
+		return 1
+	}
+
+	@inline(always)
+	fn held(self) -> u64 sync {
+		return self as u64
+	}
+
+	@inline(always)
+	fn holding(number: u64) -> u8 sync {
+		return number.truncating_u8()
+	}
+}
+
+impl FullCell for u32 {
+	@inline(always)
+	fn top() -> u64 sync {
+		return 4294967294
+	}
+
+	@inline(always)
+	fn size() -> i64 sync {
+		return 4
+	}
+
+	@inline(always)
+	fn held(self) -> u64 sync {
+		return self as u64
+	}
+
+	@inline(always)
+	fn holding(number: u64) -> u32 sync {
+		return number.truncating_u32()
+	}
+}
+
+/// A column read by its row at any place: a cell a row, each a `C`, which is
+/// `u8` or `u32`.
+pub struct Full[T, C] {
 	/// The rule a cell follows from where its fill names no other.
 	rule: i64,
-	/// Whether a cell is a byte: the numbers need eight bits or fewer.
-	narrow: bool,
-	/// The cell of row `n` where it is a byte: 0 where it is open, the number
-	/// of its value and one where it is filled. Empty where a cell takes 32
-	/// bits.
-	bytes: Vec[u8],
-	/// The cell of row `n` where it takes 32 bits, kept the same way. Empty
-	/// where a cell is a byte.
-	words: Vec[u32],
+	/// The cell of row `n`, for every row up to the last filled one.
+	cells: Vec[C],
 	/// The rules of the cells that follow from another, as `Marked[T]` keeps
 	/// them.
 	rules: Cells,
 }
 
-impl[T: Coded] Full[T] {
-	/// A column whose values have numbers of `width` bits, 1 to 32, and whose
-	/// cells follow from `rule`. A cell is a byte where `width` is 8 or less,
-	/// and 32 bits otherwise: a byte for a `bool` and for five states, 32 bits
-	/// for the number of a row. The highest number of 8 and of 32 bits has no
-	/// place, since 0 says "open": a fill of it is refused. A type whose
-	/// numbers need more than 32 bits is not for this store.
-	pub fn new(width: i64, rule: i64) -> Full[T] sync {
-		assert(width >= 1 && width <= 32)
-		return Full {
-			rule: rule,
-			narrow: width <= 8,
-			bytes: [],
-			words: [],
-			rules: Cells(RULE_WIDTH),
-		}
+impl[T: Coded, C: FullCell] Full[T, C] {
+	/// A column whose cells follow from `rule`. Its type says what a cell
+	/// takes: `u8` for a few states, `u32` for the number of a row. A value
+	/// whose number a `C` does not hold beside the value for "open" is refused
+	/// when it is filled in.
+	pub fn new(rule: i64) -> Full[T, C] sync {
+		return Full { rule: rule, cells: [], rules: Cells(RULE_WIDTH) }
 	}
 
 	/// What the cell of `row` holds: 0 where it is open, and for a row of no
-	/// column. One of the two lists is empty, so a cell of a byte asks one
-	/// bound and a cell of 32 bits two.
+	/// column.
 	@inline(always)
-	fn kept(self, row: i64) -> u32 sync {
-		if row >= 0 && row < self.bytes.len() { return self.bytes[row] as u32 }
-		if row >= 0 && row < self.words.len() { return self.words[row] }
+	fn held(self, row: i64) -> u64 sync {
+		if row >= 0 && row < self.cells.len() { return self.cells[row].held() }
 		return 0
 	}
 
@@ -82,21 +116,12 @@ impl[T: Coded] Full[T] {
 	pub fn fill(mut self, row: i64, value: T, rule: i64) sync throws {
 		if row < 0 || row > LAST_ROW { throw ColumnFault::NoSuchRow { row: row } }
 		let code = value.code()
-		if self.narrow {
-			if code > FULL_BYTE_TOP { throw ColumnFault::TooWide { row: row } }
-			while self.bytes.len() <= row {
-				self.bytes.push(0)
-			}
-			if self.bytes[row] != 0 { throw ColumnFault::FilledTwice { row: row } }
-			self.bytes[row] = (code + 1) as u8
-		} else {
-			if code > FULL_WORD_TOP { throw ColumnFault::TooWide { row: row } }
-			while self.words.len() <= row {
-				self.words.push(0)
-			}
-			if self.words[row] != 0 { throw ColumnFault::FilledTwice { row: row } }
-			self.words[row] = (code + 1) as u32
+		if code > C::top() { throw ColumnFault::TooWide { row: row } }
+		while self.cells.len() <= row {
+			self.cells.push(C::holding(0))
 		}
+		if self.cells[row].held() != 0 { throw ColumnFault::FilledTwice { row: row } }
+		self.cells[row] = C::holding(code + 1)
 		if rule != self.rule { self.other_rule(row, rule) }
 	}
 
@@ -108,31 +133,24 @@ impl[T: Coded] Full[T] {
 	}
 
 	/// The value of `row`, `null` where its cell is open: one bound, one
-	/// element of the list and the test for 0. Each list has its own way
-	/// through to the value, so a cell of a byte jumps once where it is open.
+	/// element of the list and the test for 0.
 	@inline(always)
 	pub fn read(self, row: i64) -> T? sync {
-		if row >= 0 && row < self.bytes.len() {
-			let kept = self.bytes[row]
-			if kept == 0 { return null }
-			return T::of((kept - 1) as u64)
-		}
-		if row >= 0 && row < self.words.len() {
-			let kept = self.words[row]
-			if kept == 0 { return null }
-			return T::of((kept - 1) as u64)
+		if row >= 0 && row < self.cells.len() {
+			let held = self.cells[row].held()
+			if held != 0 { return T::of(held - 1) }
 		}
 		return null
 	}
 
 	@inline
 	pub fn open(self, row: i64) -> bool sync {
-		return self.kept(row) == 0
+		return self.held(row) == 0
 	}
 
 	/// The rule the cell of `row` follows from, `null` where it is open.
 	pub fn rule(self, row: i64) -> i64? sync {
-		if self.kept(row) == 0 { return null }
+		if self.held(row) == 0 { return null }
 		let other = self.rules.code(row)
 		if other == null { return self.rule }
 		return other.bits_as_i64()
@@ -143,7 +161,7 @@ impl[T: Coded] Full[T] {
 	pub fn first_open(self, must: ref Bits) -> i64? sync {
 		let mut row = must.first(0)
 		while row != null {
-			if self.kept(row) == 0 { return row }
+			if self.held(row) == 0 { return row }
 			row = must.first(row + 1)
 		}
 		return null
@@ -157,7 +175,7 @@ impl[T: Coded] Full[T] {
 
 	/// The bytes the column takes, the rules that differ included.
 	pub fn bytes(self) -> i64 sync {
-		return self.bytes.len() + self.words.len() * 4 + self.rules.bytes()
+		return self.cells.len() * C::size() + self.rules.bytes()
 	}
 }
 
@@ -192,13 +210,11 @@ impl Coded for FullState {
 	}
 }
 
-/// `marked_first_wrong` for a `Full`: the rows of `marked_rows` are filled
-/// with `values`, and rows 0 to 100,099 read.
-fn full_first_wrong[T: Coded](width: i64, values: Vec[T]) -> i64 throws {
-	assert(width >= 1 && width <= 32)
+/// `marked_first_wrong` for a `Full` that holds nothing yet: the rows of
+/// `marked_rows` are filled with `values`, and rows 0 to 100,099 read.
+fn full_first_wrong[T: Coded, C: FullCell](mut column: Full[T, C], values: Vec[T]) -> i64 throws {
 	let rows = marked_rows()
 	let codes: Vec[u64] = values.iter().map(fn(value) { value.code() }).collect()
-	let mut column: Full[T] = Full(width, 0)
 	let mut filled = 0
 	for value in values {
 		column.fill(rows[filled], value, 0)
@@ -221,13 +237,13 @@ fn full_first_wrong[T: Coded](width: i64, values: Vec[T]) -> i64 throws {
 }
 
 /// What a fill of `row` with `value` is refused with, "" where it is taken.
-fn full_refusal[T: Coded](mut column: Full[T], row: i64, value: T) -> String {
+fn full_refusal[T: Coded, C: FullCell](mut column: Full[T, C], row: i64, value: T) -> String {
 	column.fill(row, value, 0) catch { return f"{error}" }
 	return ""
 }
 
 /// The numbers `column` reads for `rows`, -1 for an open cell.
-fn full_reads(column: ref Full[u64], rows: Vec[i64]) -> Vec[i64] {
+fn full_reads[C: FullCell](column: ref Full[u64, C], rows: Vec[i64]) -> Vec[i64] {
 	let mut read: Vec[i64] = []
 	for row in rows {
 		let got = column.read(row)
@@ -236,21 +252,19 @@ fn full_reads(column: ref Full[u64], rows: Vec[i64]) -> Vec[i64] {
 	return read
 }
 
-/// The bytes a column takes whose numbers need `width` bits and whose last
-/// filled row is 639.
-fn full_bytes_of_640_rows(width: i64) -> i64 throws {
-	assert(width >= 1 && width <= 32)
-	let mut column: Full[u64] = Full(width, 0)
-	column.fill(639, 0, 0)
-	return column.bytes()
+/// Whether `column` is open in every one of `rows`. An `assert` may not ask a
+/// full column itself, since what a cell holds is a trait's to say.
+fn full_all_open[T: Coded, C: FullCell](column: ref Full[T, C], rows: Vec[i64]) -> bool {
+	for row in rows {
+		if !column.open(row) { return false }
+	}
+	return true
 }
 
-/// Whether a column whose numbers need `width` bits keeps the numbers up to
-/// `top`, the highest its cell holds, and refuses those above it, and whether
-/// a refused fill leaves its cell open and the column as it was.
-fn full_holds_up_to(width: i64, top: u64) -> bool throws {
-	assert(width >= 1 && width <= 32)
-	let mut column: Full[u64] = Full(width, 0)
+/// Whether a column that holds nothing yet keeps the numbers up to `top`, the
+/// highest its cell holds, and refuses those above it, and whether a refused
+/// fill leaves its cell open and the column as it was.
+fn full_holds_up_to[C: FullCell](mut column: Full[u64, C], top: u64) -> bool throws {
 	// From the last row down: a fill lands in its place in whatever order.
 	column.fill(80, top, 0)
 	column.fill(40, top - 1, 0)
@@ -278,7 +292,8 @@ fn full_holds_up_to(width: i64, top: u64) -> bool throws {
 
 test "a full column of a bool, a byte a row, reads back rows 0, 63, 64, 65 and 100,000, and every other row is open" {
 	let values: Vec[bool] = [true, false, true, true, false]
-	let wrong = full_first_wrong(1, values)
+	let mut column: Full[bool, u8] = Full(0)
+	let wrong = full_first_wrong(column, values)
 	assert(wrong == -1)
 }
 
@@ -290,19 +305,21 @@ test "a full column of five states, a byte a row, reads back the same rows" {
 		FullState::Copy,
 		FullState::Move,
 	]
-	let wrong = full_first_wrong(3, values)
+	let mut column: Full[FullState, u8] = Full(0)
+	let wrong = full_first_wrong(column, values)
 	assert(wrong == -1)
 }
 
-test "a full column 8 bits wide reads back the same rows from a byte a row" {
+test "a full column of bytes reads back the same rows, up to the highest number a byte holds" {
 	// 254 is the highest number a byte holds beside the value for "open".
 	let values: Vec[u8] = [254, 0, 7, 1, 128]
-	let wrong = full_first_wrong(8, values)
+	let mut column: Full[u8, u8] = Full(0)
+	let wrong = full_first_wrong(column, values)
 	assert(wrong == -1)
 }
 
 test "a byte holds 254 codes, and 254 itself" {
-	let mut column: Full[u8] = Full(8, 0)
+	let mut column: Full[u8, u8] = Full(0)
 	// Rows 0 to 253 take the 254 codes 0 to 253, from the last row down, and
 	// row 300 takes 254.
 	for step in 0..<254 {
@@ -318,63 +335,79 @@ test "a byte holds 254 codes, and 254 itself" {
 	assert((highest ?? 0) == 254)
 	for row in 254..<300 {
 		let got = column.read(row)
-		assert(got == null && column.open(row))
+		let open = column.open(row)
+		assert(got == null && open)
 	}
 	// 255 has no place in a byte: 0 says "open".
 	let beyond = full_refusal(column, 301, 255)
 	assert(beyond == "the value of row 301 does not fit its column")
-	assert(column.open(301))
+	let still_open = column.open(301)
+	assert(still_open)
 	// 301 cells of a byte.
-	assert(column.bytes() == 301)
+	let bytes = column.bytes()
+	assert(bytes == 301)
 }
 
-test "a full column whose numbers need 15 bits reads back the same rows from 32 bits a row" {
+test "a full column of 32 bits a row reads back numbers a byte does not hold" {
 	let values: Vec[u32] = [65533, 0, 1, 256, 40000]
-	let wrong = full_first_wrong(15, values)
+	let mut column: Full[u32, u32] = Full(0)
+	let wrong = full_first_wrong(column, values)
 	assert(wrong == -1)
 }
 
 test "a full column 32 bits a row reads back numbers up to 4,294,967,294" {
 	let values: Vec[u32] = [4294967294, 0, 1, 65536, 2147483648]
-	let wrong = full_first_wrong(32, values)
+	let mut column: Full[u32, u32] = Full(0)
+	let wrong = full_first_wrong(column, values)
 	assert(wrong == -1)
 }
 
-test "a cell is a byte where its numbers need 8 bits or fewer, and 32 bits otherwise" {
-	// 640 rows: a byte a row is 640 bytes, 32 bits a row 2,560.
-	let one = full_bytes_of_640_rows(1)
-	let three = full_bytes_of_640_rows(3)
-	let seven = full_bytes_of_640_rows(7)
-	let eight = full_bytes_of_640_rows(8)
-	let nine = full_bytes_of_640_rows(9)
-	let sixteen = full_bytes_of_640_rows(16)
-	let thirty_one = full_bytes_of_640_rows(31)
-	let widest = full_bytes_of_640_rows(32)
-	assert(one == 640 && three == 640)
-	assert(seven == 640 && eight == 640)
-	assert(nine == 2560 && sixteen == 2560)
-	assert(thirty_one == 2560 && widest == 2560)
+test "a cell takes what the column's type says, a byte or 32 bits, whatever its value is" {
+	// 640 rows: a byte a row is 640 bytes, 32 bits a row 2,560. The same
+	// numbers stand in both, and a `bool` may stand in 32 bits.
+	let mut narrow: Full[u64, u8] = Full(0)
+	let mut wide: Full[u64, u32] = Full(0)
+	let mut flags: Full[bool, u32] = Full(0)
+	let empty = [narrow.bytes(), wide.bytes(), flags.bytes()]
+	assert(empty == [0, 0, 0])
+	for row in [639, 0, 64] {
+		narrow.fill(row, (row % 200) as u64, 0)
+		wide.fill(row, (row % 200) as u64, 0)
+		flags.fill(row, row == 64, 0)
+	}
+	let taken = [narrow.bytes(), wide.bytes(), flags.bytes()]
+	assert(taken == [640, 2560, 2560])
+	let rows: Vec[i64] = [0, 1, 64, 639, 640]
+	let in_bytes = full_reads(narrow, rows)
+	let in_words = full_reads(wide, rows)
+	assert(in_bytes == [0, -1, 64, 39, -1] && in_words == in_bytes)
+	let yes = flags.read(64)
+	let no = flags.read(639)
+	let open = flags.read(1)
+	assert((yes ?? false) && !(no ?? true) && open == null)
 }
 
 test "a full column takes its width for every row up to the last, and no bit beside it" {
-	let mut column: Full[u64] = Full(7, 0)
+	let mut column: Full[u64, u8] = Full(0)
 	for row in 0..<1000 {
 		if row % 3 != 1 { column.fill(row, (row % 127) as u64, 0) }
 	}
 	for row in 0..<1000 {
 		let got = column.read(row)
+		let open = column.open(row)
 		if row % 3 == 1 {
-			assert(got == null && column.open(row))
+			assert(got == null && open)
 		} else {
 			assert(got != null && ((got ?? 0) as i64) == row % 127)
 		}
 	}
 	// 1000 rows of a byte: the open rows have their place too.
-	assert(column.bytes() == 1000)
+	let bytes = column.bytes()
+	assert(bytes == 1000)
 }
 
 test "a full column refuses a second fill and a row of no column" {
-	let mut column: Full[u32] = Full(32, 0)
+	let mut column: Full[u32, u32] = Full(0)
 	column.fill(64, 640, 0)
 	column.fill(7, 70, 0)
 	// The highest number 32 bits hold beside the value for "open".
@@ -400,16 +433,17 @@ test "a full column refuses a second fill and a row of no column" {
 	let last = column.read(64)
 	let nine = column.read(9)
 	assert((seven ?? 0) == 70 && (last ?? 0) == 640 && (nine ?? 0) == 4294967294)
-	assert(column.open(10))
+	let open = column.open(10)
 	// 65 cells of 32 bits.
-	assert(column.bytes() == 65 * 4)
+	let bytes = column.bytes()
+	assert(open && bytes == 65 * 4)
 	let taken = full_refusal(column, 65, 1)
 	assert(taken == "")
 }
 
 test "a full column is filled in any order and has nothing to settle" {
-	let mut column: Full[u64] = Full(15, 0)
-	let mut in_order: Full[u64] = Full(15, 0)
+	let mut column: Full[u64, u32] = Full(0)
+	let mut in_order: Full[u64, u32] = Full(0)
 	for row in [200, 5, 64, 3] {
 		column.fill(row, (row * 10) as u64, 0)
 	}
@@ -420,15 +454,17 @@ test "a full column is filled in any order and has nothing to settle" {
 	let open = full_reads(column, [0, 4, 6, 63, 65, 199, 201])
 	assert(filled == [30, 50, 640, 2000])
 	assert(open == [-1, -1, -1, -1, -1, -1, -1])
-	assert(column.bytes() == in_order.bytes())
+	let ordered_bytes = in_order.bytes()
+	let bytes = column.bytes()
+	assert(bytes == ordered_bytes)
 	column.settle()
 	let settled = full_reads(column, [3, 5, 64, 200])
-	assert(settled == [30, 50, 640, 2000])
-	assert(column.bytes() == in_order.bytes())
+	let settled_bytes = column.bytes()
+	assert(settled == [30, 50, 640, 2000] && settled_bytes == ordered_bytes)
 }
 
 test "the first open row of those that must be filled in a full column" {
-	let mut column: Full[bool] = Full(1, 0)
+	let mut column: Full[bool, u8] = Full(0)
 	for row in [3, 5, 64, 200] {
 		column.fill(row, row == 64, 0)
 	}
@@ -442,41 +478,44 @@ test "the first open row of those that must be filled in a full column" {
 }
 
 test "a value whose number its cell does not hold is refused, in a byte and in 32 bits" {
-	// A byte holds the numbers up to 254, 32 bits those up to 4,294,967,294,
-	// whatever the width below it that was asked for.
-	let one = full_holds_up_to(1, 254)
-	let eight = full_holds_up_to(8, 254)
-	let nine = full_holds_up_to(9, 4294967294)
-	let thirty_two = full_holds_up_to(32, 4294967294)
-	assert(one && eight && nine && thirty_two)
+	// A byte holds the numbers up to 254, 32 bits those up to 4,294,967,294.
+	let mut narrow: Full[u64, u8] = Full(0)
+	let mut wide: Full[u64, u32] = Full(0)
+	let in_a_byte = full_holds_up_to(narrow, 254)
+	let in_32_bits = full_holds_up_to(wide, 4294967294)
+	assert(in_a_byte && in_32_bits)
 
 	// A negative number has all 64 bits, and is refused.
-	let mut signed: Full[i64] = Full(32, 0)
+	let mut signed: Full[i64, u32] = Full(0)
 	let below = full_refusal(signed, 0, -1)
 	signed.fill(1, 4294967294, 0)
 	let lowest = full_refusal(signed, 2, -9223372036854775807)
 	assert(below == "the value of row 0 does not fit its column")
 	assert(lowest == "the value of row 2 does not fit its column")
 	let fits = signed.read(1)
-	assert((fits ?? 0) == 4294967294 && signed.open(0) && signed.open(2))
+	let refused_open = full_all_open(signed, [0, 2])
+	assert((fits ?? 0) == 4294967294 && refused_open)
 	// Two cells of 32 bits: the refused fill of row 2 made no cell.
-	assert(signed.bytes() == 2 * 4)
+	let bytes = signed.bytes()
+	assert(bytes == 2 * 4)
 }
 
 test "a full column keeps a rule that is not its own beside the values" {
-	let mut column: Full[u32] = Full(32, 4)
-	let mut plain: Full[u32] = Full(32, 4)
+	let mut column: Full[u32, u32] = Full(4)
+	let mut plain: Full[u32, u32] = Full(4)
 	for row in [2, 70, 71] {
 		column.fill(row, 1, 4)
 		plain.fill(row, 1, 4)
 	}
 	plain.fill(300, 1, 4)
 	// 301 cells of 32 bits.
-	assert(plain.bytes() == 301 * 4)
+	let plain_bytes = plain.bytes()
+	assert(plain_bytes == 301 * 4)
 	// The rule that differs has a marked column of its own: bits and counts
 	// up to its row, and a word for the rule.
 	column.fill(300, 1, 9)
-	assert(column.bytes() == plain.bytes() + 5 * 8 + 5 * 4 + 8)
+	let bytes = column.bytes()
+	assert(bytes == plain_bytes + 5 * 8 + 5 * 4 + 8)
 
 	// One more, out of order for the column of rules and too wide for it.
 	column.fill(100, 1, -1)
@@ -485,5 +524,6 @@ test "a full column keeps a rule that is not its own beside the values" {
 	let after = [column.rule(2), column.rule(100), column.rule(300)]
 	let rules: Vec[i64?] = [4, -1, 9]
 	assert(before == rules && after == rules)
-	assert(column.rule(3) == null && column.rule(301) == null && column.rule(-1) == null)
+	let none = [column.rule(3), column.rule(301), column.rule(-1)]
+	assert(none == [null, null, null])
 }

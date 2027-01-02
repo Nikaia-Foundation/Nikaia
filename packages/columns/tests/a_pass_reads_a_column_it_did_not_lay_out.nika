@@ -58,7 +58,7 @@ fn line(
 	row: i64,
 	how: ref columns::Marked[How],
 	looks: ref columns::Runs,
-	owned: ref columns::Full[bool],
+	owned: ref columns::Full[bool, u8],
 ) -> String {
 	let mut said = f"row {row}:"
 	let taken = how.read(row)
@@ -85,7 +85,7 @@ fn main() throws {
 	// rule 2.
 	let mut how: columns::Marked[How] = columns::Marked(3, 1)
 	let mut looks = columns::Runs::marked(2)
-	let mut owned: columns::Full[bool] = columns::Full(1, 1)
+	let mut owned: columns::Full[bool, u8] = columns::Full(1)
 
 	// A pass fills what it works out, mostly in the order of the rows.
 	how.fill(0, How::Read, 1)
