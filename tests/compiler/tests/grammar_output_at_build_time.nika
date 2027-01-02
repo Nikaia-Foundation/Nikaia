@@ -1,15 +1,24 @@
 // A grammar that writes a list while it parses does the same at build time
 // (ADR-grammar-syntax-v1 D23, #6159): what a pattern that fails had written
-// is gone there too. The list is 1, 2, 2000, 3, 4, 1000.
+// is gone there too. The list is 1, 2, 2000, 3, 4, 1000. The names inside
+// `output(..)` are the action's there as well (#6387).
 grammar Steps {
 	output i64
 	entry rule all -> i64 = rows:output(pair+) eof -> { rows.len() * 10000 + rows[2] }
+	entry rule named -> i64 = rows:output(a:N "," b:N) ";" eof -> {
+		a * 1000 + b * 10 + rows.len()
+	}
 	rule pair = N "," N ";" -> { append(1000) } | N "," N "!" -> { append(2000) }
-	rule N = d:dec[i64](digit+) -> { append(d) }
+	rule N -> i64 = d:dec[i64](digit+) -> {
+		append(d)
+		d
+	}
 }
 
 comptime FOLDED: i64 = Steps::all("1,2! 3,4;")
+comptime NAMED: i64 = Steps::named("3,4;")
 
 fn main() throws {
 	println(f"{FOLDED} {Steps::all("1,2! 3,4;")}")
+	println(f"{NAMED} {Steps::named("3,4;")}")
 }
