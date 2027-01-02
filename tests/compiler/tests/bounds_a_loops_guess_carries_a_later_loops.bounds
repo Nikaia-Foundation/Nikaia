@@ -2,7 +2,7 @@ bounds in tests/bounds_a_loops_guess_carries_a_later_loops.nika: 5 indexes, 5 pr
      7  xs[k]                            proved
     20  at + 1                           proved
     25  later += 1                       proved
-    29  (…) - 1                          proved
+    29  named.len() as i64 - 1           proved
     31  named[i]                         proved
     32  xs[one]                          proved
     36  xs[one]                          proved

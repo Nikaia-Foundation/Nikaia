@@ -1,0 +1,9 @@
+// A struct's rule is handed on as text, with a conversion written out, so a
+// value made in another file, or in another package, is proved as one made
+// beside the struct (ADR-contracts-v1 D19, #6380).
+
+fn main() throws {
+	println(compiler_tests::cast_ruled_at())
+	let c = compiler_tests::CastRuled { text: "abc", at: 2 }
+	println(c.at)
+}

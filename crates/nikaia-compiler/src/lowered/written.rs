@@ -34,6 +34,7 @@ pub fn written_expression(names: &winnow_grammar::InternerContext, expr: &Expr) 
             let here = binds(op);
             nikaia_std::__nikaia_sized_format!([__nikaia_f0 = side(names, lhs, here, false), __nikaia_f1 = binary_word(op), __nikaia_f2 = side(names, rhs, here, true)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} {} {}", __nikaia_f0, __nikaia_f1, __nikaia_f2)
         },
+        Expr::Cast { expr, ty, .. } => { let expr = nikaia_std::boxed::open(expr); nikaia_std::__nikaia_sized_format!([__nikaia_f0 = converted(names, expr), __nikaia_f1 = grammar_types_spelled(names, ty)] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} as {}", __nikaia_f0, __nikaia_f1) },
         Expr::Coalesce { value, fallback, .. } => { let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback); nikaia_std::__nikaia_sized_format!([__nikaia_f0 = operand(names, value), __nikaia_f1 = operand(names, fallback)] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} ?? {}", __nikaia_f0, __nikaia_f1) },
         Expr::Tuple(items, _) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = all_written(names, items)] 2 + nikaia_std::block::room(__nikaia_f0), "({})", __nikaia_f0),
         Expr::ListLit { items, .. } => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = all_written(names, items)] 2 + nikaia_std::block::room(__nikaia_f0), "[{}]", __nikaia_f0),
@@ -84,12 +85,20 @@ pub(crate) fn operand(names: &winnow_grammar::InternerContext, expr: &Expr) -> S
     }
 }
 
+pub(crate) fn converted(names: &winnow_grammar::InternerContext, expr: &Expr) -> String {
+    match expr {
+        Expr::Cast { .. } => written_expression(names, expr),
+        _ => operand(names, expr),
+    }
+}
+
 pub(crate) fn side(names: &winnow_grammar::InternerContext, expr: &Expr, here: i64, right: bool) -> String {
     match expr {
         Expr::Binary { op, .. } => {
             let inner = binds(op);
             if inner < here || right && inner == here { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written_expression(names, expr)] 2 + nikaia_std::block::room(__nikaia_f0), "({})", __nikaia_f0) } else { written_expression(names, expr) }
         },
+        Expr::Cast { .. } => written_expression(names, expr),
         _ => operand(names, expr),
     }
 }

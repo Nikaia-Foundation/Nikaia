@@ -1,0 +1,7 @@
+// A struct whose rule converts a number, in a file of its own (#6380).
+
+pub struct CastRuled {
+	pub text: String,
+	pub at: i32,
+	assert(0 <= at && at as i64 <= 9; message: "inside"),
+}

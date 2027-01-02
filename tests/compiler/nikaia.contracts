@@ -289,6 +289,13 @@ panics = true
 touches = []
 signature = "(o: BesideOutcome[i64]) -> i64"
 
+[fn."cast_ruled_at"]
+pub = true
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> i32"
+
 [fn."code_beside_each"]
 pub = true
 locks = "?"
@@ -1223,6 +1230,14 @@ fields = ["pub change: fn(mut String) sync"]
 [type."Branching"]
 pub = true
 variants = ["Leaf(i64)", "Fork { left: Branching, right: Branching, id: i64 }"]
+compares = true
+equates = true
+hashes = true
+
+[type."CastRuled"]
+pub = true
+fields = ["pub text: String", "pub at: i32"]
+rules = ["assert(0 <= at && at as i64 <= 9; message: \"inside\")"]
 compares = true
 equates = true
 hashes = true

@@ -25,7 +25,7 @@ fn main() throws {
 		fs::write("src/main.nika", tmp, "fn main() throws {\n\tlet mut held = Marks::of(4)\n\tfor i in 0..<4 { held.add(i as u32) }\n\tprintln(f\"{held.sum()}\")\n\theld.far(1)\n\tprintln(f\"{held.sum()}\")\n}\n\nimpl Mark {\n\tfn raise(ref mut self) {\n\t\tLINE\n\t}\n}\n".replace("LINE", line))
 		let told = process::command(nikaia, ["build", "--bounds", "--project", root.clone()]).run()
 		for row in told.stdout.lines() {
-			if row.contains("self.value[") { println(f"{what}: {row.trim()}") }
+			if row.contains("  self.value[") { println(f"{what}: {row.trim()}") }
 		}
 		let ran = process::command(nikaia, ["run", "--project", root.clone()]).run()
 		println(f"{what}: exit {ran.code} {ran.stdout.trim().replace("\n", " ")}")
