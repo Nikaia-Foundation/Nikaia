@@ -66,6 +66,14 @@ touches = []
 views = ["r: borrowed"]
 signature = "(r: Reader, from: i64, to: i64) -> String"
 
+[fn."escaped"]
+sync = "inferred"
+throws = ["Error"]
+panics = true
+touches = []
+views = ["r: borrowed"]
+signature = "(mut r: Reader, start: i64) -> String"
+
 [fn."expect_word"]
 sync = "inferred"
 throws = ["Error"]
@@ -91,6 +99,21 @@ views = ["r: borrowed"]
 ensures = ["result >= 0 && result <= 65535"]
 from = ["assert(n >= 0 && n <= 65535)"]
 signature = "(mut r: Reader) -> i64"
+
+[fn."in_item"]
+sync = "inferred"
+keeps = ["e"]
+panics = false
+touches = []
+signature = "(keep e: Error, at: i64) -> Error"
+
+[fn."in_member"]
+sync = "inferred"
+keeps = ["e"]
+panics = false
+touches = []
+views = ["key: borrowed"]
+signature = "(keep e: Error, key: String) -> Error"
 
 [fn."is_digit"]
 sync = "inferred"

@@ -54,6 +54,7 @@ BwP/0PFqzvi2SSdvjC3ivlwiJo#G/Ea--iP]Ahul unknown fourier-motzkin-3+sv-1
 D-t{-BM}Cr{^vYYvWN`-z/v!~_X}$l~Qop67iVfZ proved R(h36,h37,c1:1:0:1)
 Di6_=XzcI7uTq?jwY(^AC+i0ZSBKZCjAp!RoEzCK proved S0[R(h5,h13,t1,c2:1:0:1)|R(h8,h14,t1,c0:1:2:1)]
 E87QEOT}Gk?x]a%q5Qy6`5yy@{mBRSu[skBWO_Yr refuted d4611686018427387904
+EAVX+}-}6FUj*0Gb]0y-pQ6*=ME~*h]})_uBXYR8 invariant src/main.nika:149:5 closed-forms=ge(k,k@4271);closed-forms=lt(k,5);closed-forms=or(lt(k,5),eq(k,k@4271));intervals=ge(k,0);intervals=le(k,4);flag-facts=or(eq(k,k@4271),le(k@4271,3));turn-indexed-intervals=or(gt(k,0),and(ge(n,0),le(n,0)));turn-indexed-intervals=or(gt(k,1),and(ge(n,0),le(n,15)));turn-indexed-intervals=or(gt(k,2),and(ge(n,0),le(n,255)));turn-indexed-intervals=or(gt(k,3),and(ge(n,0),le(n,4095)));turn-indexed-intervals=or(gt(k,4),and(ge(n,0),le(n,65535)))
 ER8ajUY6%mFB{vjE9=l`]3plJ2{eKf4y^zTt%v=! proved R(h13,h46,c0:1:1:1)
 E[tTVg!Qv!e#aYW4V}*?2b~n?b_(jvmM[79Kem#5 refuted d0,0,4611686018427387904,0
 F:{b0h:}J=U3Zd2wZo9Ak?O2t.uvDDcNvx_!7Sn[ proved R(h7,h8,h13,c2:1:1:1,t3,c4:1:0:1)
@@ -96,6 +97,7 @@ Uvj]j(S4z.VoQ(AkoP.AP5^5IO`H!nII{61QV^TP proved R(h5,h73,h75,c2:1:1:1,c3:1:0:1)
 V@1)MHK6i$-jA_!GIaI`HN(]*VOB-!BiZ5bziZ^/ proved R(h2,h21,c1:1:0:1)
 VrF+p26ir=C@vfzE:sBv(.gE8QN#YhasnOujSJ]L proved S5[R(h0,h24,c0:1:1:1)|S14[S7[R(h25,h76,h31,h37,c1:1:3:1,c4:1:0:16,c5:1:2:1)|R(h25,h76,h41,h47,c1:1:3:1,c4:1:0:16,c5:1:2:1)|R(h25,h76,h53,h59,c1:1:3:1,c4:1:0:16,c5:1:2:1)|R(h67)]|S7[R(h26,h77,h32,h36,c3:1:1:1,c0:16:4:1,c2:1:5:1)|R(h26,h77,h42,h46,c3:1:1:1,c0:16:4:1,c2:1:5:1)|R(h26,h77,h54,h58,c3:1:1:1,c0:16:4:1,c2:1:5:1)|R(h67)]]]
 WVq_]t9f_RCF~b#sfi3-n~H%?^F14wkht$~Pk-P- proved R(h3,h40,c1:1:0:1)
+trace XLIDsAx#rb2=WYzXM_P03ZVY.:@8c):SiT}zxLkI
 XakxEOgAy8=RGXcxs@f%R`beFY`M9_J=UG^AL^_- refuted ndef#0=0,v0=0,v1=1,v2=0,v3=0,v4=4611686018427387904,v5=1,v6=0,v7=-1,v8=97,v9=97
 XrHb(TrcuEm{$dNr$TrbPH(VXjNtGBpi3q7xF5Lu proved S2[R(h73,h75,h15,c1:1:0:1,c3:1:2:1)|S14[S7[R(h16,h76,h31,h37,c1:1:3:1,c4:1:0:16,c5:1:2:1)|R(h16,h76,h41,h47,c1:1:3:1,c4:1:0:16,c5:1:2:1)|R(h16,h76,h53,h59,c1:1:3:1,c4:1:0:16,c5:1:2:1)|R(h67)]|S7[R(h17,h77,h32,h36,c3:1:1:1,c0:16:4:1,c2:1:5:1)|R(h17,h77,h42,h46,c3:1:1:1,c0:16:4:1,c2:1:5:1)|R(h17,h77,h54,h58,c3:1:1:1,c0:16:4:1,c2:1:5:1)|R(h67)]]]
 YH2U`/GIR_^2e90/0TyzQ8JDCo{HWx?IuER47*LS proved S0[R(h5,h6,h13,c2:1:0:1024,c3:1:1:1)|R(h8,h9,h14,c0:1024:2:1,c1:1:3:1)]
