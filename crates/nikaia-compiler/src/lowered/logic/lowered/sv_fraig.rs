@@ -226,7 +226,12 @@ impl SvFraigWork {
         let words = SV_FRAIG_WORDS;
         let mut values: Vec<u64> = vec![];
         for _ in 0..self.gate_of.len() as i64 * words { values.push(0u64); }
-        for i in 0..self.inputs.len() as i64 { for k in 0..words { { let __nikaia_stored = self.word(); (values)[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(*nikaia_std::proven::read(&self.inputs, (i) as usize) as i64, words), k) })] = __nikaia_stored; } } }
+        for i in 0..self.inputs.len() as i64 {
+            for k in 0..words {
+                let __nikaia_held_0 = unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(*nikaia_std::proven::read(&self.inputs, (i) as usize) as i64, words), k) };
+                { let __nikaia_stored = self.word(); (values)[nikaia_std::index::at(__nikaia_held_0)] = __nikaia_stored; }
+            }
+        }
         self.evaluate(w, &mut values, words);
         let mut all = self.inputs.copy_owned();
         all.reserve(self.order.iter().size_hint().0); for g in self.order.iter() {
@@ -302,8 +307,8 @@ impl SvFraigWork {
     #[inline(always)]
     pub(crate) fn learn_from_model(&mut self, w: &SvCongrWork) {
         for i in 0..self.inputs.len() as i64 {
-            let __nikaia_held_0 = *unsafe { nikaia_std::proven::read(&self.inputs, (i) as usize) } as i64;
-            { let __nikaia_stored = self.word(); (self.last)[nikaia_std::index::at(__nikaia_held_0)] = __nikaia_stored; }
+            let __nikaia_held_1 = *unsafe { nikaia_std::proven::read(&self.inputs, (i) as usize) } as i64;
+            { let __nikaia_stored = self.word(); (self.last)[nikaia_std::index::at(__nikaia_held_1)] = __nikaia_stored; }
         }
         let mut bit: u64 = 2u64;
         for i in 0..self.cone.len() as i64 {
@@ -412,7 +417,7 @@ impl SvSat {
             let g = *unsafe { nikaia_std::proven::read(&fr.order, (i) as usize) };
             self.fraig_match(w, &mut f, g);
             self.fraig_tire(&w, fr, g);
-            self.fraig_try(w, fr, (&w.gates[nikaia_std::index::at(g as i64)]).out >> 1);
+            ({ let __nikaia_arg2 = (&w.gates[nikaia_std::index::at(g as i64)]).out >> 1; self.fraig_try(w, fr, __nikaia_arg2) });
         }
     }
     #[inline(always)]
@@ -462,7 +467,7 @@ impl SvSat {
             let x = self.congr_map(2u32 * v);
             if x == SV_CONGR_TRUE || x == SV_CONGR_FALSE { return; }
             let mut other = SV_FRAIG_NONE;
-            let answer = if first == SV_FRAIG_NONE { self.fraig_constant(w, fr, if *(&fr.phase[nikaia_std::index::at(v as i64)]) { x } else { x ^ 1u32 }) } else {
+            let answer = if first == SV_FRAIG_NONE { ({ let __nikaia_arg2 = if *(&fr.phase[nikaia_std::index::at(v as i64)]) { x } else { x ^ 1u32 }; self.fraig_constant(w, fr, __nikaia_arg2) }) } else {
                 let same = *(&fr.phase[nikaia_std::index::at(v as i64)]) == *(&fr.phase[nikaia_std::index::at(first as i64)]);
                 let r = self.congr_map(2u32 * first) ^ if same { 0u32 } else { 1u32 };
                 if r == x { return; }

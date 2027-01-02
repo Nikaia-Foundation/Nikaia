@@ -116,7 +116,7 @@ impl SvSat {
         }
         SvYieldRound { round: self.inproc.rounds, clauses, literals, units: fixed, equal, ticks }
     }
-    pub(crate) fn yield_note(&mut self, pass: i64, before: SvYieldRound) {
+    pub(crate) fn yield_note(&mut self, pass: i64, before: &SvYieldRound) {
         let now = self.yield_so_far(pass);
         let round = self.inproc.rounds;
         if pass == SV_PASS_VIVIFY { self.inproc.yields.vivify.add(round, &before, &now); } else if pass == SV_PASS_VIVIFY_IRR { self.inproc.yields.vivify_irr.add(round, &before, &now); } else if pass == SV_PASS_SUBST { self.inproc.yields.subst.add(round, &before, &now); } else if pass == SV_PASS_BACKBONE { self.inproc.yields.backbone.add(round, &before, &now); } else if pass == SV_PASS_CONGR { self.inproc.yields.congr.add(round, &before, &now); } else if pass == SV_PASS_SWEEP { self.inproc.yields.sweep.add(round, &before, &now); }

@@ -1,49 +1,49 @@
 bounds in tests/a_list_lent_mut_keeps_what_is_known_of_its_elements.nika: 22 indexes, 20 proved; 23 operations, 23 proved
-    22  self.reads_value[…]      proved
-    22  n += 1                   proved
-    36  items[i]                 proved
-    37  i += 1                   proved
-    38  value[…]                 proved
-    38  n += 1                   proved
-    55  self.words_value[…]      proved
-    55  n += 1                   proved
-    69  items[i]                 proved
-    70  i += 1                   proved
-    71  value[…]                 proved
-    71  n += 1                   proved
-    88  self.moves_value[…]      proved
-    88  n += 1                   proved
-   103  items[i]                 proved
-   104  i += 1                   proved
-   105  value[…]                 proved
-   105  n += 1                   proved
-   106  items[j]                 proved
-   107  j += 1                   proved
-   124  self.shifts_value[…]     proved
-   124  n += 1                   proved
-   139  items[i]                 proved
-   140  i += 1                   proved
-   141  value[…]                 proved
-   141  n += 1                   proved
-   142  items[j]                 proved
-   143  j += 1                   proved
-   160  self.swaps_value[…]      proved
-   160  n += 1                   proved
-   175  items[i]                 proved
-   176  i += 1                   proved
-   177  value[…]                 proved
-   177  n += 1                   proved
-   178  i - 1                    proved
-   179  j += 1                   proved
-   198  self.foreign_value[…]    checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
-   198  n += 1                   proved
-   213  items[i]                 proved
-   214  i += 1                   proved
-   215  value[…]                 checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
-   215  n += 1                   proved
-   216  items[j]                 proved
-   216  value[0]                 proved
-   217  j += 1                   proved
+    22  self.reads_value[w.blocker as i64]    proved
+    22  n += 1                                proved
+    36  items[i]                              proved
+    37  i += 1                                proved
+    38  value[w.blocker as i64]               proved
+    38  n += 1                                proved
+    55  self.words_value[w as i64]            proved
+    55  n += 1                                proved
+    69  items[i]                              proved
+    70  i += 1                                proved
+    71  value[w as i64]                       proved
+    71  n += 1                                proved
+    88  self.moves_value[w.blocker as i64]    proved
+    88  n += 1                                proved
+   103  items[i]                              proved
+   104  i += 1                                proved
+   105  value[w.blocker as i64]               proved
+   105  n += 1                                proved
+   106  items[j]                              proved
+   107  j += 1                                proved
+   124  self.shifts_value[w as i64]           proved
+   124  n += 1                                proved
+   139  items[i]                              proved
+   140  i += 1                                proved
+   141  value[w as i64]                       proved
+   141  n += 1                                proved
+   142  items[j]                              proved
+   143  j += 1                                proved
+   160  self.swaps_value[w as i64]            proved
+   160  n += 1                                proved
+   175  items[i]                              proved
+   176  i += 1                                proved
+   177  value[w as i64]                       proved
+   177  n += 1                                proved
+   178  i - 1                                 proved
+   179  j += 1                                proved
+   198  self.foreign_value[w.blocker as i64]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   198  n += 1                                proved
+   213  items[i]                              proved
+   214  i += 1                                proved
+   215  value[w.blocker as i64]               checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   215  n += 1                                proved
+   216  items[j]                              proved
+   216  value[0]                              proved
+   217  j += 1                                proved
   derived  moves: 0 <= items[..].blocker, items[..].blocker < value.len(), proved at the calls on lines 94
   derived  reads: 0 <= items[..].blocker, items[..].blocker < value.len(), proved at the calls on lines 28
   derived  shifts: 0 <= items[..], items[..] < value.len(), proved at the calls on lines 130

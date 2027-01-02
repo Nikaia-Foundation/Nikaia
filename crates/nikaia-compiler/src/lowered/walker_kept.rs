@@ -128,7 +128,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
     if !(first == 3221225472u32 && end == next) { nikaia_std::abort::assertion_failed("assert(first == 3221225472 && end == next)", None, &[]) };
     match (&(walker_ids(3, 3)), &((0, 0)), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(walker_ids(3, 3) == (0, 0))", None, &[("walker_ids(3, 3)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("(0, 0)", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     let (_, last) = walker_ids(65534, 65535);
-    if !((last as i64) < WALKER_IDS_END) { nikaia_std::abort::assertion_failed("assert((…) < WALKER_IDS_END)", None, &[("…", (&&nikaia_std::abort::Operand(&(last as i64))).shown()), ("WALKER_IDS_END", (&&nikaia_std::abort::Operand(&(WALKER_IDS_END))).shown()), ]) };
+    if !((last as i64) < WALKER_IDS_END) { nikaia_std::abort::assertion_failed("assert(last as i64 < WALKER_IDS_END)", None, &[("last as i64", (&&nikaia_std::abort::Operand(&(last as i64))).shown()), ("WALKER_IDS_END", (&&nikaia_std::abort::Operand(&(WALKER_IDS_END))).shown()), ]) };
     match (&(walker_ids(0, 65536)), &((0, 0)), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(walker_ids(0, 65536) == (0, 0))", None, &[("walker_ids(0, 65536)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("(0, 0)", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
 }

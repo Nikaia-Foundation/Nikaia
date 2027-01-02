@@ -5,8 +5,8 @@ bounds in tests/prove_a_flag_a_search_loop_sets_bounds_the_stretch_after.nika: 6
     20  now[j]                                checked: a counter the loop on line 19 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
     21  i += 1                                proved
     22  j += 1                                proved
-    25  (…) - i                               proved
-    26  (…) - j                               proved
+    25  was.len() as i64 - i                  proved
+    26  now.len() as i64 - j                  proved
     31  a - i + j + (right_over - left_over)  proved
     31  a - i + j                             proved
     31  a - i                                 proved

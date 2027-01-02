@@ -1,0 +1,9 @@
+error[NK1207]: This literal breaks `compiler_tests::CastRuled`'s rule `0 <= at && at as i64 <= 9` every time it is reached.
+  --> tests/a_rule_with_a_cast_is_broken_in_another_file.nika:5:2
+   |
+ 5 | 	let c = compiler_tests::CastRuled { text: "abc", at: 12 }
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: Here `at` is 12.
+   = help: Give `compiler_tests::CastRuled` values for which its rule holds, or check them with a guard before the literal.
+1 claim shown false

@@ -142,7 +142,7 @@ pub fn sv_dimacs_line_set(source: &str, budget: i64, max_rows: i64, gather: i64,
     set.subsume = subsume;
     set.keep = keep;
     let __keep_7361 = nikaia_std::tether::Keep::new();
-    sv_dimacs_file_line(&cnf, budget, &set, &sv_choose(&cnf, sym, 0, false, "", (&__keep_7361).put(sv_branches_all(&set)), &__keep_7361), stats)
+    sv_dimacs_file_line(&cnf, budget, &set, &sv_choose(&cnf, sym, 0, false, "", &sv_branches_all(&set), &__keep_7361), stats)
 }
 
 pub(crate) fn sv_dimacs_file_line(cnf: &SvDimacsFile, budget: i64, set: &SvSearch, choice: &SvChoice<'_>, stats: bool) -> String {

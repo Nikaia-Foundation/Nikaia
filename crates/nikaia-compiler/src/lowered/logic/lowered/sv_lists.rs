@@ -155,7 +155,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     for i in 0i64..20i64 { for l in 0i64..3i64 { lists.push(l, u32::try_from(100 * l + i).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))); } }
     for l in 0i64..3i64 {
         match ((lists.len(l)), ) { (__nikaia_left, ) => if !(__nikaia_left == 20) { nikaia_std::abort::assertion_failed("assert(lists.len(l) == 20)", None, &[("lists.len(l)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
-        for i in 0i64..20i64 { match ((lists.at(l, i)), ) { (__nikaia_left, ) => if !(__nikaia_left == u32::try_from(100 * l + i).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))) { nikaia_std::abort::assertion_failed("assert(lists.at(l, i) == (…))", None, &[("lists.at(l, i)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ("…", (&&nikaia_std::abort::Operand(&(u32::try_from(100 * l + i).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))))).shown()), ]) } }; }
+        for i in 0i64..20i64 { match ((lists.at(l, i)), ) { (__nikaia_left, ) => if !(__nikaia_left == u32::try_from(100 * l + i).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))) { nikaia_std::abort::assertion_failed("assert(lists.at(l, i) == (100 * l + i) as u32)", None, &[("lists.at(l, i)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ("(100 * l + i) as u32", (&&nikaia_std::abort::Operand(&(u32::try_from(100 * l + i).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))))).shown()), ]) } }; }
     }
     lists.truncate(1, 2);
     lists.set(1, 1, 7u32);
@@ -174,8 +174,8 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
         lists.push(l, u32::try_from(l).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) + 11u32);
     }
     for l in 0i64..3i64 {
-        match ((lists.at(l, 0)), ) { (__nikaia_left, ) => if !(__nikaia_left == u32::try_from(l).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) + 1u32) { nikaia_std::abort::assertion_failed("assert(lists.at(l, 0) == (…) + 1)", None, &[("lists.at(l, 0)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ("(…) + 1", (&&nikaia_std::abort::Operand(&(u32::try_from(l).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) + 1u32))).shown()), ]) } };
-        match ((lists.at(l, 1)), ) { (__nikaia_left, ) => if !(__nikaia_left == u32::try_from(l).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) + 11u32) { nikaia_std::abort::assertion_failed("assert(lists.at(l, 1) == (…) + 11)", None, &[("lists.at(l, 1)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ("(…) + 11", (&&nikaia_std::abort::Operand(&(u32::try_from(l).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) + 11u32))).shown()), ]) } };
+        match ((lists.at(l, 0)), ) { (__nikaia_left, ) => if !(__nikaia_left == u32::try_from(l).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) + 1u32) { nikaia_std::abort::assertion_failed("assert(lists.at(l, 0) == l as u32 + 1)", None, &[("lists.at(l, 0)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ("l as u32 + 1", (&&nikaia_std::abort::Operand(&(u32::try_from(l).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) + 1u32))).shown()), ]) } };
+        match ((lists.at(l, 1)), ) { (__nikaia_left, ) => if !(__nikaia_left == u32::try_from(l).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) + 11u32) { nikaia_std::abort::assertion_failed("assert(lists.at(l, 1) == l as u32 + 11)", None, &[("lists.at(l, 1)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ("l as u32 + 11", (&&nikaia_std::abort::Operand(&(u32::try_from(l).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) + 11u32))).shown()), ]) } };
     }
     Ok(())
 }

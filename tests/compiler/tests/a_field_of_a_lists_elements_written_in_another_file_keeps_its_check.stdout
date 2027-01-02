@@ -1,5 +1,5 @@
-read: 22  self.value[…]    proved
+read: 22  self.value[m.at as i64]              proved
 read: exit 0 6 6
-written: 22  self.value[…]    checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+written: 22  self.value[m.at as i64]              checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
 written: exit 101 6
 written: kept.nika:22: the program stopped: index out of bounds: the len is 4 but the index is 4000000

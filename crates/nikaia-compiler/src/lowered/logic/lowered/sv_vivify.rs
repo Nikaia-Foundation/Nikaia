@@ -131,14 +131,14 @@ impl SvSat {
             self.vivify_each(&second, start + share * 6 / 7);
             let third = self.vivify_learned(tier2 + 1, 4294967295i64);
             self.vivify_each(&third, start + share);
-            self.yield_note(SV_PASS_VIVIFY, before);
+            self.yield_note(SV_PASS_VIVIFY, &before);
         }
         let rest = spent * self.inproc.vivify.given / 1000;
         if rest > 0 && !self.refuted {
             let before = self.yield_so_far(SV_PASS_VIVIFY_IRR);
             let query = self.vivify_given();
             self.vivify_each(&query, start + share + rest);
-            self.yield_note(SV_PASS_VIVIFY_IRR, before);
+            self.yield_note(SV_PASS_VIVIFY_IRR, &before);
         }
         self.vivify_back(0);
         self.inproc.vivify.propagations += self.stats.propagations - base;

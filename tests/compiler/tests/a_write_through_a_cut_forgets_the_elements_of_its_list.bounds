@@ -1,49 +1,49 @@
 bounds in tests/a_write_through_a_cut_forgets_the_elements_of_its_list.nika: 42 indexes, 31 proved; 3 operations, 0 proved
-    14  n += …               checked: a counter the loop on line 14 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
-    14  self.value[…]        checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
-    32  n += …               checked: a counter the loop on line 32 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
-    32  self.value[…]        checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
-    49  self.ys[self.at[0]]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
-    49  self.at[0]           proved
-    55  xs[0]                proved
-    55  xs[0]                proved
-    57  ys[xs[0]]            checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
-    57  xs[0]                proved
-    62  xs[0]                proved
-    62  xs[0]                proved
-    64  ys[xs[0]]            checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
-    64  xs[0]                proved
-    69  xs[0]                proved
-    69  xs[0]                proved
-    70  0 - x                checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
-    71  ys[xs[0]]            checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
-    71  xs[0]                proved
-    76  xs[0]                proved
-    76  xs[0]                proved
-    78  ys[xs[0]]            checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
-    78  xs[0]                proved
-    83  xs[0]                proved
-    83  xs[0]                proved
-    86  ys[xs[0]]            checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
-    86  xs[0]                proved
-    94  xs[0]                proved
-    94  xs[0]                proved
-    96  c[0]                 proved
-    97  ys[xs[0]]            checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
-    97  xs[0]                proved
-   102  xs[0]                proved
-   102  xs[0]                proved
-   106  d[0]                 proved
-   108  ys[xs[0]]            checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
-   108  xs[0]                proved
-   112  rows[0]              proved
-   113  rows[0..<1][0]       proved
-   114  rows[0][0]           checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-contracts-v1 D4) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
-   114  rows[0]              proved
-   120  ys[0]                proved
-   120  ys[0]                proved
-   122  xs[ys[0]]            proved
-   122  ys[0]                proved
+    14  n += self.value[w as i64] as i64  checked: a counter the loop on line 14 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    14  self.value[w as i64]              checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    32  n += self.value[w as i64] as i64  checked: a counter the loop on line 32 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    32  self.value[w as i64]              checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    49  self.ys[self.at[0]]               checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    49  self.at[0]                        proved
+    55  xs[0]                             proved
+    55  xs[0]                             proved
+    57  ys[xs[0]]                         checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    57  xs[0]                             proved
+    62  xs[0]                             proved
+    62  xs[0]                             proved
+    64  ys[xs[0]]                         checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    64  xs[0]                             proved
+    69  xs[0]                             proved
+    69  xs[0]                             proved
+    70  0 - x                             checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    71  ys[xs[0]]                         checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    71  xs[0]                             proved
+    76  xs[0]                             proved
+    76  xs[0]                             proved
+    78  ys[xs[0]]                         checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    78  xs[0]                             proved
+    83  xs[0]                             proved
+    83  xs[0]                             proved
+    86  ys[xs[0]]                         checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    86  xs[0]                             proved
+    94  xs[0]                             proved
+    94  xs[0]                             proved
+    96  c[0]                              proved
+    97  ys[xs[0]]                         checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    97  xs[0]                             proved
+   102  xs[0]                             proved
+   102  xs[0]                             proved
+   106  d[0]                              proved
+   108  ys[xs[0]]                         checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   108  xs[0]                             proved
+   112  rows[0]                           proved
+   113  rows[0..<1][0]                    proved
+   114  rows[0][0]                        checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-contracts-v1 D4) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+   114  rows[0]                           proved
+   120  ys[0]                             proved
+   120  ys[0]                             proved
+   122  xs[ys[0]]                         proved
+   122  ys[0]                             proved
   derived  by_a_name_of_a_name: 0 <= by, by <= xs.len(), by < xs.len(), by <= ys.len(), by < ys.len(), 0 < xs.len(), xs.len() <= ys.len(), ys.len() <= xs.len(), proved at the calls on lines 139
   derived  by_name: 0 < xs.len(), xs.len() <= ys.len(), ys.len() <= xs.len(), proved at the calls on lines 138
   derived  cut_twice: 0 < xs.len(), xs.len() <= ys.len(), ys.len() <= xs.len(), proved at the calls on lines 137

@@ -23,6 +23,11 @@ run. A session reads the entry of its lane; the rules for all lanes are in
   `throws`/`catch`, tasks, the prover's walk and the books, Kani,
   `use ... as`, `lower-std` and its caches, the driver, `fmt` and the tools.
   No version raise (`--no-bump`).
+* **Rebuild bug lane, `docs/briefs/rebuild-bugs/`** (owner, 2027-01-01): the
+  issues labelled `rebuild-bugs`: compiler defects met in the rebuild of
+  #6155 that belong to none of its steps. It never merges the rebuild's
+  branch: both meet on `develop`, and the rebuild lands first. No version
+  raise (`--no-bump`).
 * **Library lane, `docs/briefs/library/`** (owner): the issues
   labelled `library`: grammars and their scans (`until`, `recover`, typed
   reads, `@stream`), the `json` package and `yaml`'s remaining parts, `std`

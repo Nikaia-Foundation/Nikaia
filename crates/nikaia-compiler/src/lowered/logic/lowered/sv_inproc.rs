@@ -261,7 +261,7 @@ impl SvSat {
         if self.inproc.sweep.effort > 0 && !self.refuted && self.inproc_lasts(self.inproc.sweep.small.ticks) {
             let before = self.yield_so_far(SV_PASS_SWEEP);
             self.sweep();
-            self.yield_note(SV_PASS_SWEEP, before);
+            self.yield_note(SV_PASS_SWEEP, &before);
         }
         if self.inproc_probes() && !self.refuted {
             self.rewatch();
@@ -311,7 +311,7 @@ impl SvSat {
         self.inproc_units();
         let before = self.yield_so_far(SV_PASS_CONGR);
         self.congruence();
-        self.yield_note(SV_PASS_CONGR, before);
+        self.yield_note(SV_PASS_CONGR, &before);
         self.stats.propagations = base;
     }
     pub(crate) fn inproc_probes(&self) -> bool { self.inproc.subst.effort > 0 || self.inproc.backbone.effort > 0 }
@@ -322,12 +322,12 @@ impl SvSat {
         if self.inproc.subst.effort > 0 && self.inproc_lasts(self.inproc.subst.ticks) {
             let before = self.yield_so_far(SV_PASS_SUBST);
             self.substitute();
-            self.yield_note(SV_PASS_SUBST, before);
+            self.yield_note(SV_PASS_SUBST, &before);
         }
         if self.inproc.backbone.effort > 0 && !self.refuted && self.inproc_lasts(self.inproc.backbone.ticks) {
             let before = self.yield_so_far(SV_PASS_BACKBONE);
             self.backbone();
-            self.yield_note(SV_PASS_BACKBONE, before);
+            self.yield_note(SV_PASS_BACKBONE, &before);
         }
         self.stats.propagations = base;
     }

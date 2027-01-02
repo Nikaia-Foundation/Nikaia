@@ -63,12 +63,12 @@ fn main() {
 #[test]
 fn arithmetic_over_a_code_is_proved_where_it_fits() {
     let out = report(SOURCE);
-    assert!(line(&out, "(…) - 48").ends_with("proved"), "{out}");
+    assert!(line(&out, "c as i32 - 48").ends_with("proved"), "{out}");
     // Through a `let`: the name is the code.
     assert!(line(&out, "code * 2 ").ends_with("proved"), "{out}");
     assert!(line(&out, "code * 2 + 1").ends_with("proved"), "{out}");
     // 0x10FFFF * 4096 leaves `i32`: still checked.
-    assert!(line(&out, "(…) * 4096").contains("checked"), "{out}");
+    assert!(line(&out, "c as i32 * 4096").contains("checked"), "{out}");
     // A whole number with no bound is not a code.
     assert!(line(&out, "n - 48").contains("checked"), "{out}");
 }
@@ -266,7 +266,7 @@ fn a_text_binding_has_its_length_and_its_class() {
     );
     let out = report(DIGITS);
     // The character's code: `d as i32 - 48` is a digit's value.
-    assert!(line(&out, "  (…) - 48").ends_with("proved"), "{out}");
+    assert!(line(&out, "  d as i32 - 48").ends_with("proved"), "{out}");
     // `n * 10` grows with every turn, which the walk does not count.
     assert!(line(&out, "n * 10 +").contains("checked"), "{out}");
     // The length: at most two, so two times 2 * 10^18 fits an `i64`; `digit+`
