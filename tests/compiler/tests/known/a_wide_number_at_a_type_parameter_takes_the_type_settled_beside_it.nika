@@ -1,0 +1,11 @@
+// Known defect: A number above 2147483647 at a type parameter that another argument settles reaches rustc as an i64 (NK1343) (#6441)
+fn second[T](_first: T, value: T) -> T sync {
+	return value
+}
+
+fn main() throws {
+	let narrow: u32 = 1
+	println(second(narrow, 4294967295))
+	let wide: u64 = 1
+	println(second(wide, 18446744073709551615))
+}
