@@ -291,7 +291,7 @@ impl SvSat {
         let n = *(&self.pb.size[(k) as usize]);
         let mut at = *unsafe { nikaia_std::proven::read(&self.pb.next, (k) as usize) };
         let mut j: i64 = 0;
-        while j < n && *unsafe { nikaia_std::proven::read(&self.pb.slack, (k) as usize) } < *unsafe { nikaia_std::proven::read(&self.pb.most, (k) as usize) } {
+        while j < n && *unsafe { nikaia_std::proven::read(&self.pb.slack, (k) as usize) } < *(&self.pb.most[(k) as usize]) {
             let p = from + at;
             j += 1;
             at += 1;
@@ -306,12 +306,12 @@ impl SvSat {
             }
         }
         { let __nikaia_stored = at; unsafe { nikaia_std::proven::write(&mut self.pb.next, (k) as usize, __nikaia_stored) }; }
-        if *unsafe { nikaia_std::proven::read(&self.pb.slack, (k) as usize) } < *unsafe { nikaia_std::proven::read(&self.pb.most, (k) as usize) } { { let __nikaia_stored = self.pb.epoch; unsafe { nikaia_std::proven::write(&mut self.pb.full, (k) as usize, __nikaia_stored) }; } }
+        if *unsafe { nikaia_std::proven::read(&self.pb.slack, (k) as usize) } < *(&self.pb.most[(k) as usize]) { { let __nikaia_stored = self.pb.epoch; unsafe { nikaia_std::proven::write(&mut self.pb.full, (k) as usize, __nikaia_stored) }; } }
     }
     pub(crate) fn pb_open(&self, l: u32) -> bool { self.lit_value(l) >= 0 || ((&self.vars[nikaia_std::index::at(sv_sat_var(l))]).place as i64) >= self.pb.head }
     pub(crate) fn pb_imply(&mut self, k: i64) {
         let slack = *unsafe { nikaia_std::proven::read(&self.pb.slack, (k) as usize) };
-        if *unsafe { nikaia_std::proven::read(&self.pb.most, (k) as usize) } <= slack { return; }
+        if *(&self.pb.most[(k) as usize]) <= slack { return; }
         let at = *(&self.pb.start[(k) as usize]);
         self.pb.implied.truncate(0);
         let mut j: i64 = 0;
@@ -448,7 +448,7 @@ impl SvSat {
             size.push(*unsafe { nikaia_std::proven::read(&self.pb.size, (k) as usize) });
             degree.push(*unsafe { nikaia_std::proven::read(&self.pb.degree, (k) as usize) });
             slack.push(*unsafe { nikaia_std::proven::read(&self.pb.slack, (k) as usize) });
-            most.push(*unsafe { nikaia_std::proven::read(&self.pb.most, (k) as usize) });
+            most.push(*(&self.pb.most[nikaia_std::index::at(k)]));
             src.push((*unsafe { nikaia_std::proven::read(&self.pb.src, (k) as usize) }).clone());
             sign.push(*unsafe { nikaia_std::proven::read(&self.pb.sign, (k) as usize) });
             learned_kept.push(*(&self.pb.learned[nikaia_std::index::at(k)]));

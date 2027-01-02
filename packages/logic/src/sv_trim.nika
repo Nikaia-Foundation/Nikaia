@@ -9,6 +9,7 @@ fn sv_trim_made(step: ref SvStep) -> i64 {
 	return match step {
 		SvStep::Delete(_) => 0,
 		SvStep::Extend(_, _, _) => 2,
+		SvStep::AtomColumn(_, _) => 2,
 		SvStep::Define(_, flat, _) => sv_define_count(flat),
 		else => 1,
 	}
@@ -81,6 +82,13 @@ fn sv_trim_scan(query: ref SvQuery, log: ref SvSteps) -> SvTrimScan? {
 				columns += 1
 				false
 			},
+			SvStep::AtomColumn(a, q) => {
+				if q as i64 != columns || a as i64 >= atoms {
+					return null
+				}
+				columns += 1
+				false
+			},
 			else => false,
 		}
 		entries += sv_trim_made(step)
@@ -140,6 +148,10 @@ fn sv_trim_reach(log: ref SvSteps, scan: ref SvTrimScan) -> Vec[bool]? {
 				kept = kept || atom_need[a] || atom_need[a + 1]
 			},
 			SvStep::Extend(_, _, q) => { kept = kept || column_need[q as i64] },
+			// Whatever names the atom after it may read its row.
+			SvStep::AtomColumn(a, q) => {
+				kept = kept || column_need[q as i64] || atom_need[a as i64]
+			},
 			else => {},
 		}
 		if kept {
@@ -198,6 +210,7 @@ fn sv_trim_renumber(
 					atom_of.push(0)
 				},
 				SvStep::Extend(_, _, _) => column_of.push(0),
+				SvStep::AtomColumn(_, _) => column_of.push(0),
 				else => {},
 			}
 			at += 1
@@ -219,6 +232,10 @@ fn sv_trim_renumber(
 				next_atom += 2
 			},
 			SvStep::Extend(_, _, _) => {
+				column_of.push(next_column)
+				next_column += 1
+			},
+			SvStep::AtomColumn(_, _) => {
 				column_of.push(next_column)
 				next_column += 1
 			},
@@ -415,6 +432,7 @@ fn sv_trim_renamed(
 			sv_trim_row(ge, column_of),
 		),
 		SvStep::Extend(l, m, _) => SvStep::Extend(sv_trim_row(l, column_of), m, column),
+		SvStep::AtomColumn(a, _) => SvStep::AtomColumn(atom_of[a as i64], column),
 		SvStep::XorSum(ids) => SvStep::XorSum(ids.iter().map(fn(h) {
 			entry_of[h as i64]
 		}).collect()),

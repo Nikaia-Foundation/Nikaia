@@ -3,23 +3,29 @@
 // and each resolvent on it is a tautology or held by its hint, and rejected
 // with its reason where not; bounded variable addition (`bva=WORK`) replaces
 // a product of clauses so and refutes it with a proof `sv_check` accepts.
+// It runs unless `bva=0`, on clauses of at most five literals, and leaves a
+// file alone where it would save less than half of the clauses.
 use logic
 use std::text
 
-// `(a_i ∨ b_k)` for `m` atoms `a` and `n` atoms `b`, every `b` false, and
-// `¬a_1 ∨ ¬a_2`: unsatisfiable.
-fn product(m: i64, n: i64) -> String {
+// `(a_i ∨ b_k ∨ c_1 ∨ … ∨ c_pad)` for `m` atoms `a` and `n` atoms `b`, every
+// `b` and `c` false, and `¬a_1 ∨ ¬a_2`: unsatisfiable.
+fn product(m: i64, n: i64, pad: i64) -> String {
+	let mut rest = ""
+	for j in 0..<pad {
+		rest += f"{m + n + j + 1} "
+	}
 	let mut clauses: Vec[String] = []
 	for i in 0..<m {
 		for k in 0..<n {
-			clauses.push(f"{i + 1} {m + k + 1} 0")
+			clauses.push(f"{i + 1} {m + k + 1} {rest}0")
 		}
 	}
-	for k in 0..<n {
+	for k in 0..<n + pad {
 		clauses.push(f"-{m + k + 1} 0")
 	}
 	clauses.push("-1 -2 0")
-	return f"p cnf {m + n} {clauses.len()}\n" + clauses.join("\n") + "\n"
+	return f"p cnf {m + n + pad} {clauses.len()}\n" + clauses.join("\n") + "\n"
 }
 
 // The number after `name ` in a stats line, or -1.
@@ -46,8 +52,14 @@ fn main() throws {
 	println(f"define on a used atom: {logic::sv_dimacs_check(square, inputs + ",D3/2.6.4.2.6.0/0")}")
 	println(f"define whose resolvent the hint does not hold: {logic::sv_dimacs_check(square, inputs + ",D4/2.8.4.2.8.6.2.9.0.2.9.2/0.0.1.3")}")
 	println(f"define whose hint is no entry: {logic::sv_dimacs_check(square, inputs + ",D4/2.8.4.2.9.0/99")}")
-	let off = logic::sv_line_stats(product(4, 5), "xor:rows=0", true)
-	let on = logic::sv_line_stats(product(4, 5), "xor:rows=0,bva=100000", true)
-	println(f"product 4 by 5 without bva: {off.lines().next() ?? ""}, definitions {counter(off, "bva definitions")}")
-	println(f"product 4 by 5 with bva: {on.lines().next() ?? ""}, definitions {counter(on, "bva definitions")}, clauses replaced {counter(on, "clauses replaced")}, clauses added {counter(on, "clauses added")}")
+	show("product 8 by 8 without bva", product(8, 8, 0), "xor:choose=0,rows=0,bva=0")
+	show("product 8 by 8", product(8, 8, 0), "xor:choose=0,rows=0")
+	show("product 8 by 8 of clauses of five", product(8, 8, 3), "xor:choose=0,rows=0")
+	show("product 8 by 8 of clauses of six", product(8, 8, 4), "xor:choose=0,rows=0")
+	show("product 4 by 5, less than half saved", product(4, 5, 0), "xor:choose=0,rows=0")
+}
+
+fn show(name: String, source: String, engine: String) throws {
+	let line = logic::sv_line_stats(source, engine, true)
+	println(f"{name}: {line.lines().next() ?? ""}, definitions {counter(line, "bva definitions")}, clauses replaced {counter(line, "clauses replaced")}, clauses added {counter(line, "clauses added")}")
 }

@@ -1,0 +1,8 @@
+a lemma that gives two atoms for nothing: rejected at step 1: farkas: literal 1 is of an atom no row reads, which is no bound
+the same with multipliers past i64: rejected at step 1: farkas: literal 1 is of an atom no row reads, which is no bound
+a negated atom added up as a row: rejected at step 1: combine: literal 1 is of an atom no row reads, which is no bound
+a clause of negated atoms as a row: rejected at step 1: clause bound: literal 1 is of an atom no row reads, which is no bound
+an atom that is true, added up: rejected at step 1: combine: literal 0 is of an atom no row reads, which is no bound
+a clause as a row with one atom a column: rejected at step 3: clause bound: literal 3 is of an atom no row reads, which is no bound
+the clause as a row over columns: rejected at step 5: the log ends without the empty clause
+refuted over columns: accepted

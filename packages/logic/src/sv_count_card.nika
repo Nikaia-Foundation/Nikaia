@@ -1,0 +1,1395 @@
+// packages/logic/src/sv_count_card.nika
+//
+// **The number a counter asks** (#6367), read before the search beside the
+// tight count (`sv_count.nika`): a file that counts literals with states of
+// which one holds, as an encoding of "at least `k` of these" does, says one
+// row, "of the literals at least `k` hold"; the binary clauses that exclude
+// two of the literals say of each clique of them "at most one holds". Where
+// cliques that cover every literal `t` times are fewer than `k·t`, the rows
+// add up to the empty clause. Resolution has no short proof of that (the
+// count again); as rows it is one sum.
+//
+// * **The counter.** A first literal `u` with the clauses `-u ∨ one` and
+//   `u ∨ zero`, `one` and `zero` excluding each other: the states "one of
+//   the literals so far holds" and "none does". Then step by step a literal
+//   `u` and for each state `a` of value `v` the clauses `a ∧ u → b'` and
+//   `a ∧ ¬u → b`, `b'` the state of value `v + 1` and `b` the one of value
+//   `v` after the step. A state that excludes `u` (`-a ∨ -u`) has no `b'`,
+//   one that implies it (`-a ∨ u`) no `b`, and the other clause may then be
+//   the binary `-a ∨ b`. The states of a step are the open ones of the step
+//   before, their values without a gap; a state false at level zero is left
+//   out by its unit clause. Read so, the clauses that say the counter
+//   backwards (`b ∧ u → a`) are not needed, and the same clauses are a
+//   counter of the literals and one of their negations: each is read, from
+//   its own first literal.
+// * **Its row.** `Σ u ≤ Σ v·state(v)` over the states after a step, from
+//   the row before it and the step's row `Σ v·a + u ≤ Σ v·b`. That one is
+//   two rows added and divided: `G ≥ 1 - M·(1 - u)` for `G = Σ v·b - Σ v·a`,
+//   which is the clauses `a ∧ u → b'`, each `v + 1` times, with "a state
+//   holds"; and `G ≥ 0`, the sum of the rows "a state of value at least `v`
+//   before, one of at least `v` after". Each of these is the one for `v + 1`
+//   with "`a` becomes `b` or `b'`" and "at most one of the states from `a`
+//   up", divided by two. "At most one" is the states' binary clauses, a
+//   state at a time as the tight count's groups are; "a state holds" after
+//   the step is the sum of "`a` becomes `b` or `b'`" divided by two. At the
+//   end the states false at level zero leave `Σ u ≤ m`, `m` the largest
+//   value left: of the `n` negations at least `k = n - m` hold.
+// * **The cliques.** The literals counted are the negations `y = -u`; two
+//   of them exclude each other where `u ∨ u'` is a clause. A clique is
+//   grown from the literal covered least, by the literals covered least
+//   that all its members exclude; each round adds one clique, until the
+//   cliques are fewer than `k` times the least cover, or
+//   `SV_CARD_ROUNDS` rounds a literal are spent. After the round that first
+//   covers every literal this is a greedy cover with weights 1; later
+//   rounds make it a cover with weights `1/t`, which stays in integers:
+//   each clique's row as often as it was grown, each literal's bound `y ≥ 0`
+//   as often as it is covered beyond `t`, and `t` times the counter's row
+//   add up to `t·k - cliques > 0` at most 0 (`Farkas`).
+// * **The log** is `sv_count.nika`'s: atoms as columns, clauses as rows,
+//   `Combine`, `Round`, one `Farkas`. Nothing is written unless the bound
+//   is below `k`; the rows of a step are deleted when the step is done.
+// * **Before the clauses are rewritten.** Bounded variable addition and the
+//   pairs of `sv_twin.nika` replace the clauses a counter is said with, and
+//   their entries in the log. So a file is first asked whether it holds a
+//   counter at all (`sv_card_screen`: one read for `SV_CARD_SCREEN` steps
+//   from the file's clauses, every literal taken as open), and one that
+//   does is loaded as it is and read (`SvSat.count_cards`). Where that
+//   refutes it, this is the answer; else the search is loaded again as it
+//   would be without (`sv_search_twins`).
+// * **The work.** The reading visits at most `SV_COUNT_VISITS` entries of
+//   binary lists and clauses of three a literal of the file
+//   (`SV_CARD_VISITS_LEAST` at least), the rows take the tight count's
+//   ticks. A reading cut short gives no counter. A counter whose rows do
+//   not come out (a pair of states without its binary clause) is named in
+//   the stats line and nothing is concluded.
+// * **XORs and constraints.** Only clauses are read, beside XOR rows too;
+//   not beside pseudo-Boolean constraints.
+//
+// The rows are cutting planes as those of `sv_count.nika` (Cook, Coullard
+// and Turán 1987): sums of rows, divided, the constant rounded.
+
+/// The rounds of the weighting, per literal counted.
+comptime SV_CARD_ROUNDS: i64 = 4
+
+/// The variables tried as the literal of a step.
+comptime SV_CARD_TRIES: i64 = 16
+
+/// The steps of a counter that say a file has one (`sv_card_screen`).
+comptime SV_CARD_SCREEN: i64 = 3
+
+/// The least the reading may visit, whatever the file's size.
+comptime SV_CARD_VISITS_LEAST: i64 = 1000000
+
+/// What the reading may visit in a file of `literals` literals.
+fn sv_card_visits(literals: i64) -> i64 {
+	let by_literals = SV_COUNT_VISITS * literals
+	return if by_literals > SV_CARD_VISITS_LEAST { by_literals } else { SV_CARD_VISITS_LEAST }
+}
+
+/// One step of a counter: the literal `by` and the states `from`, open,
+/// ascending by value from `low`; per value from `low` to `low +
+/// from.len()` the state after the step or `-1`; per state how `a ∧ by`
+/// (`up`) and `a ∧ ¬by` (`same`) are said, `0` a clause of three, `1` none
+/// (the state excludes or implies `by`, a binary clause), `2` the binary
+/// clause of the state and its successor, each with its entry.
+struct SvCardStep {
+	by: u32,
+	low: i64,
+	from: Vec[u32],
+	to: Vec[i64],
+	up: Vec[i64],
+	up_id: Vec[u32],
+	same: Vec[i64],
+	same_id: Vec[u32],
+}
+
+/// A counter: its first literal with its two states and their clauses'
+/// entries, its steps, the states after the last (`last[i]` of value
+/// `last_low + i`, or `-1`), the largest value not false at level zero
+/// (`most`), the literals counted (`over`) and how many of their negations
+/// must hold (`asked`); then the weighting: the smallest bound met, and at
+/// its end the cliques grown (each the places of its literals), how often
+/// each literal is covered, and the least of that.
+struct SvCardFound {
+	first: u32,
+	one: u32,
+	zero: u32,
+	one_id: u32,
+	zero_id: u32,
+	steps: Vec[SvCardStep],
+	last: Vec[i64],
+	last_low: i64,
+	most: i64,
+	over: i64,
+	asked: i64,
+	bound: i64,
+	cliques: Vec[Vec[i64]],
+	cover: Vec[i64],
+	times: i64,
+}
+
+/// The two rows a counter carries from step to step: `Σ u ≤ Σ v·state` and
+/// "a state holds".
+struct SvCardRows {
+	total: u32,
+	least: u32,
+}
+
+/// What the reading reads and keeps. Its own copy of the clauses of two and
+/// of three, of the search (`sv_card_of`) or of a file as it is
+/// (`sv_card_screen`): per literal `l` the binary clauses it is in, the
+/// other literal `two[i]` and the entry `two_id[i]` for `i` from
+/// `two_from[l]` to `two_from[l + 1]`; the clauses of three, four numbers
+/// each, three literals and the entry, and per literal those it is in
+/// (`occ`, from `occ_from[l]`); the values at level zero (`SvSat.value`'s).
+/// Marks, numbers from `stamp`: per literal the binary clause with the
+/// step's literal negated (`neg`) and as it is (`pos`) with its entry, the
+/// value a reading gave it (`put`), what a state excludes (`out`); per
+/// variable the counter it is in.
+struct SvCard {
+	two_from: Vec[i64],
+	two: Vec[u32],
+	two_id: Vec[u32],
+	three: Vec[u32],
+	occ_from: Vec[i64],
+	occ: Vec[u32],
+	value: Vec[u8],
+	stamp: i64,
+	neg_at: Vec[i64],
+	neg_id: Vec[u32],
+	pos_at: Vec[i64],
+	pos_id: Vec[u32],
+	put_at: Vec[i64],
+	put: Vec[i64],
+	out_at: Vec[i64],
+	used: Vec[i64],
+	visits: i64,
+	most: i64,
+	cut: bool,
+}
+
+/// The reading over the binary clauses `twos` (two literals and an entry
+/// each) and the clauses of three `threes` (three and an entry), with the
+/// values `value` and at most `most` visits.
+fn sv_card(twos: ref Vec[u32], threes: Vec[u32], value: Vec[u8], most: i64) -> SvCard {
+	let lits = value.len()
+	let mut c = SvCard {
+		two_from: [],
+		two: [],
+		two_id: [],
+		three: threes,
+		occ_from: [],
+		occ: [],
+		value: value,
+		stamp: 0,
+		neg_at: [],
+		neg_id: [],
+		pos_at: [],
+		pos_id: [],
+		put_at: [],
+		put: [],
+		out_at: [],
+		used: [],
+		visits: 0,
+		most: most,
+		cut: false,
+	}
+	let mut rooms: Vec[i64] = []
+	let mut places: Vec[i64] = []
+	for _ in 0..<lits {
+		rooms.push(0)
+		places.push(0)
+		c.neg_at.push(0)
+		c.neg_id.push(0)
+		c.pos_at.push(0)
+		c.pos_id.push(0)
+		c.put_at.push(0)
+		c.put.push(0)
+		c.out_at.push(0)
+	}
+	for _ in 0..<lits / 2 {
+		c.used.push(0)
+	}
+	let pairs = twos.len() / 3
+	for i in 0..<pairs {
+		rooms[twos[3 * i] as i64] += 1
+		rooms[twos[3 * i + 1] as i64] += 1
+	}
+	let clauses = c.three.len() / 4
+	for i in 0..<clauses {
+		for j in 0..<3 {
+			places[c.three[4 * i + j] as i64] += 1
+		}
+	}
+	let mut sum: i64 = 0
+	let mut held: i64 = 0
+	for l in 0..<lits {
+		let n = rooms[l]
+		rooms[l] = sum
+		c.two_from.push(sum)
+		sum += n
+		let m = places[l]
+		places[l] = held
+		c.occ_from.push(held)
+		held += m
+	}
+	c.two_from.push(sum)
+	c.occ_from.push(held)
+	for _ in 0..<sum {
+		c.two.push(0)
+		c.two_id.push(0)
+	}
+	for _ in 0..<held {
+		c.occ.push(0)
+	}
+	for i in 0..<pairs {
+		let a = twos[3 * i] as i64
+		let b = twos[3 * i + 1] as i64
+		c.two[rooms[a]] = b as u32
+		c.two_id[rooms[a]] = twos[3 * i + 2]
+		rooms[a] += 1
+		c.two[rooms[b]] = a as u32
+		c.two_id[rooms[b]] = twos[3 * i + 2]
+		rooms[b] += 1
+	}
+	for i in 0..<clauses {
+		for j in 0..<3 {
+			let l = c.three[4 * i + j] as i64
+			c.occ[places[l]] = i as u32
+			places[l] += 1
+		}
+	}
+	return c
+}
+
+/// The reading over the clauses of the search `s` as they are at level zero.
+fn sv_card_of(s: ref SvSat, most: i64) -> SvCard {
+	let mut twos: Vec[u32] = []
+	for l in 0..<s.binaries.count() {
+		for i in 0..<s.binaries.len(l) {
+			let w = s.binaries.at(l, i)
+			if w.blocker as i64 > l {
+				twos.push(l as u32)
+				twos.push(w.blocker)
+				twos.push(w.clause >> 1)
+			}
+		}
+	}
+	let mut threes: Vec[u32] = []
+	let mut at: i64 = 0
+	while at < s.arena.len() {
+		let size = s.arena[at] as i64
+		if size == 3 && (s.arena[at + 1] & 2) == 0 {
+			threes.push(s.arena[at + 3])
+			threes.push(s.arena[at + 4])
+			threes.push(s.arena[at + 5])
+			threes.push(s.arena[at + 2])
+		}
+		at += size + 3
+	}
+	return sv_card(twos, threes, s.value.clone(), most)
+}
+
+/// **Whether a file's clauses hold a counter**, over `vars` variables: one
+/// is read for `SV_CARD_SCREEN` steps, every literal taken as open. The
+/// file is then searched for its counters before its clauses are rewritten
+/// (`sv_search_twins`): a rewriting leaves no counter to read.
+fn sv_card_screen(clauses: ref SvClauses, vars: i64) -> bool {
+	let mut twos: Vec[u32] = []
+	let mut threes: Vec[u32] = []
+	for c in 0..<clauses.len() {
+		let size = clauses.size(c)
+		if size == 2 && clauses.lit(c, 0) / 2 != clauses.lit(c, 1) / 2 {
+			twos.push(clauses.lit(c, 0))
+			twos.push(clauses.lit(c, 1))
+			twos.push(c as u32)
+		}
+		if size == 3 {
+			threes.push(clauses.lit(c, 0))
+			threes.push(clauses.lit(c, 1))
+			threes.push(clauses.lit(c, 2))
+			threes.push(c as u32)
+		}
+	}
+	if threes.len() == 0 {
+		return false
+	}
+	let mut value: Vec[u8] = []
+	for _ in 0..<2 * vars {
+		value.push(1)
+	}
+	let mut c = sv_card(twos, threes, value, sv_card_visits(clauses.words.len()))
+	return c.read(SV_CARD_SCREEN) != null
+}
+
+impl SvCard {
+	/// The third literals of the clauses of three that hold `a` and `w`,
+	/// each once with its clause's entry; `false` where there are more than
+	/// two.
+	fn thirds(ref mut self, a: u32, w: u32, mut lits: Vec[u32], mut ids: Vec[u32]) -> bool {
+		let from = self.occ_from[a as i64]
+		let to = self.occ_from[a as i64 + 1]
+		self.visits += to - from
+		for at in from..<to {
+			let c = 4 * self.occ[at] as i64
+			let x = self.three[c]
+			let y = self.three[c + 1]
+			let z = self.three[c + 2]
+			let mut third = a
+			if x == a && y == w {
+				third = z
+			} else if x == a && z == w {
+				third = y
+			} else if y == a && x == w {
+				third = z
+			} else if y == a && z == w {
+				third = x
+			} else if z == a && x == w {
+				third = y
+			} else if z == a && y == w {
+				third = x
+			}
+			if third == a || third == w || third == (a ^ 1) || third == (w ^ 1) {
+				continue
+			}
+			let mut known = false
+			for l in lits {
+				known = known || l == third
+			}
+			if known {
+				continue
+			}
+			if lits.len() == 2 {
+				return false
+			}
+			lits.push(third)
+			ids.push(self.three[c + 3])
+		}
+		return true
+	}
+
+	/// The entry of the binary clause of `a` and `b`, or `-1`.
+	fn pair(ref mut self, a: u32, b: u32) -> i64 {
+		let from = self.two_from[a as i64]
+		let to = self.two_from[a as i64 + 1]
+		self.visits += to - from
+		for at in from..<to {
+			if self.two[at] == b {
+				return self.two_id[at] as i64
+			}
+		}
+		return -1
+	}
+
+	/// Whether literal `l` can be the state of place `at` of `to`: it is
+	/// that already, or the place is free and neither `l` nor its negation
+	/// is a state of this reading.
+	fn fits(ref self, to: ref Vec[i64], l: u32, at: i64, placed: i64) -> bool {
+		if to[at] >= 0 {
+			return to[at] == l as i64
+		}
+		return self.put_at[l as i64] != placed && self.put_at[(l ^ 1) as i64] != placed
+	}
+
+	/// The step that literal `by` makes of the states `from`, of values from
+	/// `low`, or `null`: the binary clauses of `by` and of its negation are
+	/// marked, and the states read with the first or the second reading of
+	/// the first state that has two.
+	fn step(ref mut self, from: ref Vec[u32], low: i64, by: u32) -> SvCardStep? {
+		self.stamp += 1
+		let mark = self.stamp
+		let without = (by ^ 1) as i64
+		for at in self.two_from[without]..<self.two_from[without + 1] {
+			let other = self.two[at] as i64
+			self.neg_at[other] = mark
+			self.neg_id[other] = self.two_id[at]
+		}
+		let held = by as i64
+		for at in self.two_from[held]..<self.two_from[held + 1] {
+			let other = self.two[at] as i64
+			self.pos_at[other] = mark
+			self.pos_id[other] = self.two_id[at]
+		}
+		self.visits += self.two_from[without + 1] - self.two_from[without] + self.two_from[held + 1]
+			- self.two_from[held]
+		for choice in 0..<2 {
+			let got = self.step_read(from, low, by, mark, choice)
+			if got != null {
+				return got
+			}
+		}
+		return null
+	}
+
+	/// `step` with the reading `choice` of the first state that has two. A
+	/// state `a` and the literal `by` are in four clauses of three, `a ∧ by
+	/// → b'`, `a ∧ ¬by → b` and, where the file says the counter backwards
+	/// too, `b' ∧ a → by` and `b ∧ a → ¬by`: the last two read as the first
+	/// two give the states `¬b` and `¬b'`. A reading is one whose two states
+	/// exclude each other or one of which is false at level zero, and that
+	/// fits the states the ones before it gave; the first is asked only where
+	/// two readings fit.
+	fn step_read(
+		ref mut self,
+		from: ref Vec[u32],
+		low: i64,
+		by: u32,
+		mark: i64,
+		choice: i64,
+	) -> SvCardStep? {
+		self.stamp += 1
+		let placed = self.stamp
+		let n = from.len()
+		let mut out = SvCardStep {
+			by: by,
+			low: low,
+			from: from.clone(),
+			to: [],
+			up: [],
+			up_id: [],
+			same: [],
+			same_id: [],
+		}
+		for _ in 0..<n + 1 {
+			out.to.push(-1)
+		}
+		let mut free = true
+		for r in 0..<n {
+			let a = from[r]
+			let not_a = (a ^ 1) as i64
+			let no_up = self.neg_at[not_a] == mark
+			let no_same = self.pos_at[not_a] == mark
+			if no_up && no_same {
+				return null
+			}
+			let mut ups: Vec[u32] = []
+			let mut up_ids: Vec[u32] = []
+			let mut sames: Vec[u32] = []
+			let mut same_ids: Vec[u32] = []
+			if !no_up && !self.thirds(a ^ 1, by ^ 1, ups, up_ids) {
+				return null
+			}
+			if !no_same && !self.thirds(a ^ 1, by, sames, same_ids) {
+				return null
+			}
+			// The readings that fit, each the place of its `b'` in `ups`
+			// and of its `b` in `sames`: `-1` none, `-2` the binary clause.
+			let mut fit_up: Vec[i64] = []
+			let mut fit_same: Vec[i64] = []
+			if no_up {
+				if sames.len() == 0 {
+					fit_up.push(-1)
+					fit_same.push(-2)
+				}
+				for j in 0..<sames.len() {
+					if self.fits(out.to, sames[j], r, placed) {
+						fit_up.push(-1)
+						fit_same.push(j)
+					}
+				}
+			} else if no_same {
+				if ups.len() == 0 {
+					fit_up.push(-2)
+					fit_same.push(-1)
+				}
+				for i in 0..<ups.len() {
+					if self.fits(out.to, ups[i], r + 1, placed) {
+						fit_up.push(i)
+						fit_same.push(-1)
+					}
+				}
+			} else {
+				for i in 0..<ups.len() {
+					for j in 0..<sames.len() {
+						let p = ups[i]
+						let q = sames[j]
+						if p == q || p == (q ^ 1) {
+							continue
+						}
+						if !self.fits(out.to, p, r + 1, placed)
+							|| !self.fits(out.to, q, r, placed) {
+							continue
+						}
+						fit_up.push(i)
+						fit_same.push(j)
+					}
+				}
+				// Two that fit: the one whose states exclude each other, or
+				// have one that is false at level zero.
+				if fit_up.len() == 2 {
+					let mut kept_up: Vec[i64] = []
+					let mut kept_same: Vec[i64] = []
+					for at in 0..<2 {
+						let p = ups[fit_up[at]]
+						let q = sames[fit_same[at]]
+						if self.value[p as i64] == 0 || self.value[q as i64] == 0
+							|| self.pair(p ^ 1, q ^ 1) >= 0 {
+							kept_up.push(fit_up[at])
+							kept_same.push(fit_same[at])
+						}
+					}
+					fit_up = kept_up
+					fit_same = kept_same
+				}
+			}
+			let mut keep: i64 = 0
+			if fit_up.len() == 2 && free {
+				free = false
+				keep = choice
+			} else if fit_up.len() != 1 {
+				return null
+			}
+			let i = fit_up[keep]
+			let j = fit_same[keep]
+			if i >= 0 {
+				out.up.push(0)
+				out.up_id.push(up_ids[i])
+				out.to[r + 1] = ups[i] as i64
+				self.put_at[ups[i] as i64] = placed
+			} else if i == -1 {
+				out.up.push(1)
+				out.up_id.push(self.neg_id[not_a])
+			} else {
+				out.up.push(2)
+				out.up_id.push(0)
+			}
+			if j >= 0 {
+				out.same.push(0)
+				out.same_id.push(same_ids[j])
+				out.to[r] = sames[j] as i64
+				self.put_at[sames[j] as i64] = placed
+			} else if j == -1 {
+				out.same.push(1)
+				out.same_id.push(self.pos_id[not_a])
+			} else {
+				out.same.push(2)
+				out.same_id.push(0)
+			}
+		}
+		// A state that excludes or implies `by` and has no clause of three
+		// for the other case: the binary clause of it and its successor.
+		for r in 0..<n {
+			if out.up[r] == 2 {
+				let b = (out.to[r + 1]).checked_u32() ?? return null
+				out.up_id[r] = (self.pair(from[r] ^ 1, b)).checked_u32() ?? return null
+			}
+			if out.same[r] == 2 {
+				let b = (out.to[r]).checked_u32() ?? return null
+				out.same_id[r] = (self.pair(from[r] ^ 1, b)).checked_u32() ?? return null
+			}
+		}
+		for at in 1..<n {
+			if out.to[at] < 0 {
+				return null
+			}
+		}
+		if out.to[0] < 0 && out.to[n] < 0 {
+			return null
+		}
+		return out
+	}
+
+	/// The step from the states `from`: the variables of the clauses of
+	/// three of its first two states and its last, none of counter `mine`,
+	/// each tried as the step's literal and as its negation.
+	fn next(ref mut self, from: ref Vec[u32], low: i64, mine: i64) -> SvCardStep? {
+		let mut tried: Vec[i64] = []
+		let mut picks: Vec[i64] = [0]
+		if from.len() > 1 {
+			picks.push(1)
+		}
+		if from.len() > 2 {
+			picks.push(from.len() - 1)
+		}
+		for pick in picks {
+			let a = (from[pick] ^ 1) as i64
+			for at in self.occ_from[a]..<self.occ_from[a + 1] {
+				let c = 4 * self.occ[at] as i64
+				for i in 0..<3 {
+					let v = (self.three[c + i] / 2) as i64
+					let mut known = self.used[v] == mine
+					for t in tried {
+						known = known || t == v
+					}
+					if known {
+						continue
+					}
+					if tried.len() >= SV_CARD_TRIES {
+						return null
+					}
+					tried.push(v)
+					for sign in 0..<2 {
+						let by = (2 * v + sign) as u32
+						if self.value[by as i64] != 1 {
+							continue
+						}
+						let got = self.step(from, low, by)
+						if got != null {
+							return got
+						}
+					}
+				}
+			}
+		}
+		return null
+	}
+
+	/// Reads the next step of the counter `found`, whose variables are
+	/// marked `mine`; `false` where it ends.
+	fn grow(ref mut self, mut found: SvCardFound, mine: i64) -> bool {
+		if self.visits > self.most {
+			self.cut = true
+			return false
+		}
+		// The open states, which must lie together; one that is true ends
+		// the counter.
+		let mut from: Vec[u32] = []
+		let mut low: i64 = 0
+		let mut ended = false
+		for i in 0..<found.last.len() {
+			let l = found.last[i]
+			if l < 0 || self.value[l] == 0 {
+				ended = ended || from.len() > 0
+				continue
+			}
+			if self.value[l] == 2 || ended {
+				return false
+			}
+			if from.len() == 0 {
+				low = found.last_low + i
+			}
+			from.push(l as u32)
+		}
+		if from.len() == 0 {
+			return false
+		}
+		let step = self.next(from, low, mine) ?? return false
+		self.used[(step.by / 2) as i64] = mine
+		for l in step.to {
+			if l >= 0 {
+				self.used[l / 2] = mine
+			}
+		}
+		found.last = step.to.clone()
+		found.last_low = step.low
+		found.steps.push(step)
+		return true
+	}
+
+	/// The counter from the first literal `first` with the states `one` and
+	/// `zero`, as far as its steps are read.
+	fn chain(
+		ref mut self,
+		first: u32,
+		one: u32,
+		zero: u32,
+		one_id: u32,
+		zero_id: u32,
+	) -> SvCardFound {
+		self.stamp += 1
+		let mine = self.stamp
+		self.used[(first / 2) as i64] = mine
+		self.used[(one / 2) as i64] = mine
+		self.used[(zero / 2) as i64] = mine
+		let mut found = SvCardFound {
+			first: first,
+			one: one,
+			zero: zero,
+			one_id: one_id,
+			zero_id: zero_id,
+			steps: [],
+			last: [zero as i64, one as i64],
+			last_low: 0,
+			most: -1,
+			over: 0,
+			asked: 0,
+			bound: 0,
+			cliques: [],
+			cover: [],
+			times: 0,
+		}
+		let mut more = true
+		while more {
+			more = self.grow(found, mine)
+		}
+		for i in 0..<found.last.len() {
+			let l = found.last[i]
+			if l >= 0 && self.value[l] != 0 {
+				found.most = found.last_low + i
+			}
+		}
+		found.over = found.steps.len() + 1
+		found.bound = found.over
+		if found.most >= 0 {
+			found.asked = found.over - found.most
+		}
+		return found
+	}
+
+	/// The literal that step `at` of `found` counts, the first one's at 0.
+	fn counted(ref self, found: ref SvCardFound, at: i64) -> u32 {
+		return if at == 0 { found.first } else { found.steps[at - 1].by }
+	}
+
+	/// Weighs the cliques of the negations of the literals `found` counts:
+	/// `found.bound` and what the last round left. `false` where no two of
+	/// them exclude each other.
+	fn weigh(ref mut self, mut found: SvCardFound) -> bool {
+		let n = found.over
+		self.stamp += 1
+		let mark = self.stamp
+		for i in 0..<n {
+			let y = (self.counted(found, i) ^ 1) as i64
+			self.put_at[y] = mark
+			self.put[y] = i
+		}
+		// The negations that `y` excludes: `u ∨ u'` is a clause.
+		let mut excluded: Vec[Vec[i64]] = []
+		let mut edges: i64 = 0
+		for i in 0..<n {
+			let list = self.counted(found, i) as i64
+			let mut row: Vec[i64] = []
+			self.visits += self.two_from[list + 1] - self.two_from[list]
+			for j in self.two_from[list]..<self.two_from[list + 1] {
+				let other = (self.two[j] ^ 1) as i64
+				if self.put_at[other] == mark && self.put[other] != i {
+					row.push(self.put[other])
+				}
+			}
+			edges += row.len()
+			excluded.push(row)
+		}
+		if edges == 0 {
+			return false
+		}
+		let mut near: Vec[i64] = []
+		for _ in 0..<n {
+			found.cover.push(0)
+			near.push(0)
+		}
+		let mut round: i64 = 0
+		let mut stamp: i64 = 0
+		while round < SV_CARD_ROUNDS * n && self.visits <= self.most {
+			round += 1
+			let mut v: i64 = 0
+			for i in 1..<n {
+				if found.cover[i] < found.cover[v] {
+					v = i
+				}
+			}
+			let mut clique: Vec[i64] = [v]
+			let mut left = excluded[v].clone()
+			self.visits += n + left.len()
+			while left.len() > 0 {
+				let mut w = left[0]
+				for x in left {
+					if found.cover[x] < found.cover[w]
+						|| (found.cover[x] == found.cover[w] && x < w) {
+						w = x
+					}
+				}
+				clique.push(w)
+				stamp += 1
+				for x in excluded[w] {
+					near[x] = stamp
+				}
+				let mut kept: Vec[i64] = []
+				for x in left {
+					if near[x] == stamp {
+						kept.push(x)
+					}
+				}
+				self.visits += left.len() + excluded[w].len()
+				left = kept
+			}
+			for x in clique {
+				found.cover[x] += 1
+			}
+			found.cliques.push(clique)
+			found.times = found.cover[0]
+			for i in 1..<n {
+				if found.cover[i] < found.times {
+					found.times = found.cover[i]
+				}
+			}
+			if found.times == 0 {
+				continue
+			}
+			let now = found.cliques.len() / found.times
+			if now < found.bound {
+				found.bound = now
+			}
+			if found.cliques.len() < found.asked * found.times {
+				break
+			}
+		}
+		return true
+	}
+
+	/// Reads the counters, each from a first literal with its two states.
+	/// With `screen` above 0, whether there is one of that many steps: the
+	/// first such, else `null`. Else the cliques of those that ask for a
+	/// literal are weighed: the first whose cliques allow fewer than it
+	/// asks, else the one over the most literals, else `null`.
+	fn read(ref mut self, screen: i64) -> SvCardFound? {
+		let mut best: SvCardFound? = null
+		let mut most: i64 = 0
+		for u in 0..<self.value.len() {
+			if self.value[u] != 1 {
+				continue
+			}
+			let ones = self.two_from[(u ^ 1) + 1] - self.two_from[u ^ 1]
+			let zeros = self.two_from[u + 1] - self.two_from[u]
+			if ones == 0 || zeros == 0 {
+				continue
+			}
+			for j in self.two_from[u]..<self.two_from[u + 1] {
+				if self.visits > self.most {
+					self.cut = true
+					return best
+				}
+				let zero = self.two[j]
+				if self.value[zero as i64] != 1 {
+					continue
+				}
+				// What `zero` excludes.
+				self.stamp += 1
+				let mark = self.stamp
+				let list = (zero ^ 1) as i64
+				for at in self.two_from[list]..<self.two_from[list + 1] {
+					self.out_at[(self.two[at] ^ 1) as i64] = mark
+				}
+				self.visits += self.two_from[list + 1] - self.two_from[list] + ones
+				for i in self.two_from[u ^ 1]..<self.two_from[(u ^ 1) + 1] {
+					let one = self.two[i]
+					if one == zero
+						|| self.value[one as i64] != 1
+						|| self.out_at[one as i64] != mark {
+						continue
+					}
+					let mut found = self.chain(u as u32, one, zero, self.two_id[i], self.two_id[j])
+					if self.cut {
+						return best
+					}
+					if screen > 0 {
+						if found.steps.len() >= screen {
+							return found
+						}
+						continue
+					}
+					if found.asked <= 0 || !self.weigh(found) {
+						continue
+					}
+					if found.cliques.len() < found.asked * found.times {
+						return found
+					}
+					if found.over > most {
+						most = found.over
+						best = found
+					}
+				}
+			}
+		}
+		return best
+	}
+}
+
+impl SvSat {
+	/// **The counters** (`sv_count_card.nika`), at level zero before the
+	/// search, over a file of `literals` literals: where the cliques of the
+	/// literals one counts allow fewer than it asks, the empty clause is
+	/// derived. What was read, for the stats line's `counted:`; empty where
+	/// there is no counter that asks for a literal some of whose negations
+	/// exclude each other.
+	fn count_cards(ref mut self, literals: i64) -> String {
+		if self.refuted || self.pb.on || self.limits.len() > 0 || self.loading {
+			return ""
+		}
+		// The file's units are followed first: a state is one that is open
+		// then.
+		let conflict = self.propagate_clauses()
+		if conflict >= 0 {
+			self.refute(conflict)
+			return ""
+		}
+		let mut k = sv_counter(self.var_count(), literals)
+		let mut c = sv_card_of(self, sv_card_visits(literals))
+		let read = c.read(0)
+		let found = read ?? return ""
+		let mut out = f"a counter of {found.asked} over {found.over} literals, bound {found.bound}"
+		if c.cut {
+			out += ", cut"
+		}
+		if found.cliques.len() >= found.asked * found.times {
+			return out
+		}
+		self.book.log.stream_enrich()
+		self.book.atoms_plain()
+		if self.card_refute(k, c, found) {
+			self.refuted = true
+			return out
+				+ f", refuted: the cliques of its literals allow fewer, {c.visits} visits, {k.did.ticks} ticks"
+		}
+		if k.did.ticks > k.most_ticks {
+			return out + ", its rows cut"
+		}
+		return out + ", its rows not derived"
+	}
+
+	/// Deletes the bound entry `id`, which no later step reads.
+	fn card_drop(ref mut self, id: u32) {
+		self.book.bounds.remove(id)
+		self.book.log.delete(id)
+	}
+
+	/// The sum of `sources`, each `by` times: the one source where it is
+	/// one, taken once; else a new entry, noted in `made`.
+	fn card_sum(ref mut self, sources: Vec[SvSrc], by: Vec[i64], mut made: Vec[u32]) -> SvSrc? {
+		if sources.len() == 1 && by[0] == 1 {
+			return sources[0]
+		}
+		let id = self.book.combine(sources, by) ?? return null
+		made.push(id)
+		return SvSrc::Fact(id)
+	}
+
+	/// The sum of `sources`, each `by` times, divided by what its
+	/// coefficients share; the entries made are noted in `made`.
+	fn card_cut(ref mut self, sources: Vec[SvSrc], by: Vec[i64], mut made: Vec[u32]) -> u32? {
+		let added = self.book.combine(sources, by) ?? return null
+		made.push(added)
+		let cut = self.book.round(added) ?? return null
+		if cut != added {
+			made.push(cut)
+		}
+		return cut
+	}
+
+	/// The rows "at most one of the first `t + 1`" of the literals
+	/// `members`, for `t` from 0: the first literal's bound, then from the
+	/// binary clauses a member at a time (`count_clique_row`). The rows of
+	/// the clauses are deleted as they are used, the others noted in `made`.
+	fn card_most(
+		ref mut self,
+		mut k: SvCounter,
+		members: ref Vec[u32],
+		mut made: Vec[u32],
+	) -> Vec[SvSrc]? {
+		let mut rows: Vec[SvSrc] = [self.count_guard(k, members[0] ^ 1) ?? return null]
+		let mut sum: u32 = 0
+		for t in 1..<members.len() {
+			let x = members[t]
+			k.stamp += 1
+			let list = (x ^ 1) as i64
+			for i in 0..<self.binaries.len(list) {
+				let w = self.binaries.at(list, i)
+				k.seen[w.blocker as i64] = k.stamp
+				k.pair[w.blocker as i64] = w.clause >> 1
+			}
+			k.did.ticks += self.binaries.len(list) + 2 * t
+			let mut sources: Vec[SvSrc] = []
+			let mut by: Vec[i64] = []
+			if t > 1 {
+				sources.push(SvSrc::Fact(sum))
+				by.push(t - 1)
+			}
+			let mut pairs: Vec[u32] = []
+			for i in 0..<t {
+				let other = members[i] ^ 1
+				if k.seen[other as i64] != k.stamp {
+					return null
+				}
+				let two = self.count_clause_row(k, k.pair[other as i64], [x ^ 1, other])
+					?? return null
+				pairs.push(two)
+				sources.push(SvSrc::Fact(two))
+				by.push(1)
+			}
+			if t == 1 {
+				sum = pairs[0]
+				made.push(sum)
+			} else {
+				let added = self.book.combine(sources, by) ?? return null
+				sum = self.book.round(added) ?? return null
+				for id in pairs {
+					self.card_drop(id)
+				}
+				if sum != added {
+					self.card_drop(added)
+				}
+				made.push(sum)
+			}
+			rows.push(SvSrc::Fact(sum))
+		}
+		return rows
+	}
+
+	/// The row `a + by - b' - 1 <= 0` of state `r` of `step`, `b'` left out
+	/// where the state excludes `by`.
+	fn card_up(
+		ref mut self,
+		mut k: SvCounter,
+		step: ref SvCardStep,
+		r: i64,
+		mut made: Vec[u32],
+	) -> u32? {
+		let a = step.from[r]
+		let id = step.up_id[r]
+		if step.up[r] == 1 {
+			let row = self.count_clause_row(k, id, [a ^ 1, step.by ^ 1]) ?? return null
+			made.push(row)
+			return row
+		}
+		let b = (step.to[r + 1]).checked_u32() ?? return null
+		if step.up[r] == 0 {
+			let row = self.count_clause_row(k, id, [a ^ 1, step.by ^ 1, b]) ?? return null
+			made.push(row)
+			return row
+		}
+		let two = self.count_clause_row(k, id, [a ^ 1, b]) ?? return null
+		made.push(two)
+		let most = self.count_guard(k, step.by ^ 1) ?? return null
+		let row = self.book.combine([SvSrc::Fact(two), most], [1, 1]) ?? return null
+		made.push(row)
+		return row
+	}
+
+	/// The row `a - by - b <= 0` of state `r` of `step`, `b` left out where
+	/// the state implies `by`.
+	fn card_same(
+		ref mut self,
+		mut k: SvCounter,
+		step: ref SvCardStep,
+		r: i64,
+		mut made: Vec[u32],
+	) -> u32? {
+		let a = step.from[r]
+		let id = step.same_id[r]
+		if step.same[r] == 1 {
+			let row = self.count_clause_row(k, id, [a ^ 1, step.by]) ?? return null
+			made.push(row)
+			return row
+		}
+		let b = (step.to[r]).checked_u32() ?? return null
+		if step.same[r] == 0 {
+			let row = self.count_clause_row(k, id, [a ^ 1, step.by, b]) ?? return null
+			made.push(row)
+			return row
+		}
+		let two = self.count_clause_row(k, id, [a ^ 1, b]) ?? return null
+		made.push(two)
+		let least = self.count_guard(k, step.by) ?? return null
+		let row = self.book.combine([SvSrc::Fact(two), least], [1, 1]) ?? return null
+		made.push(row)
+		return row
+	}
+
+	/// The rows after `step` from those before it, `had` over the states
+	/// `last`, of values from `last_low` (the file's header tells the sums).
+	/// The entries the step made and those of `had` are deleted.
+	fn card_step(
+		ref mut self,
+		mut k: SvCounter,
+		step: ref SvCardStep,
+		last: ref Vec[i64],
+		last_low: i64,
+		had: ref SvCardRows,
+	) -> SvCardRows? {
+		let mut made: Vec[u32] = [had.total, had.least]
+		let n = step.from.len()
+		let low = step.low
+		k.did.ticks += 8 * n
+		// The states false at level zero leave both rows.
+		let mut sources: Vec[SvSrc] = [SvSrc::Fact(had.total)]
+		let mut by: Vec[i64] = [1]
+		let mut some: Vec[SvSrc] = [SvSrc::Fact(had.least)]
+		let mut ones: Vec[i64] = [1]
+		for i in 0..<last.len() {
+			let l = last[i]
+			if l < 0 || self.value[l] != 0 {
+				continue
+			}
+			let unit = (self.unit[l / 2]).checked_u32() ?? return null
+			let gone = self.count_clause_row(k, unit, [(l as u32) ^ 1]) ?? return null
+			made.push(gone)
+			if last_low + i > 0 {
+				sources.push(SvSrc::Fact(gone))
+				by.push(last_low + i)
+			}
+			some.push(SvSrc::Fact(gone))
+			ones.push(1)
+		}
+		let total = self.card_sum(sources, by, made) ?? return null
+		let least = self.card_sum(some, ones, made) ?? return null
+		// At most one of the states from each one up.
+		let mut down: Vec[u32] = []
+		for r in 0..<n {
+			down.push(step.from[n - 1 - r])
+		}
+		let above = self.card_most(k, down, made) ?? return null
+		// Each state becomes `b` or `b'`.
+		let mut ups: Vec[u32] = []
+		let mut either: Vec[u32] = []
+		for r in 0..<n {
+			let up = self.card_up(k, step, r, made) ?? return null
+			let same = self.card_same(k, step, r, made) ?? return null
+			sources = [SvSrc::Fact(up), SvSrc::Fact(same)]
+			by = [1, 1]
+			if step.up[r] != 1 {
+				sources.push(self.count_guard(k, step.to[r + 1] as u32) ?? return null)
+				by.push(1)
+			}
+			if step.same[r] != 1 {
+				sources.push(self.count_guard(k, step.to[r] as u32) ?? return null)
+				by.push(1)
+			}
+			ups.push(up)
+			either.push(self.card_cut(sources, by, made) ?? return null)
+		}
+		// One of the states after the step holds.
+		sources = [least]
+		by = [1]
+		for r in 0..<n {
+			sources.push(SvSrc::Fact(either[r]))
+			by.push(1)
+		}
+		for at in 0..<n + 1 {
+			if step.to[at] < 0 {
+				continue
+			}
+			let mut times: i64 = 0
+			if at > 0 && step.up[at - 1] != 1 {
+				times += 1
+			}
+			if at < n && step.same[at] != 1 {
+				times += 1
+			}
+			if times < 2 {
+				sources.push(self.count_guard(k, step.to[at] as u32) ?? return null)
+				by.push(2 - times)
+			}
+		}
+		let least_after = self.card_cut(sources, by, made) ?? return null
+		// The bounds of the states after the step from each value up:
+		// `guards[at]` those of the places from `at`, where `has[at]`.
+		let mut guards: Vec[SvSrc] = []
+		let mut has: Vec[bool] = []
+		for _ in 0..<n + 2 {
+			guards.push(SvSrc::Fact(0))
+			has.push(false)
+		}
+		let mut place = n
+		while place >= 0 {
+			sources = []
+			by = []
+			if has[place + 1] {
+				sources.push(guards[place + 1])
+				by.push(1)
+			}
+			if step.to[place] >= 0 {
+				sources.push(self.count_guard(k, step.to[place] as u32) ?? return null)
+				by.push(1)
+			}
+			if sources.len() > 0 {
+				guards[place] = self.card_sum(sources, by, made) ?? return null
+				has[place] = true
+			}
+			place -= 1
+		}
+		k.did.ticks += n * n
+		// A state of value at least `v` before, one of at least `v` after:
+		// from the top down, each the one above with "the state becomes `b`
+		// or `b'`" and "at most one from it up", divided by two.
+		let mut under: Vec[u32] = []
+		for _ in 0..<n {
+			under.push(0)
+		}
+		let mut r = n - 1
+		while r >= 0 {
+			let top = r == n - 1
+			sources = [SvSrc::Fact(either[r]), above[n - 1 - r]]
+			by = [1, 1]
+			if !top {
+				sources.push(SvSrc::Fact(under[r + 1]))
+				by.push(1)
+			}
+			if has[r + 2] {
+				sources.push(guards[r + 2])
+				by.push(if top { 2 } else { 1 })
+			}
+			if step.to[r + 1] >= 0 {
+				let mut times: i64 = if top { 0 } else { 1 }
+				if step.up[r] != 1 {
+					times += 1
+				}
+				if times < 2 {
+					sources.push(self.count_guard(k, step.to[r + 1] as u32) ?? return null)
+					by.push(2 - times)
+				}
+			}
+			if step.to[r] >= 0 {
+				let times: i64 = if step.same[r] != 1 { 1 } else { 0 }
+				sources.push(self.count_guard(k, step.to[r] as u32) ?? return null)
+				by.push(2 - times)
+			}
+			under[r] = self.card_cut(sources, by, made) ?? return null
+			r -= 1
+		}
+		// `G >= 0` for `G = Σ v·b - Σ v·a`.
+		sources = []
+		by = []
+		if n > 1 {
+			for r in 1..<n {
+				sources.push(SvSrc::Fact(under[r]))
+				by.push(1)
+			}
+			if low > 0 {
+				sources.push(SvSrc::Fact(least_after))
+				by.push(low)
+				sources.push(above[n - 1])
+				by.push(low)
+			}
+			if step.to[n] >= 0 {
+				sources.push(self.count_guard(k, step.to[n] as u32) ?? return null)
+				by.push(1)
+			}
+		} else {
+			if low > 0 {
+				sources.push(SvSrc::Fact(under[0]))
+				by.push(low)
+			}
+			if step.to[1] >= 0 {
+				sources.push(self.count_guard(k, step.to[1] as u32) ?? return null)
+				by.push(1)
+			}
+		}
+		let grows = sources.len() > 0
+		let mut not_less = SvSrc::Fact(0)
+		if grows {
+			not_less = self.card_sum(sources, by, made) ?? return null
+		}
+		// `G >= 1 - M·(1 - by)`: `a ∧ by → b'`, each `v + 1` times, and "a
+		// state holds"; a state no `b'` came from keeps its bound.
+		let mut all: i64 = 0
+		sources = [least]
+		by = [1]
+		for r in 0..<n {
+			sources.push(SvSrc::Fact(ups[r]))
+			by.push(low + r + 1)
+			all += low + r + 1
+		}
+		for at in 0..<n + 1 {
+			if step.to[at] < 0 {
+				continue
+			}
+			let hit = at > 0 && step.up[at - 1] != 1
+			if !hit && low + at > 0 {
+				sources.push(self.count_guard(k, step.to[at] as u32) ?? return null)
+				by.push(low + at)
+			}
+		}
+		let mut one = self.book.combine(sources, by) ?? return null
+		made.push(one)
+		if all > 1 {
+			if !grows {
+				return null
+			}
+			one = self.card_cut([SvSrc::Fact(one), not_less], [1, all - 1], made) ?? return null
+		}
+		// The step's row with the row before it.
+		let after = self.book.combine([total, SvSrc::Fact(one)], [1, 1]) ?? return null
+		for id in made {
+			if id != least_after && id != after {
+				self.card_drop(id)
+			}
+		}
+		return SvCardRows { total: after, least: least_after }
+	}
+
+	/// The empty clause from the counter `found`, whose cliques allow fewer
+	/// than it asks; `false` where a row did not come out or the ticks ran
+	/// out.
+	fn card_refute(ref mut self, mut k: SvCounter, c: ref SvCard, found: ref SvCardFound) -> bool {
+		// The first literal: `u <= one`, and `one` or `zero` holds.
+		let up = self.count_clause_row(k, found.one_id, [found.first ^ 1, found.one])
+			?? return false
+		let same = self.count_clause_row(k, found.zero_id, [found.first, found.zero])
+			?? return false
+		let both = self.book.combine([SvSrc::Fact(up), SvSrc::Fact(same)], [1, 1]) ?? return false
+		self.card_drop(same)
+		let mut rows = SvCardRows { total: up, least: both }
+		let mut last: Vec[i64] = [found.zero as i64, found.one as i64]
+		let mut last_low: i64 = 0
+		for step in found.steps {
+			if k.did.ticks > k.most_ticks {
+				return false
+			}
+			rows = self.card_step(k, step, last, last_low, rows) ?? return false
+			last = step.to.clone()
+			last_low = step.low
+		}
+		// The end: the states false at level zero leave the row, those left
+		// are at most one, and the largest value of them is `found.most`.
+		let mut made: Vec[u32] = []
+		let mut sources: Vec[SvSrc] = [SvSrc::Fact(rows.total)]
+		let mut by: Vec[i64] = [1]
+		let mut left: Vec[u32] = []
+		let mut values: Vec[i64] = []
+		for i in 0..<last.len() {
+			let l = last[i]
+			if l < 0 {
+				continue
+			}
+			if self.value[l] != 0 {
+				left.push(l as u32)
+				values.push(last_low + i)
+				continue
+			}
+			if last_low + i == 0 {
+				continue
+			}
+			let unit = (self.unit[l / 2]).checked_u32() ?? return false
+			let gone = self.count_clause_row(k, unit, [(l as u32) ^ 1]) ?? return false
+			sources.push(SvSrc::Fact(gone))
+			by.push(last_low + i)
+		}
+		if left.len() == 0 {
+			return false
+		}
+		let most = self.card_most(k, left, made) ?? return false
+		if found.most > 0 {
+			sources.push(most[left.len() - 1])
+			by.push(found.most)
+		}
+		for i in 0..<left.len() {
+			if values[i] < found.most {
+				sources.push(self.count_guard(k, left[i]) ?? return false)
+				by.push(found.most - values[i])
+			}
+		}
+		let row = self.book.combine(sources, by) ?? return false
+		// The cliques: each its row as often as it was grown, each literal
+		// its bound as often as it is covered beyond `times`, and `times`
+		// the counter's row.
+		sources = [SvSrc::Fact(row)]
+		by = [found.times]
+		for clique in found.cliques {
+			let mut members: Vec[u32] = []
+			for at in clique {
+				members.push(c.counted(found, at) ^ 1)
+			}
+			let one = self.card_most(k, members, made) ?? return false
+			sources.push(one[members.len() - 1])
+			by.push(1)
+		}
+		for at in 0..<found.over {
+			if found.cover[at] > found.times {
+				sources.push(self.count_guard(k, c.counted(found, at) ^ 1) ?? return false)
+				by.push(found.cover[at] - found.times)
+			}
+		}
+		k.did.ticks += sources.len()
+		let lemma = self.book.farkas_bare(sources, by) ?? return false
+		return lemma.lits.len() == 0
+	}
+}

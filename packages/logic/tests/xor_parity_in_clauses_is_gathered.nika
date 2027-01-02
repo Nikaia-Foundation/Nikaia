@@ -106,5 +106,8 @@ fn main() throws {
     println("40 variables, 60 XORs of 3, one turned: " + logic::sv_dimacs_line(unsat, 100000, 300, true))
     println("the same, nothing gathered: " + logic::sv_dimacs_line_with(unsat, 100000, 300, 0, true))
     println("one clause short of an XOR: " + logic::sv_dimacs_line("p cnf 3 3\n1 2 3 0\n1 -2 -3 0\n-1 2 -3 0\n", 100, 300, true))
-    println("an XOR and its opposite: " + logic::sv_dimacs_line("p cnf 3 8\n" + spelled([1, 2, 3], true) + spelled([1, 2, 3], false), 100, 300, true))
+    // The last two clauses keep the three from being always together: else
+    // their eight clauses, every form of them, are resolved to the empty
+    // clause before any XOR is gathered (#6355).
+    println("an XOR and its opposite: " + logic::sv_dimacs_line("p cnf 5 10\n" + spelled([1, 2, 3], true) + spelled([1, 2, 3], false) + "1 4 0\n2 5 0\n", 100, 300, true))
 }

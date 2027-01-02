@@ -1,0 +1,1473 @@
+// packages/logic/src/sv_twin.nika
+//
+// **Pairs of variables read as a function of two** (#6349): a file in which a
+// variable `y` of a known formula was replaced by a function `f(a, b)` of two
+// new ones holds, for each clause `y | C` of the formula, the clauses that
+// say `f(a, b) | C`: one per assignment of `a` and `b` that makes `f` false,
+// each `a` and `b` with the signs that assignment makes false, the rest `C`
+// the same. An XOR is the two clauses of equal signs, its negation the two
+// of mixed signs, an OR one clause and its negation the three others. The
+// two variables are then always together (`sv_twins`), and the clauses that
+// agree in everything but their two literals form a *group* that says `f` or
+// its negation.
+//
+// * **Reading** (`sv_twin_plan`): for each pair `sv_twins` lists, the clauses
+//   that hold it are sorted by a hash of their rest, and each group's
+//   clauses are compared with its first. The group's *forms* are the
+//   assignments of the pair its clauses make false, four bits. A pair is
+//   read where every group has the same forms or the opposite ones, and the
+//   function they say needs both variables: XOR, OR, AND, or an OR with one
+//   of the two negated, each with its negation. Any other pair is left as it
+//   is: one a clause holds without its partner or names twice, one whose
+//   rest names a variable twice, one whose groups say different functions.
+// * **Rewriting**: a read pair gets a fresh variable `y` defined as its
+//   function, and each group is replaced by its one clause, `y | C` or
+//   `-y | C`. The pairs are taken one after another over the clauses the
+//   earlier ones left, so a clause of `k` pairs, written as up to `2^k`
+//   clauses, becomes one. Reading does not depend on that order: where a
+//   group of one pair holds a clause, it holds it for every form of every
+//   other read pair in it.
+// * **The log** (`SvSat.twin_apply`): `y` is a `Define` step with the four
+//   clauses of its truth table, `-y | la | lb` for an assignment that makes
+//   the function false and `y | la | lb` for the others (each resolvent on
+//   `y` is a tautology). A group's clause follows by two `Learn` steps: with
+//   the group's clauses and, for the forms it does not hold, the
+//   definition's, all four forms of the pair are there beside `±y | C`, and
+//   the first two give `±y | C | a`, that and the other two `±y | C`. The
+//   group's clauses are deleted.
+// * **The model** (`SvSat.twin_extend`): the pair's variables are in no
+//   clause of the search and are kept out of its decisions. Each function is
+//   no constant, so whatever a model says of `y`, the first assignment of
+//   the pair with that value is taken.
+//
+// **A function the file names already** (#6354): where one group's rest is
+// a single literal of a variable of the file and another's is its negation,
+// that variable is the class's function or its negation, a gate of the file
+// whose inputs are in no other gate. The class is left as it is: the fresh
+// variable would be one more name for the same, and an XOR of three that the
+// gathering reads would become an equivalence of two, which it does not. A
+// rest that is an earlier class's atom is no such name: the file has none.
+//
+// **Three and four together** (#6354): a class of up to `SV_TWIN_WIDTH`
+// variables that are always together is read the same way, as one function
+// of all of them: the forms of a group are then the assignments of the class
+// its clauses make false, up to sixteen bits, every group has the same forms
+// or the opposite ones, and the function needs each of the variables. The
+// fresh variable's definition is the truth table, a clause per assignment. A
+// group's clause follows by `Learn` steps that take the variables out from
+// the last one: two clauses that differ in the sign of one variable alone
+// give the clause without it, until two variables are left as above. A model
+// takes the first assignment of the class with the atom's value.
+//
+// **What it costs where nothing is read** (#6354): one visit of each
+// literal of the file, which finds per class its clauses and counts them by
+// form. The same visit sums, per clause, a number of each of its literals
+// (#6355), so that the hash of a clause's rest is that sum less the class's
+// literals' and a class's clauses are put into their groups by a table,
+// without a second look at their literals and without sorting them. Where every group says one function or its negation, the forms that
+// make it false are in as many clauses as it has groups of the one kind, and
+// the others in as many as of the other: a class whose forms have three
+// different counts is left without its clauses being compared, and the
+// file's clauses are copied only once a class is.
+//
+// The work is the clauses of each class times their length, each time it is
+// read: bounded by `SV_TWIN_WORK` visits per literal of the file, past which
+// the classes not yet read are left.
+//
+// **Groups resolved to their rest** (#6355): a class that says no one
+// function may still say less than its clauses spell out. Where a group holds
+// every form of the class's variables, `a | b | R`, `a | -b | R`,
+// `-a | b | R` and `-a | -b | R`, its clauses resolve to `R` alone; where it
+// holds both forms of one variable with the others alike, `a | b | R` and
+// `a | -b | R`, the two resolve to `a | R`, which holds wherever they do.
+// After the reading, each class that was not read is taken (`resolve`):
+//
+// * **A group's clauses are replaced** by the fewest, shortest clauses that
+//   say the same. A clause that leaves variables of the class out stands for
+//   the forms that agree with it in the others, a *cube* of forms; the cubes
+//   that lie in the group's forms are tried from the widest, and one is taken
+//   where it holds a form no cube taken before it does. So no clause is
+//   taken that a wider one of the group's would make needless, a group with
+//   every form leaves its rest, one with all forms but one the clauses
+//   `la | R` and `lb | R` of the one assignment it leaves open, and a group
+//   in which no two forms differ in one variable alone stays as it is.
+// * **The log** (`SvSat.resolve_apply`): no definition. A clause over a cube
+//   follows from the group's clauses of its forms by `Learn` steps alone:
+//   with the clause's own literals false, the clause that has the first
+//   variable left out positive, then the one with that negative and the
+//   second positive, and so on, each give one literal, and the group's
+//   clause with all of them negative is false. Each of those clauses but the
+//   last is a narrower cube, learned the same way first and deleted after.
+//   The group's clauses are deleted: each holds a clause that replaces it.
+// * **The model** needs nothing: the clauses left say what the file says.
+// * **A complete group with an empty rest** leaves the empty clause, which
+//   refutes the file; nothing more is resolved then.
+// * **Classes in turn**, each once, over the clauses the earlier ones left,
+//   within the work above. Once is enough: two clauses that a later class's
+//   resolving leaves with one rest each come from the clauses of one cube of
+//   that class, so the group they would form was there, form by form, when
+//   the class was taken. A form of a wide cube's is used up by it; a clause
+//   a cube of one form stands for stays as it is.
+
+/// Of a hundred variables, how many must lie in read pairs for the branch
+/// `twins` (`sv_choose_branch`).
+comptime SV_TWINS_SHARE: i64 = 90
+
+/// The visits of a literal the reading may spend per literal of the file.
+comptime SV_TWIN_WORK: i64 = 16
+
+/// The most variables always together that are read as one function.
+comptime SV_TWIN_WIDTH: i64 = 4
+
+/// A read class: its variables, the fresh atom defined as their function, and
+/// the assignments that make the function false, bit `p` for the assignment
+/// in which variable `j` has the value of bit `j` of `p`. Of two variables:
+/// 9 the XOR, 1 the OR, 7 the AND, 2 `-a | b`, 4 `a | -b`.
+pub struct SvTwinDef {
+	vars: Vec[u32],
+	atom: u32,
+	falses: u32,
+}
+
+/// What the reading leaves: the pairs and the wider classes it was given and
+/// whether it looked at them at all, the read ones in the order of their
+/// atoms, the clauses (the file's, then each replacement's), which of them
+/// are alive, and the groups in the order they were replaced: each the place
+/// of its class in `defs`, the literal of the class's atom, its new clause,
+/// the number of its clauses and these. Where no class is read and no group
+/// resolved, `clauses` and `alive` are empty.
+pub struct SvTwinPlan {
+	tried: bool,
+	/// What was asked for: the reading of functions, and the resolving of
+	/// groups (#6355).
+	twin: bool,
+	resolve: bool,
+	pairs: i64,
+	wider: i64,
+	defs: Vec[SvTwinDef],
+	clauses: SvClauses,
+	alive: Vec[bool],
+	groups: Vec[u32],
+	/// The clauses of the file.
+	given: i64,
+	/// Whether the work limit left classes unread.
+	cut: bool,
+	/// The classes as given (`SvTwins.list`).
+	classes: Vec[u32],
+	/// The groups resolved, in their order: each the place of its class's
+	/// variables in `classes`, the number of its new clauses and per clause
+	/// its place in `clauses` and its cube (the variables it holds, bit `j`
+	/// for variable `j`, and above them, from bit 4, their signs), then the
+	/// number of its clauses and per clause its place and its form.
+	resolved: Vec[u32],
+	/// How many groups were resolved, and how many clauses fewer that left.
+	merged: i64,
+	fewer: i64,
+	/// Whether a group with every form had an empty rest: the clauses alive
+	/// hold the empty clause.
+	refuted: bool,
+	/// Whether the work limit left classes unresolved.
+	resolve_cut: bool,
+}
+
+/// The plan of a file nobody looked at: nothing is rewritten.
+pub fn sv_twin_none() -> SvTwinPlan sync {
+	return SvTwinPlan {
+		tried: false,
+		twin: false,
+		resolve: false,
+		pairs: 0,
+		wider: 0,
+		defs: [],
+		clauses: sv_clauses(),
+		alive: [],
+		groups: [],
+		given: 0,
+		cut: false,
+		classes: [],
+		resolved: [],
+		merged: 0,
+		fewer: 0,
+		refuted: false,
+		resolve_cut: false,
+	}
+}
+
+/// What `SvSat.resolve_apply` holds while it logs a group.
+struct SvResolveLog {
+	/// The clause being learned: the rest, then the literals of its cube.
+	lits: Vec[u32],
+	/// The class's variables, and per form the entry of the group's clause.
+	vars: Vec[u32],
+	source: Vec[u32],
+	/// The hints of the clauses being learned, the innermost last, and
+	/// those of the one learned next.
+	stack: Vec[u32],
+	hints: Vec[u32],
+	/// The entries of the clauses learned.
+	held: Vec[u32],
+}
+
+/// The cubes of the forms of `width` variables, from the widest: each the
+/// variables it holds (bit `j` for variable `j`), their signs, and the forms
+/// it stands for, bit `p` for the form `p`.
+fn sv_twin_cubes(width: i64) -> Vec[u32] {
+	let forms = 1 << width
+	let one: u32 = 1
+	let mut out: Vec[u32] = []
+	for held in 0..<width + 1 {
+		for m in 0..<forms {
+			let mut bits = 0
+			for j in 0..<width {
+				bits += (m >> j) & 1
+			}
+			if bits != held {
+				continue
+			}
+			for v in 0..<forms {
+				if (v & m) != v {
+					continue
+				}
+				let mut cover: u32 = 0
+				for p in 0..<forms {
+					if (p & m) == v {
+						cover = cover | (one << (p as u32))
+					}
+				}
+				out.push(m as u32)
+				out.push(v as u32)
+				out.push(cover)
+			}
+		}
+	}
+	return out
+}
+
+/// The function the forms `mask` of `width` variables say, as the forms that
+/// make it or its negation false, the one of the two a `SvTwinDef` holds; 0
+/// where the forms say a constant or a function that does not need each of
+/// the variables. Of a function and its negation, the one with fewer false
+/// assignments is held, of two with as many the one false where every
+/// variable is; but of two variables the AND, not its negation.
+fn sv_twin_function(mask: u32, width: i64) -> u32 {
+	let forms = 1 << width
+	let one: u32 = 1
+	let full = (one << (forms as u32)) - 1
+	if mask == 0 || mask == full {
+		return 0
+	}
+	let mut falses = 0
+	for p in 0..<forms {
+		falses += ((mask >> (p as u32)) & 1) as i64
+	}
+	for j in 0..<width {
+		let mut needed = false
+		for p in 0..<forms {
+			let q = p ^ (1 << j)
+			needed = needed || ((mask >> (p as u32)) & 1) != ((mask >> (q as u32)) & 1)
+		}
+		if !needed {
+			return 0
+		}
+	}
+	if width == 2 && (mask == 7 || mask == 8) {
+		return 7
+	}
+	if 2 * falses < forms || (2 * falses == forms && (mask & 1) == 1) {
+		return mask
+	}
+	return full - mask
+}
+
+/// The state of a reading.
+struct SvTwinRun {
+	plan: SvTwinPlan,
+	/// The classes as given (`SvTwins.list`), and per class where its
+	/// variables start there; its size is the number before them.
+	list: Vec[u32],
+	starts: Vec[i64],
+	/// Per variable of the file the class it is in, or `SV_TRUE`, and its
+	/// place among the class's variables.
+	class_of: Vec[u32],
+	place_of: Vec[u32],
+	/// Per class the clauses that hold it, each the hash of its rest and,
+	/// above its form, its place; and per class and form the clauses of the
+	/// file that have it.
+	occurs: Vec[Vec[u64]],
+	counts: Vec[u32],
+	/// Per literal the number that stands for it in a hash, per clause of the
+	/// file the sum of its literals', and per class the sum of its own in
+	/// the clause being gathered.
+	salt: Vec[u64],
+	sums: Vec[u64],
+	part: Vec[u64],
+	/// The classes whose first variable the clause being made holds.
+	touched: Vec[u32],
+	/// The table of a class's groups by the hash of the rest: per slot a
+	/// group from 1; and per group its hash, its slot, the first and the
+	/// last of its clauses among the class's, and per clause there the next
+	/// of its group, from 1.
+	table: Vec[u32],
+	group_hash: Vec[u64],
+	group_slot: Vec[u32],
+	group_first: Vec[u32],
+	group_last: Vec[u32],
+	next: Vec[u32],
+	/// Per class the clause the visit of the file is gathering, from 1, the
+	/// places it has seen there and the form so far; and whether a clause
+	/// holds some of the class without the others, or one of them twice.
+	open: Vec[u32],
+	places: Vec[u32],
+	form: Vec[u32],
+	bad: Vec[bool],
+	/// Per literal the group that marked it last.
+	stamp: Vec[u32],
+	stamps: u32,
+	/// The groups of the class being read: each its forms, the number of its
+	/// clauses and these; and beside each clause there its form.
+	found: Vec[u32],
+	forms: Vec[u32],
+	/// The visits spent, and those allowed.
+	work: i64,
+	budget: i64,
+	/// Whether the plan holds the file's clauses yet.
+	copied: bool,
+}
+
+/// **Reads the classes `classes`** (`SvTwins.list`) of `clauses` over `vars`
+/// variables and, where `twin`, replaces the groups of each read one; the
+/// fresh atoms are `vars`, `vars + 1`, ... in the order of `defs`. Where
+/// `resolve`, the groups of the classes not read are then resolved (#6355).
+pub fn sv_twin_plan(
+	clauses: ref SvClauses,
+	vars: i64,
+	classes: ref Vec[u32],
+	twin: bool,
+	resolve: bool,
+) -> SvTwinPlan sync {
+	let mut run = sv_twin_start(clauses, vars, classes, twin)
+	if resolve {
+		run.resolve(clauses)
+	}
+	return sv_twin_finish(run)
+}
+
+/// The reading of `sv_twin_plan`, before any group is resolved: what it read
+/// says whose file this is, and that says whether groups are resolved
+/// (`sv_choose`). `SvTwinRun.resolve` goes on from here, `sv_twin_finish`
+/// gives the plan.
+fn sv_twin_start(
+	clauses: ref SvClauses,
+	vars: i64,
+	classes: ref Vec[u32],
+	twin: bool,
+) -> SvTwinRun sync {
+	let mut run = SvTwinRun {
+		plan: sv_twin_none(),
+		list: classes.clone(),
+		starts: [],
+		class_of: [],
+		place_of: [],
+		occurs: [],
+		counts: [],
+		salt: [],
+		sums: [],
+		part: [],
+		touched: [],
+		table: [],
+		group_hash: [],
+		group_slot: [],
+		group_first: [],
+		group_last: [],
+		next: [],
+		open: [],
+		places: [],
+		form: [],
+		bad: [],
+		stamp: [],
+		stamps: 0,
+		found: [],
+		forms: [],
+		work: 0,
+		budget: 0,
+		copied: false,
+	}
+	run.plan.twin = twin
+	run.class_of.resize(vars, SV_TRUE)
+	run.place_of.resize(vars, 0)
+	let mut at = 0
+	while at < classes.len() {
+		let size = classes[at] as i64
+		let i = run.starts.len() as u32
+		for j in 0..<size {
+			let v = classes[at + 1 + j] as i64
+			run.class_of[v] = i
+			run.place_of[v] = j as u32
+		}
+		if size == 2 {
+			run.plan.pairs += 1
+		} else {
+			run.plan.wider += 1
+		}
+		run.starts.push(at + 1)
+		run.occurs.push([])
+		run.open.push(0)
+		run.places.push(0)
+		run.form.push(0)
+		run.part.push(0)
+		run.bad.push(false)
+		at += 1 + size
+	}
+	let n = run.starts.len()
+	run.plan.tried = true
+	run.plan.given = clauses.len()
+	if n == 0 {
+		return run
+	}
+	run.counts.resize(16 * n, 0)
+	run.stamp.resize(2 * (vars + n), 0)
+	for l in 0..<2 * (vars + n) {
+		run.salt.push(sv_congr_mix(l as u64 + 1))
+	}
+	let one: u32 = 1
+	let mut from: i64 = 0
+	for c in 0..<clauses.len() {
+		let to = clauses.ends[c] as i64
+		let mark = c as u32 + 1
+		let mut sum: u64 = 0
+		for l in clauses.words[from..<to] {
+			let v = (l >> 1) as i64
+			let salt = run.salt[l as i64]
+			sum = sum.wrapping_add(salt)
+			let p = run.class_of[v]
+			if p == SV_TRUE {
+				continue
+			}
+			let i = p as i64
+			if run.open[i] != mark {
+				run.close(i)
+				run.open[i] = mark
+				run.places[i] = 0
+				run.form[i] = 0
+				run.part[i] = 0
+			}
+			let place = run.place_of[v]
+			if ((run.places[i] >> place) & 1) == 1 {
+				run.bad[i] = true
+			}
+			run.places[i] = run.places[i] | (one << place)
+			run.form[i] = run.form[i] | ((l & 1) << place)
+			run.part[i] = run.part[i].wrapping_add(salt)
+		}
+		run.sums.push(sum)
+		from = to
+	}
+	for i in 0..<n {
+		run.close(i)
+		run.form[i] = 0
+		run.part[i] = 0
+	}
+	run.budget = SV_TWIN_WORK * clauses.words.len()
+	for i in 0..<n {
+		if !twin {
+			break
+		}
+		if run.bad[i] || !run.may_say_one(i) {
+			continue
+		}
+		if run.work > run.budget {
+			run.plan.cut = true
+			break
+		}
+		run.copy(clauses)
+		let falses = run.read(i, true)
+		if falses != 0 {
+			run.replace_groups(i, falses, vars)
+			// Its variables are in no clause now.
+			run.bad[i] = true
+		}
+	}
+	return run
+}
+
+/// The plan `run` made.
+fn sv_twin_finish(run: SvTwinRun) -> SvTwinPlan sync {
+	let mut out = run
+	if !out.plan.changed() {
+		// Nothing was replaced: the copy of the clauses is not held on.
+		out.plan.clauses = sv_clauses()
+		out.plan.alive.truncate(0)
+	} else {
+		out.plan.classes = out.list
+	}
+	return out.plan
+}
+
+impl SvTwinRun {
+	/// Holds the file's clauses `clauses` in the plan, to be changed there.
+	fn copy(ref mut self, clauses: ref SvClauses) {
+		if !self.copied {
+			self.plan.clauses = clauses.clone()
+			self.plan.alive.resize(clauses.len(), true)
+			self.copied = true
+		}
+	}
+
+	/// **Resolves the groups** of the classes that were not read, of the
+	/// file's clauses `clauses`, each class once in the order given.
+	fn resolve(ref mut self, clauses: ref SvClauses) {
+		self.plan.resolve = true
+		for i in 0..<self.starts.len() {
+			if self.plan.refuted {
+				break
+			}
+			if self.bad[i] || !self.may_resolve(i) {
+				continue
+			}
+			if self.work > self.budget {
+				self.plan.resolve_cut = true
+				break
+			}
+			self.copy(clauses)
+			if self.read(i, false) != 0 {
+				self.resolve_groups(i)
+			}
+		}
+	}
+
+	/// The place of the variable `v` in the class at `i`, below 0 where it
+	/// is not one of them.
+	fn place(ref self, i: i64, v: u32) -> i64 {
+		if (v as i64) >= self.class_of.len() || self.class_of[v as i64] != i as u32 {
+			return -1
+		}
+		return self.place_of[v as i64] as i64
+	}
+
+	/// Ends the clause the visit of the file gathered for the class at `i`:
+	/// one of its clauses where it holds each variable, counted by its form.
+	fn close(ref mut self, i: i64) {
+		if self.open[i] == 0 {
+			return
+		}
+		let one: u32 = 1
+		let size = self.list[self.starts[i] - 1]
+		if self.places[i] == (one << size) - 1 {
+			let c = self.open[i] as i64 - 1
+			self.occurs[i].push(self.sums[c].wrapping_sub(self.part[i]))
+			self.occurs[i].push(c as u64 * 16 + self.form[i] as u64)
+			self.counts[16 * i + self.form[i] as i64] += 1
+		} else {
+			self.bad[i] = true
+		}
+		self.open[i] = 0
+	}
+
+	/// Whether the forms of the class at `i` are in the file's clauses as
+	/// often as one function and its negation would have them: all as often
+	/// as the first, or the others all as often as each other.
+	fn may_say_one(ref self, i: i64) -> bool {
+		let forms = 1 << self.list[self.starts[i] - 1] as i64
+		let first = self.counts[16 * i]
+		let mut other = first
+		for p in 1..<forms {
+			let count = self.counts[16 * i + p]
+			if count == first {
+				continue
+			}
+			if other != first && count != other {
+				return false
+			}
+			other = count
+		}
+		return true
+	}
+
+	/// Whether two forms of the class at `i` that differ in one variable
+	/// alone are both in clauses of the file: else no group of it resolves,
+	/// whatever the other classes leave of its clauses.
+	fn may_resolve(ref self, i: i64) -> bool {
+		let width = self.list[self.starts[i] - 1] as i64
+		for p in 0..<(1 << width) {
+			if self.counts[16 * i + p] == 0 {
+				continue
+			}
+			for j in 0..<width {
+				if self.counts[16 * i + (p ^ (1 << j))] > 0 {
+					return true
+				}
+			}
+		}
+		return false
+	}
+
+	/// Reads the class at `i`: its function (`sv_twin_function`), its groups
+	/// in `found`; 0 where it is not read. Where not `function`, the groups
+	/// of more than one clause alone, whatever they say and in the order of
+	/// their first clauses, and 1; 0 where they cannot be told apart.
+	fn read(ref mut self, i: i64, function: bool) -> u32 {
+		let width = self.list[self.starts[i] - 1] as i64
+		let one: u32 = 1
+		let full = (one << ((1 << width) as u32)) - 1
+		// The clauses alive, each into the group of its rest's hash.
+		let keys = self.occurs[i].len() / 2
+		let mut size = 16
+		while size < 2 * keys {
+			size = 2 * size
+		}
+		if self.table.len() < size {
+			self.table.resize(size, 0)
+		}
+		let mask = (size - 1) as u64
+		self.group_hash.truncate(0)
+		self.group_slot.truncate(0)
+		self.group_first.truncate(0)
+		self.group_last.truncate(0)
+		self.next.truncate(0)
+		self.next.resize(keys, 0)
+		for k in 0..<keys {
+			let hash = self.occurs[i][2 * k]
+			if !self.plan.alive[(self.occurs[i][2 * k + 1] / 16) as i64] {
+				continue
+			}
+			let mut slot = (hash & mask) as i64
+			while true {
+				let g = self.table[slot] as i64
+				if g == 0 {
+					self.group_hash.push(hash)
+					self.group_slot.push(slot as u32)
+					self.group_first.push(k as u32)
+					self.group_last.push(k as u32)
+					self.table[slot] = self.group_hash.len() as u32
+					break
+				}
+				if self.group_hash[g - 1] == hash {
+					self.next[self.group_last[g - 1] as i64] = k as u32 + 1
+					self.group_last[g - 1] = k as u32
+					break
+				}
+				slot = (slot + 1) & (size - 1)
+			}
+		}
+		for g in 0..<self.group_slot.len() {
+			self.table[self.group_slot[g] as i64] = 0
+		}
+		self.work += keys
+		// The groups by their hash, where a function is read: the order in
+		// which its clauses are then written.
+		let groups = self.group_hash.len()
+		let mut order: Vec[(u64, u64)] = []
+		if function {
+			for g in 0..<groups {
+				order.push((self.group_hash[g], g as u64))
+			}
+			order.sort()
+		}
+		self.found.truncate(0)
+		self.forms.truncate(0)
+		// The rests that are one literal.
+		let mut alone: Vec[u32] = []
+		let mut said: u32 = if function { 0 } else { 1 }
+		let mut first: u32 = 0
+		for at in 0..<groups {
+			let mut g = at
+			if function {
+				let (_, placed) = order[at]
+				g = placed as i64
+			}
+			let head = self.group_first[g] as i64
+			if !function && self.group_last[g] as i64 == head {
+				continue
+			}
+			// The rest of the group's first clause, marked.
+			self.stamps += 1
+			let lead = (self.occurs[i][2 * head + 1] / 16) as i64
+			let lead_from = self.plan.clauses.from(lead)
+			let len = self.plan.clauses.from(lead + 1) - lead_from
+			let mut rest = 0
+			let mut last: u32 = 0
+			for l in self.plan.clauses.words[lead_from..<lead_from + len] {
+				if self.place(i, l >> 1) < 0 {
+					if self.stamp[l as i64] == self.stamps || self.stamp[(l ^ 1) as i64] == self.stamps {
+						// A variable twice in the rest: left as it is.
+						return 0
+					}
+					self.stamp[l as i64] = self.stamps
+					rest += 1
+					last = l
+				}
+			}
+			if function && rest == 1 && ((last >> 1) as i64) < self.class_of.len() {
+				if alone.contains(last ^ 1) {
+					// The file names the function already.
+					return 0
+				}
+				alone.push(last)
+			}
+			let start = self.found.len()
+			self.found.push(0)
+			self.found.push(0)
+			self.forms.push(0)
+			self.forms.push(0)
+			let mut mask: u32 = 0
+			let mut k = head
+			while k >= 0 {
+				let key = self.occurs[i][2 * k + 1]
+				let c = (key / 16) as i64
+				if k != head && !self.same_rest(i, lead, c) {
+					// Two rests of one hash, or a literal twice: left as it is.
+					return 0
+				}
+				self.work += len
+				mask = mask | (one << ((key % 16) as u32))
+				self.found.push(c as u32)
+				self.forms.push((key % 16) as u32)
+				k = self.next[k] as i64 - 1
+			}
+			self.found[start] = mask
+			self.found[start + 1] = (self.found.len() - start - 2) as u32
+			if !function {
+				continue
+			}
+			if said == 0 {
+				said = sv_twin_function(mask, width)
+				first = mask
+				if said == 0 {
+					return 0
+				}
+			} else if mask != first && mask != full - first {
+				return 0
+			}
+		}
+		return said
+	}
+
+	/// Whether the clause `c` has, outside the class at `i`, the literals of
+	/// the clause `lead`, each once: `lead` has none twice. Where the two
+	/// name their variables in one order, they are compared place by place.
+	fn same_rest(ref mut self, i: i64, lead: i64, c: i64) -> bool {
+		let a = self.plan.clauses.from(lead)
+		let b = self.plan.clauses.from(c)
+		let len = self.plan.clauses.from(lead + 1) - a
+		if self.plan.clauses.from(c + 1) - b != len {
+			return false
+		}
+		let mut h = 0
+		while h < len {
+			let l = self.plan.clauses.words[a + h]
+			let d = l ^ self.plan.clauses.words[b + h]
+			if d != 0 && (d != 1 || self.place(i, l >> 1) < 0) {
+				break
+			}
+			h += 1
+		}
+		if h == len {
+			return true
+		}
+		// In another order: the rest of `lead` is marked, and each literal of
+		// the rest of `c` takes one mark away.
+		self.stamps += 2
+		let mut left = 0
+		for l in self.plan.clauses.words[a..<a + len] {
+			if self.place(i, l >> 1) < 0 {
+				self.stamp[l as i64] = self.stamps - 1
+				left += 1
+			}
+		}
+		for l in self.plan.clauses.words[b..<b + len] {
+			if self.place(i, l >> 1) >= 0 {
+				continue
+			}
+			if self.stamp[l as i64] != self.stamps - 1 {
+				return false
+			}
+			self.stamp[l as i64] = self.stamps
+			left -= 1
+		}
+		return left == 0
+	}
+
+	/// Copies the clause `lead` without the literals of the class at `i` to
+	/// the end of the clauses, as the start of a new one: the sum of its
+	/// literals' numbers. Each other class it holds is noted with its form
+	/// and its own literals' sum (`end_made`).
+	fn copy_rest(ref mut self, i: i64, lead: i64) -> u64 {
+		let to = self.plan.clauses.from(lead + 1)
+		let mut h = self.plan.clauses.from(lead)
+		let mut sum: u64 = 0
+		while h < to {
+			let l = self.plan.clauses.words[h]
+			h += 1
+			let x = (l >> 1) as i64
+			if x >= self.class_of.len() {
+				// An earlier class's atom, in no class.
+				self.plan.clauses.words.push(l)
+				sum = sum.wrapping_add(self.salt[l as i64])
+				continue
+			}
+			let p = self.class_of[x]
+			if p == i as u32 {
+				continue
+			}
+			self.plan.clauses.words.push(l)
+			let salt = self.salt[l as i64]
+			sum = sum.wrapping_add(salt)
+			// Another class's clause too, where that is still whole.
+			if p != SV_TRUE && !self.bad[p as i64] {
+				self.part[p as i64] = self.part[p as i64].wrapping_add(salt)
+				self.form[p as i64] = self.form[p as i64] | ((l & 1) << self.place_of[x])
+				if self.list[self.starts[p as i64]] == (l >> 1) {
+					self.touched.push(p)
+				}
+			}
+		}
+		return sum
+	}
+
+	/// Ends the clause begun by `copy_rest`, whose literals' numbers sum to
+	/// `sum`: it is alive, and one of each class noted there.
+	fn end_made(ref mut self, sum: u64) {
+		let made = self.plan.clauses.len() as u64
+		self.plan.clauses.end()
+		self.plan.alive.push(true)
+		for k in 0..<self.touched.len() {
+			let q = self.touched[k] as i64
+			self.occurs[q].push(sum.wrapping_sub(self.part[q]))
+			self.occurs[q].push(made * 16 + self.form[q] as u64)
+			self.part[q] = 0
+			self.form[q] = 0
+		}
+		self.touched.truncate(0)
+	}
+
+	/// Replaces each group in `found` of the class at `i` that fewer or
+	/// shorter clauses say.
+	fn resolve_groups(ref mut self, i: i64) {
+		let first = self.starts[i]
+		let width = self.list[first - 1] as i64
+		let cubes = sv_twin_cubes(width)
+		let before = self.plan.merged
+		let mut taken: Vec[u32] = []
+		let mut at = 0
+		while at < self.found.len() {
+			let mask = self.found[at]
+			let count = self.found[at + 1] as i64
+			// The cubes in the group's forms, each with a form of its own.
+			// Those of one form come last and leave their clauses as they are.
+			taken.truncate(0)
+			let mut done: u32 = 0
+			let mut k = 0
+			while k < cubes.len() && done != mask && (mask & (mask - 1)) != 0 {
+				let cover = cubes[k + 2]
+				if (cover & (cover - 1)) == 0 {
+					break
+				}
+				if (cover & mask) == cover && (cover & done) != cover {
+					taken.push(k as u32)
+					done = done | cover
+				}
+				k += 3
+			}
+			self.work += count
+			if taken.len() == 0 {
+				at += 2 + count
+				continue
+			}
+			let lead = self.found[at + 2] as i64
+			self.plan.resolved.push(first as u32)
+			self.plan.resolved.push(taken.len() as u32)
+			for t in taken {
+				let m = cubes[t as i64]
+				let v = cubes[t as i64 + 1]
+				let made = self.plan.clauses.len() as u32
+				let before = self.plan.clauses.words.len()
+				let mut sum = self.copy_rest(i, lead)
+				if self.plan.clauses.words.len() == before && m == 0 {
+					self.plan.refuted = true
+				}
+				for j in 0..<width {
+					if ((m >> (j as u32)) & 1) == 1 {
+						let l = 2 * self.list[first + j] + ((v >> (j as u32)) & 1)
+						self.plan.clauses.words.push(l)
+						sum = sum.wrapping_add(self.salt[l as i64])
+					}
+				}
+				self.end_made(sum)
+				self.plan.resolved.push(made)
+				self.plan.resolved.push(m + 16 * v)
+			}
+			let counted = self.plan.resolved.len()
+			self.plan.resolved.push(0)
+			let mut gone = 0
+			for j in 0..<count {
+				let c = self.found[at + 2 + j]
+				let form = self.forms[at + 2 + j]
+				if ((done >> form) & 1) == 0 {
+					continue
+				}
+				self.plan.resolved.push(c)
+				self.plan.resolved.push(form)
+				self.plan.alive[c as i64] = false
+				gone += 1
+			}
+			self.plan.resolved[counted] = gone as u32
+			self.plan.merged += 1
+			self.plan.fewer += gone - taken.len()
+			at += 2 + count
+			if self.plan.refuted {
+				break
+			}
+		}
+		// Its variables are no longer always together.
+		self.bad[i] = self.bad[i] || self.plan.merged > before
+	}
+
+	/// Replaces the groups in `found` of the class at `i`, read as the
+	/// function with the false assignments `falses`.
+	fn replace_groups(ref mut self, i: i64, falses: u32, vars: i64) {
+		let d = self.plan.defs.len()
+		let atom = (vars + d) as u32
+		let first = self.starts[i]
+		let members = self.list[first..<first + self.list[first - 1] as i64].clone()
+		self.plan.defs.push(SvTwinDef { vars: members, atom: atom, falses: falses })
+		let mut at = 0
+		while at < self.found.len() {
+			let mask = self.found[at]
+			let count = self.found[at + 1] as i64
+			let lit = 2 * atom + (if mask == falses { 0 } else { 1 })
+			let lead = self.found[at + 2] as i64
+			let made = self.plan.clauses.len() as u32
+			// A later class's clause too; an earlier one's atom is in none.
+			let sum = self.copy_rest(i, lead)
+			self.plan.clauses.words.push(lit)
+			self.end_made(sum.wrapping_add(self.salt[lit as i64]))
+			self.plan.groups.push(d as u32)
+			self.plan.groups.push(lit)
+			self.plan.groups.push(made)
+			self.plan.groups.push(count as u32)
+			for j in 0..<count {
+				let c = self.found[at + 2 + j]
+				self.plan.groups.push(c)
+				self.plan.alive[c as i64] = false
+			}
+			at += 2 + count
+		}
+	}
+}
+
+impl SvTwinPlan {
+	/// Whether the clauses alive are others than the file's.
+	fn changed(ref self) -> bool {
+		return self.defs.len() > 0 || self.merged > 0
+	}
+
+	/// The clauses alive, in their order: what the search gets, and what
+	/// variable addition reads (`sv_bva` counts them from 0).
+	fn left(ref self) -> Vec[Vec[u32]] {
+		let mut out: Vec[Vec[u32]] = []
+		for c in 0..<self.alive.len() {
+			if self.alive[c] {
+				out.push(self.clauses.clause(c))
+			}
+		}
+		return out
+	}
+
+	/// The clauses alive as one list, for the profile of the rewritten file.
+	fn left_clauses(ref self) -> SvClauses {
+		let mut out = sv_clauses()
+		for c in 0..<self.alive.len() {
+			if self.alive[c] {
+				out.words.extend(self.clauses.words[self.clauses.from(c)..<self.clauses.from(c + 1)])
+				out.end()
+			}
+		}
+		return out
+	}
+
+	/// How many clauses are alive.
+	fn left_count(ref self) -> i64 {
+		if !self.changed() {
+			return self.given
+		}
+		let mut n = 0
+		for a in self.alive {
+			if a {
+				n += 1
+			}
+		}
+		return n
+	}
+
+	/// The variables in read classes.
+	fn read_vars(ref self) -> i64 {
+		let mut n = 0
+		for d in self.defs {
+			n += d.vars.len()
+		}
+		return n
+	}
+
+	/// What came of what was asked for, for the stats line.
+	fn text(ref self) -> String {
+		let mut out = if self.twin { self.read_text() } else { "" }
+		if self.resolve {
+			let cut = if self.resolve_cut { ", cut off at the work limit" } else { "" }
+			out += f"; resolved: {self.merged} groups, {self.fewer} clauses fewer{cut}"
+		}
+		return out
+	}
+
+	/// The pairs read, by function, the wider classes read where any was
+	/// given, and the clauses before and after the rewriting.
+	fn read_text(ref self) -> String {
+		let mut xor = 0
+		let mut or = 0
+		let mut and = 0
+		let mut mixed = 0
+		let mut wide = 0
+		for d in self.defs {
+			if d.vars.len() > 2 {
+				wide += 1
+			} else if d.falses == 9 {
+				xor += 1
+			} else if d.falses == 1 {
+				or += 1
+			} else if d.falses == 7 {
+				and += 1
+			} else {
+				mixed += 1
+			}
+		}
+		let cut = if self.cut { ", cut off at the work limit" } else { "" }
+		let wider = if self.wider == 0 { "" } else {
+			f", {wide} of {self.wider} groups of three or four read"
+		}
+		return f"; twins: {self.defs.len() - wide} of {self.pairs} pairs read ({xor} XOR, {or} OR, {and} AND, {mixed} OR with one negated){wider}{cut}, {self.given} clauses before, {self.left_count() + self.fewer} after"
+	}
+}
+
+impl SvSat {
+	/// **Logs the rewriting `plan`** after the inputs, whose entries are
+	/// `entry`: per read class its definition, per group its clause and the
+	/// deletions of the group's. `left` and `left_entry` get the clauses
+	/// alive (`SvTwinPlan.left`) and their entries. The classes' variables
+	/// are kept out of the decisions, and the definitions for the model.
+	fn twin_apply(
+		ref mut self,
+		plan: ref SvTwinPlan,
+		mut entry: Vec[u32],
+		mut left: Vec[Vec[u32]],
+		mut left_entry: Vec[u32],
+	) {
+		let mut at = 0
+		let mut defined = 0
+		// The entries of the definition's clauses, by the assignment each
+		// forbids, and how many they are.
+		let mut table: u32 = 0
+		let mut tabled = 0
+		while at < plan.groups.len() {
+			let d = plan.groups[at] as i64
+			let def = ref plan.defs[d]
+			let width = def.vars.len()
+			if defined <= d {
+				if defined > 0 {
+					self.twin_set_aside(table, tabled)
+				}
+				table = self.twin_define(def)
+				tabled = 1 << width
+				defined += 1
+			}
+			let lit = plan.groups[at + 1]
+			let made = plan.groups[at + 2] as i64
+			let count = plan.groups[at + 3] as i64
+			let mut source: Vec[u32] = []
+			for p in 0..<tabled {
+				source.push(table + p as u32)
+			}
+			for j in 0..<count {
+				let c = plan.groups[at + 4 + j] as i64
+				let mut form = 0
+				for l in plan.clauses.words[plan.clauses.from(c)..<plan.clauses.from(c + 1)] {
+					for h in 0..<width {
+						if (l >> 1) == def.vars[h] {
+							form += ((l & 1) as i64) << h
+						}
+					}
+				}
+				source[form] = entry[c]
+			}
+			let lits = plan.clauses.clause(made)
+			// The variables from the last to the third are taken out: two
+			// clauses that differ in the sign of one alone leave the others.
+			let mut held: Vec[u32] = []
+			let mut forms = tabled
+			let mut top = width - 1
+			while top >= 2 {
+				forms = forms / 2
+				let mut next: Vec[u32] = []
+				for p in 0..<forms {
+					let mut wider = lits.clone()
+					for h in 0..<top {
+						wider.push(2 * def.vars[h] + ((p >> h) & 1) as u32)
+					}
+					let id = self.book.log.learn(wider, [source[p], source[p + forms]])
+					next.push(id)
+					held.push(id)
+				}
+				source = next
+				top -= 1
+			}
+			let mut wider = lits.clone()
+			wider.push(2 * def.vars[0])
+			// `a | b` and `a | -b` beside the rest and the atom's literal
+			// leave `a`; with it, `-a | b` and `-a | -b` leave the rest.
+			let half = self.book.log.learn(wider, [source[0], source[2]])
+			let id = self.book.log.learn(lits, [half, source[1], source[3]])
+			self.book.log.delete(half)
+			for h in held {
+				self.book.log.delete(h)
+			}
+			for j in 0..<count {
+				self.book.log.delete(entry[plan.groups[at + 4 + j] as i64])
+			}
+			entry.push(id)
+			at += 4 + count
+		}
+		if defined > 0 {
+			self.twin_set_aside(table, tabled)
+		}
+		self.resolve_apply(plan, entry, SvInputs { clauses: sv_clauses(), xors: [] })
+		for c in 0..<plan.alive.len() {
+			if plan.alive[c] {
+				left.push(plan.clauses.clause(c))
+				left_entry.push(entry[c])
+			}
+		}
+		if plan.defs.len() == 0 {
+			return
+		}
+		self.inproc_reserve(self.var_count())
+		for def in plan.defs {
+			for v in def.vars {
+				self.inproc.gone[v as i64] = true
+			}
+			self.twin.push(SvTwinDef { vars: def.vars.clone(), atom: def.atom, falses: def.falses })
+		}
+		let gone = self.inproc.gone.clone()
+		self.heap_keep_out(gone)
+	}
+
+	/// **Logs the groups `plan` resolved** (#6355), after the rewriting:
+	/// per group its new clauses, each learned from the group's
+	/// (`resolve_cube`), their entries added to `entry`, and the deletions
+	/// of the group's. A log that is replayed as it is written reads its
+	/// inputs from `inputs`.
+	fn resolve_apply(ref mut self, plan: ref SvTwinPlan, mut entry: Vec[u32], inputs: ref SvInputs) {
+		let mut at = 0
+		let mut w = SvResolveLog { lits: [], vars: [], source: [], stack: [], hints: [], held: [] }
+		while at < plan.resolved.len() {
+			if self.book.log.stream_due() {
+				self.book.log.stream_take(inputs)
+			}
+			let first = plan.resolved[at] as i64
+			let width = plan.classes[first - 1] as i64
+			w.vars.truncate(0)
+			w.vars.extend(plan.classes[first..<first + width])
+			let made = plan.resolved[at + 1] as i64
+			let count = plan.resolved[at + 2 + 2 * made] as i64
+			let clauses = at + 3 + 2 * made
+			w.source.truncate(0)
+			w.source.resize(1 << width, 0)
+			for j in 0..<count {
+				w.source[plan.resolved[clauses + 2 * j + 1] as i64] = entry[plan.resolved[clauses + 2 * j] as i64]
+			}
+			w.held.truncate(0)
+			for k in 0..<made {
+				let c = plan.resolved[at + 2 + 2 * k] as i64
+				let cube = plan.resolved[at + 3 + 2 * k]
+				// The rest: the new clause without the class's literals.
+				let mut bits = 0
+				for j in 0..<width {
+					bits += ((cube >> (j as u32)) & 1) as i64
+				}
+				w.lits.truncate(0)
+				w.lits.extend(plan.clauses.words[plan.clauses.from(c)..<plan.clauses.from(c + 1) - bits])
+				let id = self.resolve_cube(w, cube % 16, cube / 16)
+				let _ = w.held.pop()
+				entry.push(id)
+			}
+			for h in w.held {
+				self.book.log.delete(h)
+			}
+			for j in 0..<count {
+				self.book.log.delete(entry[plan.resolved[clauses + 2 * j] as i64])
+			}
+			at = clauses + 2 * count
+		}
+	}
+
+	/// The entry of the clause `w.lits` with the variables `m` of `w.vars`
+	/// in the signs `v`: where it holds each, the group's clause of that
+	/// form; else learned from the clauses that hold one variable more, its
+	/// entry added to `w.held`.
+	fn resolve_cube(ref mut self, mut w: SvResolveLog, m: u32, v: u32) -> u32 {
+		let width = w.vars.len()
+		let one: u32 = 1
+		if m == (one << (width as u32)) - 1 {
+			return w.source[v as i64]
+		}
+		// With the clause's literals false, each hint gives the variable it
+		// adds, and the last, which holds them all negative, is false.
+		let base = w.stack.len()
+		let mut wider = m
+		let mut signs = v
+		for j in 0..<width {
+			let bit = one << (j as u32)
+			if (m & bit) == 0 {
+				let hint = self.resolve_cube(w, wider | bit, signs)
+				w.stack.push(hint)
+				wider = wider | bit
+				signs = signs | bit
+			}
+		}
+		w.stack.push(w.source[signs as i64])
+		w.hints.truncate(0)
+		w.hints.extend(w.stack[base..<w.stack.len()])
+		w.stack.truncate(base)
+		let rest = w.lits.len()
+		for j in 0..<width {
+			if ((m >> (j as u32)) & 1) == 1 {
+				w.lits.push(2 * w.vars[j] + ((v >> (j as u32)) & 1))
+			}
+		}
+		let id = self.book.log.learn(w.lits, w.hints)
+		w.lits.truncate(rest)
+		w.held.push(id)
+		return id
+	}
+
+	/// The `Define` step of `def`: the clauses of its truth table, the one
+	/// that forbids the assignment `p` at the entry returned plus `p`.
+	fn twin_define(ref mut self, def: ref SvTwinDef) -> u32 {
+		let width = def.vars.len()
+		let forms = 1 << width
+		let mut flat: Vec[u32] = []
+		let mut negative: i64 = 0
+		for p in 0..<forms {
+			let sign = (def.falses >> (p as u32)) & 1
+			negative += sign as i64
+			flat.push(width as u32 + 1)
+			flat.push(2 * def.atom + sign)
+			for h in 0..<width {
+				flat.push(2 * def.vars[h] + ((p >> h) & 1) as u32)
+			}
+		}
+		// Each resolvent on the atom is a tautology: two assignments differ
+		// in a variable. The checker asks for a hint all the same.
+		let mut hints: Vec[u32] = []
+		for _ in 0..<negative * (forms - negative) {
+			hints.push(0)
+		}
+		return self.book.log.define(def.atom, flat, hints, forms as u32)
+	}
+
+	/// Deletes the definition whose `forms` clauses start at entry `table`:
+	/// the search does not get them, and a model is extended by
+	/// `twin_extend`.
+	fn twin_set_aside(ref mut self, table: u32, forms: i64) {
+		for p in 0..<forms {
+			self.book.log.delete(table + p as u32)
+		}
+	}
+
+	/// Sets the variables of each read class so that their function has the
+	/// value of its atom; called on a model, after the atoms are set.
+	fn twin_extend(ref mut self) {
+		for i in 0..<self.twin.len() {
+			let width = self.twin[i].vars.len()
+			let falses = self.twin[i].falses
+			let wanted: u32 = if self.var_value(self.twin[i].atom as i64) > 0 { 0 } else { 1 }
+			let last: u32 = (1 << width) as u32 - 1
+			let mut p: u32 = 0
+			while p < last && ((falses >> p) & 1) != wanted {
+				p += 1
+			}
+			for h in 0..<width {
+				let v = self.twin[i].vars[h] as i64
+				self.set_value(v, ((p >> (h as u32)) & 1) == 1)
+			}
+		}
+	}
+}
+
+/// The plan for `source`, a DIMACS file, of its pairs alone.
+fn sv_twin_test_plan(source: String) -> SvTwinPlan {
+	let cnf = match sv_dimacs_parse(source) {
+		SvDimacsParsed::File(cnf) => cnf,
+		SvDimacsParsed::Failed(_) => return sv_twin_none(),
+	}
+	let twins = sv_twins(cnf.inputs.clauses, cnf.vars)
+	return sv_twin_plan(cnf.inputs.clauses, cnf.vars, twins.list, true, false)
+}
+
+/// The plan for `source` of the groups resolved alone.
+fn sv_resolve_test_plan(source: String) -> SvTwinPlan {
+	let cnf = match sv_dimacs_parse(source) {
+		SvDimacsParsed::File(cnf) => cnf,
+		SvDimacsParsed::Failed(_) => return sv_twin_none(),
+	}
+	let twins = sv_twins(cnf.inputs.clauses, cnf.vars)
+	return sv_twin_plan(cnf.inputs.clauses, cnf.vars, twins.list, false, true)
+}
+
+test "the two clauses of equal signs are an XOR, those of mixed signs its negation" {
+	// (1 xor 2) | 5, -(1 xor 2) | 6, and 3, 4 in one clause with 5 and 6.
+	let plan = sv_twin_test_plan(
+		"p cnf 6 5\n1 2 5 0\n-1 -2 5 0\n1 -2 6 0\n-1 2 6 0\n3 4 5 6 0\n",
+	)
+	assert(plan.pairs == 2 && plan.defs.len() == 2)
+	assert(plan.defs[0].vars == [0, 1] && plan.defs[0].falses == 9)
+	// The atom's literal beside 5, its negation beside 6.
+	let left = plan.left()
+	assert(left.len() == 3 && left[2] == [8, 10, 14])
+	assert((left[0] == [8, 12] && left[1] == [10, 13]) || (left[0] == [10, 13] && left[1] == [8, 12]))
+	// One clause alone is an OR.
+	assert(plan.defs[1].vars == [2, 3] && plan.defs[1].falses == 1)
+	assert(plan.text() == "; twins: 2 of 2 pairs read (1 XOR, 1 OR, 0 AND, 0 OR with one negated), 5 clauses before, 3 after")
+}
+
+test "a clause of two pairs written four times becomes one" {
+	// (1 xor 2) | -(3 xor 4): each form of the one with each of the other.
+	// 5 beside the one pair alone, so that the four are not always together.
+	let plan = sv_twin_test_plan(
+		"p cnf 5 6\n1 2 3 -4 0\n1 2 -3 4 0\n-1 -2 3 -4 0\n-1 -2 -3 4 0\n1 2 5 0\n-1 -2 5 0\n",
+	)
+	assert(plan.defs.len() == 2 && plan.left() == [[8, 10], [10, 13]])
+	assert(plan.groups.len() == 24)
+}
+
+test "an OR, an AND and an OR with one negated are read with their negations" {
+	// 1 | 2 with 7, its negation, three clauses, with 8.
+	let or = "1 2 7 0\n-1 2 8 0\n1 -2 8 0\n-1 -2 8 0\n"
+	// 3 & 4, three clauses, with 7; its negation with 8.
+	let and = "3 4 7 0\n-3 4 7 0\n3 -4 7 0\n-3 -4 8 0\n"
+	// -5 | 6 with 7 alone.
+	let mixed = "-5 6 7 0\n"
+	let plan = sv_twin_test_plan("p cnf 8 9\n" + or + and + mixed)
+	assert(plan.defs.len() == 3)
+	assert(plan.defs[0].falses == 1 && plan.defs[1].falses == 7 && plan.defs[2].falses == 2)
+	assert(plan.left_count() == 5)
+}
+
+test "a pair whose groups say different functions, or one variable's, is left" {
+	// An XOR beside 5 and an OR beside 6; 3 alone decides beside 5.
+	let plan = sv_twin_test_plan(
+		"p cnf 6 6\n1 2 5 0\n-1 -2 5 0\n1 2 6 0\n3 4 5 0\n3 -4 5 0\n5 6 0\n",
+	)
+	assert(plan.pairs == 2 && plan.defs.len() == 0 && plan.left_count() == 6)
+	// A variable named twice in the rest of a clause of the pair, and one of
+	// the pair named twice.
+	let twice = sv_twin_test_plan("p cnf 4 3\n1 2 4 -4 0\n-1 -2 4 -4 0\n3 4 0\n")
+	assert(twice.pairs == 1 && twice.defs.len() == 0)
+	let both = sv_twin_test_plan("p cnf 3 4\n1 2 3 0\n-1 -2 3 0\n1 2 -2 -3 0\n3 0\n")
+	assert(both.pairs == 1 && both.defs.len() == 0)
+}
+
+test "three always together are read as a majority, four as a parity" {
+	// maj(1, 2, 3) | 8: the four assignments with at most one of them true;
+	// its negation | 9: the four with at least two.
+	let low = "1 2 3 8 0\n-1 2 3 8 0\n1 -2 3 8 0\n1 2 -3 8 0\n"
+	let high = "-1 -2 3 9 0\n-1 2 -3 9 0\n1 -2 -3 9 0\n-1 -2 -3 9 0\n"
+	// 4 xor 5 xor 6 xor 7 beside 8: the eight assignments of even parity.
+	let mut parity = ""
+	for p in 0..<16 {
+		let mut ones = 0
+		let mut line = ""
+		for j in 0..<4 {
+			let set = (p >> j) & 1
+			ones += set
+			line += if set == 1 { f"-{4 + j} " } else { f"{4 + j} " }
+		}
+		if ones % 2 == 0 {
+			parity += line + "8 0\n"
+		}
+	}
+	let plan = sv_twin_test_plan("p cnf 9 16\n" + low + high + parity)
+	assert(plan.pairs == 0 && plan.wider == 2 && plan.defs.len() == 2)
+	// False under 000, 100, 010 and 001: bits 0, 1, 2 and 4.
+	assert(plan.defs[0].vars == [0, 1, 2] && plan.defs[0].falses == 23)
+	assert(plan.defs[1].vars == [3, 4, 5, 6] && plan.defs[1].falses == 38505)
+	assert(plan.left_count() == 3)
+	assert(plan.text() == "; twins: 0 of 0 pairs read (0 XOR, 0 OR, 0 AND, 0 OR with one negated), 2 of 2 groups of three or four read, 16 clauses before, 3 after")
+}
+
+test "three together whose clauses need only two of them are left" {
+	// (1 xor 2) | 5 written with 3 in both signs: 3 decides nothing.
+	let plan = sv_twin_test_plan(
+		"p cnf 5 5\n1 2 3 5 0\n1 2 -3 5 0\n-1 -2 3 5 0\n-1 -2 -3 5 0\n5 4 0\n",
+	)
+	assert(plan.wider == 1 && plan.defs.len() == 0)
+}
+
+test "a group with every form leaves its rest, one with all but one two clauses" {
+	// Every form of 1 and 2 beside 5 and 6; all but `-1 -2` beside -5 and 6;
+	// an XOR of them beside 5 and -6, which stays.
+	let whole = "1 2 5 6 0\n-1 2 5 6 0\n1 -2 5 6 0\n-1 -2 5 6 0\n"
+	let most = "1 2 -5 6 0\n-1 2 -5 6 0\n1 -2 -5 6 0\n"
+	// 7 keeps 5 and 6 out of the class.
+	let apart = "1 2 5 -6 0\n-1 -2 5 -6 0\n5 7 0\n6 -7 0\n"
+	let plan = sv_resolve_test_plan("p cnf 7 11\n" + whole + most + apart)
+	assert(plan.pairs == 1 && plan.wider == 0)
+	assert(plan.defs.len() == 0 && plan.merged == 2 && plan.fewer == 4 && !plan.refuted)
+	let left = plan.left()
+	// The XOR's two, then `5 6`, and `-5 6` with 1 and with 2.
+	assert(left.len() == 7 && left[0] == [0, 2, 8, 11] && left[1] == [1, 3, 8, 11])
+	assert(left.contains([8, 10]) && left.contains([9, 10, 0]) && left.contains([9, 10, 2]))
+	assert(plan.text() == "; resolved: 2 groups, 4 clauses fewer")
+}
+
+test "a group of three with every form, and one with half of them" {
+	// Every form of 1, 2 and 3 beside 7: `7`; the four forms with 3
+	// positive beside -7: `3 -7`.
+	let mut text = ""
+	for p in 0..<8 {
+		let mut line = ""
+		for j in 0..<3 {
+			line += if ((p >> j) & 1) == 1 { f"-{1 + j} " } else { f"{1 + j} " }
+		}
+		text += line + "7 0\n"
+		if p < 4 {
+			text += line + "-7 0\n"
+		}
+	}
+	// Two forms that differ in 1 and a third far from both, beside 9: the
+	// two become one clause and the third stays.
+	text += "1 2 3 9 0\n-1 2 3 9 0\n-1 -2 -3 9 0\n"
+	let plan = sv_resolve_test_plan("p cnf 9 15\n" + text)
+	assert(plan.pairs == 0 && plan.wider == 1 && plan.merged == 3 && plan.fewer == 11)
+	let left = plan.left()
+	assert(left.len() == 4 && left.contains([12]) && left.contains([13, 4]))
+	assert(left[0] == [1, 3, 5, 16] && left.contains([16, 2, 4]))
+}
+
+test "a complete group with an empty rest refutes, and what no two forms share stays" {
+	let plan = sv_resolve_test_plan("p cnf 3 5\n1 2 0\n-1 2 0\n1 -2 0\n-1 -2 0\n3 0\n")
+	assert(plan.refuted && plan.merged == 1 && plan.left().contains([]))
+	// An XOR beside 3 and its negation beside 4: no two forms differ in one.
+	let none = sv_resolve_test_plan("p cnf 4 5\n1 2 3 0\n-1 -2 3 0\n1 -2 4 0\n-1 2 4 0\n3 4 0\n")
+	assert(none.pairs == 1 && none.merged == 0 && !none.changed() && none.left_count() == 5)
+	assert(none.text() == "; resolved: 0 groups, 0 clauses fewer")
+}
+
+test "two classes with every form of both beside one rest leave it" {
+	let mut text = ""
+	for q in 0..<4 {
+		let rest = (if (q & 1) == 1 { "-3 " } else { "3 " }) + (if (q & 2) == 2 { "-4 " } else { "4 " })
+		text += f"1 2 {rest}6 0\n-1 2 {rest}6 0\n1 -2 {rest}6 0\n-1 -2 {rest}6 0\n"
+	}
+	// 5 keeps the two classes apart.
+	let plan = sv_resolve_test_plan("p cnf 6 18\n" + text + "1 2 5 0\n3 4 -5 0\n")
+	assert(plan.pairs == 2 && plan.merged == 5 && plan.fewer == 15)
+	assert(plan.left() == [[0, 2, 8], [4, 6, 9], [10]])
+}

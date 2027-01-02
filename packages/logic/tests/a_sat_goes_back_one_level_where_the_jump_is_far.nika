@@ -1,0 +1,57 @@
+// #6315: where a conflict would jump back over more than `chrono` levels, the
+// SAT core goes back one level alone (kissat's chronological backtracking), and
+// literals of lower levels stand on the trail above. With `chrono=1` nearly every
+// far jump does so. The answers, each checked by `sv_check`'s replay of the
+// proof log or on the model, are those of a search that always jumps.
+use logic
+
+// `m` random clauses of three distinct variables of `n`, from `seed`, a chain
+// of implications through `chain` more variables beside them.
+fn random3(n: i64, m: i64, chain: i64, seed: i64) -> String {
+	let mut state = seed
+	let mut clauses: Vec[String] = []
+	for _ in 0..<m {
+		let mut vars: Vec[i64] = []
+		let mut line = ""
+		while vars.len() < 3 {
+			state = (state * 1103515245 + 12345) % 2147483648
+			let v = (state / 65536) % n + 1
+			if vars.contains(v) {
+				continue
+			}
+			vars.push(v)
+			state = (state * 1103515245 + 12345) % 2147483648
+			line = line + (if (state / 65536) % 2 == 1 { f"-{v} " } else { f"{v} " })
+		}
+		clauses.push(line + "0")
+	}
+	for i in 1..<chain {
+		clauses.push(f"-{n + i} {n + i + 1} {i % n + 1} 0")
+	}
+	return f"p cnf {n + chain} {clauses.len()}\n" + clauses.join("\n") + "\n"
+}
+
+fn main() throws {
+	let mut same = 0
+	let mut sat = 0
+	let mut other = 0
+	for seed in 1..=24 {
+		let source = random3(110, 440 + seed * 2, 60, seed * 7919)
+		let far = logic::sv_line_stats(source, "xor:choose=0,rows=0,chrono=0", true)
+		let near = logic::sv_line_stats(source, "xor:choose=0,rows=0,chrono=1", true)
+		let answer = far.lines().next() ?? ""
+		if answer == (near.lines().next() ?? "") {
+			same += 1
+		} else {
+			println(f"seed {seed}: {far}, one level back: {near}")
+		}
+		if answer == "sat" {
+			sat += 1
+		}
+		if far != near {
+			other += 1
+		}
+	}
+	println(f"same answer on {same} of 24, more than two satisfiable {sat > 2}, more than two not {sat < 22}")
+	println(f"another search on more than half {other > 12}")
+}

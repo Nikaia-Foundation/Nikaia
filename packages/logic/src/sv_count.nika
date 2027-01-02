@@ -1,0 +1,1270 @@
+// packages/logic/src/sv_count.nika
+//
+// **The tight count** (#6359), before the search: where the at-most-one
+// groups of a file allow at most `n` true literals, each of these satisfies at
+// most `k` of `m` clauses over them, and `n·k = m`, every one of the clauses
+// holds exactly one true literal and every group exactly one. What follows is
+// learned: that two literals of such a clause exclude each other, that a
+// group has a true literal, and that a literal in fewer than `k` of the
+// clauses is false. Resolution has no short proof of these (the pigeons of a
+// permutation); as a sum of rows each is one line.
+//
+// * **The groups.** Literals that are open at level zero, at least three,
+//   each two of them in a binary clause: at most one holds. Each literal is
+//   in one group at most, the first found. Two groups of which one holds a
+//   literal and the other its negation are one group of the other literals
+//   (the two rows added, the literal gone): an at-most-one said with helper
+//   variables, as the cells of `hidoku/6147` are, is read whole that way.
+//   Two literals alone are no group.
+// * **The clauses.** Those of three literals or more that no literal
+//   satisfies at level zero, of whose open literals there are at least two
+//   and each is in a group.
+// * **Implied clauses.** Of the groups of one size, their literals in
+//   ascending order, the literals at one place are a candidate: all of them
+//   made false, unit propagation is asked for a conflict, and the clause of
+//   those it came from is learned with its hints. The propagation is the
+//   count's own, over its own copy of the clauses: the search's watches and
+//   values are as they were.
+// * **The count** is taken for each set of groups and clauses that hang
+//   together, first of all clauses read; where that says nothing and there
+//   are implied clauses, of these and for each group the shortest clause
+//   that lies in it, for a clause over several groups that a unit of the
+//   file left, or a second clause in a group, gives the first count slack.
+//   A set that is tight and has something to learn is derived; one that has
+//   slack writes nothing. A set with more clauses than `n·k` cannot be
+//   satisfied: its rows add up to the empty clause (`fpga-routing/1890`,
+//   the pigeons of its channels).
+// * **The log** (`sv_proof.nika`, `AtomColumn`). A variable is read as a
+//   column of 0 or 1, a clause as the row "its literals add up to at least
+//   1" (`ClauseBound`). A group's row "at most 1" comes from its binary
+//   clauses, one member at a time: `t - 1` times the row of `t` members and
+//   the `t` rows of the new one with each add up to `t` times the row of
+//   `t + 1` and `2t - 1`, divided by `t` (`Combine`, `Round`). With `k`
+//   times the groups' rows `P` and the clauses' rows: `P` and all clauses
+//   but one leave that clause's literals at most 1; all clauses and `k`
+//   times all groups but one leave that group's at least 1; `P` and all
+//   clauses leave the literals in fewer than `k` at most 0. Each learned
+//   clause is a lemma of one such row and the literals it negates
+//   (`SvBook.farkas_bare`). A log that is replayed beside the search goes to
+//   the whole checker from the first such step on (`stream_enrich`).
+// * **The work** is bounded twice: the reading visits at most
+//   `SV_COUNT_VISITS` binary clauses a literal of the clauses, and the
+//   propagation and the rows written take at most `SV_COUNT_TICKS` a
+//   literal, `SV_COUNT_TICKS_LEAST` at least. Where a bound ends it, what is
+//   learned by then stands and the stats line says `cut`.
+// * **XORs and constraints.** Only clauses are read. Beside XOR rows that
+//   is as good as without them (#6367): what is learned follows from the
+//   clauses, the unit of a literal an XOR row set at level zero is a clause
+//   of the log as any other, and the whole checker knows the XORs' entries.
+//   Not beside pseudo-Boolean constraints, whose columns are the log's
+//   already.
+//
+// The argument is the one of Cook, Coullard and Turán for the pigeonhole
+// clauses (*On the complexity of cutting-plane proofs*, Discrete Applied
+// Mathematics 18, 1987); the rows' form is that of `sv_pb.nika`.
+
+/// The binary clauses the reading of the groups visits, per literal of the
+/// clauses.
+comptime SV_COUNT_VISITS: i64 = 4
+
+/// What the propagation reads and the rows add up, per literal of the
+/// clauses, and the least of it whatever the file's size.
+comptime SV_COUNT_TICKS: i64 = 64
+comptime SV_COUNT_TICKS_LEAST: i64 = 4000000
+
+/// What the count found and did, for the stats line.
+struct SvCounted {
+	/// The groups read, those two or more were made one of, and the largest.
+	groups: i64,
+	merged: i64,
+	largest: i64,
+	/// The candidates asked of unit propagation, and the clauses it gave.
+	asked: i64,
+	implied: i64,
+	/// The sets of groups and clauses that hang together, those that are
+	/// tight, and those of them that had something to learn.
+	sets: i64,
+	tight: i64,
+	families: i64,
+	/// The clauses learned of each kind.
+	exclusions: i64,
+	at_least: i64,
+	units: i64,
+	visits: i64,
+	ticks: i64,
+	cut: bool,
+	/// A row that did not come out as it must: nothing more is derived.
+	failed: bool,
+	/// A set had more clauses than its groups can satisfy: the empty clause.
+	refuted: bool,
+}
+
+/// What the count reads and keeps while it runs.
+struct SvCounter {
+	did: SvCounted,
+	most_visits: i64,
+	most_ticks: i64,
+	/// Per literal: the group it is in or `-1`, and three marks, numbers
+	/// from `stamp`.
+	group: Vec[i64],
+	member: Vec[i64],
+	seen: Vec[i64],
+	stamp: i64,
+	/// Per literal, for the literal looked at: the log entry of the binary
+	/// clause of their negations, where `seen` is the stamp.
+	pair: Vec[u32],
+	/// The groups as read, each its literals; then per such group the wide
+	/// group it is part of.
+	cliques: Vec[Vec[u32]],
+	wide_of: Vec[i64],
+	/// The wide groups: their literals, ascending, and the groups as read
+	/// they are made of. Per literal the wide group it is in or `-1`.
+	wide: Vec[Vec[u32]],
+	parts: Vec[Vec[i64]],
+	in_wide: Vec[i64],
+	/// The implied clauses, each its literals and its entry, and whether a
+	/// tight set holds it: only then is it the search's too.
+	implied: Vec[Vec[u32]],
+	implied_entry: Vec[u32],
+	implied_used: Vec[bool],
+	/// Whether of the file's clauses only one within each group is read (the
+	/// second count): per wide group the clause of the arena that lies in it
+	/// with the fewest open literals, or `-1`. The units the counts gave,
+	/// each with its entry.
+	within: bool,
+	picked: Vec[i64],
+	units: Vec[(u32, u32)],
+	/// Per variable the first of its column's two bounds or `-1`; per wide
+	/// group its row or `-1`.
+	column: Vec[i64],
+	row: Vec[i64],
+	/// The propagation's copy: the clauses, flat, each from `from[c]` to
+	/// `from[c + 1]`, its log entry, how many of its literals are not false
+	/// and how many true; per literal the clauses it is in; the values
+	/// (`SvSat.value`'s), the trail and per variable the clause that implied
+	/// it or `-1`.
+	built: bool,
+	from: Vec[i64],
+	lits: Vec[u32],
+	entry: Vec[u32],
+	open: Vec[i64],
+	held: Vec[i64],
+	occ_from: Vec[i64],
+	occ: Vec[u32],
+	value: Vec[u8],
+	trail: Vec[u32],
+	why: Vec[i64],
+}
+
+fn sv_counter(vars: i64, literals: i64) -> SvCounter {
+	let by_literals = SV_COUNT_TICKS * literals
+	let mut k = SvCounter {
+		did: SvCounted {
+			groups: 0,
+			merged: 0,
+			largest: 0,
+			asked: 0,
+			implied: 0,
+			sets: 0,
+			tight: 0,
+			families: 0,
+			exclusions: 0,
+			at_least: 0,
+			units: 0,
+			visits: 0,
+			ticks: 0,
+			cut: false,
+			failed: false,
+			refuted: false,
+		},
+		most_visits: SV_COUNT_VISITS * literals,
+		most_ticks: if by_literals > SV_COUNT_TICKS_LEAST { by_literals } else {
+			SV_COUNT_TICKS_LEAST
+		},
+		group: [],
+		member: [],
+		seen: [],
+		stamp: 0,
+		pair: [],
+		cliques: [],
+		wide_of: [],
+		wide: [],
+		parts: [],
+		in_wide: [],
+		implied: [],
+		implied_entry: [],
+		implied_used: [],
+		within: false,
+		picked: [],
+		units: [],
+		column: [],
+		row: [],
+		built: false,
+		from: [],
+		lits: [],
+		entry: [],
+		open: [],
+		held: [],
+		occ_from: [],
+		occ: [],
+		value: [],
+		trail: [],
+		why: [],
+	}
+	for _ in 0..<2 * vars {
+		k.group.push(-1)
+		k.member.push(0)
+		k.seen.push(0)
+		k.pair.push(0)
+		k.in_wide.push(-1)
+	}
+	for _ in 0..<vars {
+		k.column.push(-1)
+		k.why.push(-1)
+	}
+	return k
+}
+
+/// The root of `g` in `parent`, the path to it halved.
+fn sv_count_root(mut parent: Vec[i64], g: i64) -> i64 {
+	let mut at = g
+	while parent[at] != at {
+		parent[at] = parent[parent[at]]
+		at = parent[at]
+	}
+	return at
+}
+
+impl SvCounted {
+	/// The stats line's part; empty where no group was read.
+	fn text(ref self) -> String {
+		if self.groups == 0 {
+			return ""
+		}
+		let learned = self.exclusions + self.at_least + self.units + self.implied
+		let mut out = f"; counted: {self.families} families, {learned} clauses learned ({self.exclusions} exclusions, {self.at_least} groups with a true literal, {self.units} units, {self.implied} of {self.asked} candidates implied), {self.groups} groups read, {self.merged} made of several, the largest of {self.largest}, {self.tight} of {self.sets} sets tight, {self.visits} visits, {self.ticks} ticks"
+		if self.cut {
+			out += ", cut"
+		}
+		if self.failed {
+			out += ", a row failed"
+		}
+		if self.refuted {
+			out += ", refuted: a set has more clauses than its groups satisfy"
+		}
+		return out
+	}
+}
+
+impl SvCounter {
+	/// Whether literal `x` is in a binary clause with the negations of `need`
+	/// literals of the set `set`: it excludes each of them.
+	fn joined(ref mut self, s: ref SvSat, x: u32, set: i64, need: i64) -> bool {
+		let list = (x ^ 1) as i64
+		let n = s.binaries.len(list)
+		if n < need {
+			return false
+		}
+		self.stamp += 1
+		self.did.visits += n
+		let mut found: i64 = 0
+		for i in 0..<n {
+			let y = (s.binaries.at(list, i).blocker ^ 1) as i64
+			if self.member[y] == set && self.seen[y] != self.stamp {
+				self.seen[y] = self.stamp
+				found += 1
+			}
+		}
+		return found >= need
+	}
+
+	/// Reads the groups: from each open literal in no group yet, the open
+	/// literals it excludes that are in none and exclude every member so
+	/// far, in the order of its binary clauses.
+	fn read_groups(ref mut self, s: ref SvSat) {
+		for a in 0..<self.group.len() {
+			if self.did.visits > self.most_visits {
+				self.did.cut = true
+				return
+			}
+			if self.group[a] >= 0 || s.value[a] != 1 {
+				continue
+			}
+			let list = a ^ 1
+			let n = s.binaries.len(list)
+			if n < 2 {
+				continue
+			}
+			self.stamp += 1
+			let set = self.stamp
+			self.member[a] = set
+			let mut members: Vec[u32] = [a as u32]
+			self.did.visits += n
+			for i in 0..<n {
+				let b = s.binaries.at(list, i).blocker ^ 1
+				let at = b as i64
+				if at == a || at == list || s.value[at] != 1 || self.group[at] >= 0
+					|| self.member[at] == set || self.member[at ^ 1] == set {
+					continue
+				}
+				if members.len() > 1 && !self.joined(s, b, set, members.len()) {
+					continue
+				}
+				self.member[at] = set
+				members.push(b)
+			}
+			if members.len() < 3 {
+				continue
+			}
+			let g = self.cliques.len()
+			for x in members {
+				self.group[x as i64] = g
+			}
+			self.cliques.push(members)
+		}
+	}
+
+	/// Makes one group of two where one holds a literal and the other its
+	/// negation, and lists the wide groups.
+	fn read_wide(ref mut self) {
+		let mut parent: Vec[i64] = []
+		for g in 0..<self.cliques.len() {
+			parent.push(g)
+		}
+		let mut gone: Vec[bool] = []
+		for _ in 0..<self.group.len() {
+			gone.push(false)
+		}
+		for v in 0..<self.group.len() / 2 {
+			let a = self.group[2 * v]
+			let b = self.group[2 * v + 1]
+			if a < 0 || b < 0 {
+				continue
+			}
+			let ra = sv_count_root(parent, a)
+			let rb = sv_count_root(parent, b)
+			if ra == rb {
+				continue
+			}
+			parent[rb] = ra
+			gone[2 * v] = true
+			gone[2 * v + 1] = true
+		}
+		let mut index: Vec[i64] = []
+		for _ in 0..<self.cliques.len() {
+			index.push(-1)
+			self.wide_of.push(-1)
+		}
+		for g in 0..<self.cliques.len() {
+			let r = sv_count_root(parent, g)
+			if index[r] < 0 {
+				index[r] = self.wide.len()
+				self.wide.push([])
+				self.parts.push([])
+				self.row.push(-1)
+			}
+			let w = index[r]
+			self.wide_of[g] = w
+			self.parts[w].push(g)
+			for x in self.cliques[g] {
+				if !gone[x as i64] {
+					self.wide[w].push(x)
+					self.in_wide[x as i64] = w
+				}
+			}
+		}
+		self.did.groups = self.wide.len()
+		for w in 0..<self.wide.len() {
+			self.wide[w].sort()
+			if self.parts[w].len() > 1 {
+				self.did.merged += 1
+			}
+			if self.wide[w].len() > self.did.largest {
+				self.did.largest = self.wide[w].len()
+			}
+		}
+	}
+
+	/// Copies the clauses that no literal satisfies at level zero for the
+	/// propagation, and lists per literal those it is in.
+	fn build(ref mut self, s: ref SvSat) {
+		self.built = true
+		self.value = s.value.clone()
+		let mut rooms: Vec[i64] = []
+		for _ in 0..<s.value.len() + 1 {
+			rooms.push(0)
+		}
+		let mut c: i64 = 0
+		while c < s.arena.len() {
+			let size = s.arena[c] as i64
+			if (s.arena[c + 1] & 2) == 0 {
+				let mut holds = false
+				for i in 0..<size {
+					holds = holds || s.value[s.arena[c + 3 + i] as i64] == 2
+				}
+				if !holds {
+					self.from.push(self.lits.len())
+					self.entry.push(s.arena[c + 2])
+					let mut open: i64 = 0
+					for i in 0..<size {
+						let l = s.arena[c + 3 + i]
+						self.lits.push(l)
+						rooms[l as i64] += 1
+						if s.value[l as i64] == 1 {
+							open += 1
+						}
+					}
+					self.open.push(open)
+					self.held.push(0)
+				}
+			}
+			c += size + 3
+		}
+		for l in 0..<s.binaries.count() {
+			if s.value[l] != 1 {
+				continue
+			}
+			for i in 0..<s.binaries.len(l) {
+				let w = s.binaries.at(l, i)
+				if (w.blocker as i64) <= l || s.value[w.blocker as i64] != 1 {
+					continue
+				}
+				self.from.push(self.lits.len())
+				self.entry.push(w.clause >> 1)
+				self.lits.push(l as u32)
+				self.lits.push(w.blocker)
+				rooms[l] += 1
+				rooms[w.blocker as i64] += 1
+				self.open.push(2)
+				self.held.push(0)
+			}
+		}
+		self.from.push(self.lits.len())
+		self.did.ticks += self.lits.len()
+		let mut at: i64 = 0
+		for l in 0..<rooms.len() {
+			let n = rooms[l]
+			rooms[l] = at
+			self.occ_from.push(at)
+			at += n
+		}
+		for _ in 0..<at {
+			self.occ.push(0)
+		}
+		for c in 0..<self.entry.len() {
+			for i in self.from[c]..<self.from[c + 1] {
+				let l = self.lits[i] as i64
+				self.occ[rooms[l]] = c as u32
+				rooms[l] += 1
+			}
+		}
+	}
+
+	/// Makes `l` true in the copy, implied by clause `by` (or `-1`), and
+	/// follows what the clauses imply from it; the clause that is false
+	/// throughout then, or `-1`.
+	fn imply(ref mut self, l: u32, by: i64) -> i64 {
+		let mut head = self.trail.len()
+		self.set(l, by)
+		while head < self.trail.len() {
+			let t = self.trail[head] as i64
+			head += 1
+			let f = t ^ 1
+			self.did.ticks += self.occ_from[f + 1] - self.occ_from[f]
+			for at in self.occ_from[f]..<self.occ_from[f + 1] {
+				let c = self.occ[at] as i64
+				if self.held[c] > 0 {
+					continue
+				}
+				if self.open[c] == 0 {
+					return c
+				}
+				if self.open[c] > 1 {
+					continue
+				}
+				self.did.ticks += self.from[c + 1] - self.from[c]
+				for i in self.from[c]..<self.from[c + 1] {
+					let x = self.lits[i]
+					if self.value[x as i64] == 1 {
+						self.set(x, c)
+						break
+					}
+				}
+			}
+		}
+		return -1
+	}
+
+	/// Makes `l` true in the copy and counts it in its clauses.
+	fn set(ref mut self, l: u32, by: i64) {
+		let t = l as i64
+		let f = t ^ 1
+		self.value[t] = 2
+		self.value[f] = 0
+		self.why[t / 2] = by
+		self.trail.push(l)
+		for at in self.occ_from[t]..<self.occ_from[t + 1] {
+			self.held[self.occ[at] as i64] += 1
+		}
+		for at in self.occ_from[f]..<self.occ_from[f + 1] {
+			self.open[self.occ[at] as i64] -= 1
+		}
+	}
+
+	/// Undoes the whole trail of the copy.
+	fn undo(ref mut self) {
+		for l in self.trail {
+			let t = l as i64
+			let f = t ^ 1
+			self.value[t] = 1
+			self.value[f] = 1
+			for at in self.occ_from[t]..<self.occ_from[t + 1] {
+				self.held[self.occ[at] as i64] -= 1
+			}
+			for at in self.occ_from[f]..<self.occ_from[f + 1] {
+				self.open[self.occ[at] as i64] += 1
+			}
+		}
+		self.trail.truncate(0)
+	}
+
+	/// Asks unit propagation whether one of `candidates`, open literals, is
+	/// true: each in turn made false. Where that ends in a conflict, fills
+	/// `clause` with those of them it came from and `hints` with the entries
+	/// that replay it, and says so; the copy is as before.
+	fn ask(
+		ref mut self,
+		s: ref SvSat,
+		candidates: ref Vec[u32],
+		mut clause: Vec[u32],
+		mut hints: Vec[u32],
+	) -> bool {
+		self.did.asked += 1
+		// The clause that ended it, and the candidate that was implied
+		// true where it was that.
+		let mut conflict: i64 = -1
+		let mut turned: i64 = -1
+		for l in candidates {
+			let now = self.value[l as i64]
+			if now == 0 {
+				continue
+			}
+			if now == 2 {
+				conflict = self.why[(l / 2) as i64]
+				turned = l as i64
+				break
+			}
+			conflict = self.imply(l ^ 1, -1)
+			if conflict >= 0 {
+				break
+			}
+		}
+		if conflict < 0 {
+			self.undo()
+			return false
+		}
+		self.stamp += 1
+		let mark = self.stamp
+		let mut units: Vec[u32] = []
+		let mut chain: Vec[u32] = [self.entry[conflict]]
+		self.meet(s, conflict, mark, units)
+		if turned >= 0 {
+			// Read as made false: the clause holds it, and its reason ends
+			// the chain.
+			self.seen[2 * (turned / 2)] = 0
+			clause.push(turned as u32)
+		}
+		let mut at = self.trail.len()
+		while at > 0 {
+			at -= 1
+			let l = self.trail[at]
+			let v = (l / 2) as i64
+			if self.seen[2 * v] != mark {
+				continue
+			}
+			let by = self.why[v]
+			if by < 0 {
+				clause.push(l ^ 1)
+				continue
+			}
+			chain.push(self.entry[by])
+			self.meet(s, by, mark, units)
+		}
+		for u in units {
+			hints.push(u)
+		}
+		at = chain.len()
+		while at > 0 {
+			at -= 1
+			hints.push(chain[at])
+		}
+		clause.sort()
+		self.undo()
+		return true
+	}
+
+	/// Marks the variables of the copy's clause `c` as met; those with a
+	/// value at level zero give their unit clause to `units`, once.
+	fn meet(ref mut self, s: ref SvSat, c: i64, mark: i64, mut units: Vec[u32]) {
+		self.did.ticks += self.from[c + 1] - self.from[c]
+		for i in self.from[c]..<self.from[c + 1] {
+			let l = self.lits[i] as i64
+			let v = l / 2
+			if self.seen[2 * v] == mark {
+				continue
+			}
+			self.seen[2 * v] = mark
+			if s.value[l] != 1 {
+				units.push(s.unit[v] as u32)
+			}
+		}
+	}
+}
+
+impl SvSat {
+	/// The tight count (`sv_count.nika`), at level zero before the search,
+	/// over a file of `literals` literals; what it did, for the stats line.
+	fn count(ref mut self, literals: i64) -> String {
+		if self.refuted || self.pb.on || self.limits.len() > 0 || self.loading {
+			return ""
+		}
+		// Read twice: a file without a group is left as it is, and in one
+		// with groups the file's units are followed first, for a group is of
+		// the literals open then, and so is what the count reads of a clause.
+		let mut first = sv_counter(self.var_count(), literals)
+		first.read_groups(self)
+		if first.cliques.len() == 0 {
+			return ""
+		}
+		let conflict = self.propagate_clauses()
+		if conflict >= 0 {
+			self.refute(conflict)
+			return ""
+		}
+		let mut k = sv_counter(self.var_count(), literals)
+		k.read_groups(self)
+		k.did.visits += first.did.visits
+		if k.cliques.len() == 0 {
+			return ""
+		}
+		k.read_wide()
+		self.count_implied(k)
+		// Where no set of all the clauses read says anything, the implied
+		// ones are counted with those that lie in one group alone: a clause
+		// over several groups that a unit of the file left may be in the way.
+		if !self.count_sets(k) && k.implied.len() > 0 {
+			self.count_pick(k)
+			k.within = true
+			let _ = self.count_sets(k)
+		}
+		self.count_close(k)
+		return k.did.text()
+	}
+
+	/// Asks for the clauses of the literals at one place of the groups of one
+	/// size, and learns those unit propagation gives.
+	fn count_implied(ref mut self, mut k: SvCounter) {
+		let mut order: Vec[i64] = []
+		for w in 0..<k.wide.len() {
+			order.push(k.wide[w].len() * 4294967296 + w)
+		}
+		order.sort()
+		let mut at = 0
+		while at < order.len() {
+			let size = order[at] / 4294967296
+			let mut end = at
+			while end < order.len() && order[end] / 4294967296 == size {
+				end += 1
+			}
+			if end - at >= 2 {
+				for place in 0..<size {
+					if k.did.ticks > k.most_ticks {
+						k.did.cut = true
+						return
+					}
+					let mut candidates: Vec[u32] = []
+					for i in at..<end {
+						candidates.push(k.wide[order[i] % 4294967296][place])
+					}
+					if !k.built {
+						k.build(self)
+					}
+					let mut clause: Vec[u32] = []
+					let mut hints: Vec[u32] = []
+					// A conflict in one clause alone is that clause again.
+					if !k.ask(self, candidates, clause, hints) || clause.len() < 2
+						|| hints.len() < 2 {
+						continue
+					}
+					let id = self.book.log.learn(clause, hints)
+					self.stats.learned += 1
+					k.did.implied += 1
+					k.implied.push(clause)
+					k.implied_entry.push(id)
+					k.implied_used.push(false)
+				}
+			}
+			at = end
+		}
+	}
+
+	/// The open literals of clause `c` where it is one the count reads: of
+	/// the arena, no literal true, at least two open, each in a group, else
+	/// none; below zero the implied clause `-c - 1`, whose literals are such.
+	fn count_reads(ref self, k: ref SvCounter, c: i64) -> Vec[u32] {
+		if c < 0 {
+			return k.implied[-c - 1].clone()
+		}
+		let size = self.arena[c] as i64
+		let mut open: Vec[u32] = []
+		if size < 3 || (self.arena[c + 1] & 2) != 0 {
+			return open
+		}
+		for i in 0..<size {
+			let l = self.arena[c + 3 + i]
+			let now = self.value[l as i64]
+			if now == 2 || (now == 1 && k.in_wide[l as i64] < 0) {
+				return []
+			}
+			if now == 1 {
+				open.push(l)
+			}
+		}
+		if open.len() < 2 {
+			return []
+		}
+		if k.within && k.picked[k.in_wide[open[0] as i64]] != c {
+			return []
+		}
+		return open
+	}
+
+	/// Picks for each wide group the clause of the arena that lies in it with
+	/// the fewest open literals (`SvCounter.picked`), the first of those.
+	fn count_pick(ref self, mut k: SvCounter) {
+		let mut fewest: Vec[i64] = []
+		for _ in 0..<k.wide.len() {
+			k.picked.push(-1)
+			fewest.push(0)
+		}
+		let mut c: i64 = 0
+		while c < self.arena.len() {
+			let open = self.count_reads(k, c)
+			if open.len() > 0 {
+				let w = k.in_wide[open[0] as i64]
+				let mut within = true
+				for l in open {
+					within = within && k.in_wide[l as i64] == w
+				}
+				if within && (k.picked[w] < 0 || open.len() < fewest[w]) {
+					k.picked[w] = c
+					fewest[w] = open.len()
+				}
+			}
+			c += self.arena[c] as i64 + 3
+		}
+	}
+
+	/// Takes the count of each set of groups and clauses that hang together,
+	/// and derives what the tight ones say; whether one said anything.
+	fn count_sets(ref mut self, mut k: SvCounter) -> bool {
+		// The clauses read, each its place in the arena, and per literal in
+		// how many of them it is.
+		let mut read: Vec[i64] = []
+		let mut times: Vec[i64] = []
+		for _ in 0..<k.group.len() {
+			times.push(0)
+		}
+		let mut parent: Vec[i64] = []
+		for w in 0..<k.wide.len() {
+			parent.push(w)
+		}
+		let mut c: i64 = 0
+		while c < self.arena.len() {
+			let open = self.count_reads(k, c)
+			if open.len() > 0 {
+				read.push(c)
+				let first = sv_count_root(parent, k.in_wide[open[0] as i64])
+				for l in open {
+					times[l as i64] += 1
+					let r = sv_count_root(parent, k.in_wide[l as i64])
+					if r != first {
+						parent[r] = first
+					}
+				}
+			}
+			c += self.arena[c] as i64 + 3
+		}
+		for i in 0..<k.implied.len() {
+			read.push(-i - 1)
+			let first = sv_count_root(parent, k.in_wide[k.implied[i][0] as i64])
+			for l in k.implied[i] {
+				times[l as i64] += 1
+				let r = sv_count_root(parent, k.in_wide[l as i64])
+				if r != first {
+					parent[r] = first
+				}
+			}
+		}
+		// Per root: its groups, its clauses, and the most clauses a literal
+		// of it is in.
+		let mut groups: Vec[Vec[i64]] = []
+		let mut clauses: Vec[Vec[i64]] = []
+		let mut most: Vec[i64] = []
+		for _ in 0..<k.wide.len() {
+			groups.push([])
+			clauses.push([])
+			most.push(0)
+		}
+		for c in read {
+			let open = self.count_reads(k, c)
+			let r = sv_count_root(parent, k.in_wide[open[0] as i64])
+			clauses[r].push(c)
+		}
+		for w in 0..<k.wide.len() {
+			let r = sv_count_root(parent, w)
+			if clauses[r].len() == 0 {
+				continue
+			}
+			groups[r].push(w)
+			for l in k.wide[w] {
+				if times[l as i64] > most[r] {
+					most[r] = times[l as i64]
+				}
+			}
+		}
+		let mut found = false
+		for r in 0..<k.wide.len() {
+			if clauses[r].len() == 0 {
+				continue
+			}
+			k.did.sets += 1
+			if groups[r].len() * most[r] > clauses[r].len() || self.refuted {
+				continue
+			}
+			let over = groups[r].len() * most[r] < clauses[r].len()
+			k.did.tight += 1
+			for c in clauses[r] {
+				if c < 0 {
+					k.implied_used[-c - 1] = true
+				}
+			}
+			if k.did.failed || k.did.ticks > k.most_ticks {
+				k.did.cut = k.did.cut || !k.did.failed
+				continue
+			}
+			let before = k.did.exclusions + k.did.at_least + k.units.len()
+			self.count_tight(k, groups[r], clauses[r], times, most[r], over)
+			if self.refuted || k.did.exclusions + k.did.at_least + k.units.len() > before {
+				k.did.families += 1
+				found = true
+			}
+		}
+		return found
+	}
+
+	/// Ends the count: the implied clauses and the units go to the search.
+	fn count_close(ref mut self, mut k: SvCounter) {
+		// An implied clause of a tight set is the search's; another is not,
+		// and its entry is given back.
+		for i in 0..<k.implied.len() {
+			if k.implied_used[i] {
+				let _ = self.add_clause(k.implied[i].clone(), k.implied_entry[i], 0, false)
+			} else {
+				self.book.log.delete(k.implied_entry[i])
+			}
+		}
+		// Last: a unit changes what is open, which the rows above read.
+		for i in 0..<k.units.len() {
+			let (l, id) = k.units[i]
+			self.assign_unit(l, id)
+			k.did.units += 1
+		}
+	}
+
+	/// The first of the two bounds of the column variable `v` is read as,
+	/// made where it is not yet; `-1` where the log refuses.
+	fn count_column(ref mut self, mut k: SvCounter, v: i64) -> i64 {
+		if k.column[v] < 0 {
+			let a = v.checked_u32() ?? return -1
+			let made = self.book.atom_column(a) ?? return -1
+			k.column[v] = made.first as i64
+		}
+		return k.column[v]
+	}
+
+	/// The bound that literal `l` counts at least 0: the lower bound of its
+	/// column, or the upper one of a negative literal's. `null` where the
+	/// log refuses.
+	fn count_guard(ref mut self, mut k: SvCounter, l: u32) -> SvSrc? {
+		let first = self.count_column(k, (l / 2) as i64)
+		if first < 0 {
+			return null
+		}
+		let id = (first + (l % 2) as i64).checked_u32() ?? return null
+		return SvSrc::Fact(id)
+	}
+
+	/// The clause entry `id` of the literals `lits` as the row "they add up
+	/// to at least 1"; `null` where the log refuses.
+	fn count_clause_row(ref mut self, mut k: SvCounter, id: u32, lits: ref Vec[u32]) -> u32? {
+		let mut guards: Vec[SvSrc] = []
+		let mut ones: Vec[i64] = []
+		for l in lits {
+			guards.push(self.count_guard(k, l) ?? return null)
+			ones.push(1)
+		}
+		k.did.ticks += lits.len()
+		return self.book.clause_bound(id, lits.clone(), guards, ones)
+	}
+
+	/// The row "at most one of them" of the group as read `g`, from its
+	/// binary clauses, a member at a time.
+	fn count_clique_row(ref mut self, mut k: SvCounter, g: i64) -> u32? {
+		let members = k.cliques[g].clone()
+		let mut sum: u32 = 0
+		for t in 1..<members.len() {
+			let x = members[t]
+			// The binary clauses of `-x`, by the other literal.
+			k.stamp += 1
+			let list = (x ^ 1) as i64
+			for i in 0..<self.binaries.len(list) {
+				let w = self.binaries.at(list, i)
+				k.seen[w.blocker as i64] = k.stamp
+				k.pair[w.blocker as i64] = w.clause >> 1
+			}
+			k.did.ticks += self.binaries.len(list) + t
+			let mut sources: Vec[SvSrc] = []
+			let mut multipliers: Vec[i64] = []
+			if t > 1 {
+				sources.push(SvSrc::Fact(sum))
+				multipliers.push(t - 1)
+			}
+			let mut two: u32 = 0
+			for i in 0..<t {
+				let other = members[i] ^ 1
+				if k.seen[other as i64] != k.stamp {
+					return null
+				}
+				two = self.count_clause_row(k, k.pair[other as i64], [x ^ 1, other]) ?? return null
+				sources.push(SvSrc::Fact(two))
+				multipliers.push(1)
+			}
+			if t == 1 {
+				sum = two
+				continue
+			}
+			let added = self.book.combine(sources, multipliers) ?? return null
+			sum = self.book.round(added) ?? return null
+		}
+		return sum
+	}
+
+	/// The row "at most one of them" of the wide group `w`: those of the
+	/// groups as read it is made of, added.
+	fn count_group_row(ref mut self, mut k: SvCounter, w: i64) -> u32? {
+		if k.row[w] >= 0 {
+			return k.row[w].checked_u32()
+		}
+		let mut sources: Vec[SvSrc] = []
+		let mut ones: Vec[i64] = []
+		for g in k.parts[w].clone() {
+			sources.push(SvSrc::Fact(self.count_clique_row(k, g) ?? return null))
+			ones.push(1)
+		}
+		let id = self.book.combine(sources, ones) ?? return null
+		k.row[w] = id as i64
+		return id
+	}
+
+	/// The row "its open literals add up to at least 1" of clause `c`, of the
+	/// arena or implied (`count_reads`): the clause's, and for each literal
+	/// false at level zero the row of its unit clause.
+	fn count_open_row(ref mut self, mut k: SvCounter, c: i64) -> u32? {
+		if c < 0 {
+			let lits = k.implied[-c - 1].clone()
+			return self.count_clause_row(k, k.implied_entry[-c - 1], lits)
+		}
+		let size = self.arena[c] as i64
+		let lits = self.arena[c + 3..<c + 3 + size].clone()
+		let whole = self.count_clause_row(k, self.arena[c + 2], lits) ?? return null
+		let mut sources: Vec[SvSrc] = [SvSrc::Fact(whole)]
+		let mut ones: Vec[i64] = [1]
+		for l in lits {
+			if self.value[l as i64] != 0 {
+				continue
+			}
+			let unit = (self.unit[(l / 2) as i64]).checked_u32() ?? return null
+			let zero = self.count_clause_row(k, unit, [l ^ 1]) ?? return null
+			sources.push(SvSrc::Fact(zero))
+			ones.push(1)
+		}
+		return self.book.combine(sources, ones)
+	}
+
+	/// Derives what the tight set of the wide groups `groups` and the
+	/// clauses `clauses` says, each literal in `times[l]` of them and none
+	/// in more than `most`; where there are more clauses than that allows
+	/// (`over`), the empty clause. Else the exclusions and the groups'
+	/// clauses are learned here, the units kept for the end
+	/// (`SvCounter.units`). A row the log refuses ends it (`failed`).
+	fn count_tight(
+		ref mut self,
+		mut k: SvCounter,
+		groups: ref Vec[i64],
+		clauses: ref Vec[i64],
+		times: ref Vec[i64],
+		most: i64,
+		over: bool,
+	) {
+		// What there is to learn: a clause over more than one group whose
+		// literals do not all exclude each other yet, a group no clause read
+		// lies in, a literal in fewer clauses than `most`.
+		let mut wants: Vec[bool] = []
+		let mut covered: Vec[bool] = []
+		for _ in 0..<k.wide.len() {
+			covered.push(false)
+		}
+		let mut any = false
+		for c in clauses {
+			let open = self.count_reads(k, c)
+			let first = k.in_wide[open[0] as i64]
+			let mut within = true
+			for l in open {
+				within = within && k.in_wide[l as i64] == first
+			}
+			if within {
+				covered[first] = true
+			}
+			let want = !within && self.count_pairs(k, open, -1, true) > 0
+			wants.push(want)
+			any = any || want
+		}
+		let mut short: Vec[u32] = []
+		for w in groups {
+			any = any || !covered[w]
+			for l in k.wide[w] {
+				if times[l as i64] < most {
+					short.push(l)
+				}
+			}
+		}
+		if !any && short.len() == 0 && !over {
+			return
+		}
+		self.book.log.stream_enrich()
+		self.book.atoms_plain()
+		k.did.failed = true
+		// The rows the sums are made of. None is kept added up: a sum is
+		// divided by what its numbers share, and `most` times a row is the
+		// row again.
+		let mut base: Vec[SvSrc] = []
+		let mut base_by: Vec[i64] = []
+		let mut rows: Vec[u32] = []
+		for w in groups {
+			let id = self.count_group_row(k, w) ?? return
+			rows.push(id)
+			base.push(SvSrc::Fact(id))
+			base_by.push(most)
+		}
+		let mut slack: Vec[SvSrc] = []
+		let mut slack_by: Vec[i64] = []
+		for l in short {
+			slack.push(self.count_guard(k, l) ?? return)
+			slack_by.push(most - times[l as i64])
+		}
+		let mut open_rows: Vec[u32] = []
+		for c in clauses {
+			open_rows.push(self.count_open_row(k, c) ?? return)
+		}
+		let each = groups.len() + clauses.len() + short.len()
+		k.did.ticks += each
+		if over {
+			// More clauses than `most` times the groups: the groups, every
+			// clause and the guards add up to a number above 0 that is at
+			// most 0.
+			let mut sources = base.clone()
+			let mut multipliers = base_by.clone()
+			for id in open_rows {
+				sources.push(SvSrc::Fact(id))
+				multipliers.push(1)
+			}
+			for i in 0..<slack.len() {
+				sources.push(slack[i])
+				multipliers.push(slack_by[i])
+			}
+			let lemma = self.book.farkas_bare(sources, multipliers) ?? return
+			if lemma.lits.len() != 0 {
+				return
+			}
+			self.refuted = true
+			k.did.refuted = true
+			k.did.failed = false
+			return
+		}
+		// A clause over several groups: `most` times the groups, less each
+		// literal as often as it falls short, and every other clause leave
+		// its literals at most 1.
+		for at in 0..<clauses.len() {
+			if !wants[at] {
+				continue
+			}
+			if k.did.ticks > k.most_ticks {
+				k.did.cut = true
+				k.did.failed = false
+				return
+			}
+			let mut sources = base.clone()
+			let mut multipliers = base_by.clone()
+			for i in 0..<slack.len() {
+				sources.push(slack[i])
+				multipliers.push(slack_by[i])
+			}
+			for other in 0..<clauses.len() {
+				if other != at {
+					sources.push(SvSrc::Fact(open_rows[other]))
+					multipliers.push(1)
+				}
+			}
+			k.did.ticks += each
+			let one = self.book.combine(sources, multipliers) ?? return
+			let open = self.count_reads(k, clauses[at])
+			if self.count_pairs(k, open, one as i64, false) < 0 {
+				return
+			}
+		}
+		// A group no clause lies in: every clause, `most` times every other
+		// group and the same guards leave its literals at least 1.
+		for at in 0..<groups.len() {
+			let w = groups[at]
+			if covered[w] {
+				continue
+			}
+			if k.did.ticks > k.most_ticks {
+				k.did.cut = true
+				k.did.failed = false
+				return
+			}
+			let mut sources: Vec[SvSrc] = []
+			let mut multipliers: Vec[i64] = []
+			for id in open_rows {
+				sources.push(SvSrc::Fact(id))
+				multipliers.push(1)
+			}
+			for other in 0..<groups.len() {
+				if other != at {
+					sources.push(SvSrc::Fact(rows[other]))
+					multipliers.push(most)
+				}
+			}
+			for i in 0..<slack.len() {
+				sources.push(slack[i])
+				multipliers.push(slack_by[i])
+			}
+			k.did.ticks += each + k.wide[w].len()
+			let least = self.book.combine(sources, multipliers) ?? return
+			sources = [SvSrc::Fact(least)]
+			multipliers = [1]
+			for l in k.wide[w] {
+				sources.push(SvSrc::Lit(l ^ 1))
+				multipliers.push(1)
+			}
+			let lemma = self.book.farkas_bare(sources, multipliers) ?? return
+			if lemma.lits != k.wide[w] {
+				return
+			}
+			k.did.at_least += 1
+			if lemma.lits.len() == 0 {
+				self.refuted = true
+				k.did.failed = false
+				return
+			}
+			if lemma.lits.len() == 1 {
+				k.units.push((lemma.lits[0], lemma.id))
+				continue
+			}
+			let _ = self.add_clause(lemma.lits, lemma.id, 0, false)
+		}
+		// A literal in fewer clauses: `most` times the groups and every
+		// clause leave those literals, each as often as it falls short, at
+		// most 0; with the others' guards, this one.
+		for at in 0..<short.len() {
+			if k.did.ticks > k.most_ticks {
+				k.did.cut = true
+				k.did.failed = false
+				return
+			}
+			let mut sources = base.clone()
+			let mut multipliers = base_by.clone()
+			for id in open_rows {
+				sources.push(SvSrc::Fact(id))
+				multipliers.push(1)
+			}
+			for i in 0..<short.len() {
+				if i == at {
+					sources.push(SvSrc::Lit(short[i]))
+				} else {
+					sources.push(slack[i])
+				}
+				multipliers.push(slack_by[i])
+			}
+			k.did.ticks += each
+			let lemma = self.book.farkas_bare(sources, multipliers) ?? return
+			if lemma.lits.len() != 1 || lemma.lits[0] != (short[at] ^ 1) {
+				return
+			}
+			k.units.push((short[at] ^ 1, lemma.id))
+		}
+		k.did.failed = false
+	}
+
+	/// The pairs of the literals `open` that no binary clause excludes yet:
+	/// how many there are where `only`, at most one counted; else each is
+	/// learned from the row `one`, "they add up to at most 1", and `-1`
+	/// tells of a row the log refused.
+	fn count_pairs(
+		ref mut self,
+		mut k: SvCounter,
+		open: ref Vec[u32],
+		one: i64,
+		only: bool,
+	) -> i64 {
+		let mut found: i64 = 0
+		for i in 0..<open.len() {
+			let a = open[i]
+			k.stamp += 1
+			let list = (a ^ 1) as i64
+			for j in 0..<self.binaries.len(list) {
+				k.seen[(self.binaries.at(list, j).blocker ^ 1) as i64] = k.stamp
+			}
+			k.did.ticks += self.binaries.len(list)
+			for j in i + 1..<open.len() {
+				let b = open[j]
+				if k.seen[b as i64] == k.stamp {
+					continue
+				}
+				found += 1
+				if only {
+					return found
+				}
+				let row = one.checked_u32() ?? return -1
+				let mut sources: Vec[SvSrc] = [SvSrc::Fact(row), SvSrc::Lit(a), SvSrc::Lit(b)]
+				let mut ones: Vec[i64] = [1, 1, 1]
+				for l in open {
+					if l != a && l != b {
+						sources.push(self.count_guard(k, l) ?? return -1)
+						ones.push(1)
+					}
+				}
+				k.did.ticks += open.len()
+				let lemma = self.book.farkas_bare(sources, ones) ?? return -1
+				if lemma.lits.len() != 2 {
+					return -1
+				}
+				let _ = self.add_clause(lemma.lits, lemma.id, 0, false)
+				k.did.exclusions += 1
+			}
+		}
+		return found
+	}
+}

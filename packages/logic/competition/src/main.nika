@@ -54,7 +54,7 @@ fn solve_cnf(path: String, dir: String, form: String) -> i64 throws {
 	let drat = form == "drat"
 	let sym = if form == "veripb-sym" { SYMMETRY } else { 0 }
 	let source = fs::read_to_string(path, fs::Root::Anywhere)
-	let run = logic::sv_cnf_run(source, BUDGET, !drat, sym)
+	let run = logic::sv_cnf_run(source, BUDGET, !drat, sym, 0)
 	if run.answer == "unknown" {
 		println(f"c {run.why}")
 	} else {

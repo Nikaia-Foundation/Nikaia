@@ -1,0 +1,108 @@
+// #6370: each simplification that can be switched on counts what it did in
+// the first three inprocessing rounds in which it spent a tick: the clauses it
+// shortened or deleted, the literals it took out of clauses, the literals it
+// fixed, the variables it made equal to another, and the ticks of its work.
+// The stats line has a piece `first rounds of NAME:` for each that ran, and
+// none with everything off. The closure before the search is round 0;
+// substitution and the backbone run twice in a round and count as one; a
+// round a step leaves out is none of its rounds, and a fourth is not counted.
+// Counting changes no answer and no other counter
+// (`docs/solver-research.md`, section 7.36).
+use logic
+
+// Pigeonhole: `p` pigeons into `h` holes, unsatisfiable where `p > h`.
+fn pigeons(p: i64, h: i64) -> Vec[String] {
+	let mut clauses: Vec[String] = []
+	for i in 0..<p {
+		let mut line = ""
+		for j in 0..<h {
+			line = line + f"{i * h + j + 1} "
+		}
+		clauses.push(line + "0")
+	}
+	for j in 0..<h {
+		for a in 0..<p {
+			for b in (a + 1)..<p {
+				clauses.push(f"-{a * h + j + 1} -{b * h + j + 1} 0")
+			}
+		}
+	}
+	return clauses
+}
+
+// `m` clauses of three distinct variables of `n`, from `seed`.
+fn random3(n: i64, m: i64, seed: i64) -> Vec[String] {
+	let mut state = seed
+	let mut clauses: Vec[String] = []
+	for _ in 0..<m {
+		let mut vars: Vec[i64] = []
+		let mut line = ""
+		while vars.len() < 3 {
+			state = (state * 1103515245 + 12345) % 2147483648
+			let v = (state / 65536) % n + 1
+			if vars.contains(v) {
+				continue
+			}
+			vars.push(v)
+			state = (state * 1103515245 + 12345) % 2147483648
+			line = line + if (state / 65536) % 2 == 1 { f"-{v} " } else { f"{v} " }
+		}
+		clauses.push(line + "0")
+	}
+	return clauses
+}
+
+// `count` times two variables from `n + 1` on, each defined as the conjunction
+// of the same two others, and two more in clauses that some value of theirs
+// always satisfies, so an answer stays what it was.
+fn twins(n: i64, count: i64) -> Vec[String] {
+	let mut clauses: Vec[String] = []
+	for i in 0..<count {
+		let a = i % (n - 2) + 1
+		let b = a + 2
+		let x = n + 4 * i + 1
+		for out in [x, x + 1] {
+			clauses.push(f"-{out} {a} 0")
+			clauses.push(f"-{out} {b} 0")
+			clauses.push(f"{out} -{a} -{b} 0")
+		}
+		clauses.push(f"{x} {x + 2} 0")
+		clauses.push(f"-{x + 1} {x + 3} 0")
+		clauses.push(f"-{x + 2} -{x + 3} 0")
+	}
+	return clauses
+}
+
+fn file(n: i64, first: Vec[String], second: Vec[String]) -> String {
+	let count = first.len() + second.len()
+	return f"p cnf {n} {count}\n" + first.join("\n") + "\n" + second.join("\n") + "\n"
+}
+
+// The pieces `first rounds of NAME: ...` of the stats line `line`, one on a
+// line, or `none`.
+fn yields(line: String) -> String {
+	let mut out = ""
+	for piece in line.split(";") {
+		let rounds = piece.trim().strip_prefix("first rounds of ") ?? continue
+		out = out + f"\n  {rounds}"
+	}
+	return if out == "" { " none" } else { out }
+}
+
+fn report(label: String, source: String, settings: String) throws {
+	let line = logic::sv_line_stats(source, f"xor:choose=0,rows=0{settings}", true)
+	let answer = line.lines().next() ?? ""
+	println(f"{label}{settings}: {answer};{yields(line)}")
+}
+
+fn main() throws {
+	let random = file(200, random3(200, 852, 3), [])
+	report("random 3-SAT 200/852", random, "")
+	report("random 3-SAT 200/852", random, ",vivify=70")
+	report("random 3-SAT 200/852", random, ",vivify=70,vivify_irr=30")
+	let twinned = file(96, pigeons(8, 7), twins(56, 10))
+	report("pigeonhole 8-into-7 with twins", twinned, "")
+	report("pigeonhole 8-into-7 with twins", twinned, ",subst=10,backbone=20")
+	report("pigeonhole 8-into-7 with twins", twinned, ",congr=1000")
+	report("pigeonhole 8-into-7 with twins", twinned, ",sweep=100")
+}

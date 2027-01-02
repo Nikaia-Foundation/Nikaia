@@ -1,0 +1,31 @@
+//! A `mut` parameter of text beside a `+`: its text is read, not taken, on
+//! either side, as last use and in a loop, and the caller sees the new value.
+
+fn noted(n: i64, mut text: String) -> i64 {
+	if n > 2 {
+		text = text + f" over {n}"
+		return 0
+	}
+	text = "under " + text
+	return n
+}
+
+fn repeated(mut text: String, times: i64) {
+	for i in 0..<times {
+		text = text + f" {i}"
+	}
+}
+
+fn doubled(mut text: String) -> String {
+	let twice = text + text
+	return twice + "!"
+}
+
+fn main() throws {
+	let mut t = "start"
+	let first = noted(3, t)
+	let second = noted(1, t)
+	repeated(t, 3)
+	println(f"{t}, {first}, {second}")
+	println(doubled(t))
+}

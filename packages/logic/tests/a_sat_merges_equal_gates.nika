@@ -1,0 +1,131 @@
+// #4730: gates of one kind with equal inputs have equal outputs, so one output
+// takes the other's place (congruence closure). The miter of two copies of one
+// adder is refuted that way before the search starts: each gate of the one meets
+// its twin, up to the sums. A sat answer is printed only where the model holds
+// against the file's own clauses, which name the outputs that went, an unsat one
+// only where `sv_check` accepts the log. `congr=0` does nothing.
+use logic
+use std::text
+
+// The clauses of `o = a & b`.
+fn both(o: i64, a: i64, b: i64) -> Vec[String] {
+	return [f"{-o} {a} 0", f"{-o} {b} 0", f"{o} {-a} {-b} 0"]
+}
+
+// The clauses of `o = a ^ b`.
+fn differs(o: i64, a: i64, b: i64) -> Vec[String] {
+	return [
+		f"{-o} {a} {b} 0",
+		f"{-o} {-a} {-b} 0",
+		f"{o} {-a} {b} 0",
+		f"{o} {a} {-b} 0",
+	]
+}
+
+// The clauses of `o = if c { t } else { e }`.
+fn choice(o: i64, c: i64, t: i64, e: i64) -> Vec[String] {
+	return [
+		f"{-c} {-o} {t} 0",
+		f"{-c} {o} {-t} 0",
+		f"{c} {-o} {e} 0",
+		f"{c} {o} {-e} 0",
+	]
+}
+
+// An adder of the numbers whose bits are the variables `2 * i + 1` and
+// `2 * i + 2`, with a carry in. Its own variables are those after `base`, four
+// for each bit: the bits' difference, the sum, the carry where both bits are set
+// and the carry out; `base + 4 * i` is the carry in. The carry out is the carry in
+// where the bits differ and the first bit where not.
+fn adder(width: i64, base: i64) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for i in 0..<width {
+		let a = 2 * i + 1
+		let b = 2 * i + 2
+		let carry = base + 4 * i
+		out.extend(differs(carry + 1, a, b))
+		out.extend(differs(carry + 2, carry, carry + 1))
+		out.extend(both(carry + 3, a, b))
+		out.extend(choice(carry + 4, carry + 1, carry, carry + 3))
+	}
+	return out
+}
+
+// Two copies of the adder with one carry in, and the variables that say where
+// their sums differ, from `first` on.
+fn copies(width: i64, first: i64) -> Vec[String] {
+	let one = 2 * width + 1
+	let two = one + 4 * width + 1
+	let mut out = adder(width, one)
+	out.extend(adder(width, two))
+	out.push(f"{one} {-two} 0")
+	out.push(f"{-one} {two} 0")
+	for i in 0..<width {
+		out.extend(differs(first + i, one + 4 * i + 2, two + 4 * i + 2))
+	}
+	return out
+}
+
+// `m` clauses of three distinct variables of `n`, from `seed`.
+fn random3(n: i64, m: i64, seed: i64) -> Vec[String] {
+	let mut state = seed
+	let mut clauses: Vec[String] = []
+	for _ in 0..<m {
+		let mut vars: Vec[i64] = []
+		let mut line = ""
+		while vars.len() < 3 {
+			state = (state * 1103515245 + 12345) % 2147483648
+			let v = (state / 65536) % n + 1
+			if vars.contains(v) {
+				continue
+			}
+			vars.push(v)
+			state = (state * 1103515245 + 12345) % 2147483648
+			line = line + if (state / 65536) % 2 == 1 { f"-{v} " } else { f"{v} " }
+		}
+		clauses.push(line + "0")
+	}
+	return clauses
+}
+
+// The number after `name ` in the stats line of `line`.
+fn counted(line: String, name: String) -> i64 {
+	for piece in line.split(";") {
+		for part in piece.trim().split(", ") {
+			let figure = part.strip_prefix(name + " ") ?? continue
+			return text::parse_i64(figure) ?? 0
+		}
+	}
+	return 0
+}
+
+fn report(label: String, n: i64, clauses: Vec[String]) throws {
+	let source = f"p cnf {n} {clauses.len()}\n" + clauses.join("\n") + "\n"
+	for congr in [0, 1000] {
+		let line = logic::sv_line_stats(source, f"xor:choose=0,rows=0,congr={congr}", true)
+		let answer = line.lines().next() ?? ""
+		let calls = counted(line, "congruence closures")
+		let ands = counted(line, "ANDs")
+		let xors = counted(line, "XORs")
+		let choices = counted(line, "if-then-elses")
+		let merged = counted(line, "literals merged")
+		let equal = counted(line, "by equal gates")
+		println(f"{label}, congr={congr}: {answer}, closures {calls}, ANDs {ands}, XORs {xors}, if-then-elses {choices}, merged {merged}, by equal gates {equal}")
+	}
+}
+
+fn main() throws {
+	let width = 16
+	let first = 2 * width + 2 * (4 * width + 1) + 1
+	let n = first + width - 1
+	let mut miter = copies(width, first)
+	let mut some = ""
+	for i in 0..<width {
+		some = some + f"{first + i} "
+	}
+	miter.push(some + "0")
+	report("the miter of an adder", n, miter)
+	let mut mixed = copies(width, first)
+	mixed.extend(random3(first - 1, 60, 5))
+	report("two adders and random clauses", n, mixed)
+}

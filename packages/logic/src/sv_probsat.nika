@@ -23,13 +23,15 @@
 
 /// The walk: its knobs, what it did, and its lists while one runs.
 pub struct SvProbsat {
-	/// The steps of a walk per mille of the search's propagations; `0`
-	/// leaves the walk out of the rephasing cycle.
+	/// The steps of a walk per mille of the search's ticks since the last
+	/// round of inprocessing that changed a clause (`SvInproc.ticked`); `0`
+	/// lets the rephasing keep the saved phases where a walk is due.
 	pub effort: i64,
-	/// The propagations a walk may always count on.
+	/// The ticks a walk may always count on (kissat's `mineffort`).
 	pub floor: i64,
-	/// The propagations at the end of the last walk.
-	propagated: i64,
+	/// What the walks' random numbers start from besides the walk's number:
+	/// another seed, another run of the same search (`seed=N`).
+	pub seed: i64,
 	/// Walks run, those that improved the phases, the variables they
 	/// flipped, the steps they took, and the fewest false clauses of the
 	/// last one.
@@ -38,6 +40,17 @@ pub struct SvProbsat {
 	pub flips: i64,
 	pub steps: i64,
 	pub least: i64,
+	/// The steps of the walk before the first decision (`probsat_first`), `0`
+	/// for none; the variables it flipped and the false clauses it left, `-1`
+	/// until it ran.
+	pub first: i64,
+	pub first_flips: i64,
+	pub first_left: i64,
+	/// Whether that walk, where it left a clause false, leaves the search what
+	/// it did: its best assignment as the saved phases, and its number, flips
+	/// and steps, from which the later walks draw and take their turn. Where
+	/// not, such a walk leaves the search as if it had not run (`walk_keep`).
+	pub first_keep: bool,
 	/// Per literal: whether it is true.
 	truth: Vec[bool],
 	/// The clauses' literals one after the other, and where each clause
@@ -62,17 +75,27 @@ pub struct SvProbsat {
 	weights: Vec[i64],
 }
 
-/// The walk, left out until it is given an effort (kissat's is 50).
+/// The effort of the walk on a CNF file, kissat's `walkeffort`: with it
+/// battleship/ed6d of the SAT Competition 2025 and three of four shuffled
+/// copies are solved within 2 s; without it the file and two copies, none
+/// under 13 s (`docs/solver-research.md` section 7.20).
+comptime SV_PROBSAT_EFFORT: i64 = 50
+
+/// The walk, left out until it is given an effort.
 fn sv_probsat() -> SvProbsat {
 	return SvProbsat {
 		effort: 0,
 		floor: 10000000,
-		propagated: 0,
+		seed: 0,
 		walks: 0,
 		improved: 0,
 		flips: 0,
 		steps: 0,
 		least: 0,
+		first: 0,
+		first_flips: 0,
+		first_left: -1,
+		first_keep: true,
 		truth: [],
 		lits: [],
 		starts: [],
@@ -269,7 +292,7 @@ impl SvProbsat {
 		self.least = start
 		self.trail = []
 		self.kept = 0
-		let mut random = sv_random(self.walks * 7919 + 1)
+		let mut random = sv_random(self.walks * 7919 + 1 + self.seed * 104729)
 		let end = self.steps + limit
 		while self.least > 0 && self.steps < end {
 			let l = self.choose(random)
@@ -312,12 +335,11 @@ impl SvSat {
 	/// Walks from the target phases, at level zero, and saves the phases of
 	/// the best assignment where it has fewer false clauses than they.
 	fn probsat_walk(ref mut self) {
-		let since = self.stats.propagations - self.walk.propagated
+		let since = self.stats.ticks - self.inproc.ticked
 		let limit = (if since > self.walk.floor { since } else { self.walk.floor })
 			* self.walk.effort
 			/ 1000
-		self.walk.propagated = self.stats.propagations
-		self.probsat_load()
+		self.probsat_load(false)
 		if self.walk.run(limit) {
 			self.walk.improved += 1
 			for v in 0..<self.phase.len() {
@@ -327,13 +349,55 @@ impl SvSat {
 		self.walk.clear()
 	}
 
+	/// **The walk before the first decision** (#6345): `walk.first` steps from
+	/// the saved phases, at level zero. Its best assignment becomes the saved
+	/// phases where it has fewer false clauses than they. It does not answer
+	/// either: with no false clause left the search decides every variable by
+	/// these phases and finds the model without a conflict, unless an XOR or
+	/// a row the walk does not know is against it.
+	///
+	/// A walk that left a clause false changes the search after it in two
+	/// ways: the saved phases, by which the search decides, and the walk's
+	/// own count of walks and flips, from which a later walk of the rephasing
+	/// takes its random numbers, its `cb` and the false clause it starts at.
+	/// Without `walk.first_keep` both are put back (#5533), and so are the
+	/// figures of the stats line: the search is the one without the walk.
+	fn probsat_first(ref mut self) {
+		let walks = self.walk.walks
+		let improved = self.walk.improved
+		let flips = self.walk.flips
+		let steps = self.walk.steps
+		let least = self.walk.least
+		self.probsat_load(true)
+		let better = self.walk.run(self.walk.first)
+		self.walk.first_flips = self.walk.flips - flips
+		self.walk.first_left = self.walk.least
+		if self.walk.first_keep || self.walk.least == 0 {
+			if better {
+				self.walk.improved += 1
+				for v in 0..<self.phase.len() {
+					self.phase[v] = self.walk.best[v]
+				}
+			}
+		} else {
+			self.walk.walks = walks
+			self.walk.improved = improved
+			self.walk.flips = flips
+			self.walk.steps = steps
+			self.walk.least = least
+		}
+		self.walk.clear()
+	}
+
 	/// Copies the irredundant clauses no level-zero literal satisfies, their
-	/// open literals only, and connects them under the target phases.
-	fn probsat_load(ref mut self) {
+	/// open literals only, and connects them under the target phases, or
+	/// where `saved` under the saved ones.
+	fn probsat_load(ref mut self, saved: bool) {
 		self.walk.clear()
 		self.walk.walks += 1
-		self.walk.best = self.target.clone()
-		for t in self.target {
+		self.walk.best = if saved { self.phase.clone() } else { self.target.clone() }
+		for v in 0..<self.walk.best.len() {
+			let t = self.walk.best[v]
 			self.walk.truth.push(t)
 			self.walk.truth.push(!t)
 		}
@@ -471,6 +535,6 @@ test "a walk leaves out what level zero settled" {
 	])
 	let mut s = sv_sat_of(q) ?? return
 	assert(s.lit_value(sv_sat_test_pos(0)) == 1)
-	s.probsat_load()
+	s.probsat_load(false)
 	assert(s.walk.starts.len() == 2 && s.walk.lits.len() == 2 && s.walk.broken.len() == 1)
 }

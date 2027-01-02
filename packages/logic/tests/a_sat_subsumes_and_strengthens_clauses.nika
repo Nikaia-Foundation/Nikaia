@@ -63,7 +63,7 @@ fn counted(line: String, name: String) -> i64 {
 
 fn report(label: String, source: String) throws {
 	for subsume in [0, 1] {
-		let line = logic::sv_line_stats(source, f"xor:rows=0,subsume={subsume}", true)
+		let line = logic::sv_line_stats(source, f"xor:choose=0,rows=0,subsume={subsume}", true)
 		let answer = line.lines().next() ?? ""
 		let rounds = counted(line, "inprocessing rounds")
 		let subsumed = counted(line, "clauses subsumed")

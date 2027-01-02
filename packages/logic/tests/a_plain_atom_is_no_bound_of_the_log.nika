@@ -1,0 +1,27 @@
+// #6365: an atom of a plain CNF stands in the log as `0 <= 0`, a row that
+// says nothing. Its literal is no bound: read as one, its negation is
+// `1 <= 0`, false by itself, and a step over it derives what nothing says.
+// The checker refuses every such step; an atom read as a column
+// (`AtomColumn`, #6359) is a bound as before.
+use logic
+
+fn main() throws {
+	// x and y exclude each other: satisfiable. x is literal 0, y literal 2.
+	let free = "p cnf 2 1\n-1 -2 0\n"
+	println(f"a lemma that gives two atoms for nothing: {logic::sv_dimacs_check(free, "sv:i0,f0/l1/1/1,f2/l3/1/1,l/1.2.0")}")
+	println(f"the same with multipliers past i64: {logic::sv_dimacs_check(free, "sv:i0,F0/l1/1/1,F2/l3/1/1,l/1.2.0")}")
+	println(f"a negated atom added up as a row: {logic::sv_dimacs_check(free, "sv:i0,cl1/1,f/e1/1/1")}")
+	println(f"a clause of negated atoms as a row: {logic::sv_dimacs_check(free, "sv:i0,b0/1.3/l0.l2/1.1,f/e1/1/1")}")
+	println(f"an atom that is true, added up: {logic::sv_dimacs_check(free, "sv:i0,cl0/1")}")
+	// x holds and excludes y: satisfiable. Only x is a column (entries 2
+	// and 3); the clause as a row with y no column were `x <= 0`.
+	let held = "p cnf 2 2\n-1 -2 0\n1 0\n"
+	println(f"a clause as a row with one atom a column: {logic::sv_dimacs_check(held, "sv:i0,i1,A0/0,b0/1.3/e3.l2/1.1,f1/e4.l0/1.1/1,l/5.1")}")
+	// Both are columns (entries 1 to 4): the clause is the row `x + y <= 1`
+	// (5), which says the clause again (6) and refutes nothing.
+	let columns = "sv:i0,A0/0,A1/1,b0/1.3/e2.e4/1.1,f1.3/e5.l0.l2/1.1.1/1"
+	println(f"the clause as a row over columns: {logic::sv_dimacs_check(free, columns)}")
+	// With x and y given it is refuted, over the columns as before.
+	let both = "p cnf 2 3\n-1 -2 0\n1 0\n2 0\n"
+	println(f"refuted over columns: {logic::sv_dimacs_check(both, "sv:i0,i1,i2,A0/0,A1/1,b0/1.3/e4.e6/1.1,f1.3/e7.l0.l2/1.1.1/1,l/1.2.8")}")
+}

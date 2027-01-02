@@ -451,6 +451,20 @@ test "broken proofs are rejected with their reasons" {
 		sv_check_test_bounds(),
 		sv_check_test_single(sv_check_test_bounds(), [SvStep::Input(0), SvStep::Input(1)]),
 	)
+	out = out + sv_check_test_report(
+		"farkas leaving out the literals its sum assumed",
+		sv_check_test_bounds(),
+		sv_check_test_single(
+			sv_check_test_bounds(),
+			[
+				SvStep::Combine(
+					[SvSrc::Lit(sv_check_test_pos(0)), SvSrc::Lit(sv_check_test_pos(1))],
+					[1, 1],
+				),
+				SvStep::Farkas([], [SvSrc::Fact(0)], [1], 1),
+			],
+		),
+	)
 
 	let expected = [
 		"== rejected",
@@ -474,6 +488,7 @@ test "broken proofs are rejected with their reasons" {
 		"deleting twice: rejected at step 2: delete: entry 0 is already deleted",
 		"a combination leaving i64: rejected at step 0: combine: overflow",
 		"a log without the empty clause: rejected at step 2: the log ends without the empty clause",
+		"farkas leaving out the literals its sum assumed: rejected at step 1: farkas: the clause leaves out the negation of literal 0",
 	]
 	assert(out == expected.join("\n") + "\n")
 }

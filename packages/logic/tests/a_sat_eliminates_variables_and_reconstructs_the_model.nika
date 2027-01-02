@@ -85,7 +85,7 @@ fn counted(line: String, name: String) -> i64 {
 
 fn report(label: String, source: String) throws {
 	for elim in [0, 1] {
-		let line = logic::sv_line_stats(source, f"xor:rows=0,elim={elim}", true)
+		let line = logic::sv_line_stats(source, f"xor:choose=0,rows=0,elim={elim}", true)
 		let answer = line.lines().next() ?? ""
 		let eliminated = counted(line, "variables eliminated")
 		let removed = counted(line, "clauses removed")

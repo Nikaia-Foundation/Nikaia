@@ -707,6 +707,7 @@ marked as such above.
 
 ## 7. Our SAT core against kissat and CaDiCaL (SAT Competition 2025)
 
+The newest figures are at the end of section 7.25; this table is where the work started.
 Measured 2026-12-19 at `develop` 731a2548 under "Solver: measure our SAT
 core against kissat and CaDiCaL on SAT Competition 2025 files" (#4071):
 `nikaia run scripts/solver.nika -- compare --sat --timeout 60 --jobs 3
@@ -1204,7 +1205,8 @@ clauses by 724) and slows from 1.9 s to 9.9 s. The files lost are
 at-least-two-sol/4ba2c1aa (29.7 s off) and scheduling/0e1d5620 (14.2 s
 off). The off run's 13 against §7.3's 14 is school-timetabling/1d18837c,
 solved there in 59.0 s, at the limit. On this sample, the smaller formula
-does not pay for the changed search, so BVA stays off by default. Each file's run is recorded in
+does not pay for the changed search, so BVA stayed off by default until section
+7.17 gave it kissat's limits and a larger budget. Each file's run is recorded in
 `target/research/issue-4447-{off,on}.rec`, which are not committed.
 
 ### 7.7 Multipliers proved as polynomials (#4449)
@@ -1989,6 +1991,2404 @@ other probing off, solve termination-analysis with 35 600.
 * **Equal literals** (#4439) and **congruence closure** (#4730) come next, both
   on bitvector.
 
+### 7.17 Variable addition on by default, with kissat's limits (#4447)
+
+Measured on 2026-12-29 and 2026-12-30, 60 s of processor time per run, three
+at once, vivification off, one seed; "off" is `bva=0`. Section 7.6 ran it with
+a hundredth of the work it needs and without limits. It is now on with
+`bva=1000000000` and three limits (`sv_bva.nika`):
+
+* **Clauses of at most five literals take part**: kissat's `factorsize`.
+* **Files of 100 000 atoms and more are searched without it.** kissat's
+  `factordelay` puts it off on such files until the search has eliminated
+  variables; ours runs only before the search.
+* **The replacements must save at least half of the clauses**, else the file
+  is left alone. This one is ours, not kissat's.
+
+| files | off: solved | off: PAR-2 | on: solved | on: PAR-2 |
+| :--- | ---: | ---: | ---: | ---: |
+| 59 files, size and atom limits only | 43 | 43.1 s | 45 | 38.6 s |
+| 45 shuffled copies, size and atom limits only | 30 | 50.9 s | 23 | 67.8 s |
+| 18 files that save half, and a shuffled copy of each | 2 | 114.5 s | 9 | 95.1 s |
+
+**The second row is why the third limit exists.** The files lost there are
+satisfiable (edge-matching/64cb, polynomial-multiplication,
+influence-maximization) and save at most 29 % of their clauses; the files won
+save 85 to 99 %. The third row checks the rule. Won in it are both runs of
+fpga-routing/1890, reg-n/4635 and reg-n/8285, one of oddball-weighing/1c30 and
+one of battleship/ed6d; one run of edge-matching/cbd0 is lost (satisfiable,
+19.7 s off). Of these, the originals of reg-n and oddball-weighing were in the
+first row too and are no fresh evidence; fpga-routing is. 13 of the 18 files
+gain nothing on either copy, so the rule rests on five files.
+No answer was wrong.
+
+Where nothing is replaced, the search is the same conflict for conflict
+(belpyramid-puzzle/09cd, termination-analysis/ad9e, hamiltonian/695d) and the
+proof is still checked beside the search, without a second copy of the query:
+24 MiB on termination-analysis/ad9e, 21 MiB off.
+
+### 7.18 Sweeping (#4996, step 3): faster refutations, one file lost
+
+Measured on 2026-12-30 with 54b4633a93, 60 s of processor time per run,
+several at once, vivification off, one seed. Sweeping (`sv_sweep.nika`) follows
+kissat's `sweep.c`; `sweep=N` is its effort per mille, `0` off.
+
+| files | `sweep=0` | `sweep=100` (kissat's) | `sweep=1000` |
+| :--- | ---: | ---: | ---: |
+| 60 runs of the usual sample: solved, PAR-2 | 46, 38.2 s | 46, 38.5 s | 47, 33.5 s |
+| 30 fresh shuffled copies (15 files, two seeds) | 17, 63.5 s | | 22, 50.9 s |
+| 52 files, one of each family not used before | 4, 112.8 s | | 3, 115.5 s |
+
+The 15 files of the second row were picked from the 16 whose search sweeping
+changed in the first, so that row favours neither setting but says nothing of
+other files; the gain there is on satisfiable files (9 solved, then 15),
+whose times vary most. No answer contradicted a known one or the other
+settings'.
+
+* **Better on every copy**: termination-analysis/ad9e needs 1 000 to 2 024
+  conflicts instead of 370 753 to 694 988, belpyramid-puzzle/09cd 5 479 to
+  6 869 instead of 28 481 to 36 571.
+* **Worse on every copy**: oddball-weighing/296f and 1c30 need 1.8 to
+  3.5 times the conflicts, and one copy of 1c30 is no longer refuted in 60 s.
+  kissat solves neither in 60 s, with sweeping or without, so it does not tell
+  whether that is ours alone.
+* **bitvector/9b5f is no win yet.** The file itself is refuted with 531
+  conflicts at `sweep=1000`; neither shuffled copy is within 60 s. kissat
+  refutes one of the two copies, in 54 s, and none without sweeping.
+* **cryptography-simon/8428 is lost by the merging itself.** Four shuffled
+  copies are solved with 5 800 to 137 286 conflicts, none with `sweep=1000`,
+  which merges 895 literals. The native XOR rows are not the cause (`rows=0`
+  is the same). kissat does likewise: without sweeping, congruence closure and
+  equal literals it solves the three copies tried (115 604 to 234 521
+  conflicts); with only sweeping back on, none in 50 s.
+
+**The default stays `sweep=0`.** The gain is on files already known to react to
+sweeping; on the 52 others there is none. The default is decided again once
+equal literals (#4439) are replaced in the learned clauses as well, which kissat
+does right after sweeping and we do not yet.
+
+### 7.19 Equal literals, backbone and equal gates (#4439, #4730): one miter won, no default changed
+
+Measured on 2026-12-30 with 09314fbb6d (`subst`, `backbone`) and dc88e02f3f
+(`congr`), 60 s of processor time per run, two to three at once, vivification
+off, one seed, on the 159 files and shuffled copies of section 7.18 (38 of the
+usual sample, 68 copies, one file of each of 53 families not used before).
+Every refutation was accepted by `sv_check` and every model checked on the
+clauses; no answer contradicted a known one or another setting's. This is a
+sample; `compare --sat` over all 128 files runs once several steps are in
+together, as the owner decided.
+
+| settings | solved | PAR-2 | won, lost against off | conflicts, time where both refute |
+| :--- | ---: | ---: | ---: | ---: |
+| all off | 78 | 68.6 s | | |
+| `sweep=1000` | 80 | 67.6 s | 15, 13 | x0.44, x0.74 |
+| `subst=10,backbone=20` | 77 | 70.0 s | 11, 12 | x1.12, x1.09 |
+| the same, `sweep=1000` | 74 | 71.4 s | 7, 11 | x0.45, x0.74 |
+| `congr=1000` | 71 | 74.4 s | 10, 17 | x1.15, x1.19 |
+| `congr=1000,subst=10,backbone=20` | 81 | 67.2 s | 10, 7 | x1.09, x1.11 |
+| `congr=1000,sweep=1000` | 72 | 72.3 s | 12, 18 | x0.39, x0.71 |
+
+(Geometric means over the 26 to 29 files both settings refute.)
+
+* **The numbers of solved files decide nothing here.** None of the rows differs
+  from "all off" by more than chance (sign test, p from 0.25 to 1.0): with each
+  setting 14 to 25 satisfiable files change sides, in both directions, because
+  any change of the clauses starts another search. A gain has to be read from
+  refutations, or from several seeds.
+* **Equal gates refute a miter without search.** hardware-model-checking/3b5d
+  (172 500 variables) has 85 620 pairs of equal gates; merging them leaves no
+  conflict to find, 0.9 s in all. kissat refutes it as well, and not in 60 s
+  with `--congruence=false`. No other setting of ours solves it.
+* **Elsewhere merging changes little.** On 25 of the 159 more than 2 % of the
+  variables fall to equal gates, on 6 of them more than 10 %, and apart from
+  3b5d no file is refuted by it alone. On battleship/d88c, where section 7.16
+  measured kissat 1.4 times slower without congruence closure, neither solver
+  finds a gate, so that figure was not the merging.
+* **Equal literals and backbone show no gain of their own**, with or without
+  sweeping.
+* **Sweeping helps some files greatly and harms others steadily**, as in
+  section 7.18. The harm on oddball-weighing is not our added variables: with
+  `bva=0` sweeping still doubles the conflicts of 296f. Without variable
+  elimination (`elim=0`) it is 1.4 times on 296f and none on 1c30 (one run
+  each).
+
+**The defaults stay `subst=0`, `backbone=0`, `congr=0`, `sweep=0`.** Each fits
+some files only, and what decides can be counted before the search: the share of
+variables that fall to equal gates, and what sweeping finds. Choosing by such
+numbers, judged on families held out, is step 4 of "The SAT solver chooses
+symmetry breaking and its algebraic engines from the file's structure" (#4731).
+
+### 7.20 Target phases kept over restarts, kissat's rephasing order and its walk (#6315)
+
+Measured on 2026-12-30, 60 s of processor time per run, vivification off, one
+seed, on 128 files of the SAT Competition 2025: 90 used in earlier sections and
+38 never used for tuning. The steps were measured in an experimental build; the
+built commit 74bc5602a2 takes the same decisions on battleship/ed6d. No answer
+was wrong.
+
+**Corrected on 2026-12-31**: up to section 7.24 the list held 129 lines, because
+bitvector/9b5f stood in it twice, the second time taken for a shuffled copy. So
+there are 128 files, and every total that had answered this file was one too
+high. The totals over all files are corrected here and in sections 7.23 and 7.24;
+the tables over the 57 lines below still count it twice.
+
+**What kissat owes its lead to**, one technique switched off at a time:
+
+| file | without this kissat 4.0.5 fails or falls behind |
+| :--- | :--- |
+| battleship/ed6d (4 seeds, 20 s) | stable mode (0 of 4 solved), rephasing (1 of 4) |
+| battleship/d88c (40 s) | stable mode; stable mode alone is the fastest (10 s) |
+| hardware-verification/d672 (40 s) | variable elimination, substitution, focused mode |
+| diagnosis/9a83 | simplification between restarts |
+| puzzle/a2fe | no single one; worst without the stable mode |
+| hardware-model-checking/5148 (40 s) | not told: 46.5 s with everything on |
+
+So its stable mode and its rephasing were read beside ours, line by line. Ours
+forgot the length of the target trail at every restart, where kissat forgets it
+only when it rephases; forgot the best trail at every rephasing, where kissat
+does so only after taking it; and had another order, with a step that flips all
+phases, which kissat does not have.
+
+| build | 90 known | 38 fresh | all 128 |
+| :--- | ---: | ---: | ---: |
+| before | 32 | 3 | 35 |
+| the three changed, `walk=50` | 34 | 4 | 38 |
+| kissat 4.0.5 | | 10 | 43 |
+
+PAR-2 on the 90 files (91 lines) falls from 83.0 s to 80.2 s. Won are
+argumentation/1656, crafted-cec/0876, pythagorean-triples/4c7e and
+battleship/ed6d, lost purdom-instances/e318 and edge-matching/cbd0. On files
+both solve, satisfiable ones take 1.30 times as long and refutations 1.07 times.
+The totals are within chance; battleship is not:
+
+| battleship/ed6d | file | s51 | s52 | s53 | s54 |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| `walk=0` | 14.4 s | 13.6 s | - | 23.9 s | - |
+| `walk=50` | 0.1 s | 0.1 s | 1.9 s | 1.8 s | - |
+
+(s51 to s54 are shuffled copies.) **The walk is on at kissat's effort of 50 for
+CNF files**: over the 57 lines (56 files) that some solver answered it is 38 against 37, and
+it decides battleship. Left out were kissat's Luby counter that starts anew with
+each stable mode (3 of the 38 instead of 4) and all variables true at first
+(battleship/ed6d unsolved).
+
+**The simplifications do not add to it as fixed settings.** On the 57 lines:
+
+| settings | solved | PAR-2 |
+| :--- | ---: | ---: |
+| `walk=50` | 38 | 49.0 s |
+| the same, `congr=1000,subst=10,backbone=20` | 33 | 58.8 s |
+| the same, `sweep=1000` | 35 | 59.2 s |
+| the best of the three for each file | 46 | |
+| kissat 4.0.5 | 44 | 39.4 s |
+
+(The 57 were picked because some solver answers them, and a best of three gains
+from chance too.) What they win are mostly refutations of files that consist of
+gates, and those come at once: on the 38 of the 128 files with at least half
+their clauses in gates, all four simplifications together answer bitvector/9b5f,
+hardware-model-checking/3b5d and termination-analysis/ad9e in
+at most 1.0 s and 2024 conflicts, where the search alone needs over 5 s or does
+not answer in 60 s. They cost 0.24 s on average, 2.7 s at worst. So the next
+step is a short attempt with them on such files, dropped if it does not answer
+(#4731).
+
+**Still other than kissat's**: the lengths of the modes, one glue average for
+each mode, a move-to-front queue in the focused mode, reusing the trail at a
+restart, and reducing without a restart.
+
+### 7.21 A short attempt with every simplification on files made of gates (#4731)
+
+Measured on 2026-12-30, one seed, vivification off, on the 38 files of section
+7.20. Built is the attempt with
+its settings of section 7.20 and a limit of ticks for each of the four
+simplifications: 10 per literal of the file, 16 million in any case
+(`packages/logic/src/sv_branch.nika`, off with `choose=0`).
+
+| file | without a choice, 10 s | with it | conflicts |
+| :--- | ---: | ---: | ---: |
+| bitvector/9b5f | - | 0.5 s | 503 |
+| hardware-model-checking/3b5d | - | 0.9 s | 0 |
+| termination-analysis/ad9e | - | 0.4 s | 2024 |
+| belpyramid-puzzle/09cd | 1.1 s | 1.9 s | 44048 after the attempt |
+| polynomial-multiplication/557d | 5.5 s | 7.5 s | 70955 after the attempt |
+
+It also answers two files that the search answers as fast. On one file symmetries
+are broken instead.
+
+**An attempt that is dropped is dearer than section 7.20 says**: on the 32 files
+where it ends without an answer it takes 1.8 s on average, with the median at
+0.9 s, reading the file included. At worst it is 8.7 s, on
+independent-set-reconfiguration/2757. 5000 conflicts of the search alone take 1.3 s
+on the same files. The limit of ticks holds the simplifications (grs-fp-comm/3ef7
+5.2 s to 4.5 s, grs-fp-comm/5691 4.6 s to 2.6 s), but not 2757 (9.0 s): there and on
+3ef7 merging gates makes the search itself dearer, with twice to three times the
+row additions in the XOR layer and on 2757 twice the propagations. A limit of the
+attempt's own work beside that of its conflicts would hold it, and is not built.
+
+### 7.22 Equal gates of the whole circuit, found by simulation (#6320)
+
+Measured on 2026-12-30, one seed, vivification off, on the 39 files of section
+7.20, whose shuffled copy of bitvector/9b5f was made anew. Built is what ABC
+calls fraiging (`packages/logic/src/sv_fraig.nika`, the setting `fraig`, off by
+default): the gates the clauses spell out are put in order from the inputs up,
+simulated on 2048 random inputs, and those with the same values proved equal by
+a small solver, each proof on what the ones before it merged.
+
+**hardware-model-checking/5148 is refuted without a search**, in 4.9 s with the
+check of the log. kissat takes 46.5 s (section 7.20), and our search did not
+answer in 60 s.
+
+| 5148 | ours | ours, all variables decided | ABC `ifraig` |
+| :--- | ---: | ---: | ---: |
+| proved equal | 5688 | 5770 | 5685 |
+| denied by a model | 50 | 44 | 22 |
+| given up at 100 conflicts | 562 | 747 | 995 |
+| conflicts of the small solver | 33126 | 39238 | 43112 |
+
+(ABC read the circuit from an AIG of the clauses.) ABC's small solver decides
+every variable it holds; ours decides only those below the two gates, which is
+the first column. 12257 gates are merged by equal inputs, without a proof. Two
+things decide this file:
+
+* A gate that is merged by equal inputs, but whose twin was not proved equal to
+  the first of its class, is asked again. The output is proved like that.
+* An AND can often be read from the same clauses with another variable as its
+  output. Taken in the wrong order, such readings push out more than ten gates,
+  and then not even the simulation sees that the output is constant. So the
+  gates that follow the numbering of the variables come first.
+
+**In the attempt of section 7.21** it runs first, with a limit of its own, 400
+ticks per literal of the file: 5148 needs 303, or 108 million, where each of the
+others may spend 16 million. All other settings are the same in both columns, 60 s of processor time:
+
+| file | attempt without it | with it |
+| :--- | ---: | ---: |
+| hardware-model-checking/5148 | - | 4.7 s |
+| belpyramid-puzzle/09cd | 2.0 s | 0.3 s |
+| hardware-model-checking/3b5d | 0.9 s | 7.3 s |
+| multiplier-verification/03e8 | 0.8 s | 1.0 s |
+| files answered, of 39 | 17 | 18 |
+
+No file is lost, no answer was wrong, and `sv_check` accepted every log. The
+search after a dropped attempt is the same one, conflict for conflict. 3b5d
+is dearer because congruence closure alone answers it.
+
+**What a dropped attempt costs**, on the 31 files where both end without an
+answer (measured with `budget=5000`, reading the file included):
+
+| | mean | median | worst |
+| :--- | ---: | ---: | ---: |
+| without it | 1.85 s | 1.01 s | 7.7 s |
+| with it | 2.25 s | 1.05 s | 10.1 s |
+
+Most of it is two files, grs-fp-comm/3ef7 (4.7 s to 9.2 s) and 5691 (2.8 s to
+7.5 s), where the limit ends it. Their equal words are chance: without the limit
+over 10000 models deny a pair on each, and 4 and 3 pairs are proved for 1000
+million ticks.
+On independent-set-reconfiguration/2757 it finds no pair, and the attempt takes
+10.1 s instead of 7.7 s.
+
+### 7.23 The choice is on, and a file that builds its circuit twice is fraiged for the search too (#4731)
+
+Measured on 2026-12-30, one seed, vivification off, 60 s of processor time a run.
+
+**Fraiging in the general search** (`fraig=1000000`), on 18 files made of gates and
+two shuffled copies of each: answered runs of three, and the median time where
+all three were answered.
+
+| file | gates proved equal | without | with |
+| :--- | ---: | ---: | ---: |
+| belpyramid-puzzle/09cd | 10.8 % | 3 (1.2 s) | 3 (0.7 s) |
+| crafted-cec/e7ad | 9.7 % | 0 | 3 (12.2 s) |
+| algorithm-equivalence-checking/1a92 | 9.2 % | 0 | 0 |
+| crafted-cec/0876 | 8.9 % | 1 | 3 (9.6 s) |
+| summle/6ef0 | 2.9 % | 3 (19.5 s) | 3 (28.2 s) |
+| cryptography-simon/8428 | 2.5 % | 3 (11.5 s) | 1 |
+| cryptography-simon/8af3 | 2.1 % | 3 (3.9 s) | 1 |
+| multiplier-verification/03e8 | 0.1 % | 3 (1.8 s) | 2 |
+| multiplier-circuits/362d | 0 | 3 (1.6 s) | 3 (7.2 s) |
+| multiplier-circuits/90be | 0 | 2 | 1 |
+| purdom-instances/d07b | 0 | 2 | 2 |
+| polynomial-multiplication/557d | 0 | 2 | 2 |
+| polynomial-multiplication/7e58 | 0 | 2 | 2 |
+
+(Neither answers a run of fermat/e207, miter/1d90, miter/539a, sum-of-3-cubes/7a04
+and multiplier-verification/3ec8, each at 1.1 % or less.) The second column is what the
+small solver proved, not what equal inputs merge: of the gates of summle/6ef0 those
+are 15 %, of sum-of-3-cubes/7a04 as many, and neither gains. A file above the gap builds one function in two ways over
+much of its circuit; congruence closure cannot see that.
+
+**So the attempt says it**: where it is dropped and fraiging proved at least 5 % of
+the gates equal, the general search fraigs too. The threshold lies in a gap from
+2.9 to 8.9 %, but the files above it are of three families only.
+
+**Symmetries** (#4448, called for by the profile), on 7 files and two
+shuffled copies of each: fpga-routing/1890 is answered in 3 of 3 with them and in
+none without, edge-matching/64cb in 3 of 3 and 2 of 3, the other five never. A single run of
+64cb is slower with them: 17.1 s against 8.8 s.
+
+**All 128 files with the choice**: 41 answered, 38 without it, none wrong; kissat 43.
+
+| file | without | with |
+| :--- | ---: | ---: |
+| bitvector/9b5f | - | 0.5 s |
+| hardware-model-checking/5148 | - | 5.0 s |
+| fpga-routing/1890 | - | 5.2 s |
+| crafted-cec/e7ad | - | 7.2 s |
+| hardware-model-checking/3b5d | - | 10.0 s |
+| termination-analysis/ad9e | 22.6 s | 0.4 s |
+| crafted-cec/0876 | 3.0 s | 7.6 s |
+| edge-matching/64cb | 8.8 s | 17.1 s |
+| erdos-discrepancy/9dcb | 50.6 s | - |
+| hidoku/6147 | 53.2 s | - |
+
+The last two are not the choice's: both searches have the same conflicts (225480 and
+745412), and the run with it was on a busier machine. Reading the profile takes
+0.9 s at most. **The choice is the default of the rod's `xor` engine**; `choose=0`
+turns it off.
+
+**The milestones, by the same run**: no answer is wrong, but three satisfiable
+files of `tests/solver/milestones.txt` need more conflicts than their line
+allows: ktf/86173292 157395 (13000 allowed), purdom-instances/d07b7175 170993
+(49000) and school-timetabling/1d18837c 104670 (55000). All three needed exactly
+as many before the choice was on, so it is not the cause; the budgets are of
+2026-12-24, before the changes of sections 7.13 to 7.22. They stand unchanged.
+
+### 7.24 What each mode owns, and what a restart keeps, as in kissat (#6315)
+
+Measured on 2026-12-30, vivification off, 60 s of processor time a run. Looked for
+with the three files of the milestones over budget (section 7.23): shuffled
+copies of each, since one run of one file says little. Six differences to kissat
+4.0.5 were found in `src/mode.c`, `src/restart.c`, `src/rephase.c` and `src/decide.c`;
+five are taken over, and one is measured to go further than kissat does.
+
+**On 12 copies of ktf/86173292**: all of them together, and each left out alone
+(PAR-2 counts an unanswered run as 120 s).
+
+| search | answered | PAR-2 |
+| :--- | ---: | ---: |
+| before | 6 of 12 | 79.2 s |
+| **the six below** | **12 of 12** | **30.0 s** |
+| without the targets kept from one stable mode to the next | 6 of 12 | 72.4 s |
+| without the part of the trail a restart keeps | 10 of 12 | 41.6 s |
+| without new averages of glue in each mode | 9 of 12 | 54.5 s |
+| without variables true at first | 9 of 12 | 53.9 s |
+| without the longer interval of focused restarts | 5 of 12 | 80.3 s |
+| without each mode's own activities | 10 of 12 | 44.1 s |
+| with a rephasing interval that grows by the cube of the logarithm too | 11 of 12 | 34.3 s |
+
+* The interval of focused restarts is `restart_int + log10(restarts + 9)`, rounded
+  down; kissat's is one conflict shorter. The last row is kissat's rule and did not pay here.
+* **One technique alone did not show it**: targets kept, alone, answered 4 of 6
+  where the old search answered 5.
+
+**On two copies each of the 38 files answered near the limit** by the old or the new search:
+43 of 76 before, **53 of 76** after, PAR-2 63.9 s and 52.7 s, no answer wrong.
+Slower on both copies: edge-matching/64cb, fpga-routing/1890, multiplier-circuits/362d,
+summle/6ef0. Slower on one: maximum-constraint-partition/53c2 (8 s, then unanswered),
+random-csp/9b99 (18 s, then unanswered; its other copy the reverse).
+Each of the six left out alone on two copies of four of these (53c2, 362d, 9b99, 64cb)
+names no culprit: without the averages of each mode 53c2 and 64cb come back, but 362d is
+at its slowest; the others move answers about in no order. It is scatter, not one part.
+
+**On all 128 files**, with two trial rules more for files whose attempt is
+dropped: 44 answered, 41 before, kissat 43; none wrong. New are edge-matching/cbd0,
+erdos-discrepancy/9dcb, purdom-instances/e318, puzzle/a2fe, random-modularity/59fc,
+unknown-cases/2de9 and /3bfa; lost are argumentation/1656, edge-matching/64cb,
+ensemble-computation/67aa and pythagorean-triples/4c7e. No copy of the first is
+answered before or after, so its answer was luck. The two rules are not taken over: on 16 runs of
+files made of gates they answered 7 where the search without them answered 9, and on 6 copies of
+purdom-instances/d07b7175 4 where it answered 5 (either rule alone 4 and 5).
+
+**school-timetabling/1d18837c gains nothing**: 2 of 12 copies before and after, and
+neither more walking, nor no elimination, nor a gentler reduction moves it by
+more than one copy of six. kissat answers 3 of 6, and turning off its warm-up,
+bumping of reasons, reordering, chronological backtracking or walk loses none of
+them, so no single one of these is what it has over us. It makes about 6100 conflicts a
+second there, ours 4200, with 65 decisions a conflict against 100.
+
+**The milestones** stand unchanged: the three files are still over their lines.
+
+### 7.25 Chronological backtracking: built, off by default (#4440)
+
+**Chronological backtracking** follows kissat's `src/backtrack.c` and `src/analyze.c`:
+where a conflict would jump back more than `chrono=N` levels, the search goes
+back one level only, and the trail may then hold literals below others of a
+higher level. Measured on 2026-12-31 on the 76 runs of section 7.24 (two copies
+each of 38 files, 60 s of processor time), against the same search without it.
+The trial with the glue averages kept as kissat keeps them (without the conflict's own
+level, and one pair for each mode) belongs to it, since kissat runs both together:
+
+| search | answered | PAR-2 |
+| :--- | ---: | ---: |
+| **without** (the default) | **53 of 76** | **52.7 s** |
+| `chrono=100`, kissat's limit | 46 | 63.0 s |
+| the same with kissat's averages | 46 | 61.2 s |
+
+No answer was wrong. With `chrono=100` one run of school-timetabling/1d18 is gained
+and eight are lost: edge-matching/64cb and /cbd0, erdos-discrepancy/9dcb,
+influence-maximization/9316 (both copies), random-csp/9b99, random-modularity/59fc
+and unknown-cases/2de9. It does what it was built for on the file it was sought
+for (on one copy of 1d18, 60 000 conflicts in 17 s in place of 31 s), and that is
+not what most files wait for. So `chrono=0` stays the default.
+
+**A logarithm that was one short.** The interval of focused restarts
+(section 7.24) was measured in a trial that rounded `log10(restarts + 9)` down exactly;
+the code brought over used an estimate that gave 0 for 10 and 1 for 100. At those counts
+the search restarted one conflict early and went another way from there on.
+`sv_sat_tens` counts the digits, and on 7 of 7 files checked the default now takes the
+same decisions, propagations, conflicts and restarts as the trial, so the figures of
+section 7.24 hold for the code.
+
+**Where the core stands against kissat.** All 128 files, one run each, 60 s of
+processor time, four runs at once, measured on 2026-12-31 with the search of commit
+8b78f863b4 at its defaults (the choice of section 7.23 on) and with kissat 4.0.5:
+
+| files | ours answered | ours PAR-2 | kissat answered | kissat PAR-2 |
+| :--- | ---: | ---: | ---: | ---: |
+| 90 used for tuning since the start | 35 | 78.5 s | 34 | 80.5 s |
+| 38 first used in section 7.20 | 8 | 96.7 s | 10 | 93.6 s |
+| **all 128** | **43** | **83.9 s** | **44** | **84.4 s** |
+
+No answer is wrong and no two disagree. 35 files are answered by both, 18 of them faster by ours.
+Only ours answers crafted-cec/0876, erdos-discrepancy/9dcb, oddball-weighing/296f and /1c30,
+polynomial-multiplication/7e58, tseitin-formulas/42f1 and unknown-cases/2de9 and /3bfa.
+Only kissat answers battleship/d88c, diagnosis/9a83, edge-matching/64cb,
+fixed-shape-random/474e, hgen/2d0c, hardware-verification/d672, hidoku/6147,
+random-csp/72a0 and school-timetabling/24bd.
+
+So the two are level here, within what one run a file can tell: kissat itself
+answered 43 in the run before. It does not say that they are level in the competition.
+The sample holds only files of at most 2 MiB, the limit there is 5000 s, and the 38 files,
+where kissat is ahead, have been looked at too since section 7.20. A run with a
+long limit has not been made yet.
+
+### 7.26 The profile names a file's parts, and three more kinds of file (#6347)
+
+**What the profile says now** (`sv_profile.nika`, `sv_parts.nika`), of the clauses
+as given and with nothing searched: the parts without a shared variable, what
+the XORs, the gates and the at-most-one groups own, the implications of the
+binary clauses, and the variables that are always together. A clause that covers
+an exactly-one group is no AND's any more. Counted on 2026-12-31 on the 128 files
+of the SAT Competition 2025 sample, each with `xor:budget=1`:
+
+| branch | before | now |
+| :--- | ---: | ---: |
+| gates | 37 | 37 |
+| domains | 15 | 21 |
+| uniform | 4 | 8 |
+| implications | | 8 |
+| symmetry | 7 | 7 |
+| general | 65 | **47** |
+
+* **Domains by their variables** (at least 90 % under a group that a clause
+  covers, at least 90 % of the other clauses binary): random-csp/72a0, rbsat/780b
+  and /a860, subgraph-isomorphism/5c29, unknown-cases/2de9, argumentation/00d5.
+  They have 99 or 100 % of the variables and 96 to 100 % of the clauses; the next
+  file has 66 % of the variables (at-least-two-sol/4ba2).
+* **Uniform with two adjacent lengths**: fixed-shape-random/474e and /4c30,
+  generic-csp/36ba, subset-cardinality/b628, all of three and four literals.
+* **Implications** (at least half the clauses binary, under a tenth of those in a
+  group): argumentation/1656, mechanical-master-key/3958 and /3cda,
+  oddball-weighing/1c30 and /296f, p-center/1a93 and /2412, unknown/967b. The
+  longest chain is 1 to 4 implications in the first five and 298 to 568 in the
+  p-center files and unknown/967b; p-center/1a93 has one cycle of 2720 literals.
+* **Groups before gates** changed the gates counted in 39 files and no file's
+  branch. The largest falls: mutilated-chessboard/4574 from 58 % of the clauses
+  in gates to none (it takes the symmetry branch before the gates are asked),
+  hamiltonian/22df and /695d and unknown-cases/3bfa from about 40 % to none,
+  diagnosis/9a83 from 20 % to 2 %.
+
+**Parts without a shared variable.** 14 files have more than one at the start.
+In eleven all parts but one are single variables of a unit clause or a few
+clauses, and one round of inprocessing leaves one part:
+
+| file | parts at the start | largest (variables, clauses) | second | after the first round |
+| :--- | ---: | ---: | ---: | :--- |
+| station-repacking/e2d2 | 69 | 20476, 603701 | 1936, 41585 | 45 parts: 50431, 191874 and 3975, 12960 |
+| station-repacking/a2ca | 66 | 20717, 608428 | 2126, 48042 | 42 parts: 50791, 192249 and 4591, 15827 |
+| fpga-routing/1890 | 2 | 110, 561 | 110, 561 | 2 parts: 84, 410 and 81, 389 |
+| grandtour-puzzle/3f67 | 294 | 750, 3356 | 1, 1 | 1 part |
+| cryptography/9971 | 240 | 598, 5266 | 1, 1 | 1 part |
+| summle/6ef0 | 213 | 44127, 183968 | 608, 1462 | 1 part |
+| maximum-constraint-partition/53c2 | 22 | 30231, 123381 | 1, 1 | 1 part |
+| mutilated-chessboard/4574 | 5 | 756, 2552 | 1, 1 | 1 part |
+| circuit-multiplier/9ea8 | 3 | 1100, 21595 | 1, 1 | 1 part |
+| circuit-equialence-checking/b18b, circuit-equivalence-checking/16ff and /31e8, grs-fp-comm/3ef7 and /5691 | 2 | all but one variable | 1, 1 | 1 part |
+
+After the round the variables of station-repacking are more than the file's:
+variable addition has defined new ones. The round was counted on 118 files, 67
+with `budget=600` and 51 with `budget=1500` (independent-set/2bdf had two
+rounds by then); ten files are answered before the first. No file of one part
+at the start has two after the round. So three files of 128 fall into parts a
+specialist could take one by one: both of station-repacking, where the largest
+part holds two thirds of the variables, and fpga-routing/1890, two halves of the
+same size.
+
+**What each structure owns**, in per cent of the clauses, and the variables in
+the clauses of more than one owner, in per cent of the variables:
+
+| owner | file | its clauses | variables shared |
+| :--- | :--- | ---: | ---: |
+| XORs | coloring-mycielski-graph/4822 | 91 % | 96 % |
+| | cryptography/9971 | 83 % | 49 % |
+| | cryptography-simon/8428 | 69 % | 60 % |
+| gates | crafted-cec/0876 | 99 % | 1 variable |
+| | bitvector/9b5f | 98 % | 1 % |
+| | belpyramid-puzzle/09cd | 85 % | 16 % |
+| groups | fpga-routing/1890 | 98 % | 100 % |
+| | battleship/ed6d | 93 % | 100 % |
+| | station-repacking/a2ca | 70 % | 90 % |
+
+A gate file shares next to nothing with its other clauses; in a file of groups
+or XORs nearly every variable is in a clause of the rest too, so a specialist
+for the groups alone would share all its variables with the search.
+
+**Variables that are always together** (every clause with the one holds the
+other): every variable is in such a pair in ordering-principle-xor/22c8 (1560
+pairs) and /4f4d (1406) and xor_op/bea8 (1260), 204 of 352 in
+random-graph-xorsat/b543 (102 pairs), 936 of 3236 in random-circuits/8499;
+none of these has a rule yet.
+
+**Still in the general branch** (47): gate files under the share of 50 %
+(algorithm-equivalence-checking/389b, circuit-equivalence-checking/16ff and
+/31e8 and circuit-equialence-checking/b18b with 42 to 48 % in gates and XORs,
+gray_codes/4368 and maximum-constraint-partition/53c2 with 45 and 47 % in XORs);
+the files of pairs above; clauses of many lengths and no structure read
+(ramsey-numbers, waerden, reg-n, erdos-discrepancy, pythagorean-triples, ktf,
+stedman-triples, random-csp/9b99, random-circuits/e7ee, modcircuits,
+circuit-multiplier); groups under half the clauses with long clauses beside
+them (clique-coloring, coloring/08d5, relativized-pigeon-hole, set-covering,
+rooks, edge-matching/cbd0, hamiltonian-cycle, school-timetabling,
+at-least-two-sol); and mixtures (diagnosis/2407, planning/16c9,
+influence-maximization, belpyramid-puzzle/0205).
+
+**The cost**, counted with callgrind inside `sv_choose` with the symmetries and
+the polynomials off, on the three largest files:
+
+| file | literals | before | now | of it the four new readers |
+| :--- | ---: | ---: | ---: | ---: |
+| independent-set/41f5 | 6.2 million | 5378 million | 6514 million | 1044 million |
+| at-least-two-sol/cdf5 | 5.7 million | 3990 million | 4697 million | 556 million |
+| random-circuits/e7ee | 14.6 million | 676 million | 1642 million | 925 million |
+
+The new readers take 60 to 170 instructions a literal of the file; the parts
+30, the pairs 23, the owners 10 on random-circuits/e7ee. Most of the profile is
+what was there before: gathering the XORs takes 2516 million on
+independent-set/41f5. As processor time the profile is the difference of a run
+with and without it: 0.8 s on independent-set/41f5, 0.45 s on
+at-least-two-sol/cdf5, 0.13 s on random-circuits/e7ee.
+
+### 7.27 Pairs read as a function of two are rewritten before the search (#6349)
+
+Three files of the sample are a formula in which every variable was replaced
+by the XOR of two new ones: ordering-principle-xor/22c8 and /4f4d and
+xor_op/bea8. A clause of `k` variables is written as its `2^k` clauses, one
+per assignment of the pairs that makes it false: a positive literal as the two
+forms of equal signs, a negative one as the two of mixed signs. In each file
+the clauses of six literals are the transitivity of an order (two negative
+literals, one positive: 474 240 of 22c8's 477 680 clauses), those of four say
+that no two elements are before each other, and 40 clauses of three positive
+literals close it.
+
+`sv_twin.nika` reads, for each pair of variables that are always together
+(`sv_twins`), the clauses that agree in everything but the pair's two
+literals, and which function of the two they say: XOR, OR, AND, an OR with one
+side negated, each with its negation. A pair whose clauses all say one
+function gets a fresh variable defined as it, and each group of clauses
+becomes one clause over that variable. In the proof log the variable is a
+`Define` step with the four clauses of its truth table, and a group's clause
+follows by two `Learn` steps from the group and the definition, so the checker
+replays the rewriting against the file as given. A model is extended over the
+pairs from the fresh variables' values. Where at least 90 per cent of the
+variables lie in read pairs the file is of the branch `twins`, asked before
+the gates, whose setting `twin=1` switches the rewriting on; `NAME.twin=1`
+does so in another branch.
+
+Run of 2026-12-31, the rod at the commit of this section, `ulimit -t 60`, at
+most two at once; times are user plus system, and a second run of the same
+file differs by up to half a second:
+
+| file | pairs read | clauses before | after | with the branch | conflicts | time | with `twin=0` |
+| :--- | ---: | ---: | ---: | :--- | ---: | ---: | :--- |
+| ordering-principle-xor/22c8 | 1560 XOR | 477 680 | 60 100 | unsat, log accepted | 11 344 | 1.9 s | no answer in 60 s; 300 000 conflicts in 9.8 s |
+| ordering-principle-xor/4f4d | 1406 XOR | 408 044 | 51 357 | unsat, log accepted | 5 653 | 1.6 s | no answer in 60 s; 300 000 conflicts in 9.7 s |
+| xor_op/bea8 | 1260 XOR | 345 528 | 43 506 | unsat, log accepted | 7 144 | 0.9 s | no answer in 60 s; 300 000 conflicts in 6.0 s |
+
+Of the time, reading and rewriting with its log steps is about half a second:
+a run of one conflict takes 1.0 s on 22c8 where it took 0.5 s. kissat 4.0.5
+answers none of the three in 60 s (#6349).
+
+**The other files.** With one conflict, each of the other 125 files prints the
+line it printed before, the search's counters included; the branches are 37
+gates, 21 domains, 8 uniform, 8 implications, 7 symmetry, 3 twins and 44
+general, where 47 were general. Six more files have pairs, under the share:
+
+| file | variables | pairs of two | read with `twin=1` |
+| :--- | ---: | ---: | :--- |
+| random-graph-xorsat/b543 | 352 | 102 | 102: 31 OR, 30 AND, 41 OR with one side negated; 2492 clauses become 1000 |
+| summle/6ef0 | 58 055 | 6 | 6 XOR |
+| modcircuits/d932 | 574 | 6 | 5 OR, each group one clause |
+| random-circuits/8499 | 3236 | 290 | none |
+| random-circuits/e7ee | 468 | 19 | none |
+| clustered-random/6d35 | 1075 | 2 | none |
+
+**random-graph-xorsat/b543 is answered with `twin=1`**: `sat` without a
+conflict in 0.1 s, the model holding every clause as given, where the general
+branch has no answer in 60 s. What the rewriting leaves there is XORs, which
+the gathering then reads and eliminates. The file keeps the general branch:
+204 of its 352 variables are in pairs, under the share of 90 per cent. A
+share lower than that, or the rewriting in every branch, is not measured yet.
+
+In random-circuits/8499 the profile counts 675 pairs over 936 variables, but
+only 290 are two variables alone: the others are three or more that are always
+together, a function of three or more, which this reading does not take.
+
+**What it does not read.** A function written in its shortest clauses is not
+one of pairs that are always together: the negation of `a | b` beside `C` is
+`-a | C` and `-b | C`, each with one of the two. The reading takes the form
+with all assignments written out, as the three files have it.
+
+### 7.28 The rewriting in every branch, the profile again, and three or four together (#6354)
+
+Three things section 7.27 left open are built.
+
+**The rewriting wherever pairs are read.** The setting `twin` is 1 in every
+branch. A file's own branch, the one its profile names before any engine is
+asked, decides only whether the rewriting runs (`twin=0`, or `NAME.twin=0`
+for the files of one branch, switches it off). `twins` stays the name of the
+files with at least 90 per cent of their variables in read pairs.
+
+**The profile again.** Where the rewriting changed clauses, the profile is
+taken a second time, of the clauses it leaves, and the branch is chosen from
+that one; the stats line gives both profiles and
+`branch: X after twins (the file's was Y)`. The search for symmetries reads
+the rewritten clauses, and its breaks are logged after the rewriting's steps:
+a `Substitute` step is checked against the clauses alive, which are then the
+rewritten ones, so the reason of 7.27 for switching it off is gone. Two
+things are as before: a file whose gates are a multiplier's miter is not
+rewritten, and the polynomials are not asked about rewritten clauses, because
+their proof names the file's clauses by number; XOR lines in a file still
+switch the rewriting off.
+
+**Three and four together.** `sv_twins` hands out the classes of two to four
+variables that are always together, and a class is read as one function of
+all its variables where every group of clauses says that function or its
+negation. The definition is the truth table, a clause per assignment, and a
+group's clause follows by `Learn` steps that take the variables out from the
+last one. No file of the sample has such a class (below); the package's test
+has a pigeonhole with every variable the majority of three and one with the
+parity of four.
+
+**A function the file names already is left.** Where one group's rest is a
+single literal of the file and another's is its negation, that variable is
+the class's function: a gate whose inputs are in no other clause. Rewriting
+it would make an XOR of three, which the gathering reads, into an equivalence
+of two, which it does not. Seen in the package's test of a ring of 40
+parities: with its two such pairs rewritten, 76 of the 80 XORs were gathered
+and the refutation took 1014 conflicts where it takes none. The 6 XOR pairs
+of summle/6ef0 are of this kind and are left.
+
+**The count.** Run of 2026-12-31, the rod at the commit of this section,
+`budget=1`, `ulimit -t 60`, two at once, all 128 files of `target/satcomp`.
+Classes are handed out in 9 files and read in 5:
+
+| file | classes handed out | read | clauses before | after |
+| :--- | :--- | :--- | ---: | ---: |
+| ordering-principle-xor/22c8 | 1560 pairs | 1560 XOR | 477 680 | 60 100 |
+| ordering-principle-xor/4f4d | 1406 pairs | 1406 XOR | 408 044 | 51 357 |
+| xor_op/bea8 | 1260 pairs | 1260 XOR | 345 528 | 43 506 |
+| random-graph-xorsat/b543 | 102 pairs | 31 OR, 30 AND, 41 OR with one side negated | 2 492 | 1 000 |
+| modcircuits/d932 | 6 pairs | 5 OR, each group one clause | 118 394 | 118 394 |
+| summle/6ef0 | 6 pairs | none: the file names each XOR | 198 976 | 198 976 |
+| random-circuits/8499 | 290 pairs, 113 of three or four | none | 192 064 | 192 064 |
+| random-circuits/e7ee | 19 pairs, 27 of three or four | none | 1 040 416 | 1 040 416 |
+| clustered-random/6d35 | 2 pairs | none | 7 545 | 7 545 |
+
+The branch differs from before in four files: the three of 7.27 are `general
+after twins` where they were `twins` (their rewritten clauses, an ordering
+principle, have 2 to 3 literals, no gates and no groups, and each literal a
+colour of its own), and random-graph-xorsat/b543 is `gates after twins` where
+it was `general`. The branches are 38 gates, 21 domains, 8 uniform, 8
+implications, 7 symmetry and 46 general, where they were 37, 21, 8, 8, 7, 3
+twins and 44 general. Each of the 119 files in which nothing is handed out,
+and each of the 4 in which nothing is read, prints the search's counters it
+printed before.
+
+The files in which at least a tenth of the clauses are rewritten, with the
+full budget; times are user plus system:
+
+| file | with the rewriting | conflicts | time | with `twin=0` |
+| :--- | :--- | ---: | ---: | :--- |
+| ordering-principle-xor/22c8 | unsat, log accepted | 11 344 | 1.2 s | no answer in 60 s; 300 000 conflicts in 8.1 s |
+| ordering-principle-xor/4f4d | unsat, log accepted | 5 653 | 0.8 s | no answer in 60 s; 300 000 conflicts in 9.1 s |
+| xor_op/bea8 | unsat, log accepted | 7 144 | 0.8 s | no answer in 60 s; 300 000 conflicts in 7.0 s |
+| random-graph-xorsat/b543 | sat, the model holds the file's clauses | 0 | 0.2 s | no answer in 60 s; 300 000 conflicts in 7.8 s |
+
+In b543 the rewritten clauses are 250 XORs of three variables in 1000
+clauses; the second profile names them, the branch is that of the gates, and
+its attempt answers after the gathering and elimination without a conflict.
+In modcircuits/d932, 19 of the 118 394 clauses hold a read pair and each
+group is one clause, so the rewriting only renames `a | b`; the file has no
+answer in 60 s either way (300 000 conflicts in 14.7 s with it, 13.0 s
+without).
+
+**random-circuits/8499.** Nothing is read, and the result is the same either
+way: `sat` after 237 151 conflicts, 14.3 s with the reading and 12.7 s with
+`twin=0`, the same search. Its 192 000 clauses of 8 literals have 290 classes
+of two variables, 101 of three, 12 of four and 1 of five, but the groups of
+one class do not say one function. Of the groups of the pairs, 14 816 hold
+all four forms, 4 865 three of the four, 30 two and 1 one; of the classes of
+three, 1 625 groups hold all eight forms, 1 598 seven and 9 six. A group with
+all its forms says its rest alone: its clauses resolve to one clause without
+the class's variables. A group with all forms but one names one assignment
+of the class beside its rest. So a class there is a value of several, not
+one function, and what a transformation before the search would catch is
+another one: the complete groups resolved to their rests (about 55 900
+clauses fewer in 8499; in random-circuits/e7ee, with 1 040 384 clauses of 14
+literals, 107 155 complete groups of pairs, 38 403 of three and 6 272 of
+four, about 684 000 clauses fewer), which needs no fresh variable and whose
+log is the `Learn` chain of this section without the definition. Not built
+here.
+
+**What the reading costs.** Counted with callgrind on the three largest files
+of the sample, each a run of 10 000 conflicts (`budget=10000`):
+
+| file | instructions | `sv_twins` (the profile's, #6347) | `sv_twin_plan` |
+| :--- | ---: | ---: | ---: |
+| random-circuits/e7ee | 24 655 730 708 | 342 421 000 (1.39 %) | 421 390 447 (1.71 %) |
+| at-least-two-sol/cdf5 | 50 544 381 178 | 223 463 021 (0.44 %) | not called: no class |
+| independent-set/41f5 | 148 404 276 295 | 256 256 304 (0.17 %) | not called: no class |
+
+In e7ee, `sv_twin_plan` first cost 1 239 309 493 instructions (4.87 %): it
+visited each literal twice and compared the clauses of each class. It now
+visits each literal once, counts each class's clauses by form, and leaves a
+class whose forms have three different counts without comparing its clauses:
+where every group says one function or its negation, the forms that make it
+false are in as many clauses as there are groups of the one kind, the others
+in as many as of the other. The two together are 3.10 % of that run.
+
+### 7.29 Groups that hold every form are resolved before the search (#6355)
+
+The classes of random-circuits say no one function (7.28), but their groups
+say less than their clauses spell out. A group is the clauses of a class that
+agree outside it. Where it holds every form of the class's variables,
+`a | b | R`, `a | -b | R`, `-a | b | R` and `-a | -b | R`, its clauses say
+`R` alone; where it holds both forms of one variable with the others alike,
+they say the clause without that variable.
+
+**What is built.** After the reading, each class of two to four variables
+that was not read as a function is taken once (`sv_twin.nika`,
+`SvTwinRun.resolve`), and each of its groups is replaced by the fewest,
+shortest clauses that say the same: a clause that leaves variables of the
+class out stands for a cube of forms, the cubes that lie in the group's forms
+are tried from the widest, and one is taken where it holds a form no cube
+taken before does. A group with every form leaves its rest; one with all
+forms but one leaves a clause per variable of the class, each that variable
+in the sign of the one assignment left open, beside the rest; a group in
+which no two forms differ in one variable alone stays as it is. A complete
+group with an empty rest leaves the empty clause. No variable is defined and
+a model needs nothing: the clauses left say what the file says. In the log,
+each new clause is a `Learn` step from the group's clauses, with one learned
+clause between for every two variables left out, and the group's clauses are
+deleted; the log needs no definition, so a file that is only resolved keeps
+the lean replay beside the search.
+
+Each class is taken once, which is enough: two clauses that a later class's
+resolving leaves with one rest come from the clauses of one cube of that
+class, so the group they would form was there, form by form, when the earlier
+class was taken.
+
+The setting `resolve` is 1 in every branch; `resolve=0`, or `NAME.resolve=0`
+for the files of one branch, switches it off. Where clauses were resolved the
+profile is taken again as after a rewriting, and the stats line says
+`branch: X after resolving (the file's was Y)`, or `after twins and
+resolving`, and `resolved: N groups, M clauses fewer`.
+
+**The count.** Run of 2026-12-31, the rod at the commit of this section,
+`budget=1`, all 128 files of `target/satcomp`, against the rod of 7.28. Groups
+are resolved in three files; each of the other 125 prints the line it printed
+before, the search's counters included, with `resolved: 0 groups, 0 clauses
+fewer` added in the six that have classes:
+
+| file | classes handed out | groups resolved | clauses before | after | literals before | after |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| random-circuits/e7ee | 19 pairs, 27 of three or four | 135 176 | 1 040 416 | 433 785 | 14 565 408 | 5 798 589 |
+| random-circuits/8499 | 290 pairs, 113 of three or four | 22 523 | 192 064 | 124 769 | 1 536 064 | 943 621 |
+| clustered-random/6d35 | 2 pairs | 4 | 7 545 | 7 541 | 30 180 | 30 159 |
+
+The files of 7.27 and random-graph-xorsat/b543 are answered as in 7.28:
+`unsat` after 11 344, 5 653 and 7 144 conflicts, each log accepted, and `sat`
+without a conflict. The branch after the resolving is the file's own in all
+three (general, general, uniform). The clauses fewer are less than 7.28 estimated from the
+complete groups alone (684 000 and 55 900): a clause that lies in complete
+groups of two classes was counted there for both.
+
+With the full budget and a limit of 60 s (`timeout 60`), two runs at once on
+a machine that other runs shared; times are processor seconds (user plus
+system) of single runs:
+
+| file | `resolve=1` | conflicts | time | `resolve=0` | conflicts | time |
+| :--- | :--- | ---: | ---: | :--- | ---: | ---: |
+| random-circuits/e7ee | no answer in 60 s | | | no answer in 60 s | | |
+| random-circuits/8499 | sat, the model holds the file's clauses | 479 543 | 30.2 s | sat, the model holds the file's clauses | 237 151 | 14.5 s |
+| clustered-random/6d35 | no answer in 60 s | | | no answer in 60 s | | |
+
+So no file of the sample is answered that was not, and none is lost. On 8499
+the one run above is slower with the resolving, but the number of conflicts
+to its model is chance more than anything: the same file with nine other
+starts (`order=1`, `order=2`, `seed=1` to `seed=7`), each with and without:
+
+| start | `resolve=1` conflicts | time | `resolve=0` conflicts | time |
+| :--- | ---: | ---: | ---: | ---: |
+| as set | 479 543 | 30.2 s | 237 151 | 14.5 s |
+| `order=1` | 637 001 | 46.4 s | 627 783 | 49.3 s |
+| `order=2` | 177 429 | 7.0 s | 176 639 | 8.6 s |
+| `seed=1` | no answer in 60 s | | 199 867 | 10.6 s |
+| `seed=2` | 277 944 | 16.1 s | 488 493 | 37.2 s |
+| `seed=3` | 339 927 | 20.3 s | 390 851 | 24.0 s |
+| `seed=4` | 432 914 | 32.3 s | 175 679 | 10.0 s |
+| `seed=5` | 205 193 | 11.1 s | 345 910 | 26.2 s |
+| `seed=6` | 367 964 | 22.9 s | 443 150 | 32.3 s |
+| `seed=7` | 187 505 | 8.6 s | 207 713 | 9.5 s |
+
+Seven of the ten are faster with the resolving and three slower, one of those
+without an answer in 60 s; without it the ten take from 176 000 to 628 000
+conflicts. A conflict costs less with it (39 against 48 microseconds at
+`order=2`, 73 against 79 at `order=1`). The sample does not say that the
+resolving finds a model sooner, nor that it finds it later; `resolve` stays 1
+in every branch on that, and `general.resolve=0` is the switch should a
+larger sample say otherwise.
+
+**What it costs.** Counted with callgrind on random-circuits/e7ee, a run of
+10 000 conflicts (`budget=10000`), the rod at the commit of this section:
+
+| | `resolve=1` | `resolve=0` |
+| :--- | ---: | ---: |
+| the run | 21 414 456 424 | 24 760 644 847 |
+| the search (`SvSat.solve`) | 9 259 291 824 | 13 325 954 944 |
+| the profile's `sv_twins` (twice with the resolving) | 479 491 591 | 342 421 000 |
+| the reading (`sv_twin_start`) | 566 537 365 | 566 538 412 |
+| the resolving (`SvTwinRun.resolve`) | 464 493 573 (2.17 %) | |
+| its log steps written (`SvSat.resolve_apply` without the replay) | 359 488 701 (1.68 %) | |
+| its log steps replayed beside the search | 1 054 772 844 (4.93 %) | |
+| the profile again, without its `sv_twins` | 537 272 249 | |
+
+The run as a whole takes 13.5 per cent fewer instructions with the resolving,
+the search 30.5 per cent fewer. But the resolving itself is not under the 2
+per cent the issue set: 2.17 per cent for the groups alone, 8.8 per cent with
+its 392 169 `Learn` steps and 998 661 deletions written and replayed (the
+replay is the difference of `SvLog.stream_take` between two runs of one
+conflict), and the reading costs 145 M more than in 7.28 (421 390 447 there),
+for the number it now sums per clause. Three things were done about it on the
+way: the hash of a clause's rest is that sum less the class's own literals',
+so a class's clauses go into their groups by a table without a second look at
+their literals and without sorting (the resolving was 1 027 M before); a
+group's clauses are compared with its first place by place where they name
+their variables in one order; and the replay reads a deletion where it stands
+(1 481 M before). What is left is mostly the checker's: each learned
+clause of about 13 literals is checked with its hints, and the checker moves
+its clauses together each time a quarter of them is deleted, several times
+while 60 per cent of the inputs go. The two are not counted apart.
+
+**What else the groups say.** Counted on the files as given:
+
+| file | class of | groups | with every form | all but one | other |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| random-circuits/e7ee | 2 | 110 592 | 107 155 | 3 418 | 19 |
+| | 3 | 40 960 | 38 403 | 2 554 | 3 |
+| | 4 | 7 168 | 6 272 | 896 | 0 |
+| | 5 | 2 048 | 1 536 | 512 | 0 |
+| | 6 | 512 | 256 | 256 | 0 |
+| | 7 | 128 | 28 | 72 | 28 |
+| random-circuits/8499 | 2 | 19 712 | 14 816 | 4 865 | 31 |
+| | 3 | 3 232 | 1 625 | 1 598 | 9 |
+| | 4 | 192 | 3 | 186 | 3 |
+| | 5 | 8 | 0 | 4 | 4 |
+
+* **Classes of five to seven** (e7ee has 4, 2 and 1) are not handed out
+  (`SV_TWIN_WIDTH` is 4, the forms of a group one number of 16 bits). Their
+  1 820 complete groups are 32, 64 and 128 clauses each, 69 120 clauses that
+  would become 1 820.
+* **Nearly every group holds every form or all but one.** So a class there is
+  a value of several that the clauses name one assignment of: "the rest, or
+  the class is `α`". The resolving writes that as one clause per variable of
+  the class; a fresh variable for "the class is `α`" would make it one clause,
+  and the clauses of one class with different `α` then say an at-most-one over
+  those variables for nothing. Variable addition may find the same from the
+  resolved clauses; not measured.
+* **A clause is strengthened by another class's resolvent** where the order
+  of the classes used its partner up: after `f | 3 | R` is learned from two
+  clauses, `f | -3 | 4 | R` could lose `-3`. That is subsumption with
+  strengthening, which the search has between restarts.
+
+### 7.30 The branch `uniform` starts with a local walk, which leaves no trace where it fails (#5533)
+
+Eight of the 128 files of the sample are in the branch `uniform` (7.26). On
+one of them, hgen/2d0c, the local walk of `sv_probsat.nika` finds a model in a
+fraction of a second where the search takes 412 000 to 661 000 conflicts. The
+walk before the first decision (`walk_first=N`, at most `N` steps from the
+saved phases, #6345) was a setting; it is now the branch's default, with a
+second setting that says what a walk without a model leaves behind.
+
+**What a failed walk leaves to the search**, read from the code
+(`SvSat.probsat_first`, `SvProbsat.run`, `SvSat.probsat_load`):
+
+* **The saved phases.** The assignment with the fewest false clauses replaces
+  them where it has fewer than the start (all true). The focused mode decides
+  by them, and the first stable mode takes the saved phases of its start as
+  its targets.
+* **The walk's own counts**, which the later walks of the rephasing read:
+  the number of walks (the random numbers of a walk start from it, and every
+  second walk takes ProbSAT's `cb` for the clause length, the others 2, so
+  the first walk of the rephasing gets the other `cb`), and the flips so far
+  (a walk takes its false clauses in turn from that number on). The steps,
+  the walks that improved and the fewest false clauses are in the stats line
+  alone.
+* **Nothing else.** The walk assigns no variable and learns no clause. It
+  does not touch the best phases, the target phases, the activities, the
+  search's ticks or the ticks any schedule counts from, and the search has no
+  random numbers of its own: the seed is the walks'.
+
+**The setting `walk_keep`.** With `walk_keep=1` a walk that left a clause
+false leaves both; with `0` the phases stay as they were and the counts are
+put back, so the search is the one without the walk. A walk that leaves no
+clause false keeps its phases either way. The stats line then says `not
+answered, the search as without it`. Checked on fixed-shape-random/474e and
+random-modularity/59fc, seeds 1 to 3, `budget=200000`: with
+`uniform.walk_first=50000000,uniform.walk_keep=0` each of the six runs prints
+the stats line of the run without the walk, every counter of it, with the
+branch's settings and the walk's result added; with `walk_keep=1` each has
+other decisions (450 840 against 477 496 on 474e, seed 1).
+
+**Measured.** Run of 2026-12-31, the rod at the commit of this section,
+`budget=3000000`, a limit of 60 s (`timeout 60`), three runs at once on four
+cores; conflicts to the answer, times are single runs; `-` is no answer in
+60 s. "As set" is no seed given. The walk's column is the false clauses its
+50 million steps left, of the file's clauses:
+
+| file | start | without the walk | | `walk_keep=0` (the default) | | `walk_keep=1` | | the walk left |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
+| hgen/2d0c | as set | 437 596 | 27.7 s | 0 | 0.03 s | | | 0 of 1 127 |
+| | `seed=1` | 631 348 | 39.8 s | 0 | 0.05 s | 0 | 0.05 s | 0 |
+| | `seed=2` | 661 188 | 46.6 s | 0 | 0.12 s | 0 | 0.15 s | 0 |
+| | `seed=3` | 412 656 | 23.6 s | 0 | 0.13 s | 0 | 0.13 s | 0 |
+| random-modularity/59fc | as set | 261 304 | 9.4 s | 261 304 | 11.3 s | | | 4 of 9 086 |
+| | `seed=1` | - | | - | | 439 517 | 24.8 s | 4 |
+| | `seed=2` | 835 072 | 50.0 s | 835 072 | 54.6 s | 520 560 | 31.2 s | 3 |
+| | `seed=3` | 672 761 | 37.1 s | 672 761 | 35.9 s | 297 192 | 14.4 s | 4 |
+| fixed-shape-random/474e | as set | - | | - | | | | |
+| | `seed=1` | 272 564 | 10.6 s | 272 564 | 12.4 s | 738 492 | 47.9 s | 14 of 8 496 |
+| | `seed=2` | 276 048 | 12.4 s | 276 048 | 12.5 s | - | | 8 |
+| | `seed=3` | - | | - | | - | | 11 |
+
+The other five (clustered-random/6d35, fixed-shape-random/4c30,
+generic-csp/36ba, ramsey-numbers/1b84, subset-cardinality/b628) have no
+answer in 60 s in any of the ten runs each; their walks left 7 to 15 of 7 541,
+10 to 15 of 8 496, 55 to 60 of 13 289, 11 to 12 of 6 120 and 1 of 606 clauses
+false. A walk of 50 million steps takes 0.13 to 0.43 s on the seven files it
+does not answer (single runs of `budget=1`, the whole run), under one per
+cent of the limit.
+
+**The rule.** In the branch `uniform`, `walk_first` is 50 000 000 and
+`walk_keep` is 0; in the other branches they are 0 and 1 as before, so
+`NAME.walk_first=N` there is the walk of #6345.
+
+* **The steps**: hgen/2d0c needs 10.7, 41.0 and 35.9 million for the three
+  seeds, and 50 million cost at most 0.43 s on a file of the branch.
+* **`walk_keep=0`**: with the phases kept, 59fc gains a run (3 of 3 against 2
+  of 3) and 474e loses one (1 of 3 against 2 of 3), and the conflicts to a
+  model move by a factor of two to three in both directions. The two files
+  differ in what the walk reached, 3 to 4 false clauses of 9 086 against 8 to
+  14 of 8 496, but a threshold between those would be a fit to two files, and
+  subset-cardinality/b628, where the walk leaves one clause false, is not
+  answered either way. So nothing here says when the phases help; without
+  them the five runs of 59fc and 474e that answer without the walk answer
+  with it after the same conflicts, and hgen/2d0c is answered with no setting
+  given.
+
+Not built: several starts, clause weights, and leaving the walk out beside
+native XORs, which the walk does not know (it then leaves phases that hold
+the clauses alone; the search goes on from them).
+
+### 7.31 Decisions only where a gate asks for one (#6293)
+
+In a circuit a gate whose output nothing asks for needs no decision: its value
+follows from its inputs. Circuit solvers decide only at gates whose value their
+inputs do not yet justify (QuteSAT, Wu, Wu, Lai and Huang, DATE 2007). Our
+search decides every variable before it answers `sat`. `sv_just.nika` gets the
+circuit solvers' decisions out of the clauses: each irredundant clause is
+ordinary or part of the definition of one gate, and an open variable is
+*needed* where it stands in a clause no assigned literal satisfies that is
+ordinary, or part of a definition whose output is assigned.
+
+**The reading.** The definitions are found by the gate search of the
+elimination (`gate_rest`, `sv_gates.nika`: AND, choice, XOR of up to five) on a
+copy of the irredundant clauses without what level zero settles, the
+variables from the highest number down, at most one definition a variable,
+each clause in at most one, none that closes a cycle; before the first search
+and after each round of inprocessing. A variable with more than 4096 pairs of
+a clause of each sign is asked for an AND alone: without that the readings of
+polynomial-multiplication/557d took 180 million ticks in 20 000 conflicts,
+with it 23 million, for the same 56 693 definitions. The profile's own reading
+of the gates (`sv_profile.nika`) is not used for it: it reads the file's
+clauses once and keeps no outputs, and after a round of inprocessing the
+clauses are others.
+
+**Item 1, counted** (`just=1`: the search of `just=0`, each decision on a
+variable that is not needed counted). Run of 2026-12-31, the rod at c7ad1e18,
+on the 91 of the 128 files of the sample whose profile shows a gate (all 38 of
+the branch `gates`, 26 of `general`, 17 of `domains`, 5 of `implications`, 5 of
+`symmetry`), a limit of 60 s of processor time. 29 files were answered within
+it. The stats line is lost with a run that is stopped, so the 62 others were
+run again within 100 000 conflicts, and two of them
+(independent-set/41f5, multiplier-verification/3ec8) within 10 000: their
+counts are those of that many conflicts. The run is from before the limit of
+4096 pairs: the readings of independent-set/2bdf, 41f5 and waerden/4657 ended
+at their effort in it, and no longer do. "In definitions" is the share of the
+clauses at the first reading that are part of one:
+
+| family | files | branch | in definitions | decisions | not needed | share |
+| :--- | ---: | :--- | ---: | ---: | ---: | ---: |
+| bitvector | 1 | gates | 99 % | 5 686 | 3 334 | 58.6 % |
+| tseitin-formulas | 2 | gates | 75 % | 8 937 269 | 4 932 497 | 55.2 % |
+| termination-analysis | 1 | gates | 86 % | 3 571 | 1 461 | 40.9 % |
+| polynomial-multiplication | 2 | gates | 99 % | 6 738 199 | 2 589 044 | 38.4 % |
+| summle | 1 | gates | 50 % | 201 237 | 57 702 | 28.7 % |
+| hardware-verification | 1 | gates | 37 % | 528 367 | 48 553 | 9.2 % |
+| miter | 2 | gates | 100 % | 289 627 | 26 085 | 9.0 % |
+| grs-fp-comm | 2 | gates | 100 % | 875 355 | 77 822 | 8.9 % |
+| fermat | 1 | gates | 62 % | 260 817 | 20 822 | 8.0 % |
+| multiplier-circuits | 2 | gates | 49 % | 31 657 | 2 364 | 7.5 % |
+| coloring-clique | 1 | symmetry | 2 % | 852 778 | 63 539 | 7.5 % |
+| clique-coloring | 2 | general | 0 % | 8 982 492 | 643 153 | 7.2 % |
+| ensemble-computation | 1 | gates | 98 % | 251 942 | 17 804 | 7.1 % |
+| scheduling | 1 | domains | 2 % | 76 | 5 | 6.6 % |
+| sum-of-3-cubes | 1 | gates | 58 % | 159 239 | 6 132 | 3.9 % |
+| algorithm-equivalence-checking | 2 | gates, general | 45 % | 405 425 | 13 410 | 3.3 % |
+| multiplier-equivalence-checking | 2 | gates | 100 % | 284 317 | 8 708 | 3.1 % |
+| discrete-logarithm | 1 | gates | 60 % | 214 354 | 6 265 | 2.9 % |
+| maximum-constraint-partition | 1 | general | 57 % | 1 815 409 | 50 559 | 2.8 % |
+| coloring-mycielski-graph | 1 | gates | 91 % | 255 255 | 6 918 | 2.7 % |
+| cryptography | 1 | gates | 74 % | 103 651 | 2 805 | 2.7 % |
+| coloring | 2 | general, symmetry | 0 % | 751 605 | 18 558 | 2.5 % |
+| diagnosis | 2 | domains, general | 18 % | 587 637 | 12 492 | 2.1 % |
+| independent-set-reconfiguration | 1 | gates | 57 % | 1 083 525 | 14 672 | 1.4 % |
+| circuit-equialence-checking | 1 | general | 48 % | 323 704 | 3 978 | 1.2 % |
+| planning | 2 | domains, general | 17 % | 520 564 | 5 019 | 1.0 % |
+| purdom-instances | 2 | gates | 47 % | 869 416 | 6 288 | 0.7 % |
+| minimal-disagreement-parity | 1 | gates | 65 % | 99 044 | 651 | 0.7 % |
+| crafted-cec | 2 | gates | 90 % | 154 584 | 932 | 0.6 % |
+| school-timetabling | 2 | general | 3 % | 17 715 130 | 104 647 | 0.6 % |
+| multiplier-verification | 2 | gates | 67 % | 8 597 | 50 | 0.6 % |
+| independent-set | 2 | domains | 44 % | 293 774 | 1 366 | 0.5 % |
+| influence-maximization | 2 | general | 26 % | 417 714 | 1 796 | 0.4 % |
+| station-repacking | 2 | domains | 0 % | 336 818 | 690 | 0.2 % |
+| circuit-equivalence-checking | 2 | general | 41 % | 289 859 | 539 | 0.2 % |
+| oddball-weighing | 2 | implications | 0 % | 931 179 | 1 301 | 0.1 % |
+| belpyramid-puzzle | 2 | gates, general | 17 % | 204 694 | 255 | 0.1 % |
+| mutilated-chessboard | 1 | symmetry | 59 % | 232 153 | 229 | 0.1 % |
+| mechanical-master-key | 2 | implications | 20 % | 398 480 | 369 | 0.1 % |
+| modcircuits | 1 | general | 0 % | 140 541 | 115 | 0.1 % |
+| circuit-multiplier | 2 | general | 6 % | 340 482 | 213 | 0.1 % |
+| subgraph-isomorphism | 1 | domains | 0 % | 145 008 | 85 | 0.1 % |
+
+Under 0.05 %: gray_codes, at-least-two-sol, hamiltonian, pigeon-hole, edge-matching, argumentation, cryptography-simon, grandtour-puzzle, hamiltonian-cycle, puzzle, random-csp, rbsat, stedman-triples, unknown-cases, waerden. No decision at all, answered
+before the search: hardware-model-checking (2 files), random-graph-xorsat,
+belpyramid-puzzle/09cd, tseitin-formulas/42f1.
+
+By branch: `gates` 36.2 % of 21.7 million decisions (74 % of the clauses in
+definitions), `symmetry` 3.1 %, `general` 2.0 %, `domains` 0.2 %,
+`implications` 0.1 %. Five families have a tenth or more of their decisions on
+variables not needed, each one of the branch `gates`: bitvector,
+tseitin-formulas (41d1 alone; 42f1 is answered before the search),
+termination-analysis, polynomial-multiplication and summle. So the stop of
+item 1 does not apply, and `just=2` was built.
+
+What the count does not say: a decision on an input of the circuit is one on
+a variable not needed as long as no output above it is assigned, and on a
+miter the search that decides the inputs first can be the shorter one. Two
+adders of 16 bits that differ in one gate (`choose=0,rows=0,congr=0`):
+`just=0` 33 decisions and no conflict, all 33 counted as not needed; `just=2`
+128 decisions and 76 conflicts.
+
+**Item 2, built** (`just=2`). `pick` skips an open variable that is not
+needed and remembers it with the length of the trail. It returns to the heap
+where the output of a definition that reads it was assigned since (the trail
+is read for such outputs at the next decision, so propagation has no added
+work), and where a backjump cuts the trail below the length at which it was
+skipped. Where the heap is empty the skipped variables without a definition
+take their saved phase and each output the value its inputs force, inputs
+first, before the eliminated variables are set. Every restart that does work
+at level zero puts the skipped ones back, and the definitions are read again
+after a round of inprocessing. A variable of an XOR row that the clauses do
+not spell out counts as needed; a row the clauses spell out follows from
+them, as a learned clause does. (Counting every row's variables as needed,
+as the issue says it, left nothing to skip on a circuit of XORs: the rows
+gathered from the clauses name each of its variables.)
+
+**Item 3, measured.** Runs of 2026-12-31 and 2027-01-01, the rod at
+2a8436ba, `just=0` against `just=2` in every branch, a limit of 60 s of
+processor time, three runs at once on four cores that other work shared; times are processor time of
+single runs, PAR-2 counts a file without an answer as 120 s. No run of either
+setting answered against a file's stated status, with a model that breaks a
+clause or with a log that `sv_check` rejects (the rod prints `sat` and `unsat`
+only after those checks), and no file was answered `sat` by one setting and
+`unsat` by the other.
+
+The 91 files with gates, as set, split by the share of their clauses in
+definitions at the first reading; conflicts and decisions are summed over the
+files both settings answered:
+
+| files | | answered `just=0` | `just=2` | PAR-2 `just=0` | `just=2` | both | conflicts `just=0` | `just=2` | decisions `just=0` | `just=2` |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| branch `gates` | 38 | 18 | 19 | 68.0 s | 65.0 s | 17 | 772 162 | 842 443 | 4 386 684 | 2 980 113 |
+| other branches | 53 | 10 | 9 | 100.7 s | 103.0 s | 9 | 1 832 734 | 1 685 658 | 14 168 880 | 12 459 129 |
+| 90 % or more in definitions | 12 | 4 | 4 | 87.6 s | 84.5 s | 3 | 286 702 | 219 409 | 3 615 421 | 2 042 766 |
+| 50 to 90 % | 16 | 7 | 7 | 70.8 s | 69.7 s | 7 | 485 744 | 183 248 | 2 082 121 | 417 949 |
+| 10 to 50 % | 26 | 6 | 6 | 96.1 s | 96.9 s | 5 | 523 119 | 577 834 | 757 616 | 846 656 |
+| under 10 % | 32 | 6 | 6 | 100.7 s | 101.9 s | 6 | 1 309 331 | 1 547 610 | 12 100 406 | 12 131 871 |
+| answered before the search | 5 | 5 | 5 | 3.6 s | 3.4 s | 5 | 0 | 0 | 0 | 0 |
+| all | 91 | 28 | 28 | 87.1 s | 87.1 s | 26 | 2 604 896 | 2 528 101 | 18 555 564 | 15 439 242 |
+
+Answered by one setting alone, as set: `just=2` ensemble-computation/67aa
+(69 146 conflicts) and purdom-instances/d07b (153 775); `just=0`
+polynomial-multiplication/7e58 (210 623) and hamiltonian/22df (branch
+`domains`, 67 784 conflicts, 2.4 s). The other files outside the branch
+`gates` whose search changed: maximum-constraint-partition/53c2 (`general`,
+57 % in definitions) 376 348 conflicts against 16 105, which makes the fall
+of the 50 to 90 % row; influence-maximization/9316 139 478 against 114 366;
+school-timetabling/1d18 116 706 against 126 172; oddball-weighing/1c30
+631 756 against 833 680 and 296f 155 981 against 182 870. Three answered
+files of those branches have the same search, decision for decision
+(hamiltonian/695d, stedman-triples/6cd9, unknown-cases/2de9).
+
+**Other starts.** The 13 files of the branch `gates` that either setting
+answered and whose search changed were run again with `seed=1`, `2` and `3`
+(the seed is the walks', and moves the search after the first rephasing), and
+as two shuffled copies each (variables renamed, signs flipped, clauses and
+their literals reordered, by a script of the measurement). "Not needed" is the
+share of item 1; the conflicts are the least and the most of the starts
+answered:
+
+| file | in definitions | not needed | as set and 3 seeds: `just=0` answered | conflicts | `just=2` answered | conflicts | 2 copies: `just=0` | `just=2` |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| bitvector/9b5f | 99 % | 58.6 % | 4 | 504 | 4 | 509 | 0 | 0 |
+| crafted-cec/0876 | 91 % | 0.5 % | 4 | 67 426 to 82 592 | 4 | 41 932 | 2 | 2 |
+| crafted-cec/e7ad | 90 % | 0.8 % | 4 | 52 185 | 4 | 79 326 to 103 430 | 2 | 2 |
+| ensemble-computation/67aa | 98 % | 7.1 % | 0 | - | 3 | 69 146 | 0 | 1 |
+| multiplier-circuits/362d | 48 % | 6.4 % | 4 | 5 961 to 208 899 | 4 | 11 508 to 97 732 | 2 | 2 |
+| multiplier-circuits/90be | 49 % | 7.9 % | 3 | 10 565 to 107 751 | 3 | 16 981 to 69 177 | 2 | 2 |
+| multiplier-verification/03e8 | 67 % | 0.8 % | 4 | 89 | 4 | 88 | 2 | 1 |
+| polynomial-multiplication/557d | 99 % | 35.3 % | 4 | 8 283 to 203 606 | 3 | 176 968 to 196 931 | 0 | 0 |
+| polynomial-multiplication/7e58 | 99 % | 41.8 % | 4 | 21 089 to 210 623 | 1 | 82 016 | 0 | 0 |
+| purdom-instances/d07b | 48 % | 0.4 % | 3 | 181 074 to 322 955 | 3 | 153 775 to 192 053 | 2 | 1 |
+| purdom-instances/e318 | 46 % | 1.0 % | 3 | 87 774 to 359 538 | 1 | 341 178 | 1 | 0 |
+| summle/6ef0 | 50 % | 28.7 % | 4 | 56 122 to 140 253 | 4 | 17 441 to 98 849 | 2 | 2 |
+| termination-analysis/ad9e | 86 % | 40.9 % | 4 | 1 000 | 4 | 2 024 | 2 | 2 |
+
+Per start, the same 13 files:
+
+| start | answered `just=0` | `just=2` | PAR-2 `just=0` | `just=2` | both | conflicts `just=0` | `just=2` | decisions `just=0` | `just=2` |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| as set | 11 | 12 | 31.3 s | 22.5 s | 10 | 772 162 | 842 443 | 4 386 620 | 2 980 049 |
+| `seed=1` | 11 | 11 | 32.3 s | 28.5 s | 10 | 869 956 | 715 229 | 2 909 254 | 2 868 799 |
+| `seed=2` | 11 | 12 | 29.9 s | 20.1 s | 10 | 642 145 | 663 360 | 2 245 993 | 3 894 357 |
+| `seed=3` | 12 | 7 | 17.9 s | 58.7 s | 7 | 271 125 | 218 893 | 528 178 | 355 627 |
+| copy 1 | 9 | 7 | 47.9 s | 65.4 s | 7 | 873 789 | 704 506 | 1 649 212 | 1 001 372 |
+| copy 2 | 8 | 8 | 54.8 s | 57.1 s | 7 | 332 313 | 358 237 | 855 456 | 614 271 |
+
+Over the 78 runs `just=0` answers 62 and `just=2` 57; over the four starts of
+the files as given 45 and 42.
+
+**What it shows.**
+
+* **The decisions fall, the conflicts do not.** On the files both answer,
+  `just=2` makes a third fewer decisions in the branch `gates` as set and
+  9 % more conflicts; over the six starts the conflicts are lower in three
+  and higher in three.
+* **The share of item 1 does not say where it helps.** The two files of
+  polynomial-multiplication have 35 and 42 % of their decisions on variables
+  not needed and 99 % of their clauses in definitions: `just=0` answers all
+  eight starts of the files as given, in 8 283 to 210 623 conflicts,
+  `just=2` four, in 82 016 to 196 931. ensemble-computation/67aa has 7 % and
+  is the one file `just=2` alone answers, in three of four starts, and in
+  one of its two copies.
+* **Where the start does not move the search, the two settings differ by a
+  fixed factor either way**: crafted-cec/0876 41 932 conflicts against 67 426
+  to 82 592, its sister e7ad 79 326 to 103 430 against 52 185,
+  termination-analysis/ad9e 2 024 against 1 000 (its attempt).
+* **The spread between starts is wider than the difference between the
+  settings**: multiplier-circuits/362d takes 5 961 to 208 899 conflicts with
+  `just=0` and 11 508 to 97 732 with `just=2`.
+* **The definitions do not last.** Elimination by gates takes most of them
+  away in the first rounds: of the 56 693 definitions of
+  polynomial-multiplication/557d the last reading finds 1 274, of the 26 455
+  of crafted-cec/0876 1 363; after that `just=2` has little to skip there.
+  ensemble-computation/67aa keeps 7 979 of its 10 437.
+* **The reading is cheap**: 69 million ticks in 20 readings on
+  polynomial-multiplication/557d, whose search propagates 140 million
+  literals.
+
+**The default.** `just` stays `0` in the branch `gates` and in every other:
+no share of clauses in definitions marks files that `just=2` answers more
+of, so there is none to hold against other families, and the files of
+families not used before, which item 3 asks for that share, were not run.
+The setting stays for a branch to switch (`gates.just=2`). QuteSAT's 75 times
+were against the clause solvers of 2007; against a search with restarts,
+phases and elimination by gates the J-frontier is worth nothing measurable
+on these files. What could still be tried, not built: `just=2` with the
+gates kept from elimination, which is another search and costs the
+elimination's gain (7.8).
+
+### 7.32 The simplifications branch by branch: no branch's default changes (#4438, #4439, #4730, #4996)
+
+Since 2026-12-31 a simplification is a tool of the branches where it wins,
+not one default for all files. So each of the four that are built and off was
+measured in each branch of the profile (7.26), with the settings of one
+branch (`NAME.SETTING=N`, #6345).
+
+**What switches what**, read from the code (`sv_branch.nika`,
+`sv_inproc.nika`):
+
+| technique | settings | on means here | default in every branch | in the attempt of `gates` |
+| :--- | :--- | :--- | :--- | :--- |
+| vivification of learned clauses (#4438) | `vivify` | 70 | 0 | 0 |
+| the same with the clauses of the query (#4438) | `vivify`, `vivify_irr` | 70, 30 | 0, 0 | 0, 0 |
+| equal literals and failed literals of the binary clauses (#4439) | `subst`, `backbone` | 10, 20 | 0, 0 | 10, 20 |
+| equal gates by congruence closure (#4730) | `congr` | 1000 | 0 | 1000 |
+| sweeping (#4996, step 3) | `sweep` | 1000 | 0 | 1000 |
+
+Every branch but `gates` and `uniform` starts as a copy of the general one;
+those two differ in `attempt`, and in `walk_first` and `walk_keep`. The
+attempt of `gates` takes its five efforts from `sv_gates_simplify`, not from
+these settings: `gates.congr=1000` and the like set the search after a
+dropped attempt. `vivify` and `vivify_irr` hold for the attempt and the
+search alike. Blocked and covered clause elimination (#4996, steps 1 and 2)
+are not built: no setting, no code.
+
+**Measured.** Run of 2027-01-01, the rod at f37d5b0702, `budget=3000000`, a
+limit of 60 s of processor time for each run (`ulimit -t 60`), three runs at
+once; no seed given, `seed=1` and `seed=2`. The machine was shared and ran
+at a load of 6 to 28 on four cores the whole time, so a run took up to four
+times its processor time and no time is given: the figures are runs answered
+and conflicts. The file's branch is the one its stats line names.
+
+* **The files.** All 128 ran without a seed with everything off, with
+  `vivify=70` and with `subst=10,backbone=20`: 53 have an answer in one of
+  those, or in a run of the other seeds begun before the plan was cut. The
+  75 others (18 of `gates`, 15 of `domains`, 5 of `uniform`, 4 of
+  `implications`, 5 of `symmetry`, 28 of `general`) have none in the three
+  and were left out of the rest. That is less than planned (all files, three
+  seeds, two techniques before a file is left out); the whole plan would
+  have taken about twenty hours at that load.
+* **No answer was wrong**: none contradicts another setting's, every
+  refutation passed its checker and every model the clauses.
+
+Runs answered of those of the branch's files (three for each file), without
+and with the technique; in brackets the runs won and lost; then the
+conflicts of the runs answered both ways, with over without:
+
+| branch (files of 53) | `vivify=70` | `vivify=70,vivify_irr=30` | `subst=10,backbone=20` | `congr=1000` | `sweep=1000` |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| gates (20), 55 of 60 without | 55 (1, 1), x0.43 | 54 (2, 3), x0.68 | 57 (4, 2), x0.88 | 52 (1, 4), x0.81 | 54 (3, 4), x1.12 |
+| domains (6), 15 of 18 | 14 (1, 2), x0.46 | 14 (1, 2), x0.62 | 15 (0, 0), x0.99 | 15 (0, 0), x1.10 | 15 (0, 0), x1.00 |
+| uniform (3), 6 of 9 | 4 (1, 3) | 6 (1, 1), x2.38 | 7 (1, 0), x1.30 | 5 (0, 1), x1.00 | 6 (1, 1), x1.00 |
+| implications (4), 12 of 12 | 12 (0, 0), x1.08 | 6 (0, 6) | 11 (0, 1), x1.98 | 12 (0, 0), x1.69 | 10 (0, 2), x3.40 |
+| symmetry (2), 5 of 6 | 4 (1, 2), x1.08 | 5 (0, 0), x1.27 | 5 (1, 1), x0.94 | 4 (0, 1), x0.93 | 5 (1, 1), x1.02 |
+| general (18), 42 of 54 | 45 (8, 5), x0.85 | 44 (7, 5), x1.04 | 42 (5, 5), x0.89 | 45 (8, 5), x0.79 | 44 (5, 3), x0.96 |
+| all (53), 135 of 159 | 134 (12, 13), x0.78 | 129 (11, 17), x1.01 | 137 (11, 9), x1.06 | 133 (9, 11), x0.99 | 134 (10, 11), x1.20 |
+
+**Two cells looked like a gain, and two more seeds took both back.** In
+`gates`, `vivify=70` answers the same 55 runs with 0.43 times the conflicts,
+and `subst=10,backbone=20` two runs more. Both, and the two together, ran
+again on the 20 files with `seed=3` and `seed=4`, which played no part in
+finding them:
+
+| gates, 20 files | seeds as set, 1, 2: runs of 60 | conflicts | `seed=3`, `seed=4`: runs of 40 | conflicts |
+| :--- | :--- | ---: | :--- | ---: |
+| without | 55 | | 37 | |
+| `vivify=70` | 55 (1, 1) | x0.43 | 34 (0, 3) | x0.70 |
+| `subst=10,backbone=20` | 57 (4, 2) | x0.88 | 37 (2, 2) | x1.39 |
+| the three together | 56 (4, 3) | x0.73 | 38 (3, 2) | x1.43 |
+
+Over the five seeds vivification answers 89 runs of 100 against 92, and
+equal literals 94 with the same conflicts (x1.00): three runs fewer, two
+more.
+
+**What the figures say:**
+
+* **In `gates` a technique fits a file, not the branch.** Ten of the 20
+  files change at all, all ten satisfiable; the seven refuted ones and
+  three that need no conflict are answered alike with every setting. On
+  the ten the sign is the file's over the five seeds: vivification takes
+  purdom-instances/d07b from 181 074 to 347 170 conflicts to 4 122 in every
+  run, polynomial-multiplication/557d from 8 283 to 203 606 to 8 321 to
+  11 761, and crafted-cec/0876 to about half; it answers
+  purdom-instances/e318 in one run of five instead of three, loses a run of
+  multiplier-circuits/362d and adds a fifth to a half to
+  crafted-cec/e7ad. Equal literals answer ensemble-computation/67aa in three
+  runs of five, with vivification in all five, and nothing else does; they
+  take multiplier-circuits/362d from about 7 000 conflicts in four runs of
+  five to 10 847 to 290 718.
+* **In `implications` everything but vivifying learned clauses loses**, on
+  the two oddball-weighing files (7.15, 7.18): with `vivify_irr=30` neither
+  is refuted in any run; equal literals, equal gates and sweeping take 1.2
+  to 7 times the conflicts on them, and the first and the last lose one
+  and two runs of 1c30.
+  p-center/1a93 and 2412 take 1 and 5 conflicts with any setting, 0 and 2
+  with equal gates.
+* **In `domains` sweeping changes nothing**, not one conflict in 15 runs;
+  equal literals change two runs of one file (hamiltonian/22df); equal
+  gates take more conflicts in 6 runs and fewer in none
+  (scheduling/0e1d, 081f).
+* **In `uniform`, `symmetry` and `domains` the runs won and lost are one or
+  two satisfiable files each** (random-modularity/59fc, fixed-shape-random/474e,
+  edge-matching/64cb, hamiltonian/22df, unknown-cases/2de9), which are
+  answered in one to two runs of three with everything off as well.
+* **In `general` nothing separates**: 8 runs won and 5 lost for
+  vivification and for equal gates is what two settings of the same search
+  give on satisfiable files (7.19). Of its seven refuted files
+  vivification takes more conflicts on four
+  (ordering-principle-xor/4f4d and 22c8, set-covering/663b, reg-n/4635) and
+  fewer on reg-n/8285; sweeping leaves all seven at the same conflicts.
+  school-timetabling/1d18 and 24bd are answered in all three runs with
+  vivification, in two and in one without; stedman-triples/6cd9 in one run
+  without and in none with any of the five.
+
+**The rule, and the defaults.** A branch's default goes to on where the
+technique answers more runs, or the same runs with fewer conflicts; it
+stays off where it loses, and where it is, where the figures show nothing.
+
+| | gates | domains | uniform | implications | symmetry | general |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `vivify` | off: three runs fewer over five seeds | off: a run fewer | off: two runs fewer | off: more conflicts | off: a run fewer | off: nothing shown |
+| `vivify_irr` | off: a run fewer | off: a run fewer | off: more conflicts | off: six runs fewer | off: more conflicts | off: nothing shown |
+| `subst`, `backbone` | off: nothing shown | off: nothing shown | off: nothing shown | off: a run fewer | off: nothing shown | off: nothing shown |
+| `congr` | off: three runs fewer | off: more conflicts | off: a run fewer | off: more conflicts | off: a run fewer | off: nothing shown |
+| `sweep` | off: a run fewer | off: nothing changes | off: nothing shown | off: two runs fewer | off: nothing shown | off: nothing shown |
+
+"Nothing shown" is a difference in runs that the runs won and lost do not
+carry (a sign test over them, and over the runs with fewer and with more
+conflicts, gives p above 0.1), or one the two further seeds took back. So
+**every default stays as it was**: 0 in all branches, and in `gates` the
+attempt with its own five efforts (7.21). No cell of the 30 has a gain
+that holds.
+
+What this leaves is the finding of the first point: the files a
+simplification helps and those it harms lie in the same branch. To use
+vivification for purdom-instances/d07b and not for e318 takes something
+counted on the file that the profile does not count yet, or a second
+search with the other setting beside the first; neither is built, and
+neither is measured here.
+
+### 7.33 A tight count is learned before the search, as a sum of rows (#6359)
+
+Two files of the branch `domains` (7.26) have no short refutation by
+resolution and a short one by counting: battleship/d88c, a design in which 13
+groups of 13 literals, at most one true in each, stand against 169 clauses
+each of which needs one of them, and hidoku/6147, where the cells and the
+values of a path are each at most once. In both the count is tight: the
+groups allow `n` true literals, each satisfies at most `k` of `m` clauses, and
+`n·k = m`. Then every clause holds exactly one true literal and every group
+exactly one, and that two literals of a clause exclude each other is a clause
+resolution needs long to find. `sv_count.nika` reads such sets before the
+search and learns what follows; the setting is `count` (1 in every branch
+but `general`, 0 there; at first in `domains` alone, see *The other
+branches* below).
+
+**The log.** A DIMACS atom had no row: the log knew it as an atom that says
+nothing (`0 <= 0`). One new step, `AtomColumn(atom, column)`, reads such an
+atom as `1 - x <= 0` over a fresh integer column `x` and gives the column's
+two bounds `0 <= x <= 1`. From there the steps are those the log had: a
+clause is a row by `ClauseBound` ("its literals add up to at least 1"), rows
+are added by `Combine` and divided by `Round`, and a clause is read back from
+a row by `Farkas` with the literals it negates. The checker keeps for every
+bound whether it assumes a literal; a lemma over bounds that assume none
+needs no walk through the clauses and is accepted in the replay beside the
+search too. What is logged for a set:
+
+* a group's row "at most 1", from its binary clauses, one member at a time:
+  `t - 1` times the row of `t` members and the `t` clauses of the new one,
+  divided by `t`. A group said with helper variables (hidoku's cells: 18
+  groups of up to four literals a cell, linked by 17 helpers) is the sum of
+  its parts, in which the helpers cancel;
+* for a clause of the set, `k` times all groups and all other clauses: its
+  literals add up to at most 1, and each pair of them is a clause (the
+  exclusions);
+* for a group, all clauses and `k` times the other groups: it has a true
+  literal;
+* for a literal in fewer than `k` of the clauses, `k` times all groups and
+  all clauses: it is false;
+* where `n·k < m`, the same sum is `0 >= 1`: the empty clause.
+
+A sum is written as one `Combine` of the rows it started from, never of a
+sum multiplied again: `Combine` divides a row by the gcd of its numbers,
+and a product would not be found again.
+
+**What is read.** Groups are cliques of three literals or more in the binary
+clauses, of literals open at level zero, each literal in one group; groups
+linked by a literal and its negation are made one. Clauses are those whose
+open literals are all in groups. Covering clauses the file does not write
+are asked of unit propagation: of the groups of one size, the literals at
+one place; all of them false and a conflict gives the clause with its hints
+(hidoku's "some cell holds value v": 32 of 36 candidates). The count is
+taken for each set that hangs together, first of all clauses; where that
+says nothing and there are implied clauses, of those and the shortest clause
+within each group. The reading visits at most 4 binary clauses a literal of
+the file, the propagation and the rows at most 64 ticks a literal (4 million
+at least); where a bound ends it the stats line says `cut`.
+
+**Measured.** Run of 2027-01-01, the rod at the commit of this section,
+`budget=3000000`, a limit of 60 s, one run at a time, times of single runs.
+With `count=1` forced in every branch, the count alone (`budget=1`) finds a
+set with something to learn in 8 of the 128 files of the sample; in 44 more
+it reads groups and learns nothing (an implied clause that no tight set uses
+is taken out of the log again). Conflicts with the seed as set, 1 and 2;
+`-` is no answer in 60 s:
+
+| file | branch | learned | count=1 | count=0 |
+|---|---|---|---|---|
+| battleship/d88c | domains | 13 182 exclusions, 13 groups | unsat 14 / 14 / 14 (0.3 s) | - / - / - |
+| hidoku/6147 | domains | 10 869 exclusions, 360 units, 32 implied | unsat 1 / 1 / 1 (0.3 s) | - / - / - |
+| diagnosis/9a83 | domains | 1 504 units in 107 sets, 7 implied | - / - / - | - / - / - |
+| fpga-routing/1890 | symmetry | the empty clause | unsat 0 / 0 / 0 (0.3 s) | unsat 415 684 / 557 954 / 419 920 (6.8 s) |
+| edge-matching/cbd0 | general | 24 exclusions, 4 groups, 3 implied | - / - / - | - / - / - |
+| modcircuits/d932 | general | 1 group | - / - / - | - / - / - |
+| oddball-weighing/1c30 | implications | 37 units, 4 implied | unsat 559 477 / 579 964 / 849 683 | unsat 631 756 / 502 774 / 620 060 |
+| oddball-weighing/296f | implications | 3 units, 6 implied | unsat 133 802 / 136 356 / 126 094 | unsat 155 981 / 158 908 / 188 511 |
+
+The first two are the files the count was built for; each log is accepted,
+kept whole (`keep=0`) and replayed beside the search. fpga-routing/1890 is
+the pigeons of its channels, which the branch `symmetry` refutes by its
+breaks without the count (default: 415 684 conflicts). On the two oddball
+files the units are few and the difference is within what a seed does.
+The count was therefore on in `domains` alone at first.
+
+Of the 21 files of `domains`, 19 have groups and 3 a set with something to
+learn. Where nothing is learned the search is the one without the count: on
+scheduling/081f, scheduling/0e1d, planning/21b1, subgraph-isomorphism/5c29
+and argumentation/00d5, `budget=20000`, every counter of the stats line is
+the same but the log's steps (two to 86 more: implied clauses written and
+deleted) and the count of clauses learned that goes with them.
+
+**Cost.** Counted with callgrind, instructions. The largest file of the
+branch, independent-set/41f5 (2.9 million clauses), has two XOR rows, and
+beside XOR rows the count is not taken: a run of 10 000 conflicts is
+148 590 889 976, and the run to the first conflict differs by 11 618 between
+`count=1` and `count=0` (`bva=0`: 19 962 366 943 and 19 962 355 325). The
+largest file on which the count reads is puzzle/a2fe (17 MB): 81 groups,
+888 candidates asked, nothing learned, 544 174 599 (6 722 349 884 against
+6 178 175 285 to the first conflict, `bva=0`) of the 88 768 532 496 of its
+run of 10 000 conflicts, 0.61 %.
+
+**The other branches.** Run of 2027-01-01 over the 128 files, `budget=1`
+and `count=1` against `count=0`. The count reads groups in 52 files: 19 of
+`domains`, 20 of `general`, 6 of `implications`, 7 of `symmetry`, none of
+the 38 of `gates` and the 8 of `uniform`, whose stats lines are the same to
+the letter. In the 44 files where it reads and no set is tight, every
+counter of the stats line is the same in 26; in 18 the log has two steps
+more for each implied clause (written and deleted, 1 to 43 clauses) and the
+count of clauses learned is higher by as many, nothing else. With
+`budget=2000` the same holds for the 44: the same decisions, propagations
+and conflicts.
+
+What the count costs, as the instructions to the first conflict with it
+less those without it, against a run of 10 000 conflicts with it
+(callgrind):
+
+| file | branch | the count | run of 10 000 conflicts | share |
+|---|---|---:|---:|---:|
+| random-circuits/e7ee (64 MB, the largest) | general | 92 001 | 21 394 450 865 | 0.0004 % |
+| at-least-two-sol/cdf5 (39 MB) | general | 13 662 | 50 463 456 466 | 0.00003 % |
+| diagnosis/2407 | general | 1 593 241 028 | 31 659 902 415 | 5.03 % |
+| school-timetabling/24bd | general | 929 896 337 | 47 155 132 585 | 1.97 % |
+| rooks/1b3c | general | 464 947 985 | 37 357 372 052 | 1.24 % |
+| diagnosis/9a83 | domains | 2 001 387 835 | 18 317 597 160 | 10.93 % |
+| oddball-weighing/1c30 | implications | 234 111 208 | 23 666 019 905 | 0.99 % |
+| oddball-weighing/296f | implications | 192 134 391 | 19 266 456 796 | 1.00 % |
+| edge-matching/64cb | symmetry | 23 477 324 | 9 275 640 306 | 0.25 % |
+| independent-set-reconfiguration/2757 | gates | 19 448 | 93 653 640 952 | 0.00002 % |
+| generic-csp/36ba | uniform | 922 706 | 5 301 459 473 | 0.02 % |
+
+The three largest files of the sample (the first two and
+independent-set/41f5 above) have no group or XOR rows, and the count costs
+nothing there. The files on which it works most are those of many small
+groups: diagnosis/2407 has 7 336 groups, learns nothing, and the count is a
+twentieth of its run; it is the file of the most work in `general`, as
+school-timetabling/24bd and rooks/1b3c are the next. In `implications` and
+`symmetry` the files of the most work (oddball-weighing, edge-matching/64cb)
+stay at a hundredth; in `gates` and `uniform` the largest files read no
+group. diagnosis/9a83 in `domains`, where the count was on already, pays a
+tenth and learns 1 504 units without an answer.
+
+The count is therefore on in every branch but `general`: in `symmetry` it
+refutes fpga-routing/1890 without a conflict, in `implications`, `gates`
+and `uniform` it costs a hundredth at most where measured, in `domains` it
+stays as it was, and in `general` it answers no file of
+the sample (edge-matching/cbd0 and modcircuits/d932 learn clauses and stay
+open) and costs up to a twentieth. Not measured: the share on every file,
+and what would make the reading of many small groups cheaper.
+
+**Not built.** The candidates for implied clauses are the places of groups
+of one size only; two literals are no group; a literal is in one group; `k`
+is the largest number of clauses a literal is in, so a set in which the
+literals differ has slack unless the few are the units. Neither the VeriPB
+nor the DRAT export says the rows yet, so the program of the competition
+(`sv_cnf_run`) runs without the count. The rows are what a cardinality read
+from a counter needs next (independent-set: a one-hot counter bounded by the
+cliques' rows): the counter's clauses as rows over the same columns, and a
+sum that is not tight but contradicts the bound.
+
+### 7.34 Joints: no file of the sample is cut by sixteen variables (#6366)
+
+The parts of a file that share no variable (7.26, #6347) are three
+files' worth, and where they exist the hard part stays whole. The next
+question is whether a part has joints: a variable, or a few, whose fixing
+leaves pieces that share nothing, so that a cut by cases would hand each
+piece to the method that fits it. A cut pays only where the pieces are much
+smaller than the whole; `2^w` cases of a cut of `w` variables that leave the
+part as large as it was multiply the work. `sv_joints` (`sv_parts.nika`)
+counts three things for the largest part, in the profile and again on the
+search's clauses after the first round of inprocessing (units, substitution
+and elimination applied, learned clauses left out):
+
+* **Joints of one variable**: the articulation points of the graph with a
+  node for each variable and each clause, by one depth-first visit. This
+  count is exact. The best is the one that leaves the smallest largest
+  piece.
+* **A cut by occurrences**: the variable in the most literals of the largest
+  piece is taken, and the largest piece of the rest looked at again, until
+  it is at most half the part or 16 variables (`SV_JOINT_WIDTH`) are taken.
+* **A cut by layers**: the part is laid in layers by a breadth-first visit
+  from a far variable (the last one a visit from any variable reaches). No
+  clause spans a layer, so whole layers cut. The layers taken are the
+  lightest ones that leave no run of layers between them above half the
+  part (one pass with a window over the layers).
+
+The last two are bounded searches and find a cut, not the thinnest: "none
+found" is what these two ways see, not a proof that a part has no cut of 16
+variables. A cut counts only where it leaves two pieces and none above half
+the part.
+
+**The text.** After the parts, in the profile and in `left:`:
+`..., 168 joints of one variable, the best leaves 3003 of 3013 variables in
+the largest of 2 pieces, no cut of 16 variables by occurrences (2997 of 3013
+left in the largest piece), the thinnest cut by layers takes 353 variables`;
+where a cut is found, `a cut of 6 variables by layers leaves 90 in the
+largest of 2 pieces`. No branch is chosen from it.
+
+**Counted.** Run of 2027-01-01 over the 128 files, with the work limit at
+400 million visits so that every file but one is read whole; the profile
+with `budget=1`, the clauses after the first round with `budget=3000` (no
+round runs before 500 conflicts; 114 files have one, the other 14 are
+answered before). Files with a cut of at most 16 variables that leaves no
+piece above half: **none**, in the file or after the round, by any of the
+three ways.
+
+| branch | files | with joints of one | thinnest cut by layers: least | median | after the round: files | with joints of one | least | median |
+|---|---|---|---|---|---|---|---|---|
+| domains | 21 | 3 | 63 | 835 | 18 | 2 | 131 | 1 633 |
+| gates | 38 | 9 | 56 | 2 215 | 30 | 1 | 64 | 1 212 |
+| general | 46 | 4 | 104 | 2 244 | 46 | 2 | 72 | 1 212 |
+| implications | 8 | 0 | 725 | 5 999 | 6 | 0 | 1 703 | 5 495 |
+| symmetry | 7 | 0 | 39 | 266 | 7 | 0 | 54 | 255 |
+| uniform | 8 | 0 | 35 | 524 | 7 | 0 | 33 | 557 |
+
+* **One variable.** 16 files have joints of one variable, up to 3 180
+  (diagnosis/9a83). In each the best leaves at least 99.4 % of the part in
+  one piece: they hold a pendant of a few variables (an output, a counter's
+  end), at most 64 (station-repacking/e2d2). After the round 5 files have
+  any (bitvector/9b5f 6 004, each of two variables), with the same picture.
+* **By occurrences.** After 16 variables the largest piece has lost at most
+  2 variables beside them in the file and 9 after the round: the variables
+  in the most clauses are hubs, and a part does not hang on its hubs.
+* **By layers.** The thinnest cut of whole layers is 35 variables
+  (subset-cardinality/b628, of 149), then 39 (mutilated-chessboard/4574, of
+  756) and 56 (tseitin-formulas/42f1, of 282). As a share of the part the
+  median is 48 %: half the files are so tightly knit that the layers which
+  halve them hold half their variables. Eight files are under 5 %:
+  hamiltonian-cycle/9da3 (104 of 40 718, 0.26 %), polynomial-multiplication
+  /557d and /7e58 (1 301 of 57 935 and of 56 634), grs-fp-comm/5691 and
+  /3ef7 (2 743 of 90 661, 3 027 of 87 737), minimal-disagreement-parity/0c9b
+  (102 of 3 176), random-circuits/8499 (115 of 3 236) and planning/21b1
+  (138 of 3 084). After the round the thinnest is 33 (subset-cardinality
+  /b628) and hamiltonian-cycle/9da3 has 178 of 37 582.
+
+**Cost and the work limit.** Counted with callgrind, instructions. Read
+whole, the joints are no reading for every run: with the limit at 400
+million visits they took 16 024 600 713 of the 37 610 056 951 instructions
+of a run of 10 000 conflicts on random-circuits/e7ee (43 %) and
+14 024 623 099 of 65 642 475 405 on at-least-two-sol/cdf5 (21 %), most of it
+the sixteen rounds by occurrences, each a union-find over the piece. The
+limit built is therefore `SV_JOINT_WORK` = 16 million visits of a literal or
+a variable, counted before each step in the order one variable, layers,
+occurrences; a step that would pass it is left out and the text says
+`joints cut off at the work limit`, or `no joints looked for, the clauses
+are over the work limit` where not even the first fits (above 2.6 million
+literals). With it, of the 128 files 6 are not looked at, 108 have their
+cut by layers and 85 all sixteen rounds by occurrences; after the round, of
+114, 3 are not looked at and 24 are cut off in a step. The search is the
+same: with `budget=1` every output of the 128 files is that of the commit
+before but for the inserted text. Whole runs against the commit before,
+`budget=3000`, which holds both readings:
+
+| file | literals | before | with the joints | more | of a run of 10 000 conflicts |
+|---|---|---|---|---|---|
+| random-circuits/e7ee | 14 565 408 | 16 340 579 864 | 16 500 947 778 | 160 367 914 | 0.74 % of 21 585 456 238 |
+| independent-set/41f5 | 6 162 414 | 134 838 810 352 | 135 136 428 037 | 297 617 685 | 0.20 % of 148 590 889 976 (7.33) |
+| at-least-two-sol/cdf5 | 5 681 192 | 34 790 446 341 | 35 038 561 047 | 248 114 706 | 0.48 % of 51 617 852 306 |
+
+The runs of 10 000 conflicts of the first and the third are those above
+less their joints. On e7ee and cdf5 nothing is looked at, and the cost is
+the copy of the clauses left after the round, made before their number is
+known; on 41f5 the clauses after the round fit the first two steps. The
+dearest reading within the limit seen is puzzle/a2fe (2.5 million
+literals): 795 520 473 of the 77 466 996 227 of its run of 3 000 conflicts,
+1.03 %.
+
+**Read.** No file of the sample has pieces to hand on by a cut of cases
+over 16 variables or fewer. The only pieces there are remain the parts
+without a shared variable of station-repacking/a2ca and /e2d2 and of
+fpga-routing/1890 (7.26), which need no cut. A cut by cases on a branching variable of
+the search (cube and conquer) is a different thing: it leaves one piece,
+smaller by what propagation fixes, and is judged by that, not by this count.
+What the count leaves open is a cut of tens to a hundred variables where it
+is thin against the part (hamiltonian-cycle/9da3: a quarter of a per cent):
+not by cases, but as the seam of a decomposition in which the two sides
+agree on the seam's values (a tree decomposition, or interpolation between
+the sides). And a real smallest-cut search (flow between far variables, or a
+multilevel partitioner) could find thinner cuts than whole layers; the
+widths above are upper bounds.
+
+In the table of all files, per file: the variables of the largest part, the
+joints of one variable, the largest piece the best of them leaves, the
+largest piece after 16 variables by occurrences, the thinnest cut by
+layers; then the same after the first round, where the part is that of the
+search's clauses, which the definitions of `bva` and of the twins can make
+larger than the file's. `-` is none, or no round.
+
+| file | branch | variables | joints of one | largest piece left | by occurrences | by layers | after the round: variables | joints of one | by occurrences | by layers |
+|---|---|---|---|---|---|---|---|---|---|---|
+| algorithm-equivalence-checking/1a92 | gates | 3 013 | 168 | 3 003 | 2 997 | 353 | 1 053 | 0 | 1 037 | 177 |
+| algorithm-equivalence-checking/389b | general | 3 492 | 315 | 3 471 | 3 476 | 449 | 1 493 | 0 | 1 477 | 462 |
+| argumentation/00d5 | domains | 2 670 | 0 | - | 2 654 | 2 583 | 2 229 | 0 | 2 213 | 1 633 |
+| argumentation/1656 | implications | 802 | 0 | - | 786 | 725 | 3 465 | 0 | 3 449 | 2 992 |
+| at-least-two-sol/4ba2 | general | 2 352 | 0 | - | 2 336 | 1 566 | 2 352 | 0 | 2 336 | 1 566 |
+| at-least-two-sol/cdf5 | general | 103 530 | 0 | - | 103 514 | 67 700 | 101 526 | 0 | 101 510 | 65 697 |
+| battleship/d88c | domains | 169 | 0 | - | 153 | 168 | - | - | - | - |
+| battleship/ed6d | domains | 496 | 0 | - | 480 | 340 | 713 | 0 | 697 | 439 |
+| belpyramid-puzzle/0205 | general | 103 337 | 0 | - | 103 321 | 43 044 | 67 449 | 0 | 67 433 | 40 059 |
+| belpyramid-puzzle/09cd | gates | 20 100 | 4 | 20 097 | 20 084 | 4 750 | - | - | - | - |
+| bitvector/9b5f | gates | 12 526 | 0 | - | 12 510 | 4 712 | 12 128 | 6 004 | 12 103 | 5 104 |
+| circuit-equialence-checking/b18b | general | 49 658 | 0 | - | 49 642 | 25 262 | 30 689 | 0 | 30 673 | 21 438 |
+| circuit-equivalence-checking/16ff | general | 3 484 | 1 | 3 481 | 3 468 | 1 376 | 2 089 | 0 | 2 073 | 1 144 |
+| circuit-equivalence-checking/31e8 | general | 3 039 | 1 | 3 036 | 3 023 | 1 331 | 1 817 | 0 | 1 801 | 974 |
+| circuit-multiplier/115f | general | 1 106 | 0 | - | 1 090 | 318 | 1 029 | 0 | 1 013 | 180 |
+| circuit-multiplier/9ea8 | general | 1 100 | 0 | - | 1 084 | 283 | 1 039 | 0 | 1 023 | 177 |
+| clique-coloring/06d2 | general | 6 050 | 0 | - | 6 034 | 5 847 | 7 765 | 0 | 7 749 | 6 258 |
+| clique-coloring/110f | general | 825 | 0 | - | 809 | 761 | 1 370 | 0 | 1 354 | 1 002 |
+| clustered-random/6d35 | uniform | 1 075 | 0 | - | 1 059 | 524 | 966 | 0 | 950 | 444 |
+| coloring/08d5 | general | 663 | 0 | - | 647 | 607 | 1 098 | 0 | 1 082 | 753 |
+| coloring/b1c8 | symmetry | 300 | 0 | - | 284 | 266 | 365 | 0 | 349 | 255 |
+| coloring-clique/292b | symmetry | 784 | 0 | - | 768 | 718 | 1 061 | 0 | 1 045 | 824 |
+| coloring-mycielski-graph/4822 | gates | 2 550 | 0 | - | 2 534 | 1 347 | 275 | 0 | 259 | 140 |
+| crafted-cec/0876 | gates | 30 587 | 0 | - | 30 571 | 13 226 | 4 016 | 0 | 4 000 | 3 315 |
+| crafted-cec/e7ad | gates | 19 491 | 0 | - | 19 475 | 10 949 | 2 447 | 0 | 2 431 | 2 083 |
+| cryptography/9971 | gates | 598 | 0 | - | 582 | 266 | 550 | 0 | 534 | 255 |
+| cryptography-simon/8428 | gates | 3 328 | 32 | 3 326 | 3 312 | 1 000 | - | - | - | - |
+| cryptography-simon/8af3 | gates | 3 808 | 32 | 3 806 | 3 792 | 1 155 | - | - | - | - |
+| diagnosis/2407 | general | 199 290 | 0 | - | 199 274 | 26 083 | 94 297 | 0 | 94 281 | 7 682 |
+| diagnosis/9a83 | domains | 151 952 | 3 180 | 151 950 | 151 936 | 26 315 | 34 927 | 0 | 34 911 | 15 330 |
+| discrete-logarithm/0ae9 | gates | 22 151 | 56 | 22 137 | 22 135 | 1 805 | 13 850 | 0 | 13 834 | 1 212 |
+| edge-matching/64cb | symmetry | 2 420 | 0 | - | 2 404 | 1 452 | 2 400 | 0 | 2 384 | 1 377 |
+| edge-matching/cbd0 | general | 8 713 | 0 | - | 8 697 | 6 712 | 8 709 | 0 | 8 693 | 4 617 |
+| ensemble-computation/67aa | gates | 11 607 | 0 | - | 11 591 | 6 621 | 8 626 | 0 | 8 610 | 6 797 |
+| erdos-discrepancy/9dcb | general | 90 956 | 0 | - | 90 940 | 41 295 | 90 014 | 0 | 89 998 | 39 245 |
+| fermat/e207 | gates | 12 258 | 0 | - | 12 242 | 7 452 | 4 581 | 0 | 4 565 | 2 137 |
+| fixed-shape-random/474e | uniform | 3 486 | 0 | - | 3 470 | 2 977 | 2 057 | 0 | 2 041 | 1 631 |
+| fixed-shape-random/4c30 | uniform | 3 486 | 0 | - | 3 470 | 2 943 | 2 046 | 0 | 2 030 | 1 599 |
+| fpga-routing/1890 | symmetry | 110 | 0 | - | 94 | 90 | 84 | 0 | 68 | 58 |
+| generic-csp/36ba | uniform | 1 124 | 0 | - | 1 108 | 480 | 1 418 | 0 | 1 402 | 557 |
+| grandtour-puzzle/3f67 | gates | 750 | 2 | 747 | 734 | 397 | 131 | 0 | 115 | 64 |
+| gray_codes/4368 | general | 9 072 | 0 | - | 9 056 | 5 833 | 5 381 | 0 | 5 365 | 4 375 |
+| grs-fp-comm/3ef7 | gates | 87 737 | 0 | - | 87 721 | 3 027 | 46 633 | 0 | 46 617 | 12 461 |
+| grs-fp-comm/5691 | gates | 90 661 | 0 | - | 90 645 | 2 743 | 56 863 | 0 | 56 847 | 18 694 |
+| hamiltonian/22df | domains | 500 | 0 | - | 484 | 273 | 500 | 0 | 484 | 301 |
+| hamiltonian/695d | domains | 350 | 0 | - | 334 | 216 | 350 | 0 | 334 | 228 |
+| hamiltonian-cycle/334a | general | 29 934 | 0 | - | 29 918 | 1 689 | 27 119 | 0 | 27 103 | 1 253 |
+| hamiltonian-cycle/9da3 | general | 40 718 | 0 | - | 40 702 | 104 | 37 582 | 0 | 37 566 | 178 |
+| hardware-model-checking/3b5d | gates | 172 500 | 0 | - | 172 484 | 83 434 | - | - | - | - |
+| hardware-model-checking/5148 | gates | 51 108 | 0 | - | 51 092 | 14 415 | - | - | - | - |
+| hardware-verification/d672 | gates | 17 710 | 0 | - | 17 694 | 14 650 | 15 700 | 0 | 15 684 | 10 641 |
+| hgen/2d0c | uniform | 322 | 0 | - | 306 | 237 | - | - | - | - |
+| hidoku/6147 | domains | 1 908 | 0 | - | 1 892 | 731 | - | - | - | - |
+| independent-set/2bdf | domains | 15 072 | 0 | - | 15 056 | 2 806 | 19 069 | 0 | 19 053 | 4 619 |
+| independent-set/41f5 | domains | 55 324 | 0 | - | 55 308 | 6 772 | 73 379 | 0 | 73 363 | 16 408 |
+| independent-set-reconfiguration/2757 | gates | 120 036 | 0 | - | 120 020 | 69 440 | 99 877 | 0 | 99 861 | 52 123 |
+| influence-maximization/9316 | general | 27 146 | 0 | - | 27 130 | 11 561 | 20 085 | 0 | 20 069 | 10 210 |
+| influence-maximization/f32b | general | 21 208 | 0 | - | 21 192 | 8 773 | 14 510 | 0 | 14 494 | 5 999 |
+| ktf/8617 | general | 60 247 | 0 | - | 60 231 | 10 016 | 31 781 | 0 | 31 765 | 13 525 |
+| maximum-constraint-partition/53c2 | general | 30 231 | 0 | - | 30 215 | 3 707 | 18 767 | 0 | 18 751 | 2 995 |
+| mechanical-master-key/3958 | implications | 17 792 | 0 | - | 17 776 | 14 920 | 16 794 | 0 | 16 778 | 15 067 |
+| mechanical-master-key/3cda | implications | 18 272 | 0 | - | 18 256 | 15 534 | 17 244 | 0 | 17 228 | 15 473 |
+| minimal-disagreement-parity/0c9b | gates | 3 176 | 66 | 3 169 | 3 160 | 102 | 741 | 0 | 725 | 128 |
+| miter/1d90 | gates | 5 776 | 0 | - | 5 760 | 1 782 | 1 625 | 0 | 1 609 | 583 |
+| miter/539a | gates | 5 052 | 0 | - | 5 035 | 1 358 | 1 416 | 0 | 1 400 | 529 |
+| modcircuits/d932 | general | 574 | 0 | - | 558 | 414 | 353 | 0 | 337 | 250 |
+| multiplier-circuits/362d | gates | 5 892 | 0 | - | 5 876 | 2 754 | 2 330 | 0 | 2 314 | 994 |
+| multiplier-circuits/90be | gates | 15 479 | 0 | - | 15 463 | 2 215 | 6 323 | 0 | 6 307 | 1 650 |
+| multiplier-equivalence-checking/3217 | gates | 2 967 | 0 | - | 2 951 | 803 | 1 484 | 0 | 1 468 | 636 |
+| multiplier-equivalence-checking/418b | gates | 2 754 | 0 | - | 2 738 | 600 | 1 355 | 0 | 1 339 | 405 |
+| multiplier-verification/03e8 | gates | 50 777 | 0 | - | 50 761 | 41 445 | - | - | - | - |
+| multiplier-verification/3ec8 | gates | 52 092 | 0 | - | 52 076 | 37 460 | 39 724 | 0 | 39 708 | 33 991 |
+| mutilated-chessboard/4574 | symmetry | 756 | 0 | - | 740 | 39 | 525 | 0 | 509 | 54 |
+| oddball-weighing/1c30 | implications | 15 816 | 0 | - | 15 800 | 6 646 | 10 351 | 0 | 10 335 | 5 495 |
+| oddball-weighing/296f | implications | 14 240 | 0 | - | 14 224 | 5 999 | 8 824 | 0 | 8 808 | 4 993 |
+| ordering-principle-xor/22c8 | general | 3 120 | 0 | - | 3 104 | 2 812 | 1 560 | 0 | 1 544 | 1 406 |
+| ordering-principle-xor/4f4d | general | 2 812 | 0 | - | 2 796 | 2 520 | 1 406 | 0 | 1 390 | 1 260 |
+| p-center/1a93 | implications | 4 487 | 0 | - | 4 471 | 2 842 | - | - | - | - |
+| p-center/2412 | implications | 2 320 | 0 | - | 2 304 | 1 425 | - | - | - | - |
+| pigeon-hole/6f40 | symmetry | 240 | 0 | - | 224 | 210 | 377 | 0 | 361 | 209 |
+| planning/16c9 | general | 50 277 | 1 408 | 50 265 | 50 261 | 5 939 | 35 155 | 0 | 35 139 | 11 059 |
+| planning/21b1 | domains | 3 084 | 0 | - | 3 068 | 138 | 2 645 | 0 | 2 629 | 131 |
+| polynomial-multiplication/557d | gates | 57 935 | 0 | - | 57 919 | 1 301 | 29 907 | 0 | 29 891 | 664 |
+| polynomial-multiplication/7e58 | gates | 56 634 | 0 | - | 56 618 | 1 301 | 29 243 | 0 | 29 227 | 664 |
+| purdom-instances/d07b | gates | 4 404 | 0 | - | 4 388 | 2 036 | 1 952 | 0 | 1 936 | 925 |
+| purdom-instances/e318 | gates | 4 551 | 0 | - | 4 535 | 783 | 1 897 | 0 | 1 881 | 654 |
+| puzzle/a2fe | domains | 7 371 | 0 | - | 7 355 | 7 200 | 5 154 | 0 | 5 138 | 4 686 |
+| pythagorean-triples/4c7e | general | 3 687 | 0 | - | 3 671 | 2 146 | 2 349 | 0 | 2 333 | 1 160 |
+| quasigroup-completion/1e0d | symmetry | 728 | 0 | - | 712 | 403 | 635 | 0 | 619 | 333 |
+| ramsey-numbers/0464 | general | 171 | 0 | - | 155 | 170 | 171 | 0 | 155 | 170 |
+| ramsey-numbers/1b84 | uniform | 153 | 0 | - | 137 | 152 | 153 | 0 | 137 | 152 |
+| random-circuits/8499 | general | 3 236 | 0 | - | 3 220 | 115 | 2 251 | 0 | 2 235 | 72 |
+| random-circuits/e7ee | general | 468 | 0 | - | 458 (10) | - | 322 | 0 | 306 | 85 |
+| random-csp/72a0 | domains | 1 120 | 0 | - | 1 104 | 928 | 1 040 | 0 | 1 024 | 826 |
+| random-csp/9b99 | general | 175 | 0 | - | 159 | 125 | 175 | 0 | 159 | 125 |
+| random-graph-xorsat/b543 | gates | 352 | 0 | - | 336 | 148 | - | - | - | - |
+| random-modularity/59fc | uniform | 2 200 | 0 | - | 2 184 | 1 132 | 2 122 | 0 | 2 106 | 1 128 |
+| rbsat/780b | domains | 1 375 | 0 | - | 1 359 | 1 222 | 1 320 | 0 | 1 304 | 1 021 |
+| rbsat/a860 | domains | 945 | 0 | - | 929 | 835 | 900 | 0 | 884 | 675 |
+| reg-n/4635 | general | 4 608 | 0 | - | 4 592 | 2 424 | 2 404 | 0 | 2 388 | 1 212 |
+| reg-n/8285 | general | 4 608 | 0 | - | 4 592 | 2 424 | 2 412 | 0 | 2 396 | 787 |
+| relativized-pigeon-hole/cb95 | general | 500 | 0 | - | 484 | 445 | 445 | 0 | 429 | 386 |
+| relativized-pigeon-hole/e128 | general | 850 | 0 | - | 834 | 760 | 760 | 0 | 744 | 666 |
+| rooks/062f | general | 137 748 | 0 | - | 137 732 | 123 534 | 137 742 | 0 | 137 726 | 123 528 |
+| rooks/1b3c | general | 181 773 | 0 | - | 181 757 | 164 833 | 181 769 | 0 | 181 753 | 164 829 |
+| scheduling/081f | domains | 251 | 0 | - | 233 | 63 | - | - | - | - |
+| scheduling/0e1d | domains | 14 035 | 0 | - | 14 019 | 3 593 | 12 629 | 0 | 12 613 | 4 823 |
+| school-timetabling/1d18 | general | 213 083 | 0 | - | 213 067 | 73 788 | 184 071 | 37 | 184 055 | 60 779 |
+| school-timetabling/24bd | general | 292 405 | 0 | - | 292 389 | 108 867 | 267 195 | 30 | 267 179 | 86 058 |
+| set-covering/0ccb | general | 500 | 0 | - | 484 | 490 | 500 | 0 | 484 | 474 |
+| set-covering/663b | general | 500 | 0 | - | 484 | 459 | 499 | 0 | 483 | 491 |
+| station-repacking/a2ca | domains | 20 717 | 2 | - | 20 701 | 2 962 | 50 791 | 2 | 50 775 | 4 896 |
+| station-repacking/e2d2 | domains | 20 476 | 3 | 20 412 | 20 460 | 2 924 | 50 431 | 2 | 50 415 | 6 114 |
+| stedman-triples/6cd9 | general | 13 431 | 0 | - | 13 415 | 7 948 | 12 875 | 0 | 12 859 | 7 517 |
+| stedman-triples/85ba | general | 5 032 | 0 | - | 5 016 | 2 152 | 2 503 | 0 | 2 487 | 898 |
+| subgraph-isomorphism/5c29 | domains | 600 | 0 | - | 584 | 474 | 3 186 | 0 | 3 170 | 2 095 |
+| subset-cardinality/b628 | uniform | 149 | 0 | - | 133 | 35 | 149 | 0 | 133 | 33 |
+| sum-of-3-cubes/7a04 | gates | 33 163 | 95 | 33 160 | 33 147 | 15 718 | 8 104 | 0 | 8 088 | 2 553 |
+| summle/6ef0 | gates | 44 127 | 1 181 | 44 082 | 44 111 | 12 326 | 16 850 | 0 | 16 834 | 5 649 |
+| termination-analysis/ad9e | gates | 3 189 | 0 | - | 3 173 | 1 247 | 1 427 | 0 | 1 411 | 494 |
+| tseitin-formulas/41d1 | gates | 150 000 | 0 | - | 149 984 | 34 143 | 112 349 | 0 | 112 333 | 31 733 |
+| tseitin-formulas/42f1 | gates | 282 | 0 | - | 266 | 56 | - | - | - | - |
+| unknown/967b | implications | 14 901 | 0 | - | 14 885 | 3 999 | 4 267 | 0 | 4 251 | 1 703 |
+| unknown-cases/2de9 | domains | 760 | 0 | - | 744 | 680 | 720 | 0 | 704 | 538 |
+| unknown-cases/3bfa | domains | 600 | 0 | - | 584 | 287 | 600 | 0 | 584 | 287 |
+| waerden/4657 | general | 332 | 0 | - | 316 | 331 | 332 | 0 | 316 | 331 |
+| waerden/57b4 | general | 231 | 0 | - | 215 | 230 | 231 | 0 | 215 | 230 |
+| xor_op/bea8 | general | 2 520 | 0 | - | 2 504 | 2 244 | 1 260 | 0 | 1 244 | 1 122 |
+
+### 7.35 The number a counter asks against the cliques of its literals (#6367)
+
+The two independent-set files of the sample (branch `domains`) ask for an
+independent set of 65 of 256 vertices (2bdf) and of 120 of 512 (41f5).
+Neither was answered in 60 s, by us or by kissat 4.0.5. Both are refuted
+without a search by a count: the cliques of the graph allow fewer vertices
+than the file's counter asks for. `sv_count_card.nika` reads the counter,
+weighs the cliques and writes the sum; the setting is `count`, as for the
+tight count of 7.33.
+
+**How the files say the number.** The vertices are the first variables, an
+edge is a clause of two negative vertices. After each vertex `i` the file
+has one state variable for each number of vertices chosen so far that can
+still reach `k` without passing it, exactly one of them true (a clause over
+them and a binary clause for each two). A state and the next vertex give
+the next state, forwards (`a ∧ x → b'`, `a ∧ ¬x → b`) and backwards
+(`b' ∧ x → a`, `b ∧ ¬x → a`, `b' ∧ a → x`, `b ∧ a → ¬x`); the state `k`
+excludes the next vertex by a binary clause. At the end a unit says the
+state `k`, and units deny the states that cannot reach it. Read with `¬x`
+as the literal counted, the same clauses are a counter of the vertices not
+chosen that ends at `n - k` at most.
+
+**The counter's row follows by the steps the log has.** For the literals
+`u` counted and the states of values `v`, the row kept from step to step is
+`Σ u ≤ Σ v·state(v)`. A step adds `Σ v·a + u ≤ Σ v·b` for the states `a`
+before and `b` after it. With `G = Σ v·b - Σ v·a`:
+
+* `G ≥ 1 - M·(1 - u)` is the clauses `a ∧ u → b'` as rows (`ClauseBound`),
+  each `v + 1` times, with "a state holds before" (`Combine`);
+* `G ≥ 0` is the sum of the rows "a state of value at least `v` before, one
+  of at least `v` after". Each of these is the one for `v + 1`, "`a`
+  becomes `b` or `b'`" (the two forward clauses added and divided by two)
+  and "at most one of the states from `a` up", added and divided by two
+  (`Round`);
+* `M - 1` times the second and the first are `M·G ≥ 1 - M + M·u`, which
+  divided by `M` is `G ≥ u`.
+
+"At most one" is the states' binary clauses, a state at a time as in 7.33;
+"a state holds" after the step is the sum of "`a` becomes `b` or `b'`",
+divided by two. Only the forward clauses and the exclusions are read. At
+the end the states false at level zero leave the row by their units:
+`Σ u ≤ n - k`, which is "at least `k` vertices".
+
+**The cliques.** A greedy cover of the vertices by cliques, each with
+weight 1, does not reach below `k`: 73 cliques on 2bdf and 144 on 41f5
+(the scripts of the session), against 65 and 120. The linear program over
+all maximal cliques (664 and 1 802 of them) has the optima 57.73 and
+106.63. Fractional weights are needed, but not the program: a clique is
+grown from the vertex covered least so far, by the vertices covered least
+that all its members exclude, one clique a round, until the cliques are
+fewer than `k` times the least cover. On 2bdf that is 191 cliques covering
+every vertex three times (63 < 65), on 41f5 475 covering every vertex four
+times (118 < 120). The weights stay integers: each clique's row as often
+as it was grown, each vertex' bound as often as it is covered beyond the
+least, and the least cover times the counter's row add up to a number above
+zero that is at most zero, one `Farkas` step. At most 4 rounds a literal.
+
+**Before the clauses are rewritten.** Bounded variable addition replaces
+400 051 of the 456 502 clauses of 2bdf, the exclusions and the clauses of
+three alike, and deletes their entries in the log; no counter is left to
+read. So a file is first asked from its clauses as they stand whether it
+holds a counter (one read for three steps, every literal taken as open).
+One that does is loaded as it is, read at level zero and weighed; where
+that refutes it, this is the answer, else the search is loaded again as it
+would be without. A file without a counter pays the question alone.
+
+**Beside XOR rows.** The count was not taken where a file has XOR rows;
+both files have two, each a layer of two states, gathered from their
+clauses. Nothing in either count needs that: only clauses are read, what is
+learned follows from them, the unit of a literal that an XOR row set at
+level zero is a clause of the log as any other, the whole checker knows the
+XORs' entries, and the XOR rows follow the trail by a place of their own.
+The guard is lifted for both counts; beside pseudo-Boolean constraints the
+counts stay off.
+
+**Measured.** Run of 2027-01-01, the rod at the commit of this section, no
+setting given, one run each, times of single runs:
+
+| file | counter | bound | with the count | `count=0` |
+|---|---|---|---|---|
+| independent-set/2bdf | 65 of 256 | 63 | unsat, 0 conflicts, 1.2 s, 1 433 084 log steps | no answer in 60 s |
+| independent-set/41f5 | 120 of 512 | 118 | unsat, 0 conflicts, 7.4 s, 8 937 901 log steps | no answer in 60 s |
+
+Each log is accepted, replayed beside the search and kept whole (`keep=0`).
+With `count=1` forced in every branch (`attempt=0`, `budget=1`), these two
+are the files of the 128 in which a counter is read, and no other file
+passes the question. Against `count=0` the answer differs on four files:
+these two, and hidoku/6147 and fpga-routing/1890 by the tight count of
+7.33; 4 are satisfiable and 2 refuted either way, 118 not answered at one
+conflict. Where there is no counter the search is the one before:
+on scheduling/081f, subgraph-isomorphism/5c29, planning/21b1 and
+hidoku/6147 (`budget=20000`) the whole stats line is the same as at the
+commit before.
+
+**Cost.** Counted with callgrind, instructions, on independent-set/41f5
+(2.9 million clauses). The run is 84 295 498 943. The question and the
+reading, both times the clauses are laid out and read, are at most
+1 392 467 875 (`sv_card` 674 429 078, `SvCard.read` 333 293 212 and all of
+`sv_search_twins`' own 384 745 585), 0.94 % of the 148 590 889 976 of the
+run of 10 000 conflicts of 7.33. The rows are the cost: 61 687 794 932, of
+which 56 839 133 432 are the rows "at most one" of the layers, 2.6 million
+binary clauses each read as a row (`ClauseBound`) and replayed as it is
+written (36 549 887 551 of it the replay). The run's memory is at most
+866 MB, below the 1 015 MB of the load with bounded variable addition.
+
+**Not built.** The linear program's dual: the rounds reach below `k` on
+both files, and the bound they give (63, 118) is not the optimum (57, 106).
+The rows "at most one" of a layer from those of the layer before and the
+backward clauses, which would take a clause a state in place of one for
+each two states. A file whose counter does not refute it is loaded twice.
+The counter is read from the clauses, not from the profile's gates: the
+ends of a step are binary clauses, which the profile lists as no
+if-then-else. Neither export says the rows, so the competition program
+stays at `count=0`.
+
+### 7.36 What a simplification finds in its first rounds does not tell the files apart (#6370)
+
+7.32 left one finding: a simplification fits a file, not a branch, and the
+profile does not tell those files apart. What the simplification does in its
+first rounds might: a step that shortens many clauses for its ticks goes on,
+one that finds nothing stops. This section counts that and holds it against
+the files of 7.32 whose gain or loss is the same in every seed. **No yield
+of the first rounds separates them, so no trial setting is built and every
+default stays 0.**
+
+**What is counted** (`sv_yield.nika`). For vivification of learned clauses
+(`vivify`), of the clauses of the query (`vivify_irr`), substitution
+(`subst`), the backbone (`backbone`), congruence closure (`congr`) and
+sweeping (`sweep`), each of the first three inprocessing rounds in which the
+step spent a tick: the clauses it shortened or deleted, the literals it took
+out of clauses, the literals it fixed, the variables it made equal to
+another, and its ticks. The closure before the search is round 0; a round a
+step leaves out is none of its rounds. The stats line names them, for each
+step that ran:
+
+```
+; first rounds of vivify: round 1 clauses 434 literals 1934 units 0 equalities 0 ticks 243364, round 2 clauses 83 literals 126 units 0 equalities 0 ticks 83911, round 3 clauses 163 literals 712 units 0 equalities 0 ticks 133885
+```
+
+Nothing of it is read by the search: on six runs (purdom-instances/d07b
+with `vivify=70`, reg-n/4635 without and with `vivify_irr=30`,
+crafted-cec/e7ad with `subst=10,backbone=20`, with `congr=1000` and with
+`sweep=1000`) the stats line is the one of the rod before, but for the new
+piece, and the conflicts are those of 7.32 (4 122, 4 667, 4 669, 52 090,
+30 662, 40 353). With every setting 0 the whole stats line is that of the
+rod before on reg-n/4635, ordering-principle-xor/4f4d, crafted-cec/e7ad and
+set-covering/663b.
+
+**Measured.** Run of 2027-01-01, the rod at 77a1bc9ece with the counting,
+the settings of 7.32 for every branch, three runs at once, 60 s of processor
+time for a run.
+
+* **The files**: the 26 of the 53 of 7.32 that matter here. 23 have the same
+  sign in every seed of 7.32 under one of the five settings; to them come
+  polynomial-multiplication/557d, purdom-instances/e318 and
+  ensemble-computation/67aa, which the issue names.
+* **The first rounds**: each file with each setting, `budget=20000`, without
+  a seed, with `seed=1` and `seed=2`, 390 runs. The seed changes little
+  so early: 244 of the 260 runs with a seed count what the run without one
+  counts, and 15 of the 16 others differ only in the ticks of a round. The
+  tables give the run without a seed.
+* **Gain and loss**: the runs of 7.32 (`budget=3000000`), and 54 more with
+  `seed=3` and `seed=4`, so that every satisfiable file that had the same
+  sign in three seeds has five. A satisfiable file **gains** or **loses**
+  where the technique answers it with fewer, or with more, conflicts in all
+  five seeds (a run not answered counts as more); a refuted one in all
+  three, and by more than a twentieth. The two further seeds took eight of
+  the signs back (battleship/ed6d with `vivify`; summle/6ef0 with
+  `vivify_irr`; crafted-cec/0876, hamiltonian-cycle/9da3 and
+  random-circuits/8499 with `congr`; ktf/8617 and random-circuits/8499 with
+  `sweep`; random-circuits/8499 with `subst`).
+
+In the tables, "found" is clauses shortened or deleted, literals fixed and
+variables made equal together, per million ticks of the step; the conflicts
+are the least and the most of the runs answered.
+
+**Vivification of learned clauses**, `vivify=70`:
+
+| file | answer | conflicts without | with | | found per million ticks, rounds 1, 2, 3 | the three together | literals taken out per million ticks |
+| :--- | :--- | :--- | :--- | :--- | :--- | ---: | ---: |
+| purdom-instances/d07b | sat | 181 074 to 347 170 | 4 122 | gains | 1 783, 989, 1 217 | 1 475 | 6 011 |
+| crafted-cec/0876 | sat | 67 426 to 82 592 | 22 659 to 51 482 | gains | 188, 1 246, 472 | 525 | 1 235 |
+| school-timetabling/1d18 | sat | 3 runs of 5: 50 452 to 116 706 | 10 194 to 40 073 | gains | 1 392, 1 099, 1 221 | 1 214 | 660 |
+| school-timetabling/24bd | sat | 3 runs of 5: 137 788 to 298 171 | 90 246 to 229 364 | gains | 1 283, 1 170, 604 | 958 | 1 576 |
+| oddball-weighing/296f | unsat | 155 981 to 188 511 | 143 287 to 152 088 | gains | 120, 504, 3 604 | 1 166 | 1 235 |
+| reg-n/8285 | unsat | 3 536 | 2 949 | gains | 25 188, 2 313 | 8 916 | 49 487 |
+| crafted-cec/e7ad | sat | 52 185 | 62 430 to 81 247 | loses | 343, 1 704, 1 705 | 978 | 1 963 |
+| scheduling/0e1d | sat | 6 987 to 21 535 | 9 891 to 100 729 | loses | 530, 370, 882 | 632 | 1 304 |
+| ordering-principle-xor/22c8 | unsat | 10 411 to 11 937 | 13 934 to 22 595 | loses | 1 217, 1 023, 555 | 937 | 716 |
+| ordering-principle-xor/4f4d | unsat | 5 653 | 8 097 to 8 213 | loses | 1 045, 1 028, 1 185 | 1 069 | 667 |
+| reg-n/4635 | unsat | 4 667 | 5 408 | loses | 1 885, 1 125, 1 300 | 1 503 | 15 028 |
+| set-covering/663b | unsat | 127 284 to 136 407 | 166 108 to 181 309 | loses | 1 245, 621, 5 332 | 2 969 | 738 |
+| polynomial-multiplication/557d | sat | 8 283 to 203 606 | 8 321 to 11 761 | fewer in 4 seeds of 5 | 1 454, 1 430, 4 310 | 2 253 | 3 125 |
+| battleship/ed6d | sat | 63 900 to 385 636 | 4 924 to 208 536 | fewer in 4 of 5 | 23 872, 903, 1 403 | 6 444 | 1 438 |
+| purdom-instances/e318 | sat | 3 runs of 5: 87 774 to 359 538 | 1 run of 5: 325 942 | two runs lost | 1 271, 701, 731 | 797 | 7 763 |
+| multiplier-circuits/362d | sat | 5 961 to 208 899 | 4 runs of 5: 21 166 to 92 543 | more in 4 of 5 | 6 148, 999, 1 080 | 1 481 | 33 834 |
+
+The six files that gain find 525 to 8 916 per million ticks over the three
+rounds, the six that lose 632 to 2 969; in the first round alone 120 to
+25 188 against 343 to 1 885; in literals 660 to 49 487 against 667 to
+15 028. Each range of the losses lies inside that of the gains. A limit
+that keeps vivification on purdom-instances/d07b (1 475) keeps it on four of
+the six files that lose, and on purdom-instances/e318 and
+multiplier-circuits/362d it finds as much as on d07b or more. Only the very
+high first round of reg-n/8285 and battleship/ed6d stands apart, and a
+limit there drops d07b, crafted-cec/0876 and polynomial-multiplication/557d,
+the files the setting was wanted for.
+
+**Vivification of the clauses of the query**, `vivify=70,vivify_irr=30`;
+the yield is that of the clauses of the query alone, and beside the run
+without stands the one with `vivify=70` alone:
+
+| file | answer | conflicts without | with `vivify=70` alone | with both | | found per million ticks, rounds 1, 2, 3 | the three together |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | ---: |
+| crafted-cec/0876 | sat | 67 426 to 82 592 | 22 659 to 51 482 | 19 684 to 37 590 | gains | 110, 436, 320 | 265 |
+| ordering-principle-xor/22c8 | unsat | 10 411 to 11 937 | 13 934 to 22 595 | 7 614 to 11 313 | gains | 0, 0, 0 | 0 |
+| ordering-principle-xor/4f4d | unsat | 5 653 | 8 097 to 8 213 | 4 292 | gains | 0, 0, 0 | 0 |
+| reg-n/8285 | unsat | 3 536 | 2 949 | 2 949 | gains | 0, 0 | 0 |
+| xor_op/bea8 | unsat | 6 709 to 7 144 | 6 877 | 5 422 | gains | 0, 0, 0 | 0 |
+| crafted-cec/e7ad | sat | 52 185 | 62 430 to 81 247 | 58 308 to 95 751 | loses | 1 198, 2 070, 1 922 | 1 550 |
+| oddball-weighing/1c30 | unsat | 502 774 to 631 756 | 598 082 to 739 914 | no run of 3 | loses | 1 243, 2 167, 3 309 | 2 338 |
+| oddball-weighing/296f | unsat | 155 981 to 188 511 | 143 287 to 152 088 | no run of 3 | loses | 805, 4 447, 2 014 | 2 385 |
+| set-covering/663b | unsat | 127 284 to 136 407 | 166 108 to 181 309 | 133 940 to 164 486 | loses | 0, 0, 0 | 0 |
+
+Four of the five files that gain have a yield of zero, and not only in three
+rounds: in the whole run without a seed the step tries 256 to 746 clauses of
+the query on them and changes none. On reg-n/8285 the gain is that of the learned
+clauses. On the three others the run with both settings takes fewer
+conflicts than either other run, though no clause of the query differs.
+Three of the four that lose are the files where the step finds most. The
+yield is the wrong way round for a trial that goes on while it is high.
+
+**Equal literals and failed literals**, `subst=10,backbone=20`; units and
+variables made equal are the sums of the three rounds:
+
+| file | answer | conflicts without | with | | `subst`: found per million ticks, rounds 1, 2, 3 | the three | units + equal | `backbone`: rounds 1, 2, 3 | the three | units |
+| :--- | :--- | :--- | :--- | :--- | :--- | ---: | ---: | :--- | ---: | ---: |
+| multiplier-circuits/362d | sat | 5 961 to 208 899 | 10 847 to 290 718 | loses | 1 697, 639, 358 | 1 162 | 39 + 209 | 608, 473, 1 671 | 874 | 54 |
+| oddball-weighing/1c30 | unsat | 502 774 to 631 756 | 2 runs of 3: 1 111 640 to 1 366 766 | loses | 569, 0, 0 | 323 | 0 + 119 | 20, 0, 0 | 7 | 8 |
+| oddball-weighing/296f | unsat | 155 981 to 188 511 | 240 564 to 429 264 | loses | 417, 0, 0 | 281 | 0 + 117 | 30, 0, 0 | 10 | 12 |
+| ensemble-computation/67aa | sat | no run of 5 | 3 runs of 5: 161 963 | three runs won | 358, 0, 0 | 194 | 0 + 98 | 199, 60, 0 | 86 | 104 |
+| purdom-instances/e318 | sat | 3 runs of 5: 87 774 to 359 538 | 4 runs of 5: 61 135 to 150 232 | fewer in 4 of 5 | 2 069, 675, 633 | 1 392 | 32 + 209 | 967, 2 045, 2 313 | 1 616 | 94 |
+| random-circuits/8499 | sat | 4 runs of 5: 277 944 to 479 543 | 73 203 to 400 326 | fewer in 4 of 5 | 450, 192, 38 | 272 | 17 + 14 | 157, 0, 0 | 64 | 2 |
+| purdom-instances/d07b | sat | 181 074 to 347 170 | 4 runs of 5: 34 013 to 425 723 | fewer in 2, more in 3 | 2 124, 1 364, 980 | 1 669 | 57 + 217 | 686, 1 151, 909 | 868 | 48 |
+| crafted-cec/e7ad | sat | 52 185 | 52 090 | 95 conflicts fewer | 5, 0, 0 | 4 | 0 + 1 | 3, 0, 0 | 2 | 1 |
+
+No file gains in all five seeds but crafted-cec/e7ad, by 95 conflicts of
+52 185 for one variable and one unit. The three that lose find 281 to 1 162
+per million ticks; the three that lean to a gain 194, 272 and 1 392, on both
+sides of them. multiplier-circuits/362d, which loses, and
+purdom-instances/e318 and d07b are alike in every column.
+
+**Equal gates**, `congr=1000`:
+
+| file | answer | conflicts without | with | | found per million ticks, rounds 0, then the next two | the three together | units + equal |
+| :--- | :--- | :--- | :--- | :--- | :--- | ---: | ---: |
+| crafted-cec/e7ad | sat | 52 185 | 30 662 | gains | 0, 0, 0 | 0 | 0 + 0 |
+| scheduling/0e1d | sat | 6 987 to 21 535 | 8 923 to 179 387 | loses | 0, 0, 0 | 0 | 0 + 0 |
+| oddball-weighing/1c30 | unsat | 502 774 to 631 756 | 940 776 to 1 228 738 | loses | 11 816, 3 595, 0 | 6 731 | 683 + 43 |
+| oddball-weighing/296f | unsat | 155 981 to 188 511 | 181 271 to 219 789 | loses | 9 144, 3 275, 0 | 5 493 | 569 + 44 |
+| crafted-cec/0876 | sat | 67 426 to 82 592 | 41 640 to 112 142 | fewer in 4 of 5 | 0, 0, 0 | 0 | 0 + 0 |
+| p-center/2412 | unsat | 5 | 2 | 3 conflicts fewer | 14 538 | 14 538 | 1 034 + 0 |
+
+The file that gains and one that loses both have a yield of zero. On
+crafted-cec/e7ad the closure reads 23 555 gates; no variable leaves the
+clauses by it and it deletes none. On scheduling/0e1d it finds no gate to read
+(the stats line counts 0 in its closures), and the search takes more
+conflicts in each of the five seeds all the same. The two files where it
+finds most lose.
+
+**Sweeping**, `sweep=1000`:
+
+| file | answer | conflicts without | with | | found per million ticks, rounds 1, 2, 3 | the three together | units + equal |
+| :--- | :--- | :--- | :--- | :--- | :--- | ---: | ---: |
+| crafted-cec/e7ad | sat | 52 185 | 40 353 | gains | 0, 2, 1 | 1 | 6 + 19 |
+| school-timetabling/1d18 | sat | 3 runs of 5: 50 452 to 116 706 | 25 347 to 95 585 | gains | 2, 2, 1 | 2 | 55 + 2 |
+| multiplier-circuits/362d | sat | 5 961 to 208 899 | 43 156 to 425 494 | loses | 264, 20, 4 | 67 | 1 176 + 548 |
+| oddball-weighing/1c30 | unsat | 502 774 to 631 756 | 1 run of 3: 1 230 119 | loses | 304, 0, 0 | 152 | 1 968 + 1 073 |
+| oddball-weighing/296f | unsat | 155 981 to 188 511 | 627 100 to 1 133 581 | loses | 347, 0, 1 | 136 | 2 436 + 1 041 |
+| ktf/8617 | sat | 70 554 to 235 860 | 64 242 to 274 757 | more in 4 of 5 | 1 020, 1, 0 | 340 | 10 209 + 0 |
+
+Here the yield does separate, the wrong way round: the two files that gain
+find 1 and 2 per million ticks, the three that lose 67 to 152. On the
+oddball-weighing files sweeping finds its 3 000 units and equal variables in
+the first round and at most two after it; oddball-weighing/296f then takes
+three to seven times the conflicts. Stopping the step after that round
+takes nothing back.
+
+**What the figures say:**
+
+* **No yield separates the files that gain from those that lose in the
+  sense the trial needs.** For `vivify` the ranges lie in each other, in
+  every round and in every count. For `vivify_irr`, `congr` and `sweep` the
+  files that lose are those where the step finds most, and the files that
+  gain are those where it finds nothing or next to nothing; for `subst` and
+  `backbone` no file gains in five seeds by more than 95 conflicts.
+* **Where a step finds nothing the search changes too.** scheduling/0e1d
+  loses to `congr`, which finds no gate on it. Three refuted files take
+  fewer conflicts with `vivify_irr`, which changes no clause of theirs.
+  crafted-cec/e7ad gains from `sweep` with 25 literals found in 22 million
+  ticks. A round with the step on is another round, whatever the step
+  finds, and no count of the step's own shows which way that moves the
+  search.
+* **A large yield is no gain.** The units and equalities that sweeping,
+  the closure and substitution find on the oddball-weighing files (7.15,
+  7.18) come with a longer search, in every seed.
+* **The opposite rule is not built.** "Go on only while the step finds
+  little" would keep `sweep` and `vivify_irr` on the files that gain here.
+  It rests on two files for `sweep` and on three for `vivify_irr`, it keeps
+  a step running for what it does beside its work, and on the files that
+  lose the step has done its work by the end of the first round.
+
+**So nothing further of #6370 is built**: no trial value of a setting, no
+limit in the source, no change of a default. The counting stays, in the
+stats line; with every setting 0 it prints nothing and the search is the one
+before. The defaults are those of 7.32: 0 in every branch, and in `gates`
+the attempt with its own five efforts (7.21).
+
+**Not measured.** The 27 files of the 53 without a stable sign, and the 75
+files of the sample that no setting answers, have no place in the tables: a
+yield can only be held against a gain or a loss that is there. Whether a
+second search with the other setting beside the first (7.32, last
+paragraph) uses the files that gain is still open.
+
+### 7.37 One step of another kind: 13 of the 58 unanswered files of the other branches fall to one (#6371, #6372, #6373, #6374)
+
+Run of 2027-01-01. Solver `target/solver-rod/041d3cb85a017d2b/solver_rod --stats xor:budget=2000000000`,
+kissat `--time=60`, a limit of 60 s, one run a file, at most 4 at a time. Nothing in the repository was changed.
+The scripts named are in the comments of the issues #6371 to #6374.
+
+#### Result in short
+
+58 of the 99 files are not answered by us in 60 s (22 sat, 19 unsat answered). kissat answers 2 of the 58.
+13 of the 58 fall to one step that was checked here, in four kinds:
+
+| # | kind | files | check |
+|---|---|---|---|
+| 1 | two functions composed, then pigeons | 7: clique-coloring/06d2, 110f; coloring/08d5, b1c8; coloring-clique/292b; relativized-pigeon-hole/cb95, e128 | implied clauses added: both solvers refute each in 0.06 to 1.1 s |
+| 2 | the tight count on the right cliques (a matching) | 2: pigeon-hole/6f40, mutilated-chessboard/4574 | computed: 15 groups against 16 clauses; 198 cells against 200 |
+| 3 | the sum of all XOR rows | 1: tseitin-formulas/41d1 | computed: every variable in two rows, the right sides add up to 1 |
+| 4 | a counter against cliques, in two more encodings of the counter | 3: rooks/062f, 1b3c; unknown/967b | computed: 52 > 51, 57 > 56, 51 > 50 |
+
+#### The unanswered files
+
+`expected` is the file's own comment `c EXPECT:`, `-` where it has none. kissat's runs shared the machine
+with other runs of this reading; only "answers / does not answer" is meant.
+
+| file | branch | expected | kissat 60 s | what it encodes | kind |
+|---|---|---|---|---|---|
+| algorithm-equivalence-checking/1a92 | gates | unsat | none | two programs as gates (XOR, AND, if-then-else), outputs compared | equivalence of circuits; none found |
+| algorithm-equivalence-checking/389b | general | unsat | none | two programs as gates (XOR, AND, if-then-else), outputs compared | equivalence of circuits; none found |
+| argumentation/1656 | implications | sat | none | 401 pairs "one of two" and long clauses, an argumentation framework (family name) | satisfiable; not examined further |
+| at-least-two-sol/4ba2 | general | sat | none | 28 x 28 cells in 112 exactly-one rows, twice, and "the two differ" (784 XORs, one clause of 784) | satisfiable; none found |
+| at-least-two-sol/cdf5 | general | unsat | none | a formula twice and "the two differ" (34 510 XORs, one clause of 34 510) | uniqueness of a solution; none found |
+| belpyramid-puzzle/0205 | general | unsat | none | not decoded (28 518 XORs, 185 844 positive clauses) | not decoded |
+| circuit-equialence-checking/b18b | general | - | none | miter of two circuits | equivalence of circuits; none found |
+| circuit-equivalence-checking/16ff | general | unsat | none | miter of two circuits | equivalence of circuits; none found |
+| circuit-equivalence-checking/31e8 | general | unsat | none | miter of two circuits | equivalence of circuits; none found |
+| circuit-multiplier/115f | general | sat | none | a product with given output, satisfiable (factoring) | arithmetic, satisfiable; none found |
+| circuit-multiplier/9ea8 | general | sat | none | a product with given output, satisfiable (factoring) | arithmetic, satisfiable; none found |
+| clique-coloring/06d2 | general | - | none | a clique of k vertices in a graph of free edges that is coloured with k-1 colours | CANDIDATE 1: two functions composed, then pigeons |
+| clique-coloring/110f | general | - | none | a clique of k vertices in a graph of free edges that is coloured with k-1 colours | CANDIDATE 1: two functions composed, then pigeons |
+| coloring-clique/292b | symmetry | unsat | none | the same: clique of 5, 4 colours, 32 vertices | CANDIDATE 1 |
+| coloring-mycielski-graph/4822 | gates | unsat | none | 6 colours (3 bits a vertex, two codes refused) for a graph of 95 vertices and 755 edges (Mycielski, chromatic number 7, by the name) | colouring bound by induction on the construction; no single step known to me |
+| coloring/08d5 | general | - | none | the same: clique of 7, 6 colours, 26 and 15 vertices | CANDIDATE 1 |
+| coloring/b1c8 | symmetry | - | none | the same: clique of 7, 6 colours, 26 and 15 vertices | CANDIDATE 1 |
+| cryptography/9971 | gates | unsat | none | 444 XORs, 197 ANDs; not decoded | not decoded |
+| diagnosis/2407 | general | unsat | none | 5 680 exactly-one groups of 6, 45 293 ANDs; not decoded (the domains reading had its sibling 9a83) | not decoded |
+| discrete-logarithm/0ae9 | gates | sat | none | modular arithmetic as gates, satisfiable | arithmetic, satisfiable; none found |
+| edge-matching/64cb | symmetry | sat | sat (19.98 s) | tiles on a board: exactly-one rows of places and tiles, edge colours | satisfiable; none found |
+| edge-matching/cbd0 | general | sat | none | tiles on a board: exactly-one rows of places and tiles, edge colours | satisfiable; none found |
+| ensemble-computation/67aa | gates | sat | none | not decoded | satisfiable; not examined |
+| fermat/e207 | gates | sat | none | arithmetic as gates, two all-negative clauses of 61 | arithmetic, satisfiable; none found |
+| grandtour-puzzle/3f67 | gates | unsat | none | a closed tour on a grid with reachability (family name); numbering scrambled, not decoded | not decoded |
+| gray_codes/4368 | general | unsat | none | 42 words of 8 bits, 903 pairs "differ in some bit", and 8 x 42 choice variables that tie a bit of word w to another bit of word w+s (a code with a prescribed symmetry) | partly decoded; exactly-one rows as XOR rows tried, no effect |
+| grs-fp-comm/3ef7 | gates | unsat | none | floating-point circuits compared (family name) | equivalence of circuits; none found |
+| grs-fp-comm/5691 | gates | unsat | none | floating-point circuits compared (family name) | equivalence of circuits; none found |
+| hamiltonian-cycle/334a | general | sat | none | a cycle through all vertices, exactly-one rows of successors | satisfiable; none found |
+| hamiltonian-cycle/9da3 | general | sat | none | a cycle through all vertices, exactly-one rows of successors | satisfiable; none found |
+| hardware-verification/d672 | gates | unsat | unsat (40.54 s) | gates; kissat refutes it in 41 s | plain search suffices (kissat) |
+| independent-set-reconfiguration/2757 | gates | sat | none | 400 vertices over 273 steps, a counter each step | satisfiable; not examined |
+| influence-maximization/f32b | general | sat | none | 10 888 ANDs and counters | satisfiable; not examined |
+| mechanical-master-key/3958 | implications | - | none | 304 exactly-one groups of 4 (pin heights) and clauses of 32 | satisfiable; the tight count reads 304 tight sets and learns nothing |
+| mechanical-master-key/3cda | implications | sat | none | 304 exactly-one groups of 4 (pin heights) and clauses of 32 | satisfiable; the tight count reads 304 tight sets and learns nothing |
+| minimal-disagreement-parity/0c9b | gates | sat | none | parity learning with noise (1 536 XORs) | satisfiable; none found |
+| miter/1d90 | gates | unsat | none | miter of two AND circuits | equivalence of circuits; none found |
+| miter/539a | gates | unsat | none | miter of two AND circuits | equivalence of circuits; none found |
+| modcircuits/d932 | general | unsat | none | a circuit of few gates for a MOD function (family name); truth tables as clauses of 6 | none found |
+| multiplier-equivalence-checking/3217 | gates | unsat | none | two multipliers compared | arithmetic identity; NOT CHECKED (see below) |
+| multiplier-equivalence-checking/418b | gates | unsat | none | two multipliers compared | arithmetic identity; NOT CHECKED (see below) |
+| multiplier-verification/3ec8 | gates | unsat | none | a multiplier against its specification, 73 095 if-then-elses | arithmetic identity; NOT CHECKED (see below) |
+| mutilated-chessboard/4574 | symmetry | unsat | none | dominoes on a 20 x 20 board without two corners of one colour | CANDIDATE 2: matching, 200 cells against 198 |
+| pigeon-hole/6f40 | symmetry | unsat | none | 16 pigeons, 15 holes, each pigeon in one hole at most, signs flipped | CANDIDATE 2: the count on the right cliques |
+| planning/16c9 | general | unsat | none | a plan of bounded length, unsatisfiable | not examined further |
+| quasigroup-completion/1e0d | symmetry | unsat | none | 728 variables, signs flipped, clauses of 3 and 6 to 8; not decoded | not decoded |
+| ramsey-numbers/0464 | general | - | none | 19 vertices: every 3 hold an edge, no 6 are a clique (R(3,6) = 18, from memory) | Ramsey bound; no single step |
+| random-circuits/e7ee | general | sat | none | 480 variables, 1 040 416 clauses of 14 | satisfiable; none found |
+| relativized-pigeon-hole/cb95 | general | unsat | none | 5 pigeons into 50 / 85 resting places, those into 4 holes, signs flipped | CANDIDATE 1: two functions composed, then pigeons |
+| relativized-pigeon-hole/e128 | general | unsat | none | 5 pigeons into 50 / 85 resting places, those into 4 holes, signs flipped | CANDIDATE 1: two functions composed, then pigeons |
+| rooks/062f | general | unsat | none | 52 rooks on 51 x 51 and 57 on 56 x 56, the number as a decision diagram | CANDIDATE 4: a counter against cliques |
+| rooks/1b3c | general | unsat | none | 52 rooks on 51 x 51 and 57 on 56 x 56, the number as a decision diagram | CANDIDATE 4: a counter against cliques |
+| stedman-triples/85ba | general | sat | none | change-ringing composition (family name), not decoded | satisfiable; not examined |
+| sum-of-3-cubes/7a04 | gates | sat | none | arithmetic as gates | arithmetic, satisfiable; none found |
+| tseitin-formulas/41d1 | gates | - | none | 100 000 XORs of three, each variable in two (a graph of degree 3) | CANDIDATE 3: the sum of all rows |
+| unknown/967b | implications | unsat | none | a vertex cover of at most 99 of 150 vertices, 298 edges, sequential counter | CANDIDATE 4: a counter against cliques (100 triangles) |
+| waerden/4657 | general | sat | none | van der Waerden colourings: no progression in either colour | satisfiable; none found |
+| waerden/57b4 | general | sat | none | van der Waerden colourings: no progression in either colour | satisfiable; none found |
+
+#### Checked candidates
+
+**1. Two functions composed, then pigeons (7 files)**
+
+**Files.** The five files of the families `clique-coloring`, `coloring-clique` and `coloring` are one
+shape (read from the clauses, the counts of all blocks fit exactly): edge variables `x(u,v)` of a graph on
+`n` vertices, `q(k,v)` "the k-th member of the clique is v" (a clause of `n` per `k`, exclusions both
+ways), `r(v,c)` "v has colour c" (a clause per vertex, exclusions), `q(k,u) ∧ q(l,v) → x(u,v)` and
+`x(u,v) → ¬r(u,c) ∨ ¬r(v,c)`. Sizes: 06d2 100 vertices, clique 6, 5 colours; 110f 30, 7, 6;
+08d5 26, 7, 6; b1c8 15, 7, 6; 292b 32, 5, 4. The two relativized pigeon-hole files: `p(u,v)` pigeon `u`
+rests at `v` (5 clauses of 50 / 85), `p(u,v) → r(v)`, two pigeons not at one place, `r(v) → q(v,1..4)`,
+`r(v) ∧ r(v') → ¬q(v,w) ∨ ¬q(v',w)`; all signs flipped at random.
+
+**The step.** Both say a function after a function: clique member → vertex → colour, pigeon → resting
+place → hole. Composed, `h(k,c) = ∃v: q(k,v) ∧ r(v,c)`, it is a map of 7 (6, 5) things into 6 (5, 4) that
+takes no value twice: two members at one vertex are excluded, two at different vertices are joined by an
+edge, which refuses them one colour. That is the pigeon-hole formula on 42 (30, 20) variables, which the
+tight count (7.33) refutes as `n·k < m`. Resolution has to find each `¬h(k,c) ∨ ¬h(l,c)` through all pairs
+of vertices and then still do the pigeons over the long clauses.
+
+**The check** (`cc.py`, `rphp.py`; files in `w/`). To a copy of each file were added the definitions of
+`h` (an AND per `(k,v,c)`, an OR per `(k,c)`) and the exclusions `¬h(k,c) ∨ ¬h(l,c)`:
+
+| file | before (we / kissat) | with definitions and exclusions: kissat | we | definitions alone |
+|---|---|---|---|---|
+| clique-coloring/06d2 | - / - | unsat, 4 058 conflicts, 0.61 s | unsat, 5 883, 1.06 s | - / - |
+| coloring/08d5 | - / - | unsat, 3 613, 0.15 s | unsat, 5 244, 0.30 s | - / - |
+| clique-coloring/110f | - / - | unsat, 2 021, 0.08 s | unsat, 6 466, 0.42 s | - / - |
+| coloring-clique/292b | - / - | unsat, 832, 0.06 s | unsat, 915, 0.20 s | - / - |
+| coloring/b1c8 | - / - | unsat, 4 140, 0.08 s | unsat, 12 977, 1.07 s | - / - |
+| relativized-pigeon-hole/cb95 | - / - | unsat, 2 225, 0.07 s | unsat, 3 378, 0.25 s | - / - |
+| relativized-pigeon-hole/e128 | - / - | unsat, 5 168, 0.19 s | unsat, 4 341, 0.46 s | - / - |
+
+`-` is no answer in 60 s. That each added exclusion follows from the file and the definitions was checked
+one by one (both `h` assumed, kissat refutes): 126 of 126, 126 of 126, 126 of 126, 40 of 40, 75 of 75 for
+the five, 40 of 40 for each relativized file; the most conflicts one needed were 849 (b1c8), 2 103 (08d5),
+2 925 (110f), 3 184 (292b), 18 963 (06d2), 6 025 (cb95), 17 218 (e128). The definitions are an extension
+(new variables); with them alone neither solver answers, so it is the exclusions that must be derived.
+Not done: the derivation as rows of our log; I only showed that the clauses follow and suffice.
+
+**What the solver would read.** Two blocks of "a true literal in each row" (the long clauses; rows of
+exactly one in the colourings, of at least one with a guard `r(v)` in the relativized files), the second
+block's rows indexed by the first block's columns; clauses of three or four that turn two choices of the
+first block into an exclusion in the second, directly or through one middle variable (`x(u,v)`, `r(v)`).
+Then: the classes of the second block's columns (colours, holes; here read as the components of the
+exclusions), one new variable per row of the first block and class, and the count of 7.33 on those.
+The signs must be read from the long clauses, not from the file (relativized: flipped).
+
+**Shared shape.** These 7; among the other 51 unanswered files none has the two blocks by its clause shapes (the
+families with exactly-one rows and clauses of three, edge-matching and hamiltonian-cycle, are satisfiable).
+The 41 answered files and the other 29 of the 128 were not read for it. From memory,
+not read from the files: for a clique and colours of fixed small size these formulas have resolution
+refutations of size about `n^k` only, which is what 60 s do not reach.
+
+**2. The tight count on the right cliques (2 files)**
+
+**pigeon-hole/6f40.** 16 clauses of 15 literals (signs flipped), and two families of exclusions: 1 800
+between literals of different clauses, which are 15 cliques of 16 (the holes, `ph.py`), and 1 680 inside
+a clause (a pigeon in one hole). The count's `n·k < m` is there: 15 groups, each literal in one clause,
+16 clauses. Our count does not find it, for two reasons that were both checked:
+
+* Every literal lies in two cliques, its hole's and its pigeon's, and the count puts a literal in "the
+  first found". With the pigeons' cliques the set is tight and says nothing. Stats on the file with
+  `bva=0`: `26 groups read, the largest of 13, 1 of 2 sets tight`, no refutation.
+* Bounded variable addition runs before the count and takes the cliques apart. On the copy without the
+  1 680 inner exclusions (`w/php_weak.cnf`, a subset of the clauses, so its refutation is one of the
+  file): default `15 groups read, 15 made of several, 0 of 1 sets tight`, no answer in 60 s (kissat none,
+  3 466 026 conflicts); with `bva=0` `refuted: a set has more clauses than its groups satisfy`, 0
+  conflicts. (`bva=0` was used only to see which step loses the groups, not as a setting to compare.)
+
+**mutilated-chessboard/4574.** 756 dominoes, 398 cells of a 20 x 20 board without two corners; a cell is
+a clause "one of its dominoes" and its exclusions. Every domino is in exactly two cells, the cells
+two-colour without an odd cycle (`weak.py`): 200 of one colour, 198 of the other, and every domino has a
+cell of the 198. So the 198 groups allow 198 true dominoes, each satisfies one of the 200 clauses of the
+other colour: `198·1 < 200`. Computed, not run through a solver. Our count reads 197 groups and says
+`0 of 2 sets tight` on the copy that keeps only the 198 cells' exclusions and the 200 cells' clauses
+(`w/mc_weak.cnf`; neither solver answers it in 60 s either): 6 of the 200 clauses have two literals
+(cells beside the missing corners and in the other corners) and the count reads clauses "of three
+literals or more", so it sees 194 clauses against 197 groups, slack.
+
+**What the solver would read.** Nothing new in kind: (a) where a literal is in two cliques, the cliques
+are the vertices and the literals the edges of a graph; take the count for a side of it (for the
+pigeons: the cliques that no clause spans; for the board: one colour of the two-colouring), or in
+general ask for a perfect matching; (b) clauses of two literals count as clauses of the set; (c) the
+groups are read before bounded variable addition, as 7.35 already does for the counter.
+
+**Shared shape.** pigeon-hole/6f40 and mutilated-chessboard/4574; fpga-routing/1890 and battleship/d88c
+are the same count and already refuted. Not checked: whether (a) to (c) together are enough on the whole
+files; the two computed sums are.
+
+**3. The sum of all XOR rows (1 file)**
+
+**tseitin-formulas/41d1.** 400 000 clauses of three are exactly 100 000 XORs of three variables
+(`xorsum.py`: no clause outside a row); each of the 150 000 variables is in exactly two rows; the rows are
+one connected part; the right sides add up to 1. The sum of all rows is `0 = 1`. Our solver gathers the
+100 000 rows (`dense rows 100000, pivots 81322, row additions 2539` at budget 1) and does not answer in
+60 s, nor in 900 s (one run); kissat none. The small sibling 42f1 (188 rows, same shape, same sum by the
+script) is refuted by us at 0 conflicts in 0.1 s, so the step is known to the elimination and only its
+cost at this size is in the way.
+
+**What the solver would read.** Per connected part of the rows: does every variable occur an even number
+of times; then the right sides' sum decides, one pass over the rows and one log step of their sum. Beyond
+that exact shape the same thing is an elimination order that follows the graph (rows are sparse: three
+variables, two occurrences), which I did not try.
+
+**Shared shape.** 2 of the 128 (41d1, 42f1). `xorsum.py` was run on these two only.
+
+**4. A counter against cliques, in two more encodings (3 files)**
+
+The finding of 7.35 again, but the counter is written differently, so the question "does the file hold a
+counter" is not passed.
+
+**rooks/062f, 1b3c.** Cells of a 51 x 51 (56 x 56) board, every two in a row or column excluded
+(each cell in 100 / 110 exclusions), and the number asked as a decision diagram in one direction only:
+a unit on the root state, and per state `s → (x ? b : a)` as `¬s ∨ x ∨ a`, `¬s ∨ ¬x ∨ b`, `¬s ∨ a ∨ b`,
+with a missing branch as a clause of two; no "exactly one state". Followed from the root (`rooks.py`,
+least number of true cells over all paths; the order of the cells along it has no cycle, so no cell is
+counted twice): at least 52 and 57. A greedy cover by cliques, each of weight 1: 51 and 56. `52 > 51`,
+`57 > 56`.
+
+**unknown/967b.** 150 vertices, 298 clauses `x ∨ y` (a vertex cover), and Sinz's sequential counter "at
+most 99 true" (149·99 helper variables, 14 504 clauses `¬x ∨ ¬s ∨ s'`, 149 closing exclusions, 98 units;
+the counts fit k = 99 exactly). So 51 vertices are false, and no two of them share an edge. The graph has
+100 triangles and every vertex is in exactly two of them (`vc.py`; it is the line graph of a graph of
+degree 3, which is my reading, not in the file): the 100 cliques cover every vertex twice, at most 50
+false. `51 > 50`. The cliques are of the negated literals (`x ∨ y` excludes `¬x`, `¬y`), as 7.35 says of
+its own files read the other way.
+
+Both are computed contradictions; no solver was run on a changed file. kissat answers none of the three.
+
+**What the solver would read.** (a) a counter given as a one-directional diagram from a unit (the bound
+is the shortest path in true literals); (b) Sinz's counter `¬x(i) ∨ s(i,1)`, `¬s(i-1,j) ∨ s(i,j)`,
+`¬x(i) ∨ ¬s(i-1,j-1) ∨ s(i,j)`, `¬x(i) ∨ ¬s(i-1,k)`. The cliques and their weighing are those of 7.35
+(weight 1 on the rooks, every vertex twice on 967b).
+
+**Shared shape.** 3 new files, 2 old (independent-set). Other files with counters (p-center,
+influence-maximization, independent-set-reconfiguration) were not read for this.
+
+#### Ideas not checked
+
+* **Multipliers as an arithmetic identity** (multiplier-equivalence-checking/3217, 418b;
+  multiplier-verification/3ec8; perhaps miter/1d90, 539a). The known specialist is algebraic (the circuit
+  as polynomials, reduced against the product); our profile says `multiplier off (the gates are no
+  miter)` on all of them. Not checked: it is no single step that a script adds as clauses, and I did not
+  decode what the two miter files compare.
+* **gray_codes/4368.** 43 or 42 words of 8 bits with a prescribed symmetry; a parity argument on a closed
+  walk in the cube suggested itself. Tried: each of the 50 exactly-one groups added as an XOR row
+  (`eoxor.py`): no answer from either solver in 60 s. The encoding is only partly decoded, so the parity
+  argument itself is neither confirmed nor excluded.
+* **quasigroup-completion/1e0d, grandtour-puzzle/3f67.** Hall's condition on rows and columns, and the
+  two colours of a grid for a closed tour, are the steps one would try; both files have flipped signs or
+  scrambled numbers and were not decoded.
+* **The derivation in our log** for candidate 1, and whether the repairs of candidate 2 suffice on the
+  whole files: not done (no change to the solver here).
+
+#### Families where nothing was found
+
+* **Equivalence of circuits** (algorithm-equivalence-checking, circuit-equi(v)alence-checking, miter,
+  grs-fp-comm, hardware-verification, cryptography): gates throughout; what is hard there is the
+  structure of the two circuits, not a count. Read by profile and clause shapes only.
+* **Arithmetic, satisfiable** (circuit-multiplier, fermat, sum-of-3-cubes, discrete-logarithm): a solution
+  has to be found; no identity refutes anything.
+* **Ramsey, van der Waerden, Mycielski, modcircuits**: the known bounds are case analyses or inductions,
+  not one sum (from memory; ramsey is `R(3,6)` on 19 vertices by its clause counts, Mycielski a graph of
+  95 vertices with 6 colours in 3 bits).
+* **Satisfiable files** (20 of the 58 by their own comment, among them edge-matching, hamiltonian-cycle, mechanical-master-key,
+  waerden, stedman-triples, at-least-two-sol/4ba2, argumentation, random-circuits,
+  minimal-disagreement-parity): looked at by shapes only; a deduction that collapses a satisfiable file
+  was not found and, by the method, not looked for by running seeds.
+* **Not decoded**: belpyramid-puzzle/0205, diagnosis/2407, planning/16c9, at-least-two-sol/cdf5,
+  ensemble-computation, influence-maximization, independent-set-reconfiguration.
+
+#### What is verified and what is not
+
+Verified by a run: the 58 (one run each); candidate 1 on all 7 files (added clauses follow, and suffice
+for both solvers); on the pigeons that the count refutes the weakened file once the cliques survive.
+Verified by a computed bound only: chessboard, tseitin, rooks, 967b. Not verified: any change in the
+solver, any log derivation, and everything under "not checked". Statements marked "from memory" are not
+read from the files.
+
+Built from this: nothing yet. The four kinds are filed as #6371 (composed map, then pigeons), #6372 (the tight count on a choice of groups), #6373 (the sum of a part's XOR rows) and #6374 (two more counters against the cliques).
+
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
 Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`
@@ -2060,6 +4460,21 @@ milestone is a set of files that must all be solved in a time, and is kept as
 a regression test; the sets are chosen from files exactly one rival solves;
 and random orders of the inprocessing steps are fuzzed, which failed far more
 often than the default order.
+
+**What came out since** (searched on 2026-12-31; the 2027 competition is not
+announced, and kissat 4.0.5 and CaDiCaL 3.1.1 are the newest releases):
+
+* **"Rethinking Clause Management for CDCL SAT Solvers"** (arXiv 2602.20829) replaces
+  the glue tiers of a reduction by a score: one point when a clause is learned, one
+  for each use, one less for every clause each 4096 conflicts. A reduction keeps what has points left, and of the rest
+  deletes the longest, a share of 0.90 - 0.40 / log10(reductions + 9). On the files of
+  2022 its authors solve 301 with it in kissat 4.0.2, against 297; on 60
+  multiplier miters 60 against 56, a set the 4096 was tuned on. Not tried here. Its code
+  was found without a licence, so only the idea may be taken.
+* **CaDiCaL 3.0** (SAT 2026, DOI 10.4230/LIPIcs.SAT.2026.40) adds clausal congruence
+  closure, clausal equivalence sweeping, bounded variable addition and effort counted in
+  ticks. Ours has a form of each of the first three (sections 7.17 to 7.23). Its authors put
+  it well ahead of 2.0 and slightly behind the kissat variants on the files of 2025.
 
 ### 8.2 SMT
 

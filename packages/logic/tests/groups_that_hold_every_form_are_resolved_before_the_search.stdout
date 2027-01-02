@@ -1,0 +1,31 @@
+pigeonhole, every form, budget=100000: unsat
+  branch: symmetry (2 colours of 40 literals, 7 breaks) after resolving (the file's was general); settings of the branch: count=1; twins: 0 of 3 pairs read (0 XOR, 0 OR, 0 AND, 0 OR with one negated), 0 of 3 groups of three or four read, 268 clauses before, 268 after; resolved: 45 groups, 223 clauses fewer
+pigeonhole, every form, budget=100000,keep=0: unsat
+  branch: symmetry (2 colours of 40 literals, 7 breaks) after resolving (the file's was general); settings of the branch: count=1; twins: 0 of 3 pairs read (0 XOR, 0 OR, 0 AND, 0 OR with one negated), 0 of 3 groups of three or four read, 268 clauses before, 268 after; resolved: 45 groups, 223 clauses fewer
+pigeons with a hole each, every form, budget=100000: sat
+  branch: symmetry (2 colours of 32 literals, 6 breaks) after resolving (the file's was general); settings of the branch: count=1; twins: 0 of 3 pairs read (0 XOR, 0 OR, 0 AND, 0 OR with one negated), 0 of 3 groups of three or four read, 168 clauses before, 168 after; resolved: 28 groups, 140 clauses fewer
+pigeonhole, every form, budget=100000,resolve=0: unsat
+  branch: general (0 of 268 clauses in gates, under 50 %, 0 in at-most-one groups, under 50 %, clauses of 4 to 7 literals); twins: 0 of 3 pairs read (0 XOR, 0 OR, 0 AND, 0 OR with one negated), 0 of 3 groups of three or four read, 268 clauses before, 268 after
+pigeonhole, every form, budget=100000,resolve=0,general.resolve=1: unsat
+  branch: symmetry (2 colours of 40 literals, 7 breaks) after resolving (the file's was general); settings of the branch: resolve=0, count=1; twins: 0 of 3 pairs read (0 XOR, 0 OR, 0 AND, 0 OR with one negated), 0 of 3 groups of three or four read, 268 clauses before, 268 after; resolved: 45 groups, 223 clauses fewer
+every form beside nothing, budget=100000: unsat
+  branch: general (0 of 4 clauses in gates, under 50 %, 0 in at-most-one groups, under 50 %, clauses of 0 to 3 literals) after resolving (the file's was implications); twins: 0 of 1 pairs read (0 XOR, 0 OR, 0 AND, 0 OR with one negated), 7 clauses before, 7 after; resolved: 1 groups, 3 clauses fewer
+every form beside nothing, budget=100000,keep=0: unsat
+  branch: general (0 of 4 clauses in gates, under 50 %, 0 in at-most-one groups, under 50 %, clauses of 0 to 3 literals) after resolving (the file's was implications); twins: 0 of 1 pairs read (0 XOR, 0 OR, 0 AND, 0 OR with one negated), 7 clauses before, 7 after; resolved: 1 groups, 3 clauses fewer
+pigeonhole, two forms of four, budget=100000: unsat
+  branch: general (0 of 51 clauses in gates, under 50 %, 0 in at-most-one groups, under 50 %, clauses of 1 to 5 literals) after resolving (the file's was general); twins: 0 of 6 pairs read (0 XOR, 0 OR, 0 AND, 0 OR with one negated), 102 clauses before, 102 after; resolved: 51 groups, 51 clauses fewer
+pigeonhole, two forms of four, budget=100000,keep=0: unsat
+  branch: general (0 of 51 clauses in gates, under 50 %, 0 in at-most-one groups, under 50 %, clauses of 1 to 5 literals) after resolving (the file's was general); twins: 0 of 6 pairs read (0 XOR, 0 OR, 0 AND, 0 OR with one negated), 102 clauses before, 102 after; resolved: 51 groups, 51 clauses fewer
+pigeons with a hole each, two forms of four, budget=100000: sat
+  branch: general (0 of 34 clauses in gates, under 50 %, 0 in at-most-one groups, under 50 %, clauses of 1 to 5 literals) after resolving (the file's was general); twins: 0 of 6 pairs read (0 XOR, 0 OR, 0 AND, 0 OR with one negated), 68 clauses before, 68 after; resolved: 34 groups, 34 clauses fewer
+pigeonhole, three forms of four, budget=100000: unsat
+  branch: general (0 of 51 clauses in gates, under 50 %, 0 in at-most-one groups, under 50 %, clauses of 1 to 5 literals) after twins (the file's was general); twins: 6 of 6 pairs read (0 XOR, 0 OR, 6 AND, 0 OR with one negated), 141 clauses before, 51 after; resolved: 0 groups, 0 clauses fewer
+pigeonhole, three forms of four, budget=100000,twin=0: unsat
+  branch: symmetry (42 colours of 64 literals, 7 breaks) after resolving (the file's was general); settings of the branch: count=1; resolved: 45 groups, 45 clauses fewer
+pigeonhole, three forms of four, budget=100000,twin=0,keep=0: unsat
+  branch: symmetry (42 colours of 64 literals, 7 breaks) after resolving (the file's was general); settings of the branch: count=1; resolved: 45 groups, 45 clauses fewer
+pigeons with a hole each, three forms of four, budget=100000,twin=0: sat
+  branch: symmetry (20 colours of 56 literals, 9 breaks) after resolving (the file's was general); settings of the branch: count=1; resolved: 28 groups, 28 clauses fewer
+pigeonhole, the two forms of equal signs, budget=100000,twin=0: sat
+  branch: general (0 of 90 clauses in gates, under 50 %, 0 in at-most-one groups, under 50 %, clauses of 4 to 6 literals); resolved: 0 groups, 0 clauses fewer
+  the search without the setting is the same: true

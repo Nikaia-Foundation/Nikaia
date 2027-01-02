@@ -1,0 +1,7 @@
+// Known defect: A number copied into a list, then changed by `+=`, is refused with a false NK2305 while the list is still used (#6295)
+fn main() throws {
+	let mut next: u32 = 3
+	let a: Vec[u32] = [next, next]
+	next += 2
+	println(f"{a[0]} {next}")
+}
