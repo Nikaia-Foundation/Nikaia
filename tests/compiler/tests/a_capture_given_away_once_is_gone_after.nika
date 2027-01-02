@@ -1,0 +1,49 @@
+// What a lambda run at most once gave away is gone after the call, a loop
+// around the call still repeats it, and `update` may run its lambda again.
+use std::collections
+
+struct Held {
+	rows: Vec[i64],
+}
+
+struct Till {
+	rows: Locked[Vec[Vec[i64]]],
+}
+
+fn used_later() -> i64 {
+	let mut shelves: collections::HashMap[String, Held] = collections::HashMap()
+	let rows: Vec[i64] = [1]
+	shelves.entry("k").or_insert_with(fn() { Held { rows: rows } })
+	return rows.len()
+}
+
+fn in_a_loop() {
+	let mut shelves: collections::HashMap[String, Held] = collections::HashMap()
+	let rows: Vec[i64] = [1]
+	for i in 0..<3 {
+		shelves.entry(f"{i}").or_insert_with(fn() { Held { rows: rows } })
+	}
+}
+
+fn in_a_loop_left_later() {
+	let mut shelves: collections::HashMap[String, Held] = collections::HashMap()
+	let rows: Vec[i64] = [1]
+	for i in 0..<3 {
+		shelves.entry(f"{i}").or_insert_with(fn() { Held { rows: rows } })
+		if i == 2 {
+			break
+		}
+	}
+}
+
+fn in_an_update(till: ref Till) {
+	let rows: Vec[i64] = [1]
+	till.rows.update(fn(mut all) { all.push(rows) })
+}
+
+fn main() throws {
+	println(used_later())
+	in_a_loop()
+	in_a_loop_left_later()
+	in_an_update(Till { rows: Locked([]) })
+}

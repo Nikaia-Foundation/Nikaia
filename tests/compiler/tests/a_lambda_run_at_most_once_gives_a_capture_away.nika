@@ -1,0 +1,42 @@
+// A lambda its callee runs at most once may give a captured value away
+// (ADR-lambdas-v2 D1), also where the loop around the call ends right after.
+use std::collections
+
+struct Held {
+	name: String,
+	rows: Vec[i64],
+}
+
+struct Till {
+	rows: Locked[Vec[i64]],
+}
+
+struct Both {
+	seen: i64,
+	rows: Vec[i64],
+}
+
+fn main() throws {
+	let mut shelves: collections::HashMap[String, Held] = collections::HashMap()
+	let first: Vec[i64] = [1, 2]
+	shelves.entry("k").or_insert_with(fn() { Held { name: "x", rows: first } })
+	println(f"{shelves.len()} {shelves["k"]?.name ?? "none"} {shelves["k"]?.rows?.len() ?? 0}")
+
+	let second: Vec[i64] = [1]
+	for i in 0..<3 {
+		if i == 1 {
+			shelves.entry(f"{i}").or_insert_with(fn() { Held { name: "y", rows: second } })
+			break
+		}
+	}
+	println(shelves.len())
+
+	let third: Vec[i64] = [7]
+	shelves.entry("k").and_modify(fn(mut held) { held.rows = third })
+	println(shelves["k"]?.rows?.first() ?? 0)
+
+	let till = Till { rows: Locked([4, 5]) }
+	let fourth: Vec[i64] = [1]
+	let both = till.rows.access(fn(all) { Both { seen: all.len(), rows: fourth } })
+	println(f"{both.seen} {both.rows.len()}")
+}

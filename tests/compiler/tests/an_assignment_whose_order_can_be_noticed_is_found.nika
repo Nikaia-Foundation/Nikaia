@@ -1,0 +1,98 @@
+//! Where nobody can notice the order of an assignment, its Rust text stays
+//! the plain one; where somebody can, what stands inside the target is named
+//! in front (ADR-body-steps-v1 D14, #6273). Prints, for each function of a
+//! program, whether a name was made.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let program = [
+		"fn next(mut at: i64) -> i64 {",
+		"    at += 1",
+		"    return 7",
+		"}",
+		"",
+		"fn twice(n: i64) -> i64 { return n + n }",
+		"",
+		"fn said(n: i64) -> i64 throws {",
+		"    println(\"said\")",
+		"    return n",
+		"}",
+		"",
+		"fn plain_a_name(mut v: Vec[i64], i: i64, n: i64) { v[i] = twice(n) }",
+		"",
+		"fn plain_a_call_that_only_computes(mut v: Vec[i64], i: i64) { v[twice(i)] = twice(i) }",
+		"",
+		"fn plain_one_side_prints(mut v: Vec[i64], i: i64) throws { v[i] = said(i) }",
+		"",
+		"fn plain_a_sum(mut v: Vec[i64], i: i64) { v[i] += v[0] }",
+		"",
+		"fn noticed_the_right_side_changes_the_index(mut v: Vec[i64]) -> i64 {",
+		"    let mut at = 0",
+		"    v[at] = next(at)",
+		"    return at",
+		"}",
+		"",
+		"fn noticed_the_index_changes_the_right_side(mut v: Vec[i64]) -> i64 {",
+		"    let mut at = 0",
+		"    v[next(at)] = at",
+		"    return at",
+		"}",
+		"",
+		"fn noticed_both_print(mut v: Vec[i64]) throws { v[said(0)] = said(1) }",
+		"",
+		"fn noticed_in_a_block(mut v: Vec[i64]) {",
+		"    let mut at = 0",
+		"    v[at] += { at = 1; 5 }",
+		"}",
+		"",
+		"fn main() throws {",
+		"    let mut v: Vec[i64] = [0, 0, 0, 0, 0, 0, 0, 0]",
+		"    plain_a_name(v, 1, 2)",
+		"    plain_a_call_that_only_computes(v, 1)",
+		"    plain_one_side_prints(v, 1)",
+		"    plain_a_sum(v, 1)",
+		"    let a = noticed_the_right_side_changes_the_index(v)",
+		"    let b = noticed_the_index_changes_the_right_side(v)",
+		"    noticed_both_print(v)",
+		"    noticed_in_a_block(v)",
+		"    println(f\"{a} {b} {v[0]}\")",
+		"}",
+	].join("\n")
+	fs::write("main.nika", tmp, f"{program}\n")
+	let lowered = process::command(
+		toolchain(),
+		["lower", "main.nika"],
+	).dir(tmp.path().to_text()).run()
+	print(lowered.stderr)
+	println(f"exit {lowered.code}")
+	let mut name = ""
+	let mut named = false
+	for line in fs::read_to_string("main.rs", tmp).lines() {
+		let start = line.trim()
+		if start.contains("fn plain_")
+			|| start.contains("fn noticed_")
+			|| start.contains("fn main") {
+			if name != "" {
+				println(f"{name}: {named}")
+			}
+			let (_, rest) = start.split_once("fn ") ?? ("", "")
+			let (word, _) = rest.split_once("(") ?? ("", "")
+			name = word
+			named = false
+		}
+		if start.contains("__nikaia_held_") {
+			named = true
+		}
+	}
+}

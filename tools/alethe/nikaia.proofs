@@ -6,10 +6,8 @@
 # Every entry is checked when it is read; a wrong one is searched again.
 *TK{831+FMmdT:qYE/]ITXFw5+]#fk`yS2SPnuG( proved R(h6,h12,c1:1:0:1)
 2Ba%*L^N:gBbixq@+QvLtDzZVreUDfp)*`nviY?x proved S0[R(h5)|R(h4,h6,c1:1:0:1)]
-2uNlP{UJpH}51aCRvT^pzoC$MAI]!t+3?5q^=p^@ refuted b1.1
 5rK7-QRgdwySPI:u05f`3d=$INelvPg[Ak`jWp[X refuted d3,0
 6ayGt2d?73:AQhsQd/9R5J@}Wjx+8uO.aCcj).*4 refuted d3
-809U!jN(7)QqtFKEUoBRJACJ#vnWX1`X!^3bNb*` refuted b1.0
 trace =XgBcnhk)Pwx9E#AdmNh~RzTJkth__Vf)4mlr$0G
 =l7`GC_3Z9+{N~]pi^(RWc{lT2K.GL]BAC5[EqN7 refuted d0,0,3
 ?gI$J0uRIcJ]yx#c90lo}+ls1Pt}nKhAS@Ky_aNL proved S0[R(h5)|R(h4,h6,c1:1:0:1)]
@@ -25,10 +23,8 @@ U)nW4ULEq1xpPpH+hxqlZdw#O]u:]o7+QL050~Eg refuted b1.1
 V^A5u7s4^SocfBHOc!+xNmm]Cyq6n/SpL@rCPhEA refuted b4.0
 Wf)su/KNIJu:S*3j?GUeaLPSI!cNfx]-]/N*yYuu proved S0[R(h1,h6,c1:1:0:1)|S1[R(h5,h7,h8,c2:1:0:1,c3:1:1:1)|R(h9)]]
 [ayz{E*[QM/YY-XdT*ms`sMBJpkb!?*+FchKZ0MU refuted d2,0,0
-trace bs%$LjZfa=}hHYb^x9(esTezhw~CxSxOJ8hPx:_E
 hm~D}gW#:cRhH5YSADgFqdd*(]}sN2ydD9ZP:Swi refuted d0,0,3
 mcCC)aKv-4v8UtheJaA=Y1lC^3m/oxGV^ET:riTK proved R(h9,h10,c0:1:1:1)
-trace naC*gMw7olp9fB$@ZL1c2h{}`p06QorsGyP~y6P%
 trace qOYM-!2+U/If6eMluJtOVSWunee_Net7%jvy}Lyk
 t]l1#AaiFjsJuH+hxnfKkSX%O=T]Wb~`O.WO%hK7 proved R(h5,h11,c1:1:0:1)
 w=cFfqmCRk.adKL=8FvMkNT=AKsPmA4M1`xc=POb proved R(h6,h10,c0:1:1:1)

@@ -220,7 +220,7 @@ impl CheckState {
                 return true;
             },
         };
-        let local = self.binding(&nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()));
+        let local = self.binding(&nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string()));
         if local.is_some() {
             let bound: CheckLocal = match local { Some(__nikaia_value) => __nikaia_value, None => return true };
             if self.flow.declared_options.contains(&bound.id) { return true; }
@@ -344,7 +344,7 @@ impl CheckState {
             match given {
                 Expr::Variable(name, _) => {
                     let name = *name;
-                    named = Some(nikaia_std::block::Text::from(world.words.resolve(name).to_string()));
+                    named = Some(nikaia_std::block::Text::from(world.words.resolve(&name).to_string()));
                 },
                 _ => { },
             }

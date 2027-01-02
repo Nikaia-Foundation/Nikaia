@@ -292,6 +292,7 @@ signature = "(keep name: ref String?) -> TagKind"
 
 [fn."core_name"]
 sync = true
+returns = []
 panics = false
 touches = []
 signature = "(k: TagKind) -> ref String"
@@ -1044,6 +1045,7 @@ signature = "(keep t: String) -> Node"
 
 [fn."style_mark"]
 sync = true
+returns = []
 panics = false
 touches = []
 signature = "(s: Style) -> ref String"
@@ -1117,6 +1119,7 @@ signature = "(input: ref Bytes, ds: ref Vec[Dir], mut n: Node)"
 sync = true
 returns = "from s"
 mixed = ["<result>"]
+views_through = true
 panics = true
 touches = []
 views = ["s: borrowed", "<result>: borrowed"]

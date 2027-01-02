@@ -1,0 +1,13 @@
+//! The list is shorter once the right side has run, and the index is checked
+//! after it (ADR-body-steps-v1 D14, #6273).
+
+fn emptied(mut v: Vec[i64]) -> i64 {
+	v.clear()
+	return 7
+}
+
+fn main() throws {
+	let mut v: Vec[i64] = [1, 2]
+	v[1] = emptied(v)
+	println("not reached")
+}

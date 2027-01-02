@@ -6,6 +6,7 @@ pub fn keep_marks_check(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_
     let mut out: Vec<CheckFinding> = vec![];
     let opted = keep_marks_opted_in(view);
     if !lent_code.is_empty() { keep_marks_of_lambdas_in(view, lent_code, own, library, &indexes, resolved, &mut *holes_of, &mut out); }
+    once_marks_check(view, own, library, &indexes, &mut out);
     let traits = keep_marks_of_traits(view, beside);
     for item in view.items.iter() {
         match &item.node {
@@ -94,7 +95,7 @@ pub(crate) fn keep_marks_of_closure(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_
                 let lambda = Spanned::new(Item::Fn { name, generics: generics.copy_owned(), receiver: match receiver {
                     Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                     None => None,
-                }, args: vec![FnArg { name: *symbol, ty: code, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: item.span.clone(), attributes: vec![] }], config: vec![], spread, ret_type: Some(handed), body: inner.clone(), is_sync, sync_by: sync_by.copy_owned(), is_public, can_throw, is_extern: false, ret_from: ret_from.copy_owned() }, item.span.clone());
+                }, args: vec![FnArg { name: *symbol, ty: code, mutable: false, is_ref: false, keep: false, once: false, is_comptime: false, maybe_comptime: false, from_param: None, span: item.span.clone(), attributes: vec![] }], config: vec![], spread, ret_type: Some(handed), body: inner.clone(), is_sync, sync_by: sync_by.copy_owned(), is_public, can_throw, is_extern: false, ret_from: ret_from.copy_owned() }, item.span.clone());
                 if !keep_marks_body_keeps(view, &lambda, (match target {
                     Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                     None => None,
@@ -222,6 +223,7 @@ pub(crate) fn keep_marks_past_trait(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                 if here && keep_marks_trait_marks(traits, &at_trait, at) { continue; }
                 if arg.keep || arg.mutable { continue; }
+                if once_of_trait(own, library, &at_trait, unsafe { nikaia_std::proven::sub::<i64>(at, 1) }) { continue; }
                 if !here && !arg.ty.is_view { continue; }
                 let ty = written_ty(view.words, view.aliases, &arg.ty);
                 let parameter = view.text(arg.name);
@@ -484,7 +486,7 @@ pub(crate) fn keep_marks_changed_cut(view: &ParsedView<'_, '_, '_, '_, '_, '_, '
         match &stmt.node {
             Stmt::Let { names, value, mutable, .. } => {
                 let mutable = *mutable;
-                if mutable && names.len() == 1 && grown.contains(nikaia_std::index::as_text(&(view.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })))) && nikaia_std::index::or(given_cut_source(value, view.words), || "".into()) == parameter { return Some(nikaia_std::block::Text::from(view.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string())); }
+                if mutable && names.len() == 1 && grown.contains(nikaia_std::index::as_text(&(view.words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) })))) && nikaia_std::index::or(given_cut_source(value, view.words), || "".into()) == parameter { return Some(nikaia_std::block::Text::from(view.words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string())); }
             },
             _ => { },
         }

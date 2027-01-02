@@ -1,0 +1,56 @@
+// Known defect: a text read out of a struct that came as `T?` is refused as a view where a `String` is returned (NK1104) (#6298)
+struct World {
+	name: String,
+	printed: Vec[String],
+}
+
+struct Kept {
+	world: World?,
+}
+
+fn world(n: i64) -> World? {
+	if n == 0 {
+		return null
+	}
+	return World { name: "one", printed: ["two"] }
+}
+
+fn kept(n: i64) -> Kept {
+	return Kept { world: world(n) }
+}
+
+fn past_a_jump(n: i64) -> String {
+	let w = world(n) ?? return ""
+	return w.name
+}
+
+fn a_list(n: i64) -> Vec[String] {
+	let w = world(n) ?? return []
+	return w.printed
+}
+
+fn out_of_an_arm(n: i64) -> String {
+	return match world(n) {
+		null => "",
+		w => w.name,
+	}
+}
+
+fn out_of_a_field(n: i64) -> String {
+	let k = kept(n)
+	let w = k.world ?? return ""
+	return w.name
+}
+
+fn reached(n: i64) -> String {
+	let w = world(n)
+	return w?.name ?? ""
+}
+
+fn main() throws {
+	println(past_a_jump(1))
+	println(a_list(1).join(","))
+	println(out_of_an_arm(1))
+	println(out_of_a_field(1))
+	println(reached(1))
+}

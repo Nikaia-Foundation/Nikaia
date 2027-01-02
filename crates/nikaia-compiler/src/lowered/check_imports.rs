@@ -37,11 +37,11 @@ pub(crate) fn something_public_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn an_import_that_brings_a_name_in(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], span: &Span) {
+    pub(crate) fn an_import_that_brings_a_name_in(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[parsing::Symbol], span: &Span) {
         let mut segments: Vec<String> = vec![];
         segments.reserve(path.iter().size_hint().0); for part in path.iter() {
             let part = *part;
-            segments.push(nikaia_std::block::Text::from(world.words.resolve(part).to_string()));
+            segments.push(nikaia_std::block::Text::from(world.words.resolve(&part).to_string()));
         }
         if segments.len() < 2 || *unsafe { nikaia_std::proven::read(&segments, (0) as usize) } != "std" { return; }
         let last = unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) };
@@ -105,7 +105,7 @@ impl CheckState {
         match &pattern.node {
             Pattern::Ref { name, args, .. } => {
                 let name = *name;
-                let written = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
+                let written = nikaia_std::block::Text::from(world.words.resolve(&name).to_string());
                 if written == "tag" { self.findings.push(check_refusal("NK1187", &pattern.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 38 + nikaia_std::block::room(__nikaia_f0), "`{}` is not something a grammar can use.", __nikaia_f0), vec![capitalised("a literal is written as itself")], Some(String::from("Write `\"x\"` instead.")))); }
                 if written == "digit1" { self.findings.push(check_refusal("NK1187", &pattern.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 38 + nikaia_std::block::room(__nikaia_f0), "`{}` is not something a grammar can use.", __nikaia_f0), vec![capitalised("one or more characters of a class are written as the class and a `+`, which gives the text it matched")], Some(String::from("Write `digit+` instead.")))); }
                 for arg in args.iter() { self.a_name_the_page_does_not_have(world, arg); }
@@ -137,7 +137,7 @@ impl CheckState {
         let mut why: Option<String> = None;
         let mut found = false;
         for arg in args.iter() {
-            if !found && world.words.resolve(arg.name) == named {
+            if !found && world.words.resolve(&arg.name) == named {
                 found = true;
                 if (*arg.ty.code).is_none() { why = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named] 63 + nikaia_std::block::room(__nikaia_f0), "`{}` is not a function, so there is no lambda of it to answer for", __nikaia_f0)); } else {
                     let contract = nikaia_std::index::or(match *nikaia_std::index::get(&world.own.functions, key) {

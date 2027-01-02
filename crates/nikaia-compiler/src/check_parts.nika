@@ -6,6 +6,7 @@
 // holds code, and the integer type a call on a number's receiver takes (#417).
 
 use std::collections
+use std::parsing
 
 impl CheckState {
 	/// `p.name` extends the read of `p` it stands on: what is read is the part
@@ -71,7 +72,7 @@ impl CheckState {
 		ref self,
 		world: ref CheckWorld,
 		on: ref Ty,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 	) -> Ty? sync {
 		let mut name: String = ""
 		match on {

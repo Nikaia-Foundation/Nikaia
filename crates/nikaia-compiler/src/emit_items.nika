@@ -8,10 +8,11 @@
 // this file.
 
 use std::collections
+use std::parsing
 
 /// Every `extern` function's parameter types, by name.
 fn foreign_params(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 ) -> collections::BTreeMap[String, Vec[Type]] {
 	let mut out: collections::BTreeMap[String, Vec[Type]] = collections::BTreeMap()
@@ -34,7 +35,7 @@ fn foreign_params(
 
 /// Every `extern` handle type and the function that releases it.
 pub fn opaque_handles(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 ) -> collections::BTreeMap[String, String] {
 	let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
@@ -56,7 +57,7 @@ pub fn opaque_handles(
 
 /// Every `extern` function's result type, by name.
 fn foreign_results(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 ) -> collections::BTreeMap[String, Type] {
 	let mut out: collections::BTreeMap[String, Type] = collections::BTreeMap()
@@ -77,7 +78,7 @@ fn foreign_results(
 /// The traits an `impl` names through a path (`io::Write`), which the unit
 /// does not declare.
 fn foreign_traits(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 ) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
@@ -98,7 +99,7 @@ fn foreign_traits(
 
 /// The types a unit declares an `impl Error` for.
 fn declared_errors(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 ) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
@@ -116,6 +117,32 @@ fn declared_errors(
 	return out
 }
 
+/// The structs and enums of a unit with a bound on a parameter of their own
+/// (`struct Slow[T: Diag]`): whoever names one with a parameter has to write
+/// that bound again.
+fn bounded_types(
+	words: ref parsing::InternerContext,
+	items: ref Vec[Spanned[Item]],
+) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in items {
+		match item.node {
+			Item::Struct { name, generics, .. } => {
+				if generics.iter().any(fn(generic) { !generic.bounds.is_empty() }) {
+					out.insert(words.resolve(name).clone())
+				}
+			},
+			Item::Enum { name, generics, .. } => {
+				if generics.iter().any(fn(generic) { !generic.bounds.is_empty() }) {
+					out.insert(words.resolve(name).clone())
+				}
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
 /// What a generated error sum is called (ADR-280 D15). A program never writes
 /// it: a `catch` matches on the **members'** variants (ADR-023 D4), so the name
 /// exists only in the generated file, spelled so that nothing a program
@@ -123,14 +150,25 @@ fn declared_errors(
 fn sum_name(members: ref Vec[String]) -> String {
 	let mut spelled: Vec[String] = []
 	for member in members {
-		spelled.push(member.replace("::", "_"))
+		spelled.push(sum_variant(member))
 	}
 	return f"__NikaiaThrows_{spelled.join("__")}"
 }
 
-/// The variant of that sum type a member is.
+/// The variant of that sum type a member is. A generic error's arguments are
+/// part of it (ADR-generic-enums-v1 D8): `Mode[Lost]` is `Mode_of_Lost_`, and
+/// each bracket is spelled, so no two members share a name.
 fn sum_variant(member: String) -> String {
-	return member.replace("::", "_")
+	return member
+		.replace("$", "param_")
+		.replace("::", "_")
+		.replace("[", "_of_")
+		.replace("]", "_")
+		.replace("(", "_tuple_")
+		.replace(")", "_")
+		.replace(", ", "_and_")
+		.replace("?", "_opt")
+		.replace(" ", "_")
 }
 
 /// The key a variant's field has in the tables that name it.
@@ -140,9 +178,9 @@ fn variant_slot(owner: String, variant: String, at: i64) -> String {
 
 /// A name with its package, `package::target`, or the target alone.
 fn dsl_name(
-	words: ref winnow_grammar::InternerContext,
-	package: winnow_grammar::Symbol?,
-	target: winnow_grammar::Symbol,
+	words: ref parsing::InternerContext,
+	package: parsing::Symbol?,
+	target: parsing::Symbol,
 ) -> String {
 	let held = package ?? return words.resolve(target).clone()
 	return f"{words.resolve(held)}::{words.resolve(target)}"
@@ -164,10 +202,12 @@ fn error_kind(
 	if name == grammar_error_qualified() {
 		return 2
 	}
-	if declared.contains(name) {
+	// A generic error is its type's, whatever its arguments (ADR-generic-enums-v1 D8).
+	let head = without_arguments(name)
+	if declared.contains(head) {
 		return 1
 	}
-	if library.types.contains_key(name) {
+	if library.types.contains_key(head) {
 		return 2
 	}
 	return 0
@@ -183,23 +223,11 @@ fn error_kind_known(
 	name: String,
 ) -> i64 {
 	let kind = error_kind(declared, library, name)
-	if kind == 0 && name.contains("::") && own.types.contains_key(name) {
+	let head = without_arguments(name)
+	if kind == 0 && head.contains("::") && own.types.contains_key(head) {
 		return 1
 	}
 	return kind
-}
-
-/// The type a member of a generated error sum is held as: in the envelope
-/// where it is a name (`kind` as `error_kind` gives it, or 1 for an error a
-/// dependency declares, #1418), as it is written where not.
-fn sum_member_type(kind: i64, name: String, params: String, is_std: bool) -> String {
-	if kind == 0 {
-		return name.clone()
-	}
-	if kind == 2 {
-		return f"nikaia_std::error::Thrown<{library_error_path(name, is_std)}{params}>"
-	}
-	return f"nikaia_std::error::Thrown<{name}{params}>"
 }
 
 /// **A library's error by a path that resolves without the prelude**: `std`
@@ -231,7 +259,7 @@ fn library_error_path(name: String, is_std: bool) -> String {
 /// was copied into the `io::IoError`'s half, where `ParseError { .. }` is
 /// no pattern and `ParseError =>` binds the other error too.
 fn member_of(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	declared: ref collections::BTreeSet[String],
 	library: ref Ledger,
 	own: ref Ledger,
@@ -284,9 +312,9 @@ fn member_of(
 	return member
 }
 
-fn match_path(pattern: ref MatchPattern) -> Vec[winnow_grammar::Symbol]? {
+fn match_path(pattern: ref MatchPattern) -> Vec[parsing::Symbol]? {
 	match pattern {
-		MatchPattern::Path(path) => {
+		MatchPattern::Path(path, ..) => {
 			return path.clone()
 		},
 		MatchPattern::Tuple { path, .. } => {

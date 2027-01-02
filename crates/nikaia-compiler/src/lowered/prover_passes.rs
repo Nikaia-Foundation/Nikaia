@@ -30,7 +30,7 @@ pub(crate) fn prover_called_properties(own: &Ledger) -> collections::BTreeSet<St
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub fn prover_passes(walk: &mut ProverWalk, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> ProverAnswers {
+pub fn prover_passes(walk: &mut ProverWalk, program: &Program, words: &parsing::InternerContext, own: &Ledger, library: &Ledger, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> ProverAnswers {
     walk.state.std_properties = prover_std_properties(library);
     walk.state.std_ensured = prover_std_ensured(library, &walk.state.std_properties);
     walk.state.lent_params = prover_lent_params(own, library);
@@ -243,7 +243,7 @@ pub(crate) fn checked_through(checked: &collections::BTreeMap<String, i64>, carr
     total
 }
 
-pub(crate) fn hold_unreached(walk: &mut ProverWalk, program: &Program, words: &winnow_grammar::InternerContext) {
+pub(crate) fn hold_unreached(walk: &mut ProverWalk, program: &Program, words: &parsing::InternerContext) {
     let mut tests: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for item in program.items.iter() {
         match &item.node {

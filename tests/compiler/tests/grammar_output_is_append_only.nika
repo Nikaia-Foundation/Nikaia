@@ -1,0 +1,79 @@
+// A grammar's output is only written, never read (ADR-grammar-syntax-v1 D23,
+// #6159): `append(item)` has no value and writes the type the line `output`
+// names, and each one must stand under an `output(p)` on every way from an
+// entry. What does not is NK2735, once for each place.
+
+enum Step {
+	Add,
+	Number(i64),
+}
+
+// As it is meant: no finding but that the parser cannot be built yet.
+grammar Sums {
+	output Step
+	entry rule sum -> Vec[Step] = steps:output(terms) eof -> { steps }
+	rule terms = number plus* -> { }
+	rule plus = "+" number -> { append(Step::Add) }
+	rule number = d:dec[i64](digit+) -> { append(Step::Number(d)) }
+}
+
+// No way to read it: an `append` has no value, and `output` alone is a rule's
+// name like any other.
+grammar Reads {
+	output i64
+	entry rule all -> Vec[i64] = rows:output(one*) -> { rows }
+	rule one -> i64 = d:dec[i64](digit+) ";" -> {
+		let before: i64 = append(d)
+		before
+	}
+}
+
+// The way without an `output(p)`: through `terms`, though `sum` has one too.
+grammar Astray {
+	output i64
+	entry rule sum -> Vec[i64] = steps:output(number) more:terms? eof -> { steps }
+	rule terms = number ("+" number)* -> { }
+	rule number = d:dec[i64](digit+) -> { append(d) }
+}
+
+grammar WrongItems {
+	output i64
+	entry rule sum -> Vec[i64] = steps:output(number) eof -> { steps }
+	rule number = d:text(digit+) -> {
+		append(d)
+		append(1, 2)
+	}
+}
+
+// The pieces of a `par_fold` are parsed side by side.
+grammar Pieces {
+	output i64
+	entry rule sum -> Vec[i64] = rows:output(lines) -> { rows }
+	rule lines -> i64 = par_fold(line, 0, fn(mut n, one) { n += one }, fn(mut n, m) { n += m })
+	@frame(boundary: "\n")
+	rule line -> i64 = d:dec[i64](digit+) frame_end -> {
+		append(d)
+		d
+	}
+}
+
+// Without the line there is neither.
+grammar Without {
+	entry rule sum -> i64 = rows:output(number) -> { 1 }
+	rule number = d:dec[i64](digit+) -> { append(d) }
+}
+
+grammar Patterns {
+	output i64
+	entry rule sum -> Vec[i64] = rows:output(number, number) -> { rows }
+	rule number = d:dec[i64](digit+) -> { append(d) }
+}
+
+// The word stays free: a rule and a label may be called so.
+grammar Named {
+	entry rule all -> i64 = output:output -> { output }
+	rule output -> i64 = d:dec[i64](digit+) -> { d }
+}
+
+fn main() {
+}

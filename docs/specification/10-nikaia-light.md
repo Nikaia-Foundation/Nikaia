@@ -143,9 +143,10 @@ is a comment wherever it stands, including `/** … */` and `/*! … */`.
 **A run of `///` lines immediately before an item is that item's
 documentation.** An item is a `fn`, a `struct`, an `enum`, a `trait`, a field or
 a variant. Before another declaration of a file (`comptime`, `extern`,
-`grammar`, `impl`, `test`, `use`) `///` is an ordinary comment. **A `///` that
-none of these follows is refused**: at the end of a file or a block, before a
-statement or before a parameter it documents nothing
+`grammar`, `impl`, `test`, `use`) and before the associated `type` of a trait
+or an `impl` `///` is an ordinary comment. **A `///` that none of these follows
+is refused**: at the end of a file or a block, before a statement or before a
+parameter it documents nothing
 ([ADR-grammar-syntax-v1](adr/adr-grammar-syntax-v1.md) D19). A note there is
 written `//`; `////` is an ordinary comment everywhere. An ordinary comment
 standing between the run and the item does not end it. A doc
@@ -203,6 +204,8 @@ immutable DUMP_DIR: String? = env::var("NIKAIA_DUMP_ACCEPTED")
 ```
 
 **Taking a tuple apart.** `let (a, b) = pair()` binds each name to the part at its position. The names may nest as the tuple does, `let (a, (b, c)) = (1, (2, 3))`: a `let` takes a name, `_`, or a parenthesised list of these, as deep as it is written. A written type on a tuple is refused (`NK1136`), because one type cannot say which name it is about. A variant is refused (`NK1259`): it may not be the one the value holds, and taking it apart is a `match`'s. A **parameter** takes the same pattern, in a function, `fn dist((x, y): (f64, f64)) -> f64`, with the type of the whole after it, and in a lambda, `fn((name, v)) { … }`. It is still one parameter: callers, the function's type and its count of arguments see one tuple. `mut` before it belongs to the whole, so the parts are changeable; without it they are views. An option, which a call names, is never a pattern.
+
+**The order of an assignment.** The parts of an assignment run as they are written, from left to right, and its target is reached last ([ADR-body-steps-v1](adr/adr-body-steps-v1.md) D14). In `v[f(0)] = f(5)` the index `f(0)` is worked out first, then `f(5)`; only then is the index checked against the list and the element written. So the right side may read or change `v`, and where it fails, `v[…]` was not touched. `+=` and its like follow the same order: in `v[f(1)] += f(6)` the old value is read after `f(6)`.
 
 A tuple also stands on the left of `=`: `(a, b) = pair()` assigns each part to the place at its position ([ADR-tuple-assignment-v1](adr/adr-tuple-assignment-v1.md)). A position takes whatever an assignment takes (`(p.x, xs[i]) = pair()`), `_`, or a parenthesised list of these. The right side is evaluated whole before anything is assigned, so `(a, b) = (b, a)` swaps the two; then the places are assigned from left to right, each as if it stood on its own line. Only `=` takes a tuple: `(a, b) += (1, 2)` is refused (`NK1191`). A position that is no place, as in `(a, 3) = pair()`, is refused (`NK1432`), and so is a tuple of another width (`NK1283`).
 
@@ -1331,7 +1334,9 @@ guarded like this, and an `if` that begins a line is a statement of its own.
 A loop repeats code.
 
 **The `while` Loop**
-A `while` loop repeats its body as long as its condition is true.
+A `while` loop repeats its body as long as its condition is true. The condition
+is worked out before every turn, the first one included: where it is false at
+the start, the body never runs.
 
 ```nika
 let mut count = 0
@@ -2046,6 +2051,11 @@ match e {
     Either::Second(s) => println(f"a text, {s}"),
 }
 ```
+
+A pattern may write the arguments too, after the type's name and one for each
+parameter: `Either[i64, String]::First(n)`, `Page[i64] { n, .. }`. The value's
+type gives them where they are left out; over `error`, code handed in can make
+them part of the question (7.1).
 
 ### 4.5. Collections
 The standard library provides types for groups of values.
@@ -2787,9 +2797,25 @@ In `std` these parameters are `Entry::or_insert_with`'s and
 code parameter of user code the answer is **inferred**, as the context is (C):
 it is *once* when the body calls it at most once on every path and hands it on
 only to a parameter that is once. A call in a loop, a second call, or keeping
-it makes it *many*. Nothing is written in the source. Where `NK2105` refuses a
+it makes it *many*. For a function with a body nothing is written in the source. Where `NK2105` refuses a
 hand-over inside a lambda, it names the parameter that may run it again, or
 the second call in the callee that made it *many*.
+
+**A trait method without a body writes `once`** before such a parameter, as it
+writes `keep` before one it keeps (6.5), because there is no body to infer it
+from ([ADR-lambdas-v2](adr/adr-lambdas-v2.md) D6):
+
+```nika
+trait Scoped {
+    fn with_it[R](mut self, once body: fn(mut n: i64) -> R sync) -> R sync
+}
+```
+
+A call through a bound reads the word, and every impl is held to it: one whose
+body makes the parameter *many* is refused with `NK2738`. `once` before a
+parameter of a function with a body is refused with `NK2739`, and so is `once`
+beside `keep` or before a parameter that takes no function.
+Everywhere else `once` is an ordinary name.
 
 ### 5.5. `main`'s Parameters Are the Command Line
 
@@ -4196,6 +4222,38 @@ a file hands its failure on as an `io::IoError`. No `throw` in the program
 raised it, so it has no site, and `error.full()` says so; the failures that
 joined it travel with it through every caller that hands it on.
 
+**Where code handed in decides what arrives, an arm writes its error's type
+arguments** ([ADR-generic-enums-v1](adr/adr-generic-enums-v1.md) D9):
+`Mode[E]::Back(_)`, `Slow[E] { n }`, or `Slow[E]` for the whole type. The arm
+takes that type and no other, so with `E` bound to `i64` a `Mode[String]` goes
+to `else`; the bare name is refused there (`NK2737`).
+
+```nika
+pub enum Mode[E] { Back(E), Cut(E) }
+
+impl[E] Error for Mode[E] {
+    fn message(self) -> String { return "no match" }
+}
+
+pub struct In { at: i64 }
+
+pub fn alternative[O, E](mut input: In, rule: fn(mut input: In) -> O sync throws) -> O? sync throws {
+    let start = input.at
+    return rule(input) catch {
+        match error {
+            Mode[E]::Back(_) => {
+                input.at = start
+                null
+            }
+            else => throw error
+        }
+    }
+}
+```
+
+Where the compiler knows the set, the bare name stays and its arguments come
+from the set; one written with arguments is that member alone.
+
 **A `catch` block that begins with an arm is that `match`** ([ADR-catch-1](adr/adr-catch-1.md)):
 `f() catch { regex::Error => { … } else => throw error }` means `f() catch {
 match error { regex::Error => { … } else => throw error } }`, under the same
@@ -4383,6 +4441,15 @@ for waiting stands where something branches, and nowhere else.
 Two statements run in the order they are written, whether or not they touch
 anything in common. No analysis stands between the source and the schedule. A
 program that wants two things to run together says so (8.1.2).
+
+**The parts of an expression run in the order they are written, too**, from
+left to right, and before what is done with them
+([ADR-body-steps-v1](adr/adr-body-steps-v1.md) D1): the two sides of an
+operator, what stands before the `.` of a method and then the arguments, the
+elements of a list, the fields of a struct as the program writes them. In
+`f() * g()` first `f` runs, then `g`, then the product is made. The right side
+of `&&`, `||` and `??` runs only where the left side has not decided (3.5),
+and the target of an assignment is reached last (2.1).
 
 The compiler may write a statement that assigns to a place before the `if`s
 directly in front of it where no program can tell: none of those `if`s reads

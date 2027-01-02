@@ -8,6 +8,7 @@
 // (ADR-304 D6), so the copy's own form is read back out of it.
 
 use std::collections
+use std::parsing
 
 /// A key read back: the function's name, its parameters as `keep name: type`
 /// without the `keep`, which of them it keeps, and what follows the bracket.
@@ -267,7 +268,7 @@ fn check_fn_lasting_type(ty: ref Type) -> Type {
 }
 
 /// A type with a name and arguments and nothing else said.
-fn check_fn_named_type(name: winnow_grammar::Symbol, generics: Vec[Type]) -> Type {
+fn check_fn_named_type(name: parsing::Symbol, generics: Vec[Type]) -> Type {
 	return Type {
 		name: name,
 		generics: generics,
@@ -284,7 +285,7 @@ fn check_fn_named_type(name: winnow_grammar::Symbol, generics: Vec[Type]) -> Typ
 }
 
 /// `ty` as a declaration would write it; `null` where no declaration can.
-fn check_fn_written_type(words: ref winnow_grammar::InternerContext, ty: ref Ty) -> Type? {
+fn check_fn_written_type(words: ref parsing::InternerContext, ty: ref Ty) -> Type? {
 	return match ty {
 		Ty::Named { name, args, view } => {
 			let mut parts: Vec[Type] = []
@@ -330,7 +331,7 @@ fn check_fn_written_type(words: ref winnow_grammar::InternerContext, ty: ref Ty)
 		},
 		Ty::Fn { params, result, is_sync, can_throw, .. } => {
 			let mut parts: Vec[Type] = []
-			let mut names: Vec[winnow_grammar::Symbol?] = []
+			let mut names: Vec[parsing::Symbol?] = []
 			let mut keeps: Vec[bool] = []
 			for param in params {
 				let part = check_fn_written_type(words, param) ?? return null
@@ -363,7 +364,7 @@ fn check_fn_written_type(words: ref winnow_grammar::InternerContext, ty: ref Ty)
 
 /// The function type a copy writes for `F`: the key's, never `sync`, since
 /// one copy per function does not say which of them pauses.
-fn check_fn_key_type(words: ref winnow_grammar::InternerContext, on: String) -> Type? {
+fn check_fn_key_type(words: ref parsing::InternerContext, on: String) -> Type? {
 	let read = check_fn_read(on) ?? return null
 	let mut out = check_fn_written_type(words, parse(check_fn_type_text(on))) ?? return null
 	let mut code = out.code?.clone() ?? return null
@@ -375,14 +376,14 @@ fn check_fn_key_type(words: ref winnow_grammar::InternerContext, on: String) -> 
 	// **What a result borrowed points into** (ADR-251 D4) is part of the type.
 	let from = read.tail.split_once("ref(")
 	if from != null {
-		let mut named: Vec[winnow_grammar::Symbol?] = []
+		let mut named: Vec[parsing::Symbol?] = []
 		for name in read.names {
 			named.push(words.intern_string(name))
 		}
 		code.param_names = named
 		let (_, rest) = from ?? ("", "")
 		let (inside, _) = rest.split_once(")") ?? ("", "")
-		let mut into: Vec[winnow_grammar::Symbol] = []
+		let mut into: Vec[parsing::Symbol] = []
 		for one in inside.split(" | ") {
 			into.push(words.intern_string(one))
 		}
@@ -394,7 +395,7 @@ fn check_fn_key_type(words: ref winnow_grammar::InternerContext, on: String) -> 
 
 /// `ty` with the type parameter `parameter` replaced by `by`.
 fn check_fn_filled_type(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ty: ref Type,
 	parameter: String,
 	by: ref Type,
@@ -421,7 +422,7 @@ fn check_fn_filled_type(
 /// and `F::params` of the parameter (`keeps_parameter`), the emitter writes a
 /// function without it.
 fn check_fn_copy_item(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	item: ref Item,
 	parameter: String,
 	on: String,
@@ -840,7 +841,7 @@ fn check_fn_answers_result(state: ref CheckState, name: String) -> bool {
 fn check_fn_asked(
 	state: ref CheckState,
 	world: ref CheckWorld,
-	segments: ref Vec[winnow_grammar::Symbol],
+	segments: ref Vec[parsing::Symbol],
 ) -> (String, String)? {
 	if segments.len() == 2 {
 		return (world.words.resolve(segments[0]).clone(), world.words.resolve(segments[1]).clone())
@@ -898,7 +899,7 @@ fn check_fn_result_of(state: ref CheckState, on: String) -> String {
 /// `item` walks them, itself or in an arm of a `match` on the result's kind.
 fn check_fn_result_turns(
 	state: ref CheckState,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	item: ref Item,
 	walker: String,
 	on: String,
@@ -928,7 +929,7 @@ fn check_fn_result_turns(
 
 /// Whether `expr` is `walker::result::fields` or `walker::result::kind`.
 fn check_fn_asks_result(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	expr: ref Expr,
 	walker: String,
 ) -> bool {

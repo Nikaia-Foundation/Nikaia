@@ -8,6 +8,7 @@
 use std::collections
 use std::fs
 use std::hash
+use std::parsing
 use std::text
 
 /// The name the sub-program hands the value back under.
@@ -24,7 +25,7 @@ pub comptime NOT_COMPUTED_YET: ref String = "a default not computed yet"
 /// Nor its `test` and `bench` blocks: only `nikaia test` and `nikaia bench`
 /// compile them (ADR-testing-v1 D1), and a file of `std` checked by `lower-std`
 /// still holds them (#3607).
-pub fn comptime_keeps(item: ref Item, words: ref winnow_grammar::InternerContext) -> bool {
+pub fn comptime_keeps(item: ref Item, words: ref parsing::InternerContext) -> bool {
 	return match item {
 		Item::Fn { name, .. } => a_symbols_text(words, name) != "main",
 		Item::Comptime { .. } => false,
@@ -46,13 +47,13 @@ pub fn comptime_keeps(item: ref Item, words: ref winnow_grammar::InternerContext
 pub fn comptime_sub_program(
 	mut items: Vec[Spanned[Item]],
 	source: ref Vec[Spanned[Item]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	bound: String,
 	value: ref Expr,
 	ty: ref Ty,
 	known: fn(ref String) -> BuildValue? sync,
 	typed: fn(ref String) -> Ty? sync,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	intern: fn(ref String) -> parsing::Symbol sync,
 ) -> bool sync {
 	if !comptime_unit_without_its_constants(items, source, words, bound, known, typed, intern) {
 		return false
@@ -223,7 +224,7 @@ fn comptime_turn_function(
 	turn: ref ComptimeTurn,
 	returns: ref Type,
 	named: String,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	intern: fn(ref String) -> parsing::Symbol sync,
 ) -> Item sync {
 	let local = intern(turn.local)
 	let mut walked = "T"
@@ -240,6 +241,7 @@ fn comptime_turn_function(
 			mutable: false,
 			is_ref: false,
 			keep: false,
+			once: false,
 			is_comptime: false,
 			maybe_comptime: false,
 			from_param: null,
@@ -335,11 +337,11 @@ fn comptime_turn_function(
 // `for <local> in T::fields { <turn> }`, the loop unrolled per field, or per
 // parameter over `F::params`.
 fn comptime_every_field(
-	local: winnow_grammar::Symbol,
-	t: winnow_grammar::Symbol,
+	local: parsing::Symbol,
+	t: parsing::Symbol,
 	member: String,
 	turn: Stmt,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	intern: fn(ref String) -> parsing::Symbol sync,
 ) -> Stmt sync {
 	return Stmt::For {
 		bindings: [local],
@@ -360,14 +362,14 @@ fn comptime_every_field(
 fn comptime_turn_call(
 	turn: ref ComptimeTurn,
 	named: String,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	intern: fn(ref String) -> parsing::Symbol sync,
 ) -> Expr sync {
 	let mut written: String = turn.on.clone()
 	let handed = check_fn_is_key(turn.on)
 	if handed {
 		written = check_fn_read(turn.on)?.name?.clone() ?? ""
 	}
-	let path: Vec[winnow_grammar::Symbol] = written.split("::").map(fn(segment) {
+	let path: Vec[parsing::Symbol] = written.split("::").map(fn(segment) {
 		intern(segment)
 	}).collect()
 	let on = match path.len() == 1 {
@@ -397,10 +399,10 @@ fn comptime_turn_call(
 /// compiler's own, and a later `comptime` reads `A` here.
 fn comptime_constants_as_lets(
 	source: ref Vec[Spanned[Item]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	bound: String,
 	known: fn(ref String) -> BuildValue? sync,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	intern: fn(ref String) -> parsing::Symbol sync,
 ) -> Vec[Spanned[Stmt]] {
 	let mut out: Vec[Spanned[Stmt]] = []
 	for item in source {
@@ -424,12 +426,12 @@ fn comptime_constants_as_lets(
 /// nothing where one has no literal here.
 fn comptime_locals_as_lets(
 	source: ref Vec[Spanned[Item]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	bound: String,
 	value: ref Expr,
 	known: fn(ref String) -> BuildValue? sync,
 	typed: fn(ref String) -> Ty? sync,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	intern: fn(ref String) -> parsing::Symbol sync,
 ) -> Vec[Spanned[Stmt]]? {
 	let mut out: Vec[Spanned[Stmt]] = []
 	for (named, held) in comptime_locals_read(source, words, bound, value, known) {
@@ -452,7 +454,7 @@ fn comptime_locals_as_lets(
 /// of (`comptime_locals_as_lets`, #4105).
 fn comptime_locals_read(
 	source: ref Vec[Spanned[Item]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	bound: String,
 	value: ref Expr,
 	known: fn(ref String) -> BuildValue? sync,
@@ -505,12 +507,12 @@ fn comptime_remembered_as[H: ComptimeComputeHost](
 // is `bound`, not worked out, not a `std` type's value, or has a part with no
 // literal.
 fn comptime_constant_as_let(
-	words: ref winnow_grammar::InternerContext,
-	bound_here: winnow_grammar::Symbol,
+	words: ref parsing::InternerContext,
+	bound_here: parsing::Symbol,
 	ty: ref Type?,
 	bound: String,
 	known: fn(ref String) -> BuildValue? sync,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	intern: fn(ref String) -> parsing::Symbol sync,
 ) -> Spanned[Stmt]? {
 	let named = words.resolve(bound_here).clone()
 	if named == bound {
@@ -523,8 +525,8 @@ fn comptime_constant_as_let(
 			for part in parts {
 				args.push(comptime_literal_of(part, intern) ?? return null)
 			}
-			let names: Vec[winnow_grammar::Symbol] = [intern(named)]
-			let path: Vec[winnow_grammar::Symbol] = constructor.split("::").map(fn(segment) {
+			let names: Vec[parsing::Symbol] = [intern(named)]
+			let path: Vec[parsing::Symbol] = constructor.split("::").map(fn(segment) {
 				intern(segment)
 			}).collect()
 			let call = Expr::Call {
@@ -556,11 +558,11 @@ fn comptime_constant_as_let(
 pub fn comptime_unit_without_its_constants(
 	mut items: Vec[Spanned[Item]],
 	source: ref Vec[Spanned[Item]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	bound: String,
 	known: fn(ref String) -> BuildValue? sync,
 	typed: fn(ref String) -> Ty? sync,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	intern: fn(ref String) -> parsing::Symbol sync,
 ) -> bool {
 	comptime_methods_apart(items)
 	for item in source {
@@ -605,7 +607,7 @@ fn comptime_carried_type(
 	named: String,
 	held: ref BuildValue,
 	typed: fn(ref String) -> Ty? sync,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	intern: fn(ref String) -> parsing::Symbol sync,
 ) -> Type? {
 	if declared == null {
 		let found = typed(named) ?? return null
@@ -633,7 +635,7 @@ fn comptime_carried_type(
 /// out yet, which is for the interpreter to answer, not this run.
 pub fn comptime_drop_readers(
 	mut items: Vec[Spanned[Item]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	gone: ref collections::BTreeSet[String],
 ) -> Vec[String] {
 	let mut dropped: Vec[String] = []
@@ -687,7 +689,7 @@ pub fn comptime_drop_readers(
 
 // A dropped item's own name behind `mark`, where it has one, into `dropped`.
 fn comptime_note_own(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	item: ref Item,
 	mark: String,
 	mut dropped: Vec[String],
@@ -705,7 +707,7 @@ fn comptime_note_own(
 /// Whether `item` is a body that names something in `gone` and may be left
 /// out.
 fn comptime_reads_any(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	item: ref Item,
 	gone: ref collections::BTreeSet[String],
 ) -> bool {
@@ -739,7 +741,7 @@ fn comptime_reads_any(
 fn comptime_names_read(
 	body: ref Block,
 	args: ref Vec[FnArg],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
 	let bound = comptime_names_bound(body, args, words)
@@ -774,7 +776,7 @@ fn comptime_names_read(
 fn comptime_names_bound(
 	body: ref Block,
 	args: ref Vec[FnArg],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
 	for arg in args {
@@ -808,7 +810,7 @@ fn comptime_names_bound(
 /// The functions `body` calls by a bare name, added to `out`.
 fn comptime_names_called(
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
 	for each in visited_in_block(body) {
@@ -824,7 +826,7 @@ fn comptime_names_called(
 /// The methods `body` calls on a value, added to `out`.
 fn comptime_methods_called(
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
 	for each in visited_in_block(body) {
@@ -842,8 +844,8 @@ fn comptime_methods_called(
 
 /// The names of `names`, added to `bound`.
 fn comptime_note_bound(
-	names: ref Vec[winnow_grammar::Symbol],
-	words: ref winnow_grammar::InternerContext,
+	names: ref Vec[parsing::Symbol],
+	words: ref parsing::InternerContext,
 	mut bound: collections::BTreeSet[String],
 ) {
 	for name in names {
@@ -854,7 +856,7 @@ fn comptime_note_bound(
 /// Every `comptime` one file declares, by name, added to `out`.
 pub fn comptime_constants_of(
 	items: ref Vec[Spanned[Item]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
 	for item in items {
@@ -893,7 +895,7 @@ pub fn comptime_readers_dropped(
 /// The names the value function of a unit's `items` reads.
 pub fn comptime_value_fn_names(
 	items: ref Vec[Spanned[Item]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
 	for item in items {
@@ -1022,7 +1024,7 @@ fn comptime_holds_own(item: ref Item) -> bool {
 /// The items of one unit as the reach counts them, in order.
 pub fn comptime_pieces(
 	items: ref Vec[Spanned[Item]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[ComptimePiece] {
 	let mut out: Vec[ComptimePiece] = []
 	for item in items {
@@ -1135,7 +1137,7 @@ pub fn comptime_items_kept(mut items: Vec[Spanned[Item]], kept: ref Vec[bool]) {
 // One item as the reach counts it (`ComptimePiece`).
 fn comptime_piece(
 	item: ref Spanned[Item],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> ComptimePiece {
 	let mut names: Vec[String] = []
 	let mut owner: String = ""
@@ -1253,8 +1255,14 @@ fn comptime_piece(
 			let mut certain = reads.clone()
 			comptime_reach_grammar_surely(words, def, certain, called)
 			sure = certain
+			match def.output {
+				output => comptime_reach_type(words, output.node, reads),
+				null => {},
+			}
+			// A rule's name reaches no grammar: from outside, a rule is written after
+			// its grammar's name. A local with a rule's name brought the whole grammar
+			// into a run.
 			for rule in def.rules {
-				names.push(words.resolve(rule.name).clone())
 				comptime_reach_maybe_type(words, rule.ret_type, reads)
 				comptime_reach_args(words, rule.args, reads)
 				comptime_reach_config(words, rule.config, reads)
@@ -1301,7 +1309,7 @@ fn comptime_piece(
 // The grammar the first `dsl` block over one in `item` names.
 fn comptime_grammar_run_by(
 	item: ref Item,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> String? {
 	match item {
 		Item::Fn { body, .. } => {
@@ -1382,16 +1390,16 @@ fn comptime_reach_std(text: String) -> bool {
 }
 
 fn comptime_reach_symbol(
-	words: ref winnow_grammar::InternerContext,
-	name: winnow_grammar::Symbol,
+	words: ref parsing::InternerContext,
+	name: parsing::Symbol,
 	mut out: collections::BTreeSet[String],
 ) {
 	comptime_reach_word(words.resolve(name).clone(), out)
 }
 
 fn comptime_reach_maybe(
-	words: ref winnow_grammar::InternerContext,
-	name: winnow_grammar::Symbol?,
+	words: ref parsing::InternerContext,
+	name: parsing::Symbol?,
 	mut out: collections::BTreeSet[String],
 ) {
 	match name {
@@ -1401,7 +1409,7 @@ fn comptime_reach_maybe(
 }
 
 fn comptime_reach_type(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ty: ref Type,
 	mut out: collections::BTreeSet[String],
 ) {
@@ -1416,7 +1424,7 @@ fn comptime_reach_type(
 }
 
 fn comptime_reach_maybe_type(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ty: ref Type?,
 	mut out: collections::BTreeSet[String],
 ) {
@@ -1427,7 +1435,7 @@ fn comptime_reach_maybe_type(
 }
 
 fn comptime_reach_generics(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	generics: ref Vec[GenericParam],
 	mut out: collections::BTreeSet[String],
 ) {
@@ -1439,7 +1447,7 @@ fn comptime_reach_generics(
 }
 
 fn comptime_reach_attributes(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	attributes: ref Vec[Attribute],
 	mut out: collections::BTreeSet[String],
 ) {
@@ -1458,7 +1466,7 @@ fn comptime_reach_attributes(
 }
 
 fn comptime_reach_args(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	args: ref Vec[FnArg],
 	mut out: collections::BTreeSet[String],
 ) {
@@ -1469,7 +1477,7 @@ fn comptime_reach_args(
 }
 
 fn comptime_reach_config(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	config: ref Vec[ConfigParam],
 	mut out: collections::BTreeSet[String],
 ) {
@@ -1480,7 +1488,7 @@ fn comptime_reach_config(
 }
 
 fn comptime_reach_options(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	options: ref Vec[ConfigArg],
 	mut out: collections::BTreeSet[String],
 ) {
@@ -1490,7 +1498,7 @@ fn comptime_reach_options(
 }
 
 fn comptime_reach_fields(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	fields: ref Vec[FieldDef],
 	mut out: collections::BTreeSet[String],
 ) {
@@ -1506,7 +1514,7 @@ fn comptime_reach_fields(
 
 // A function's signature and body.
 fn comptime_reach_fn(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	item: ref Item,
 	mut out: collections::BTreeSet[String],
 ) {
@@ -1525,7 +1533,7 @@ fn comptime_reach_fn(
 // What `comptime_reach_fn` finds without the names the function binds and
 // does not call (`ComptimePiece::sure`), and the methods it calls.
 fn comptime_reach_fn_surely(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	item: ref Item,
 	mut out: collections::BTreeSet[String],
 	mut called: collections::BTreeSet[String],
@@ -1546,7 +1554,7 @@ fn comptime_reach_fn_surely(
 
 // What `body` reads but for a name of `bound` it does not call.
 fn comptime_reach_body_surely(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	body: ref Block,
 	bound: ref collections::BTreeSet[String],
 	mut out: collections::BTreeSet[String],
@@ -1565,7 +1573,7 @@ fn comptime_reach_body_surely(
 // own rules is that rule, and one an action binds or its pattern bound is that
 // value.
 fn comptime_reach_grammar_surely(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	def: ref GrammarDef,
 	mut out: collections::BTreeSet[String],
 	mut called: collections::BTreeSet[String],
@@ -1573,6 +1581,10 @@ fn comptime_reach_grammar_surely(
 	let own: collections::BTreeSet[String] = def.rules.iter().map(fn(rule) {
 		words.resolve(rule.name).clone()
 	}).collect()
+	match def.output {
+		output => comptime_reach_type(words, output.node, out),
+		null => {},
+	}
 	for rule in def.rules {
 		comptime_reach_maybe_type(words, rule.ret_type, out)
 		comptime_reach_args(words, rule.args, out)
@@ -1601,7 +1613,7 @@ fn comptime_reach_grammar_surely(
 
 // The names a rule's pattern binds for its action.
 fn comptime_rule_binds(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	pattern: ref Pattern,
 	mut out: collections::BTreeSet[String],
 ) {
@@ -1629,7 +1641,7 @@ fn comptime_rule_binds(
 
 // A signature with no body: a trait's method, an `extern` declaration.
 fn comptime_reach_declared(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	method: ref TraitMethod,
 	mut out: collections::BTreeSet[String],
 ) {
@@ -1640,7 +1652,7 @@ fn comptime_reach_declared(
 }
 
 fn comptime_reach_block(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	block: ref Block,
 	mut out: collections::BTreeSet[String],
 ) {
@@ -1650,7 +1662,7 @@ fn comptime_reach_block(
 }
 
 fn comptime_reach_maybe_block(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	block: ref Block?,
 	mut out: collections::BTreeSet[String],
 ) {
@@ -1661,7 +1673,7 @@ fn comptime_reach_maybe_block(
 }
 
 fn comptime_reach_stmt(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	stmt: ref Stmt,
 	mut out: collections::BTreeSet[String],
 ) {
@@ -1697,7 +1709,7 @@ fn comptime_reach_stmt(
 }
 
 fn comptime_reach_maybe_expr(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	expr: ref Expr?,
 	mut out: collections::BTreeSet[String],
 ) {
@@ -1708,7 +1720,7 @@ fn comptime_reach_maybe_expr(
 }
 
 fn comptime_reach_exprs(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	exprs: ref Vec[Expr],
 	mut out: collections::BTreeSet[String],
 ) {
@@ -1720,7 +1732,7 @@ fn comptime_reach_exprs(
 // Every name an expression reads, a type it names included; the names a
 // pattern or a closure binds are not reads.
 fn comptime_reach_expr(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	expr: ref Expr,
 	mut out: collections::BTreeSet[String],
 ) {
@@ -1879,7 +1891,7 @@ fn comptime_reach_expr(
 }
 
 fn comptime_reach_inits(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	fields: ref Vec[FieldInit],
 	mut out: collections::BTreeSet[String],
 ) {
@@ -1908,10 +1920,21 @@ fn comptime_reach_text(text: String, mut out: collections::BTreeSet[String]) {
 	}
 }
 
+// The types a pattern writes in brackets (ADR-generic-enums-v1 D9).
+fn comptime_reach_arguments(
+	words: ref parsing::InternerContext,
+	args: ref PatternArguments?,
+	mut out: collections::BTreeSet[String],
+) {
+	for ty in args?.types ?? [] {
+		comptime_reach_type(words, ty, out)
+	}
+}
+
 // What a match pattern reads: every segment of a path it names, and its
 // literals; a name it binds is not read.
 fn comptime_reach_pattern(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	pattern: ref MatchPattern,
 	mut out: collections::BTreeSet[String],
 ) {
@@ -1925,23 +1948,26 @@ fn comptime_reach_pattern(
 			}
 		},
 		MatchPattern::Literal(value) => comptime_reach_expr(words, value, out),
-		MatchPattern::Path(path) => {
+		MatchPattern::Path(path, args) => {
 			for segment in path {
 				comptime_reach_symbol(words, segment, out)
 			}
+			comptime_reach_arguments(words, args, out)
 		},
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, args, parts } => {
 			for segment in path {
 				comptime_reach_symbol(words, segment, out)
 			}
+			comptime_reach_arguments(words, args, out)
 			for part in parts {
 				comptime_reach_pattern(words, part, out)
 			}
 		},
-		MatchPattern::Named { path, fields, .. } => {
+		MatchPattern::Named { path, args, fields, .. } => {
 			for segment in path {
 				comptime_reach_symbol(words, segment, out)
 			}
+			comptime_reach_arguments(words, args, out)
 			for field in fields {
 				comptime_reach_pattern(words, field.pat, out)
 			}
@@ -1959,7 +1985,7 @@ fn comptime_reach_pattern(
 }
 
 fn comptime_reach_alternatives(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	alts: ref Vec[GrammarAlt],
 	mut out: collections::BTreeSet[String],
 ) {
@@ -1972,7 +1998,7 @@ fn comptime_reach_alternatives(
 // What a grammar pattern reads: the rules and functions it calls, the types
 // it names and its expressions.
 fn comptime_reach_rule_pattern(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	pattern: ref Pattern,
 	mut out: collections::BTreeSet[String],
 ) {
@@ -2055,7 +2081,7 @@ fn comptime_reach_rule_pattern(
 /// The `comptime`s `items` declare, in order.
 pub fn comptime_declared_of(
 	items: ref Vec[Spanned[Item]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[ComptimeDeclared] {
 	return items.iter().filter_map(fn(item) {
 		match item.node {
@@ -2090,7 +2116,7 @@ pub fn comptime_as_built(ty: Ty) -> Ty {
 /// (`declared_in_files`, over `comptime_declares`): its result has no type,
 /// so neither has the value, and the callee is why.
 fn comptime_undeclared_callee(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	value: ref Expr,
 	library: ref Ledger,
 	declared_in_files: fn(ref String) -> bool sync,
@@ -2115,7 +2141,7 @@ fn comptime_undeclared_callee(
 /// Whether one file declares `name`: a function, a struct or an enum.
 fn comptime_declares(
 	items: ref Vec[Spanned[Item]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	name: String,
 ) -> bool {
 	return items.iter().any(fn(item) { comptime_declared_as(item.node, words) == name })
@@ -2123,7 +2149,7 @@ fn comptime_declares(
 
 // The name an item declares a function, a struct or an enum under; "" for any
 // other.
-fn comptime_declared_as(item: ref Item, words: ref winnow_grammar::InternerContext) -> String {
+fn comptime_declared_as(item: ref Item, words: ref parsing::InternerContext) -> String {
 	return match item {
 		Item::Fn { name, .. } => a_symbols_text(words, name),
 		Item::Struct { name, .. } => words.resolve(name).clone(),
@@ -2137,7 +2163,7 @@ fn comptime_declared_as(item: ref Item, words: ref winnow_grammar::InternerConte
 /// program's entries (`derived`) and then `std`'s. `forbidden` asks the rule
 /// (D2) of the entry a key names.
 fn comptime_culprit(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	value: ref Expr,
 	derived: ref Ledger,
 	forbidden: fn(ref String) -> bool sync,
@@ -2154,7 +2180,7 @@ fn comptime_culprit(
 // The ledger key a call in `value` resolves to, a method's the first forbidden
 // one of the program's entries that ends in it.
 fn comptime_key_of(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	expr: ref Expr,
 	derived: ref Ledger,
 	forbidden: fn(ref String) -> bool sync,
@@ -2179,8 +2205,8 @@ fn comptime_key_of(
 // The first key of the program's entries that ends in `::method` and is
 // forbidden.
 fn comptime_method_key(
-	words: ref winnow_grammar::InternerContext,
-	method: winnow_grammar::Symbol,
+	words: ref parsing::InternerContext,
+	method: parsing::Symbol,
 	derived: ref Ledger,
 	forbidden: fn(ref String) -> bool sync,
 ) -> String? {
@@ -2194,7 +2220,7 @@ fn comptime_method_key(
 }
 
 fn comptime_a_function(
-	name: winnow_grammar::Symbol?,
+	name: parsing::Symbol?,
 	ret_type: Type?,
 	stmts: Vec[Spanned[Stmt]],
 ) -> Item {
@@ -2222,7 +2248,7 @@ fn comptime_a_function(
 /// file the literal goes into.
 fn comptime_literal_of(
 	value: ref BuildValue,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	intern: fn(ref String) -> parsing::Symbol sync,
 ) -> Expr? {
 	return match value {
 		BuildValue::Int(n) => Expr::LitInt {
@@ -2261,7 +2287,7 @@ fn comptime_literal_of(
 			false => Expr::LitNull(fresh_id()),
 		},
 		BuildValue::Variant { ty, variant, payload } => {
-			let segments: Vec[winnow_grammar::Symbol] = [intern(ty), intern(variant)]
+			let segments: Vec[parsing::Symbol] = [intern(ty), intern(variant)]
 			let path = Expr::Path(segments, fresh_id())
 			match payload.is_empty() {
 				true => path,
@@ -2279,7 +2305,7 @@ fn comptime_literal_of(
 // Each of `values` as its literal; nothing where one has none.
 fn comptime_literals_of(
 	values: ref Vec[BuildValue],
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	intern: fn(ref String) -> parsing::Symbol sync,
 ) -> Vec[Expr]? {
 	let mut out: Vec[Expr] = []
 	for value in values {
@@ -2349,7 +2375,7 @@ fn comptime_held_wide(n: ref Integer) -> Ty? {
 /// `ty` as the sub-program writes it in the value function's signature.
 fn comptime_written_type(
 	ty: ref Ty,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	intern: fn(ref String) -> parsing::Symbol sync,
 ) -> Type? {
 	return match ty {
 		Ty::Named { name, args, view } => {
@@ -2381,7 +2407,7 @@ fn comptime_written_type(
 // Each of `tys` as written; nothing where one has no written form.
 fn comptime_written_types(
 	tys: ref Vec[Ty],
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	intern: fn(ref String) -> parsing::Symbol sync,
 ) -> Vec[Type]? {
 	let mut out: Vec[Type] = []
 	for ty in tys {
@@ -2391,7 +2417,7 @@ fn comptime_written_types(
 }
 
 // A type of that name and nothing else.
-fn comptime_plain(name: String, intern: fn(ref String) -> winnow_grammar::Symbol sync) -> Type {
+fn comptime_plain(name: String, intern: fn(ref String) -> parsing::Symbol sync) -> Type {
 	return Type {
 		name: intern(name),
 		generics: [],
@@ -2501,7 +2527,7 @@ pub fn comptime_absorbed(
 /// a function's key, `name` or `Target::name`.
 pub fn comptime_without_foreign(
 	mut items: Vec[Spanned[Item]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	runs: fn(ref String) -> bool sync,
 ) {
 	items.retain(fn(item) {
@@ -2517,7 +2543,7 @@ pub fn comptime_without_foreign(
 /// is neither.
 fn comptime_keeping(
 	mut items: Vec[Spanned[Item]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	runs: fn(ref String) -> bool sync,
 ) {
 	let mut kept: Vec[Spanned[Item]] = []
@@ -2570,7 +2596,7 @@ fn comptime_keeping(
 // `runs` refuses under its key, `owner` (`Target::` or empty) and its name.
 fn comptime_runs(
 	item: ref Item,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	owner: String,
 	runs: fn(ref String) -> bool sync,
 ) -> bool {
@@ -2841,7 +2867,7 @@ pub trait ComptimeComputeHost {
 		typed: fn(ref String) -> Ty? sync,
 	) -> i64? sync
 	/// The names of file `at`.
-	fn file_words(ref self, at: i64) -> ref winnow_grammar::InternerContext sync
+	fn file_words(ref self, at: i64) -> ref parsing::InternerContext sync
 	/// The items of file `at`.
 	fn file_items(ref self, at: i64) -> ref Vec[Spanned[Item]] sync
 	/// `std`'s ledger, as the build reads it.

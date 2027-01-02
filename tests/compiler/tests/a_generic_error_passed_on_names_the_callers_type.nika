@@ -1,0 +1,73 @@
+// #5899: a generic function that calls another with its own type parameter in
+// brackets, `leaf[E](n)`, lets that one's `Mode[E]` through with the caller's
+// `E` in it (ADR-generic-enums-v1 D8), as where an argument says the type. Only
+// the brackets say it here, so it was lost and rustc refused the call.
+trait Made {
+	fn made(n: i64) -> Self sync
+	fn told(self) -> String sync
+}
+
+enum Mode[E] {
+	Back(E),
+	Cut(E),
+}
+
+impl[E: Made] Error for Mode[E] {
+	fn message(self) -> String {
+		return match self {
+			Mode::Back(inner) => f"back {inner.told()}",
+			Mode::Cut(inner) => f"cut {inner.told()}",
+		}
+	}
+}
+
+struct Lost { at: i64 }
+
+impl Made for Lost {
+	fn made(n: i64) -> Lost sync {
+		return Lost { at: n }
+	}
+
+	fn told(self) -> String sync {
+		return f"lost at {self.at}"
+	}
+}
+
+fn leaf[E: Made](n: i64) -> i64 sync throws {
+	if n > 3 {
+		throw Mode::Back(E::made(n))
+	}
+	if n < 0 {
+		throw Mode::Cut(E::made(n))
+	}
+	return n
+}
+
+fn through[E: Made](n: i64) -> i64 sync throws {
+	return leaf[E](n)
+}
+
+fn renamed[F: Made](n: i64) -> i64 sync throws {
+	return through[F](n) + 1
+}
+
+fn said(n: i64) -> String {
+	let got = renamed[Lost](n) catch {
+		match error {
+			Mode::Cut(inner) => { return f"stopped, {inner.told()}" },
+			Mode::Back(inner) => { return f"tried, {inner.told()}" },
+		}
+	}
+	return f"{got}"
+}
+
+fn main() throws {
+	println(said(2))
+	println(said(9))
+	println(said(-1))
+	let shown = through[Lost](7) catch {
+		println(error.message())
+		0
+	}
+	println(f"{shown}")
+}

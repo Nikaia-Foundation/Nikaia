@@ -17,7 +17,7 @@ pub fn walker_item(item: &Spanned<Item>) -> String { hash::sha256_hex(format!("{
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn walker_kept_text(own: Option<String>, key: Option<String>, reads: bool, book_written: bool, kept: &mut impl ::core::ops::FnMut(&str, bool) -> Option<String>) -> Option<String> {
+pub fn walker_kept_text(own: Option<String>, key: Option<String>, reads: bool, book_written: bool, kept: impl ::core::ops::FnOnce(&str, bool) -> Option<String>) -> Option<String> {
     let mine = nikaia_std::index::or(own, || "".into());
     if !mine.is_empty() { return kept(&mine, true); }
     let plain = match key { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -45,9 +45,9 @@ pub fn walker_facts_line(pass_name: &str, proved: &collections::BTreeMap<String,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn walker_words(names: &winnow_grammar::InternerContext, count: u32) -> String {
+pub fn walker_words(names: &parsing::InternerContext, count: u32) -> String {
     let mut written: String = String::from("");
-    for word in 0..count { written.push_str(&names.resolve(winnow_grammar::Symbol::from_index(word)).quoted()); }
+    for word in 0..count { written.push_str(&names.resolve(&parsing::Symbol::from_index(word)).quoted()); }
     hash::sha256_hex(written.as_bytes())
 }
 
@@ -70,13 +70,13 @@ pub fn walker_ids(at: i64, jobs: i64) -> (u32, u32) {
 pub(crate) fn walker_asked(key: &str, strict: bool) -> Option<String> { Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = strict] 6 + nikaia_std::block::room(__nikaia_f0), "{} {}", __nikaia_f0, __nikaia_f1)) }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let own = walker_kept_text(Some(String::from("own")), Some(String::from("plain")), true, false, &mut |key, strict| { walker_asked(key, strict) });
+    let own = walker_kept_text(Some(String::from("own")), Some(String::from("plain")), true, false, |key, strict| { walker_asked(key, strict) });
     match (&(nikaia_std::index::or(own.as_deref(), || "")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "own true") { nikaia_std::abort::assertion_failed("assert((own ?? \"\") == \"own true\")", None, &[("own ?? \"\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
-    let plain = walker_kept_text(None, Some(String::from("plain")), true, false, &mut |key, strict| { walker_asked(key, strict) });
+    let plain = walker_kept_text(None, Some(String::from("plain")), true, false, |key, strict| { walker_asked(key, strict) });
     match (&(nikaia_std::index::or(plain.as_deref(), || "")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "plain false") { nikaia_std::abort::assertion_failed("assert((plain ?? \"\") == \"plain false\")", None, &[("plain ?? \"\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
-    let unread = walker_kept_text(None, Some(String::from("plain")), false, true, &mut |key, strict| { walker_asked(key, strict) });
+    let unread = walker_kept_text(None, Some(String::from("plain")), false, true, |key, strict| { walker_asked(key, strict) });
     if !(unread.is_none()) { nikaia_std::abort::assertion_failed("assert(unread == null)", None, &[("unread", (&&nikaia_std::abort::Operand(&(unread))).shown()), ]) };
-    let missing = walker_kept_text(Some(String::from("own")), Some(String::from("plain")), true, false, &mut |key, strict| { if key == "own" { None } else { walker_asked(key, strict) } });
+    let missing = walker_kept_text(Some(String::from("own")), Some(String::from("plain")), true, false, |key, strict| { if key == "own" { None } else { walker_asked(key, strict) } });
     if !(missing.is_none()) { nikaia_std::abort::assertion_failed("assert(missing == null)", None, &[("missing", (&&nikaia_std::abort::Operand(&(missing))).shown()), ]) };
     Ok(())
 }
@@ -112,7 +112,7 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn walker_tree(value: bool, number: u32) -> Spanned<Item> { Spanned { node: Item::Comptime { name: winnow_grammar::Symbol::from_index(0u32), ty: None, value: Expr::LitBool(value, node_id::NodeId::numbered(number)), public: false, bounds: vec![] }, span: Span::nowhere(), doc: None, attributes: vec![] } }
+pub(crate) fn walker_tree(value: bool, number: u32) -> Spanned<Item> { Spanned { node: Item::Comptime { name: parsing::Symbol::from_index(0u32), ty: None, value: Expr::LitBool(value, node_id::NodeId::numbered(number)), public: false, bounds: vec![] }, span: Span::nowhere(), doc: None, attributes: vec![] } }
 
 pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let tree = walker_item(&walker_tree(true, 7u32));

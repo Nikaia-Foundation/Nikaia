@@ -1,0 +1,70 @@
+// **`?.` over a field of what a call lends reads the place** (#6301): `cx()`
+// hands back a view of its receiver, so `i.cx().last?.core?.at` moves nothing
+// out of `i`, which is read again after it. A call that hands over a value of
+// its own still gives its parts away.
+
+struct Core {
+	at: i64,
+	words: Vec[String],
+}
+
+struct Failure {
+	core: Core?,
+}
+
+struct Context {
+	last: Failure?,
+}
+
+struct Input {
+	inner: Context,
+}
+
+trait Holds {
+	fn held(self) -> Context from self sync
+}
+
+impl Input {
+	fn cx(self) -> Context from self sync {
+		return self.inner
+	}
+}
+
+impl Holds for Input {
+	fn held(self) -> Context from self {
+		return self.inner
+	}
+}
+
+struct Around {
+	input: Input,
+}
+
+impl Around {
+	fn whole(self) -> Around from self sync {
+		return self
+	}
+}
+
+fn at_in[H: Holds](of: H) -> i64 sync {
+	return of.held().last?.core?.at ?? -1
+}
+
+fn made(at: i64) -> Context sync {
+	return Context { last: Failure { core: Core { at: at, words: ["made"] } } }
+}
+
+fn main() throws {
+	let input = Input {
+		inner: Context { last: Failure { core: Core { at: 4, words: ["one", "two"] } } },
+	}
+	let at = input.cx().last?.core?.at ?? -1
+	let count = input.cx().last?.core?.words?.len() ?? -1
+	println(f"{at} {count} {at_in(input)}")
+	let none = Input { inner: Context { last: null } }
+	println(f"{none.cx().last?.core?.at ?? -1}")
+	let around = Around { input: input }
+	println(f"{around.whole().input.inner.last?.core?.at ?? -1}")
+	let own = made(7).last?.core ?? return
+	println(f"{own.at} {own.words.join(", ")}")
+}

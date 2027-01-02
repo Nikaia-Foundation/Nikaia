@@ -4,14 +4,14 @@
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_task_takes_no_arguments(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, params: &[winnow_grammar::Symbol], span: &Span) {
+    pub(crate) fn a_task_takes_no_arguments(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, params: &[parsing::Symbol], span: &Span) {
         if params.is_empty() { return; }
         #[allow(unused_mut)] let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         named.reserve_in(params.iter().size_hint().0, nikaia_std::block::place::Block); for param in params.iter() {
             let param = *param;
-            named.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(param)] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), nikaia_std::block::place::Block);
+            named.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(&param)] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), nikaia_std::block::place::Block);
         }
-        let first = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&params, (0) as usize) }).to_string()); #[allow(unused_mut, clippy::redundant_locals)] let mut named = named;
+        let first = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&params, (0) as usize) }).to_string()); #[allow(unused_mut, clippy::redundant_locals)] let mut named = named;
         self.findings.push(check_refusal("NK2103", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(named.join(", "))] 64 + nikaia_std::block::room(__nikaia_f0), "This task's lambda takes {}, but a task isn't given any arguments.", __nikaia_f0), vec![String::from("`async` starts a body without arguments; the body takes what it needs from the code around it.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first] 129 + nikaia_std::block::room(__nikaia_f0), "Remove the argument list: `async(detached) fn {{ … }}`. If `{}` is a value from here, declare it before the task and use it inside.", __nikaia_f0))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -89,7 +89,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_literal_written_like_a_call(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, config: &[ConfigArg], span: &Span) {
         let mut fields: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        fields.reserve_in(config.iter().size_hint().0, nikaia_std::block::place::Block); for setting in config.iter() { fields.push_in(nikaia_std::block::Text::from(world.words.resolve(setting.name).to_string()), nikaia_std::block::place::Block); }
+        fields.reserve_in(config.iter().size_hint().0, nikaia_std::block::place::Block); for setting in config.iter() { fields.push_in(nikaia_std::block::Text::from(world.words.resolve(&setting.name).to_string()), nikaia_std::block::place::Block); }
         self.findings.push(check_refusal("NK1146", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 40 + nikaia_std::block::room(__nikaia_f0), "Build a `{}` with braces, not parentheses.", __nikaia_f0), vec![String::from("Parentheses after a type call its constructor; a struct literal with field names uses braces.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = nikaia_std::block::Text::from(fields.join(": …, "))] 19 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `{} {{ {}: … }}`.", __nikaia_f0, __nikaia_f1))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -138,8 +138,8 @@ impl CheckState {
 // this was written - see `contracts::sync`.
 pub(crate) fn names_the_argument(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, at: i64) -> (String, Option<String>) {
     let prose: String = match expr {
-        Expr::Variable(name, _) => { let name = *name; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(name)] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0) },
-        Expr::Field { name, .. } => { let name = *name; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(name)] 18 + nikaia_std::block::room(__nikaia_f0), "the `{}` this passes", __nikaia_f0) },
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(&name)] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0) },
+        Expr::Field { name, .. } => { let name = *name; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(&name)] 18 + nikaia_std::block::room(__nikaia_f0), "the `{}` this passes", __nikaia_f0) },
         _ => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unsafe { nikaia_std::proven::add::<i64>(at, 1) }] 29, "argument {}", __nikaia_f0),
     };
     (prose, dotted_path(world, expr))
@@ -149,7 +149,7 @@ pub(crate) fn names_the_argument(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
 // this was written - see `contracts::sync`.
 pub(crate) fn dotted_path(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> Option<String> {
     match expr {
-        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(world.words.resolve(name).to_string())) },
+        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(world.words.resolve(&name).to_string())) },
         Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; dotted_field(world, base, name) },
         _ => None,
     }
@@ -157,16 +157,16 @@ pub(crate) fn dotted_path(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn dotted_field(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, base: &Expr, name: winnow_grammar::Symbol) -> Option<String> {
+pub(crate) fn dotted_field(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, base: &Expr, name: parsing::Symbol) -> Option<String> {
     let held = match dotted_path(world, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held, __nikaia_f1 = world.words.resolve(name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1))
+    Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held, __nikaia_f1 = world.words.resolve(&name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn variants_named(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, out: &mut collections::BTreeSet<String>) {
     match pattern {
-        MatchPattern::Path(path) => { a_last_segment(world, path, out); },
+        MatchPattern::Path(path, ..) => { a_last_segment(world, path, out); },
         MatchPattern::Tuple { path, .. } => { a_last_segment(world, path, out); },
         MatchPattern::Named { path, .. } => { a_last_segment(world, path, out); },
         MatchPattern::Or(alternatives) => { for alternative in alternatives.iter() { variants_named(world, alternative, out); } },
@@ -176,7 +176,7 @@ pub(crate) fn variants_named(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn a_last_segment(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], out: &mut collections::BTreeSet<String>) { if !path.is_empty() { out.insert(nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 1)) as usize) }).to_string())); } }
+pub(crate) fn a_last_segment(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[parsing::Symbol], out: &mut collections::BTreeSet<String>) { if !path.is_empty() { out.insert(nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 1)) as usize) }).to_string())); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

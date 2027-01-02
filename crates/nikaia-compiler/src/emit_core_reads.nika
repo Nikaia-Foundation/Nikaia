@@ -10,6 +10,8 @@
 // the Rust method of the same name is a one-line stub. `expr` and
 // `block_opening_with` stay host methods until U10.
 
+use std::parsing
+
 /// Whether `expr` is a call of `len` with nothing in the parentheses.
 fn emit_read_a_length(world: ref EmitWorld, expr: ref Expr) -> bool {
 	return match expr {
@@ -251,17 +253,43 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
+		// The parts of a target whose order can be noticed come before all of
+		// the right side (#6273). So do they where the right side takes a name
+		// they read (#6220).
+		let noticed = match stmt {
+			Stmt::Assign { target, value, .. } =>
+				self.facts.taken_after_target.contains(node_key(target))
+					|| self.emit_order_noticed(world, host, target, value),
+			else => false,
+		}
+		if noticed {
+			self.emit_core_hold_indices_read_from_the_target(
+				world,
+				walk,
+				out,
+				host,
+				stmt,
+				noticed,
+				depth,
+				flow,
+				scope,
+			)
+		}
 		self.emit_core_hold_owned_receiver(world, walk, out, host, stmt, depth, flow, scope)
-		self.emit_core_hold_indices_read_from_the_target(
-			world,
-			walk,
-			out,
-			host,
-			stmt,
-			depth,
-			flow,
-			scope,
-		)
+		if !noticed {
+			self.emit_core_hold_indices_read_from_the_target(
+				world,
+				walk,
+				out,
+				host,
+				stmt,
+				noticed,
+				depth,
+				flow,
+				scope,
+			)
+		}
+		self.emit_core_hold_added(world, walk, out, host, stmt, span, depth, flow, scope)
 		if self.facts.held_reaches.is_empty() {
 			return
 		}
@@ -381,12 +409,64 @@ impl EmitState {
 		}
 	}
 
-	/// **An index that reads what the write borrows is worked out first**
-	/// (#570). `v[v.len() - 1] = x` lowered to a write that borrows `v` mutably
-	/// with `v.len()` inside its arguments: `rustc`'s E0502 about a file nobody
-	/// wrote. The index is bound before the statement. Only an index of a list
-	/// that names the root of the place written, and not a literal and not a key
-	/// of a map.
+	/// **What is added to a text or a span is worked out before the place is
+	/// reached** (ADR-body-steps-v1 D14, #6273) where working it out changes
+	/// that place: `s[0] += { s[0] = "b"; "c" }` lowered to one write that
+	/// borrows `s` around the block (E0499). A text is made its own, for it may
+	/// view what is written. A number is left: Rust runs its right side first.
+	fn emit_core_hold_added[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		stmt: ref Stmt,
+		span: ref Span,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		match stmt {
+			Stmt::Assign { target, op, value } => {
+				let at = span.start as i64
+				let text = self.facts.appended_texts.contains(at)
+				if op == null || (!text && !self.facts.span_arithmetic.contains(at)) {
+					return
+				}
+				if !self.emit_noticed_changes_target(world, host, target, value) {
+					return
+				}
+				let key = node_key(value)
+				walk.held.remove(key)
+				let name = f"__nikaia_held_{walk.held.len()}"
+				if text {
+					out.push(f"let {name} = ::core::convert::AsRef::<str>::as_ref(&(")
+				} else {
+					out.push(f"let {name} = ")
+				}
+				self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+				if text {
+					out.push(")).to_owned()")
+				}
+				out.push(f";\n{"    ".repeat(depth)}")
+				walk.held.insert(key, name)
+			},
+			else => {},
+		}
+	}
+
+	/// **What stands inside the target of an assignment is worked out first**
+	/// where the order can be noticed (ADR-body-steps-v1 D14, #6273):
+	/// `v[at] = next(at)` writes to the place `at` named before `next` changed
+	/// it, and Rust's own `v[at] = next(&mut at)` runs `next` first. An index,
+	/// a key and a base that is a value made here get a name in front of the
+	/// statement, in the order they are written.
+	///
+	/// **And an index that reads what the write borrows** (#570), whatever
+	/// stands on the right: `v[v.len() - 1] = x` lowered to a write that
+	/// borrows `v` mutably with `v.len()` inside its arguments: `rustc`'s E0502
+	/// about a file nobody wrote. So did a map's key, `m[m.len()] = x`. Only
+	/// one that names the root of the place written, and not a literal.
 	fn emit_core_hold_indices_read_from_the_target[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -394,21 +474,51 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		stmt: ref Stmt,
+		noticed: bool,
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
 		match stmt {
 			Stmt::Assign { target, .. } => {
-				let root = emit_read_root(world, target) ?? return
-				self.emit_core_hold_chain(world, walk, out, host, target, root, depth, flow, scope)
+				// The names of one statement are counted from what is held, so
+				// none of an earlier writing of it may be left.
+				if noticed {
+					for part in emit_noticed_parts(target) {
+						walk.held.remove(node_key(part))
+						match part {
+							Expr::Range { start, end, .. } => {
+								walk.held.remove(node_key(start))
+								walk.held.remove(node_key(end))
+							},
+							else => {},
+						}
+					}
+				}
+				let root = emit_read_root(world, target) ?? ""
+				if root == "" && !noticed {
+					return
+				}
+				self.emit_core_hold_chain(
+					world,
+					walk,
+					out,
+					host,
+					target,
+					root,
+					noticed,
+					depth,
+					flow,
+					scope,
+				)
 			},
 			else => {},
 		}
 	}
 
 	/// The indices of a place, the innermost base first - the order they are
-	/// evaluated in.
+	/// evaluated in. `noticed`: each part, and not only an index or a key that
+	/// reads `root`.
 	fn emit_core_hold_chain[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -417,11 +527,13 @@ impl EmitState {
 		host: ref H,
 		at: ref Expr,
 		root: String,
+		noticed: bool,
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
 		match at {
+			Expr::Variable(_, _) => {},
 			Expr::Field { base, .. } => self.emit_core_hold_chain(
 				world,
 				walk,
@@ -429,34 +541,148 @@ impl EmitState {
 				host,
 				base,
 				root,
+				noticed,
 				depth,
 				flow,
 				scope,
 			),
 			Expr::Index { base, index, .. } => {
-				self.emit_core_hold_chain(world, walk, out, host, base, root, depth, flow, scope)
-				if only_literals(index) || self.map_key(index, true) != null {
+				self.emit_core_hold_chain(
+					world,
+					walk,
+					out,
+					host,
+					base,
+					root,
+					noticed,
+					depth,
+					flow,
+					scope,
+				)
+				if only_literals(index) {
 					return
 				}
-				let mut mentions = false
-				for name in self.emit_holes_names_read(world, host, index) {
-					if name == root {
-						mentions = true
+				let keyed = self.map_key(index, true) != null
+				if !noticed {
+					let mut mentions = false
+					for name in self.emit_holes_names_read(world, host, index) {
+						if name == root {
+							mentions = true
+						}
+					}
+					if !mentions {
+						return
 					}
 				}
-				if !mentions {
+				if keyed {
+					self.emit_core_hold_key(
+						world,
+						walk,
+						out,
+						host,
+						index,
+						noticed,
+						depth,
+						flow,
+						scope,
+					)
 					return
 				}
-				let key = node_key(index)
+				// The two ends of a cut, each in its turn.
+				match index {
+					Expr::Range { start, end, .. } if noticed => {
+						for part in [start, end] {
+							if !only_literals(part) {
+								self.emit_core_hold_index(
+									world,
+									walk,
+									out,
+									host,
+									part,
+									depth,
+									flow,
+									scope,
+								)
+							}
+						}
+					},
+					else => self.emit_core_hold_index(
+						world,
+						walk,
+						out,
+						host,
+						index,
+						depth,
+						flow,
+						scope,
+					),
+				}
+			},
+			// A value made here, whose part is written.
+			else => {
+				if !noticed {
+					return
+				}
+				let key = node_key(at)
 				walk.held.remove(key)
 				let name = f"__nikaia_held_{walk.held.len()}"
-				out.push(f"let {name} = ")
-				self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)
+				out.push(f"let mut {name} = ")
+				self.emit_expr(world, walk, out, host, at, depth, flow, scope)
 				out.push(f";\n{"    ".repeat(depth)}")
 				walk.held.insert(key, name)
 			},
-			else => {},
 		}
+	}
+
+	fn emit_core_hold_index[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		index: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let key = node_key(index)
+		walk.held.remove(key)
+		let name = f"__nikaia_held_{walk.held.len()}"
+		out.push(f"let {name} = ")
+		self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)
+		out.push(f";\n{"    ".repeat(depth)}")
+		walk.held.insert(key, name)
+	}
+
+	/// A map's key, kept as it was: a place is read by its value (`.clone()`)
+	/// where the right side may change the place (`noticed`), and handed over as
+	/// a key is where nothing changes it.
+	fn emit_core_hold_key[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		index: ref Expr,
+		noticed: bool,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let key = node_key(index)
+		walk.held.remove(key)
+		let name = f"__nikaia_held_{walk.held.len()}"
+		let of_a_place = noticed && check_arm_is_a_place(index)
+		out.push(f"let {name} = ")
+		if of_a_place {
+			out.push("(")
+		}
+		self.emit_expr(world, walk, out, host, index, depth, flow, scope)
+		if of_a_place {
+			out.push(").clone()")
+		}
+		out.push(f";\n{"    ".repeat(depth)}")
+		walk.held.insert(key, name)
 	}
 
 	/// **A view cut from a call's result outlives the statement only if the
@@ -1217,7 +1443,7 @@ impl EmitState {
 		host: ref H,
 		receiver: ref Expr,
 		reached: bool,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		args: ref Vec[Expr],
 		depth: i64,
 		flow: EmitFlow,
@@ -1253,9 +1479,9 @@ impl EmitState {
 		// An argument that reads what an earlier one lends `mut` is bound
 		// before the call, as at a method call.
 		let hoisted = if reached {
-			self.emit_method_hoisted(world, host, null, args)
+			self.emit_method_hoisted(world, host, null, args, false)
 		} else {
-			self.emit_method_hoisted(world, host, receiver, args)
+			self.emit_method_hoisted(world, host, receiver, args, false)
 		}
 		if hoisted.len() > 0 {
 			walk.hoisted_args = hoisted
@@ -1455,7 +1681,7 @@ impl EmitState {
 			&& self.proven_indices.contains(node_key(base))
 			&& self.map_key(index, false) == null {
 			out.open_unsafe(walk.in_program_unsafe)
-			out.push("nikaia_std::proven::read(")
+			out.push(f"{proven_call(ProvenOp::Read)}(")
 			if nested {
 				self.emit_read_inner(world, walk, out, host, base, depth, flow, scope)
 			} else {
@@ -1505,7 +1731,7 @@ impl EmitState {
 			match index {
 				Expr::Range { start, end, inclusive, .. } => {
 					out.open_unsafe(walk.in_program_unsafe)
-					out.push("nikaia_std::proven::cut(&")
+					out.push(f"{proven_call(ProvenOp::Cut)}(&")
 					self.emit_core_postfix_base(
 						world,
 						walk,
@@ -1949,6 +2175,7 @@ impl EmitState {
 				function: scope.function.clone(),
 				channel: channel.clone(),
 				fails_with: if channel == scope.channel { scope.fails_with.clone() } else { [] },
+				awaits_in: scope.caller(),
 			}
 			if fallible {
 				out.push(f"Ok::<_, {channel}>(")
@@ -2141,6 +2368,7 @@ impl EmitState {
 				function: scope.function.clone(),
 				channel: channel.clone(),
 				fails_with: if channel == scope.channel { scope.fails_with.clone() } else { [] },
+				awaits_in: scope.caller(),
 			}
 			if fallible {
 				out.push(f"Ok::<_, {channel}>(")

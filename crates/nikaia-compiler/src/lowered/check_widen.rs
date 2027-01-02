@@ -296,7 +296,7 @@ pub(crate) fn a_repeat_count_unknown_for_its_array(written: &str, wanted: i64, s
     check_refusal("NK1157", span, message, notes, Some(help))
 }
 
-pub(crate) fn a_repeated_value_that_does_not_copy(names: &winnow_grammar::InternerContext, value: &Expr, count: &Expr, ty: &Ty, span: &Span) -> CheckFinding {
+pub(crate) fn a_repeated_value_that_does_not_copy(names: &parsing::InternerContext, value: &Expr, count: &Expr, ty: &Ty, span: &Span) -> CheckFinding {
     let v = written_expression(names, value);
     let n = written_expression(names, count);
     let message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v, __nikaia_f1 = n, __nikaia_f2 = v, __nikaia_f3 = ty.shown()] 40 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`[{}; {}]` copies `{}`, and a `{}` doesn't copy.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3);

@@ -7,10 +7,12 @@
 // node's `Debug` text and an `f"…"`'s format string are the compiler's, and
 // come in as functions.
 
+use std::parsing
+
 /// Every line running the program's `main` prints, in order.
 pub fn run(
 	items: ref Vec[Spanned[Item]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	debug: fn(ref Expr) -> String sync,
 	format_of: fn(ref Vec[FPart]) -> String sync,
 ) -> Vec[String] {
@@ -36,7 +38,7 @@ pub fn run(
 
 fn block(
 	b: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	debug: fn(ref Expr) -> String sync,
 	format_of: fn(ref Vec[FPart]) -> String sync,
 	mut out: Vec[String],
@@ -48,7 +50,7 @@ fn block(
 
 fn statement(
 	stmt: ref Stmt,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	debug: fn(ref Expr) -> String sync,
 	format_of: fn(ref Vec[FPart]) -> String sync,
 	mut out: Vec[String],
@@ -91,7 +93,7 @@ fn statement(
 
 fn expression(
 	e: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	debug: fn(ref Expr) -> String sync,
 	format_of: fn(ref Vec[FPart]) -> String sync,
 	mut out: Vec[String],

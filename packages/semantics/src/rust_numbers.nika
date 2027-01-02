@@ -1,0 +1,25 @@
+// packages/semantics/src/rust_numbers.nika
+//
+// **What the emitted Rust gives where a check was dropped**: the second of the
+// three pieces of `docs/formal-semantics.md`, one function per type. A result
+// is worked out exactly and then cut to the type's bits, as the plain
+// operation of a processor does.
+//
+// `nikaia_std::proven` promises less: outside the type its result is anything
+// at all. So an obligation also has to show that the exact result is inside
+// the type, and `lowerings.nika` asks for both.
+
+/// The number of 32 bits, with a sign, that an exact result is cut to.
+fn rust_i32(exact: i64) -> i64 sync {
+	return (exact + 2147483648) % 4294967296 - 2147483648
+}
+
+/// The number of 8 bits, without a sign.
+fn rust_u8(exact: i64) -> i64 sync {
+	return exact % 256
+}
+
+/// The number of 32 bits, without a sign.
+fn rust_u32(exact: i64) -> i64 sync {
+	return exact % 4294967296
+}

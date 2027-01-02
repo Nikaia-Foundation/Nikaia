@@ -11,6 +11,7 @@
 // and it moves when they do.
 
 use std::collections
+use std::parsing
 
 /// Where a call goes.
 pub enum Callee {
@@ -33,7 +34,7 @@ pub enum Callee {
 
 /// What `expr` calls, or `null` where it is not a call at all.
 pub fn callee_of(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	expr: ref Expr,
 	own: ref Ledger,
 	library: ref Ledger,
@@ -59,7 +60,7 @@ pub fn callee_of(
 /// name itself, the rule `check_core_call_within_at` gives the checker; so
 /// `io::read_line(within: d)` throws `task::TimedOut` too (#3745).
 fn callee_of_call(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	written: String,
 	config: ref Vec[ConfigArg],
 	own: ref Ledger,
@@ -107,7 +108,7 @@ fn callee_of_call(
 /// where the name is a variant of a type, which builds a value and calls
 /// nothing.
 fn callee_named(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	written: String,
 	own: ref Ledger,
 	library: ref Ledger,
@@ -162,7 +163,7 @@ fn callee_named(
 /// ledger's key, `Made::f`, for each bound of a parameter of that name this
 /// file declares whose trait declares `f`, each once; empty for any other name.
 fn functions_of_a_bound(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	name: String,
 	own: ref Ledger,
 	library: ref Ledger,
@@ -233,7 +234,7 @@ fn bounds_with_required(
 
 /// The same for the bounds of one list of parameters.
 fn functions_a_bound_declares(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	generics: ref Vec[GenericParam],
 	parameter: String,
 	member: String,
@@ -281,7 +282,7 @@ fn seen_through(
 	seen: Vec[Seen],
 	args: ref Vec[FnArg],
 	body: ref Block,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 ) -> Vec[Seen] {
 	let steps = steps_bound(args, body, names)
 	if steps.is_empty() {
@@ -315,7 +316,7 @@ fn seen_through(
 fn steps_bound(
 	args: ref Vec[FnArg],
 	body: ref Block,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 ) -> collections::BTreeMap[String, String] {
 	let mut steps: collections::BTreeMap[String, String] = collections::BTreeMap()
 	let mut others: Vec[String] = []
@@ -394,7 +395,7 @@ fn steps_bound(
 
 // The function a `let`'s value names, the empty text for a lambda, and null
 // for any other value.
-fn step_named(names: ref winnow_grammar::InternerContext, value: ref Expr) -> String? {
+fn step_named(names: ref parsing::InternerContext, value: ref Expr) -> String? {
 	return match value {
 		Expr::Closure { .. } => "",
 		Expr::Variable(symbol, _) => names.resolve(symbol).clone(),
@@ -404,7 +405,7 @@ fn step_named(names: ref winnow_grammar::InternerContext, value: ref Expr) -> St
 }
 
 /// The name a call's target is written as, where it is a name.
-fn called_name(names: ref winnow_grammar::InternerContext, func: ref Expr) -> String? {
+fn called_name(names: ref parsing::InternerContext, func: ref Expr) -> String? {
 	return match func {
 		Expr::Variable(symbol, _) => names.resolve(symbol).clone(),
 		Expr::Path(segments, _) => written_path(names, segments),
@@ -416,8 +417,8 @@ fn called_name(names: ref winnow_grammar::InternerContext, func: ref Expr) -> St
 
 /// `a::b::c`, every segment.
 fn written_path(
-	names: ref winnow_grammar::InternerContext,
-	segments: ref Vec[winnow_grammar::Symbol],
+	names: ref parsing::InternerContext,
+	segments: ref Vec[parsing::Symbol],
 ) -> String {
 	let mut written: String = ""
 	for k in 0..<segments.len() {
@@ -433,7 +434,7 @@ fn written_path(
 /// Whether `name` is `Type::Variant` of a type a ledger knows or this file
 /// declares, and not a function of this package.
 fn names_a_variant(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	name: String,
 	own: ref Ledger,
 	library: ref Ledger,

@@ -20,6 +20,8 @@
 // its shape, which `load()` supplies, and the `.js` hands the entry point that
 // import's address and a number naming the function for the call.
 
+use std::parsing
+
 /// One shape of callback the module calls back through: the kinds of what it
 /// lends (`text`, or a converter's name), and what it answers (`""` for none).
 pub struct CxJsBack {
@@ -557,7 +559,7 @@ impl CxWasmJs {
 	/// getter, or an `extern` struct's method.
 	pub fn entry(
 		ref mut self,
-		words: ref winnow_grammar::InternerContext,
+		words: ref parsing::InternerContext,
 		ctx: ref CxCtx,
 		entry: ref CxEntry,
 		symbol: String,

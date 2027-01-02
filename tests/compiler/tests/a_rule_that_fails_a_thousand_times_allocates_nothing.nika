@@ -1,0 +1,56 @@
+// A function that is given code puts none of its failures in a box (#6300): what
+// a thousand failed alternatives allocate does not grow with their number.
+use std::mem
+
+enum Mode[E] { Back(E), Cut(E) }
+
+impl[E] Error for Mode[E] {
+	fn message(self) -> String { return "no match" }
+}
+
+struct In { at: i64 }
+
+fn alternative[O](
+	mut input: In,
+	rule: fn(mut input: In) -> O sync throws,
+	other: O,
+) -> O sync throws {
+	let start = input.at
+	return rule(input) catch {
+		match error {
+			Mode::Back(_) => {
+				input.at = start
+				other
+			}
+			else => throw error
+		}
+	}
+}
+
+fn digit(mut input: In) -> i64 sync throws {
+	input.at += 1
+	if input.at > 2 { throw Mode::Back(input.at) }
+	return input.at
+}
+
+// The allocations of `times` calls that fail.
+fn counted(times: i64) -> i64 throws {
+	let mut input = In { at: 2 }
+	let mut sum = 0
+	let before = mem::allocations()
+	for _ in 0..<times {
+		sum += alternative(input, digit, -1)
+	}
+	let after = mem::allocations()
+	if sum != -times { println("a call did not fail") }
+	return after - before
+}
+
+fn main() throws {
+	let mut input = In { at: 1 }
+	println(alternative(input, digit, -1))
+	println(alternative(input, digit, -1))
+	println(input.at)
+	println(f"allocations of one call that fails: {counted(1)}")
+	println(f"allocations of 1000 calls that fail: {counted(1000)}")
+}

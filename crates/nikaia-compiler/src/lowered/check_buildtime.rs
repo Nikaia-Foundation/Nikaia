@@ -194,15 +194,15 @@ impl CheckState {
         match item {
             Item::Struct { name, fields, .. } => {
                 let name = *name;
-                let owner = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
+                let owner = nikaia_std::block::Text::from(world.words.resolve(&name).to_string());
                 self.fields_declared_once(world, &owner, fields);
             },
             Item::Enum { name, variants, .. } => {
                 let name = *name;
-                let owner = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
+                let owner = nikaia_std::block::Text::from(world.words.resolve(&name).to_string());
                 let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
                 for variant in variants.iter() {
-                    let written = nikaia_std::block::Text::from(world.words.resolve(variant.name).to_string());
+                    let written = nikaia_std::block::Text::from(world.words.resolve(&variant.name).to_string());
                     if seen.contains(nikaia_std::index::as_text(&written)) { self.findings.push(check_refusal("NK1317", &variant.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = written] 23 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}::{}` is declared twice.", __nikaia_f0, __nikaia_f1), vec![String::from("Each variant of an enum is declared once; a value or a `match` arm could not tell which of the two is meant.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 51 + nikaia_std::block::room(__nikaia_f0), "Remove one of the two `{}`, or give one another name.", __nikaia_f0)))); }
                     match &variant.fields {
                         VariantFields::Named(fields) => { self.fields_declared_once(world, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = written] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), fields); },
@@ -220,7 +220,7 @@ impl CheckState {
     pub(crate) fn fields_declared_once(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, owner: &str, fields: &[FieldDef]) {
         let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
         for field in fields.iter() {
-            let written = nikaia_std::block::Text::from(world.words.resolve(field.name).to_string());
+            let written = nikaia_std::block::Text::from(world.words.resolve(&field.name).to_string());
             if seen.contains(nikaia_std::index::as_text(&written)) { self.findings.push(check_refusal("NK1315", &field.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = written] 22 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}.{}` is declared twice.", __nikaia_f0, __nikaia_f1), vec![String::from("Each field is declared once; a literal or a read could not tell which of the two is meant.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 51 + nikaia_std::block::room(__nikaia_f0), "Remove one of the two `{}`, or give one another name.", __nikaia_f0)))); }
             seen.insert(written);
         }

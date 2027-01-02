@@ -1,0 +1,71 @@
+// scripts/body-steps.nika: which lines of std's contracts do not say what their
+// result looks into (F, #6158).
+use std::env
+use std::fs
+use std::process
+
+// The checkout: the working directory, or (under `nikaia test`, which runs a
+// test in a directory of its own) the one `nikaia` was started in.
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+// The toolchain that runs this test, else the one built in the checkout.
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return f"{repo}/target/fast/nikaia"
+}
+
+// One run of scripts/body-steps.nika in the folder TMP.
+fn steps(tmp: ref fs::Root, args: Vec[String]) throws {
+	let repo = root()
+	let mut all: Vec[String] = ["run", f"{repo}/scripts/body-steps.nika"]
+	if args.len() > 0 { all.push("--") }
+	for a in args { all.push(a.clone()) }
+	let ran = process::command(toolchain(repo), all).dir(tmp.path().to_text()).run()
+	println(f"{args.join(" ")} -> {ran.code}")
+	if !ran.stdout.is_empty() { println(ran.stdout.trim_end()) }
+	if !ran.stderr.is_empty() { println(ran.stderr.trim_end()) }
+}
+
+fn folder() -> fs::Root throws {
+	let tmp = fs::scratch()
+	fs::create_dir("crates/nikaia-compiler/src", tmp; recursive: true)
+	fs::create_dir("crates/nikaia-std", tmp; recursive: true)
+	fs::create_dir("scripts", tmp)
+	return tmp
+}
+
+fn contract(name: String, said: String, signature: String) -> String {
+	return f"[fn.\"{name}\"]\npub = true\n{said}signature = \"{signature}\"\n\n"
+}
+
+fn main() throws {
+	let tmp = folder()
+	let mut all = ""
+	// Silent: a sequence, a view inside a result, a type that is a view.
+	all.push_str(contract("Seq::skip", "", "[T](self: Seq[T], n: i64) -> Seq[T] sync"))
+	all.push_str(contract("Vec::first", "", "[T](self: ref Vec[T]) -> ref T?"))
+	all.push_str(contract(
+		"HashMap::entry",
+		"",
+		"[K, V](self: HashMap[K, V], key: K) -> collections::Entry[K, V]",
+	))
+	// Said, in the signature or beside it, or nothing to say.
+	all.push_str(contract(
+		"str::lines",
+		"",
+		"(self: ref String) -> Seq[ref(self) String] sync ends",
+	))
+	all.push_str(contract(
+		"str::find",
+		"returns = \"from self\"\n",
+		"(self: ref String) -> ref text::Match?",
+	))
+	all.push_str(contract("Vec::len", "", "[T](self: ref Vec[T]) -> i64"))
+	all.push_str(contract("fs::write", "", "(path: ref fs::Path, text: ref String)"))
+	fs::write("crates/nikaia-std/std.contracts", tmp, all)
+	fs::write("scripts/body-steps.txt", tmp, "view-type Entry\n")
+	steps(tmp, ["--check"])
+}

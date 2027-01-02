@@ -32,7 +32,6 @@ trace S!JDKr`cV!:kW.{x:Qo3?*WVd=*ALYA[]~2sGf5*
 Ump.LE~b#3TCn!^@~B1j_gnNq[2B[^[QFhfjh5tB proved R(h22,h30,c0:1:1:1)
 V/n1Eja.uDjt7Kq6kOi+WJ^B4mV:hV0n:6TX`SQE refuted d-4611686018427387904,4611686018427387904,1,0,1,0,0,4611686018427387904,0,0
 WVT9Fs2q{9{r@NG)W]Bp3j70+d~gr`i.i$UBSFB- refuted d-1,1,1,0,1,0,0,1,0,0
-ZE!^HBuYr[`QPT]E@EMRxi[Qx33L?~2G}w~d)}Q? proved R(h1,h6,c1:1:0:1)
 Z[.Ita*HRax{GoL2bqQMZ(ou@Rn`*TQxUYcff5Tg invariant bounds_run.nika:BoundsHashed/rules/proven/e0209eaad73a062e51f32a63ba58afb05e93eeb43a1d7d8886e0e63f6149aa09 -
 [Fjp5D%dzkC7[*$i#%HA}eoA08gTM}oysN[U}j93 proved R(h11,h22,c1:1:0:1)
 ]$z6n*iCOEq4j]gH!6f303A-Jx}ZfZg1Qy:Z?2A% proved R(h2,h30,c1:1:0:1)
@@ -46,13 +45,13 @@ d6Z=?RwL`d54N%N6nnC9PJu09wGyB7Ar:aBbLT-u proved R(h2,h28,c1:1:0:1)
 etCocmJn=hEXVBGb=a9(ZX)w)5RRO?30JMHTR+zW proved R(h9,h28,c1:1:0:1)
 ezMvolC4lu/tB2X?7-^R?J525]hP=!V)8)d^N/OF proved R(h10,h30,c1:1:0:1)
 h]KBHTB57}uY[ikppyz%dQN5v+[)Fc^%6ENHNwxe proved R(h1,h16,c1:1:0:1)
+trace j6G*SiuZc^7M~sKAvf4up_X]MQ?t}cft_r%/p[Mb
 kLT.?8{V6?XT@k]F=nW?Nxfb@FQ3~k(GNujwJpx~ invariant panics.nika:PanicsPackage/rules/found/420ad870e5ac0e2520ed6c6049769ae0fdf7ac950aa7f4f367601b3455d56ad0 -
 m?Y9Niy!=9c)mrR*hZ:2LY[ckbPTkFt{pdJkCaKj unknown fourier-motzkin-3+sv-1
 rBuDCkaV/us4:9y`JYBX{}^~#qj{-b./kDl/tNZD proved R(h7,h22,c1:1:0:1)
 rh-vMp6FVkG[VNh[3O4mrw0CvsFA#~Q(J(uoB3iQ unknown fourier-motzkin-3+sv-1
 umjZUDF4PbK*0]$F7E%$1vzYMm}f6JZ8[)SI)6fH invariant bounds_run.nika:BoundsHash/rules/found/3a87dc7913a04169d0185ead250e9d8cccb6747ccd4fb3369baaba7c1fadf9c9 -
 v81@9VAAL}q_{{1`3jeCupW4wKca~/BQ^EOk@:P6 proved R(h1,h4,c1:1:0:1)
-trace xOJMpyt0:3jmZa3be?wvzm2tX+J49t[[5Z6f?efT
 xbv0AAfMuFd]Gxt]aBhx^Ej.!ZS6[[He7oVJ#??4 invariant contracts.nika:InferHost/rules/found/614202c6cd3cfdb3a4e742cd9fa3a52ec8e23058cd91020426820b9b0543bf1b -
 yi}!=JKrKvq2FqGmCMdkC*Q9f4.OJP?3%jg{+2V4 proved R(h6,h18,h20,c2:1:0:1,c1:1:3:1)
 z{K.HcyI}-0I{OBxIgWwc$g:/x2NwpYJlU2=c2`W proved R(h3,h22,c1:1:0:1)

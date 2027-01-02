@@ -1,0 +1,31 @@
+// `take` of a `text::Cursor` hands back a view of its text, though a walk has a
+// step of the same name: a function returns it without a copy.
+use std::text
+
+struct Reader {
+	text: text::Cursor,
+}
+
+impl Reader {
+	fn next(mut self, n: i64) -> String sync {
+		return self.text.take(n) ?? ""
+	}
+}
+
+fn next_of(mut c: text::Cursor, n: i64) -> String? sync {
+	return c.take(n)
+}
+
+fn main() throws {
+	let words = "hello world".to_uppercase()
+	let mut reader = Reader { text: text::Cursor(words) }
+	let first = reader.next(5)
+	let rest = reader.next(6)
+	println(f"{first}|{rest}|{reader.next(1)}|")
+	let mut c = text::Cursor("añb")
+	println(next_of(c, 1) ?? "none")
+	println(next_of(c, 1) ?? "none")
+	println(next_of(c, 2) ?? "none")
+	let firsts: Vec[i64] = [1, 2, 3].iter().take(2).collect()
+	println(firsts.iter().join(", "))
+}

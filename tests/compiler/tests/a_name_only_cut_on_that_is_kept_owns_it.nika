@@ -1,0 +1,91 @@
+// A name that is only cut on keeps a `Bytes` of its own where it is handed
+// out, kept, set to other bytes or read inside a lambda, and where the body
+// binds the parameter's name again (ADR-views-v5 D23, #4744).
+enum Part {
+	Some(Bytes),
+	Nothing,
+}
+
+fn a_part(n: i64) -> Part {
+	return if n > 1 { Part::Some("wxyz".bytes) } else { Part::Nothing }
+}
+
+fn by_match(a: Bytes) -> i64 {
+	let mut rest = a[1..]
+	let n = rest.len()
+	match a_part(n) {
+		Part::Some(a) => {
+			rest = a[1..]
+		},
+		else => {},
+	}
+	return n + rest.len()
+}
+
+fn by_for(a: Bytes) -> i64 {
+	let mut rest = a[1..]
+	let mut n = rest.len()
+	let list = ["pq".bytes, "rst".bytes]
+	for a in list {
+		rest = a[1..]
+		n += rest.len()
+	}
+	return n
+}
+
+fn given_back(a: Bytes) -> Bytes {
+	let mut rest = a[1..]
+	rest = rest[1..]
+	return rest
+}
+
+fn a_part_back(a: Bytes) -> Bytes {
+	let mut rest = a[1..]
+	rest = rest[1..]
+	return rest[1..]
+}
+
+fn pushed(a: Bytes) -> Vec[Bytes] {
+	let mut out: Vec[Bytes] = []
+	let mut rest = a[0..]
+	while rest.len() > 2 {
+		out.push(rest[0..<2])
+		rest = rest[2..]
+	}
+	return out
+}
+
+fn made() -> Bytes {
+	return "xyzxyz".bytes
+}
+
+fn other_source(a: Bytes) -> i64 {
+	let mut rest = a[1..]
+	rest = rest[1..]
+	rest = made()
+	return rest.len()
+}
+
+fn in_a_lambda(a: Bytes) -> i64 {
+	let mut rest = a[1..]
+	rest = rest[1..]
+	let f = fn(n: i64) { return n + rest.len() }
+	return f(1)
+}
+
+fn printed(a: Bytes) -> String {
+	let mut rest = a[0..]
+	rest = rest[1..]
+	return f"{rest.len()} {rest.text() catch { "?" }}"
+}
+
+fn main() throws {
+	let a = Bytes([97, 98, 99, 100, 101, 102])
+	println(given_back(a).len())
+	println(a_part_back(a).len())
+	println(pushed(a).len())
+	println(other_source(a))
+	println(in_a_lambda(a))
+	println(printed(a))
+	println(f"{by_match(a)} {by_for(a)}")
+}

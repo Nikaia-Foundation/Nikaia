@@ -91,7 +91,7 @@ everything it decides is a call into Nikaia.
 | File | What may stay | At most | Reason |
 | :--- | :--- | ---: | :--- |
 | `main.rs` | `Cli`, `Command`, `CacheAction`, `Verb` (the `clap` derives), `main` turning them into one call of a Nikaia entry per subcommand, `std::process::exit` | 200 | `clap` |
-| `parser.rs` (was `parser/mod.rs`) | the entry points `parse_to_ast`, `parse_expression_from` calling the lowered grammar; the conversion of a `winnow` error into the Nikaia `ParseError`; `Parsed`'s caches only if a tools file cannot hold a lock | 200 | `winnow`, `winnow-grammar` |
+| `parser.rs` (was `parser/mod.rs`) | the entry points `parse_to_ast`, `parse_expression_from` calling the lowered grammar; the conversion of a parser's error into the Nikaia `ParseError`; `Parsed`'s caches only if a tools file cannot hold a lock | 200 | |
 | `ast/mod.rs` | `int_value`, `int_literal` | 70 | `i128` (ADR-294 D6) |
 | `manifest.rs` | `Manifest::read`/`parse`: `toml::Value` into the Nikaia manifest view; `rooted` (from `project.rs`); the same reading for `nikaia.lock` and `Cargo.lock` (from the orchestrator, #923) | 190 | `toml`; a TOML reader in Nikaia would be a grammar of 400-600 lines after #557, not part of this plan, and `std` gains no TOML module (point 3) |
 | `sysroot.rs` | `Sysroot::resolve`, `COMPILER_IDENTITY`, `rlib_cache` (`env!`), `rustc_cpus` (a `rustc` process), `in_parallel` (scoped threads with a 256 MB stack), `sha256_hex` until #922 step 1, `Phases` | 250 | `env!`, `std::thread` |
@@ -101,7 +101,7 @@ everything it decides is a call into Nikaia.
 | `emit/mod.rs` | `Build` with `host_target`/`default_target`; the `rayon` fan-out in `with_contracts` | 150 | `impl Default` of a `nikaia_std` type (E12-4), `env!`, `rayon` |
 | `diagnostics/mod.rs` | the terminal and colour decision, the `serde_json` writer | 80 | `serde_json`, the terminal |
 | `describe.rs`, `cexport.rs`, `libraries.rs`, `assets.rs` | the `cargo`/`node-gyp`/`rustc` invocations, `sha2` digests | 150 together | processes, `sha2` |
-| `crates/nikaia-compiler/src/lib.rs` | `Span`'s `usize` doors, the generated parser's entry `file`, `impl Display for Ty`, the imports the lowered files need (`sysroot::HAND_WRITTEN`) | 150 | `usize` (ADR-294 D6), `winnow`, Rust traits |
+| `crates/nikaia-compiler/src/lib.rs` | `Span`'s `usize` doors, the generated parser's entry `file`, `impl Display for Ty`, the imports the lowered files need (`sysroot::HAND_WRITTEN`) | 150 | `usize` (ADR-294 D6), Rust traits |
 | any file | `anyhow` context at a crate boundary, `catch_unwind` | in the rows above | `anyhow` |
 
 A process the Nikaia `std::process` can start is not an adapter: it moves.
@@ -195,19 +195,12 @@ loop, `main`) or a **crossing**: a thin Rust function that turns `&Parsed` and
 `order.nika`'s 790). A crossing goes when its last Rust caller moves, so each
 slice takes a driver together with the crossings only it calls.
 
-**The parser.** `parser/mod.rs` holds the compiler's grammar as one
-`grammar!` block over `winnow-grammar` (about 390 rules) plus helpers. #557
-steps 1-3 (the grammar language features it needs) are done. The rest is
-ported to Nikaia (owner, 2026-11-02, #1188). The check whether the Rust
-block can call rules of the lowered Nikaia grammar answered no (it needs a
-sub-rule export in `winnow-grammar`), so the two grammars run side by side;
-first the helpers and the actions' logic move (about 680 lines);
-then the rules in chunks into `tools/parser_grammar.nika`, each compared on
-every `tests/compiler` and `tests/errors` program; the last commit removes
-the `grammar!` block and switches (#557 steps 4-5). Decided here (architect, within ADR-grammar-syntax-v1 and ADR-294 D7): the
-compiler's own grammar runs over the source as `Bytes`, so `span(p)` gives
-the `Span` of two `u32` the span table needs; the text form (`text::Match`,
-`text::Pos`) waits for #743 and is not on this path.
+**The parser.** The compiler's grammar is Nikaia
+(`crates/nikaia-compiler/src/parser_grammar.nika`, #557, #4784); the
+`grammar!` block and its helpers in `parser/mod.rs` are gone. It runs over the
+source as `Bytes` (ADR-grammar-syntax-v1, ADR-294 D7), so `span(p)` gives the
+`Span` of two `u32` the span table needs. What stays in `parser/mod.rs` is the
+entry points, the passes after the parse and `Parsed`'s caches.
 
 **The `check/*` and `emit/*` cores** are the top of the analyses and come
 last in lane 2 by the call graph; their crossings fall away with them. The
@@ -255,7 +248,7 @@ Every Rust file has one owning lane; a lane edits only its own.
 | 1 (moves) | `project.rs`, `comptime_run.rs`, `build_time.rs`, `grammar_run.rs`, `run_fast.rs`, `sysroot.rs`, `modules.rs`, `manifest.rs`, `describe.rs`, `foreign.rs`, `libraries.rs`, `cexport.rs`, `assets.rs`, `specbook.rs`, `fmt.rs`, `main.rs`, `diagnostics/mod.rs` | the ones its running brief names (`project_*`, `comptime_*`, `sysroot_*`, `modules.nika`, `manifest.nika`, `describe.nika`, `foreign.nika`, `libraries.nika`, `cexport*.nika`, `assets.nika`, `specbook.nika`, `fmt.nika`, new files) |
 | 2 (moves) | `contracts/*`, `proofs.rs`, `prove.rs`, `bounds.rs`, `bounds_report.rs`, `fold.rs`, `fold_bound.rs`, `dsl.rs`, `check/*`, `emit/*`, `types.rs`, `traits.rs`, `ast/mod.rs`, every other file not named in this table; `parser/mod.rs` from #557 step 3 on; the five lowering files once the lowering lane hands them over | the ones its running brief names (`order`, `locks`, `sharing`, `maps`, `throws`, `touch`, `trust`, `sync`, `tether`, `keep*`, `ty`, `ledger_*`, `prove*`, `prover_*`, `bounds_*`, `fold*`, `dsl`, `parser_grammar`, new files) |
 | Lowering | `text_tiers.rs`, `view_changes.rs`, `type_rules.rs`, `one_variant.rs`, `views.rs` until it hands them to lane 2 | `emit_*` (not `emit_grammar`), `text_tiers`, `tiers`, `views`, `lends`, `type_rules`, `check_reads`, `check_facts`, `check_narrow` |
-| Compiler | `parser/mod.rs` until #557 step 3 is pushed | `check_grammar`, `emit_grammar`, `grammar_decode`, `parse_*`, `parser_leaves`, `node_numbers`, the `check_*` file its bug names |
+| Compiler | `parser/mod.rs` until #557 step 3 is pushed | `check_grammar`, `emit_grammar`, `grammar_decode`, `parse_*`, `node_numbers`, the `check_*` file its bug names |
 | Lane 1, after O1 is briefed | `crates/orchestrator/src/*` | `orchestrator_*` (new) |
 | C3, new `std` entries (#920, #922) | `crates/nikaia-std/src/{process,hash,fs,time}.rs`, a new `env.rs`, their entries in `std.contracts` and Part III | none |
 | R0 (#921), once, at a quiet moment | everything its brief names: no other brief runs | the whole package (a `git mv`) |
@@ -398,4 +391,4 @@ becomes the only move lane until the cause is fixed.
   missing calls (a child with the terminal, sha256, environment variables, a
   file lock, file times and identity) are added to `std` as thin new entries
   (#920, #922); nothing existing changes.
-* **The parser** (`parser/mod.rs`): ported to Nikaia, helpers first (#1188, #557).
+* **The parser** (`parser/mod.rs`): ported to Nikaia, helpers first (#1188); done (#557).

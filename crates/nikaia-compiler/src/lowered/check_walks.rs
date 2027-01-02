@@ -169,8 +169,8 @@ pub(crate) fn check_walks_starts_the_handle(world: &CheckWorld<'_, '_, '_, '_, '
     if names.len() != 1 { return false; }
     match stmt {
         Stmt::Expr(value) => match value {
-            Expr::MethodCall { receiver, method, args, .. } if { let method = *method; args.is_empty() && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(method))), ::core::convert::AsRef::<str>::as_ref(&("start")), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }) } => { let receiver = nikaia_std::boxed::open(receiver); match receiver {
-                Expr::Variable(word, _) => { let word = *word; ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(word))), ::core::convert::AsRef::<str>::as_ref(&(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }) },
+            Expr::MethodCall { receiver, method, args, .. } if { let method = *method; args.is_empty() && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(&method))), ::core::convert::AsRef::<str>::as_ref(&("start")), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }) } => { let receiver = nikaia_std::boxed::open(receiver); match receiver {
+                Expr::Variable(word, _) => { let word = *word; ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(&word))), ::core::convert::AsRef::<str>::as_ref(&(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }) },
                 _ => false,
             } },
             _ => false,
@@ -190,7 +190,7 @@ pub(crate) fn check_walks_child_window(world: &CheckWorld<'_, '_, '_, '_, '_, '_
                 deferred = check_walks_the_child(value, id);
                 names.reserve(bound.iter().size_hint().0); for name in bound.iter() {
                     let name = *name;
-                    names.push(nikaia_std::block::Text::from(world.words.resolve(name).to_string()));
+                    names.push(nikaia_std::block::Text::from(world.words.resolve(&name).to_string()));
                 }
             },
             Stmt::Expr(value) => { deferred = check_walks_the_child(value, id); },
@@ -237,7 +237,7 @@ pub(crate) fn check_walks_task(state: &CheckState, world: &CheckWorld<'_, '_, '_
     Some(CheckWalksTask { span: Span { start: at.start, end: at.end }, until, operations: check_walks_task_operations(state, inner, world.words, walking), untouched: check_walks_task_untouched(state, inner, world.words, walking), names, repeats: state.facts.async_in_loop.contains_key(&(id as i64)), again: nikaia_std::index::or(state.facts.async_in_loop.get(&(id as i64)), || (at.start as i64).into()) })
 }
 
-pub(crate) fn check_walks_task_untouched(state: &CheckState, inner: &Expr, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> Option<String> {
+pub(crate) fn check_walks_task_untouched(state: &CheckState, inner: &Expr, words: &parsing::InternerContext, walking: &Walking<'_, '_>) -> Option<String> {
     let mut values: Vec<Expr> = vec![];
     match inner {
         Expr::Closure { body, .. } => {
@@ -256,7 +256,7 @@ pub(crate) fn check_walks_task_untouched(state: &CheckState, inner: &Expr, words
 }
 
 #[inline(always)]
-pub(crate) fn check_walks_values_untouched(state: &CheckState, values: &mut Vec<Expr>, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> Option<String> {
+pub(crate) fn check_walks_values_untouched(state: &CheckState, values: &mut Vec<Expr>, words: &parsing::InternerContext, walking: &Walking<'_, '_>) -> Option<String> {
     for value in values.drain(..) {
         match check_walks_lock_door(state, &value, words, walking) {
             CheckWalksDoor::Door(_) => { continue; },
@@ -286,7 +286,7 @@ pub(crate) fn check_walks_values_untouched(state: &CheckState, values: &mut Vec<
 }
 
 #[inline(always)]
-pub(crate) fn check_walks_typed(state: &CheckState, value: &Expr, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> collections::BTreeMap<String, String> {
+pub(crate) fn check_walks_typed(state: &CheckState, value: &Expr, words: &parsing::InternerContext, walking: &Walking<'_, '_>) -> collections::BTreeMap<String, String> {
     let mut mentioned: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in(value, words, &mut mentioned);
     let mut out: collections::BTreeMap<String, String> = collections::BTreeMap::new();
@@ -310,7 +310,7 @@ pub(crate) fn check_walks_untouched_warning(span: &Span, call: &str, inside: boo
     warned
 }
 
-pub(crate) fn check_walks_task_operations(state: &CheckState, inner: &Expr, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> Option<Vec<Operation>> {
+pub(crate) fn check_walks_task_operations(state: &CheckState, inner: &Expr, words: &parsing::InternerContext, walking: &Walking<'_, '_>) -> Option<Vec<Operation>> {
     let mut stmts: Vec<Stmt> = vec![];
     match inner {
         Expr::Closure { body, .. } => {
@@ -354,7 +354,7 @@ impl nikaia_std::block::DeepSize for CheckWalksOpened {
 }
 
 #[inline(always)]
-pub(crate) fn check_walks_values_operations(state: &CheckState, stmts: &mut Vec<Stmt>, handles: &mut collections::BTreeMap<String, CheckWalksHandle>, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> Option<Vec<Operation>> {
+pub(crate) fn check_walks_values_operations(state: &CheckState, stmts: &mut Vec<Stmt>, handles: &mut collections::BTreeMap<String, CheckWalksHandle>, words: &parsing::InternerContext, walking: &Walking<'_, '_>) -> Option<Vec<Operation>> {
     let mut out: Vec<Operation> = vec![];
     for stmt in stmts.drain(..) {
         let value = match stmt {
@@ -401,13 +401,13 @@ pub(crate) fn check_walks_values_operations(state: &CheckState, stmts: &mut Vec<
 }
 
 #[inline(always)]
-pub(crate) fn check_walks_note_handle(stmt: &Stmt, handles: &mut collections::BTreeMap<String, CheckWalksHandle>, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> Option<CheckWalksOpened> {
+pub(crate) fn check_walks_note_handle(stmt: &Stmt, handles: &mut collections::BTreeMap<String, CheckWalksHandle>, words: &parsing::InternerContext, walking: &Walking<'_, '_>) -> Option<CheckWalksOpened> {
     let (names, value) = match stmt {
         Stmt::Let { names, value, .. } => (names.copy_owned(), value.clone()),
         _ => return None,
     };
     if names.len() != 1 { return None; }
-    let name = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
+    let name = nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
     handles.remove(nikaia_std::index::as_text(&name));
     let called = match value {
         Expr::Try(ref inner, _) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
@@ -450,7 +450,7 @@ pub(crate) fn check_walks_note_handle(stmt: &Stmt, handles: &mut collections::BT
     Some(CheckWalksOpened { operation: Operation { binds: None, mentions, reaches: vec![reach], callee: key }, handle })
 }
 
-pub(crate) fn check_walks_appends(value: &Expr, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn check_walks_appends(value: &Expr, words: &parsing::InternerContext) -> bool {
     let mut value = value;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -460,7 +460,7 @@ pub(crate) fn check_walks_appends(value: &Expr, words: &winnow_grammar::Interner
         Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
         Expr::Call { config, .. } => {
             for option in config.iter() {
-                if words.resolve(option.name) == "append" {
+                if words.resolve(&option.name) == "append" {
                     return match &option.value {
                         Expr::LitBool(on, _) => { let on = *on; on },
                         _ => false,
@@ -479,7 +479,7 @@ pub(crate) fn check_walks_appends(value: &Expr, words: &winnow_grammar::Interner
     }
 }
 
-pub(crate) fn check_walks_handle_door(state: &CheckState, value: &Expr, handles: &collections::BTreeMap<String, CheckWalksHandle>, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> CheckWalksDoor {
+pub(crate) fn check_walks_handle_door(state: &CheckState, value: &Expr, handles: &collections::BTreeMap<String, CheckWalksHandle>, words: &parsing::InternerContext, walking: &Walking<'_, '_>) -> CheckWalksDoor {
     let mut value = value;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -491,11 +491,11 @@ pub(crate) fn check_walks_handle_door(state: &CheckState, value: &Expr, handles:
     };
     if !config.is_empty() { return CheckWalksDoor::NotADoor; } ::core::mem::drop(config);
     let name = match receiver {
-        Expr::Variable(name, _) => nikaia_std::block::Text::from(words.resolve(name).to_string()),
+        Expr::Variable(name, _) => nikaia_std::block::Text::from(words.resolve(&name).to_string()),
         _ => return CheckWalksDoor::NotADoor,
     };
     let handle = match *nikaia_std::index::get(&handles, &name) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::NotADoor };
-    let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(method)] 10 + nikaia_std::block::room(__nikaia_f0), "fs::File::{}", __nikaia_f0);
+    let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(&method)] 10 + nikaia_std::block::room(__nikaia_f0), "fs::File::{}", __nikaia_f0);
     let contract = match *nikaia_std::index::get(&walking.library.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::NotADoor };
     if !contract.touches_known { return CheckWalksDoor::NotADoor; }
     let mut reaches: Vec<Reached> = vec![];
@@ -541,11 +541,11 @@ impl nikaia_std::block::DeepSize for CheckWalksDoor {
     }
 }
 
-pub(crate) fn check_walks_lock_door(state: &CheckState, value: &Expr, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> CheckWalksDoor {
+pub(crate) fn check_walks_lock_door(state: &CheckState, value: &Expr, words: &parsing::InternerContext, walking: &Walking<'_, '_>) -> CheckWalksDoor {
     match value {
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            let door = nikaia_std::block::Text::from(words.resolve(method).to_string());
+            let door = nikaia_std::block::Text::from(words.resolve(&method).to_string());
             if config.is_empty() {
                 let locked = check_walks_door_on(state, value, receiver, &door, args, words, walking);
                 match locked {
@@ -558,7 +558,7 @@ pub(crate) fn check_walks_lock_door(state: &CheckState, value: &Expr, words: &wi
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
             let called = match func {
-                Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
+                Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(&name).to_string()) },
                 _ => String::from(""),
             };
             if !config.is_empty() || called != "update_all" && called != "access_all" { return CheckWalksDoor::NotADoor; }
@@ -569,7 +569,7 @@ pub(crate) fn check_walks_lock_door(state: &CheckState, value: &Expr, words: &wi
 }
 
 #[inline(always)]
-pub(crate) fn check_walks_doors_over_locks(state: &CheckState, value: &Expr, write: bool, args: &[Expr], words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> CheckWalksDoor {
+pub(crate) fn check_walks_doors_over_locks(state: &CheckState, value: &Expr, write: bool, args: &[Expr], words: &parsing::InternerContext, walking: &Walking<'_, '_>) -> CheckWalksDoor {
     let mut mentions: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in(value, words, &mut mentions);
     let mut reaches: Vec<Reached> = vec![];
@@ -582,9 +582,9 @@ pub(crate) fn check_walks_doors_over_locks(state: &CheckState, value: &Expr, wri
     CheckWalksDoor::Door(Operation { binds: None, mentions, reaches, callee: if write { String::from("update_all") } else { String::from("access_all") } })
 }
 
-pub(crate) fn check_walks_lock_named(state: &CheckState, arg: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
+pub(crate) fn check_walks_lock_named(state: &CheckState, arg: &Expr, words: &parsing::InternerContext) -> Option<String> {
     let name = match arg {
-        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(&name).to_string()) },
         _ => return None,
     };
     let held = match state.lookup(&name) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -597,9 +597,9 @@ pub(crate) fn check_walks_lock_named(state: &CheckState, arg: &Expr, words: &win
 }
 
 #[inline(always)]
-pub(crate) fn check_walks_resource_door(state: &CheckState, value: &Expr, receiver: &Expr, door: &str, config: &[ConfigArg], words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> CheckWalksDoor {
+pub(crate) fn check_walks_resource_door(state: &CheckState, value: &Expr, receiver: &Expr, door: &str, config: &[ConfigArg], words: &parsing::InternerContext, walking: &Walking<'_, '_>) -> CheckWalksDoor {
     let name = match receiver {
-        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(&name).to_string()) },
         _ => return CheckWalksDoor::NotADoor,
     };
     let held = match state.lookup(&name) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::NotADoor };
@@ -610,7 +610,7 @@ pub(crate) fn check_walks_resource_door(state: &CheckState, value: &Expr, receiv
     if !ty.contains("::") && (state.structs.contains_key(nikaia_std::index::as_text(&ty)) || state.enums.contains_key(nikaia_std::index::as_text(&ty)) || walking.own.types.contains_key(nikaia_std::index::as_text(&ty))) { return CheckWalksDoor::NotADoor; }
     let owner = match bound_owner(&ty) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::NotADoor };
     let mut options: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    options.reserve_in(config.iter().size_hint().0, nikaia_std::block::place::Block); for option in config.iter() { options.push_in(nikaia_std::block::Text::from(words.resolve(option.name).to_string()), nikaia_std::block::place::Block); }
+    options.reserve_in(config.iter().size_hint().0, nikaia_std::block::place::Block); for option in config.iter() { options.push_in(nikaia_std::block::Text::from(words.resolve(&option.name).to_string()), nikaia_std::block::place::Block); }
     let key = if options.is_empty() { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = door] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = door, __nikaia_f2 = nikaia_std::block::Text::from(options.join(", "))] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}::{}({})", __nikaia_f0, __nikaia_f1, __nikaia_f2) };
     let contract = match *nikaia_std::index::get(&walking.library.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::NotADoor };
     if !contract.touches_known { return CheckWalksDoor::NotADoor; }
@@ -659,11 +659,11 @@ pub(crate) fn check_walks_mark_any_order(state: &CheckState, reaches: &mut Vec<R
 }
 
 #[inline(always)]
-pub(crate) fn check_walks_door_on(state: &CheckState, value: &Expr, receiver: &Expr, door: &str, args: &[Expr], words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> CheckWalksDoor {
+pub(crate) fn check_walks_door_on(state: &CheckState, value: &Expr, receiver: &Expr, door: &str, args: &[Expr], words: &parsing::InternerContext, walking: &Walking<'_, '_>) -> CheckWalksDoor {
     let write = door == "set" || door == "update";
     if !write && door != "get" && door != "access" && door != "wait_until" { return CheckWalksDoor::NotADoor; }
     let name = match receiver {
-        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(&name).to_string()) },
         _ => return CheckWalksDoor::NotADoor,
     };
     let held = match state.lookup(&name) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::NotADoor };
@@ -687,11 +687,11 @@ pub(crate) fn check_walks_door_on(state: &CheckState, value: &Expr, receiver: &E
     CheckWalksDoor::Door(Operation { binds: None, mentions, reaches, callee: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lock, __nikaia_f1 = door] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1) })
 }
 
-pub(crate) fn check_walks_update_family(lambda: &Expr, held: &str, words: &winnow_grammar::InternerContext) -> String {
+pub(crate) fn check_walks_update_family(lambda: &Expr, held: &str, words: &parsing::InternerContext) -> String {
     match lambda {
         Expr::Closure { params, body, .. } => {
             if params.len() != 1 || body.stmts.len() != 1 { return String::from(""); }
-            let value = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&params, (0) as usize) }).to_string());
+            let value = nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&params, (0) as usize) }).to_string());
             match &unsafe { nikaia_std::proven::read(&body.stmts, (0) as usize) }.node {
                 Stmt::Assign { target, op, value: written } => check_walks_assign_family(&value, target, (op).as_ref(), written, words),
                 Stmt::Expr(written) => check_walks_insert_family(&value, written, held, words),
@@ -702,7 +702,7 @@ pub(crate) fn check_walks_update_family(lambda: &Expr, held: &str, words: &winno
     }
 }
 
-pub(crate) fn check_walks_assign_family(value: &str, target: &Expr, op: Option<&BinaryOp>, written: &Expr, words: &winnow_grammar::InternerContext) -> String {
+pub(crate) fn check_walks_assign_family(value: &str, target: &Expr, op: Option<&BinaryOp>, written: &Expr, words: &parsing::InternerContext) -> String {
     if !check_walks_is_the_value(target, value, words) { return String::from(""); }
     if op.is_some() {
         let applied = match op { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
@@ -713,7 +713,7 @@ pub(crate) fn check_walks_assign_family(value: &str, target: &Expr, op: Option<&
     match written {
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            let named = nikaia_std::block::Text::from(words.resolve(method).to_string());
+            let named = nikaia_std::block::Text::from(words.resolve(&method).to_string());
             if named != "max" && named != "min" || args.len() != 1 || !config.is_empty() { return String::from(""); }
             let on_value = check_walks_is_the_value(receiver, value, words) && !check_walks_reads_the_value(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, value, words);
             let of_value = check_walks_is_the_value(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, value, words) && !check_walks_reads_the_value(receiver, value, words);
@@ -724,13 +724,13 @@ pub(crate) fn check_walks_assign_family(value: &str, target: &Expr, op: Option<&
     }
 }
 
-pub(crate) fn check_walks_insert_family(value: &str, written: &Expr, held: &str, words: &winnow_grammar::InternerContext) -> String {
+pub(crate) fn check_walks_insert_family(value: &str, written: &Expr, held: &str, words: &parsing::InternerContext) -> String {
     let set = held == "collections::BTreeSet" || held == "collections::HashSet" || held == "BTreeSet" || held == "HashSet" || held == "Set";
     if !set { return String::from(""); }
     match written {
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if words.resolve(method) != "insert" || args.len() != 1 || !config.is_empty() || !check_walks_is_the_value(receiver, value, words) || check_walks_reads_the_value(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, value, words) { return String::from(""); }
+            if words.resolve(&method) != "insert" || args.len() != 1 || !config.is_empty() || !check_walks_is_the_value(receiver, value, words) || check_walks_reads_the_value(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, value, words) { return String::from(""); }
             String::from("insert")
         },
         _ => String::from(""),
@@ -748,14 +748,14 @@ pub(crate) fn check_walks_held_name(lock: &Ty) -> String {
     }
 }
 
-pub(crate) fn check_walks_is_the_value(expr: &Expr, value: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn check_walks_is_the_value(expr: &Expr, value: &str, words: &parsing::InternerContext) -> bool {
     match expr {
-        Expr::Variable(name, _) => { let name = *name; words.resolve(name) == value },
+        Expr::Variable(name, _) => { let name = *name; words.resolve(&name) == value },
         _ => false,
     }
 }
 
-pub(crate) fn check_walks_reads_the_value(expr: &Expr, value: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn check_walks_reads_the_value(expr: &Expr, value: &str, words: &parsing::InternerContext) -> bool {
     let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in(expr, words, &mut named);
     named.contains(nikaia_std::index::as_text(&value))
@@ -916,7 +916,7 @@ pub(crate) fn check_walks_starts_a_task(stmt: &Stmt) -> bool {
     false
 }
 
-pub(crate) fn check_walks_statement_operations(state: &CheckState, stmt: &Stmt, handles: &mut collections::BTreeMap<String, CheckWalksHandle>, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> Option<Vec<Operation>> {
+pub(crate) fn check_walks_statement_operations(state: &CheckState, stmt: &Stmt, handles: &mut collections::BTreeMap<String, CheckWalksHandle>, words: &parsing::InternerContext, walking: &Walking<'_, '_>) -> Option<Vec<Operation>> {
     match stmt {
         Stmt::Let { .. } => { },
         Stmt::Expr(_) => { },
@@ -926,7 +926,7 @@ pub(crate) fn check_walks_statement_operations(state: &CheckState, stmt: &Stmt, 
     check_walks_values_operations(state, &mut vec![stmt.clone()], handles, words, walking)
 }
 
-pub(crate) fn check_walks_statement_untouched(state: &CheckState, stmt: &Stmt, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> Option<String> {
+pub(crate) fn check_walks_statement_untouched(state: &CheckState, stmt: &Stmt, words: &parsing::InternerContext, walking: &Walking<'_, '_>) -> Option<String> {
     let value = match stmt {
         Stmt::Let { value, .. } => value.clone(),
         Stmt::Expr(value) => value.clone(),
@@ -1264,13 +1264,13 @@ impl CheckState {
         match func {
             Expr::Variable(symbol, _) => {
                 let symbol = *symbol;
-                name = nikaia_std::block::Text::from(world.words.resolve(symbol).to_string());
+                name = nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string());
             },
             Expr::Path(segments, _) => {
                 let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
                 parts.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() {
                     let segment = *segment;
-                    parts.push_in(nikaia_std::block::Text::from(world.words.resolve(segment).to_string()), nikaia_std::block::place::Block);
+                    parts.push_in(nikaia_std::block::Text::from(world.words.resolve(&segment).to_string()), nikaia_std::block::place::Block);
                 }
                 let joined = nikaia_std::block::Text::from(parts.join("::"));
                 name = world.here.unaliased(&joined);
@@ -1333,7 +1333,7 @@ pub(crate) fn check_walks_reads<H: CheckHost>(world: &CheckWorld<'_, '_, '_, '_,
     match expr {
         Expr::Variable(symbol, _) => {
             let symbol = *symbol;
-            let name = nikaia_std::block::Text::from(world.words.resolve(symbol).to_string());
+            let name = nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string());
             for bound in inside.iter() { if *bound == name { read.insert(nikaia_std::block::Text::from(name.to_string())); } }
         },
         _ => { },
@@ -1344,9 +1344,9 @@ pub(crate) fn check_walks_reads<H: CheckHost>(world: &CheckWorld<'_, '_, '_, '_,
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_code_alias(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, called: winnow_grammar::Symbol, value: &Expr, typed: bool) -> Option<CheckCodeAlias> {
+    pub(crate) fn a_code_alias(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, called: parsing::Symbol, value: &Expr, typed: bool) -> Option<CheckCodeAlias> {
         let named: String = match value {
-            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
+            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(&name).to_string()) },
             _ => return None,
         };
         let local = match self.binding(&named) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -1355,7 +1355,7 @@ impl CheckState {
         let lambda = self.facts.let_lambdas.contains_key(&local.id);
         let parameter = !lambda && self.run_code.contains(nikaia_std::index::as_text(&named)) && check_core_call_a_parameter(self, &named);
         if !parameter && (!lambda || typed) { return None; }
-        Some(CheckCodeAlias { called: nikaia_std::block::Text::from(world.words.resolve(called).to_string()), name: nikaia_std::block::Text::from(named.to_string()), id: local.id, origin: nikaia_std::index::or(match given.as_ref().map(|__nikaia_it| __nikaia_it.origin.as_str()) {
+        Some(CheckCodeAlias { called: nikaia_std::block::Text::from(world.words.resolve(&called).to_string()), name: nikaia_std::block::Text::from(named.to_string()), id: local.id, origin: nikaia_std::index::or(match given.as_ref().map(|__nikaia_it| __nikaia_it.origin.as_str()) {
             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
             None => None,
         }, || named.into()), parameter, caller: nikaia_std::index::or(match self.current.as_ref() {
@@ -1378,10 +1378,11 @@ impl CheckState {
         let mut names: Vec<CheckCodeName> = vec![];
         let mut id = match self.binding_id(name) { Some(__nikaia_value) => __nikaia_value, None => return names };
         let mut called = nikaia_std::block::Text::from(name.to_string());
+        let first = match self.facts.code_aliases.get(&id) { Some(__nikaia_value) => __nikaia_value, None => return names };
+        let origin: String = if first.parameter { nikaia_std::block::Text::from(first.origin.to_string()) } else { String::from("") };
         loop {
             let alias = self.facts.code_aliases.get(&id);
-            if alias.is_none() && names.is_empty() { return names; }
-            if nikaia_std::index::or(self.binding_id(&called), || -1) == id { names.push(CheckCodeName { name: nikaia_std::block::Text::from(called.to_string()), id: if alias.is_none() { -1 } else { id } }); }
+            if nikaia_std::index::or(self.binding_id(&called), || -1) == id { names.push(CheckCodeName { name: nikaia_std::block::Text::from(called.to_string()), id: if alias.is_none() { -1 } else { id }, origin: nikaia_std::block::Text::from(origin.to_string()) }); }
             let next = match alias { Some(__nikaia_value) => __nikaia_value, None => return names };
             id = next.id;
             called = nikaia_std::block::Text::from(next.name.to_string());
@@ -1426,7 +1427,7 @@ impl CheckState {
                     again.push(CheckCodeRebound { name: nikaia_std::block::Text::from(deepest.name.to_string()), id: deepest.id, from, kind: 0 });
                     self.facts.code_alias_rebound.insert(at, again);
                 }
-                names = vec![CheckCodeName { name: nikaia_std::block::Text::from(deepest.name.to_string()), id: -1 }];
+                names = vec![CheckCodeName { name: nikaia_std::block::Text::from(deepest.name.to_string()), id: -1, origin: nikaia_std::block::Text::from(deepest.origin.to_string()) }];
             }
         }
         self.facts.code_alias_chains.insert(node, names);
@@ -1544,7 +1545,8 @@ impl CheckState {
                 continue;
             }
             let from = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = arg.caller, __nikaia_f1 = arg.handed] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
-            let kind: i64 = if arg.lambda { 1 } else if arg.handed != "" && !at_once.contains(nikaia_std::index::as_text(&from)) { 2 } else if arg.handed != "" { 3 } else if arg.bound { 5 } else if arg.item { 6 } else { 4 };
+            let gives = arg.once && (arg.lambda || arg.once_here || arg.item || self.facts.kept_runs.contains_key(&arg.node) || self.facts.fitted_run_code.contains_key(&arg.node));
+            let kind = if gives { 7 } else if arg.lambda { 1 } else if arg.handed != "" && !at_once.contains(nikaia_std::index::as_text(&from)) { if arg.once && arg.arity >= 0 { arg.arity.saturating_add(10) } else { 2 } } else if arg.handed != "" { 3 } else if arg.bound { 5 } else if arg.item { 6 } else { 4 };
             self.facts.changing_code_args.insert(arg.node, kind);
         }
         self.code_aliases_written(&at_once);

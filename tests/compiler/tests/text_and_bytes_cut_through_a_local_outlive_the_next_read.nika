@@ -1,0 +1,78 @@
+// **A piece cut out of a `mut` input is no loan of the input, however the
+// function names it on the way** (`views_through`, ADR-views-v5 D5, #5898):
+// bytes as well as text, a `let` the piece stands in, the text of such bytes
+// with a `catch` that throws, and a function that hands on such text. Each
+// function takes a list beside the input that may hold views of its own.
+
+use std::io
+
+struct Input[C] {
+	source: Bytes,
+	at: i64,
+	state: C,
+}
+
+struct Torn {
+	at: i64,
+}
+
+impl Error for Torn {
+	fn message(self) -> String {
+		return f"not text at {self.at}"
+	}
+}
+
+impl[C] Input[C] {
+	fn new(source: Bytes, keep state: C) -> Input[C] sync {
+		return Input { source: source, at: 0, state: state }
+	}
+
+	fn take(mut self, n: i64) -> Bytes from self sync {
+		let start = self.at
+		let left = self.source.len() - start
+		let end = if n < left { start + n } else { self.source.len() }
+		self.at = end
+		return self.source[start..<end]
+	}
+}
+
+fn direct[C](mut input: Input[C], ends: ref Vec[Bytes]) -> Bytes from input sync {
+	return input.take(ends.len())
+}
+
+fn named[C](mut input: Input[C], ends: ref Vec[Bytes]) -> Bytes? from input sync {
+	let taken = input.take(ends.len())
+	if taken.is_empty() {
+		return null
+	}
+	return taken
+}
+
+fn told[C](mut input: Input[C], ends: ref Vec[Bytes]) -> String from input throws {
+	let start = input.at
+	let taken = input.take(ends.len())
+	return taken.text() catch {
+		io::IoError::NotText(bad) => throw Torn { at: start + bad.offset },
+		else => throw Torn { at: start },
+	}
+}
+
+fn through[C](mut input: Input[C], ends: ref Vec[Bytes]) -> String from input throws {
+	return told(input, ends)
+}
+
+fn main() throws {
+	let ends = [",".bytes, ";".bytes]
+	let mut input = Input("abcdefghij".bytes, 1)
+	let a = direct(input, ends)
+	let b = named(input, ends) ?? panic("the input ends")
+	let c = told(input, ends)
+	println(f"{input.at}")
+	let d = through(input, ends)
+	println(f"{a.text_lossy()} {b.text_lossy()} {c} {d} {input.at} {input.state}")
+	let bad = Bytes([97, 98, 99, 255])
+	let mut torn = Input(bad, 2)
+	let e = direct(torn, ends)
+	let f = through(torn, ends) catch { "refused" }
+	println(f"{e.text_lossy()} {f} {torn.at}")
+}

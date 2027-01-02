@@ -1,0 +1,101 @@
+// A `catch` around a call of code handed in keeps that code's failures: only
+// what the handler throws is left, and a typed handler names it alone.
+struct Low {
+	n: i64,
+}
+
+impl Error for Low {
+	fn message(self) -> String sync {
+		return "low"
+	}
+}
+
+struct High {
+	n: i64,
+}
+
+impl Error for High {
+	fn message(self) -> String sync {
+		return "high"
+	}
+}
+
+struct Runner {
+	seen: i64,
+}
+
+impl Runner {
+	fn chunk[T](mut self, step: fn(n: i64) -> T throws) -> T sync(step) throws {
+		self.seen += 1
+		return step(self.seen) catch {
+			else => throw High { n: self.seen }
+		}
+	}
+
+	// The lambda runs the code handed in, so what it fails with is the caller's.
+	fn finish(mut self, step: fn(n: i64) throws) sync(step) throws {
+		self.chunk(fn(n) {
+			step(n)
+			true
+		})
+	}
+}
+
+fn raised(step: fn(n: i64) -> i64 throws) -> i64 sync(step) throws {
+	return step(1) catch {
+		else => throw High { n: 1 }
+	}
+}
+
+// One call is caught, the other is not: its failure stays the caller's.
+fn half(step: fn(n: i64) -> i64 throws) -> i64 sync(step) throws {
+	let first = step(1) catch {
+		else => 0
+	}
+	return first + step(2)
+}
+
+fn low(n: i64) -> i64 sync throws {
+	if n > 1 {
+		throw Low { n: n }
+	}
+	return n
+}
+
+fn lower(n: i64) -> i64 sync throws {
+	throw Low { n: n }
+}
+
+fn shown(e: High) -> String {
+	return f"high {e.n}"
+}
+
+fn once_run(mut r: Runner) -> String {
+	r.finish(fn(n) { low(n) }) catch {
+		return f"{error}"
+	}
+	return "fine"
+}
+
+fn typed(step: fn(n: i64) -> i64 throws) -> String sync(step) {
+	raised(step) catch {
+		return shown(error)
+	}
+	return "fine"
+}
+
+fn halved() -> String {
+	half(low) catch {
+		return f"{error}"
+	}
+	return "fine"
+}
+
+fn main() throws {
+	let mut r = Runner { seen: 0 }
+	println(once_run(r))
+	println(once_run(r))
+	println(typed(low))
+	println(typed(lower))
+	println(halved())
+}

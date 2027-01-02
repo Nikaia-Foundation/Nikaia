@@ -39,24 +39,34 @@ pub struct EmitNeeds {
     pub uses_std: bool,
     pub fails: bool,
     pub foreign_traits: collections::BTreeSet<String>,
+    pub own_modules: collections::BTreeSet<String>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for EmitNeeds {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.driver) + nikaia_std::__nikaia_deep_size!(self.uses_std) + nikaia_std::__nikaia_deep_size!(self.fails) + nikaia_std::__nikaia_deep_size!(self.foreign_traits)
+        nikaia_std::__nikaia_deep_size!(self.driver) + nikaia_std::__nikaia_deep_size!(self.uses_std) + nikaia_std::__nikaia_deep_size!(self.fails) + nikaia_std::__nikaia_deep_size!(self.foreign_traits) + nikaia_std::__nikaia_deep_size!(self.own_modules)
     }
 }
 
+pub(crate) const EMIT_NEEDS_OWN_MODULES: [&str; 1] = ["node_id"];
+
 impl EmitNeeds {
-    pub fn none() -> EmitNeeds { EmitNeeds { driver: false, uses_std: false, fails: false, foreign_traits: collections::BTreeSet::new() } }
+    pub fn none() -> EmitNeeds { EmitNeeds { driver: false, uses_std: false, fails: false, foreign_traits: collections::BTreeSet::new(), own_modules: collections::BTreeSet::new() } }
     pub fn of(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>) -> EmitNeeds {
         let mut grammars: collections::BTreeMap<String, GrammarDef> = collections::BTreeMap::new();
         let mut uses_std = false;
         let mut fails = false;
+        let mut own_modules: collections::BTreeSet<String> = collections::BTreeSet::new();
         for item in world.items.iter() {
             match &item.node {
-                Item::Grammar(def) => { grammars.insert(nikaia_std::block::Text::from(world.words.resolve(def.name).to_string()), def.clone()); },
-                Item::Import { .. } => { uses_std = true; },
+                Item::Grammar(def) => { grammars.insert(nikaia_std::block::Text::from(world.words.resolve(&def.name).to_string()), def.clone()); },
+                Item::Import { path, .. } => {
+                    uses_std = true;
+                    if path.len() == 2 && world.words.resolve(unsafe { nikaia_std::proven::read(&path, (0) as usize) }) == "std" {
+                        let module = world.words.resolve(unsafe { nikaia_std::proven::read(&path, (1) as usize) });
+                        if nikaia_std::list::contains(&EMIT_NEEDS_OWN_MODULES, &module) { own_modules.insert(nikaia_std::block::Text::from(module.to_string())); }
+                    }
+                },
                 Item::Fn { can_throw, .. } => {
                     let can_throw = *can_throw;
                     if can_throw { fails = true; }
@@ -64,12 +74,14 @@ impl EmitNeeds {
                 _ => { },
             }
         }
-        EmitNeeds { driver: emit_uses_driver(world, &grammars), uses_std, fails, foreign_traits: foreign_traits(world.words, world.items) }
+        EmitNeeds { driver: emit_uses_driver(world, &grammars), uses_std, fails, foreign_traits: foreign_traits(world.words, world.items), own_modules }
     }
     pub fn join(&self, other: &EmitNeeds) -> EmitNeeds {
         let mut traits = self.foreign_traits.copy_owned();
         traits.extend(other.foreign_traits.iter().cloned());
-        EmitNeeds { driver: self.driver || other.driver, uses_std: self.uses_std || other.uses_std, fails: self.fails || other.fails, foreign_traits: traits }
+        let mut modules = self.own_modules.copy_owned();
+        modules.extend(other.own_modules.iter().cloned());
+        EmitNeeds { driver: self.driver || other.driver, uses_std: self.uses_std || other.uses_std, fails: self.fails || other.fails, foreign_traits: traits, own_modules: modules }
     }
     pub fn preamble(&self, root: bool, kani: bool) -> String {
         let mut out: String = String::from("");
@@ -78,19 +90,17 @@ impl EmitNeeds {
             out.push_str(EMIT_PROGRAM_GLOB_SHADOWING);
             if kani { out.push_str(EMIT_PROGRAM_KANI_FEATURES); }
         }
-        if self.driver {
-            out.push_str("use winnow_grammar::rt::Parallelism;\n");
-            out.push_str("use winnow_grammar::ParseContext;\n");
-        }
+        if self.driver { out.push_str("use nikaia_std::parser_runtime::Parallelism;\n"); }
         out.push_str("#[allow(unused_imports)]\npub use nikaia_std::prelude::*;\n");
         out.push_str(&block_types_import(true));
         if self.fails { out.push_str("#[allow(unused_imports)]\npub use nikaia_std::error::Full as _;\n"); }
         for path in self.foreign_traits.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("#[allow(unused_imports)]\npub use {};\n", path)); }; }
+        for module in self.own_modules.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("#[allow(unused_imports)]\npub use nikaia_std::{};\n", module)); }; }
         out
     }
 }
 
-pub fn emit_needs_abort_table(rust: &str, rows: &[(i64, i64, i64)], checks: &[EmitCheck], paths: &[String], sources: &[&str], beside: &[String], has_main: bool) -> String {
+pub fn emit_needs_abort_table(rust: &str, rows: &[(i64, i64, i64, i64)], checks: &[EmitCheck], paths: &[String], sources: &[&str], beside: &[String], has_main: bool) -> String {
     let mut out: String = String::from("\n// ADR-300 D9: the generated file and line, the `.nika` line it came from,\n// and the tables of the packages it uses (#1351).\n");
     out.push_str("#[doc(hidden)]\npub const __NIKAIA_PLACES: nikaia_std::abort::Places = nikaia_std::abort::Places {\n");
     let mut files: Vec<String> = vec![];
@@ -123,7 +133,7 @@ pub fn emit_needs_errors(modules: &[String], beside: &[String]) -> String {
     out
 }
 
-pub(crate) fn emit_needs_abort_rows(rust: &str, rows: &[(i64, i64, i64)], paths: &[String], sources: &[&str], files: &mut Vec<String>) -> String {
+pub(crate) fn emit_needs_abort_rows(rust: &str, rows: &[(i64, i64, i64, i64)], paths: &[String], sources: &[&str], files: &mut Vec<String>) -> String {
     let starts = emit_needs_line_starts(rust);
     let mut nika: Vec<Vec<i64>> = nikaia_std::block::list(nikaia_std::block::place::Block);
     nika.reserve_in(sources.iter().size_hint().0, nikaia_std::block::place::Block); for source in sources.iter() {
@@ -131,12 +141,26 @@ pub(crate) fn emit_needs_abort_rows(rust: &str, rows: &[(i64, i64, i64)], paths:
         nika.push_in(emit_needs_line_starts(source), nikaia_std::block::place::Block);
     }
     let mut lines: collections::BTreeMap<i64, (i64, i64)> = collections::BTreeMap::new();
-    for (generated_at, source_at, unit) in rows.iter() {
+    for (generated_at, _, source_at, unit) in rows.iter() {
         let generated_at = *generated_at;let source_at = *source_at;let unit = *unit;
         let generated = emit_needs_line_at(&starts, generated_at);
         if unit < 0 || unit >= nika.len() as i64 { continue; }
         let line = emit_needs_line_at(unsafe { nikaia_std::proven::read(&nika, (unit) as usize) }, source_at);
         lines.entry(generated).or_insert((unit, line));
+    }
+    let goes_on = emit_needs_behind_blocks(rust);
+    let behind: Vec<i64> = goes_on.iter().copied().filter(|&line| { !lines.contains_key(&line) }).collect::<Vec<_>>();
+    for (generated_at, ends, source_at, unit) in rows.iter() {
+        let generated_at = *generated_at;let ends = *ends;let source_at = *source_at;let unit = *unit;
+        if unit < 0 || unit >= nika.len() as i64 { continue; }
+        let last = emit_needs_line_at(&starts, ends);
+        let from = emit_needs_line_at(&behind, emit_needs_line_at(&starts, generated_at));
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match behind.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(from); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = *__nikaia_item; let generated = __nikaia_item; 
+            if generated > last { break; }
+            let line = emit_needs_line_at(unsafe { nikaia_std::proven::read(&nika, (unit) as usize) }, source_at);
+            lines.entry(generated).or_insert((unit, line));
+        } } } }
     }
     let mut out: String = String::from("");
     let mut indices: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
@@ -196,6 +220,19 @@ pub(crate) fn emit_needs_proved(rust: &str, checks: &[EmitCheck]) -> String {
 }
 
 pub(crate) fn emit_needs_check_kind(what: &str) -> String { nikaia_std::block::Text::from(nikaia_std::index::or(what.split(' ').next(), || std::convert::AsRef::<str>::as_ref(what)).to_string()) }
+
+pub(crate) fn emit_needs_behind_blocks(rust: &str) -> Vec<i64> {
+    let mut found: Vec<i64> = vec![];
+    let lines = nikaia_std::text::text_lines(&rust).collect::<Vec<_>>();
+    for at in 0..lines.len() as i64 {
+        let said = (*unsafe { nikaia_std::proven::read(&lines, (at) as usize) }).trim();
+        if !(said.starts_with('}') || said.starts_with(')') || said.starts_with(']')) { continue; }
+        let ending = vec![32, 41, 44, 59, 63, 93, 125];
+        let more = said.bytes().any(|b| { !ending.contains(&(b as i64)) });
+        if more && said != "} else {" { found.push(unsafe { nikaia_std::proven::add::<i64>(at, 1) }); }
+    }
+    found
+}
 
 pub(crate) fn emit_needs_line_starts(text: &str) -> Vec<i64> {
     let mut starts: Vec<i64> = vec![0];

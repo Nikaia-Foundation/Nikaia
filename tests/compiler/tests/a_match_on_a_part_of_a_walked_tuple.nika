@@ -1,0 +1,59 @@
+// A `match` on a name that a `for` takes out of a tuple of `iter()`,
+// `enumerate()` or `zip()` binds its parts lent, as over the list itself
+// (Part I 3.3).
+enum Kind {
+	Named { name: String, args: Vec[i64] },
+	Other,
+}
+
+fn of_pairs(params: ref Vec[(String, Kind)]) -> i64 {
+	let mut n = 0
+	for (name, ty) in params {
+		n += match ty {
+			Kind::Named { name: of, args: inner, .. } => if of == name { inner.len() } else { 0 },
+			else => 9,
+		}
+	}
+	return n
+}
+
+fn of_iter(params: ref Vec[(String, Kind)]) -> i64 {
+	let mut n = 0
+	for (name, ty) in params.iter() {
+		n += match ty {
+			Kind::Named { name: of, args: inner, .. } => if of == name { inner.len() } else { 0 },
+			else => 9,
+		}
+	}
+	return n
+}
+
+fn of_numbered(params: ref Vec[(String, Kind)]) -> i64 {
+	let mut n = 0
+	for (at, (name, ty)) in params.iter().enumerate() {
+		n += match ty {
+			Kind::Named { name: of, args: inner, .. } => if of == name { inner.len() } else { 0 },
+			else => at,
+		}
+	}
+	return n
+}
+
+fn of_zipped(given: ref Vec[i64], params: ref Vec[(String, Kind)]) -> i64 {
+	let mut n = 0
+	for (arg, (name, ty)) in given.iter().zip(params.iter()) {
+		let plain = match ty {
+			Kind::Named { name: of, args: inner, .. } => of == name && inner.len() == 2,
+			else => false,
+		}
+		if plain {
+			n += arg
+		}
+	}
+	return n
+}
+
+fn main() throws {
+	let s = [("a", Kind::Named { name: "a", args: [3, 4] }), ("b", Kind::Other)]
+	println(f"{of_pairs(s)} {of_iter(s)} {of_numbered(s)} {of_zipped([4, 5], s)}")
+}

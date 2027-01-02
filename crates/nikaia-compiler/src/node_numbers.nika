@@ -42,8 +42,9 @@
 // says, before a copy puts a type or a package's path into it, and its span
 // is still on the node.
 
+use std::collections
 use std::node_id
-use std::winnow_grammar
+use std::parsing
 
 /// A file's items, numbered: the tree, the span of each number less `first`,
 /// and the next free number.
@@ -87,10 +88,10 @@ struct NodeNumbersState {
 	again: bool,
 	pairs: Vec[(u32, u32)],
 	/// `@likely` and `@unlikely` as the file interned them, or none.
-	weight_words: Vec[winnow_grammar::Symbol],
+	weight_words: Vec[parsing::Symbol],
 	weights: Vec[(i64, bool)],
 	/// `Self` as the file interned it, or none.
-	self_word: winnow_grammar::Symbol?,
+	self_word: parsing::Symbol?,
 	/// The type whose `impl` the walk stands in, as the head writes it.
 	owner: Type?,
 	/// How wide the file's spreads are, or none.
@@ -101,6 +102,9 @@ struct NodeNumbersState {
 	written: i64,
 	/// Where the dots of each bare range stand, taken off its node.
 	bare_ranges: Vec[u32],
+	/// The targets whose parts are moved in front of the right side
+	/// (`node_numbers_moved`), or none.
+	moved: collections::BTreeSet[i64],
 }
 
 /// Numbers a parsed file's items from `first`.
@@ -114,8 +118,8 @@ pub fn node_numbers_items(
 	source: String,
 	items: Vec[Spanned[Item]],
 	first: u32,
-	weight_words: Vec[winnow_grammar::Symbol],
-	self_word: winnow_grammar::Symbol?,
+	weight_words: Vec[parsing::Symbol],
+	self_word: parsing::Symbol?,
 	plan: SpreadPlan?,
 ) -> NodeNumbersItems {
 	let mut st = NodeNumbersState {
@@ -133,6 +137,7 @@ pub fn node_numbers_items(
 		spread_left: false,
 		written: -1,
 		bare_ranges: [],
+		moved: collections::BTreeSet(),
 	}
 	let numbered = numbers_items(items, st)
 	return NodeNumbersItems {
@@ -163,6 +168,7 @@ pub fn node_numbers_expr(expr: Expr, first: u32) -> NodeNumbersExpr {
 		spread_left: false,
 		written: -1,
 		bare_ranges: [],
+		moved: collections::BTreeSet(),
 	}
 	let numbered = numbers_expr(expr, st)
 	return NodeNumbersExpr { expr: numbered, spans: st.spans, next: st.next }
@@ -190,6 +196,7 @@ pub fn node_numbers_alts_again(alts: Vec[GrammarAlt]) -> NodeNumbersAgain {
 		spread_left: false,
 		written: -1,
 		bare_ranges: [],
+		moved: collections::BTreeSet(),
 	}
 	let numbered = numbers_alts(alts, st)
 	return NodeNumbersAgain { alts: numbered, pairs: st.pairs }
@@ -220,9 +227,93 @@ pub fn node_numbers_item_again(item: Item) -> NodeNumbersItemAgain {
 		spread_left: false,
 		written: -1,
 		bare_ranges: [],
+		moved: collections::BTreeSet(),
 	}
 	let numbered = numbers_item(item, st)
 	return NodeNumbersItemAgain { item: numbered, pairs: st.pairs }
+}
+
+/// **A copy of `program` for the walks, the parts of the targets in `moved`
+/// worked out in front of the right side** (ADR-body-steps-v1 D14, #6273,
+/// `bounds_order.nika`): `v[i] = { i = 0; 7 }` becomes
+/// `v[{}] = { i; i = 0; 7 }`. Every node keeps the number it has, so what the
+/// checker learnt of it stands; the empty block in a part's place has a fresh
+/// one, or the number of the value it stands for where a target is based on
+/// one, which says what is indexed.
+pub fn node_numbers_moved(program: ref Program, moved: collections::BTreeSet[i64]) -> Program {
+	let mut st = NodeNumbersState {
+		source: "",
+		next: 0,
+		spans: [],
+		again: false,
+		pairs: [],
+		weight_words: [],
+		weights: [],
+		self_word: null,
+		owner: null,
+		plan: null,
+		spreads: [],
+		spread_left: false,
+		written: -1,
+		bare_ranges: [],
+		moved: moved,
+	}
+	return Program {
+		items: numbers_items(program.items.clone(), st),
+		set_aside: numbers_items(program.set_aside.clone(), st),
+		bare_ranges: program.bare_ranges.clone(),
+	}
+}
+
+/// `target`'s parts put into `front` in the order they are worked out, an
+/// empty block left where each stood.
+fn numbers_parts_moved(target: Expr, span: Span, mut front: Vec[Spanned[Stmt]]) -> Expr {
+	match target {
+		Expr::Variable(name, id) => return Expr::Variable(name, id),
+		Expr::Field { base, name, id } => {
+			let base2 = numbers_parts_moved(base, span, front)
+			return Expr::Field { base: base2, name: name, id: id }
+		},
+		Expr::Index { base, index, id } => {
+			let base2 = numbers_parts_moved(base, span, front)
+			let index2 = numbers_index_moved(index, span, front)
+			return Expr::Index { base: base2, index: index2, id: id }
+		},
+		made => {
+			let id = node_id::NodeId::numbered(id_of(made))
+			front.push(numbers_part_stmt(made, span))
+			return Expr::Block(Block { stmts: [] }, id)
+		},
+	}
+}
+
+/// An index of a target as [`numbers_parts_moved`] leaves it: a cut stays a
+/// cut, since writing it may change its list's length.
+fn numbers_index_moved(index: Expr, span: Span, mut front: Vec[Spanned[Stmt]]) -> Expr {
+	if only_literals(index) {
+		return index
+	}
+	match index {
+		Expr::Range { start, end, inclusive, dots, id } => {
+			let start2 = numbers_index_moved(start, span, front)
+			let end2 = numbers_index_moved(end, span, front)
+			return Expr::Range {
+				start: start2,
+				end: end2,
+				inclusive: inclusive,
+				dots: dots,
+				id: id,
+			}
+		},
+		part => {
+			front.push(numbers_part_stmt(part, span))
+			return Expr::Block(Block { stmts: [] }, node_id::NodeId::fresh())
+		},
+	}
+}
+
+fn numbers_part_stmt(part: Expr, span: Span) -> Spanned[Stmt] {
+	return Spanned { node: Stmt::Expr(part), span: span, doc: null, attributes: [] }
 }
 
 /// What a guard without a text expects: its condition as the source writes it,
@@ -430,6 +521,7 @@ fn numbers_item(item: Item, mut st: NodeNumbersState) -> Item {
 			}
 			return Item::Grammar(GrammarDef {
 				name: def.name,
+				output: def.output,
 				rules: rules,
 				public: def.public,
 				closed: def.closed,
@@ -495,6 +587,7 @@ fn numbers_fn_args(args: Vec[FnArg], mut st: NodeNumbersState) -> Vec[FnArg] {
 			mutable: a.mutable,
 			is_ref: a.is_ref,
 			keep: a.keep,
+			once: a.once,
 			is_comptime: a.is_comptime,
 			maybe_comptime: a.maybe_comptime,
 			from_param: a.from_param,
@@ -697,8 +790,32 @@ fn numbers_block(block: Block, mut st: NodeNumbersState) -> Block {
 
 fn numbers_spanned(s: Spanned[Stmt], mut st: NodeNumbersState) -> Spanned[Stmt] {
 	let attributes = numbers_attributes(s.attributes, st)
-	let node = numbers_stmt(s.node, st)
+	let node = numbers_target_moved(numbers_stmt(s.node, st), s.span, st)
 	return Spanned { node: node, span: s.span, doc: s.doc, attributes: attributes }
+}
+
+/// An assignment in `moved` as `node_numbers_moved` writes it; any other
+/// statement as it is.
+fn numbers_target_moved(stmt: Stmt, span: Span, st: ref NodeNumbersState) -> Stmt {
+	if st.moved.is_empty() {
+		return stmt
+	}
+	match stmt {
+		Stmt::Assign { target, op, value } => {
+			if !st.moved.contains(id_of(target) as i64) {
+				return Stmt::Assign { target: target, op: op, value: value }
+			}
+			let mut stmts: Vec[Spanned[Stmt]] = []
+			let target2 = numbers_parts_moved(target, span, stmts)
+			stmts.push(numbers_part_stmt(value, span))
+			return Stmt::Assign {
+				target: target2,
+				op: op,
+				value: Expr::Block(Block { stmts: stmts }, node_id::NodeId::fresh()),
+			}
+		},
+		other => return other,
+	}
 }
 
 fn numbers_maybe_block(block: Block?, mut st: NodeNumbersState) -> Block? {
@@ -843,9 +960,9 @@ fn numbers_condition(expr: Expr, mut st: NodeNumbersState) -> Expr {
 /// A path as every pass after this one reads it: `Self::m` in an `impl` is
 /// the `m` of the impl's type.
 fn numbers_path(
-	segments: Vec[winnow_grammar::Symbol],
+	segments: Vec[parsing::Symbol],
 	st: ref NodeNumbersState,
-) -> Vec[winnow_grammar::Symbol] {
+) -> Vec[parsing::Symbol] {
 	let word = st.self_word ?? return segments
 	let owner = st.owner?.name ?? return segments
 	if segments.len() != 2 || segments[0] != word {
@@ -857,9 +974,9 @@ fn numbers_path(
 /// The name of a struct literal: `Self { … }` in an `impl` is the impl's
 /// type's.
 fn numbers_literal_name(
-	name: winnow_grammar::Symbol,
+	name: parsing::Symbol,
 	st: ref NodeNumbersState,
-) -> winnow_grammar::Symbol {
+) -> parsing::Symbol {
 	let word = st.self_word ?? return name
 	return if name == word { st.owner?.name ?? name } else { name }
 }
@@ -879,7 +996,7 @@ fn numbers_maybe_type(ty: Type?, st: ref NodeNumbersState) -> Type? {
 
 /// `ty` with each name of `swaps` as the type beside it, in every part of it;
 /// all at once, so a type put in is not read again.
-fn types_put_in(ty: Type, swaps: ref Vec[(winnow_grammar::Symbol, Type)]) -> Type {
+fn types_put_in(ty: Type, swaps: ref Vec[(parsing::Symbol, Type)]) -> Type {
 	let mut out = ty
 	if out.generics.is_empty() && !out.is_tuple && out.code == null && out.count == null {
 		for (name, given) in swaps {
@@ -971,23 +1088,42 @@ fn numbers_field_inits(fields: Vec[FieldInit], mut st: NodeNumbersState) -> Vec[
 	return out
 }
 
+fn numbers_pattern_arguments(
+	args: PatternArguments?,
+	mut st: NodeNumbersState,
+) -> PatternArguments? {
+	let written = args ?? return null
+	return PatternArguments {
+		after: written.after,
+		types: written.types.drain().map(fn(ty) { numbers_type(ty, st) }).collect(),
+	}
+}
+
 fn numbers_match_pattern(pattern: MatchPattern, mut st: NodeNumbersState) -> MatchPattern {
 	match pattern {
+		MatchPattern::Path(path, args) => {
+			return MatchPattern::Path(path, numbers_pattern_arguments(args, st))
+		},
 		MatchPattern::List(parts) => {
 			return MatchPattern::List(numbers_match_patterns(parts, st))
 		},
 		MatchPattern::Literal(value) => {
 			return MatchPattern::Literal(numbers_expr(value, st))
 		},
-		MatchPattern::Tuple { path, parts } => {
-			return MatchPattern::Tuple { path: path, parts: numbers_match_patterns(parts, st) }
+		MatchPattern::Tuple { path, args, parts } => {
+			return MatchPattern::Tuple {
+				path: path,
+				args: numbers_pattern_arguments(args, st),
+				parts: numbers_match_patterns(parts, st),
+			}
 		},
-		MatchPattern::Named { path, fields, rest } => {
+		MatchPattern::Named { path, args, fields, rest } => {
+			let args2 = numbers_pattern_arguments(args, st)
 			let mut fields2: Vec[PatternField] = []
 			for f in fields.drain() {
 				fields2.push(PatternField { name: f.name, pat: numbers_match_pattern(f.pat, st) })
 			}
-			return MatchPattern::Named { path: path, fields: fields2, rest: rest }
+			return MatchPattern::Named { path: path, args: args2, fields: fields2, rest: rest }
 		},
 		MatchPattern::Or(parts) => {
 			return MatchPattern::Or(numbers_match_patterns(parts, st))

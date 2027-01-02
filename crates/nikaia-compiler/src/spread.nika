@@ -21,7 +21,7 @@
 
 use std::collections
 use std::node_id
-use std::winnow_grammar
+use std::parsing
 
 /// What the checker found of one spread: how many values it passes, and how
 /// many names writing its call out binds. Beside them stands each choice
@@ -35,18 +35,18 @@ pub struct SpreadWidth {
 /// What the numbering pass writes the spreads of a file out with.
 pub struct SpreadPlan {
 	/// `@spread`, as the file interned it.
-	pub word: winnow_grammar::Symbol,
+	pub word: parsing::Symbol,
 	/// The width of each spread, by the byte its `..` stands at.
 	pub widths: collections::BTreeMap[i64, SpreadWidth],
 	/// `0`, `1`, … as the parts of a tuple are named.
-	pub parts: Vec[winnow_grammar::Symbol],
+	pub parts: Vec[parsing::Symbol],
 	/// `__spread0`, `__spread1`, …
-	pub names: Vec[winnow_grammar::Symbol],
+	pub names: Vec[parsing::Symbol],
 	/// The names of each choice between lambdas that is written as one
 	/// (`written_choice.nika`), by the byte it stands at.
 	pub choices: collections::BTreeMap[i64, ChoiceNames],
 	/// The steps of a chain that run nothing until it is walked.
-	pub lazy: Vec[winnow_grammar::Symbol],
+	pub lazy: Vec[parsing::Symbol],
 }
 
 /// **A call that was written with a spread**, beside its node: the arguments
@@ -60,7 +60,7 @@ pub struct SpreadCall {
 
 /// The plan for a file whose spreads are as wide as `widths` says.
 pub fn spread_plan(
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	widths: collections::BTreeMap[i64, SpreadWidth],
 ) -> SpreadPlan {
 	let mut wide = 0
@@ -75,15 +75,15 @@ pub fn spread_plan(
 		named = named.max(found.names)
 	}
 	let word = intern("@spread")
-	let mut parts: Vec[winnow_grammar::Symbol] = []
+	let mut parts: Vec[parsing::Symbol] = []
 	for i in 0..<wide {
 		parts.push(intern(f"{i}"))
 	}
-	let mut names: Vec[winnow_grammar::Symbol] = []
+	let mut names: Vec[parsing::Symbol] = []
 	for i in 0..<named {
 		names.push(intern(f"__spread{i}"))
 	}
-	let mut lazy: Vec[winnow_grammar::Symbol] = []
+	let mut lazy: Vec[parsing::Symbol] = []
 	for step in LAZY_STEPS {
 		lazy.push(intern(step))
 	}
@@ -98,7 +98,7 @@ pub fn spread_plan(
 }
 
 /// The value of the spread `expr` is, or `null` for any other expression.
-pub fn spread_value(word: winnow_grammar::Symbol, expr: ref Expr) -> ref Expr? sync {
+pub fn spread_value(word: parsing::Symbol, expr: ref Expr) -> ref Expr? sync {
 	return match expr {
 		Expr::Call { func, args, .. } => match func {
 			Expr::Variable(name, _) => if name == word && args.len() == 1 { args[0] } else { null },
@@ -351,7 +351,7 @@ fn spread_let(
 }
 
 /// Whether `func` is the word a spread is left as, read back as `..t`.
-pub fn spread_written_word(words: ref winnow_grammar::InternerContext, func: ref Expr) -> bool {
+pub fn spread_written_word(words: ref parsing::InternerContext, func: ref Expr) -> bool {
 	return match func {
 		Expr::Variable(name, _) => words.resolve(name) == "@spread",
 		else => false,

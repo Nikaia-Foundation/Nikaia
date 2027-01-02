@@ -13,6 +13,7 @@
 // methods of `CheckState` here, generic over the host.
 
 use std::collections
+use std::parsing
 
 /// How folding an initialiser of literals came out: a value, or the refusal
 /// the build gave, with a grammar's wall already in the checker's own words.
@@ -74,9 +75,9 @@ pub trait CheckHost {
 		func: ref Expr,
 		arity: i64,
 		receiver: bool,
-	) -> (Vec[winnow_grammar::Symbol], Expr) sync
+	) -> (Vec[parsing::Symbol], Expr) sync
 	/// A symbol for a name, in the interner of this file.
-	fn intern(ref self, text: String) -> winnow_grammar::Symbol sync
+	fn intern(ref self, text: String) -> parsing::Symbol sync
 	/// The holes of a literal the emitter reads again, with the names a
 	/// template's `<for>` binds around each.
 	fn literal_holes(ref self, literal: ref Expr) -> Vec[Expr] sync
@@ -1207,7 +1208,8 @@ impl CheckState {
 	/// it, as an argument (#456) or as the pattern of a text method (#1178,
 	/// D28's `owned_patterns`), where `&tag` would be a `&&String`. As a
 	/// pattern it is a view, lent as the `str` it holds (`view_patterns`):
-	/// a block's `&Text` is no pattern of Rust's (#490).
+	/// a block's `&Text` is no pattern of Rust's (#490). **As a map's key** it
+	/// goes in as it is, `m[name]` as `m.get(name)` does.
 	fn a_lent_part_is_a_reference_already(
 		ref mut self,
 		named: ref collections::BTreeSet[i64],
@@ -1216,6 +1218,14 @@ impl CheckState {
 			if self.facts.owned_patterns.contains(node) {
 				self.facts.owned_patterns.remove(node)
 				self.facts.view_patterns.insert(node)
+			}
+			let lent = match self.facts.map_keys.get((node, false)) {
+				null => false,
+				FactKeyForm::Lent => true,
+				else => false,
+			}
+			if lent {
+				self.facts.map_keys.insert((node, false), FactKeyForm::AsIs)
 			}
 		}
 		self.facts.views_handed_on.extend(named)

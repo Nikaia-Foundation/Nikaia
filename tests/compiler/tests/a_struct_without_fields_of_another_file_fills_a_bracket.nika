@@ -1,0 +1,8 @@
+// A struct without fields declared in another file is a type in brackets (ADR-type-kinds-v1 D9, #6262)
+use compiler_tests
+
+/// `src/fieldless_beside.nika` declares it, `src/fieldless_beside_caller.nika`
+/// writes it in brackets.
+fn main() throws {
+	println(compiler_tests::fieldless_beside(4))
+}

@@ -1,0 +1,108 @@
+// scripts/body-steps.nika: every source of the compiler has a role in the list,
+// and one that reads a body as a tree names the step that takes it over
+// (ADR-body-steps-v1 D12, #6158).
+use std::env
+use std::fs
+use std::process
+
+// The checkout: the working directory, or (under `nikaia test`, which runs a
+// test in a directory of its own) the one `nikaia` was started in.
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+// The toolchain that runs this test, else the one built in the checkout.
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return f"{repo}/target/fast/nikaia"
+}
+
+// One run of scripts/body-steps.nika in the folder TMP.
+fn steps(tmp: ref fs::Root, args: Vec[String]) throws {
+	let repo = root()
+	let mut all: Vec[String] = ["run", f"{repo}/scripts/body-steps.nika"]
+	if args.len() > 0 { all.push("--") }
+	for a in args { all.push(a.clone()) }
+	let ran = process::command(toolchain(repo), all).dir(tmp.path().to_text()).run()
+	println(f"{args.join(" ")} -> {ran.code}")
+	if !ran.stdout.is_empty() { println(ran.stdout.trim_end()) }
+	if !ran.stderr.is_empty() { println(ran.stderr.trim_end()) }
+}
+
+fn folder() -> fs::Root throws {
+	let tmp = fs::scratch()
+	fs::create_dir("crates/nikaia-compiler/src", tmp; recursive: true)
+	fs::create_dir("crates/nikaia-std", tmp; recursive: true)
+	fs::create_dir("scripts", tmp)
+	return tmp
+}
+
+fn main() throws {
+	let tmp = folder()
+	let src = "crates/nikaia-compiler/src"
+	fs::write(
+		f"{src}/reads.nika",
+		tmp,
+		"fn a(e: ref Expr) {\n\tmatch e { Expr::Null(_) => {} }\n}\n",
+	)
+	fs::write(
+		f"{src}/plain.nika",
+		tmp,
+		"// Expr::Null in a comment is no reading, MyExpr::Null below neither.\nfn b() { MyExpr::Null }\n",
+	)
+	fs::write("scripts/body-steps.txt", tmp, "file plain.nika none -\nfile reads.nika tree 29\n")
+	steps(tmp, ["--check"])
+	// Both files missing from the list.
+	fs::write("scripts/body-steps.txt", tmp, "")
+	steps(tmp, ["--check"])
+	// `--refresh` knows a file that reads no body, and not who takes the other.
+	steps(tmp, ["--refresh"])
+	steps(tmp, ["--add", "29"])
+	println(fs::read_to_string("scripts/body-steps.txt", tmp).trim_end())
+	// A role that is no longer so.
+	fs::write(f"{src}/plain.nika", tmp, "fn b(s: ref Stmt) { Stmt::Break }\n")
+	steps(tmp, ["--check"])
+	// A tree without a step, and a step that is built.
+	fs::write(
+		"scripts/body-steps.txt",
+		tmp,
+		"file plain.nika tree old\nfile reads.nika tree 29\nbuilt 29\n",
+	)
+	steps(tmp, ["--check"])
+	steps(tmp, ["--add"])
+	shared()
+}
+
+// The checker of the owners is a part of its own (ADR-body-steps-v1 D8): what
+// it may name, then a function and a type of the computation, then a function
+// of the checker in the computation.
+fn shared() throws {
+	let tmp = folder()
+	let src = "crates/nikaia-compiler/src"
+	fs::write(
+		"scripts/body-steps.txt",
+		tmp,
+		"file owner_check.nika none -\nfile owners.nika none -\nfile rows.nika none -\n",
+	)
+	fs::write(f"{src}/rows.nika", tmp, "pub enum RowKind { Make }\nfn rows_at() {}\n")
+	let computes = "struct Owners { n: i64 }\nfn owners_end() {}\nfn end() {}\n"
+	fs::write(f"{src}/owners.nika", tmp, computes)
+	// Its own function `end` is a method, and `owners_end` a word of a comment.
+	let checks = "pub fn owner_check() { owner_at() }\nfn owner_at() { rows_at() }\n// owners_end()\n"
+	fs::write(f"{src}/owner_check.nika", tmp, f"{checks}fn owner_ends(w: ref Walk) {{ w.end() }}\n")
+	steps(tmp, ["--check"])
+	fs::write(
+		f"{src}/owner_check.nika",
+		tmp,
+		f"{checks}fn owner_ends(w: ref Owners) {{ owners_end() }}\n",
+	)
+	steps(tmp, ["--check"])
+	fs::write(f"{src}/owner_check.nika", tmp, checks)
+	fs::write(
+		f"{src}/owners.nika",
+		tmp,
+		f"{computes}fn owners_all() {{ owner_check()  owner_at() }}\n",
+	)
+	steps(tmp, ["--check"])
+}

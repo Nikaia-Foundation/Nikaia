@@ -46,7 +46,10 @@ pub fn constructs_report(program: &Program, spans: &collections::BTreeMap<u32, S
     let mut out: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut walk = walk;
     for (line, kind) in walk.uses.iter() {
         let line = *line;
-        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{} {}\n", kind, line)); };
+        match construct_shown(kind) {
+            None => { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{} {}\n", kind, line)); }; },
+            Some(ref entry) => { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{} {} {}\n", kind, line, entry)); }; },
+        }
     }
     out
 }
@@ -418,7 +421,7 @@ pub(crate) fn constructs_pattern(walk: &mut ConstructsWalk, spans: &collections:
             walk.found(String::from("MatchPattern::Literal"), line);
             constructs_expr(walk, spans, value, line);
         },
-        MatchPattern::Path(_) => { walk.found(String::from("MatchPattern::Path"), line); },
+        MatchPattern::Path(_, ..) => { walk.found(String::from("MatchPattern::Path"), line); },
         MatchPattern::Tuple { parts, .. } => {
             walk.found(String::from("MatchPattern::Tuple"), line);
             for part in parts.iter() { constructs_pattern(walk, spans, part, line); }

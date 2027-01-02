@@ -29,6 +29,7 @@
 // entry points (D29). `size_t` is a `long`: the binding is for 64-bit hosts.
 
 use std::collections
+use std::parsing
 
 /// The Java of one library, gathered entry by entry.
 pub struct CxJava {
@@ -456,7 +457,7 @@ impl CxJava {
 	/// getter, or an `extern` struct's method.
 	pub fn entry(
 		ref mut self,
-		words: ref winnow_grammar::InternerContext,
+		words: ref parsing::InternerContext,
 		ctx: ref CxCtx,
 		entry: ref CxEntry,
 		symbol: String,

@@ -4,8 +4,7 @@ A task's memory block ([ADR-327](../../../docs/specification/adr/adr-327.md)
 D4, D5, D10, D12, D15, D18; #490 step 3): a chain of segments up to the task's
 budget, each 16 pages of 4 KiB counting what it holds, and the lists and text whose growth the block may refuse. One
 dependency, `allocator-api2` (`Vec<T, A>` on stable Rust); the features
-`collect`, `tether` and `rayon` add the traits of `winnow-grammar`, `tether`
-and `rayon` that `nikaia-std` asks of a list or a text.
+`tether` and `rayon` add the traits of those crates that `nikaia-std` asks of a list or a text.
 
 ```rust
 use task_block::{enter, list, place, push, Block, List};

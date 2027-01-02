@@ -135,7 +135,7 @@ impl CheckState {
         match root {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let word = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
+                let word = nikaia_std::block::Text::from(world.words.resolve(&name).to_string());
                 let local = match self.binding(&word) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 !local.lent && !local.ty.is_a_view() && !self.lent_here(&word) && !self.got_past_a_jump.contains(nikaia_std::index::as_text(&word))
             },
@@ -169,7 +169,7 @@ impl CheckState {
     pub(crate) fn a_match_over_several_error_types(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, value: &Expr, arms: &[MatchArm], span: &Span) {
         if !self.flow.caught_several || !several_errors_of(on).is_empty() { return; }
         let is_error = match value {
-            Expr::Variable(name, _) => { let name = *name; world.words.resolve(name) == "error" },
+            Expr::Variable(name, _) => { let name = *name; world.words.resolve(&name) == "error" },
             _ => false,
         };
         if !is_error { return; }
@@ -211,7 +211,7 @@ pub(crate) fn select_gives_its_binding(world: &CheckWorld<'_, '_, '_, '_, '_, '_
     if arm.body.stmts.len() != 1 { return false; }
     match &unsafe { nikaia_std::proven::read(&arm.body.stmts, (0) as usize) }.node {
         Stmt::Expr(value) => match value {
-            Expr::Variable(named, _) => { let named = *named; world.words.resolve(named) == world.words.resolve(name) },
+            Expr::Variable(named, _) => { let named = *named; world.words.resolve(&named) == world.words.resolve(&name) },
             _ => false,
         },
         _ => false,

@@ -15,6 +15,7 @@
 // The checker keys an expression by its id (`node_key`, ADR-340).
 
 use std::collections
+use std::parsing
 use logic
 
 /// The walk's answers, and what it keeps from one function to the next.
@@ -140,7 +141,7 @@ pub struct RawCarriedRelay {
 fn prover_bodies(
 	mut walk: ProverWalk,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -375,7 +376,7 @@ fn prover_action(
 	pattern: ref Pattern,
 	action: ref Block,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -487,7 +488,7 @@ fn prover_action_number(
 fn prover_action_locals(
 	pattern: ref Pattern,
 	mut scope: ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	match pattern {
 		Pattern::Bind { name, pat } => {
@@ -522,7 +523,7 @@ fn prover_action_locals(
 fn prover_bound_number(
 	def: ref GrammarDef,
 	pattern: ref Pattern,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> String? sync {
 	let (called, generics, args) = match pattern {
 		Pattern::Ref { name, generics, args, .. } => (
@@ -563,7 +564,7 @@ fn prover_test(
 	mut walk: ProverWalk,
 	body: ref Block,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -620,7 +621,7 @@ fn prover_function(
 	owner: String?,
 	of_a_trait: bool,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -1028,7 +1029,7 @@ fn prover_block(
 	mut scope: ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -1291,7 +1292,7 @@ fn prover_stmt(
 	mut scope: ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -1393,6 +1394,7 @@ fn prover_stmt(
 			false
 		},
 		Stmt::Assign { target, op, value } => {
+			prover_reached_last(walk, target, value, words)
 			prover_expr(
 				walk,
 				target,
@@ -1889,7 +1891,7 @@ fn prover_stmt(
 /// The names of the fields the struct `ty` declares without `pub`.
 fn prover_private_fields(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ty: String,
 	own: ref Ledger,
 	library: ref Ledger,
@@ -1928,7 +1930,7 @@ fn prover_resumable(
 	mut scope: ProverScope,
 	target: String,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> ProverResumable? {
 	for item in program.items {
 		match item.node {
@@ -1980,7 +1982,7 @@ fn prover_resumable(
 /// `fn len(self) -> i64 { self.left }` or of `return self.left`. The claims
 /// before it, a type's rule given where `self` is read (ADR-contracts-v1 D20), are no
 /// statement of its value (#3860).
-fn prover_len_value(body: ref Block, words: ref winnow_grammar::InternerContext) -> Expr? sync {
+fn prover_len_value(body: ref Block, words: ref parsing::InternerContext) -> Expr? sync {
 	let mut first = 0
 	while first < body.stmts.len() && prover_a_claim_stmt(body.stmts[first].node, words) {
 		first += 1
@@ -2033,7 +2035,7 @@ fn prover_resumed_throw(
 	span: Span,
 	scope: ref ProverScope,
 	at: ref ProverWhere,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
 	written_of: fn(ref Expr) -> String sync,
 ) {
@@ -2143,7 +2145,7 @@ fn prover_parameter_fields(
 	entered: bool,
 	stays: ref Block?,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	for item in program.items {
 		match item.node {
@@ -2188,7 +2190,7 @@ fn prover_kept_lengths(
 	ty: String,
 	body: ref Block,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 ) {
@@ -2246,7 +2248,7 @@ fn prover_kept_lengths(
 /// Only these are followed below a value's own fields.
 fn prover_deep_paths(
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
 	for expr in tr_in_block(body, false) {
@@ -2282,7 +2284,7 @@ fn prover_deep_fields(
 	name: String,
 	ty: String,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 ) -> Vec[ProverDeepField] {
@@ -2328,7 +2330,7 @@ fn prover_field_type(
 	ty: String,
 	field: String,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 ) -> (String, bool)? {
@@ -2368,7 +2370,7 @@ fn prover_field_type(
 fn prover_foreign_fields(
 	ty: String,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 ) -> Vec[FieldContract] {
@@ -2398,7 +2400,7 @@ fn prover_dependency_fields(
 	entered: bool,
 	stays: ref Block?,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 ) {
@@ -2454,7 +2456,7 @@ fn prover_parameter_path(
 	valued: bool,
 	entered: bool,
 	stays: ref Block?,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	let path = f"{name}.{field}"
 	// Only a field `stays` cannot change, where it is given.
@@ -2544,7 +2546,7 @@ fn prover_mutable_literal(
 	mut scope: ProverScope,
 	block: ref Block,
 	index: i64,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	let (names, value) = match block.stmts[index].node {
 		Stmt::Let { names, mutable, value, .. } => {
@@ -2610,7 +2612,7 @@ fn prover_mutable_literal(
 /// .. } }` or `{ let t = T { .. }; assert(..); t }`. A block that does more
 /// than claim builds no literal the walk reads: a name it binds may stand
 /// in the literal's fields.
-fn prover_built_literal(value: ref Expr, words: ref winnow_grammar::InternerContext) -> ref Expr? {
+fn prover_built_literal(value: ref Expr, words: ref parsing::InternerContext) -> ref Expr? {
 	return match value {
 		Expr::StructLit { .. } => value,
 		Expr::Block(block, _) => {
@@ -2623,7 +2625,7 @@ fn prover_built_literal(value: ref Expr, words: ref winnow_grammar::InternerCont
 				else => return null,
 			}
 			let mut first = 0
-			let mut bound: winnow_grammar::Symbol? = null
+			let mut bound: parsing::Symbol? = null
 			match block.stmts[0].node {
 				Stmt::Let { names, mutable, value: v, .. } => {
 					match v {
@@ -2669,7 +2671,7 @@ fn prover_built_literal(value: ref Expr, words: ref winnow_grammar::InternerCont
 /// other value.
 fn prover_nested_literal(
 	value: ref Expr?,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[FieldInit] {
 	let written = value ?? return []
 	let built = prover_built_literal(written, words) ?? return []
@@ -2710,7 +2712,7 @@ fn prover_given_parts(mut walk: ProverWalk, mut scope: ProverScope, path: String
 fn prover_reads_shadowed(
 	field: ref FieldInit,
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
 	match field.value {
@@ -2729,7 +2731,7 @@ fn prover_copied_fields(
 	name: String,
 	base: ref Expr,
 	fields: ref Vec[FieldInit],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	let from = path_of(base, words) ?? return
 	// A base read under the name bound here is the old binding.
@@ -2767,7 +2769,7 @@ fn prover_literal_fields(
 	mut scope: ProverScope,
 	name: String,
 	fields: ref Vec[FieldInit],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	for field in fields {
 		let field_name = words.resolve(field.name)
@@ -2844,7 +2846,7 @@ fn prover_field_value(
 	scope: ref ProverScope,
 	value: ref Expr?,
 	field_name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64? {
 	if value == null {
 		if !scope.ints.contains(field_name) {
@@ -2870,7 +2872,7 @@ fn prover_field_valued(
 	scope: ref ProverScope,
 	value: ref Expr?,
 	field_name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64? {
 	if value == null {
 		if !scope.ints.contains(value_key(field_name)) {
@@ -2895,7 +2897,7 @@ fn prover_let_valued(
 	mut scope: ProverScope,
 	name: String,
 	value: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	let valued = value_side(
 		value,
@@ -2917,7 +2919,7 @@ fn prover_let_valued(
 fn prover_field_list(
 	value: ref Expr?,
 	field_name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> String? {
 	if value == null {
 		return field_name.clone()
@@ -2929,7 +2931,7 @@ fn prover_field_list(
 /// A `let`: what its value makes known of the names it binds.
 fn prover_let(
 	mut walk: ProverWalk,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	mutable: bool,
 	ty: ref Type?,
 	value: ref Expr,
@@ -2937,7 +2939,7 @@ fn prover_let(
 	mut scope: ProverScope,
 	nested: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -3370,7 +3372,7 @@ fn prover_result_fields(
 	ty: ref Type?,
 	span: Span,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 ) {
@@ -3411,7 +3413,7 @@ fn prover_found_value(
 	name: String,
 	value: ref Expr,
 	mut scope: ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 ) {
@@ -3462,7 +3464,7 @@ fn prover_found_facts(
 	name: String,
 	found: ref Expr,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 ) -> Vec[i64] {
@@ -3556,7 +3558,7 @@ fn prover_chosen_value(
 	name: String,
 	value: ref Expr,
 	mut scope: ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	match value {
 		Expr::If { cond, then_branch, else_branch, .. } => {
@@ -3624,7 +3626,7 @@ fn prover_collected_parts(
 	name: String,
 	value: ref Expr,
 	mut scope: ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 ) {
@@ -3671,7 +3673,7 @@ fn prover_call_results(
 	top: bool,
 	mut scope: ProverScope,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	unaliased: fn(ref String) -> String sync,
 	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
@@ -3882,7 +3884,7 @@ fn prover_bits(
 	lhs: ref Expr,
 	rhs: ref Expr,
 	mut scope: ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	let name = bits_result_name(expr)
 	let mut held: Vec[i64] = []
@@ -3930,11 +3932,11 @@ fn prover_min_max(
 	mut walk: ProverWalk,
 	expr: ref Expr,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	args: ref Vec[Expr],
 	mut scope: ProverScope,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	unaliased: fn(ref String) -> String sync,
 	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
@@ -4004,7 +4006,7 @@ fn prover_pin_divisors(
 	mut walk: ProverWalk,
 	expr: ref Expr,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
 	model: fn(ref logic::TermArena, ref Vec[i64], i64) -> collections::BTreeMap[String, i64]? sync,
 ) -> Vec[String] {
@@ -4119,7 +4121,7 @@ fn prover_summed(
 	bound: String,
 	scope: ref ProverScope,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	call: String,
 ) -> Vec[SummaryAlt]? {
 	let exits = walk.state.summaries[callee] ?? return null
@@ -4180,7 +4182,7 @@ fn prover_summed(
 /// receiver (ADR-359 D14).
 fn prover_summed_function(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	callee: String,
 ) -> FreeFunction? {
 	let free = free_function(program, words, callee)
@@ -4197,9 +4199,9 @@ fn prover_summed_function(
 /// the key of `T`'s own method; null for any other receiver.
 fn prover_own_method_callee(
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	at: ref ProverWhere,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> String? {
 	if (prover_variable_named(receiver, words) ?? "") != "self" {
 		return null
@@ -4223,7 +4225,7 @@ fn prover_sum_exit(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	unaliased: fn(ref String) -> String sync,
 	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
@@ -4255,7 +4257,7 @@ fn prover_summary_exits(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	unaliased: fn(ref String) -> String sync,
 	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
@@ -4492,7 +4494,7 @@ fn prover_carried_found(
 	walk: ref ProverWalk,
 	stmt: ref Stmt,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> collections::BTreeMap[String, String] {
@@ -4543,7 +4545,7 @@ fn prover_whole_element(
 /// through its invariant; over anything else what it changes is unknown.
 fn prover_for(
 	mut walk: ProverWalk,
-	bindings: ref Vec[winnow_grammar::Symbol],
+	bindings: ref Vec[parsing::Symbol],
 	mutable: bool,
 	unchanging: bool,
 	iter: ref Expr,
@@ -4556,7 +4558,7 @@ fn prover_for(
 	at: ref ProverWhere,
 	nested: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -5065,7 +5067,7 @@ fn prover_return(
 	at: ref ProverWhere,
 	nested: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -5133,7 +5135,7 @@ fn prover_expr_stmt(
 	mut scope: ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -5587,7 +5589,7 @@ fn prover_if(
 	at: ref ProverWhere,
 	nested: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -5817,7 +5819,7 @@ fn prover_branch_facts(
 	mut walk: ProverWalk,
 	cond: ref Expr,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	holds: bool,
 	whole: i64?,
 ) -> Vec[i64] {
@@ -5872,7 +5874,7 @@ fn prover_condition_parts(
 	cond: ref Expr,
 	holds: bool,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[i64] {
 	match cond {
 		Expr::Unary { op, expr, .. } => {
@@ -5919,7 +5921,7 @@ fn prover_null_bound(
 	name: String,
 	value: ref Expr,
 	mut scope: ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	let flag = null_of(name)
 	scope.bounded_bits(walk.arena, flag, ProverBits { lo: 0, hi: 1 })
@@ -5939,7 +5941,7 @@ fn prover_null_fact(
 	flag: String,
 	value: ref Expr,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64? {
 	let named = walk.arena.var(flag)
 	match value {
@@ -6002,7 +6004,7 @@ fn prover_bind_condition(
 	n: String,
 	value: ref Expr,
 	mut scope: ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	let a_condition = match value {
 		Expr::Unary { op, .. } => op == UnaryOp::Not,
@@ -6052,7 +6054,7 @@ fn prover_else(
 	known: ref Vec[i64],
 	nested: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -6105,7 +6107,7 @@ fn prover_join(
 	else_branch: ref Block?,
 	span: Span,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) sync {
 	if scope.mutables.is_empty() {
 		return
@@ -6338,7 +6340,7 @@ fn prover_match(
 	at: ref ProverWhere,
 	nested: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -6571,7 +6573,7 @@ fn prover_arm_guard(
 	scope: ref ProverScope,
 	nested: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -6612,7 +6614,7 @@ fn prover_arm_body(
 	mut scope: ProverScope,
 	nested: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -6682,7 +6684,7 @@ fn prover_arm_body(
 /// Every name an arm's body assigns.
 fn prover_arm_assigns(
 	body: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] sync {
 	return match body {
 		Expr::Block(block, _) => assigned_in(block, words),
@@ -6697,7 +6699,7 @@ fn prover_arm_lengths_changed(
 	body: ref Expr,
 	scope: ref ProverScope,
 	readers: ref collections::BTreeSet[String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) sync {
 	match body {
 		Expr::Block(block, _) => prover_lengths_changed(changed, block, scope, readers, words),
@@ -6727,7 +6729,7 @@ fn prover_arm_lengths_changed(
 /// The names an arm's block binds, if its body is one.
 fn prover_arm_own_names(
 	body: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] sync {
 	return match body {
 		Expr::Block(block, _) => prover_own_names(block, words),
@@ -6744,7 +6746,7 @@ fn prover_pattern_fact(
 	pattern: ref MatchPattern,
 	truth: i64?,
 	number: i64?,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64? sync {
 	return match pattern {
 		MatchPattern::Literal(lit) => {
@@ -6803,7 +6805,7 @@ fn prover_bool_literal(pattern: ref MatchPattern) -> bool? sync {
 fn prover_catch_all(pattern: ref MatchPattern) -> bool sync {
 	return match pattern {
 		MatchPattern::Otherwise => true,
-		MatchPattern::Path(segments) => segments.len() == 1,
+		MatchPattern::Path(segments, ..) => segments.len() == 1,
 		else => false,
 	}
 }
@@ -6813,7 +6815,7 @@ fn prover_match_truth(
 	mut walk: ProverWalk,
 	value: ref Expr,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64? {
 	return claim_term(
 		value,
@@ -6832,7 +6834,7 @@ fn prover_bool_arm_fact(
 	arm: ref MatchArm,
 	arms: ref Vec[MatchArm],
 	truth: i64?,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64? sync {
 	let t = truth ?? return null
 	if prover_bool_literal(arm.pattern) != null {
@@ -6871,11 +6873,11 @@ fn prover_bool_arm_fact(
 /// at worst a name the walk did not need.
 fn prover_pattern_names(
 	pattern: ref MatchPattern,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) sync {
 	match pattern {
-		MatchPattern::Path(segments) => {
+		MatchPattern::Path(segments, ..) => {
 			if segments.len() == 1 {
 				out.insert(words.resolve(segments[0]).clone())
 			}
@@ -7025,7 +7027,7 @@ fn prover_carried_loops(
 /// Every name an `else` branch assigns, if there is one.
 fn prover_else_assigns(
 	else_branch: ref Block?,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let block = else_branch ?? return collections::BTreeSet()
 	return assigned_in(block, words)
@@ -7034,7 +7036,7 @@ fn prover_else_assigns(
 /// The names an `else` branch's own statements bind, if there is one.
 fn prover_else_own_names(
 	else_branch: ref Block?,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let block = else_branch ?? return collections::BTreeSet()
 	return prover_own_names(block, words)
@@ -7043,7 +7045,7 @@ fn prover_else_own_names(
 /// The names a block's own statements bind.
 fn prover_own_names(
 	block: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let mut own: collections::BTreeSet[String] = collections::BTreeSet()
 	for stmt in block.stmts {
@@ -7067,7 +7069,7 @@ fn prover_else_leaves(
 	else_branch: ref Block?,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -7093,7 +7095,7 @@ fn prover_expr(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -7187,7 +7189,7 @@ fn prover_changed_by(
 	scope: ref ProverScope,
 	calls: bool,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[String] {
 	let mut out: Vec[String] = []
 	if scope.mutables.is_empty() || !prover_may_change(expr) {
@@ -7312,7 +7314,7 @@ fn prover_forget_changed(
 	mut scope: ProverScope,
 	calls: bool,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[String] {
 	let names = prover_changed_by(walk, expr, scope, calls, program, words)
 	return prover_forget(walk, scope, names)
@@ -7347,7 +7349,7 @@ fn prover_settled_facts(
 	holds: bool,
 	mut scope: ProverScope,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[i64] {
 	match cond {
 		Expr::Unary { op, expr, .. } => {
@@ -7388,7 +7390,7 @@ fn prover_settled_facts(
 fn prover_reads_name(
 	expr: ref Expr,
 	n: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	let marked = n.strip_suffix(" =") ?? n
 	let place = marked.strip_suffix(".len()") ?? marked
@@ -7438,7 +7440,7 @@ fn prover_order(
 	before: ref Vec[String],
 	scope: ref ProverScope,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> Vec[String] {
 	let mut now = before.clone()
@@ -7512,7 +7514,7 @@ fn prover_names_added(mut all: Vec[String], names: ref Vec[String]) {
 fn prover_reshaped_reads(
 	mut walk: ProverWalk,
 	expr: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) {
 	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
@@ -7524,10 +7526,36 @@ fn prover_reshaped_reads(
 	}
 }
 
+/// **A target is reached after its right side** (ADR-body-steps-v1 D14,
+/// #6273): `v[1] = grow(v)` is checked against the list the call leaves, of
+/// which the facts of the statement's start say nothing, so its index goes
+/// into `walk.reshaped` too. So does one whose list is based on what the right
+/// side assigns.
+fn prover_reached_last(
+	mut walk: ProverWalk,
+	target: ref Expr,
+	value: ref Expr,
+	words: ref parsing::InternerContext,
+) {
+	match target {
+		Expr::Index { base, .. } => {
+			prover_reached_last(walk, base, value, words)
+			let list = path_of(base, words) ?? ""
+			if list == ""
+				|| changes_length_in_expr(value, list, walk.state.readers, words)
+				|| assigned_in_expr(value, words).contains(path_root(list)) {
+				walk.reshaped.insert(id_of(target) as i64)
+			}
+		},
+		Expr::Field { base, .. } => prover_reached_last(walk, base, value, words),
+		else => {},
+	}
+}
+
 /// The lists `expr` indexes, as `path_of` writes them, holes included.
 fn prover_indexed_lists(
 	expr: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	mut out: collections::BTreeSet[String],
 ) {
@@ -7558,7 +7586,7 @@ fn prover_reshaped_in(
 	expr: ref Expr,
 	list: String,
 	changed: bool,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> bool {
 	let mut now = changed
@@ -7633,7 +7661,7 @@ fn prover_past_block(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -7839,7 +7867,7 @@ fn prover_past_side(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -7873,7 +7901,7 @@ fn prover_past_if(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -7921,7 +7949,7 @@ fn prover_past_stmt(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -8106,7 +8134,7 @@ fn prover_past_expr(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -8465,7 +8493,7 @@ fn prover_past_expr(
 fn prover_a_case(
 	func: ref Expr,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	let segments = match func {
 		Expr::Path(segments, _) => segments,
@@ -8496,7 +8524,7 @@ fn prover_calls_in(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -8569,7 +8597,7 @@ fn prover_calls_here(
 	here: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -9566,7 +9594,7 @@ fn prover_unwritten_check(
 	span: Span,
 	scope: ref ProverScope,
 	at: ref ProverWhere,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -9833,7 +9861,7 @@ fn prover_outside_index(
 	index: ref Expr,
 	span: Span,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -9992,7 +10020,7 @@ fn prover_raw_sink(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -10372,7 +10400,7 @@ fn raw_sink_through(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -10591,7 +10619,7 @@ fn raw_sink_element_through(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -10672,7 +10700,7 @@ fn raw_sink_root_through(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -10780,7 +10808,7 @@ fn raw_sink_first_name(callee: String, i: i64) -> i64 {
 fn raw_sink_carried_root(
 	arg: ref Expr,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	state: ref ProverState,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -10831,7 +10859,7 @@ fn raw_sink_checked_parts(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -10882,7 +10910,7 @@ fn raw_sink_checked_part(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -10970,7 +10998,7 @@ fn raw_sink_carried_param(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -11033,7 +11061,7 @@ fn raw_sink_picked_element(
 	text: bool,
 	part: ref Expr,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	if kind != "option" || text {
 		return false
@@ -11111,7 +11139,7 @@ fn raw_sink_part(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -11268,7 +11296,7 @@ fn raw_sink_stated(
 	guard: String,
 	part: ref Expr,
 	from: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	if (raw_sink_name(part, words) ?? "") != from {
 		return false
@@ -11302,7 +11330,7 @@ fn raw_sink_states_guard(guard: String, written: String, from: String) -> bool s
 fn carried_param(
 	expr: ref Expr,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	state: ref ProverState,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -11327,7 +11355,7 @@ fn raw_sink_passes(
 	guard: String,
 	part: ref Expr,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
 ) -> bool {
 	if guard == "" {
@@ -11353,7 +11381,7 @@ fn raw_sink_passes(
 fn raw_sink_operand_call(
 	walk: ref ProverWalk,
 	part: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return match part {
 		Expr::Call { func, .. } => walk.state.outside.operand_result(outside_source_named(
@@ -11371,7 +11399,7 @@ fn raw_sink_operand_call(
 fn raw_sink_proved_list(
 	walk: ref ProverWalk,
 	part: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	let name = raw_sink_name(part, words) ?? return false
 	return (walk.state.option_lists[name] ?? 2) == 0
@@ -11381,7 +11409,7 @@ fn raw_sink_proved_list(
 /// or `root.join(part).path()`, through `.to_text()` or `.display()`. A name
 /// bound to it starts where the root's directory starts, as the value does
 /// written at the sink (`raw_sink_option_start`).
-fn raw_sink_root_path(part: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+fn raw_sink_root_path(part: ref Expr, words: ref parsing::InternerContext) -> bool {
 	let mut path = part.clone()
 	match part {
 		Expr::MethodCall { receiver, method, args, .. } => {
@@ -11407,7 +11435,7 @@ fn raw_sink_finding(
 	part: ref Expr,
 	span: Span,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	written_of: fn(ref Expr) -> String sync,
@@ -11520,7 +11548,7 @@ fn raw_sink_options(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -11656,7 +11684,7 @@ fn raw_sink_option_items(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -11727,7 +11755,7 @@ fn raw_sink_option_items(
 fn raw_sink_element_carried(
 	walk: ref ProverWalk,
 	part: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[Expr] {
 	if !raw_sink_proved_list(walk, part, words) {
 		return []
@@ -11747,7 +11775,7 @@ fn raw_sink_text_param_item(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	written_of: fn(ref Expr) -> String sync,
@@ -11804,7 +11832,7 @@ fn raw_sink_first_part_seen(
 	walk: ref ProverWalk,
 	expr: Expr,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	written_of: fn(ref Expr) -> String sync,
 ) -> Expr? {
 	match expr {
@@ -11846,7 +11874,7 @@ fn raw_sink_may_be_empty(
 	walk: ref ProverWalk,
 	expr: ref Expr,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	written_of: fn(ref Expr) -> String sync,
 	depth: i64,
 ) -> bool {
@@ -11879,7 +11907,7 @@ fn raw_sink_option_judged(
 	mut walk: ProverWalk,
 	item: ref Expr,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
 	written_of: fn(ref Expr) -> String sync,
 ) -> Expr? {
@@ -11923,7 +11951,7 @@ fn mut_scan_bind(mut scan: MutScan, name: String) {
 
 /// A bare name as changed or handed on (`MutScan::bad`), copied only the
 /// first time.
-fn mut_scan_spoil(mut scan: MutScan, expr: ref Expr, words: ref winnow_grammar::InternerContext) {
+fn mut_scan_spoil(mut scan: MutScan, expr: ref Expr, words: ref parsing::InternerContext) {
 	match expr {
 		Expr::Variable(name, _) => {
 			let text = words.resolve(name)
@@ -11940,7 +11968,7 @@ fn mut_scan_spoil(mut scan: MutScan, expr: ref Expr, words: ref winnow_grammar::
 fn mut_scan_pattern(
 	mut scan: MutScan,
 	pattern: ref MatchPattern,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	match pattern {
 		MatchPattern::RestNamed(name) => mut_scan_bind(scan, words.resolve(name)),
@@ -11949,7 +11977,7 @@ fn mut_scan_pattern(
 				mut_scan_pattern(scan, part, words)
 			}
 		},
-		MatchPattern::Path(segments) => {
+		MatchPattern::Path(segments, ..) => {
 			for segment in segments {
 				mut_scan_bind(scan, words.resolve(segment))
 			}
@@ -11975,7 +12003,7 @@ fn mut_scan_pattern(
 }
 
 /// The name an expression reads as a whole, if it is a bare name.
-fn mut_scan_variable(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
+fn mut_scan_variable(expr: ref Expr, words: ref parsing::InternerContext) -> String? {
 	return match expr {
 		Expr::Variable(name, _) => words.resolve(name).clone(),
 		else => null,
@@ -11984,7 +12012,7 @@ fn mut_scan_variable(expr: ref Expr, words: ref winnow_grammar::InternerContext)
 
 /// The name a target of an assignment changes a part of: `a.b = …`,
 /// `a[i] = …`.
-fn mut_scan_root(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
+fn mut_scan_root(expr: ref Expr, words: ref parsing::InternerContext) -> String? {
 	return match expr {
 		Expr::Variable(name, _) => words.resolve(name).clone(),
 		Expr::Field { base, .. } => mut_scan_root(base, words),
@@ -11995,7 +12023,7 @@ fn mut_scan_root(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> 
 
 /// One expression, without the ones inside it (the caller walks those), but
 /// with the holes of a literal, which no walk of the tree reaches.
-fn mut_scan_node(mut scan: MutScan, expr: ref Expr, words: ref winnow_grammar::InternerContext) {
+fn mut_scan_node(mut scan: MutScan, expr: ref Expr, words: ref parsing::InternerContext) {
 	match expr {
 		Expr::MethodCall { receiver, method, args, .. } => {
 			if !mut_scan_reading(words.resolve(method)) {
@@ -12058,7 +12086,7 @@ fn mut_scan_node(mut scan: MutScan, expr: ref Expr, words: ref winnow_grammar::I
 }
 
 /// An expression whole: every one inside it and every block it holds.
-fn mut_scan_expr(mut scan: MutScan, expr: ref Expr, words: ref winnow_grammar::InternerContext) {
+fn mut_scan_expr(mut scan: MutScan, expr: ref Expr, words: ref parsing::InternerContext) {
 	for node in check_visit_preorder(expr) {
 		mut_scan_node(scan, node, words)
 	}
@@ -12075,7 +12103,7 @@ fn mut_scan_lets(
 	mut scan: MutScan,
 	mut wanted: collections::BTreeSet[String],
 	block: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	for stmt in block.stmts {
 		if wanted.is_empty() {
@@ -12105,7 +12133,7 @@ fn mut_scan_lets_node(
 	mut scan: MutScan,
 	mut wanted: collections::BTreeSet[String],
 	expr: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	if wanted.is_empty() {
 		return
@@ -12137,7 +12165,7 @@ fn mut_scan_wanted(
 	values: ref Vec[Expr],
 	taken: ref collections::BTreeSet[String],
 	mut wanted: collections::BTreeSet[String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	written_of: fn(ref Expr) -> String sync,
 ) {
 	for value in values {
@@ -12174,7 +12202,7 @@ fn mut_scan_has_mut(block: ref Block) -> bool {
 	return false
 }
 
-fn mut_scan_block(mut scan: MutScan, block: ref Block, words: ref winnow_grammar::InternerContext) {
+fn mut_scan_block(mut scan: MutScan, block: ref Block, words: ref parsing::InternerContext) {
 	for stmt in block.stmts {
 		match stmt.node {
 			Stmt::Let { names, mutable, value, .. } => {
@@ -12239,7 +12267,7 @@ fn raw_sink_mut_starts(
 	args: ref Vec[FnArg],
 	config: ref Vec[ConfigParam],
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	written_of: fn(ref Expr) -> String sync,
 ) {
 	walk.state.mut_starts.clear()
@@ -12273,7 +12301,7 @@ fn raw_sink_mut_starts(
 /// argument of a raw sink asks for it (`ProverState::mut_judge_at`).
 fn raw_sink_mut_judge(
 	mut walk: ProverWalk,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	written_of: fn(ref Expr) -> String sync,
 ) {
 	let at = walk.state.mut_judge_at
@@ -12332,7 +12360,7 @@ fn mut_plan_of(
 	args: ref Vec[FnArg],
 	config: ref Vec[ConfigParam],
 	mut_params: ref collections::BTreeMap[String, Vec[bool]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	written_of: fn(ref Expr) -> String sync,
 ) -> MutPlan {
 	let mut scan = MutScan {
@@ -12442,7 +12470,7 @@ fn mut_starts_judged(
 	taken: ref collections::BTreeSet[String],
 	mut visiting: collections::BTreeSet[String],
 	mut carried: Vec[Expr],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	written_of: fn(ref Expr) -> String sync,
 ) -> bool {
 	visiting.insert(name.clone())
@@ -12476,7 +12504,7 @@ fn mut_start_judged(
 	taken: ref collections::BTreeSet[String],
 	mut visiting: collections::BTreeSet[String],
 	mut carried: Vec[Expr],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	written_of: fn(ref Expr) -> String sync,
 ) -> bool {
 	// An empty text starts with what is added to it, which is not seen here.
@@ -12537,7 +12565,7 @@ fn raw_sink_option_start(
 	walk: ref ProverWalk,
 	item: ref Expr,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	written_of: fn(ref Expr) -> String sync,
 ) -> Expr? {
 	let first = raw_sink_first_part_seen(walk, item, scope, words, written_of)?.clone() ?? return null
@@ -12623,7 +12651,7 @@ fn raw_sink_option_start(
 fn raw_sink_call_start(
 	call: ref Expr,
 	state: ref ProverState,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64? {
 	return match call {
 		Expr::Call { func, config, .. } => {
@@ -12649,7 +12677,7 @@ fn raw_sink_option_list(
 	mut walk: ProverWalk,
 	stmt: ref Stmt,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -12803,7 +12831,7 @@ fn raw_sink_option_pushed(
 	list: String,
 	item: ref Expr,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -12839,7 +12867,7 @@ fn raw_sink_option_pushed(
 fn raw_sink_outside(
 	part: ref Expr,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	state: ref ProverState,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -12862,7 +12890,7 @@ fn raw_sink_worded(
 	part: ref Expr,
 	scope: ref ProverScope,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return match part {
 		Expr::Variable(name, _) => scope.worded.contains(words.resolve(name)),
@@ -12892,7 +12920,7 @@ fn raw_sink_worded(
 fn raw_sink_worded_call(
 	func: ref Expr,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	let wanted = match func {
 		Expr::Variable(name, _) => words.resolve(name).clone(),
@@ -12920,7 +12948,7 @@ fn raw_sink_worded_call(
 fn raw_sink_few_words(
 	ty: String,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	if ty == "bool" || ty == "f64" || ty == "f32" {
 		return true
@@ -12950,7 +12978,7 @@ fn raw_sink_few_words(
 fn prover_value_type(
 	ty: String,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return ty == "String" || ty == "bool" || prover_value_enum(ty, program, words)
 }
@@ -12961,7 +12989,7 @@ fn prover_value_type(
 fn prover_value_enum(
 	ty: String,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	let mut found = false
 	for item in program.items {
@@ -13001,7 +13029,7 @@ fn prover_value_enum(
 fn prover_pin_cases(
 	mut pinned: collections::BTreeMap[String, i64],
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	for item in program.items {
 		match item.node {
@@ -13039,7 +13067,7 @@ fn prover_let_few_words(
 	ty: ref Type?,
 	span: Span,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	if ty != null {
 		let t = ty ?? return false
@@ -13057,7 +13085,7 @@ fn raw_sink_guarded(
 	part: ref Expr,
 	predicate: String,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
 ) -> bool {
 	let on = raw_sink_name(part, words) ?? return false
@@ -13084,7 +13112,7 @@ fn raw_sink_path_finding(
 	root_part: bool,
 	span: Span,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	written_of: fn(ref Expr) -> String sync,
@@ -13165,7 +13193,7 @@ fn raw_sink_operation(
 	callee: String,
 	j: i64,
 	config: ref Vec[ConfigArg],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	written_of: fn(ref Expr) -> String sync,
 ) -> String {
 	if callee == "fs::write" || callee == "fs::create" || callee == "fs::create_dir" {
@@ -13199,7 +13227,7 @@ fn raw_sink_operation(
 fn raw_sink_root(
 	arg: ref Expr,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	written_of: fn(ref Expr) -> String sync,
 	mut joins: Vec[Expr],
 ) -> Expr {
@@ -13229,7 +13257,7 @@ fn raw_sink_root(
 /// `fs::Root::Anywhere` or `fs::scratch()` (ADR-raw-sinks-1 D2, D11, D12).
 fn raw_sink_is_root(
 	arg: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	written_of: fn(ref Expr) -> String sync,
 ) -> bool {
 	return raw_sink_anywhere(arg, words, written_of)
@@ -13239,7 +13267,7 @@ fn raw_sink_is_root(
 
 /// Whether an argument is `fs::scratch()`, a root nobody but the program
 /// chose (ADR-raw-sinks-1 D12): clean itself, its joins are judged (#2441).
-fn raw_sink_scratch(arg: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+fn raw_sink_scratch(arg: ref Expr, words: ref parsing::InternerContext) -> bool {
 	return match arg {
 		Expr::Call { func, args, .. } => {
 			let named = match func {
@@ -13254,7 +13282,7 @@ fn raw_sink_scratch(arg: ref Expr, words: ref winnow_grammar::InternerContext) -
 
 /// The directory of `fs::Root::Dir(dir)`, or nothing for any other root
 /// (ADR-raw-sinks-1 D11).
-fn raw_sink_dir(arg: ref Expr, words: ref winnow_grammar::InternerContext) -> Expr? {
+fn raw_sink_dir(arg: ref Expr, words: ref parsing::InternerContext) -> Expr? {
 	return match arg {
 		Expr::Call { func, args, .. } => {
 			let named = match func {
@@ -13272,7 +13300,7 @@ fn raw_sink_dir(arg: ref Expr, words: ref winnow_grammar::InternerContext) -> Ex
 fn raw_sink_joined(
 	arg: ref Expr,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return match arg {
 		Expr::LitInterpolated { .. } => true,
@@ -13283,7 +13311,7 @@ fn raw_sink_joined(
 
 /// The name or field path a sink part reads, through a `.clone()`
 /// (ADR-raw-sinks-1 D14): `key` of `key` and of `key.clone()`.
-fn raw_sink_name(part: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
+fn raw_sink_name(part: ref Expr, words: ref parsing::InternerContext) -> String? {
 	return path_through_clone(part, words)
 }
 
@@ -13292,7 +13320,7 @@ fn raw_sink_name(part: ref Expr, words: ref winnow_grammar::InternerContext) -> 
 fn raw_sink_joined_name(
 	part: ref Expr,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	let name = raw_sink_name(part, words) ?? return false
 	return scope.joined.contains(name)
@@ -13306,7 +13334,7 @@ fn raw_sink_proved_join(
 	mut walk: ProverWalk,
 	value: ref Expr,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -13335,7 +13363,7 @@ fn raw_sink_proved_join(
 fn raw_sink_clean_lead(
 	arg: ref Expr,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	state: ref ProverState,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -13414,7 +13442,7 @@ fn raw_sink_parts(expr: ref Expr, holes_of: fn(ref Expr) -> Vec[Expr] sync, mut 
 /// (ADR-raw-sinks-1 D2): `fs::Root::Anywhere`, or `fs::Root::Dir("/")`.
 fn raw_sink_anywhere(
 	arg: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	written_of: fn(ref Expr) -> String sync,
 ) -> bool {
 	return match arg {
@@ -13493,7 +13521,7 @@ fn prover_outside_operation(
 	site: i64,
 	span: Span,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -13556,7 +13584,7 @@ fn prover_division_goal(
 	rhs: ref Expr,
 	op_at: i64,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64? {
 	let d = lin_term(
 		rhs,
@@ -13604,7 +13632,7 @@ fn prover_overflow_goal(
 	expr: ref Expr,
 	op_at: i64,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64? {
 	let ty = walk.state.arithmetic[op_at]?.clone() ?? return null
 	let (lo, hi) = prover_stated_range(ty) ?? return null
@@ -13675,7 +13703,7 @@ fn prover_outside_name(
 	goal: i64?,
 	index: ref Expr,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	written_of: fn(ref Expr) -> String sync,
 ) -> String {
 	if goal != null {
@@ -13712,7 +13740,7 @@ fn prover_overflow_check(
 	span: Span,
 	scope: ref ProverScope,
 	at: ref ProverWhere,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
 	model: fn(ref logic::TermArena, ref Vec[i64], i64) -> collections::BTreeMap[String, i64]? sync,
 	written_of: fn(ref Expr) -> String sync,
@@ -13897,7 +13925,7 @@ fn prover_length_of(
 	mut walk: ProverWalk,
 	base: ref Expr,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64? {
 	let given = length_given(walk.arena, words, base, scope, walk.state.pinned)
 	if given != null {
@@ -13966,7 +13994,7 @@ fn prover_calls_in_maybe(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -14007,7 +14035,7 @@ fn prover_blocks_in(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -14070,7 +14098,7 @@ fn prover_blocks_here(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -14714,7 +14742,7 @@ fn prover_match_chosen(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -14808,7 +14836,7 @@ fn prover_deciding(
 	value: ref Expr,
 	scope: ref ProverScope,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64? {
 	match value {
 		Expr::If { cond, .. } => {
@@ -14874,7 +14902,7 @@ fn prover_choosing(
 	span: Span,
 	scope: ref ProverScope,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	walk.choosing = -1
 	walk.chosen = []
@@ -14894,7 +14922,7 @@ fn prover_joined_or_forgotten(
 	span: Span,
 	mut scope: ProverScope,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[String] {
 	let sides = walk.chosen.clone()
 	walk.chosen = []
@@ -14997,7 +15025,7 @@ fn prover_nested(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -15073,7 +15101,7 @@ fn prover_unsafe_join(
 	inner: ProverScope,
 	block: ref Block,
 	span: Span,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) sync {
 	if scope.mutables.is_empty() {
 		return
@@ -15102,7 +15130,7 @@ fn prover_unsafe_join(
 /// lambda it holds; a block of another kind is walked statement by
 /// statement and asks its own, and what it hands on counts as assigned
 /// where its branches or turns are joined (`assigned_in`).
-fn prover_pointed_here(stmt: ref Stmt, words: ref winnow_grammar::InternerContext) -> Vec[String] {
+fn prover_pointed_here(stmt: ref Stmt, words: ref parsing::InternerContext) -> Vec[String] {
 	let mut out: Vec[String] = []
 	for expr in check_visit_stmt(stmt) {
 		match expr {
@@ -15133,7 +15161,7 @@ fn prover_pointed_here(stmt: ref Stmt, words: ref winnow_grammar::InternerContex
 
 /// The places `stmt` hands to `raw::address_mut` or
 /// `raw::with_address_mut`, in it and in the blocks it holds.
-fn prover_pointed_in(stmt: ref Stmt, words: ref winnow_grammar::InternerContext) -> Vec[String] {
+fn prover_pointed_in(stmt: ref Stmt, words: ref parsing::InternerContext) -> Vec[String] {
 	let mut out: Vec[String] = []
 	for expr in check_visit_stmt(stmt) {
 		match expr {
@@ -15167,7 +15195,7 @@ fn prover_a_call(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -15286,7 +15314,7 @@ fn prover_a_call(
 /// Whether an argument holds a call, in the arithmetic the prover reads.
 fn prover_an_argument_calls(
 	args: ref Vec[Expr],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for arg in args {
 		if prover_reads_a_call(arg, words) {
@@ -15296,7 +15324,7 @@ fn prover_an_argument_calls(
 	return false
 }
 
-fn prover_reads_a_call(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+fn prover_reads_a_call(expr: ref Expr, words: ref parsing::InternerContext) -> bool {
 	return match expr {
 		Expr::Call { .. } => true,
 		// `a.min(b)` and `a.max(b)` are names of their own there (#3068).
@@ -15326,7 +15354,7 @@ fn prover_call_precondition(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -15438,7 +15466,7 @@ fn prover_same_package(own: ref Ledger, key: String) -> bool {
 fn prover_a_method_call(
 	mut walk: ProverWalk,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	call: i64,
 	args: ref Vec[Expr],
 	config: ref Vec[ConfigArg],
@@ -15446,7 +15474,7 @@ fn prover_a_method_call(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -15541,7 +15569,7 @@ fn prover_a_method_call(
 fn prover_a_call_on(
 	mut walk: ProverWalk,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	call: i64,
 	args: ref Vec[Expr],
 	config: ref Vec[ConfigArg],
@@ -15549,7 +15577,7 @@ fn prover_a_call_on(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -15683,7 +15711,7 @@ fn prover_std_method_call(
 	span: Span,
 	scope: ref ProverScope,
 	at: ref ProverWhere,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
 	model: fn(ref logic::TermArena, ref Vec[i64], i64) -> collections::BTreeMap[String, i64]? sync,
@@ -15722,7 +15750,7 @@ fn prover_unwritten_call(
 	args: ref Vec[Expr],
 	span: Span,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
 	model: fn(ref logic::TermArena, ref Vec[i64], i64) -> collections::BTreeMap[String, i64]? sync,
 ) {
@@ -15757,7 +15785,7 @@ fn prover_record_call(
 	span: Span,
 	scope: ref ProverScope,
 	at: ref ProverWhere,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
 	model: fn(ref logic::TermArena, ref Vec[i64], i64) -> collections::BTreeMap[String, i64]? sync,
 	escape: fn(ref String) -> String sync,
@@ -15812,7 +15840,7 @@ fn prover_record_call(
 fn prover_ruled_type(
 	owner: String,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 ) -> TypeContract? {
@@ -15842,7 +15870,7 @@ fn prover_ruled_type(
 fn prover_own_ruled_type(
 	owner: String,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> TypeContract? {
 	for item in program.items {
 		match item.node {
@@ -15878,7 +15906,7 @@ fn prover_kept_type(
 	owner: String,
 	base: ref Expr,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 ) -> TypeContract? {
@@ -15924,7 +15952,7 @@ fn prover_path_written(
 	value: ref Expr,
 	span: Span,
 	mut scope: ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	let n = path_of(target, words) ?? return
 	if !scope.mutables.contains(n) || prover_assigned(walk, n, op, value, span, scope, words) {
@@ -15957,7 +15985,7 @@ fn prover_path_changed(
 	path: String,
 	state: ref ProverState,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	let mut stmts: Vec[ref Stmt] = []
 	let mut exprs: Vec[ref Expr] = []
@@ -16020,7 +16048,7 @@ fn prover_movers_change(
 	path: String,
 	state: ref ProverState,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	let seek = Seek::ElementsChanged(path.clone())
 	for stmt in stmts {
@@ -16067,7 +16095,7 @@ fn prover_list_path_changed(
 	list: String,
 	state: ref ProverState,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	let seek = Seek::LengthChanged(list.clone())
 	if statement_says(stmt, seek, words) {
@@ -16111,7 +16139,7 @@ fn prover_list_path_changed(
 fn prover_lends_receiver(
 	state: ref ProverState,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	callee: String,
 ) -> bool {
 	if state.lends_built {
@@ -16150,7 +16178,7 @@ fn prover_lends_receiver(
 fn prover_lends_ready(
 	mut walk: ProverWalk,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	if walk.state.lends_built {
 		return
@@ -16193,7 +16221,7 @@ fn prover_paths_changed(
 	mut scope: ProverScope,
 	before: bool,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	let mut gone: Vec[String] = []
 	for n in scope.mutables {
@@ -16272,7 +16300,7 @@ fn prover_paths_moved(
 	body: ref Block,
 	scope: ref ProverScope,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let mut moved: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut stmts: Vec[ref Stmt] = []
@@ -16301,7 +16329,7 @@ fn prover_paths_moved(
 fn prover_reads_path(
 	stmt: ref Stmt,
 	path: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for expr in check_visit_stmt(stmt) {
 		match expr {
@@ -16323,14 +16351,14 @@ fn prover_field_write(
 	mut walk: ProverWalk,
 	target: ref Expr,
 	base: ref Expr,
-	name: winnow_grammar::Symbol,
+	name: parsing::Symbol,
 	op: ref BinaryOp?,
 	value: ref Expr,
 	span: Span,
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -16398,7 +16426,7 @@ fn prover_rule_with(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -16451,13 +16479,13 @@ fn prover_rule_with(
 fn prover_rule_literal(
 	mut walk: ProverWalk,
 	literal: ref Expr,
-	name: winnow_grammar::Symbol,
+	name: parsing::Symbol,
 	fields: ref Vec[FieldInit],
 	span: Span,
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -16517,7 +16545,7 @@ fn prover_rule_kept(
 	span: Span,
 	scope: ref ProverScope,
 	at: ref ProverWhere,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
 	model: fn(ref logic::TermArena, ref Vec[i64], i64) -> collections::BTreeMap[String, i64]? sync,
 	escape: fn(ref String) -> String sync,
@@ -16661,7 +16689,7 @@ fn prover_rule_changed_lists(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -16800,13 +16828,13 @@ fn prover_rule_changed_by_method(
 	mut walk: ProverWalk,
 	call: ref Expr,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	after: bool,
 	span: Span,
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -16857,7 +16885,7 @@ fn prover_rule_changed_args(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -16906,7 +16934,7 @@ fn prover_rule_changed_args(
 /// program; `null` where the program has no such method.
 fn prover_impl_mut_flags(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	callee: String,
 ) -> Vec[bool]? {
 	let cut = callee.rfind("::") ?? return null
@@ -16946,7 +16974,7 @@ fn prover_mut_flags(
 	mut walk: ProverWalk,
 	callee: String,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	unaliased: fn(ref String) -> String sync,
@@ -16988,7 +17016,7 @@ fn prover_rule_changed_field(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -17319,7 +17347,7 @@ fn prover_postconditions_of(
 	bound: String,
 	scope: ref ProverScope,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 ) -> Vec[i64] {
@@ -17367,7 +17395,7 @@ fn prover_method_whole(
 	walk: ref ProverWalk,
 	callee: String,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool? {
 	if walk.related_params.contains_key(callee) {
 		return true
@@ -17387,7 +17415,7 @@ fn prover_related_of(
 	bound: String,
 	scope: ref ProverScope,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[i64] {
 	let posts = walk.related.get(callee)?.clone() ?? return []
 	match walk.related_params.get(callee)?.clone() {
@@ -17422,7 +17450,7 @@ fn prover_returns_whole(
 	mut walk: ProverWalk,
 	callee: String,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 ) -> bool {
@@ -17440,7 +17468,7 @@ fn prover_throws(
 	call: ref Expr,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	unaliased: fn(ref String) -> String sync,
@@ -17452,7 +17480,7 @@ fn prover_throws(
 /// a path as the ledger keys it.
 fn prover_called(
 	func: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	unaliased: fn(ref String) -> String sync,
 ) -> String? {
 	return match func {
@@ -17466,7 +17494,7 @@ fn prover_called(
 fn prover_bound_callee(
 	func: ref Expr,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	unaliased: fn(ref String) -> String sync,
 ) -> String? {
 	return match func {
@@ -17484,8 +17512,8 @@ fn prover_bound_callee(
 
 /// A path callee as the ledger keys it: `mathx::percent`, unaliased.
 fn prover_qualified(
-	segments: ref Vec[winnow_grammar::Symbol],
-	words: ref winnow_grammar::InternerContext,
+	segments: ref Vec[parsing::Symbol],
+	words: ref parsing::InternerContext,
 	unaliased: fn(ref String) -> String sync,
 ) -> String {
 	let mut joined: String = ""
@@ -17520,7 +17548,7 @@ fn prover_an_assert_call(
 /// they speak of, and keeps them to itself.
 fn prover_assumed_in_unsafe(
 	block: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[Expr] {
 	let mut out: Vec[Expr] = []
 	for stmt in block.stmts {
@@ -17543,7 +17571,7 @@ fn prover_assumed_in_unsafe(
 }
 
 /// Whether a claim the checker kept is an `assume` (ADR-contracts-v1 D25).
-fn prover_an_assume(func: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+fn prover_an_assume(func: ref Expr, words: ref parsing::InternerContext) -> bool {
 	return match func {
 		Expr::Variable(name, _) => words.resolve(name) == "assume",
 		else => false,
@@ -17554,7 +17582,7 @@ fn prover_an_assume(func: ref Expr, words: ref winnow_grammar::InternerContext) 
 /// (ADR-contracts-v1 D20): marked by an option no program can write.
 fn prover_a_given_rule(
 	config: ref Vec[ConfigArg],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for option in config {
 		if words.resolve(option.name) == "rule of the type" {
@@ -17567,7 +17595,7 @@ fn prover_a_given_rule(
 /// The `message:` an `assert` gives, where it is text as written.
 fn prover_message(
 	config: ref Vec[ConfigArg],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> String? {
 	for c in config {
 		if words.resolve(c.name) == "message" {
@@ -17581,7 +17609,7 @@ fn prover_message(
 }
 
 /// Whether a statement is an `assert` and nothing else: it changes no value.
-fn prover_a_claim_stmt(stmt: ref Stmt, words: ref winnow_grammar::InternerContext) -> bool {
+fn prover_a_claim_stmt(stmt: ref Stmt, words: ref parsing::InternerContext) -> bool {
 	return match stmt {
 		Stmt::Expr(inner) => match inner {
 			Expr::Call { func, args, .. } => args.len() == 1
@@ -17602,7 +17630,7 @@ fn prover_properties_in(
 	scope: ref ProverScope,
 	state: ref ProverState,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: Vec[(String, String)],
 ) {
 	match expr {
@@ -17672,7 +17700,7 @@ fn prover_properties_from(
 	mut scope: ProverScope,
 	state: ref ProverState,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	let mut found: Vec[(String, String)] = []
 	prover_properties_in(cond, scope, state, program, words, found)
@@ -17689,7 +17717,7 @@ fn prover_known_from(
 	scope: ref ProverScope,
 	state: ref ProverState,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> String? {
 	let mut found: Vec[(String, String)] = []
 	prover_properties_in(cond, scope, state, program, words, found)
@@ -17709,7 +17737,7 @@ fn prover_known_from(
 /// **The claim's key where a statement is a type's rule claimed before a
 /// call** (ADR-contracts-v1 D19, #3425): an `assert` marked with an option no program
 /// can write (`tr_before_a_call`).
-fn prover_a_rule_before_a_call(stmt: ref Stmt, words: ref winnow_grammar::InternerContext) -> i64? {
+fn prover_a_rule_before_a_call(stmt: ref Stmt, words: ref parsing::InternerContext) -> i64? {
 	match stmt {
 		Stmt::Expr(inner) => match inner {
 			Expr::Call { func, args, config, .. } => {
@@ -17731,7 +17759,7 @@ fn prover_a_rule_before_a_call(stmt: ref Stmt, words: ref winnow_grammar::Intern
 /// call (`tr_before_a_call`).
 fn a_rule_before_a_call(
 	config: ref Vec[ConfigArg],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return config.iter().any(fn(option) { words.resolve(option.name) == "rule before a call" })
 }
@@ -17791,7 +17819,7 @@ fn prover_call_fails(
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	unaliased: fn(ref String) -> String sync,
@@ -17833,7 +17861,7 @@ fn prover_call_fails(
 /// The type a given rule's `assert` is of (`tr_given`).
 fn prover_rule_type(
 	config: ref Vec[ConfigArg],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> String {
 	for c in config {
 		if words.resolve(c.name) == "rule of the type" {
@@ -17855,7 +17883,7 @@ fn prover_a_property_callee(
 	scope: ref ProverScope,
 	state: ref ProverState,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return match func {
 		Expr::Variable(name, _) => {
@@ -17870,7 +17898,7 @@ fn prover_a_property_callee(
 /// Whether `wanted` is a function a named property calls (ADR-381 D1).
 fn prover_a_property(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	wanted: String,
 ) -> bool {
 	for item in program.items {
@@ -18015,7 +18043,7 @@ fn prover_std_ensures_after(
 	mut walk: ProverWalk,
 	stmt: ref Stmt,
 	mut scope: ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	let expr = match stmt {
 		Stmt::Expr(e) => e,
@@ -18050,7 +18078,7 @@ fn prover_std_ensures_after(
 /// options and does not throw; and there is one.
 fn prover_a_method_property(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	wanted: String,
 ) -> bool {
 	let mut found = false
@@ -18100,7 +18128,7 @@ fn prover_property_changed(
 	scope: ref ProverScope,
 	state: ref ProverState,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	if scope.fixed.contains(path_root(base)) {
 		return false
@@ -18149,7 +18177,7 @@ fn prover_elements_change(
 	stmt: ref Stmt,
 	base: String,
 	state: ref ProverState,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	if !elements_change(stmt, base, words) {
 		return false
@@ -18166,7 +18194,7 @@ fn prover_block_changes(
 	block: ref Block,
 	base: String,
 	state: ref ProverState,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	if elements_stay(block, base, words) {
 		return false
@@ -18187,7 +18215,7 @@ fn prover_block_changes(
 fn prover_mut_params_ready(
 	mut walk: ProverWalk,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	if !walk.state.mut_params_built {
 		walk.state.mut_params = prover_mut_params(program, words)
@@ -18202,7 +18230,7 @@ fn prover_changes_past_lends(
 	stmt: ref Stmt,
 	base: String,
 	state: ref ProverState,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	let seek = Seek::ElementsChanged(base.clone())
 	if statement_says(stmt, seek, words) {
@@ -18235,7 +18263,7 @@ fn prover_changes_here(
 	seek: ref Seek,
 	base: String,
 	state: ref ProverState,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return match expr {
 		Expr::Call { func, args, .. } => {
@@ -18275,7 +18303,7 @@ fn prover_condition_changes(
 	scope: ref ProverScope,
 	state: ref ProverState,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	match cond {
 		Expr::Unary { expr, .. } => return prover_condition_changes(
@@ -18345,7 +18373,7 @@ fn prover_read_properties(
 	mut scope: ProverScope,
 	state: ref ProverState,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	let mut found: Vec[(String, String)] = []
 	prover_properties_in(cond, scope, state, program, words, found)
@@ -18363,7 +18391,7 @@ fn prover_without_callees(
 	scope: ref ProverScope,
 	state: ref ProverState,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let mut found: Vec[(String, String)] = []
 	prover_properties_in(cond, scope, state, program, words, found)
@@ -18390,7 +18418,7 @@ fn prover_entry_properties(
 	kept: ref collections::BTreeSet[String],
 	body: ref Block,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	for stmt in body.stmts {
 		if !prover_a_claim_stmt(stmt.node, words) {
@@ -18422,7 +18450,7 @@ fn prover_entry_properties(
 /// changes nothing; or a literal bound to a name first, as a type's rule
 /// checks it (ADR-contracts-v1 D19, #2890): `{ let slot = Slot { … }; assert(…); slot }`
 /// binds only a name of its own.
-fn prover_claims_then_value(block: ref Block, words: ref winnow_grammar::InternerContext) -> bool {
+fn prover_claims_then_value(block: ref Block, words: ref parsing::InternerContext) -> bool {
 	let last = block.stmts.len() - 1
 	if last < 0 {
 		return false
@@ -18447,14 +18475,14 @@ fn prover_claims_then_value(block: ref Block, words: ref winnow_grammar::Interne
 }
 
 /// The name a `return name` hands back.
-fn prover_returned_name(stmt: ref Stmt, words: ref winnow_grammar::InternerContext) -> String? {
+fn prover_returned_name(stmt: ref Stmt, words: ref parsing::InternerContext) -> String? {
 	return match stmt {
 		Stmt::Return(value) => prover_variable_named(value, words),
 		else => null,
 	}
 }
 
-fn prover_variable_named(value: ref Expr?, words: ref winnow_grammar::InternerContext) -> String? {
+fn prover_variable_named(value: ref Expr?, words: ref parsing::InternerContext) -> String? {
 	let present = value ?? return null
 	return match present {
 		Expr::Variable(name, _) => words.resolve(name).clone(),
@@ -18474,7 +18502,7 @@ fn prover_assigned(
 	value: ref Expr,
 	span: Span,
 	mut scope: ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	if !scope.mutables.contains(n) {
 		return false
@@ -18637,7 +18665,7 @@ fn prover_follow_mutables(
 	untracked: ref collections::BTreeSet[String],
 	pinned: ref collections::BTreeSet[String],
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 ) {
@@ -18783,7 +18811,7 @@ fn prover_follow_elements(
 	stmt: ref Stmt,
 	mut scope: ProverScope,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	prover_elements_gone(walk, stmt, scope, program, words)
 	prover_std_ensures_after(walk, stmt, scope, words)
@@ -18832,7 +18860,7 @@ fn prover_elements_gone(
 	stmt: ref Stmt,
 	mut scope: ProverScope,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	let mut gone: Vec[String] = []
 	// **A named property goes where its argument may change** (ADR-381 D1):
@@ -18890,7 +18918,7 @@ fn prover_elements_past(
 	head: ref Expr,
 	mut scope: ProverScope,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	unaliased: fn(ref String) -> String sync,
@@ -18936,10 +18964,10 @@ fn prover_elements_past(
 fn prover_loop_elements(
 	mut walk: ProverWalk,
 	body: ref Block,
-	counters: ref Vec[winnow_grammar::Symbol],
+	counters: ref Vec[parsing::Symbol],
 	mut scope: ProverScope,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	let mut gone: Vec[String] = []
 	// A named property a loop's body may change goes before it (ADR-381
@@ -18986,7 +19014,7 @@ fn prover_mutable_list(
 	ty: ref Type?,
 	value: ref Expr,
 	mut scope: ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	let length = length_of(n)
 	match value {
@@ -19018,7 +19046,7 @@ fn prover_list_length(
 	n: String,
 	value: ref Expr,
 	mut scope: ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	match value {
 		Expr::ListRepeat { .. } => {},
@@ -19056,7 +19084,7 @@ fn prover_built_length(
 	n: String,
 	value: ref Expr,
 	mut scope: ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	let (chosen, yes, no) = match value {
 		Expr::If { cond, then_branch, else_branch, .. } => {
@@ -19110,7 +19138,7 @@ fn prover_listed(
 	walk: ref ProverWalk,
 	ty: ref Type?,
 	span: Span,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	if ty != null {
 		let t = ty ?? return false
@@ -19127,7 +19155,7 @@ fn prover_mapped_length(
 	listed: bool,
 	value: ref Expr,
 	mut scope: ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	if !listed {
 		return
@@ -19151,7 +19179,7 @@ fn prover_mapped_length(
 }
 
 /// The list `xs` of `xs.iter()` and of `map`s over it.
-fn mapped_list(e: ref Expr, words: ref winnow_grammar::InternerContext) -> Expr? {
+fn mapped_list(e: ref Expr, words: ref parsing::InternerContext) -> Expr? {
 	return match e {
 		Expr::MethodCall { receiver, method, args, .. } => {
 			let named = words.resolve(method)
@@ -19178,7 +19206,7 @@ fn prover_follow_lengths(
 	span: Span,
 	mut scope: ProverScope,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	match stmt {
 		Stmt::While { .. } => return,
@@ -19223,7 +19251,7 @@ fn prover_list_given(
 	stmt: ref Stmt,
 	list: String,
 	mut scope: ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	let value = match stmt {
 		Stmt::Assign { target, op, value } => {
@@ -19273,7 +19301,7 @@ fn prover_length_set(
 	list: String,
 	span: Span,
 	mut scope: ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	let expr = match stmt {
 		Stmt::Expr(e) => e,
@@ -19369,7 +19397,7 @@ fn prover_lengths_changed(
 	body: ref Block,
 	scope: ref ProverScope,
 	readers: ref collections::BTreeSet[String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	for m in scope.mutables {
 		if m.ends_with(".len()") {
@@ -19388,7 +19416,7 @@ fn prover_else_lengths_changed(
 	else_branch: ref Block?,
 	scope: ref ProverScope,
 	readers: ref collections::BTreeSet[String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	let block = else_branch ?? return
 	prover_lengths_changed(changed, block, scope, readers, words)
@@ -19490,7 +19518,7 @@ fn prover_walked_length(
 	mut walk: ProverWalk,
 	iter: ref Expr,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64? {
 	match iter {
 		Expr::Index { index, .. } => {
@@ -19537,7 +19565,7 @@ fn prover_length_follows(
 	cond: ref Expr,
 	body: ref Block,
 	readers: ref collections::BTreeSet[String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	if !n.ends_with(".len()") {
 		return true
@@ -19554,7 +19582,7 @@ fn prover_length_follows(
 fn prover_path_assigned(
 	body: ref Block,
 	path: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for name in assigned_in(body, words) {
 		if path_within(path, name) {
@@ -19573,7 +19601,7 @@ fn prover_loop_keeps(
 	changed: ref collections::BTreeSet[String],
 	body: ref Block,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	let length = length_of(n)
 	return scope.ints.contains(length) && !changed.contains(length) && !rebinds(body, n, words)
@@ -19613,8 +19641,8 @@ fn prover_an_unsafe(stmt: ref Stmt) -> bool {
 }
 
 fn prover_symbol_text(
-	symbol: ref winnow_grammar::Symbol?,
-	words: ref winnow_grammar::InternerContext,
+	symbol: ref parsing::Symbol?,
+	words: ref parsing::InternerContext,
 ) -> String? {
 	let present = symbol ?? return null
 	return words.resolve(present).clone()
@@ -19625,7 +19653,7 @@ fn prover_symbol_text(
 fn prover_unsigned_element(
 	walk: ref ProverWalk,
 	value: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return match value {
 		Expr::Cast { expr, ty, .. } => ty.generics.is_empty()
@@ -19641,7 +19669,7 @@ fn prover_unsigned_element(
 
 /// Whether a parameter's type `ty` is a list of unsigned whole numbers:
 /// `Bytes`, a `Vec` or an `Array` of one.
-fn prover_unsigned_list(ty: ref Type, words: ref winnow_grammar::InternerContext) -> bool {
+fn prover_unsigned_list(ty: ref Type, words: ref parsing::InternerContext) -> bool {
 	let name = words.resolve(ty.name)
 	if name == "Bytes" {
 		return ty.generics.is_empty()
@@ -19662,7 +19690,7 @@ fn prover_typed_lambda(
 	mut walk: ProverWalk,
 	ty: ref Type?,
 	value: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	let t = ty ?? return
 	if t.code == null || t.is_nullable {
@@ -19694,7 +19722,7 @@ fn prover_typed_lambda_args(
 	callee: String?,
 	args: ref Vec[Expr],
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	let mut lambda = false
 	for arg in args {
@@ -19721,7 +19749,7 @@ fn prover_typed_lambda_args(
 /// the program's own `impl`; `null` where the program declares neither.
 fn prover_declared_params(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	callee: String,
 ) -> Vec[FnArg]? {
 	let cut = callee.rfind("::")
@@ -19761,7 +19789,7 @@ fn prover_let_typed(
 	walk: ref ProverWalk,
 	ty: ref Type?,
 	span: Span,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	asked: i64,
 ) -> bool {
 	if ty != null {
@@ -19782,7 +19810,7 @@ fn prover_let_typed(
 
 /// What a `let`'s written type says: `0` a whole number, `1` an unsigned
 /// one, `2` a list or text, which has a length, `3` a map.
-fn prover_typed(ty: ref Type?, words: ref winnow_grammar::InternerContext, asked: i64) -> bool {
+fn prover_typed(ty: ref Type?, words: ref parsing::InternerContext, asked: i64) -> bool {
 	let t = ty ?? return false
 	let name = words.resolve(t.name)
 	// An optional whole number is no whole number of the proof (#3870).
@@ -19841,7 +19869,7 @@ fn prover_known_calls(
 	expr: ref Expr,
 	scope: ref ProverScope,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	unaliased: fn(ref String) -> String sync,
@@ -19984,7 +20012,7 @@ fn prover_bit_range(
 	mut walk: ProverWalk,
 	expr: ref Expr,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> ProverBits? {
 	match expr {
 		Expr::Binary { op, lhs, rhs, .. } => {
@@ -20035,7 +20063,7 @@ fn prover_and_of_terms(
 	name: String,
 	value: ref Expr,
 	mut scope: ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	match value {
 		Expr::Binary { op, lhs, rhs, .. } => {
@@ -20081,7 +20109,7 @@ fn prover_constant_of(
 	mut walk: ProverWalk,
 	expr: ref Expr,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64? {
 	let term = lin_term(
 		expr,
@@ -20102,7 +20130,7 @@ fn prover_loop_bits(
 	scope: ref ProverScope,
 	changed: ref collections::BTreeSet[String],
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeMap[String, ProverBits] {
 	let mut out: collections::BTreeMap[String, ProverBits] = collections::BTreeMap()
 	for n in changed {
@@ -20125,7 +20153,7 @@ fn prover_assigns_inside(
 	name: String,
 	bounds: ref ProverBits,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for stmt in block.stmts {
 		match stmt.node {
@@ -20182,7 +20210,7 @@ fn prover_assigns_inside(
 /// Of the ledgers, only the names the program calls: nothing asks for another.
 fn prover_value_readers(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	readers: ref collections::BTreeSet[String],
 	own: ref Ledger,
 	library: ref Ledger,
@@ -20252,7 +20280,7 @@ fn prover_reads_only(contract: ref FnContract) -> bool sync {
 fn prover_length_keepers(
 	program: ref Program,
 	readers: ref collections::BTreeSet[String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let mut keepers = readers.clone()
 	let mut candidates: Vec[String] = []
@@ -20313,7 +20341,7 @@ fn prover_length_keepers(
 
 fn prover_readers(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let mut readers: collections::BTreeSet[String] = collections::BTreeSet()
 	for item in program.items {
@@ -20353,7 +20381,7 @@ fn prover_loop_rules(
 	scope: ref ProverScope,
 	changed: ref collections::BTreeSet[String],
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
 ) -> Vec[i64] {
 	let mut kept: Vec[i64] = []
@@ -20458,7 +20486,7 @@ fn prover_rule_bindings(
 	stmt: ref Stmt,
 	state: ref ProverState,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeMap[String, String],
 ) {
 	for expr in check_visit_stmt(stmt) {
@@ -20499,7 +20527,7 @@ fn prover_keeps_rule(
 	paths: ref Vec[String],
 	state: ref ProverState,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for written in paths {
 		let counted = written.ends_with(".len()")
@@ -20555,7 +20583,7 @@ fn prover_keeps_rule(
 fn prover_own_rules(
 	owner: String,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> (collections::BTreeSet[String], Vec[Expr]) {
 	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut claims: Vec[Expr] = []
@@ -20599,7 +20627,7 @@ fn prover_mutable_fields(
 	literal: String?,
 	span: Span,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 ) {

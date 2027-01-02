@@ -1,0 +1,35 @@
+// A change through a bound needs `mut` on the parameter, also where another
+// type has a method of that name that changes nothing (#5900).
+trait Counted {
+	fn up(mut self, by: i64) -> i64 sync
+}
+
+struct Tally {
+	n: i64,
+}
+
+impl Counted for Tally {
+	fn up(mut self, by: i64) -> i64 sync {
+		self.n += by
+		return self.n
+	}
+}
+
+// Has a method of the same name that changes nothing.
+struct Ladder {
+	steps: i64,
+}
+
+impl Ladder {
+	fn up(self, by: i64) -> i64 sync {
+		return self.steps + by
+	}
+}
+
+fn once_up[C: Counted](c: C) -> i64 sync {
+	return c.up(1)
+}
+
+fn main() throws {
+	println(f"{once_up(Tally { n: 10 })} {Ladder { steps: 4 }.up(1)}")
+}

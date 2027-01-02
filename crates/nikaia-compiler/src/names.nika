@@ -18,11 +18,12 @@
 // a `dsl` body, inside `asm` - every word of the raw text counts as one.
 
 use std::collections
+use std::parsing
 
 /// Every name `expr` mentions, added to `out`.
 pub fn names_in(
 	expr: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
 	match expr {
@@ -210,7 +211,7 @@ pub fn names_in(
 /// with each other.
 pub fn names_in_block(
 	block: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
 	for stmt in block.stmts {
@@ -223,7 +224,7 @@ pub fn names_in_block(
 /// folds. The rules it calls are counted too, as a call's name is anywhere.
 pub fn names_in_grammar(
 	def: ref GrammarDef,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
 	for rule in def.rules {
@@ -236,7 +237,7 @@ pub fn names_in_grammar(
 
 fn names_in_alternatives(
 	alts: ref Vec[GrammarAlt],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
 	for alt in alts {
@@ -247,7 +248,7 @@ fn names_in_alternatives(
 
 fn names_in_pattern(
 	pattern: ref Pattern,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
 	match pattern {
@@ -335,7 +336,7 @@ fn names_in_pattern(
 /// the caller's to ask.
 pub fn diamond_waiters(
 	block: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeMap[i64, i64] {
 	let mut out: collections::BTreeMap[i64, i64] = collections::BTreeMap()
 	let count = block.stmts.len() as i64
@@ -392,7 +393,7 @@ pub fn diamond_waiters(
 /// caller's to ask.
 pub fn received_reads(
 	block: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[i64] {
 	let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
 	let count = block.stmts.len() as i64
@@ -425,7 +426,7 @@ pub fn received_reads(
 
 /// The name of `let x = async e`, one name and no fallback; `null` for any
 /// other statement.
-fn diamond_bare_binding(stmt: ref Stmt, words: ref winnow_grammar::InternerContext) -> String? {
+fn diamond_bare_binding(stmt: ref Stmt, words: ref parsing::InternerContext) -> String? {
 	return match stmt {
 		Stmt::Let { names, value, .. } => match value {
 			Expr::Async(_, _, _, _, _) if names.len() == 1 => words.resolve(names[0]).clone(),
@@ -457,7 +458,7 @@ fn diamond_starts_a_task(stmt: ref Stmt) -> bool {
 /// (`contracts::send`, of a task body's statements).
 pub fn names_in_statement(
 	stmt: ref Stmt,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
 	match stmt {
@@ -490,7 +491,7 @@ pub fn names_in_statement(
 
 fn maybe_names_in(
 	expr: ref Expr?,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
 	names_in(expr ?? return, words, out)
@@ -498,7 +499,7 @@ fn maybe_names_in(
 
 fn maybe_names_in_block(
 	block: ref Block?,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
 	names_in_block(block ?? return, words, out)
@@ -506,7 +507,7 @@ fn maybe_names_in_block(
 
 fn maybe_names_in_pattern(
 	pattern: ref Spanned[Pattern]?,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
 	let inner = pattern ?? return
@@ -514,8 +515,8 @@ fn maybe_names_in_pattern(
 }
 
 fn a_symbol(
-	name: winnow_grammar::Symbol?,
-	words: ref winnow_grammar::InternerContext,
+	name: parsing::Symbol?,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
 	let named = name ?? return

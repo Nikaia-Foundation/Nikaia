@@ -140,6 +140,41 @@ a failure otherwise passes on without a line, and makes errors the one place
 where a type with parameters is less than a type. A program that has no such
 error pays nothing.
 
+### D9 — Over an open set, `match error` names a type with parameters with its arguments
+
+(December 30, 2026, supervisor, by "Obvious: the supervisor decides".)
+A function that is given code that fails does not know that code's set: it is
+settled per call ([ADR-error-sets-1](adr-error-sets-1.md) D1). An arm that takes
+an error out of such a set says which one, written as the type is written
+everywhere else:
+
+```nika,ignore
+pub fn alternative[O, E](mut input: In, rule: fn(mut input: In) -> O sync throws) -> O? sync throws {
+    let start = input.at
+    return rule(input) catch {
+        match error {
+            Mode[E]::Back(_) => {
+                input.at = start
+                null
+            }
+            else => throw error
+        }
+    }
+}
+```
+
+A struct is written so too, `Slow[E] { n }`. The arm takes that type and no
+other: `Mode[String]` in the set of a call that bound `E` to `ParseError` goes
+to `else`. The bare name over an open set is refused with `NK2737`, whose help
+writes the brackets; where the set is known, the bare name stays, and its
+arguments come from the set (D3, D8). Brackets are written in a pattern only:
+a value takes its arguments from what builds it, or from the type on its `let`.
+
+The alternative was to let the bare name mean every `Mode` in the set. The
+payload then has no type in the body, which is checked once for all callers;
+and code lowered without its callers, as `std` is, has no arguments to write
+out. A program that catches no such error pays nothing.
+
 ## 5. Consequences
 
 * ADR-295 §6 no longer lists generic enums as open.

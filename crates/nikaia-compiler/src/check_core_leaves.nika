@@ -8,6 +8,7 @@
 // the hubs `check_core_expr` and `host.block`.
 
 use std::collections
+use std::parsing
 
 /// The field of `self` that `value` reads, where it is `self.<field>`.
 fn check_core_field_of_self(world: ref CheckWorld, value: ref Expr) -> String? {
@@ -838,6 +839,14 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 	// #2214), or a copy where there is no owner to count: nothing is taken
 	// out of the borrowed `Bytes`.
 	if !handed_back && state.facts.bytes_cuts.contains(node_key(value)) {
+		return
+	}
+	// **So is one a function hands back as a `Bytes` of its own** (#6265):
+	// `return h[..<n]` after `let h = head(b)` is written as a copy
+	// (`a_text_bytes_kept`), as `return head(b)[..<n]` is.
+	if handed_back
+		&& state.flow.lambda_returns.len() == 0
+		&& state.a_cut_of_a_lent_bytes(world, value) {
 		return
 	}
 	let mut notes: Vec[String] = [f"`{root}` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), and `{path}` is a `{ty.shown()}`. Giving it away would take a piece out of something this function doesn't own."]
@@ -2279,8 +2288,8 @@ fn check_core_lambda[H: CheckHost](
 	world: ref CheckWorld,
 	host: ref H,
 	id: i64,
-	params: ref Vec[winnow_grammar::Symbol],
-	mutable: ref Vec[winnow_grammar::Symbol],
+	params: ref Vec[parsing::Symbol],
+	mutable: ref Vec[parsing::Symbol],
 	body: ref Block,
 	given: ref Vec[Ty],
 	promised: ref CheckPromises,
@@ -2308,7 +2317,7 @@ fn check_core_lambda[H: CheckHost](
 	state.flow.at_a_std_lambda = false
 	let first = if frame.len() > 0 { frame[0].id } else { -1 }
 	let depth = state.scope.len() as i64
-	state.repeats.push(CheckRepeats::a_lambda(depth, id))
+	state.repeats.push(CheckRepeats::a_lambda(depth, id, promised.once))
 	state.scope.push(frame)
 	// The other door into a lambda's body, with the same boundary as `expr`'s.
 	let saved = state.enter_boundary("lambda")
@@ -2952,6 +2961,16 @@ fn check_core_returns[H: CheckHost](
 		// text pass made a view (#1368): its read is known once checked.
 		if !lending
 			&& state.a_made_element_lent(world, given, state.expected?.clone() ?? Ty::Unknown) {
+			lending = true
+			check_core_a_return_lent(state, world, given, span, in_an_expression)
+		}
+		// **A part of what a call hands back as a view is lent** (#5962), as a
+		// part of a `ref` parameter is.
+		if !lending
+			&& !refused
+			&& !found.is_a_view()
+			&& (state.expected?.is_a_view() ?? false)
+			&& state.a_part_of_a_lent_result(world, given) {
 			lending = true
 			check_core_a_return_lent(state, world, given, span, in_an_expression)
 		}

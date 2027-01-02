@@ -248,7 +248,7 @@ impl CxJava {
         self.classes.insert(nikaia_std::block::Text::from(owner.to_string()), list);
     }
     pub fn empty() -> CxJava { CxJava { functions: vec![], classes: collections::BTreeMap::new(), handles: vec![], callbacks: vec![] } }
-    pub fn entry(&mut self, words: &winnow_grammar::InternerContext, ctx: &CxCtx, entry: &CxEntry, symbol: &str, text_out: bool) {
+    pub fn entry(&mut self, words: &parsing::InternerContext, ctx: &CxCtx, entry: &CxEntry, symbol: &str, text_out: bool) {
         #[allow(unused_mut)] let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         #[allow(unused_mut)] let mut layouts: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
         #[allow(unused_mut)] let mut before: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut layouts = layouts;

@@ -1,0 +1,39 @@
+// A function that pauses, or whose lambda decides it, reaches itself again:
+// directly, and in a lambda it hands on.
+use std::time
+
+fn twice(body: fn(n: i64) -> i64) -> i64 sync(body) {
+	return body(1) + body(2)
+}
+
+fn straight(n: i64, leaf: fn(n: i64) -> i64) -> i64 sync(leaf) {
+	if n <= 0 {
+		return leaf(n)
+	}
+	return straight(n - 1, leaf) + 1
+}
+
+fn down(n: i64, leaf: fn(n: i64) -> i64) -> i64 sync(leaf) {
+	if n <= 0 {
+		return leaf(n)
+	}
+	return twice(fn(k) { down(n - 1, leaf) + k })
+}
+
+fn slept(n: i64) -> i64 {
+	if n <= 0 {
+		time::sleep(1.millis())
+		return 1
+	}
+	return twice(fn(k) { slept(n - 1) + k })
+}
+
+fn main() throws {
+	println(f"{straight(2, fn(n) { n + 1 })}")
+	println(f"{down(2, fn(n) { n + 1 })}")
+	println(f"{down(1, fn(n) {
+		time::sleep(1.millis())
+		n + 1
+	})}")
+	println(f"{slept(2)}")
+}

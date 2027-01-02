@@ -123,6 +123,7 @@ impl NodeId {
     ///
     /// Two `u32`, not the tree's `Span`: this module is part of every
     /// program's `std`, which has no `tools`.
+    #[inline]
     pub fn at(self, start: u32, end: u32) -> NodeId {
         if self.start != NO_SPAN {
             return self;
@@ -136,6 +137,7 @@ impl NodeId {
 
     /// Where the node was read, if a rule said so and the pass has not
     /// numbered it yet: its first byte and the byte after it.
+    #[inline]
     pub fn span(self) -> Option<(u32, u32)> {
         (self.start != NO_SPAN).then_some((self.start, self.end))
     }

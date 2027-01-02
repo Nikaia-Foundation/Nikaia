@@ -113,7 +113,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
-    pub(crate) fn collect_parameters(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: winnow_grammar::Symbol, generics: &[GenericParam]) -> collections::BTreeSet<String> {
+    pub(crate) fn collect_parameters(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: parsing::Symbol, generics: &[GenericParam]) -> collections::BTreeSet<String> {
         #[allow(unused_mut)] let mut order: Vec<String> = vec![];
         let mut parameters: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut order = order;
         let mut bounds: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut order = order;
@@ -124,7 +124,7 @@ impl CheckState {
                 let mut traits: Vec<String> = vec![];
                 traits.reserve(generic.bounds.iter().size_hint().0); for bound in generic.bounds.iter() {
                     let bound = *bound;
-                    traits.push(nikaia_std::block::Text::from(world.words.resolve(bound).to_string()));
+                    traits.push(nikaia_std::block::Text::from(world.words.resolve(&bound).to_string()));
                 }
                 bounds.insert(world.here.text(generic.name), traits);
             }
@@ -136,7 +136,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
-    pub(crate) fn collect_struct(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, beside: &collections::BTreeMap<String, Vec<Ty>>, name: winnow_grammar::Symbol, generics: &[GenericParam], fields: &[FieldDef], span: &Span) {
+    pub(crate) fn collect_struct(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, beside: &collections::BTreeMap<String, Vec<Ty>>, name: parsing::Symbol, generics: &[GenericParam], fields: &[FieldDef], span: &Span) {
         let parameters = self.collect_parameters(world, name, generics);
         for field in fields.iter() { self.nameable(&world.here.text(field.name), &field.span, "a field"); }
         let mut held: Vec<FieldContract> = vec![];
@@ -154,7 +154,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn collect_enum(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, beside: &collections::BTreeMap<String, Vec<Ty>>, name: winnow_grammar::Symbol, generics: &[GenericParam], variants: &[EnumVariant], span: &Span) {
+    pub(crate) fn collect_enum(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, beside: &collections::BTreeMap<String, Vec<Ty>>, name: parsing::Symbol, generics: &[GenericParam], variants: &[EnumVariant], span: &Span) {
         let own = world.here.text(name);
         let parameters = self.collect_parameters(world, name, generics);
         self.nameable(&own, span, "an enum");

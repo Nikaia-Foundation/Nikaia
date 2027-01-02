@@ -1,5 +1,5 @@
 // Known defect: a group after a grammar pattern is read as call values when it begins with a repeat (#6052)
-use std::winnow_grammar
+use std::parsing
 
 grammar Shout {
 	// A built-in takes no values, so the group is a pattern of its own.

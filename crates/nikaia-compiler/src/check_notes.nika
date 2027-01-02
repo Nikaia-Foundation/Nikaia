@@ -8,6 +8,7 @@
 // and the one error a call throws.
 
 use std::collections
+use std::parsing
 
 fn note_seq_shape(ty: ref Ty) -> Shape? {
 	return match ty {
@@ -60,7 +61,7 @@ impl CheckState {
 		ref mut self,
 		world: ref CheckWorld,
 		on: ref Ty,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		contract: ref FnContract,
 		found: ref Vec[Ty],
 		span: ref Span,
@@ -139,7 +140,9 @@ impl CheckState {
 		if self.flow.guarded == null || self.flow.task_probe || gained.len() == 0 {
 			return
 		}
-		let named = names_listed(gained)
+		// A parameter is told of by its name, without the ledger's `$`.
+		let shown: Vec[String] = gained.iter().map(fn(error) { error.replace("$", "") }).collect()
+		let named = names_listed(shown)
 		let notes: Vec[String] = [
 			f"`{key}` couldn't throw {named} when this handler was written. A `catch` takes everything that reaches it, so it handles the new error the same way as the others.",
 			"Nothing is wrong: this is just to let you know. Once the updated `nikaia.contracts` is committed, you won't see this note again.",
@@ -406,8 +409,8 @@ impl CheckState {
 	fn lambda_parameter(
 		ref mut self,
 		world: ref CheckWorld,
-		name: winnow_grammar::Symbol,
-		mutable: ref Vec[winnow_grammar::Symbol],
+		name: parsing::Symbol,
+		mutable: ref Vec[parsing::Symbol],
 		ty: Ty,
 		span: ref Span,
 	) -> CheckLocal sync {
@@ -494,14 +497,16 @@ impl CheckState {
 		}
 		let key = world.here.unaliased(name)
 		let contract = ledger_function(world, key) ?? return null
-		if contract.fails_with.len() == 1 && contract.fails_with[0] != "?" {
-			return Ty::Named { name: contract.fails_with[0].clone(), args: [], view: false }
+		if contract.fails_with.len() == 1
+			&& contract.fails_with[0] != "?"
+			&& !contract.fails_with[0].contains("$") {
+			return error_named(contract.fails_with[0])
 		}
 		return null
 	}
 }
 
-fn note_joined(world: ref CheckWorld, segments: ref Vec[winnow_grammar::Symbol]) -> String {
+fn note_joined(world: ref CheckWorld, segments: ref Vec[parsing::Symbol]) -> String {
 	let mut parts: Vec[String] = []
 	for segment in segments {
 		parts.push(world.words.resolve(segment).clone())

@@ -35,6 +35,7 @@ pub fn keep_marks_check(
 	if !lent_code.is_empty() {
 		keep_marks_of_lambdas_in(view, lent_code, own, library, indexes, resolved, holes_of, out)
 	}
+	once_marks_check(view, own, library, indexes, out)
 	let traits = keep_marks_of_traits(view, beside)
 	for item in view.items {
 		match item.node {
@@ -303,6 +304,7 @@ fn keep_marks_of_closure(
 								mutable: false,
 								is_ref: false,
 								keep: false,
+								once: false,
 								is_comptime: false,
 								maybe_comptime: false,
 								from_param: null,
@@ -567,6 +569,10 @@ fn keep_marks_past_trait(
 					continue
 				}
 				if arg.keep || arg.mutable {
+					continue
+				}
+				// The trait says `once`: keeping it is `NK2738` (`once_marks_check`).
+				if once_of_trait(own, library, at_trait, at - 1) {
 					continue
 				}
 				// A trait of another package runs a value handed over by its

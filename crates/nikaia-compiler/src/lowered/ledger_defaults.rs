@@ -21,14 +21,14 @@ pub(crate) fn ld_variant_named(ledger: &Ledger, library: &Ledger, name: &str, wo
     None
 }
 
-pub(crate) fn ld_argument_text(ledger: &Ledger, library: &Ledger, words: &winnow_grammar::InternerContext, ty: &Ty, argument: &Expr, computed: &mut impl ::core::ops::FnMut(&Ty, &Expr) -> Option<String>) -> Option<String> {
+pub(crate) fn ld_argument_text(ledger: &Ledger, library: &Ledger, words: &parsing::InternerContext, ty: &Ty, argument: &Expr, computed: impl ::core::ops::FnOnce(&Ty, &Expr) -> Option<String>) -> Option<String> {
     if a_literal(argument) { return Some(default_text(argument)); }
     match argument {
         Expr::Variable(word, _) => {
             let word = *word;
             match ty {
                 Ty::Named { name, .. } => {
-                    let spelled = nikaia_std::block::Text::from(words.resolve(word).to_string());
+                    let spelled = nikaia_std::block::Text::from(words.resolve(&word).to_string());
                     let variant = ld_variant_named(ledger, library, name, &spelled);
                     if variant.is_some() {
                         let shown = nikaia_std::index::or(variant, || "".into());
@@ -43,7 +43,7 @@ pub(crate) fn ld_argument_text(ledger: &Ledger, library: &Ledger, words: &winnow
     computed(ty, argument)
 }
 
-pub fn attribute_value(ledger: &Ledger, library: &Ledger, words: &winnow_grammar::InternerContext, name: &str, attribute: &Attribute, computed: &mut impl ::core::ops::FnMut(&Ty, &Expr) -> Option<String>) -> Option<String> {
+pub fn attribute_value(ledger: &Ledger, library: &Ledger, words: &parsing::InternerContext, name: &str, attribute: &Attribute, computed: &mut impl ::core::ops::FnMut(&Ty, &Expr) -> Option<String>) -> Option<String> {
     let found = match ld_type_named(ledger, library, name) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut position: i64 = 0;
     let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -57,7 +57,7 @@ pub fn attribute_value(ledger: &Ledger, library: &Ledger, words: &winnow_grammar
             let mut given: i64 = -1;
             let mut at: i64 = 0;
             for option in attribute.config.iter() {
-                if given < 0 && words.resolve(option.name) == field.name { given = at; }
+                if given < 0 && words.resolve(&option.name) == field.name { given = at; }
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
             if given >= 0 { value = match ld_argument_text(ledger, library, words, &field.ty, &(&attribute.config[nikaia_std::index::at(given)]).value, &mut *computed) { Some(__nikaia_value) => __nikaia_value, None => return None }; } else { value = nikaia_std::block::Text::from(field.default.to_string()); }
@@ -90,7 +90,7 @@ pub(crate) fn ld_columns(ledger: &Ledger) -> Vec<String> {
     out.reserve(ledger.functions.iter().size_hint().0); for (_, contract) in ledger.functions.iter() {
         let borrows = nikaia_std::block::Text::from(contract.borrows.join("\n"));
         let stores = nikaia_std::block::Text::from(contract.stores.join("\n"));
-        out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = borrows, __nikaia_f1 = contract.returns, __nikaia_f2 = stores] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} | {} | {}", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+        out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = borrows, __nikaia_f1 = contract.returns, __nikaia_f2 = contract.returns_nothing, __nikaia_f3 = stores] 14 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f3), "{} | {} | {} | {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3));
     }
     out
 }
@@ -119,16 +119,17 @@ pub(crate) fn result_sources_written(ledger: &mut Ledger, sources: &[ResultSourc
     let mut changed = false;
     for source in sources.iter() {
         let contract = match nikaia_std::index::get_mut(&mut ledger.functions, &source.key) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if contract.borrows != source.borrows || contract.returns != source.returns {
+        if contract.borrows != source.borrows || contract.returns != source.returns || contract.returns_nothing != source.nothing {
             changed = true;
             contract.borrows = source.borrows.copy_owned();
             contract.returns = nikaia_std::block::Text::from(source.returns.to_string());
+            contract.returns_nothing = source.nothing;
         }
     }
     changed
 }
 
-pub(crate) fn write_result_sources(ledger: &mut Ledger, units: i64, whole: i64, package: &mut impl ::core::ops::FnMut(&Ledger) -> ResultPackage, columns: &mut impl ::core::ops::FnMut(&[i64], &Ledger, &ResultPackage) -> Vec<ResultColumns>, stored: &mut impl ::core::ops::FnMut(i64, &Ledger, &ResultPackage) -> Vec<PlacesStored>) {
+pub(crate) fn write_result_sources(ledger: &mut Ledger, units: i64, whole: i64, package: impl ::core::ops::FnOnce(&Ledger) -> ResultPackage, columns: &mut impl ::core::ops::FnMut(&[i64], &Ledger, &ResultPackage) -> Vec<ResultColumns>, stored: &mut impl ::core::ops::FnMut(i64, &Ledger, &ResultPackage) -> Vec<PlacesStored>) {
     let shared = package(&ledger);
     let mut before = ld_columns(&ledger);
     let mut size: i64 = 1;

@@ -10,6 +10,20 @@ impl EmitState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn emit_item_both<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, item: &Spanned<Item>) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+        self.emit_item(world, walk, out, host, item)?;
+        let twice = match &item.node {
+            Item::Fn { name, receiver, .. } => { let name = *name; receiver.is_none() && name.is_some() && self.has_a_sync_form(emit_text(world, match name { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) })) },
+            _ => false,
+        };
+        if !twice { return Ok(()); }
+        let form = EmitWorld { words: world.words, aliases: world.aliases, items: world.items, library: world.library, own_methods: world.own_methods, library_methods: world.library_methods, weights: world.weights, spans: world.spans, origin: world.origin, sync_form: true };
+        out.push("\n");
+        self.emit_item(&form, walk, out, host, item)?;
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub fn emit_program<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, whole: bool) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         if whole { self.emit_program_preamble(world, out); }
         self.emit_program_shadow_types(world, out);
@@ -33,7 +47,7 @@ impl EmitState {
                     if check_fn_is_key(on) && self.takes_a_function(&shape) { walk.slotted = check_walk_names(&walked).len() > 1; }
                     let copy = self.copied_item(world, item, &shape, &walked, on);
                     host.refuse_unwritten_item(&copy)?;
-                    self.emit_item(world, walk, out, host, &copy)?;
+                    self.emit_item_both(world, walk, out, host, &copy)?;
                     walk.specialising = None;
                     walk.slotted = false;
                     out.record(&item.span, st);
@@ -53,13 +67,13 @@ impl EmitState {
             }
             let st = out.mark();
             host.refuse_unwritten_item(item)?;
-            self.emit_item(world, walk, out, host, item)?;
+            self.emit_item_both(world, walk, out, host, item)?;
             out.record(&item.span, st);
             out.push("\n");
             if self.emit_program_instanced(world, &item.node) {
                 walk.instance = true;
                 let again = out.mark();
-                self.emit_item(world, walk, out, host, item)?;
+                self.emit_item_both(world, walk, out, host, item)?;
                 walk.instance = false;
                 out.record(&item.span, again);
                 out.push("\n");
@@ -68,7 +82,7 @@ impl EmitState {
             if owned != "" {
                 walk.owned_param = owned;
                 let again = out.mark();
-                self.emit_item(world, walk, out, host, item)?;
+                self.emit_item_both(world, walk, out, host, item)?;
                 walk.owned_param = String::from("");
                 out.record(&item.span, again);
                 out.push("\n");
@@ -95,7 +109,7 @@ impl EmitState {
             Item::Fn { name, args, .. } => {
                 let name = *name;
                 let held = match name { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-                nikaia_std::block::Text::from(world.words.resolve(held).to_string())
+                nikaia_std::block::Text::from(world.words.resolve(&held).to_string())
             },
             _ => return Ok(()),
         };
@@ -115,7 +129,7 @@ impl EmitState {
                 walk.field_owners.insert(nikaia_std::block::Text::from(parameter.to_string()), nikaia_std::block::Text::from(on.to_string()));
                 let st = out.mark();
                 host.refuse_unwritten_item(item)?;
-                self.emit_item(world, walk, out, host, item)?;
+                self.emit_item_both(world, walk, out, host, item)?;
                 out.record(&item.span, st);
                 out.push("\n");
                 walk.field_names.remove(nikaia_std::index::as_text(&parameter));
@@ -135,7 +149,7 @@ impl EmitState {
             Item::Fn { name, .. } => {
                 let name = *name;
                 let held = match name { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-                nikaia_std::block::Text::from(world.words.resolve(held).to_string())
+                nikaia_std::block::Text::from(world.words.resolve(&held).to_string())
             },
             _ => return Ok(()),
         };
@@ -160,7 +174,7 @@ impl EmitState {
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             let st = out.mark();
             host.refuse_unwritten_item(item)?;
-            self.emit_item(world, walk, out, host, item)?;
+            self.emit_item_both(world, walk, out, host, item)?;
             out.record(&item.span, st);
             out.push("\n");
             walk.value_copy = None;
@@ -176,10 +190,7 @@ impl EmitState {
             out.push(&nikaia_std::block::Text::from(EMIT_PROGRAM_GLOB_SHADOWING.to_string()));
             if self.kani.is_some() { out.push(&nikaia_std::block::Text::from(EMIT_PROGRAM_KANI_FEATURES.to_string())); }
         }
-        if self.uses_driver(world) {
-            out.push("use winnow_grammar::rt::Parallelism;\n");
-            out.push("use winnow_grammar::ParseContext;\n");
-        }
+        if self.uses_driver(world) { out.push("use nikaia_std::parser_runtime::Parallelism;\n"); }
         if !self.is_std {
             out.push("#[allow(unused_imports)]\npub use nikaia_std::prelude::*;\n");
             out.push(&block_types_import(self.on_block_types()));

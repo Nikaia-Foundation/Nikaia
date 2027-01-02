@@ -1,0 +1,38 @@
+/// A step that views its text and owns its state, and a state that wraps
+/// another: used by `src/wrapped_beside_caller.nika` and
+/// `tests/a_value_moved_into_a_struct_of_another_file_is_no_view.nika`.
+pub struct WrappedStep[C] {
+	pub source: Bytes,
+	pub at: i64,
+	pub state: C,
+}
+
+impl[C] WrappedStep[C] {
+	pub fn new(source: Bytes, keep state: C) -> WrappedStep[C] sync {
+		return WrappedStep { source: source, at: 0, state: state }
+	}
+}
+
+/// Room a list gives back and the next one takes.
+pub struct WrappedRoom {
+	pub free: Vec[i64],
+}
+
+/// What was collected, of a type its constructor's room says nothing about.
+pub struct WrappedSink[E] {
+	pub first: E?,
+	pub more: Vec[E],
+}
+
+impl[E] WrappedSink[E] {
+	pub fn from_room(mut room: WrappedRoom) -> WrappedSink[E] sync {
+		room.free = []
+		return WrappedSink { first: null, more: [] }
+	}
+}
+
+pub struct WrappedState[C, E, H] {
+	pub cx: C,
+	pub sink: WrappedSink[E],
+	pub shelf: H,
+}

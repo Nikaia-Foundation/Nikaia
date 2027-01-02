@@ -35,7 +35,7 @@ pub fn spelled(wrote: Wrote) -> String {
 
 /// The root an argument writes, where it is one the review wants to see:
 /// `Root::Anywhere`, or `Root::Dir("/")`, under whatever module path.
-fn written_root(names: ref winnow_grammar::InternerContext, arg: ref Expr) -> Wrote? {
+fn written_root(names: ref parsing::InternerContext, arg: ref Expr) -> Wrote? {
 	return match arg {
 		Expr::Path(segments, _) => if ends_with_variant(
 			names,
@@ -51,7 +51,7 @@ fn written_root(names: ref winnow_grammar::InternerContext, arg: ref Expr) -> Wr
 
 /// `Root::Dir("/")`, and no other directory.
 fn the_whole_filesystem(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	func: ref Expr,
 	args: ref Vec[Expr],
 ) -> Wrote? {
@@ -68,8 +68,8 @@ fn the_whole_filesystem(
 
 /// Whether a path ends `Root::<variant>`.
 fn ends_with_variant(
-	names: ref winnow_grammar::InternerContext,
-	segments: ref Vec[winnow_grammar::Symbol],
+	names: ref parsing::InternerContext,
+	segments: ref Vec[parsing::Symbol],
 	variant: String,
 ) -> bool {
 	let n = segments.len()
@@ -144,7 +144,7 @@ fn path_components(path: String) -> String? {
 /// **The directory a root argument writes** (ADR-trust-v1 D2):
 /// `Root::Dir("data")`'s literal, under whatever module path; null for any
 /// other root.
-pub fn root_dir(names: ref winnow_grammar::InternerContext, arg: ref Expr) -> String? {
+pub fn root_dir(names: ref parsing::InternerContext, arg: ref Expr) -> String? {
 	let (func, args) = match arg {
 		Expr::Call { func, args, .. } => (func, args),
 		else => return null,
@@ -175,7 +175,7 @@ pub fn root_position(contract: ref FnContract) -> i64 {
 /// D2), by the root its arguments write; null where none does.
 pub fn covered_call(
 	library: ref Ledger,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	source: String,
 	args: ref Vec[Expr],
 ) -> String? {
@@ -326,7 +326,7 @@ pub struct SourceCall {
 /// a provenance.
 pub fn source_calls(
 	program: ref Program,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	library: ref Ledger,
 	callees: ref collections::BTreeMap[i64, String],
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -359,7 +359,7 @@ pub fn source_calls(
 fn sc_block(
 	function: String,
 	block: ref Block,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	library: ref Ledger,
 	callees: ref collections::BTreeMap[i64, String],
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -380,7 +380,7 @@ fn sc_expr(
 	function: String,
 	expr: ref Expr,
 	at: i64,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	library: ref Ledger,
 	callees: ref collections::BTreeMap[i64, String],
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -487,7 +487,7 @@ pub fn main_parameters_source() -> String {
 /// says `args = true` in `[trust]` (ADR-trust-v1 D1), as `cli::args` is.
 pub fn takes_the_command_line(
 	program: ref Program,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 ) -> bool {
 	for item in program.items {
 		match item.node {
@@ -623,6 +623,7 @@ fn provenance(untrusted: bool) -> String {
 // attack.
 
 use std::collections
+use std::parsing
 
 /// What a value is made of: the bindings it reads, or `known: false` where
 /// something in it is never trusted.
@@ -648,7 +649,7 @@ struct MapEnv {
 	/// The private functions that stand alone (not `pub`, no type parameters,
 	/// not `extern`), with their number of parameters: the only ones whose
 	/// every caller is seen, so the only ones a map may pass through.
-	privates: collections::BTreeMap[winnow_grammar::Symbol, i64],
+	privates: collections::BTreeMap[parsing::Symbol, i64],
 	/// **The map fields this file follows** (ADR-010 D9, #1607), as
 	/// `Struct.field`: a field of a struct the file declares, not `pub` and
 	/// with no type parameters, whose type is written `HashMap[..]` or
@@ -703,7 +704,7 @@ pub struct MapPlan {
 /// A `let` that makes a map: the statement, the name, the binding.
 struct MapMade {
 	at: i64,
-	name: winnow_grammar::Symbol,
+	name: parsing::Symbol,
 	id: i64,
 }
 
@@ -722,7 +723,7 @@ struct MapWalk {
 	ret: String,
 	/// Each block's names, innermost last, to the binding they read; `-1` is
 	/// one never trusted (a parameter, a pattern's binding).
-	scopes: Vec[collections::BTreeMap[winnow_grammar::Symbol, i64]],
+	scopes: Vec[collections::BTreeMap[parsing::Symbol, i64]],
 	/// What each binding is given.
 	given: Vec[Vec[KeyDeps]],
 	made: Vec[MapMade],
@@ -731,7 +732,7 @@ struct MapWalk {
 	/// bound or returned, an assignment.
 	escapes: collections::BTreeSet[i64],
 	/// How often each name is bound in the body.
-	bound: collections::BTreeMap[winnow_grammar::Symbol, i64],
+	bound: collections::BTreeMap[parsing::Symbol, i64],
 	unread: bool,
 	/// The start of the statement walked.
 	at: i64,
@@ -840,7 +841,7 @@ fn mc_poison_function(mut classes: MapClasses, name: String, arity: i64) {
 /// program's own functions and its private ones.
 fn tm_env(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 ) -> MapEnv {
 	let mut env = MapEnv {
@@ -903,7 +904,7 @@ fn tm_env(
 }
 
 /// Whether a written type is `HashMap[..]` or `HashSet[..]`, by its last name.
-fn tm_a_map_type(ty: ref Type, words: ref winnow_grammar::InternerContext) -> bool {
+fn tm_a_map_type(ty: ref Type, words: ref parsing::InternerContext) -> bool {
 	if ty.is_view || ty.is_tuple {
 		return false
 	}
@@ -915,16 +916,16 @@ fn tm_a_map_type(ty: ref Type, words: ref winnow_grammar::InternerContext) -> bo
 
 /// The class position of a map field, by its name (#1607).
 fn tm_field_node(
-	name: winnow_grammar::Symbol,
-	words: ref winnow_grammar::InternerContext,
+	name: parsing::Symbol,
+	words: ref parsing::InternerContext,
 ) -> String {
 	return f"f:{words.resolve(name)}"
 }
 
 /// Whether `name` is the name of a map field the file follows.
 fn tm_a_map_field(
-	name: winnow_grammar::Symbol,
-	words: ref winnow_grammar::InternerContext,
+	name: parsing::Symbol,
+	words: ref parsing::InternerContext,
 	env: ref MapEnv,
 ) -> bool {
 	return env.field_names.contains(words.resolve(name))
@@ -934,9 +935,9 @@ fn tm_a_map_field(
 /// field, else nothing.
 fn tm_field_named(
 	receiver: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	env: ref MapEnv,
-) -> winnow_grammar::Symbol? {
+) -> parsing::Symbol? {
 	return match receiver {
 		Expr::Field { name, .. } => {
 			if tm_a_map_field(name, words, env) { name } else { null }
@@ -950,7 +951,7 @@ fn tm_field_named(
 /// and nothing unseen touches.
 pub fn trusted_maps(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 ) -> MapPlan {
 	let env = tm_env(program, words, library)
@@ -1048,8 +1049,8 @@ pub fn trusted_maps(
 }
 
 fn tm_remember(
-	name: winnow_grammar::Symbol?,
-	words: ref winnow_grammar::InternerContext,
+	name: parsing::Symbol?,
+	words: ref parsing::InternerContext,
 	mut own: collections::BTreeSet[String],
 ) {
 	let symbol = name ?? return
@@ -1061,13 +1062,13 @@ fn tm_walk_function(
 	alone: bool,
 	args: ref Vec[FnArg],
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	env: ref MapEnv,
 	mut classes: MapClasses,
 ) {
 	let ret = f"r:{fname}"
-	let mut first: collections::BTreeMap[winnow_grammar::Symbol, i64] = collections::BTreeMap()
+	let mut first: collections::BTreeMap[parsing::Symbol, i64] = collections::BTreeMap()
 	let mut walk = MapWalk {
 		nodes: [],
 		ret: ret.clone(),
@@ -1217,7 +1218,7 @@ fn tm_trusted_bindings(given: ref Vec[Vec[KeyDeps]]) -> collections::BTreeSet[i6
 }
 
 fn tm_bind(
-	name: winnow_grammar::Symbol,
+	name: parsing::Symbol,
 	given: ref KeyDeps,
 	node: String,
 	mut walk: MapWalk,
@@ -1235,20 +1236,20 @@ fn tm_bind(
 	return id
 }
 
-fn tm_opaque(name: winnow_grammar::Symbol, mut walk: MapWalk) {
+fn tm_opaque(name: parsing::Symbol, mut walk: MapWalk) {
 	tm_count_binding(name, walk)
 	let last = walk.scopes.len() - 1
 	walk.scopes[last].insert(name, -1)
 }
 
-fn tm_count_binding(name: winnow_grammar::Symbol, mut walk: MapWalk) {
+fn tm_count_binding(name: parsing::Symbol, mut walk: MapWalk) {
 	let before = walk.bound.get(name) ?? 0
 	walk.bound.insert(name, before + 1)
 }
 
 /// The binding a name reads here: `-2` where nothing binds it, `-1` where
 /// what binds it is never trusted.
-fn tm_resolve(name: winnow_grammar::Symbol, walk: ref MapWalk) -> i64 {
+fn tm_resolve(name: parsing::Symbol, walk: ref MapWalk) -> i64 {
 	let mut at = walk.scopes.len()
 	while at > 0 {
 		at = at - 1
@@ -1262,7 +1263,7 @@ fn tm_resolve(name: winnow_grammar::Symbol, walk: ref MapWalk) -> i64 {
 
 fn tm_walk_block(
 	block: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	env: ref MapEnv,
 	mut classes: MapClasses,
@@ -1393,7 +1394,7 @@ fn tm_private_callee(
 	func: ref Expr,
 	env: ref MapEnv,
 	walk: ref MapWalk,
-) -> winnow_grammar::Symbol? {
+) -> parsing::Symbol? {
 	return match func {
 		Expr::Variable(name, _) => {
 			if tm_resolve(name, walk) == -2 && env.privates.contains_key(name) {
@@ -1409,10 +1410,10 @@ fn tm_private_callee(
 /// What a call hands a private function: each argument is a value flowing
 /// into the parameter of its place.
 fn tm_call_args(
-	callee: winnow_grammar::Symbol,
+	callee: parsing::Symbol,
 	args: ref Vec[Expr],
 	config: ref Vec[ConfigArg],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	env: ref MapEnv,
 	mut classes: MapClasses,
@@ -1444,7 +1445,7 @@ fn tm_call_args(
 fn tm_flow(
 	sink: String,
 	value: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	env: ref MapEnv,
 	mut classes: MapClasses,
@@ -1485,7 +1486,7 @@ fn tm_flow(
 fn tm_into(
 	sink: String,
 	value: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	env: ref MapEnv,
 	mut classes: MapClasses,
@@ -1501,7 +1502,7 @@ fn tm_into(
 /// The map `receiver` names, if it names one: its binding, else `-1`.
 fn map_named(
 	receiver: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	walk: ref MapWalk,
 ) -> i64 {
 	return match receiver {
@@ -1517,7 +1518,7 @@ fn map_named(
 /// names bound here, and the blocks inside it walked with their own.
 fn tm_walk_expr(
 	expr: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	env: ref MapEnv,
 	mut classes: MapClasses,
@@ -1793,7 +1794,7 @@ fn tm_walk_expr(
 
 fn tm_all_deps(
 	items: ref Vec[Expr],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	env: ref MapEnv,
 	walk: ref MapWalk,
@@ -1812,7 +1813,7 @@ fn tm_all_deps(
 /// trusted.
 fn tm_deps_of(
 	value: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	env: ref MapEnv,
 	walk: ref MapWalk,
@@ -1897,7 +1898,7 @@ fn tm_call_deps(
 	func: ref Expr,
 	args: ref Vec[Expr],
 	config: ref Vec[ConfigArg],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	env: ref MapEnv,
 	walk: ref MapWalk,
@@ -1940,7 +1941,7 @@ fn tm_call_deps(
 }
 
 /// `HashMap()` and `HashSet()`, with nothing in the parentheses.
-fn is_a_map_made(value: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+fn is_a_map_made(value: ref Expr, words: ref parsing::InternerContext) -> bool {
 	return match value {
 		Expr::Call { func, args, .. } => {
 			if args.len() != 0 {
@@ -1997,7 +1998,7 @@ pub fn no_escapes() -> EscapePlan {
 /// The values every log sink of `program` escapes.
 pub fn escaped_sinks(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 ) -> EscapePlan {
 	let mut env = tm_env(program, words, library)
@@ -2034,7 +2035,7 @@ pub fn escaped_sinks(
 fn es_walk_function(
 	args: ref Vec[FnArg],
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	env: ref MapEnv,
 	mut plan: EscapePlan,
@@ -2048,7 +2049,7 @@ fn es_walk_function(
 		escaped: [],
 		returned: [],
 	}
-	let mut first: collections::BTreeMap[winnow_grammar::Symbol, i64] = collections::BTreeMap()
+	let mut first: collections::BTreeMap[parsing::Symbol, i64] = collections::BTreeMap()
 	let mut walk = MapWalk {
 		nodes: [],
 		ret: "r",
@@ -2142,7 +2143,7 @@ fn es_why(
 /// called by its name where nothing of the program's own hides it.
 fn es_sink_name(
 	func: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	env: ref MapEnv,
 	walk: ref MapWalk,
 ) -> String {
@@ -2167,7 +2168,7 @@ fn es_sink_call(
 	func: ref Expr,
 	args: ref Vec[Expr],
 	config: ref Vec[ConfigArg],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	env: ref MapEnv,
 	mut walk: MapWalk,
@@ -2192,7 +2193,7 @@ fn es_sink_call(
 fn es_value(
 	sink: String,
 	value: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	env: ref MapEnv,
 	mut walk: MapWalk,
@@ -2233,7 +2234,7 @@ fn es_value(
 /// with no name bound, so only what literals make counts as trusted.
 fn es_fog(
 	expr: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	env: ref MapEnv,
 	mut walk: MapWalk,
@@ -2258,7 +2259,7 @@ fn es_fog(
 
 fn es_fog_block(
 	block: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	env: ref MapEnv,
 	mut walk: MapWalk,
@@ -2283,7 +2284,7 @@ fn es_fog_block(
 
 fn es_fog_block_into(
 	block: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	env: ref MapEnv,
 	mut blank: MapWalk,
@@ -2301,7 +2302,7 @@ fn es_fog_block_into(
 
 fn es_fog_into(
 	expr: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	env: ref MapEnv,
 	mut blank: MapWalk,

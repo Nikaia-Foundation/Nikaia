@@ -219,3 +219,93 @@ pub fn replace_spans(text: String, spans: ref Vec[(i64, i64)], texts: ref Vec[St
 	out.push_str(bs[at..<bs.len()].text_lossy())
 	return out
 }
+
+// A file's inputs in the runtime's words. The crate's input is a struct a test
+// writes as a literal, `ParseInput { input: X, state: Y }`; Nikaia's holds a
+// cursor nobody outside `std` sets, so the literal becomes the call
+// `::winnow::stream::input(X, Y)` of the harness (`transplant/winnow`). A
+// type or a pattern of the same name is left alone: no `input:` follows its
+// brace.
+pub fn with_input_calls(text: String) -> String {
+	let bs = text.bytes
+	let names = ["ParseInput", "ParseBytes", "Stateful", "InputOf"]
+	let mut spans: Vec[(i64, i64)] = []
+	let mut calls: Vec[String] = []
+	let mut i = 0
+	while i < bs.len() {
+		if bs[i] != '{' {
+			i += 1
+			continue
+		}
+		let start = input_literal_start(bs, i, names)
+		let field = past_blanks(bs, i + 1)
+		if start < 0 || !starts_with_at(bs, "input:".bytes, field) {
+			i += 1
+			continue
+		}
+		let end = skip_group(bs, i)
+		let comma = next_comma(bs, field)
+		let source = bs[field + 6..<comma].text_lossy()
+		let at = past_blanks(bs, comma + 1)
+		let last = next_comma(bs, at)
+		// `state: Y`, or `state` alone.
+		let shown = if at + 5 < bs.len() && bs[at + 5] == ':' { at + 6 } else { at }
+		spans.push((start, end))
+		calls.push(f"::winnow::stream::input({source.trim()}, {bs[shown..<last].text_lossy().trim()})")
+		i = end
+	}
+	return replace_spans(text, spans, calls)
+}
+
+// Where the path before the brace at `brace` begins, when its last name is
+// one of `names` (its type arguments may follow it); -1 where it is none.
+fn input_literal_start(bs: Bytes, brace: i64, names: ref Vec[String]) -> i64 {
+	let mut end = brace
+	while end > 0 && bs[end - 1] == ' ' {
+		end -= 1
+	}
+	if end > 0 && bs[end - 1] == '>' {
+		while end > 0 && bs[end - 1] != ':' {
+			end -= 1
+		}
+		end -= 2
+	}
+	let mut start = end
+	while start > 0 && ident_byte(bs[start - 1]) {
+		start -= 1
+	}
+	if start < 0 || end <= start || !names.contains(bs[start..<end].text_lossy()) {
+		return -1
+	}
+	while start > 0 && (ident_byte(bs[start - 1]) || bs[start - 1] == ':') {
+		start -= 1
+	}
+	return start
+}
+
+fn past_blanks(bs: Bytes, from: i64) -> i64 {
+	let mut i = from
+	while i < bs.len() && (bs[i] == ' ' || bs[i] == '\n' || bs[i] == '\t') {
+		i += 1
+	}
+	return i
+}
+
+// The next `,` outside brackets, or the bracket that closes the one around.
+fn next_comma(bs: Bytes, from: i64) -> i64 {
+	let mut i = from
+	while i < bs.len() {
+		let c = bs[i]
+		if c == ',' || c == '}' || c == ')' || c == ']' {
+			return i
+		}
+		if c == '"' {
+			i = skip_string(bs, i)
+		} else if c == '{' || c == '(' || c == '[' {
+			i = skip_group(bs, i)
+		} else {
+			i += 1
+		}
+	}
+	return i
+}

@@ -93,7 +93,7 @@ reads check.gate benches/compile/gate.frozen crates/nikaia-std/std.contracts
 # sum grew by a part per line, and the check cost more per line the longer
 # the chain. Recorded at fad3d8f95: x86 by `--bless`, arm64 from CI run
 # 49666958592.
-row check.chain compile 505379362/25520 2 09cf07965a2821d5 {nikaia} check --bounds benches/sum-chain.nika
+row check.chain compile 378278760/27227 2 09cf07965a2821d5 {nikaia} check --bounds benches/sum-chain.nika
 count perf-aarch64 check.chain 522670500/25520
 reads check.chain benches/sum-chain.nika crates/nikaia-std/std.contracts
 # What a project adds to a check (#5435): `check.project` is one program of a
@@ -110,9 +110,9 @@ reads check.chain benches/sum-chain.nika crates/nikaia-std/std.contracts
 # Counted on `callgrind-x86_64` only, by the driver's round and the package
 # check (`drive_perf_rows`), until the arm runner records the rows.
 on callgrind-x86_64 for check.project build p={work}/project && rm -rf $p && cp -r {repo}/benches/compile/project $p && mv $p/nikaia.toml.frozen $p/nikaia.toml && for f in $p/src/*.frozen; do mv $f ${f%.frozen}.nika || exit 1; done && for i in $(seq 300); do n=other; [ $i -gt 15 ] || n=program; sed "s/number: 0/number: $i/" $p/tests/program.frozen > $p/tests/${n}_$i.nika || exit 1; [ $n = program ] || : > $p/tests/${n}_$i.stderr; done && rm $p/tests/program.frozen
-on callgrind-x86_64 row check.project compile 633962147/26746 2 eb252c8def64ec5d cd {work}/project && NIKAIA_LOWER_THREADS=1 $PERFGATE_CALLGRIND {nikaia} check tests/program_1.nika
+on callgrind-x86_64 row check.project compile 576446646/27146 2 eb252c8def64ec5d cd {work}/project && NIKAIA_LOWER_THREADS=1 $PERFGATE_CALLGRIND {nikaia} check tests/program_1.nika
 reads check.project {work}/project/src/*.nika {work}/project/tests/program_1.nika crates/nikaia-std/std.contracts
-on callgrind-x86_64 row check.project.all compile 3439443984/28160 2 4fd87ecfdee91649 cd {work}/project && NIKAIA_LOWER_THREADS=1 $PERFGATE_CALLGRIND {nikaia} check
+on callgrind-x86_64 row check.project.all compile 3028688263/28560 2 4fd87ecfdee91649 cd {work}/project && NIKAIA_LOWER_THREADS=1 $PERFGATE_CALLGRIND {nikaia} check
 reads check.project.all {work}/project/src/*.nika {work}/project/tests/program_*.nika crates/nikaia-std/std.contracts
 # check.game is not here (owner, 2026-12-13): `benches/game/game.nika` grows
 # with the benchmark it runs, so its count measured the file, not the checker.

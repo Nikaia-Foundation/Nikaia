@@ -144,7 +144,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn nothing_declares_it(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, span: &Span) {
         let name = match expr {
-            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
+            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string()) },
             _ => return,
         };
         let declared = self.lookup(&name).is_some() || resolve_call(world, &name).is_some() || self.structs.contains_key(nikaia_std::index::as_text(&name)) || self.enums.contains_key(nikaia_std::index::as_text(&name)) || world.own.types.contains_key(nikaia_std::index::as_text(&name)) || self.modules.contains(nikaia_std::index::as_text(&name)) || self.grammars.contains_key(nikaia_std::index::as_text(&name));
@@ -161,7 +161,7 @@ impl CheckState {
                 Item::Fn { name, can_throw, .. } => {
                     let can_throw = *can_throw; let name = *name;
                     let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    if world.words.resolve(symbol) != "drop" || !can_throw { continue; }
+                    if world.words.resolve(&symbol) != "drop" || !can_throw { continue; }
                     self.findings.push(check_refusal("NK1140", &method.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target] 49 + nikaia_std::block::room(__nikaia_f0), "`{}::drop` says `throws`, but a `drop` cannot fail.", __nikaia_f0), vec![String::from("`drop` also runs while a panic unwinds or a task is cancelled, and there no failure can come out (Part I 6.4).")], Some(drop_help(target))));
                 },
                 _ => { },
@@ -178,7 +178,7 @@ impl CheckState {
                 Item::Fn { name, receiver, args, config, spread, ret_type, .. } => {
                     let name = *name; let spread = *spread;
                     let mut written: String = String::from("");
-                    if name.is_some() { written = nikaia_std::block::Text::from(world.words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => return }).to_string()); }
+                    if name.is_some() { written = nikaia_std::block::Text::from(world.words.resolve(&match name { Some(__nikaia_value) => __nikaia_value, None => return }).to_string()); }
                     let mut message: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = target] 41 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` doesn't belong in `impl Cleanup for {}`.", __nikaia_f0, __nikaia_f1);
                     let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target] 50 + nikaia_std::block::room(__nikaia_f0), "Move it to `impl {}`, with the type's other methods.", __nikaia_f0);
                     if written == "cleanup" {

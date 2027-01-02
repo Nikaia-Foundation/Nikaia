@@ -27,17 +27,6 @@ pub fn compiler_fingerprint() -> String {
     env!("NIKAIA_COMPILER").to_string()
 }
 
-/// The workspace's `winnow` dependency, as one inline-table line
-/// (ADR-002 D4): what a generated `Cargo.toml` declares.
-pub fn runtime_winnow() -> String {
-    env!("NIKAIA_RUNTIME_WINNOW").to_string()
-}
-
-/// The workspace's `winnow-grammar` dependency, as one inline-table line.
-pub fn runtime_winnow_grammar() -> String {
-    env!("NIKAIA_RUNTIME_WINNOW_GRAMMAR").to_string()
-}
-
 /// This compiler's version, the Cargo package's: what a ledger's header
 /// records it by.
 pub fn package_version() -> String {

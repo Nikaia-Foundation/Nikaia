@@ -61,8 +61,8 @@ impl nikaia_std::block::DeepSize for CheckPlace {
 
 pub trait CheckHost {
     fn hole(&self, site: u32, text: &str) -> Option<Expr>;
-    fn kept_call(&self, func: &Expr, arity: i64, receiver: bool) -> (Vec<winnow_grammar::Symbol>, Expr);
-    fn intern(&self, text: &str) -> winnow_grammar::Symbol;
+    fn kept_call(&self, func: &Expr, arity: i64, receiver: bool) -> (Vec<parsing::Symbol>, Expr);
+    fn intern(&self, text: &str) -> parsing::Symbol;
     fn literal_holes(&self, literal: &Expr) -> Vec<Expr>;
     fn free_calls(&self, body: &Block) -> collections::BTreeSet<String>;
     fn evaluate(&self, value: &Expr, held: &collections::BTreeMap<String, BuildValue>) -> CheckBuilt;
@@ -153,8 +153,8 @@ pub(crate) fn host_folds(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '
             let func = nikaia_std::boxed::open(func);
             if source_asked(view.words, view.aliases, value).is_some() { return true; }
             match func {
-                Expr::Variable(name, _) => { let name = *name; view.words.resolve(name) == "asset" },
-                Expr::Path(path, _) => path.len() == 2 && enums.contains(nikaia_std::index::as_text(&(view.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) })))) && config.is_empty() && host_all_fold(view, args, enums),
+                Expr::Variable(name, _) => { let name = *name; view.words.resolve(&name) == "asset" },
+                Expr::Path(path, _) => path.len() == 2 && enums.contains(nikaia_std::index::as_text(&(view.words.resolve(unsafe { nikaia_std::proven::read(&path, (0) as usize) })))) && config.is_empty() && host_all_fold(view, args, enums),
                 _ => false,
             }
         },
@@ -247,9 +247,9 @@ pub(crate) fn host_runs_a_grammar(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, 
                 let func = nikaia_std::boxed::open(func);
                 match func {
                     Expr::Path(path, _) => {
-                        if !path.is_empty() && grammars.contains(nikaia_std::index::as_text(&(view.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) })))) { runs = true; }
+                        if !path.is_empty() && grammars.contains(nikaia_std::index::as_text(&(view.words.resolve(unsafe { nikaia_std::proven::read(&path, (0) as usize) })))) { runs = true; }
                         if path.len() == 3 {
-                            let theirs = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = view.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }), __nikaia_f1 = view.words.resolve(*unsafe { nikaia_std::proven::read(&path, (1) as usize) })] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+                            let theirs = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = view.words.resolve(unsafe { nikaia_std::proven::read(&path, (0) as usize) }), __nikaia_f1 = view.words.resolve(unsafe { nikaia_std::proven::read(&path, (1) as usize) })] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
                             if grammars.contains(nikaia_std::index::as_text(&(view.unaliased(&theirs)))) { runs = true; }
                         }
                     },
@@ -261,7 +261,7 @@ pub(crate) fn host_runs_a_grammar(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, 
                 match receiver {
                     Expr::Variable(name, _) => {
                         let name = *name;
-                        if grammars.contains(nikaia_std::index::as_text(&(view.words.resolve(name)))) { runs = true; }
+                        if grammars.contains(nikaia_std::index::as_text(&(view.words.resolve(&name)))) { runs = true; }
                     },
                     _ => { },
                 }
@@ -281,7 +281,7 @@ pub(crate) fn host_assets_in<H: CheckHost>(world: &CheckWorld<'_, '_, '_, '_, '_
                 match func {
                     Expr::Variable(name, _) => {
                         let name = *name;
-                        if world.words.resolve(name) == "asset" {
+                        if world.words.resolve(&name) == "asset" {
                             let mut path: String = String::from("");
                             let mut literal = false;
                             if args.len() == 1 {
@@ -702,7 +702,7 @@ impl CheckState {
             match expr {
                 Expr::Variable(name, _) => {
                     let name = *name;
-                    if lent.contains(nikaia_std::index::as_text(&(world.words.resolve(name)))) { named.insert(node_key(expr)); }
+                    if lent.contains(nikaia_std::index::as_text(&(world.words.resolve(&name)))) { named.insert(node_key(expr)); }
                 },
                 Expr::Block(inner, _) => { if lent_binds_again(world, inner, lent) { bound_again = true; } },
                 Expr::AsyncGroup(inner, _, _, _, _) => { if lent_binds_again(world, inner, lent) { bound_again = true; } },
@@ -718,7 +718,7 @@ impl CheckState {
                 match expr {
                     Expr::Variable(name, _) => {
                         let name = *name;
-                        if lent.contains(nikaia_std::index::as_text(&(world.words.resolve(name)))) { named.insert(node_key(expr)); }
+                        if lent.contains(nikaia_std::index::as_text(&(world.words.resolve(&name)))) { named.insert(node_key(expr)); }
                     },
                     Expr::Block(inner, _) => { if lent_binds_again(world, inner, lent) { bound_again = true; } },
                     Expr::AsyncGroup(inner, _, _, _, _) => { if lent_binds_again(world, inner, lent) { bound_again = true; } },
@@ -739,6 +739,12 @@ impl CheckState {
                 self.facts.owned_patterns.remove(&node);
                 self.facts.view_patterns.insert(node);
             }
+            let lent = match self.facts.map_keys.get(&(node, false)).copied() {
+                None => false,
+                Some(FactKeyForm::Lent) => true,
+                _ => false,
+            };
+            if lent { self.facts.map_keys.insert((node, false), FactKeyForm::AsIs); }
         }
         self.facts.views_handed_on.extend(named);
     }
@@ -751,7 +757,7 @@ impl CheckState {
             match expr {
                 Expr::Variable(name, _) => {
                     let name = *name;
-                    if lent.contains(nikaia_std::index::as_text(&(world.words.resolve(name)))) { named.insert(node_key(expr)); }
+                    if lent.contains(nikaia_std::index::as_text(&(world.words.resolve(&name)))) { named.insert(node_key(expr)); }
                 },
                 Expr::Block(inner, _) => { if lent_binds_again(world, inner, lent) { bound_again = true; } },
                 Expr::AsyncGroup(inner, _, _, _, _) => { if lent_binds_again(world, inner, lent) { bound_again = true; } },
@@ -768,7 +774,7 @@ pub(crate) fn lent_binds_again(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
             Stmt::Let { names, .. } => {
                 for name in names.iter() {
                     let name = *name;
-                    if lent.contains(nikaia_std::index::as_text(&(world.words.resolve(name)))) { return true; }
+                    if lent.contains(nikaia_std::index::as_text(&(world.words.resolve(&name)))) { return true; }
                 }
             },
             _ => { },

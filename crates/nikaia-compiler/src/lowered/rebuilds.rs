@@ -120,7 +120,7 @@ pub(crate) fn rebuilds_no_parameter(contract: &FnContract, key: &str) -> String 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn rebuilds_shape(words: &winnow_grammar::InternerContext, body: &Block) -> Option<String> {
+pub(crate) fn rebuilds_shape(words: &parsing::InternerContext, body: &Block) -> Option<String> {
     let count = body.stmts.len() as i64;
     if count == 0 { return None; }
     let back = match copy_run_handed_back(&unsafe { nikaia_std::proven::read(&body.stmts, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.node) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -152,11 +152,11 @@ pub(crate) fn rebuilds_shape(words: &winnow_grammar::InternerContext, body: &Blo
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuilds_chain(words: &winnow_grammar::InternerContext, value: &Expr) -> String {
+pub(crate) fn rebuilds_chain(words: &parsing::InternerContext, value: &Expr) -> String {
     let mut on = match value {
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if words.resolve(method) != "collect" || !args.is_empty() || !config.is_empty() { return String::from(""); }
+            if words.resolve(&method) != "collect" || !args.is_empty() || !config.is_empty() { return String::from(""); }
             receiver.clone()
         },
         _ => return String::from(""),
@@ -167,7 +167,7 @@ pub(crate) fn rebuilds_chain(words: &winnow_grammar::InternerContext, value: &Ex
             Expr::MethodCall { ref receiver, method, ref args, ref config, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver);
                 if !config.is_empty() { return String::from(""); }
-                let named = words.resolve(method);
+                let named = words.resolve(&method);
                 if named == "iter" && args.is_empty() {
                     let list = copy_run_variable(words, receiver);
                     if bodies.is_empty() || list == "" { return String::from(""); }
@@ -194,7 +194,7 @@ pub(crate) fn rebuilds_chain(words: &winnow_grammar::InternerContext, value: &Ex
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn rebuilds_walk(words: &winnow_grammar::InternerContext, stmt: &Stmt, out: &str) -> String {
+pub(crate) fn rebuilds_walk(words: &parsing::InternerContext, stmt: &Stmt, out: &str) -> String {
     match stmt {
         Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, .. } => {
             let mutable = *mutable;
@@ -203,7 +203,7 @@ pub(crate) fn rebuilds_walk(words: &winnow_grammar::InternerContext, stmt: &Stmt
             if list == "" || count == 0 || handler.is_some() || mutable || !shape.is_empty() || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match mut_names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |marked| { marked }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return String::from(""); }
             for name in bindings.iter() {
                 let name = *name;
-                let bound = words.resolve(name);
+                let bound = words.resolve(&name);
                 if bound == list || bound == out { return String::from(""); }
             }
             if rebuilds_pushed(words, &unsafe { nikaia_std::proven::read(&body.stmts, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.node, out).is_none() || rebinds(body, out, words) || !rebuilds_plain_block(words, body, &list, out) { return String::from(""); }
@@ -215,12 +215,12 @@ pub(crate) fn rebuilds_walk(words: &winnow_grammar::InternerContext, stmt: &Stmt
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuilds_pushed(words: &winnow_grammar::InternerContext, stmt: &Stmt, out: &str) -> Option<Expr> {
+pub(crate) fn rebuilds_pushed(words: &parsing::InternerContext, stmt: &Stmt, out: &str) -> Option<Expr> {
     match stmt {
         Stmt::Expr(value) => match value {
             Expr::MethodCall { receiver, method, args, config, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                if words.resolve(method) != "push" || args.len() != 1 || !config.is_empty() || copy_run_variable(words, receiver) != out { return None; }
+                if words.resolve(&method) != "push" || args.len() != 1 || !config.is_empty() || copy_run_variable(words, receiver) != out { return None; }
                 Some((*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone())
             },
             _ => None,
@@ -231,7 +231,7 @@ pub(crate) fn rebuilds_pushed(words: &winnow_grammar::InternerContext, stmt: &St
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuilds_plain_block(words: &winnow_grammar::InternerContext, body: &Block, list: &str, out: &str) -> bool {
+pub(crate) fn rebuilds_plain_block(words: &parsing::InternerContext, body: &Block, list: &str, out: &str) -> bool {
     for block in check_visit_blocks_within(body) {
         for stmt in block.stmts.iter() {
             match &stmt.node {
@@ -263,7 +263,7 @@ pub(crate) fn rebuilds_plain_block(words: &winnow_grammar::InternerContext, body
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn rebuilds_only_measured(words: &winnow_grammar::InternerContext, body: &Block, end: i64, list: &str) -> bool {
+pub(crate) fn rebuilds_only_measured(words: &parsing::InternerContext, body: &Block, end: i64, list: &str) -> bool {
     for at in 0..end {
         if ((at) as usize) >= body.stmts.len() { break; }
         let seen = visited_in_stmt(&unsafe { nikaia_std::proven::read(&body.stmts, (at) as usize) }.node);
@@ -275,11 +275,11 @@ pub(crate) fn rebuilds_only_measured(words: &winnow_grammar::InternerContext, bo
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuilds_measures(words: &winnow_grammar::InternerContext, expr: &Expr, list: &str) -> bool {
+pub(crate) fn rebuilds_measures(words: &parsing::InternerContext, expr: &Expr, list: &str) -> bool {
     match expr {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            let named = words.resolve(method);
+            let named = words.resolve(&method);
             args.is_empty() && (named == "len" || named == "is_empty") && copy_run_variable(words, receiver) == list
         },
         _ => false,
@@ -288,11 +288,11 @@ pub(crate) fn rebuilds_measures(words: &winnow_grammar::InternerContext, expr: &
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuilds_names(words: &winnow_grammar::InternerContext, stmt: &Stmt, name: &str) -> bool { rebuilds_mentions_in(words, &visited_in_stmt(stmt), name) > 0 }
+pub(crate) fn rebuilds_names(words: &parsing::InternerContext, stmt: &Stmt, name: &str) -> bool { rebuilds_mentions_in(words, &visited_in_stmt(stmt), name) > 0 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuilds_mentions_in(words: &winnow_grammar::InternerContext, exprs: &[&Expr], name: &str) -> i64 {
+pub(crate) fn rebuilds_mentions_in(words: &parsing::InternerContext, exprs: &[&Expr], name: &str) -> i64 {
     let mut mentions: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut hidden = false;
     for expr in exprs.iter() {
@@ -300,10 +300,10 @@ pub(crate) fn rebuilds_mentions_in(words: &winnow_grammar::InternerContext, expr
         match expr {
             Expr::Variable(word, _) => {
                 let word = *word;
-                if words.resolve(word) == name { mentions.push_in(true, nikaia_std::block::place::Block); }
+                if words.resolve(&word) == name { mentions.push_in(true, nikaia_std::block::place::Block); }
             },
-            Expr::StructLit { fields, .. } => { for field in fields.iter() { if field.value.is_none() && words.resolve(field.name) == name { mentions.push_in(true, nikaia_std::block::place::Block); } } },
-            Expr::With { fields, .. } => { for field in fields.iter() { if field.value.is_none() && words.resolve(field.name) == name { mentions.push_in(true, nikaia_std::block::place::Block); } } },
+            Expr::StructLit { fields, .. } => { for field in fields.iter() { if field.value.is_none() && words.resolve(&field.name) == name { mentions.push_in(true, nikaia_std::block::place::Block); } } },
+            Expr::With { fields, .. } => { for field in fields.iter() { if field.value.is_none() && words.resolve(&field.name) == name { mentions.push_in(true, nikaia_std::block::place::Block); } } },
             Expr::Dsl { .. } => { hidden = true; },
             Expr::Asm { .. } => { hidden = true; },
             Expr::Spawn { .. } => { hidden = true; },
@@ -377,7 +377,7 @@ impl CheckState {
         match unsafe { nikaia_std::proven::read(&given, (at) as usize) } {
             Expr::Variable(symbol, _) => {
                 let symbol = *symbol;
-                self.a_rebuilt_name_seen(world, world.words.resolve(symbol), key, node, tree, span);
+                self.a_rebuilt_name_seen(world, world.words.resolve(&symbol), key, node, tree, span);
             },
             Expr::Call { func, .. } => {
                 let func = nikaia_std::boxed::open(func);
@@ -390,7 +390,7 @@ impl CheckState {
                     Ty::Named { args, .. } => !args.is_empty() && *unsafe { nikaia_std::proven::read(&args, (0) as usize) } == (Ty::Named { name: String::from("u8"), args: vec![], view: false }),
                     _ => true,
                 };
-                if world.words.resolve(method) == "collect" && !bytes { self.a_rebuilding_call_takes(key, node, "the list made for it", tree, span); }
+                if world.words.resolve(&method) == "collect" && !bytes { self.a_rebuilding_call_takes(key, node, "the list made for it", tree, span); }
             },
             _ => { },
         }
@@ -401,7 +401,7 @@ impl CheckState {
         let node = id_of(given) as i64;
         if self.facts.reuse_notes.contains_key(&node) { return; }
         let whose = match given {
-            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(symbol)] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0) },
+            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(&symbol)] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0) },
             Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); nikaia_std::__nikaia_sized_format!([__nikaia_f0 = copy_run_function_key(world.words, func)] 12 + nikaia_std::block::room(__nikaia_f0), "what `{}` made", __nikaia_f0) },
             _ => String::from("the value made for it"),
         };
@@ -496,7 +496,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn rebuilding_calls_said(&mut self, words: &winnow_grammar::InternerContext, body: &Block) {
+    pub(crate) fn rebuilding_calls_said(&mut self, words: &parsing::InternerContext, body: &Block) {
         let calls = self.flow.rebuild_calls.copy_owned();
         self.flow.rebuild_calls = vec![];
         if self.flow.starts_async {
@@ -569,7 +569,7 @@ pub(crate) fn rebuilds_scalar_width(ty: Option<&Ty>) -> i64 {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuilds_last_use(words: &winnow_grammar::InternerContext, block: &Block, node: i64, name: &str, used: &mut RebuildUse) -> bool {
+pub(crate) fn rebuilds_last_use(words: &parsing::InternerContext, block: &Block, node: i64, name: &str, used: &mut RebuildUse) -> bool {
     let count = block.stmts.len() as i64;
     for at in 0..count {
         let stmt = &unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) }.node;
@@ -619,7 +619,7 @@ pub(crate) fn rebuilds_last_use(words: &winnow_grammar::InternerContext, block: 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn rebuilds_around_views(words: &winnow_grammar::InternerContext, stmt: &Stmt, seen: &[&Expr], name: &str) -> bool {
+pub(crate) fn rebuilds_around_views(words: &parsing::InternerContext, stmt: &Stmt, seen: &[&Expr], name: &str) -> bool {
     match stmt {
         Stmt::For { iter, .. } => { if rebuilds_mentions_in(words, &visited_in_expr(iter), name) > 0 { return true; } },
         _ => { },
@@ -661,7 +661,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_owned_for<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, bindings: &[winnow_grammar::Symbol], iter: &Expr, body: &Block, key: i64, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_owned_for<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, bindings: &[parsing::Symbol], iter: &Expr, body: &Block, key: i64, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
         if walk.owned_param == "" || body.stmts.is_empty() { return Ok(false); }
         let list = match iter {
             Expr::Variable(name, _) => { let name = *name; emit_text(world, name) },

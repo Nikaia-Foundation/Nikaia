@@ -1,0 +1,13 @@
+# Test harness only: the names of `winnow` the transplanted tests write
+# (`../../transplant.sh`), over the runtime in Nikaia.
+[package]
+name = "winnow"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[features]
+simd = []
+
+[dependencies]
+nikaia-std = { path = "../nikaia-std" }

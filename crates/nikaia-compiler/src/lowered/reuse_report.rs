@@ -165,7 +165,7 @@ pub(crate) fn reuse_a_part(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_,
         let arm = *arm;
         let parts = match &arm.pattern {
             MatchPattern::Tuple { parts, .. } => parts,
-            MatchPattern::Path(one) => {
+            MatchPattern::Path(one, ..) => {
                 if base != "" && one.len() == 1 && view.text(*unsafe { nikaia_std::proven::read(&one, (0) as usize) }) == base { return true; }
                 continue;
             },
@@ -173,7 +173,7 @@ pub(crate) fn reuse_a_part(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_,
         };
         for part in parts.iter() {
             match part {
-                MatchPattern::Path(one) => { if one.len() == 1 && view.text(*unsafe { nikaia_std::proven::read(&one, (0) as usize) }) == named { return true; } },
+                MatchPattern::Path(one, ..) => { if one.len() == 1 && view.text(*unsafe { nikaia_std::proven::read(&one, (0) as usize) }) == named { return true; } },
                 _ => { },
             }
         }
@@ -217,7 +217,7 @@ pub(crate) fn reuse_part_named(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_,
     let unnamed = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = slot.wrapping_add(1)] 51, "the box of part {} of the pattern", __nikaia_f0);
     let parts = match &arm.pattern {
         MatchPattern::Tuple { parts, .. } => parts,
-        MatchPattern::Path(one) => {
+        MatchPattern::Path(one, ..) => {
             let own = rebuild_own_fields(view, tree);
             let field = match own.get::<usize>(nikaia_std::count::of(slot)) { Some(__nikaia_value) => __nikaia_value, None => return unnamed };
             return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = view.text(match one.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return unnamed }), __nikaia_f1 = field] 14 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the box of `{}.{}`", __nikaia_f0, __nikaia_f1);
@@ -226,7 +226,7 @@ pub(crate) fn reuse_part_named(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_,
     };
     let part = match parts.get::<usize>(nikaia_std::count::of(slot)) { Some(__nikaia_value) => __nikaia_value, None => return unnamed };
     match part {
-        MatchPattern::Path(one) => { if one.len() == 1 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = view.text(match one.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return unnamed })] 13 + nikaia_std::block::room(__nikaia_f0), "the box of `{}`", __nikaia_f0); } },
+        MatchPattern::Path(one, ..) => { if one.len() == 1 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = view.text(match one.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return unnamed })] 13 + nikaia_std::block::room(__nikaia_f0), "the box of `{}`", __nikaia_f0); } },
         _ => { },
     }
     unnamed

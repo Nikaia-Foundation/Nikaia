@@ -153,14 +153,14 @@ impl CheckState {
                     Stmt::Let { names, .. } => {
                         for name in names.iter() {
                             let name = *name;
-                            effects.binds(nikaia_std::block::Text::from(world.words.resolve(name).to_string()));
+                            effects.binds(nikaia_std::block::Text::from(world.words.resolve(&name).to_string()));
                         }
                     },
                     Stmt::For { bindings, handler, .. } => {
                         if handler.is_some() { return false; }
                         for name in bindings.iter() {
                             let name = *name;
-                            effects.binds(nikaia_std::block::Text::from(world.words.resolve(name).to_string()));
+                            effects.binds(nikaia_std::block::Text::from(world.words.resolve(&name).to_string()));
                         }
                         effects.plain = false;
                     },
@@ -168,7 +168,7 @@ impl CheckState {
                     _ => { },
                 }
                 for expr in check_visit_stmt(&stmt.node) {
-                    let mut patterns: Vec<winnow_grammar::Symbol> = vec![];
+                    let mut patterns: Vec<parsing::Symbol> = vec![];
                     match expr {
                         Expr::Match { arms, .. } => { for arm in arms.iter() { tail_pattern_names(&arm.pattern, &mut patterns); } },
                         Expr::Closure { params, .. } => { patterns.extend(params.iter().cloned()); },
@@ -176,7 +176,7 @@ impl CheckState {
                     }
                     for name in patterns.iter() {
                         let name = *name;
-                        effects.binds(nikaia_std::block::Text::from(world.words.resolve(name).to_string()));
+                        effects.binds(nikaia_std::block::Text::from(world.words.resolve(&name).to_string()));
                     }
                 }
             }
@@ -198,7 +198,7 @@ impl CheckState {
                 let name = match func {
                     Expr::Variable(name, _) => {
                         let name = *name;
-                        let written = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
+                        let written = nikaia_std::block::Text::from(world.words.resolve(&name).to_string());
                         if effects.bound.contains(nikaia_std::index::as_text(&written)) { return false; }
                         written
                     },
@@ -206,7 +206,7 @@ impl CheckState {
                         let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
                         parts.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() {
                             let segment = *segment;
-                            parts.push_in(nikaia_std::block::Text::from(world.words.resolve(segment).to_string()), nikaia_std::block::place::Block);
+                            parts.push_in(nikaia_std::block::Text::from(world.words.resolve(&segment).to_string()), nikaia_std::block::place::Block);
                         }
                         world.here.unaliased(&nikaia_std::block::Text::from(parts.join("::")))
                     },
@@ -266,7 +266,7 @@ impl CheckState {
                 return true;
             },
             Expr::Path(segments, _) => {
-                let first = world.words.resolve(match segments.get(0).copied() { Some(__nikaia_value) => __nikaia_value, None => return false });
+                let first = world.words.resolve(&match segments.get(0).copied() { Some(__nikaia_value) => __nikaia_value, None => return false });
                 return !self.type_parameters.contains_key(nikaia_std::index::as_text(&first));
             },
             Expr::Variable(name, _) => return true,

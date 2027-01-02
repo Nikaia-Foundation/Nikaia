@@ -1,0 +1,15 @@
+/// A pattern over a generic struct gives a binding the type the value holds
+/// (#6262), as one over a generic enum does.
+struct Slow[T] {
+	n: T,
+}
+
+fn length(s: Slow[String]) -> i64 {
+	return match s { Slow { n } => n.bytes.len() }
+}
+
+fn main() throws {
+	println(length(Slow { n: f"two" }))
+	let whole = Slow { n: 4 }
+	println(match whole { Slow { n } => n + 1 })
+}

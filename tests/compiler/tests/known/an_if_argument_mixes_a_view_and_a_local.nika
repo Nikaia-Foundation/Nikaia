@@ -1,0 +1,18 @@
+// Known defect: An `if` as an argument, one branch a view from a method and the other a local, is an internal compiler error (#6382)
+struct Name { text: String }
+
+struct Host { name: Name }
+
+impl Host {
+	fn lent(self) -> ref Name { return self.name }
+}
+
+fn said(name: ref Name) -> String { return name.text.clone() }
+
+fn main() throws {
+	let host = Host { name: Name { text: "a" } }
+	let own = Name { text: "b" }
+	for first in [true, false] {
+		println(said(if first { host.lent() } else { own }))
+	}
+}

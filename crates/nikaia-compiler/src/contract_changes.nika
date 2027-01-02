@@ -49,6 +49,13 @@ pub fn changed_contracts(
 				out.push_str(f"warning[NK1208]: `{key}` asks more of its callers than the committed ledger says.\n   = note: it runs `{param}` from tasks at once now, and ran it one call at a time.\n   = note: a caller that hands it a lambda changing what it captures is refused now (NK2104).\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
 			}
 		}
+		// **Code that may run a second time now** (ADR-lambdas-v2 D2): a
+		// caller's lambda that gives away what it captures is refused there now.
+		for param in old.once {
+			if !new.once.contains(param) && !new.keeps.contains(param) {
+				out.push_str(f"warning[NK1208]: `{key}` asks more of its callers than the committed ledger says.\n   = note: it may run `{param}` more than once now, and ran it at most once.\n   = note: a caller that hands it a lambda giving away what it captures is refused now (NK2105).\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
+			}
+		}
 		// **A parameter kept, a result viewing one more source**
 		// (ADR-views-v5 D10): a caller that lent into it, or changes it while
 		// it uses the result, is refused now. A trait method's column is

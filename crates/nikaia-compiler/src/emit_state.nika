@@ -19,6 +19,7 @@
 // grammars (references into the items), the keep plans and the method table.
 
 use std::collections
+use std::parsing
 
 /// Two names that go together: the parameter a copy of a function is
 /// specialised on and the type it is specialised to, or the binding a walk over
@@ -31,14 +32,14 @@ pub struct EmitPair {
 /// The call a named function stands for where a function value is kept: the
 /// names of its arguments and the call.
 pub struct EmitKeptCall {
-	pub names: Vec[winnow_grammar::Symbol],
+	pub names: Vec[parsing::Symbol],
 	pub call: Expr,
 }
 
 /// What the emitter looks at and does not own.
 pub struct EmitWorld {
 	/// The names of the file, to read an identifier back.
-	pub words: ref winnow_grammar::InternerContext,
+	pub words: ref parsing::InternerContext,
 	/// The file's `use x as y` aliases.
 	pub aliases: ref collections::BTreeMap[String, String],
 	/// The file's items.
@@ -57,6 +58,10 @@ pub struct EmitWorld {
 	pub spans: ref collections::BTreeMap[u32, Span],
 	/// What the file was read as (ADR-source-place-v1).
 	pub origin: ref SourceOrigin,
+	/// Whether the function being written is the synchronous form of one written
+	/// `sync(f)` (ADR-288 D31): the code it runs is `Fn`, and nothing in it is
+	/// awaited.
+	pub sync_form: bool,
 }
 
 /// What is worked out before the first line is written.
@@ -159,6 +164,8 @@ pub struct EmitState {
 	pub code_cycle_graph: Shared[collections::BTreeMap[String, collections::BTreeSet[String]]],
 	/// The types this unit and the ones beside it declare an `impl Error` for.
 	pub declared_errors: collections::BTreeSet[String],
+	/// The types of the package with a bound on a parameter of their own.
+	pub bounded_types: collections::BTreeSet[String],
 	/// The structs without parameters and the enums of the package, by name
 	/// (`crossing_registrations`: `main` is in one file, its types in any).
 	pub crossing_candidates: collections::BTreeSet[String],
@@ -220,7 +227,7 @@ pub struct EmitState {
 	pub template_errors: collections::BTreeMap[(i64, String), String],
 	/// What the tier pass wraps in each `f"..."` hole, by the hole's place: the
 	/// position and the name.
-	pub hole_wraps: collections::BTreeMap[i64, Vec[(i64, winnow_grammar::Symbol)]],
+	pub hole_wraps: collections::BTreeMap[i64, Vec[(i64, parsing::Symbol)]],
 	/// The call a named function stands for where a function value is kept,
 	/// by the name and the arity.
 	pub kept_calls: collections::BTreeMap[(String, i64), EmitKeptCall],
@@ -446,6 +453,10 @@ pub struct EmitWalk {
 	pub nonnegative: collections::BTreeMap[String, collections::BTreeSet[String]],
 	/// The parameter a copy of a function is specialised on, and the type.
 	pub specialising: EmitPair?,
+	/// **The callee and the arguments of a call of a function's synchronous form**
+	/// (ADR-288 D31), by their nodes: the callee's name ends in `__sync`, and a
+	/// closure among the arguments is written without `async`.
+	pub sync_args: collections::BTreeSet[i64],
 	/// Whether the function being written is the atomic instance of one
 	/// written once per representation (ADR-threads-v3 D4).
 	pub instance: bool,
@@ -488,6 +499,12 @@ pub struct EmitWalk {
 	pub projections: collections::BTreeMap[String, String],
 	/// A parameter that is code runs.
 	pub code_parameter_runs: bool,
+	/// The type a parameter that is code and runs fails with (`HELD`), or
+	/// empty for the box.
+	pub code_parameter_fails: String,
+	/// What each piece of code handed to a call fails with (`handed_error`),
+	/// by its node, and the members of that type.
+	pub handed_args: collections::BTreeMap[i64, (String, Vec[String])],
 	/// The held values of the statement, by node, and the name each is bound to.
 	pub held: collections::BTreeMap[i64, String],
 	/// The held arguments whose binding is the option made for the call
@@ -846,6 +863,7 @@ impl EmitWalk {
 			dyn_code: false,
 			nonnegative: collections::BTreeMap(),
 			specialising: null,
+			sync_args: collections::BTreeSet(),
 			instance: false,
 			slotted: false,
 			turns: [],
@@ -859,6 +877,8 @@ impl EmitWalk {
 			type_names: collections::BTreeMap(),
 			projections: collections::BTreeMap(),
 			code_parameter_runs: false,
+			code_parameter_fails: "",
+			handed_args: collections::BTreeMap(),
 			held: collections::BTreeMap(),
 			held_options: collections::BTreeSet(),
 			holds_kept_only: false,

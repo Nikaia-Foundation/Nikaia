@@ -214,6 +214,8 @@ impl EmitState {
                 self.emit_expr(world, walk, out, host, &lead.asked, depth, flow, scope)?;
                 out.push(", ");
                 self.emit_core_pattern_written(world, walk, out, host, pattern, true, -1, false, 0, depth, flow, scope)?;
+                let texts = self.emit_match_texts_asked(world, walk, host, pattern, depth, flow, scope)?;
+                if !texts.is_empty() { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = texts] 4 + nikaia_std::block::room(__nikaia_f0), " if {}", __nikaia_f0)); }
                 out.push(")");
             },
             None => { self.emit_expr(world, walk, out, host, &lead.asked, depth, flow, scope)?; },

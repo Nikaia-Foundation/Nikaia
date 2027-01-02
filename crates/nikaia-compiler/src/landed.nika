@@ -15,6 +15,7 @@
 // another value.
 
 use std::collections
+use std::parsing
 
 // --- What the body says ---
 
@@ -159,7 +160,7 @@ fn lands_list_element(ty: ref Ty) -> Ty? sync {
 /// is that push, no `return` stands before it, and every other place that
 /// names the list only reads it.
 fn lands_once(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	body: ref Block,
 	ledger: ref Ledger,
 	list: String,
@@ -224,7 +225,7 @@ fn lands_once(
 /// Whether a statement of the body is the push: `list.push(p)`, or a call of
 /// a function that makes it, also as `let x = f(list, p)` or `return f(list, p)`.
 fn lands_statement(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	stmt: ref Stmt,
 	ledger: ref Ledger,
 	list: String,
@@ -311,7 +312,7 @@ fn lands_may_return(stmt: ref Stmt) -> bool sync {
 /// it: a method called on one, a `match` over one, or one handed to what may
 /// take it `mut`.
 fn lands_changes(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	expr: ref Expr,
 	ledger: ref Ledger,
 	list: String,
@@ -349,7 +350,7 @@ fn lands_changes(
 }
 
 fn lands_hands_a_part(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	args: ref Vec[Expr],
 	list: String,
 ) -> bool sync {
@@ -359,7 +360,7 @@ fn lands_hands_a_part(
 }
 
 /// The name a place starts at, "" where it is none.
-fn lands_root(words: ref winnow_grammar::InternerContext, place: ref Expr) -> String sync {
+fn lands_root(words: ref parsing::InternerContext, place: ref Expr) -> String sync {
 	return root_of(words, place) ?? ""
 }
 
@@ -371,7 +372,7 @@ fn lands_only_reads(method: String) -> bool sync {
 /// How often an expression names `list` in a way that only reads it: a
 /// reading method, an element by its position, or an argument that is lent.
 fn lands_reads(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	expr: ref Expr,
 	ledger: ref Ledger,
 	list: String,

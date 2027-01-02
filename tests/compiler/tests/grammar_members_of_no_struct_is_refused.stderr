@@ -1,0 +1,8 @@
+error[NK1164]: `members[S]` builds a struct, and `S` isn't one this package declares.
+  --> tests/grammar_members_of_no_struct_is_refused.nika:8:29
+   |
+ 8 | 	entry rule read -> i64 = m:members[S](key, v[_], ",") -> { 1 }
+   |                             ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `members[S]` reads the members of an object into the fields of the struct `S` (ADR-grammar-typed-read-v2 D3); its fields are known only for a struct the grammar's package declares.
+   = help: Name a struct declared in the grammar's package.

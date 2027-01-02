@@ -1,0 +1,64 @@
+// A method of a generic type throwing its parameter in one error and a second
+// error beside it (#6290), and one that answers a trait.
+struct Plain { n: i64 }
+struct Slow[T] { n: T }
+
+impl Error for Plain {
+	fn message(self) -> String {
+		return "plain"
+	}
+}
+
+impl[T] Error for Slow[T] {
+	fn message(self) -> String {
+		return "slow"
+	}
+}
+
+fn own[E](given: E, n: i64) -> i64 throws {
+	if n > 3 {
+		throw Plain { n }
+	}
+	throw Slow { n: given }
+}
+
+struct Held[T] { v: T, n: i64 }
+
+trait Goes {
+	fn went(self) -> i64 throws
+}
+
+impl[T: Clone] Held[T] {
+	fn go(self) -> i64 throws {
+		if self.n > 3 {
+			throw Plain { n: self.n }
+		}
+		throw Slow { n: self.v.clone() }
+	}
+
+	fn twice(self) -> i64 throws {
+		return self.go() + 1
+	}
+}
+
+impl[T: Clone] Goes for Held[T] {
+	fn went(self) -> i64 throws {
+		return self.go()
+	}
+}
+
+fn told(h: ref Held[i64]) -> i64 {
+	return h.twice() catch {
+		match error {
+			Plain { n } => 100 + n
+			Slow { n } => 200 + n
+		}
+	}
+}
+
+fn main() throws {
+	println(told(Held { v: 42, n: 1 }))
+	println(told(Held { v: 42, n: 9 }))
+	println(Held { v: true, n: 1 }.went() catch { else => 5 })
+	println(own(4, 9) catch { else => 6 })
+}

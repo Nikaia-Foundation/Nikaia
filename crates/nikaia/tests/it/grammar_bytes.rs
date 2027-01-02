@@ -2,7 +2,7 @@
 //! ([ADR-grammar-input-v1](../../../../docs/specification/adr/adr-grammar-input-v1.md) D1, #422).
 //!
 //! The argument decides: a call with a `Bytes` enters the grammar's copy over
-//! bytes (winnow-grammar's `input bytes;`), and a grammar only ever entered
+//! bytes (the generator's `input bytes;`), and a grammar only ever entered
 //! with text lowers as it always did.
 
 use crate::common;
@@ -111,14 +111,16 @@ fn what_is_text_over_bytes_is_checked_text() {
     let (text, bytes) = rust
         .split_once("pub mod PairOverBytes {")
         .expect("the copy over bytes");
-    let checked = "= :: winnow_grammar :: rt :: bytes :: text (";
+    let checked = "= { let __wg_from = __wg :: ParserInput :: kept (input) ;";
     assert!(
         bytes.contains(&*format!("let name {checked}"))
-            && bytes.contains(&*format!("let sep {checked}")),
+            && bytes.contains(&*format!("let sep {checked}"))
+            && bytes.contains("__wg :: text_of"),
         "{rust}"
     );
     assert!(
-        text.contains("let name = :: winnow_grammar :: rt :: scan_to_literal (\";\")"),
+        text.contains("__wg :: scan_to_literal (input , \";\")")
+            && !text.contains("__wg :: text_of"),
         "the text copy checks nothing: {rust}"
     );
     let out = run("grammar-bytes-text", &source, &[("d", "ab;cd".as_bytes())]);
@@ -140,7 +142,7 @@ fn bytes_of_a_pattern_over_either_input() {
     let (text, bytes) = rust
         .split_once("pub mod RecOverBytes {")
         .expect("the copy over bytes");
-    assert!(bytes.contains("expected (\"a byte\" ,"), "{rust}");
+    assert!(bytes.contains("(input , \"a byte\" ,"), "{rust}");
     assert!(!bytes.contains("let body = body . as_bytes ()"), "{rust}");
     assert!(text.contains("let body = body . as_bytes () ;"), "{rust}");
     let out = run("grammar-bytes-of", &source, &[("d", "3:abc".as_bytes())]);

@@ -1,0 +1,27 @@
+--check -> 0
+body-steps: 0 tables, 2 files: current
+--check -> 1
+body-steps: plain.nika is a new source and reads no body, and scripts/body-steps.txt has no line for it: --refresh writes its line
+body-steps: reads.nika reads a body as a tree, and scripts/body-steps.txt has no line for it: --add STEP writes the line that names the step taking it in
+--refresh -> 1
+body-steps: reads.nika reads a body as a tree, and scripts/body-steps.txt has no line for it: --add STEP writes the line that names the step taking it in
+--add 29 -> 0
+body-steps: 0 tables, 2 files: current
+# Written and read by scripts/body-steps.nika, whose head says what each line means.
+file plain.nika none -
+file reads.nika tree 29
+--check -> 1
+body-steps: plain.nika reads a body as a tree, and scripts/body-steps.txt has no line for it: --add STEP writes the line that names the step taking it in
+--check -> 1
+body-steps: file plain.nika tree old: a file belongs to exactly one step
+body-steps: reads.nika reads a body as a tree, and step 29 that takes it in is built: write it the new way
+body-steps: 1 lines of the kind `file` say `old` and 0 may: a new piece names its step
+--add -> 2
+body-steps: usage: nikaia run scripts/body-steps.nika [-- --check | --add STEP | --refresh | --measure]
+--check -> 0
+body-steps: 0 tables, 3 files: current
+--check -> 1
+body-steps: owner_check.nika uses `Owners` of owners.nika: the checker of the owners shares nothing with what it checks
+body-steps: owner_check.nika uses `owners_end` of owners.nika: the checker of the owners shares nothing with what it checks
+--check -> 1
+body-steps: owners.nika uses `owner_at` of the checker: the checker of the owners shares nothing with what it checks

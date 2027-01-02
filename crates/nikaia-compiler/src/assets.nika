@@ -10,6 +10,7 @@
 // and there are no patterns (D4, D5).
 
 use std::collections
+use std::parsing
 
 /// Why a read was refused. Each is a sentence the checker writes, because the
 /// reason and the way out are not the same for any two of them.
@@ -104,7 +105,7 @@ fn way_out_of_a_read(why: ref Denied, path: String) -> String {
 pub fn assets_read_in(
 	value: ref Expr,
 	read: ref collections::BTreeMap[String, String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Expr {
 	let mut rewritten = value.clone()
 	if read.len() == 0 {
@@ -121,7 +122,7 @@ pub fn assets_read_in(
 /// The text read for `expr` where it is `asset("path")` and the path was read.
 fn assets_text_read_for(
 	expr: ref Expr,
-	asset: winnow_grammar::Symbol,
+	asset: parsing::Symbol,
 	read: ref collections::BTreeMap[String, String],
 ) -> String? {
 	return match expr {

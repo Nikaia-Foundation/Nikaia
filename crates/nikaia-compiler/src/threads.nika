@@ -367,7 +367,7 @@ fn field_named_at(field: String, part: String, at: String?, why: Refusal) -> Cro
 
 // What the ledgers say about a type, by the name a program writes: the
 // program's own first, then `std`'s, by the whole key and then by a key that
-// ends in `::` and the name (ADR-grammar-lowering-v1 D2).
+// ends in `::` and the name (ADR-grammar-lowering-v2 D2).
 fn ledger_type(name: String, own: ref Ledger, library: ref Ledger) -> TypeContract? {
 	let suffix = f"::{name}"
 	let mine = in_one_ledger(name, suffix, own)

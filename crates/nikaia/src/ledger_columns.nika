@@ -168,11 +168,34 @@ pub fn throws_infer(
 				compiler::Expr::MethodCall { args, .. } if args.iter().any(fn(arg) {
 					return facts.budgeted_lambdas.contains(compiler::id_of(arg) as i64)
 				}) => over_budget(parsed, args, tasks, ledger, library),
-				else => contribution(parsed, expr, ledger, library, fatal, facts.thrown_types),
+				// **A lambda handed to a parameter of code** (ADR-351 D4):
+				// what of its failures goes on is its callee's to say.
+				compiler::Expr::Closure { .. } => compiler::Contribution {
+					call: null,
+					given: [],
+					errors: [],
+					fatal: [],
+					result: null,
+					ordinary: false,
+					handed: facts.handed_lambdas.contains(compiler::id_of(expr) as i64),
+				},
+				else => contribution(
+					parsed,
+					expr,
+					ledger,
+					library,
+					fatal,
+					facts.thrown_types,
+					facts.call_edges,
+				),
 			}
 		}, ledger, library, build_state::raw_sinks_are_warn(), graph)
 	}
 	compiler::throws_record(ledger, graph, places)
+	let views = units.iter().map(fn(parsed) { return parsed.view() }).collect()
+	let facts: Vec[ref compiler::CheckFacts] = checked.iter().map(fn(one) { one.facts }).collect()
+	compiler::boxes_record(ledger, library, views, facts)
+	compiler::crosses_record(ledger, library, facts)
 }
 
 /// **What the checker learned that the panic walk of a task reads**: its
@@ -214,7 +237,15 @@ fn crashed(
 	if places {
 		errors.push("task::OverBudget")
 	}
-	return compiler::Contribution { call: null, given: [], errors: errors, fatal: [], result: null }
+	return compiler::Contribution {
+		call: null,
+		given: [],
+		errors: errors,
+		fatal: [],
+		result: null,
+		ordinary: false,
+		handed: false,
+	}
 }
 
 /// What a `par_iter` lambda's elements contribute beside what the lambda
@@ -236,7 +267,15 @@ fn over_budget(
 	if places {
 		errors.push("task::OverBudget")
 	}
-	return compiler::Contribution { call: null, given: [], errors: errors, fatal: [], result: null }
+	return compiler::Contribution {
+		call: null,
+		given: [],
+		errors: errors,
+		fatal: [],
+		result: null,
+		ordinary: false,
+		handed: false,
+	}
 }
 
 /// **What one expression hands the throw-set walk**: the function of this
@@ -249,6 +288,7 @@ fn contribution(
 	library: ref compiler::Ledger,
 	fatal: ref collections::BTreeSet[String],
 	thrown: ref collections::BTreeMap[i64, String],
+	edges: ref collections::BTreeMap[i64, String],
 ) -> compiler::Contribution sync {
 	// **A value no call made raises the type the checker gave it** (Part I
 	// 7.1, #3478): `throw e` after `let e = Bad { .. }`.
@@ -259,7 +299,9 @@ fn contribution(
 			given: [],
 			errors: [],
 			fatal: [],
+			ordinary: is_ordinary(typed, fatal),
 			result: typed,
+			handed: false,
 		}
 	let mut given: Vec[String] = []
 	let callee = match reach {
@@ -267,15 +309,29 @@ fn contribution(
 		compiler::Callee::Library { key, .. } => library.functions[key],
 		else => null,
 	}
-	let result = callee?.signature?.result?.text() ?? typed
+	// What a call's result has for arguments the checker says, a signature
+	// only names its parameters (ADR-generic-enums-v1 D8).
+	let declared = callee?.signature?.result?.text()
+	let result = if declared?.contains("$") ?? false { typed ?? "?" } else { declared ?? typed }
+	let edge = match expr {
+		compiler::Expr::Call { func, .. } => edges[called_node(func)]?.clone() ?? "",
+		else => "",
+	}
 	let mut call: String? = null
 	let mut errors: Vec[String] = []
 	match reach {
-		compiler::Callee::Own(name) => call = name.clone(),
+		compiler::Callee::Own(name) => call = if compiler::edge_callee(edge) == name {
+			edge.clone()
+		} else {
+			name.clone()
+		},
 		compiler::Callee::Library { key, .. } => match library.functions[key] {
 			null => {},
 			contract => {
-				errors = from_given(parsed, expr, contract, own, library, given)
+				errors = compiler::bound_errors(
+					edge,
+					from_given(parsed, expr, contract, own, library, given),
+				)
 				// **Its children's fatal errors are the package's to say**
 				// (ADR-351 D5): their place of the graph, which `call` reaches.
 				if key == compiler::SUPERVISED {
@@ -291,13 +347,32 @@ fn contribution(
 		},
 		else => {},
 	}
-	let fatal_errors = errors.iter().filter(fn(e) { return fatal.contains(e) }).cloned().collect()
+	let fatal_errors = errors.iter().filter(fn(e) {
+		return fatal.contains(compiler::without_arguments(e))
+	}).cloned().collect()
 	return compiler::Contribution {
 		call: call,
 		given: given,
 		errors: errors,
 		fatal: fatal_errors,
+		ordinary: is_ordinary(result, fatal),
 		result: result,
+		handed: false,
+	}
+}
+
+/// Whether the type is known and no fatal error's (ADR-345 D1).
+fn is_ordinary(raised: String?, fatal: ref collections::BTreeSet[String]) -> bool sync {
+	let raised = raised ?? return false
+	return raised != UNNAMED_ERROR && !fatal.contains(compiler::without_arguments(raised))
+}
+
+/// The node a call's edge is filed by (`check_errors_bound`): its callee's
+/// name, which stands inside the brackets of `leaf[E](n)` (#5899).
+fn called_node(func: ref compiler::Expr) -> i64 sync {
+	return match func {
+		compiler::Expr::Index { base, .. } => compiler::id_of(base) as i64,
+		else => compiler::id_of(func) as i64,
 	}
 }
 

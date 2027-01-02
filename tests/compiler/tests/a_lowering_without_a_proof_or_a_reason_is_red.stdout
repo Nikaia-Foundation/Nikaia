@@ -1,0 +1,44 @@
+== as checked in: --check
+18 operations: 6 obligations, 20 lines on the list
+exit 0
+  | fn mul_i32(exact: i64) sync {
+  | 	if -2147483648 <= exact && exact <= 2147483647 {
+  | 		assert(-2147483648 <= exact)
+  | 		assert(exact <= 2147483647)
+  | 		assert(rust_i32(exact) == exact)
+  | 	}
+  | }
+== mul without its upper bound: --check
+packages/semantics/src/lowerings.nika is not what the table gives: --refresh writes it
+18 operations: 6 obligations, 20 lines on the list
+exit 1
+== mul without its upper bound: --refresh
+refreshed packages/semantics/src/lowerings.nika
+not proved: src/lowerings.nika:48  assert(exact <= 2147483647)  precondition of `mul_i32`: proved at every call the compiler sees; any other reaches the entry that checks it
+not proved: src/lowerings.nika:58  assert(exact <= 255)  precondition of `mul_u8`: proved at every call the compiler sees; any other reaches the entry that checks it
+not proved: src/lowerings.nika:68  assert(exact <= 4294967295)  precondition of `mul_u32`: proved at every call the compiler sees; any other reaches the entry that checks it
+18 operations: 6 obligations, 20 lines on the list
+exit 1
+  | fn mul_i32(exact: i64) sync {
+  | 	if -2147483648 <= exact {
+  | 		assert(-2147483648 <= exact)
+  | 		assert(exact <= 2147483647)
+  | 		assert(rust_i32(exact) == exact)
+  | 	}
+  | }
+== the table as it was: --refresh
+refreshed packages/semantics/src/lowerings.nika
+18 operations: 6 obligations, 20 lines on the list
+exit 0
+== a line struck: --check
+`read *` has neither an obligation nor a line in proven_lowerings.axioms
+18 operations: 6 obligations, 19 lines on the list
+exit 1
+== a line for a proved entry: --check
+`mul i32` is on the list, and it has an obligation or is no entry of the table: strike the line
+18 operations: 6 obligations, 21 lines on the list
+exit 1
+== a line without a reason: --check
+`read *` is on the list without a reason
+18 operations: 6 obligations, 20 lines on the list
+exit 1

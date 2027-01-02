@@ -9,6 +9,7 @@
 // and `a_standard_bound_not_met`.
 
 use std::collections
+use std::parsing
 
 /// A type by its bare name.
 fn check_core_call_named(name: String) -> Ty {
@@ -18,7 +19,7 @@ fn check_core_call_named(name: String) -> Ty {
 /// A path as written, `a::b::c`.
 fn check_core_call_joined(
 	world: ref CheckWorld,
-	segments: ref Vec[winnow_grammar::Symbol],
+	segments: ref Vec[parsing::Symbol],
 ) -> String {
 	let mut parts: Vec[String] = []
 	for segment in segments {
@@ -458,7 +459,7 @@ fn check_core_call_kept[H: CheckHost](
 	// D3), though its type says `throws`.
 	let sure = fails
 		&& (check_core_call_never_filled(state, world, name)
-			|| check_core_call_kept_never_filled(state, world, name))
+				|| check_core_call_kept_never_filled(state, world, name))
 	if sure {
 		state.facts.sure_calls.insert(id_of(func) as i64)
 	}
@@ -578,8 +579,8 @@ fn check_core_call_code_args(
 			|| signature.mutable.contains(param) {
 			continue
 		}
-		match ty {
-			Ty::Fn { .. } => {},
+		let arity = match ty {
+			Ty::Fn { params, .. } => params.len() as i64,
 			else => continue,
 		}
 		let arg = args[i]
@@ -614,6 +615,8 @@ fn check_core_call_code_args(
 		let changes: String = (state.facts.changing_lambdas.get(node) ?? "").clone()
 		let runs: Vec[String] = state.facts.lambda_runs.get(node)?.clone() ?? []
 		let at_once = contract.at_once.contains(param)
+		let once = contract.once.contains(param)
+		let once_here = check_core_call_runs_once(world, caller, handed)
 		state.code_args.push(CheckCodeArg {
 			caller: caller.clone(),
 			callee: seen.clone(),
@@ -626,6 +629,9 @@ fn check_core_call_code_args(
 			bound: bound_code,
 			item: item,
 			at_once: at_once,
+			once: once,
+			once_here: once_here,
+			arity: arity,
 			span: check_span_at(world, arg, span),
 		})
 	}
@@ -692,9 +698,18 @@ fn check_core_call_std_code_args(
 			bound: false,
 			item: false,
 			at_once: false,
+			once: contract.once.contains(param),
+			once_here: check_core_call_runs_once(world, caller, state.code_origin(named)),
+			arity: -1,
 			span: check_span_at(world, arg, span),
 		})
 	}
+}
+
+// Whether `caller` runs its parameter of code `param` at most once.
+fn check_core_call_runs_once(world: ref CheckWorld, caller: String, param: String) -> bool sync {
+	let contract = world.own.functions.get(caller) ?? return false
+	return contract.once.contains(param)
 }
 
 // **A parameter of the function walked, not a `let` that hides one**: code
@@ -794,6 +809,7 @@ fn check_core_call_from_given[H: CheckHost](
 	host: ref H,
 	contract: ref FnContract,
 	args: ref Vec[Expr],
+	node: i64,
 ) -> FnContract sync {
 	let mut given = contract.clone()
 	let mut any = false
@@ -835,19 +851,17 @@ fn check_core_call_from_given[H: CheckHost](
 			set.insert("?")
 			continue
 		}
+		// What the walk over the arguments filed for this call, its lambda's
+		// method calls among it; a library's callee is asked here.
+		let place = handed_place(state.current?.clone() ?? "", node, param)
+		let filed = state.stored_code.get(place)
+		if filed != null {
+			check_core_call_stored_into(state, world, filed ?? continue, set)
+			continue
+		}
 		let mut stored = CheckStoredCode::empty()
 		check_core_places_code_into(state, world, host, args[at], stored)
-		if stored.unresolved {
-			set.insert("?")
-		}
-		for name in stored.free {
-			check_core_call_set_into(world, name, set)
-		}
-		for name in stored.resolved {
-			check_core_call_set_into(world, name, set)
-		}
-		// A lambda's own `throw`s are what it fails with too (#1627).
-		set.extend(stored.thrown.clone())
+		check_core_call_stored_into(state, world, stored, set)
 	}
 	let mut errors: Vec[String] = []
 	for error in set {
@@ -855,6 +869,151 @@ fn check_core_call_from_given[H: CheckHost](
 	}
 	given.fails_with = errors
 	return given
+}
+
+/// **As `check_core_call_set_filed`, for a callee with type parameters**: its
+/// own errors are named as the call binds them (`edge`), `Mode[$E]` as
+/// `Mode[i64]` or as the `Mode[$F]` of the function around the call, and what
+/// its code fails with is in the caller's names already.
+fn check_core_call_bound_set_filed[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	contract: ref FnContract,
+	edge: String,
+	args: ref Vec[Expr],
+	node: i64,
+) sync {
+	if !contract.fails_with.iter().any(fn(error) { throws_given(error) }) {
+		return
+	}
+	let errors = bound_errors(edge, contract.fails_with)
+	let named = contract.clone() with { fails_with: errors }
+	let given = check_core_call_from_given(state, world, host, named, args, node)
+	check_core_call_set_filed(state, world, named, given.fails_with, args, node)
+}
+
+/// **What this call fails with, for the emitter** (`handed_sets`): filed
+/// where each argument the callee's `from(p)` stands for is code whose result
+/// the emitter writes itself. A list, a field or a `let` holds its code with
+/// the result it was made with, and such a call keeps the box.
+fn check_core_call_set_filed(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	contract: ref FnContract,
+	set: ref Vec[String],
+	args: ref Vec[Expr],
+	node: i64,
+) sync {
+	let signature: ref Signature = contract.signature ?? return
+	let current: String = state.current?.clone() ?? ""
+	let mut made = false
+	// **The function's own code stays its caller's** (D1): the body knows what
+	// a private function's callers hand it, the type it is written with does not.
+	let mut passed: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut i = -1
+	for (param, _) in signature.params {
+		// A receiver is no argument of the call.
+		if param == "self" {
+			continue
+		}
+		i += 1
+		if !contract.fails_with.contains(f"from({param})") {
+			continue
+		}
+		if i >= args.len() as i64 {
+			return
+		}
+		match args[i] {
+			Expr::Closure { .. } => {
+				made = true
+				// **A lambda that runs the function's own code fails with what
+				// the caller handed it**, which no type here says.
+				if check_core_call_runs_own(
+					state,
+					world,
+					current,
+					handed_place(current, node, param),
+				) {
+					passed.insert(f"from({param})")
+				}
+			},
+			Expr::Variable(named, _) => {
+				let written: String = f"{world.words.resolve(named)}"
+				if state.lookup(written) == null {
+					made = true
+					if !world.own.functions.contains_key(written)
+						&& !world.library.functions.contains_key(written) {
+						return
+					}
+				} else if check_core_call_a_param_of(world, current, written) {
+					passed.insert(f"from({written})")
+				} else {
+					return
+				}
+			},
+			else => return,
+		}
+	}
+	if !made && passed.is_empty() {
+		return
+	}
+	// A lambda walked again with other types hands on another set: no one
+	// type says both.
+	let mut filed: Vec[String] = set.clone()
+	if made && !passed.is_empty() {
+		filed = ["?"]
+	} else if !passed.is_empty() {
+		for error in contract.fails_with {
+			if !throws_given(error) {
+				passed.insert(error.clone())
+			}
+		}
+		filed = passed.iter().map(fn(error) { error.clone() }).collect()
+	}
+	let before = state.facts.handed_sets.get(node)
+	if before != null && (before?.clone() ?? []) != filed {
+		filed = ["?"]
+	}
+	state.facts.handed_sets.insert(node, filed)
+}
+
+/// Whether the code handed at `place` runs a parameter of code of the function
+/// `current`, itself or through what it hands on.
+fn check_core_call_runs_own(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	current: String,
+	place: String,
+) -> bool sync {
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut open: Vec[String] = [place.clone()]
+	while open.len() > 0 {
+		let next = open.pop() ?? return false
+		if !seen.insert(next.clone()) {
+			continue
+		}
+		let stored = state.stored_code.get(next) ?? continue
+		for name in stored.free {
+			// Called in a lambda it is its bare name, handed on by name its
+			// place. A name the lambda gives itself only widens the set.
+			let own = name.strip_prefix(f"@{current}::") ?? name
+			if check_core_call_a_param_of(world, current, own) {
+				return true
+			}
+		}
+		for edges in stored.bound.values() {
+			for edge in edges {
+				for line in edge.split("\n").skip(1) {
+					let (name, handed) = line.split_once("=") ?? continue
+					if name.starts_with("@") {
+						open.push(handed.clone())
+					}
+				}
+			}
+		}
+	}
+	return false
 }
 
 /// **A passed function that gained an error widens the call** (ADR-351 D4
@@ -917,6 +1076,72 @@ fn check_core_call_from_newly[H: CheckHost](
 	}
 }
 
+// What handed code fails with, into `set`.
+fn check_core_call_stored_into(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	stored: ref CheckStoredCode,
+	mut set: collections::BTreeSet[String],
+) sync {
+	if stored.unresolved {
+		set.insert("?")
+	}
+	// A lambda's own `throw`s are what it fails with too (#1627).
+	set.extend(stored.thrown.clone())
+	for name in stored.free.iter().chain(stored.resolved.iter()) {
+		match stored.bound[name] {
+			null => check_core_call_set_into(world, name, set),
+			edges => {
+				for edge in edges {
+					check_core_call_edge_into(state, world, edge, set)
+				}
+			},
+		}
+	}
+}
+
+// What one call in handed code fails with, into `set`: its callee's set, with
+// each `from(p)` what that call hands `p` (ADR-error-sets-1 D1).
+fn check_core_call_edge_into(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	edge: String,
+	mut set: collections::BTreeSet[String],
+) sync {
+	let callee = edge_callee(edge)
+	let contract = world.own.functions.get(callee) ?? world.library.functions.get(callee) ?? return
+	let mut named: Vec[String] = []
+	for error in contract.fails_with {
+		if !throws_given(error) {
+			named.push(error.clone())
+			continue
+		}
+		let param = error.strip_prefix("from(")?.strip_suffix(")") ?? ""
+		let place = edge_handed(edge, param) ?? ""
+		match state.stored_code[place] {
+			null => check_core_call_every_caller_into(world, callee, param, set),
+			stored => check_core_call_stored_into(state, world, stored, set),
+		}
+	}
+	set.extend(bound_errors(edge, named))
+}
+
+// What every caller of this package hands `param` of `name`, into `set`: for
+// a call that does not say what it hands. `?` for another package's function.
+fn check_core_call_every_caller_into(
+	world: ref CheckWorld,
+	name: String,
+	param: String,
+	mut set: collections::BTreeSet[String],
+) sync {
+	let place = f"{name}::{param}"
+	let own_member = f"from({place})"
+	match world.own.code_throws[place] {
+		null => set.insert("?"),
+		settled => set.extend(settled.iter().filter(fn(error) { error != own_member }).cloned()),
+	}
+}
+
 // What the function `name` fails with, by this package's ledger or a
 // library's, into `set` (as the inference reads `free`).
 fn check_core_call_set_into(
@@ -937,16 +1162,57 @@ fn check_core_call_set_into(
 	}
 	if world.own.functions.contains_key(name) {
 		let own = world.own.functions[name] ?? return
-		set.extend(own.fails_with.clone())
+		check_core_call_plain_into(world, name, own, set)
 		return
 	}
 	if world.library.functions.contains_key(name) {
 		let contract = world.library.functions[name] ?? return
-		set.extend(contract.fails_with.clone())
+		check_core_call_plain_into(world, name, contract, set)
 	}
 }
 
-// What each argument of code is, added to the place of its parameter.
+fn check_core_call_plain_into(
+	world: ref CheckWorld,
+	name: String,
+	contract: ref FnContract,
+	mut set: collections::BTreeSet[String],
+) sync {
+	for error in contract.fails_with {
+		if throws_given(error) {
+			let param = error.strip_prefix("from(")?.strip_suffix(")") ?? ""
+			check_core_call_every_caller_into(world, name, param, set)
+		} else if error.contains("$") {
+			// Over a type parameter of `name`, and no call here binds it.
+			set.insert("?")
+		} else {
+			set.insert(error.clone())
+		}
+	}
+}
+
+/// **The lambdas written at a callee's parameters of code** (ADR-351 D4,
+/// #6333), noted before they are walked: what they fail with is their place's,
+/// which `check_core_call_feed_params` fills, and not the function's around.
+fn check_core_call_hands_lambdas(
+	mut state: CheckState,
+	callee: ref FnContract?,
+	args: ref Vec[Expr],
+) sync {
+	let signature: ref Signature = callee?.signature ?? return
+	let params = signature.params.iter().filter(fn(one) { return one.0 != "self" })
+	for ((_, ty), arg) in params.zip(args.iter()) {
+		match arg {
+			Expr::Closure { .. } if check_core_stmt_holds_code(ty) => {
+				state.facts.handed_lambdas.insert(id_of(arg) as i64)
+			}
+			else => {},
+		}
+	}
+}
+
+// What each argument of code is, added to the place of its parameter and to
+// the place of this call's own argument (ADR-error-sets-1 D1), which the
+// call's edge names.
 fn check_core_call_feed_params[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -955,8 +1221,12 @@ fn check_core_call_feed_params[H: CheckHost](
 	contract: ref FnContract,
 	args: ref Vec[Expr],
 	frame: ref CheckStoredCode,
+	node: i64,
+	as_a_method: bool,
 ) sync {
 	let signature: ref Signature = contract.signature ?? return
+	let current: String = state.current?.clone() ?? ""
+	let mut handed: String = ""
 	let mut i = -1
 	for (param, ty) in signature.params {
 		// A receiver is no argument of the call.
@@ -973,6 +1243,20 @@ fn check_core_call_feed_params[H: CheckHost](
 		let mut entry: CheckStoredCode = state.stored_code.remove(place) ?? CheckStoredCode::empty()
 		entry.meet(stored)
 		state.stored_code.insert(place, entry)
+		// A lambda walked again with other types hands on what each walk found.
+		let here = handed_place(current, node, param)
+		let mut one: CheckStoredCode = state.stored_code.remove(here) ?? CheckStoredCode::empty()
+		one.meet(stored)
+		state.stored_code.insert(here.clone(), one)
+		handed = f"{handed}{edge_handing(param, here)}"
+	}
+	if handed == "" {
+		return
+	}
+	state.facts.handed_code.insert(node, handed.clone())
+	// One that binds type parameters is filed with them (`check_errors_bound`).
+	if !check_errors_are_bound(world, key, contract) {
+		check_errors_filed(state, key, node, f"{key}{handed}", as_a_method)
 	}
 }
 
@@ -982,6 +1266,7 @@ fn check_core_call_variant_parts[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
+	func: ref Expr,
 	args: ref Vec[Expr],
 	name: String,
 	span: ref Span,
@@ -999,7 +1284,7 @@ fn check_core_call_variant_parts[H: CheckHost](
 		span,
 	)
 	let own = check_core_call_owner(name)
-	let bound = check_core_call_parts_bind(state, world, name, args, declared, found)
+	let bound = check_core_call_parts_bind(state, world, name, func, args, declared, found)
 	let parts: Vec[Ty] = declared.iter().map(fn(part) { substitute(part, bound) }).collect()
 	let mut i = -1
 	for arg in args {
@@ -1090,12 +1375,18 @@ fn check_core_call_parts_bind(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	name: String,
+	func: ref Expr,
 	args: ref Vec[Expr],
 	declared: ref Vec[Ty],
 	found: ref Vec[Ty],
 ) -> collections::BTreeMap[String, Ty] sync {
 	let mut bound: collections::BTreeMap[String, Ty] = collections::BTreeMap()
 	for ((part, value), arg) in declared.iter().zip(found.iter()).zip(args.iter()) {
+		let kept_text = check_core_places_thrown_text(state, id_of(func) as i64, part, value)
+		if kept_text != null {
+			bind(part, kept_text ?? continue, bound)
+			continue
+		}
 		let var = check_arguments_var_name(part)
 		if var != null
 			&& a_text_literal_expr(arg)
@@ -1515,6 +1806,8 @@ fn check_core_call_described[H: CheckHost](
 	found: ref Vec[Ty],
 	config: ref Vec[ConfigArg],
 	passed: ref Vec[(String, Ty)],
+	node: i64,
+	filled: ref collections::BTreeMap[String, Ty]?,
 	span: ref Span,
 ) -> Ty sync {
 	state.reachable(world, name, !world.own.functions.contains_key(key), contract, span)
@@ -1534,10 +1827,11 @@ fn check_core_call_described[H: CheckHost](
 		)
 	}
 	// **A caller replaces `from(p)` with what it passed** (ADR-351 D4).
-	let mut given = check_core_call_from_given(state, world, host, contract, args)
+	let mut given = check_core_call_from_given(state, world, host, contract, args, node)
+	let supervised = key == SUPERVISED && !world.own.functions.contains_key(key)
 	// **A supervisor fails with its children's fatal errors too** (ADR-351
 	// D5).
-	if key == SUPERVISED && !world.own.functions.contains_key(key) {
+	if supervised {
 		given.fails_with = throws_supervised(world.own, world.library)
 		// An error nobody can name arrives only where it is fatal, and then no
 		// handler names it.
@@ -1547,6 +1841,43 @@ fn check_core_call_described[H: CheckHost](
 			guarded.unnamed_fatal = true
 			state.flow.guarded = guarded
 		}
+	}
+	if check_errors_are_bound(world, key, contract) {
+		let mut bound = argument_bindings(contract, found)
+		check_arguments_owned_literals_bind(state, contract, args, bound)
+		bindings_read_off_impls(state, world, key, bound)
+		for (parameter, ty) in filled ?? collections::BTreeMap() {
+			bound.entry(parameter.clone()).or_insert(ty.clone())
+		}
+		check_arguments_thrown_literals(state, contract, args, bound)
+		let through_a_bound = state.facts.bound_calls.contains_key(node)
+		check_errors_bound(state, key, node, bound, through_a_bound)
+		let mut own: collections::BTreeSet[String] = collections::BTreeSet()
+		for (parameter, _) in state.type_parameters {
+			own.insert(parameter.clone())
+		}
+		let edge = bound_edge(key, bound, own)
+		check_core_call_bound_set_filed(state, world, host, contract, edge, args, node)
+		let plain = bound_edge(key, bound, collections::BTreeSet())
+		if supervised {
+			given.fails_with = bound_errors(plain, given.fails_with)
+		} else {
+			// The callee's own errors are named as the call binds them, what its
+			// code fails with is in this function's parameters already.
+			let named = contract.clone() with {
+				fails_with: bound_errors(plain, contract.fails_with),
+			}
+			let mut mine: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+			for parameter in own {
+				mine.insert(parameter.clone(), error_named(parameter))
+			}
+			given.fails_with = bound_errors(
+				bound_edge(key, mine, collections::BTreeSet()),
+				check_core_call_from_given(state, world, host, named, args, node).fails_with,
+			)
+		}
+	} else {
+		check_core_call_set_filed(state, world, contract, given.fails_with, args, node)
 	}
 	state.may_fail_here(world, host, key, given, span)
 	check_core_call_from_newly(state, world, host, contract, args, span)
@@ -1621,6 +1952,11 @@ fn check_core_call_described[H: CheckHost](
 	state.a_bound_the_argument_does_not_meet(world, key, bound, span)
 	state.a_bound_with_other_arguments(key, bound, unmet, span)
 	check_crossings_a_standard_bound_not_met(state, world, key, bound, span)
+	// A parameter the call writes, `opt[O, E](rule)`, is handed on as one the
+	// arguments bind is.
+	for (parameter, ty) in filled ?? collections::BTreeMap() {
+		bound.entry(parameter.clone()).or_insert(ty.clone())
+	}
 	check_core_call_on_weighed_through(state, key, bound)
 	// A constructor's type takes what the arguments tell of it as any generic
 	// call's result does: `Pair(a, 1)` is a `Pair[A]`.
@@ -2508,6 +2844,9 @@ fn check_core_call_named_call[H: CheckHost](
 		|| key == "supervisor::child" && have && !declared_here
 	if feeds {
 		state.stored_frames.push(CheckStoredCode::empty())
+		if declared_here {
+			check_core_call_hands_lambdas(state, callee, args)
+		}
 	}
 	// **A type where the parameter list holds one** (ADR-type-kinds-v1 D1).
 	let mut typed: Vec[(i64, Ty)] = []
@@ -2576,7 +2915,17 @@ fn check_core_call_named_call[H: CheckHost](
 	if feeds {
 		let frame: CheckStoredCode = state.stored_frames.pop() ?? CheckStoredCode::empty()
 		let contract: FnContract = callee?.clone() ?? FnContract::empty()
-		check_core_call_feed_params(state, world, host, key, contract, args, frame)
+		check_core_call_feed_params(
+			state,
+			world,
+			host,
+			key,
+			contract,
+			args,
+			frame,
+			id_of(func) as i64,
+			through_a_bound,
+		)
 	}
 	state.flow.paused_args = outer_paused
 	if have && key == "supervisor::child" && args.len() > 0 {
@@ -2647,6 +2996,8 @@ fn check_core_call_named_call[H: CheckHost](
 		found,
 		config,
 		passed,
+		id_of(func) as i64,
+		filled,
 		span,
 	)
 	state.flow.bracket_wants = []
@@ -3193,7 +3544,7 @@ fn check_core_free_call[H: CheckHost](
 		}
 	}
 	if state.variant_parts.contains_key(name) {
-		return check_core_call_variant_parts(state, world, host, args, name, span)
+		return check_core_call_variant_parts(state, world, host, func, args, name, span)
 	}
 	return check_core_call_named_call(state, world, host, func, name, args, config, span, null)
 }
@@ -3417,9 +3768,14 @@ fn check_core_call_filled[H: CheckHost](
 	state.flow.filled_bound = collections::BTreeMap()
 	state.flow.filled_given = collections::BTreeMap()
 	let mut said: collections::BTreeMap[String, Ty] = collections::BTreeMap()
-	for (parameter, ty) in parameters.iter().zip(filled.iter()) {
+	for ((parameter, ty), here) in parameters.iter().zip(filled.iter()).zip(given.iter()) {
 		if !ty.is_unknown() {
 			said.insert(parameter.clone(), ty.clone())
+		} else if check_core_call_a_callers_own(state, here) {
+			// **The caller's own parameter is said too** (ADR-generic-enums-v1
+			// D8, #5899): `leaf[E](n)` lets a `Mode[E]` of the caller's `E`
+			// through, which no argument may name.
+			said.insert(parameter.clone(), here.clone())
 		}
 	}
 	let got: Ty = check_core_call_named_call(
@@ -3482,6 +3838,14 @@ fn check_core_call_filled[H: CheckHost](
 		return got
 	}
 	return substitute(declared, by_brackets)
+}
+
+/// Whether `ty` is a type parameter of the function the call stands in.
+fn check_core_call_a_callers_own(state: ref CheckState, ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Named { name, args, .. } => args.is_empty() && state.type_parameters.contains_key(name),
+		else => false,
+	}
 }
 
 /// What the values handed over say of a signature's type parameters, a value
@@ -3955,7 +4319,7 @@ fn check_core_call[H: CheckHost](
 	}
 	// **`intern(s)` in a grammar's action interns text the action built**
 	// (ADR-grammar-syntax-v1 D22, Part II 10.8): `s` a `String`, into the
-	// table `intern(p)` interns into, a `winnow_grammar::Symbol`. Outside an
+	// table `intern(p)` interns into, a `parsing::Symbol`. Outside an
 	// action it is no function (`NK1117`), and one of the program's own wins.
 	if state.inside_an_action != null
 		&& args.len() == 1
@@ -3982,7 +4346,43 @@ fn check_core_call[H: CheckHost](
 			)
 		}
 		state.facts.action_interns.insert(id_of(func) as i64)
-		return Ty::Named { name: "winnow_grammar::Symbol", args: [], view: false }
+		return Ty::Named { name: "parsing::Symbol", args: [], view: false }
+	}
+	// **`append(item)` in a grammar's action writes one item** into the
+	// output of the `output(p)` around it (ADR-grammar-syntax-v1 D23): no
+	// value, and like `intern` no function anywhere else.
+	if config.len() == 0
+		&& state.appending != null
+		&& check_core_call_the_prelude_claim(state, world, func, "append") {
+		if args.len() != 1 {
+			state.findings.push(check_refusal(
+				"NK2735",
+				span,
+				f"`append` writes one item, but {args.len()} are given.",
+				["It appends to the output of the `output(p)` around it (ADR-grammar-syntax-v1 D23)."],
+				"Call it once for each item: `append(item)`.",
+			))
+			for arg in args {
+				let _ = check_core_expr(state, world, host, arg, span)
+			}
+			return Ty::Tuple([])
+		}
+		let row: Ty = state.appending?.clone() ?? Ty::Unknown
+		let found = check_core_expr(state, world, host, args[0], span)
+		// A text literal is an item of its own, as an `emit`'s is (#3278).
+		let given = state.text_literal(world, row, args[0], true) ?? found
+		state.expect_type(
+			world,
+			given,
+			row,
+			span,
+			"argument",
+			fn(was, wanted) {
+				f"This `append` writes `{was}`, but the grammar's `output` holds `{wanted}`."
+			},
+		)
+		state.appends.push((state.inside_an_action?.clone() ?? "", span.clone()))
+		return Ty::Tuple([])
 	}
 	let ty = check_core_free_call(state, world, host, func, args, config, span)
 	// **A position handed to a function is of the text handed it** (#743).

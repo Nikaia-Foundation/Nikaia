@@ -132,7 +132,7 @@ impl nikaia_std::block::DeepSize for RecAround {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn recursion_graph(programs: &[&Program], words: &[&winnow_grammar::InternerContext], sources: &[&str], paths: &[String], facts: &[&CheckFacts], methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(i64, &Expr) -> Vec<Expr>) -> RecGraph {
+pub fn recursion_graph(programs: &[&Program], words: &[&parsing::InternerContext], sources: &[&str], paths: &[String], facts: &[&CheckFacts], methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(i64, &Expr) -> Vec<Expr>) -> RecGraph {
     let mut around = RecAround { bodies: collections::BTreeSet::new(), outside: true, public_traits: collections::BTreeSet::new(), private_traits: collections::BTreeSet::new(), named: collections::BTreeMap::new(), asked: collections::BTreeMap::new(), fields: collections::BTreeMap::new(), elsewhere: collections::BTreeSet::new() };
     for file in 0..programs.len() as i64 {
         let known = match words.get::<usize>(nikaia_std::count::of(file)) { Some(__nikaia_value) => __nikaia_value, None => break };
@@ -145,7 +145,7 @@ pub fn recursion_graph(programs: &[&Program], words: &[&winnow_grammar::Interner
                     around.bodies.insert(key);
                 },
                 Item::Impl { target, methods, .. } => {
-                    let owner = nikaia_std::block::Text::from(known.resolve(target.name).to_string());
+                    let owner = nikaia_std::block::Text::from(known.resolve(&target.name).to_string());
                     for method in methods.iter() {
                         match &method.node {
                             Item::Fn { name, .. } => {
@@ -158,9 +158,9 @@ pub fn recursion_graph(programs: &[&Program], words: &[&winnow_grammar::Interner
                 },
                 Item::Trait { name, is_public, methods: wanted, .. } => {
                     let is_public = *is_public; let name = *name;
-                    let named = nikaia_std::block::Text::from(known.resolve(name).to_string());
+                    let named = nikaia_std::block::Text::from(known.resolve(&name).to_string());
                     for method in wanted.iter() {
-                        let called = nikaia_std::block::Text::from(known.resolve(method.node.name).to_string());
+                        let called = nikaia_std::block::Text::from(known.resolve(&method.node.name).to_string());
                         rec_listed(&mut around.asked, called, nikaia_std::block::Text::from(named.to_string()));
                     }
                     if is_public { around.public_traits.insert(named); } else { around.private_traits.insert(named); }
@@ -198,9 +198,9 @@ pub fn recursion_graph(programs: &[&Program], words: &[&winnow_grammar::Interner
                 Item::Fn { .. } => { functions.push(rec_function(item, "", "", file, *unsafe { nikaia_std::proven::read(&programs, (file) as usize) }, known, found, methods, stored, own, library, &around, &mut |e| { holes_of(file, e) }, &mut inner)); },
                 Item::Impl { target, trait_name, methods: written, .. } => {
                     let trait_name = *trait_name;
-                    let owner = nikaia_std::block::Text::from(known.resolve(target.name).to_string());
+                    let owner = nikaia_std::block::Text::from(known.resolve(&target.name).to_string());
                     let mut answers: String = String::from("");
-                    if trait_name.is_some() { answers = nikaia_std::block::Text::from(known.resolve(match trait_name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string()); }
+                    if trait_name.is_some() { answers = nikaia_std::block::Text::from(known.resolve(&match trait_name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string()); }
                     functions.reserve(written.iter().size_hint().0); for method in written.iter() { functions.push(rec_function(method, &owner, &answers, file, *unsafe { nikaia_std::proven::read(&programs, (file) as usize) }, known, found, methods, stored, own, library, &around, &mut |e| { holes_of(file, e) }, &mut inner)); }
                 },
                 _ => { },
@@ -241,7 +241,7 @@ pub(crate) fn rec_line(starts: &[i64], at: i64) -> i64 {
 pub(crate) fn rec_plain_type(ty: &str) -> bool { is_whole_number(ty) || ty == "f64" || ty == "f32" || ty == "bool" || ty == "char" || ty == "()" }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rec_function(item: &Spanned<Item>, owner: &str, answers: &str, unit: i64, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, inner: &mut collections::BTreeSet<String>) -> RecFunction {
+pub(crate) fn rec_function(item: &Spanned<Item>, owner: &str, answers: &str, unit: i64, program: &Program, words: &parsing::InternerContext, facts: &CheckFacts, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, inner: &mut collections::BTreeSet<String>) -> RecFunction {
     let mut out = RecFunction { key: String::from(""), unit, at: item.span.start as i64, public: false, params: vec![], types: vec![], fixed: vec![], pauses: false, answers: !answers.is_empty(), drops: String::from(""), sites: vec![], opaque: vec![], loops: vec![] };
     match &item.node {
         Item::Fn { name, receiver, args, config, body, is_public, .. } => {
@@ -259,15 +259,15 @@ pub(crate) fn rec_function(item: &Spanned<Item>, owner: &str, answers: &str, uni
                 if on.is_keep { out.drops = String::from("`self` is dropped after it"); }
             }
             for arg in args.iter() {
-                let named = nikaia_std::block::Text::from(words.resolve(arg.name).to_string());
-                let ty = nikaia_std::block::Text::from(words.resolve(arg.ty.name).to_string());
+                let named = nikaia_std::block::Text::from(words.resolve(&arg.name).to_string());
+                let ty = nikaia_std::block::Text::from(words.resolve(&arg.ty.name).to_string());
                 let steady = !arg.mutable && !walk.moved.contains(nikaia_std::index::as_text(&named));
                 out.fixed.push(steady && !bound.contains(nikaia_std::index::as_text(&named)));
                 walk.locals.insert(nikaia_std::block::Text::from(named.to_string()));
                 out.params.push(named);
                 out.types.push(ty);
             }
-            for option in config.iter() { walk.locals.insert(nikaia_std::block::Text::from(words.resolve(option.name).to_string())); }
+            for option in config.iter() { walk.locals.insert(nikaia_std::block::Text::from(words.resolve(&option.name).to_string())); }
             rec_block(&mut walk, body, true, program, words, facts, methods, stored, own, library, around, &mut *holes_of);
             let contract = own.functions.get(nikaia_std::index::as_text(&key));
             if contract.is_some() {
@@ -373,23 +373,23 @@ pub(crate) fn rec_drops(body: &Block, facts: &CheckFacts) -> String {
     String::from("")
 }
 
-pub(crate) fn rec_names(block: &Block, words: &winnow_grammar::InternerContext, bound: &mut collections::BTreeSet<String>, moved: &mut collections::BTreeSet<String>) {
+pub(crate) fn rec_names(block: &Block, words: &parsing::InternerContext, bound: &mut collections::BTreeSet<String>, moved: &mut collections::BTreeSet<String>) {
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::Let { names, .. } => {
                 for name in names.iter() {
                     let name = *name;
-                    bound.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                    bound.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
                 }
             },
             Stmt::Comptime { name, .. } => {
                 let name = *name;
-                bound.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                bound.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
             },
             Stmt::For { bindings, .. } => {
                 for name in bindings.iter() {
                     let name = *name;
-                    bound.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                    bound.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
                 }
             },
             Stmt::Assign { target, .. } => {
@@ -403,7 +403,7 @@ pub(crate) fn rec_names(block: &Block, words: &winnow_grammar::InternerContext, 
                 Expr::Closure { params, .. } => {
                     for name in params.iter() {
                         let name = *name;
-                        bound.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                        bound.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
                     }
                 },
                 Expr::Match { arms, .. } => {
@@ -420,13 +420,13 @@ pub(crate) fn rec_names(block: &Block, words: &winnow_grammar::InternerContext, 
     }
 }
 
-pub(crate) fn rec_root(expr: &Expr, words: &winnow_grammar::InternerContext) -> String {
+pub(crate) fn rec_root(expr: &Expr, words: &parsing::InternerContext) -> String {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
-        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(&name).to_string()) },
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
@@ -448,7 +448,7 @@ pub(crate) fn rec_owner(key: &str) -> String {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rec_block(walk: &mut RecWalk, block: &Block, tail: bool, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) {
+pub(crate) fn rec_block(walk: &mut RecWalk, block: &Block, tail: bool, program: &Program, words: &parsing::InternerContext, facts: &CheckFacts, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) {
     let mut left = block.stmts.len() as i64;
     for stmt in block.stmts.iter() {
         left = unsafe { nikaia_std::proven::sub::<i64>(left, 1) };
@@ -498,7 +498,7 @@ pub(crate) fn rec_block(walk: &mut RecWalk, block: &Block, tail: bool, program: 
 }
 
 #[inline(always)]
-pub(crate) fn rec_changes(body: &Block, words: &winnow_grammar::InternerContext) -> Vec<String> {
+pub(crate) fn rec_changes(body: &Block, words: &parsing::InternerContext) -> Vec<String> {
     let mut bound: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut moved: collections::BTreeSet<String> = collections::BTreeSet::new();
     rec_names(body, words, &mut bound, &mut moved);
@@ -506,7 +506,7 @@ pub(crate) fn rec_changes(body: &Block, words: &winnow_grammar::InternerContext)
         match expr {
             Expr::MethodCall { receiver, method, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                let steps = matches!(::core::convert::AsRef::<str>::as_ref(&(words.resolve(method))), "push" | "pop" | "insert" | "remove" | "clear" | "extend" | "next" | "truncate" | "take");
+                let steps = matches!(::core::convert::AsRef::<str>::as_ref(&(words.resolve(&method))), "push" | "pop" | "insert" | "remove" | "clear" | "extend" | "next" | "truncate" | "take");
                 if steps {
                     let root = rec_root(receiver, words);
                     if !root.is_empty() { moved.insert(root); }
@@ -520,13 +520,13 @@ pub(crate) fn rec_changes(body: &Block, words: &winnow_grammar::InternerContext)
     out
 }
 
-pub(crate) fn rec_for(iter: &Expr, body: &Block, at: i64, facts: &CheckFacts, library: &Ledger, words: &winnow_grammar::InternerContext) -> RecLoop {
+pub(crate) fn rec_for(iter: &Expr, body: &Block, at: i64, facts: &CheckFacts, library: &Ledger, words: &parsing::InternerContext) -> RecLoop {
     let mut why: String = String::from("");
     if facts.receiver_loops.contains(&at) { why = String::from("a channel, which ends once its senders are gone"); } else if facts.stream_read_loops.contains(&at) || facts.lent_stream_loops.contains(&at) || facts.stream_let_loops.contains_key(&at) || facts.pausing_loops.contains(&at) { why = String::from("a stream, which ends when its source does"); } else { why = rec_walked(iter, facts, library, words); }
     RecLoop { at, kind: String::from("for"), ends: why.is_empty(), why, changes: rec_changes(body, words) }
 }
 
-pub(crate) fn rec_walked(iter: &Expr, facts: &CheckFacts, library: &Ledger, words: &winnow_grammar::InternerContext) -> String {
+pub(crate) fn rec_walked(iter: &Expr, facts: &CheckFacts, library: &Ledger, words: &parsing::InternerContext) -> String {
     let mut iter = iter;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -543,7 +543,7 @@ pub(crate) fn rec_walked(iter: &Expr, facts: &CheckFacts, library: &Ledger, word
                 None => None,
             }, || "".into());
             let contract = library.functions.get(nikaia_std::index::as_text(&key));
-            if contract.is_none() { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(method)] 41 + nikaia_std::block::room(__nikaia_f0), "what `.{}()` hands back is not known to end", __nikaia_f0); }
+            if contract.is_none() { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(&method)] 41 + nikaia_std::block::room(__nikaia_f0), "what `.{}()` hands back is not known to end", __nikaia_f0); }
             if !nikaia_std::index::or(match contract.as_ref().map(|__nikaia_it| &__nikaia_it.sync_claim) {
                 Some(__nikaia_it) => Some(__nikaia_it.is_sync()),
                 None => None,
@@ -597,7 +597,7 @@ pub(crate) fn rec_plain_argument(expr: &Expr) -> bool {
     }
 }
 
-pub(crate) fn rec_site(walk: &mut RecWalk, expr: &Expr, callee: String, receiver: Option<&Expr>, args: &[Expr], tail: bool, words: &winnow_grammar::InternerContext) {
+pub(crate) fn rec_site(walk: &mut RecWalk, expr: &Expr, callee: String, receiver: Option<&Expr>, args: &[Expr], tail: bool, words: &parsing::InternerContext) {
     let mut last = tail && walk.lambdas == 0;
     if receiver.is_some() {
         let on: &Expr = match receiver { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -608,12 +608,12 @@ pub(crate) fn rec_site(walk: &mut RecWalk, expr: &Expr, callee: String, receiver
     walk.sites.push(RecSite { callee, node: node_key(expr), at: walk.at, tail: last });
 }
 
-pub(crate) fn rec_handed(walk: &mut RecWalk, args: &[Expr], words: &winnow_grammar::InternerContext, stored: &collections::BTreeMap<String, CheckStoredCode>, around: &RecAround) {
+pub(crate) fn rec_handed(walk: &mut RecWalk, args: &[Expr], words: &parsing::InternerContext, stored: &collections::BTreeMap<String, CheckStoredCode>, around: &RecAround) {
     for arg in args.iter() {
         match arg {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let named = nikaia_std::block::Text::from(words.resolve(name).to_string());
+                let named = nikaia_std::block::Text::from(words.resolve(&name).to_string());
                 let place = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = walk.key, __nikaia_f1 = named] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
                 if walk.locals.contains(nikaia_std::index::as_text(&named)) { if stored.contains_key(nikaia_std::index::as_text(&place)) { rec_edge(walk, place); } } else if around.bodies.contains(nikaia_std::index::as_text(&named)) { rec_edge(walk, named); }
             },
@@ -627,7 +627,7 @@ pub(crate) fn rec_handed(walk: &mut RecWalk, args: &[Expr], words: &winnow_gramm
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rec_dispatched(walk: &mut RecWalk, expr: &Expr, key: &str, receiver: Option<&Expr>, args: &[Expr], words: &winnow_grammar::InternerContext, own: &Ledger, around: &RecAround) {
+pub(crate) fn rec_dispatched(walk: &mut RecWalk, expr: &Expr, key: &str, receiver: Option<&Expr>, args: &[Expr], words: &parsing::InternerContext, own: &Ledger, around: &RecAround) {
     let at = match nikaia_std::text::rfind(&key, &"::") { Some(__nikaia_value) => __nikaia_value, None => return };
     let named: String = nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } }.to_string());
     let method: String = nikaia_std::block::Text::from({ let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&key, __nikaia_at) } }.to_string());
@@ -648,12 +648,12 @@ pub(crate) fn rec_named_beside(walk: &RecWalk, func: &Expr, named: &str, methods
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rec_call(walk: &mut RecWalk, expr: &Expr, func: &Expr, args: &[Expr], tail: bool, program: &Program, words: &winnow_grammar::InternerContext, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround) {
+pub(crate) fn rec_call(walk: &mut RecWalk, expr: &Expr, func: &Expr, args: &[Expr], tail: bool, program: &Program, words: &parsing::InternerContext, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround) {
     let none: Option<Expr> = None;
     match func {
         Expr::Variable(symbol, _) => {
             let symbol = *symbol;
-            let named = nikaia_std::block::Text::from(words.resolve(symbol).to_string());
+            let named = nikaia_std::block::Text::from(words.resolve(&symbol).to_string());
             if walk.locals.contains(nikaia_std::index::as_text(&named)) && !rec_named_beside(&walk, func, &named, methods, stored, around) {
                 let place = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = walk.key, __nikaia_f1 = named] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
                 rec_site(walk, expr, place, (none).as_ref(), args, false, words);
@@ -687,7 +687,7 @@ pub(crate) fn rec_call(walk: &mut RecWalk, expr: &Expr, func: &Expr, args: &[Exp
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rec_method(walk: &mut RecWalk, expr: &Expr, receiver: &Expr, method: &str, args: &[Expr], tail: bool, words: &winnow_grammar::InternerContext, facts: &CheckFacts, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, around: &RecAround) {
+pub(crate) fn rec_method(walk: &mut RecWalk, expr: &Expr, receiver: &Expr, method: &str, args: &[Expr], tail: bool, words: &parsing::InternerContext, facts: &CheckFacts, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, around: &RecAround) {
     let on: Option<Expr> = Some(receiver.clone());
     let key = nikaia_std::index::or(match facts.method_callees.get(&(id_of(receiver) as i64)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -723,7 +723,7 @@ pub(crate) fn rec_method(walk: &mut RecWalk, expr: &Expr, receiver: &Expr, metho
 pub(crate) fn rec_tier_wrap(method: &str) -> bool { matches!(method, "into_either" | "into_either_maybe" | "either_items" | "either_keys" | "either_values" | "either_pairs") }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rec_by_name(walk: &mut RecWalk, expr: &Expr, method: &str, receiver: Option<&Expr>, args: &[Expr], words: &winnow_grammar::InternerContext, own: &Ledger, around: &RecAround) {
+pub(crate) fn rec_by_name(walk: &mut RecWalk, expr: &Expr, method: &str, receiver: Option<&Expr>, args: &[Expr], words: &parsing::InternerContext, own: &Ledger, around: &RecAround) {
     walk.by_name = walk.by_name.saturating_add(1);
     let mut met = around.elsewhere.contains(nikaia_std::index::as_text(&method)) || method == "clone" || rec_tier_wrap(method);
     for key in nikaia_std::index::or(match around.named.get(nikaia_std::index::as_text(&method)) {
@@ -751,7 +751,7 @@ pub(crate) fn rec_by_name(walk: &mut RecWalk, expr: &Expr, method: &str, receive
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rec_expr(walk: &mut RecWalk, expr: &Expr, tail: bool, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) {
+pub(crate) fn rec_expr(walk: &mut RecWalk, expr: &Expr, tail: bool, program: &Program, words: &parsing::InternerContext, facts: &CheckFacts, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) {
     let mut expr = expr;
     let mut tail = tail;
     loop {
@@ -764,11 +764,11 @@ pub(crate) fn rec_expr(walk: &mut RecWalk, expr: &Expr, tail: bool, program: &Pr
         },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            rec_method(walk, expr, receiver, words.resolve(method), args, tail, words, facts, methods, stored, own, around);
+            rec_method(walk, expr, receiver, words.resolve(&method), args, tail, words, facts, methods, stored, own, around);
         },
         Expr::SafeMethod { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            rec_method(walk, expr, receiver, words.resolve(method), args, false, words, facts, methods, stored, own, around);
+            rec_method(walk, expr, receiver, words.resolve(&method), args, false, words, facts, methods, stored, own, around);
         },
         Expr::If { cond, then_branch, else_branch, .. } => {
             let cond = nikaia_std::boxed::open(cond);
@@ -825,7 +825,7 @@ pub(crate) fn rec_expr(walk: &mut RecWalk, expr: &Expr, tail: bool, program: &Pr
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rec_lambda(walk: &mut RecWalk, body: &Block, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) {
+pub(crate) fn rec_lambda(walk: &mut RecWalk, body: &Block, program: &Program, words: &parsing::InternerContext, facts: &CheckFacts, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) {
     walk.lambdas = walk.lambdas.saturating_add(1);
     rec_block(walk, body, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
     walk.lambdas = walk.lambdas.saturating_sub(1);

@@ -265,6 +265,26 @@ pub struct CheckFacts {
 	/// I 7.1, #3478): `throw e` with `let e = Bad { .. }` raises `Bad`, which
 	/// the error sets read where the expression names no type itself.
 	pub thrown_types: collections::BTreeMap[i64, String],
+	/// **What each call of a function binds its type parameters to**
+	/// (ADR-generic-enums-v1 D8, `bound_edge`), by the called name's node:
+	/// what the errors it throws have for arguments.
+	pub call_edges: collections::BTreeMap[i64, String],
+	/// **The places of what a call hands its callee's code parameters**, by
+	/// its node: the lines `edge_handing` adds to the call's edge.
+	pub handed_code: collections::BTreeMap[i64, String],
+	/// **The lambdas written as the argument at a parameter of code** of a
+	/// function or method of this package (ADR-351 D4, #6333), by node: what
+	/// they fail with is their place's, and the callee says what goes on.
+	pub handed_lambdas: collections::BTreeSet[i64],
+	/// **What a call that is handed code fails with** (ADR-error-sets-1 D1),
+	/// by its node, where the emitter may give it to the callee as a type: each
+	/// piece of code is a closure, a named function or a parameter of the
+	/// function around it. A call without an entry is given the box.
+	pub handed_sets: collections::BTreeMap[i64, Vec[String]],
+	/// **The generic errors, with their arguments, that can arrive at an arm
+	/// of a `match error`** (ADR-generic-enums-v1 D8), by the arm's body: a
+	/// box is opened by its whole type, and the arm names only `Mode`.
+	pub caught_arms: collections::BTreeMap[i64, Vec[String]],
 	pub unrolled: collections::BTreeMap[(String, String), Vec[FieldContract]],
 	pub walks_fields: collections::BTreeMap[String, String],
 	pub unrolled_calls: collections::BTreeMap[i64, String],
@@ -1127,6 +1147,11 @@ pub struct CheckFacts {
 	/// literal at its position** (#890), by the part: `true` where it is a
 	/// `String?` (written `.as_deref()`), `false` for a `String` (`&*`).
 	pub text_parts: collections::BTreeMap[i64, bool],
+	/// **A text literal inside an arm's pattern** (ADR-patterns-v1 D10, D25,
+	/// D46), by the literal: the part it is asked of may be a text of its own,
+	/// so the arm asks it beside the pattern. `true` where the pattern stands
+	/// over a place that keeps its parts.
+	pub nested_texts: collections::BTreeMap[i64, bool],
 	/// **A `match` on a name an enclosing arm bound**, by the subject: that
 	/// arm's body. Where the arm lent the name, it is a reference below, and
 	/// the `match` is over what it points to.
@@ -1487,7 +1512,9 @@ pub struct CheckFacts {
 	/// as `&mut *` (`&mut &mut *` where it is `dyn`), `3` one lowered to `Fn`
 	/// as `&mut &*`, `4` any other code `&mut` before the lambda it is written
 	/// as, `5` a lambda a `let` bound, `&mut` itself, `6` a function named, as
-	/// `4`.
+	/// `4`, `7` given away to a parameter run at most once (`FnContract.once`),
+	/// `10 + n` a parameter of the same kind lent on, as `2`, to one run at
+	/// most once, which is handed `n` values.
 	pub changing_code_args: collections::BTreeMap[i64, i64],
 	pub sync_functions_run_async: collections::BTreeMap[i64, i64],
 	/// A declared function that throws, named where a parameter of a
@@ -1560,9 +1587,15 @@ pub struct CheckFacts {
 	/// #1324), by the side: lent as a view of text, where its buffer would
 	/// be given to the answer otherwise.
 	pub lent_concatenated: collections::BTreeSet[i64],
+	/// **A `match` over a caught error that is read again** (ADR-280 D17,
+	/// #6194), by its subject: it looks at the error and leaves it whole.
+	pub errors_read_again: collections::BTreeSet[i64],
 	/// **Text a list or a map keeps, put into a list or a tuple** (#5108), by
 	/// the item: the `&String` below is lent as the `&str` the list holds.
 	pub lent_text_parts: collections::BTreeSet[i64],
+	/// **An assignment whose value takes a name its target reads** (#6220), by
+	/// the target: `xs[p.id] = p`. The parts of the target get a name first.
+	pub taken_after_target: collections::BTreeSet[i64],
 	/// `text += x` on a text place (#760): the right side goes as a `str`.
 	pub appended_texts: collections::BTreeSet[i64],
 	pub path_comparisons: collections::BTreeSet[i64],
@@ -1905,6 +1938,15 @@ pub struct CheckFacts {
 	/// the callee, the callee's parameter, and the caller's parameter in the
 	/// type it is bound to. Where the callee weighs it, the caller does.
 	pub weighed_through: collections::BTreeMap[String, collections::BTreeSet[(String, String, String)]],
+	/// **The generic errors thrown in code that fails through a function
+	/// value**, whose failure travels in the box (#6290), by the function
+	/// around it: `Slow[$E]`, as `thrown_types` names one; and the parameters
+	/// (`$E`) of an error a pattern takes out of such a box
+	/// (ADR-generic-enums-v1 D9).
+	pub boxed_errors: collections::BTreeMap[String, collections::BTreeSet[String]],
+	/// The calls there whose callee's errors the call binds, as `bound_edge`
+	/// writes one: what they fail with is known once the sets are.
+	pub boxed_calls: collections::BTreeMap[String, collections::BTreeSet[String]],
 	pub settle_lets: collections::BTreeMap[i64, bool],
 	pub lent_lets: collections::BTreeSet[i64],
 	pub lent_returns: collections::BTreeSet[i64],
@@ -1978,7 +2020,9 @@ pub struct CheckFacts {
 	pub lent_cut_names: collections::BTreeSet[i64],
 	/// The reads of a struct's field that is a view of a `Bytes`: a run of
 	/// bytes somebody else keeps, so a cut of it kept is copied, as one of
-	/// a lent `Bytes` is (ADR-views-v5 D5, D35, #3932).
+	/// a lent `Bytes` is (ADR-views-v5 D5, D35, #3932). So are the calls
+	/// that hand such a view back, and the reads, at a cut, of a name in
+	/// `lent_cut_names` (D8, #6265).
 	pub lent_bytes_fields: collections::BTreeSet[i64],
 	/// **The uses of a given name where its text leaves** (returned, pushed,
 	/// stored in a place, the body's last value): the emitter shrinks the
@@ -2271,6 +2315,11 @@ impl CheckFacts {
 			dsl_refused: collections::BTreeMap(),
 			with_types: collections::BTreeMap(),
 			thrown_types: collections::BTreeMap(),
+			call_edges: collections::BTreeMap(),
+			handed_code: collections::BTreeMap(),
+			handed_lambdas: collections::BTreeSet(),
+			handed_sets: collections::BTreeMap(),
+			caught_arms: collections::BTreeMap(),
 			unrolled: collections::BTreeMap(),
 			walks_fields: collections::BTreeMap(),
 			unrolled_calls: collections::BTreeMap(),
@@ -2512,6 +2561,7 @@ impl CheckFacts {
 			text_scrutinees: collections::BTreeSet(),
 			viewed_text_scrutinees: collections::BTreeSet(),
 			text_parts: collections::BTreeMap(),
+			nested_texts: collections::BTreeMap(),
 			arm_subjects: collections::BTreeMap(),
 			guards_inside_boxes: collections::BTreeMap(),
 			guards_reading_boxes: collections::BTreeMap(),
@@ -2634,7 +2684,9 @@ impl CheckFacts {
 			nullable_sites: collections::BTreeMap(),
 			concatenations: collections::BTreeSet(),
 			lent_concatenated: collections::BTreeSet(),
+			errors_read_again: collections::BTreeSet(),
 			lent_text_parts: collections::BTreeSet(),
+			taken_after_target: collections::BTreeSet(),
 			appended_texts: collections::BTreeSet(),
 			path_comparisons: collections::BTreeSet(),
 			span_arithmetic: collections::BTreeSet(),
@@ -2688,7 +2740,10 @@ impl CheckFacts {
 			opened_fields: collections::BTreeMap(),
 			lookup_keys: collections::BTreeSet(),
 			boxed_members: collections::BTreeMap(),
-			constant_boxes: ConstantBoxes { members: collections::BTreeMap(), types: collections::BTreeSet() },
+			constant_boxes: ConstantBoxes {
+				members: collections::BTreeMap(),
+				types: collections::BTreeSet(),
+			},
 			boxed_reads: collections::BTreeSet(),
 			boxed_moves: collections::BTreeSet(),
 			opened_arms: collections::BTreeMap(),
@@ -2745,6 +2800,8 @@ impl CheckFacts {
 			settle_fns: collections::BTreeMap(),
 			weighed: collections::BTreeMap(),
 			weighed_through: collections::BTreeMap(),
+			boxed_errors: collections::BTreeMap(),
+			boxed_calls: collections::BTreeMap(),
 			settle_lets: collections::BTreeMap(),
 			lent_lets: collections::BTreeSet(),
 			lent_returns: collections::BTreeSet(),

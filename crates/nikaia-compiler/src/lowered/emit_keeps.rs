@@ -251,7 +251,7 @@ impl EmitState {
                 let name = *name;
                 let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-                return plan.struct_keepers.contains(nikaia_std::index::as_text(&(world.words.resolve(name))));
+                return plan.struct_keepers.contains(nikaia_std::index::as_text(&(world.words.resolve(&name))));
             },
             _ => { },
         }
@@ -274,23 +274,23 @@ impl EmitState {
     }
     #[inline(always)]
     pub(crate) fn names_borrowing_written(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool {
-        if self.borrowing.contains(nikaia_std::index::as_text(&(world.words.resolve(ty.name)))) { return true; }
+        if self.borrowing.contains(nikaia_std::index::as_text(&(world.words.resolve(&ty.name)))) { return true; }
         for inner in ty.generics.iter() { if self.names_borrowing(world, inner) { return true; } }
         false
     }
-    pub(crate) fn held_field_carries_view(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, function: &str, keeper: &Expr, field: winnow_grammar::Symbol) -> bool {
+    pub(crate) fn held_field_carries_view(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, function: &str, keeper: &Expr, field: parsing::Symbol) -> bool {
         match keeper {
             Expr::Variable(held, _) => {
                 let held = *held;
                 let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return true };
                 let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return true };
-                let owner = match plan.keeper_structs.get(nikaia_std::index::as_text(&(world.words.resolve(held)))) { Some(__nikaia_value) => __nikaia_value, None => return true };
-                let wanted = world.words.resolve(field);
+                let owner = match plan.keeper_structs.get(nikaia_std::index::as_text(&(world.words.resolve(&held)))) { Some(__nikaia_value) => __nikaia_value, None => return true };
+                let wanted = world.words.resolve(&field);
                 for item in world.items.iter() {
                     match &item.node {
                         Item::Struct { name, fields, .. } => {
                             let name = *name;
-                            if ::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(name))) == ::core::convert::AsRef::<str>::as_ref(&(owner)) { for each in fields.iter() { if world.words.resolve(each.name) == wanted { return holds_view(&each.ty) || self.names_borrowing(world, &each.ty); } } }
+                            if ::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(&name))) == ::core::convert::AsRef::<str>::as_ref(&(owner)) { for each in fields.iter() { if world.words.resolve(&each.name) == wanted { return holds_view(&each.ty) || self.names_borrowing(world, &each.ty); } } }
                         },
                         _ => { },
                     }
@@ -309,7 +309,7 @@ pub(crate) fn emit_returned_by(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_,
             Item::Fn { name, ret_type, .. } => {
                 let name = *name;
                 let called = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if world.words.resolve(called) == wanted {
+                if world.words.resolve(&called) == wanted {
                     let result = match ret_type { Some(__nikaia_value) => __nikaia_value, None => continue };
                     return Some(result.clone());
                 }
@@ -341,7 +341,7 @@ pub(crate) fn emit_tethered_call(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '
             match func {
                 Expr::Variable(name, _) => {
                     let name = *name;
-                    return emit_returned_by(world, world.words.resolve(name));
+                    return emit_returned_by(world, world.words.resolve(&name));
                 },
                 _ => { },
             }
@@ -481,7 +481,7 @@ impl EmitState {
             match &item.node {
                 Item::Struct { name: own, generics, fields, .. } => {
                     let own = *own;
-                    if world.words.resolve(own) == name && generics.is_empty() && self.borrowing.contains(nikaia_std::index::as_text(&name)) { declared = Some(fields.copy_owned()); }
+                    if world.words.resolve(&own) == name && generics.is_empty() && self.borrowing.contains(nikaia_std::index::as_text(&name)) { declared = Some(fields.copy_owned()); }
                 },
                 _ => { },
             }
@@ -494,7 +494,7 @@ impl EmitState {
                 at.push_in(String::from("nikaia_std::tether::At::Found"), nikaia_std::block::place::Block);
                 continue;
             }
-            let mut named_here: Option<(i64, bool)> = match by_field.get(nikaia_std::index::as_text(&(world.words.resolve(field.name)))) {
+            let mut named_here: Option<(i64, bool)> = match by_field.get(nikaia_std::index::as_text(&(world.words.resolve(&field.name)))) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             };
@@ -520,7 +520,7 @@ impl EmitState {
             match &item.node {
                 Item::Struct { name: own, fields, .. } => {
                     let own = *own;
-                    if world.words.resolve(own) == name { for field in fields.iter() { if holds_view(&field.ty) || self.names_borrowing(world, &field.ty) { count += 1; } } }
+                    if world.words.resolve(&own) == name { for field in fields.iter() { if holds_view(&field.ty) || self.names_borrowing(world, &field.ty) { count += 1; } } }
                 },
                 _ => { },
             }
@@ -533,7 +533,7 @@ impl EmitState {
             match &item.node {
                 Item::Struct { name: own, generics, fields, .. } => {
                     let own = *own;
-                    if world.words.resolve(own) == name && generics.is_empty() && self.borrowing.contains(nikaia_std::index::as_text(&name)) { declared = Some(fields.copy_owned()); }
+                    if world.words.resolve(&own) == name && generics.is_empty() && self.borrowing.contains(nikaia_std::index::as_text(&name)) { declared = Some(fields.copy_owned()); }
                 },
                 _ => { },
             }
@@ -543,7 +543,7 @@ impl EmitState {
         let mut keep: i64 = -1;
         for k in 0..buffers.len() as i64 { if keep < 0 && *unsafe { nikaia_std::proven::read(&buffers, (k) as usize) } == buffer { keep = k; } }
         let mut at: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        for field in fields.iter() { if world.words.resolve(field.name) != written || buffer < 0 || keep < 0 { at.push_in(String::from("nikaia_std::tether::At::Found"), nikaia_std::block::place::Block); } else if sure { at.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = keep, __nikaia_f1 = buffer] 78, "nikaia_std::tether::At::In({}, __place_{})", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); } else { at.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = keep, __nikaia_f1 = buffer] 80, "nikaia_std::tether::At::Near({}, __place_{})", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); } }
+        for field in fields.iter() { if world.words.resolve(&field.name) != written || buffer < 0 || keep < 0 { at.push_in(String::from("nikaia_std::tether::At::Found"), nikaia_std::block::place::Block); } else if sure { at.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = keep, __nikaia_f1 = buffer] 78, "nikaia_std::tether::At::In({}, __place_{})", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); } else { at.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = keep, __nikaia_f1 = buffer] 80, "nikaia_std::tether::At::Near({}, __place_{})", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); } }
         let joined = nikaia_std::block::Text::from(at.join(", "));
         Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = joined] 2 + nikaia_std::block::room(__nikaia_f0), "[{}]", __nikaia_f0))
     }

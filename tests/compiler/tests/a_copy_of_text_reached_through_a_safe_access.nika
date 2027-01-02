@@ -1,0 +1,36 @@
+// `list.get(at)?.name?.clone() ?? ""` is text of its own, as `list[at].name.clone()`
+// is: kept over a loop, it holds nothing of what it was read from (#6158).
+use std::collections
+
+struct Word { kind: String }
+
+struct Page {
+	name: String,
+	words: Vec[Word],
+}
+
+impl Page {
+	fn read(name: String, text: String) -> Page {
+		let mut words: Vec[Word] = []
+		for word in text.split(" ") { words.push(Word { kind: word.clone() }) }
+		return Page { name: name, words: words }
+	}
+}
+
+fn page(n: i64, text: String) -> Page {
+	return Page::read(f"{n}.page", text)
+}
+
+fn main() throws {
+	let mut seen: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for n in 0..<4 {
+		let read = page(n, "one two one")
+		for at in 0..<read.words.len() {
+			let kind = read.words.get(at)?.kind?.clone() ?? ""
+			seen.insert(kind.clone(), (seen.get(kind)?.clone() ?? 0) + 1)
+		}
+		let first = read.words.first()?.kind ?? ""
+		println(f"{read.name} {first}")
+	}
+	for (word, many) in seen { println(f"{word} {many}") }
+}
