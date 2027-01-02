@@ -18,6 +18,7 @@
 // because the manifest key is the only name the declaration has.
 
 use std::collections
+use std::parsing
 
 /// What the walk has met so far, and whether it was asked for names.
 struct Walked {
@@ -72,7 +73,7 @@ pub enum Seen {
 /// parameter stands, or `-1`.
 pub fn written_in(
 	program: ref Program,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	unaliased: fn(ref String) -> String sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	root_at: fn(ref String) -> i64 sync,
@@ -91,7 +92,7 @@ pub fn written_in(
 /// and a build's every-file walk does not pay for.
 fn seen_in(
 	block: ref Block,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	unaliased: fn(ref String) -> String sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	root_at: fn(ref String) -> i64 sync,
@@ -106,7 +107,7 @@ fn seen_in(
 /// it holds.
 fn seen_in_expression(
 	expr: ref Expr,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	unaliased: fn(ref String) -> String sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	root_at: fn(ref String) -> i64 sync,
@@ -122,7 +123,7 @@ fn seen_in_expression(
 fn item_names(
 	item: ref Item,
 	span: ref Span,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	unaliased: fn(ref String) -> String sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	root_at: fn(ref String) -> i64 sync,
@@ -162,7 +163,7 @@ fn item_names(
 /// **The traits an item names**, as written (ADR-rust-traits-v1 D2): the
 /// trait of an `impl`, and each bound its brackets or its slots write. A
 /// method's own brackets are the method's item, met when the walk reaches it.
-fn trait_paths(item: ref Item, names: ref winnow_grammar::InternerContext) -> Vec[String] {
+fn trait_paths(item: ref Item, names: ref parsing::InternerContext) -> Vec[String] {
 	let mut out: Vec[String] = []
 	match item {
 		Item::Fn { generics, .. } => bounds_into(generics, names, out),
@@ -185,7 +186,7 @@ fn trait_paths(item: ref Item, names: ref winnow_grammar::InternerContext) -> Ve
 
 fn bounds_into(
 	generics: ref Vec[GenericParam],
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	mut out: Vec[String],
 ) {
 	for generic in generics {
@@ -204,7 +205,7 @@ fn bounds_into(
 /// refusal's business.
 pub fn foreign_traits_refused(
 	program: ref Program,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	declared: ref collections::BTreeSet[String],
 	described: ref collections::BTreeSet[String],
 	descriptions: ref Ledger,
@@ -257,7 +258,7 @@ pub fn foreign_traits_refused(
 fn type_names(
 	ty: ref Type,
 	span: ref Span,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	unaliased: fn(ref String) -> String sync,
 	mut found: Walked,
 ) {
@@ -274,7 +275,7 @@ fn type_names(
 fn maybe_type_names(
 	ty: ref Type?,
 	span: ref Span,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	unaliased: fn(ref String) -> String sync,
 	mut found: Walked,
 ) {
@@ -285,7 +286,7 @@ fn maybe_type_names(
 // expressions hold, and then the blocks inside it.
 fn block_names(
 	block: ref Block,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	unaliased: fn(ref String) -> String sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	root_at: fn(ref String) -> i64 sync,
@@ -306,7 +307,7 @@ fn block_names(
 fn statement_paths(
 	stmt: ref Stmt,
 	span: ref Span,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	unaliased: fn(ref String) -> String sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	root_at: fn(ref String) -> i64 sync,
@@ -378,8 +379,8 @@ fn statement_paths(
 // `xs.par_iter(…, race: p).map(f)` or `.for_each(f)` (ADR-async-v7 D48).
 fn a_raced_walk(
 	receiver: ref Expr,
-	method: ref winnow_grammar::Symbol,
-	names: ref winnow_grammar::InternerContext,
+	method: ref parsing::Symbol,
+	names: ref parsing::InternerContext,
 ) -> bool {
 	let step = names.resolve(method)
 	if step != "map" && step != "for_each" {
@@ -395,7 +396,7 @@ fn a_raced_walk(
 fn maybe_expression_paths(
 	expr: ref Expr?,
 	span: ref Span,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	unaliased: fn(ref String) -> String sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	root_at: fn(ref String) -> i64 sync,
@@ -409,7 +410,7 @@ fn maybe_expression_paths(
 fn expression_paths(
 	expr: ref Expr,
 	span: ref Span,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	unaliased: fn(ref String) -> String sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	root_at: fn(ref String) -> i64 sync,
@@ -662,7 +663,7 @@ fn expression_paths(
 // Every block a statement holds.
 fn statement_blocks(
 	stmt: ref Stmt,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	unaliased: fn(ref String) -> String sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	root_at: fn(ref String) -> i64 sync,
@@ -712,7 +713,7 @@ fn statement_blocks(
 // included: a trailing lambda runs during the call it is given to.
 fn expression_blocks(
 	expr: ref Expr,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	unaliased: fn(ref String) -> String sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	root_at: fn(ref String) -> i64 sync,
@@ -892,7 +893,7 @@ fn expression_blocks(
 
 fn maybe_expression_blocks(
 	expr: ref Expr?,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	unaliased: fn(ref String) -> String sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	root_at: fn(ref String) -> i64 sync,
@@ -904,8 +905,8 @@ fn maybe_expression_blocks(
 // `h::serve_once` as `hyper_shim::serve_once`: the head with the file's alias
 // resolved, the rest as written.
 fn path_name(
-	segments: ref Vec[winnow_grammar::Symbol],
-	names: ref winnow_grammar::InternerContext,
+	segments: ref Vec[parsing::Symbol],
+	names: ref parsing::InternerContext,
 	unaliased: fn(ref String) -> String sync,
 ) -> String {
 	let mut name = unaliased(names.resolve(segments[0]))
@@ -926,7 +927,7 @@ fn a_named_call(
 	args: ref Vec[Expr],
 	config: ref Vec[ConfigArg],
 	span: ref Span,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	root_at: fn(ref String) -> i64 sync,
 	mut found: Walked,
 ) {
@@ -985,18 +986,8 @@ pub fn foreign_own_published(own: ref ProjectMembersOwnRust) -> Vec[CheckFinding
 	if own.published.is_empty() {
 		return out
 	}
-	let lines: Vec[String] = own.entries.split("\n").map(fn(line) { line.clone() }).collect()
 	for (name, line) in own.published {
-		let mut start: i64 = 0
-		let mut end: i64 = 0
-		for (at, text) in lines.iter().enumerate() {
-			if at as i64 + 1 == line {
-				end = start + text.trim_end().bytes.len() as i64
-				break
-			}
-			start += text.bytes.len() as i64 + 1
-		}
-		let span = Span { start: start as u32, end: end as u32 }
+		let span = foreign_entry_span(own.entries, line)
 		let notes: Vec[String] = ["What a package publishes is its Nikaia API and what its `[rust-library] root` re-exports; the entries for its own Rust are for its own code, and no dependent sees them."]
 		out.push(check_refusal(
 			"NK2508",
@@ -1004,6 +995,41 @@ pub fn foreign_own_published(own: ref ProjectMembersOwnRust) -> Vec[CheckFinding
 			f"`{name}` is described with `pub = true`, and the package's own Rust stays the package's.",
 			notes,
 			"Write `pub = false` in this entry.",
+		))
+	}
+	return out
+}
+
+/// Where line `line` of `text`, counted from 1, stands: what `NK2508` and
+/// `NK2736` point at, in a description of Rust.
+fn foreign_entry_span(text: String, line: i64) -> Span {
+	let mut start: i64 = 0
+	let mut end: i64 = 0
+	for (at, written) in text.split("\n").enumerate() {
+		if at as i64 + 1 == line {
+			end = start + written.trim_end().bytes.len() as i64
+			break
+		}
+		start += written.bytes.len() as i64 + 1
+	}
+	return Span { start: start as u32, end: end as u32 }
+}
+
+/// **The entries that do not say what their result looks into**
+/// (ADR-body-steps-v1 D4): each is `NK2736` at its line in the description
+/// `silent` is of.
+pub fn foreign_silent_said(silent: ref ProjectMembersSilent) -> Vec[CheckFinding] {
+	let mut out: Vec[CheckFinding] = []
+	for (name, line) in silent.entries {
+		let notes: Vec[String] = [
+			"Its result can look into what the call was given. Until the entry says so, a change of that value while the result is still used isn't noticed.",
+		]
+		out.push(check_refusal(
+			"NK2736",
+			foreign_entry_span(silent.text, line),
+			f"The entry of `{name}` doesn't say what its result looks into.",
+			notes,
+			"Add `returns = \"from NAME\"`, with the parameter the result points into (`self` for the value the method is called on), or `returns = []` where it points into nothing the call was given.",
 		))
 	}
 	return out
@@ -1020,7 +1046,7 @@ pub fn foreign_own_published(own: ref ProjectMembersOwnRust) -> Vec[CheckFinding
 pub fn foreign_own_refused(
 	written: ref Vec[(String, Span)],
 	program: ref Program,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	own: ref ProjectMembersOwnRust,
 ) -> Vec[CheckFinding] {
 	let mut out: Vec[CheckFinding] = []

@@ -1,0 +1,28 @@
+// ADR-error-sets-1 D1 (#6300): what a call that is handed code can fail with is
+// what this call hands it, so each `catch` is whole with its own arm only.
+enum ReadError { Missing }
+impl Error for ReadError { fn message(self) -> String { "missing" } }
+enum ParseError { Bad(i64) }
+impl Error for ParseError { fn message(self) -> String { "bad" } }
+
+fn read(n: i64) -> i64 throws {
+	if n > 1 { throw ReadError::Missing }
+	return n
+}
+fn parse(n: i64) -> i64 throws {
+	if n > 1 { throw ParseError::Bad(n) }
+	return n
+}
+
+fn retry[T](f: fn(i64) -> T throws, n: i64) -> T throws { return f(n) }
+fn twice(f: fn(i64) -> i64 throws, n: i64) -> i64 throws { return retry(f, n) + 1 }
+
+fn main() throws {
+	let a = retry[i64](read, 5) catch { match error { ReadError::Missing => -1 } }
+	let b = retry[i64](parse, 5) catch { match error { ParseError::Bad(n) => -n } }
+	let c = twice(read, 6) catch { match error { ReadError::Missing => -3 } }
+	let d = twice(fn(n) { parse(n) + 1 }, 7) catch { match error { ParseError::Bad(n) => -n } }
+	let e = twice(fn(n) { retry(parse, n) }, 8) catch { match error { ParseError::Bad(n) => -n } }
+	let f = twice(fn(n) { n * 2 }, 8)
+	println(f"{a} {b} {c} {d} {e} {f}")
+}

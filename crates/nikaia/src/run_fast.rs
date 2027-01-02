@@ -135,11 +135,8 @@ pub(crate) fn compile(
         .args(["-C", "panic=unwind", "-C", "prefer-dynamic"])
         .arg("-C")
         .arg(format!("incremental={}", dir.join("incremental").display()))
-        .args(["--check-cfg", "cfg(docsrs,test)", "--check-cfg"])
-        .arg(match rust.contains("winnow_grammar") {
-            true => "cfg(feature, values(\"trace\"))",
-            false => "cfg(feature, values())",
-        })
+        .args(["--check-cfg", "cfg(docsrs,test)"])
+        .args(["--check-cfg", "cfg(feature, values())"])
         .arg("--extern")
         .arg(format!("nikaia_bundle={}", bundle.dylib.display()))
         .args(

@@ -76,7 +76,6 @@ pub(crate) fn skip_block_comment(bs: &[u8], from: i64) -> i64 {
     i
 }
 
-#[inline(always)]
 pub(crate) fn skip_string(bs: &[u8], from: i64) -> i64 {
     let mut i = unsafe { nikaia_std::proven::add::<i64>(from, 1) };
     while i < bs.len() as i64 && *unsafe { nikaia_std::proven::read(&bs, (i) as usize) } != b'"' {
@@ -168,5 +167,68 @@ pub fn replace_spans(text: &str, spans: &[(i64, i64)], texts: &[String]) -> Stri
     }
     out.push_str(&nikaia_std::index::get(&bs, nikaia_std::index::part_from(at..)).text_lossy());
     out
+}
+
+pub fn with_input_calls(text: &str) -> String {
+    let bs = text.as_bytes();
+    let names: Vec<String> = vec![String::from("ParseInput"), String::from("ParseBytes"), String::from("Stateful"), String::from("InputOf")];
+    let mut spans: Vec<(i64, i64)> = vec![];
+    let mut calls: Vec<String> = vec![];
+    let mut i: i64 = 0;
+    while i < bs.len() as i64 {
+        if *unsafe { nikaia_std::proven::read(&bs, (i) as usize) } != b'{' {
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+            continue;
+        }
+        let start = input_literal_start(&bs, i, &names);
+        let field = past_blanks(&bs, unsafe { nikaia_std::proven::add::<i64>(i, 1) });
+        if start < 0 || !starts_with_at(&bs, &"input:".as_bytes(), field) {
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+            continue;
+        }
+        let end = skip_group(&bs, i);
+        let comma = next_comma(&bs, field);
+        let source = nikaia_std::index::get(&bs, nikaia_std::index::part(field + 6..comma)).text_lossy();
+        let at = past_blanks(&bs, comma + 1);
+        let last = next_comma(&bs, at);
+        let shown = if at + 5 < bs.len() as i64 && *unsafe { nikaia_std::proven::read(&bs, (nikaia_std::proven::add::<i64>(at, 5)) as usize) } == b':' { unsafe { nikaia_std::proven::add::<i64>(at, 6) } } else { at };
+        spans.push((start, end));
+        calls.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = source.trim(), __nikaia_f1 = nikaia_std::index::get(&bs, nikaia_std::index::part(shown..last)).text_lossy().trim()] 27 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "::winnow::stream::input({}, {})", __nikaia_f0, __nikaia_f1));
+        i = end;
+    }
+    replace_spans(text, &spans, &calls)
+}
+
+#[inline(always)]
+pub(crate) fn input_literal_start(bs: &[u8], brace: i64, names: &[String]) -> i64 {
+    let mut end = brace;
+    while end > 0 && *unsafe { nikaia_std::proven::read(&bs, (nikaia_std::proven::sub::<i64>(end, 1)) as usize) } == b' ' { end = unsafe { nikaia_std::proven::sub::<i64>(end, 1) }; }
+    if end > 0 && *unsafe { nikaia_std::proven::read(&bs, (nikaia_std::proven::sub::<i64>(end, 1)) as usize) } == b'>' {
+        while end > 0 && *unsafe { nikaia_std::proven::read(&bs, (nikaia_std::proven::sub::<i64>(end, 1)) as usize) } != b':' { end = unsafe { nikaia_std::proven::sub::<i64>(end, 1) }; }
+        end = unsafe { nikaia_std::proven::sub::<i64>(end, 2) };
+    }
+    let mut start = end;
+    while start > 0 && ident_byte(*unsafe { nikaia_std::proven::read(&bs, (nikaia_std::proven::sub::<i64>(start, 1)) as usize) }) { start = unsafe { nikaia_std::proven::sub::<i64>(start, 1) }; }
+    if start < 0 || end <= start || !nikaia_std::list::contains(&names, &unsafe { nikaia_std::proven::cut(&bs, (start) as usize, (end) as usize) }.text_lossy()) { return -1; }
+    while start > 0 && (ident_byte(*unsafe { nikaia_std::proven::read(&bs, (nikaia_std::proven::sub::<i64>(start, 1)) as usize) }) || *unsafe { nikaia_std::proven::read(&bs, (nikaia_std::proven::sub::<i64>(start, 1)) as usize) } == b':') { start = unsafe { nikaia_std::proven::sub::<i64>(start, 1) }; }
+    start
+}
+
+#[inline(always)]
+pub(crate) fn past_blanks(bs: &[u8], from: i64) -> i64 {
+    let mut i = from;
+    while i < bs.len() as i64 && (*unsafe { nikaia_std::proven::read(&bs, (i) as usize) } == b' ' || *unsafe { nikaia_std::proven::read(&bs, (i) as usize) } == b'\x0a' || *unsafe { nikaia_std::proven::read(&bs, (i) as usize) } == b'\x09') { i = unsafe { nikaia_std::proven::add::<i64>(i, 1) }; }
+    i
+}
+
+#[inline(always)]
+pub(crate) fn next_comma(bs: &[u8], from: i64) -> i64 {
+    let mut i = from;
+    while i < bs.len() as i64 {
+        let c = *unsafe { nikaia_std::proven::read(&bs, (i) as usize) };
+        if c == b',' || c == b'}' || c == b')' || c == b']' { return i; }
+        if c == b'"' { i = skip_string(&bs, i); } else if c == b'{' || c == b'(' || c == b'[' { i = skip_group(&bs, i); } else { i = unsafe { nikaia_std::proven::add::<i64>(i, 1) }; }
+    }
+    i
 }
 

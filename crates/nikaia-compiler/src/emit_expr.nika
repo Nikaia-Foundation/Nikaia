@@ -7,6 +7,8 @@
 // Statements and blocks are still reached through the host; the Rust
 // `Emitter::expr` is the adapter over `emit_expr`.
 
+use std::parsing
+
 /// The number an integer literal says, as the language below writes it.
 fn emit_expr_int_text(value: u64, negative: bool) -> String {
 	if negative && value != 0 {
@@ -1005,7 +1007,7 @@ impl EmitState {
 		host: ref H,
 		node: ref Expr,
 		receiver: ref Expr,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		args: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
 		depth: i64,
@@ -2227,7 +2229,7 @@ impl EmitState {
 		host: ref H,
 		node: ref Expr,
 		receiver: ref Expr,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		args: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
 		depth: i64,
@@ -2266,7 +2268,7 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		node: ref Expr,
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
@@ -2380,7 +2382,7 @@ impl EmitState {
 	fn emit_expr_read_name(
 		ref self,
 		world: ref EmitWorld,
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		node: ref Expr,
 	) -> String {
 		// **A value read where it landed** (ADR-views-v5 D37): the list's
@@ -2401,7 +2403,7 @@ impl EmitState {
 					return if self.bounds_tested {
 						f"{list}[{at}]"
 					} else {
-						f"(*unsafe {{ nikaia_std::proven::read(&{list}, {at}) }})"
+						f"(*unsafe {{ {proven_call(ProvenOp::Read)}(&{list}, {at}) }})"
 					}
 				},
 				else => {},
@@ -2419,7 +2421,7 @@ impl EmitState {
 	fn emit_code_name(
 		ref self,
 		world: ref EmitWorld,
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		node: ref Expr,
 	) -> String {
 		return self.facts.code_alias_reads.get(node_key(node))?.clone() ?? emit_text(world, name)
@@ -2480,7 +2482,8 @@ impl EmitState {
 		}
 		let outer = walk.in_a_kept_call
 		walk.in_a_kept_call = true
-		self.emit_expr(world, walk, out, host, kept.call, depth, inside, EmitScope::plain())
+		let around = EmitScope::plain() with { awaits_in: if pauses { "" } else { null } }
+		self.emit_expr(world, walk, out, host, kept.call, depth, inside, around)
 		walk.in_a_kept_call = outer
 		if fails {
 			out.push(") }")
@@ -2554,7 +2557,7 @@ impl EmitState {
 		if negation && self.proven_negations.contains_key(node_key(node)) {
 			let ty = (self.proven_negations.get(node_key(node)) ?? "").clone()
 			out.open_unsafe(walk.in_program_unsafe)
-			out.push(f"nikaia_std::proven::neg::<{ty}>(")
+			out.push(f"{proven_call(ProvenOp::Neg)}::<{ty}>(")
 			self.emit_expr(world, walk, out, host, operand, depth, flow, scope)
 			out.push(")")
 			out.close_unsafe(walk.in_program_unsafe)

@@ -1,0 +1,9 @@
+// A view a `catch` hands on stays one where the handler never comes to a
+// value: `panic` gives none, as in an arm of an `if` or behind `??`.
+fn shown(b: Bytes) -> String from b sync {
+	return b.text() catch { else => panic("no text") }
+}
+
+fn main() throws {
+	println(shown("abc".bytes))
+}

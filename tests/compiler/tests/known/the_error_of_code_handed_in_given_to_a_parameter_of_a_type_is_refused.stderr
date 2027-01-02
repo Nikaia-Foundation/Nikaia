@@ -1,0 +1,9 @@
+error[NK1102]: `plain` expects `n` to be `i64`, but you're passing an error of any type.
+   --> tests/the_error_of_code_handed_in_given_to_a_parameter_of_a_type_is_refused.nika:7:30
+    |
+ 7 | 	return rule() catch { plain(error) }
+    |                              ^^^^^
+    |
+    = note: It's declared as `plain(n: i64) -> i64`.
+    = help: Name the error's type in an arm of `match error`, and pass what that arm holds.
+1 type error

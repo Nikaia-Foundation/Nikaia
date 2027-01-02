@@ -28,8 +28,8 @@ impl DigitClass {
     }
     pub(crate) fn ascii_class(self) -> Vec<Tok> {
         match self {
-            DigitClass::Dec => q("::winnow_grammar::ascii::AsciiClass::DIGIT", &vec![]),
-            DigitClass::Hex => q("::winnow_grammar::ascii::AsciiClass::HEX_DIGIT", &vec![]),
+            DigitClass::Dec => q("__wg::ascii::DIGIT", &vec![]),
+            DigitClass::Hex => q("__wg::ascii::HEX_DIGIT", &vec![]),
         }
     }
 }
@@ -153,7 +153,7 @@ pub(crate) fn literal_bytes(lit: &Tok) -> Option<Vec<u8>> {
     Some(out)
 }
 
-impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed> Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13> {
+impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed, __S14: nikaia_std::hash::Seed> Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13, __S14> {
     pub(crate) fn builtin_digit(&self, p: &ModelPattern) -> Option<(DigitClass, Option<String>)> {
         match p {
             ModelPattern::RuleCall(binding, path, generics, args) => {
@@ -368,7 +368,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
     }
     pub(crate) fn byte_text(&self) -> Vec<Tok> {
         if self.is_bytes() { return q("&__fixed_s[__fixed_at..__fixed_at + 1]", &vec![]); }
-        q("::winnow_grammar::rt::ascii_at(__fixed_s, __fixed_at)", &vec![])
+        q("__wg::ascii_at(__fixed_s, __fixed_at as i64)", &vec![])
     }
     pub(crate) fn fixed_match(&self, f: &Fixed, v: &str, fail: &[Tok], yields: &mut Vec<String>, after: &mut Vec<Tok>) -> Vec<Tok> {
         let bound = f.binding().is_some();
@@ -395,7 +395,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             Fixed::Digits(class, min, max, b_) => {
                 let max = *max; let min = *min;
                 let mut value: Vec<Tok> = vec![];
-                if b_.is_some() { if self.is_bytes() { value = q("let #v = ::winnow_grammar::rt::bytes::class_text(#ascii, &__fixed_s[__wgl_start..__fixed_at]);", &vec![(String::from("v"), ident(v)), (String::from("ascii"), class.ascii_class())]); } else { value = q("let #v = &__fixed_s[__wgl_start..__fixed_at];", &vec![(String::from("v"), ident(v))]); } }
+                if b_.is_some() { if self.is_bytes() { value = q("let #v = __wg::class_text(&__fixed_s[__wgl_start..__fixed_at], &#ascii);", &vec![(String::from("v"), ident(v)), (String::from("ascii"), class.ascii_class())]); } else { value = q("let #v = &__fixed_s[__wgl_start..__fixed_at];", &vec![(String::from("v"), ident(v))]); } }
                 q("
 					let __wgl_start = __fixed_at;
 					while __fixed_at - __wgl_start < #max && __fixed_b.get(__fixed_at).is_some_and(#test) {
@@ -527,30 +527,34 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
 		", &vec![(String::from("ty"), t), (String::from("digits"), digits), (String::from("v_pat"), v_pat.copy_owned())])
     }
     pub(crate) fn slice_of_rest(&self) -> Vec<Tok> {
-        let rts = self.rts();
         if self.is_bytes() {
             return q("
-				let __fixed_s: &'a [u8] = #rts::rest(input);
+				let __fixed_s: &'a [u8] = input.rest();
 				let __fixed_b = __fixed_s;
-			", &vec![(String::from("rts"), rts)]);
+			", &vec![]);
         }
         q("
-			let __fixed_s: &'a str = #rts::rest(input);
+			let __fixed_s: &'a str = input.rest();
 			let __fixed_b = __fixed_s.as_bytes();
-		", &vec![(String::from("rts"), rts)])
+		", &vec![])
     }
-    pub(crate) fn indexed(&self, head: Option<i64>, matches: &[Tok], ok: &[Tok]) -> Vec<Tok> {
-        let block = q("'fixed: { #matches #ok }", &vec![(String::from("matches"), matches.copy_owned()), (String::from("ok"), ok.copy_owned())]);
-        let w = match head { Some(__nikaia_value) => __nikaia_value, None => return block };
+    pub(crate) fn indexed(&self, head: Option<i64>, matches: &[Tok], ok: &[Tok], fail: &[Tok]) -> Vec<Tok> {
+        let w = match head { Some(__nikaia_value) => __nikaia_value, None => return q("'fixed: { #matches __wg::ParserInput::advance(input, __fixed_at as i64); #ok }", &vec![(String::from("matches"), matches.copy_owned()), (String::from("ok"), ok.copy_owned())]) };
         q("
-			match __fixed_b.first_chunk::<#w>() {
-				::core::option::Option::Some(__wgl_head) => {
+			match (if __fixed_b.len() as i64 >= #most {
+				__fixed_b.first_chunk::<#w>()
+			} else {
+				::core::option::Option::None
+			}) {
+				::core::option::Option::Some(__wgl_head) => 'fixed: {
 					let __fixed_b: &[u8; #w] = __wgl_head;
-					#block
+					#matches
+					__wg::ParserInput::advance_within(input, __fixed_at as i64, #most);
+					#ok
 				}
-				::core::option::Option::None => #block,
+				::core::option::Option::None => #fail,
 			}
-		", &vec![(String::from("w"), usize_lit(w)), (String::from("block"), block)])
+		", &vec![(String::from("w"), usize_lit(w)), (String::from("most"), i64_lit(w)), (String::from("matches"), matches.copy_owned()), (String::from("ok"), ok.copy_owned()), (String::from("fail"), fail.copy_owned())])
     }
     #[inline(always)]
     pub(crate) fn fixed_fallback(&mut self, patterns: &[ModelPattern], in_cut: bool) -> Vec<Tok> {
@@ -564,7 +568,6 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
     }
     #[inline(always)]
     pub(crate) fn fixed_run(&mut self, run: &[Fixed], patterns: &[ModelPattern], in_cut: bool) -> Vec<Tok> {
-        let rts = self.rts();
         let slice_of_rest = self.slice_of_rest();
         let mut width: i64 = 0;
         for f in run.iter() { width += f.width(); }
@@ -599,13 +602,12 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
 			#slice_of_rest
 			let mut __fixed_at = 0usize;
 		", &vec![(String::from("slice_of_rest"), slice_of_rest)]);
-        let fast_pass = q("!<__WgEr as ::winnow_grammar::Diagnostics>::RECORDING", &vec![]);
-        append(&mut matches, &q("#rts::advance(input, __fixed_at);", &vec![(String::from("rts"), rts)]));
+        let fast_pass = q("!<__WgEr as __wg::Diagnostics>::recording()", &vec![]);
         let mut yield_toks: Vec<Vec<Tok>> = vec![];
         yield_toks.reserve(yields.iter().size_hint().0); for y in yields.iter() { yield_toks.push(ident(y)); }
         let yields_tuple = each_followed(&yield_toks, ",");
-        let indexed_bare = self.indexed(head, &matches, &q("true", &vec![]));
-        let indexed_yields = self.indexed(head, &matches, &q("::core::option::Option::Some((#yields))", &vec![(String::from("yields"), yields_tuple.copy_owned())]));
+        let indexed_bare = self.indexed(head, &matches, &q("true", &vec![]), &fail);
+        let indexed_yields = self.indexed(head, &matches, &q("::core::option::Option::Some((#yields))", &vec![(String::from("yields"), yields_tuple.copy_owned())]), &fail);
         if yields.is_empty() {
             return q("
 				{

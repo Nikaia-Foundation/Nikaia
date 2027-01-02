@@ -49,7 +49,7 @@ pub fn install_threads() {
         size: || {
             // Asked of the system once.
             static SIZE: OnceLock<Option<usize>> = OnceLock::new();
-            let found = || stack_given(free_memory(&mut read), THREAD, &mut threads, &mut given);
+            let found = || stack_given(free_memory(&mut read), THREAD, threads, &mut given);
             *SIZE.get_or_init(|| found().map(bytes))
         },
     });

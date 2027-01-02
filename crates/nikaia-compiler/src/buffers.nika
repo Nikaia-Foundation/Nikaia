@@ -15,6 +15,7 @@
 // list and branch, and records where a view leaves the scope that made it.
 
 use std::collections
+use std::parsing
 
 /// Where a view leaves the scope that made it.
 pub enum Escape {
@@ -260,7 +261,7 @@ pub struct PartPut {
 /// the next: the interner, the two ledgers, the unit's items and what its
 /// declarations say about views.
 pub struct BufferAsk {
-	pub names: ref winnow_grammar::InternerContext,
+	pub names: ref parsing::InternerContext,
 	pub own: ref Ledger,
 	/// `own`'s functions by a method's name.
 	pub own_methods: ref MethodIndex,
@@ -4078,7 +4079,14 @@ fn let_statement(
 		local.roots = roots.clone()
 		if names.len() == 1 {
 			local.made = match ty {
-				null => type_of_place(value, ask, walk),
+				null => match type_of_place(value, ask, walk) {
+					// `let file = fs::open(p)` is a `fs::File`.
+					Ty::Unknown => match std_chain_type(value, ask, unaliased) {
+						null => Ty::Unknown,
+						name => Ty::Named { name: name.clone(), args: [], view: false },
+					},
+					known => known,
+				},
 				written => type_written(untethered_types(ask), written),
 			}
 			// `let w = v[0]` is text, so a `.clone()` of it is a copy.
@@ -4941,7 +4949,7 @@ fn a_named_buffer(made: ref Buffer) -> bool {
 // that hands back a buffer of its own makes one; and a name declared `String`
 // is text of this frame's own, built or moved here.
 fn made_here(
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	value: ref Expr,
 	ty: ref Type?,
 	mutable: bool,
@@ -5386,8 +5394,8 @@ fn methods_judged(
 	ask: ref BufferAsk,
 ) -> Vec[String] {
 	let typed = owner ?? return method_keys(index, method)
-	if methods_of(ask.own_methods, method, typed).len() > 0
-		|| methods_of(ask.library_methods, method, typed).len() > 0 {
+	if has_a_method_of(ask.own_methods, method, typed)
+		|| has_a_method_of(ask.library_methods, method, typed) {
 		return methods_of(index, method, typed)
 	}
 	return method_keys(index, method)
@@ -5396,15 +5404,26 @@ fn methods_judged(
 // The keys of `method` on the type named `owner`: `Vec::join`, or one ending
 // in `::Path::join` for `owner` `Path`.
 fn methods_of(index: ref MethodIndex, method: String, owner: String) -> Vec[String] {
-	let own = f"{owner}::{method}"
-	let suffix = f"::{own}"
 	let mut out: Vec[String] = []
-	for key in method_keys(index, method) {
-		if key == own || key.ends_with(ref suffix) {
-			out.push(key)
+	let bucket = method_bucket(index, method) ?? return out
+	for key in bucket {
+		if a_key_of(key, method, owner) {
+			out.push(key.clone())
 		}
 	}
 	return out
+}
+
+// Whether `methods_of` finds one: no list is made for the answer.
+fn has_a_method_of(index: ref MethodIndex, method: String, owner: String) -> bool {
+	let bucket = method_bucket(index, method) ?? return false
+	return bucket.iter().any(fn(key) { a_key_of(key, method, owner) })
+}
+
+// Whether `key` is `{owner}::{method}`, or ends in `::` and that.
+fn a_key_of(key: String, method: String, owner: String) -> bool {
+	let of = key.strip_suffix(method)?.strip_suffix("::")?.strip_suffix(owner) ?? return false
+	return of.is_empty() || of.ends_with("::")
 }
 
 // The type of a method's receiver as far as its text shows it: a local
@@ -5425,6 +5444,8 @@ fn receiver_written_type(receiver: ref Expr, ask: ref BufferAsk, walk: ref Buffe
 						false => written_type_of(named, ask, walk),
 					}
 				},
+				// A field of a field: `self.buf.data` (#6292).
+				Expr::Field { .. } => receiver_written_type(base, ask, walk),
 				else => null,
 			}
 			field_type_name(owner ?? return null, ask.names.resolve(name), ask)
@@ -6090,7 +6111,21 @@ fn clones_text(receiver: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> 
 			walk,
 		) != null
 			|| reads_own_text(receiver, ask, walk),
+		// `opt?.clone()` and `list.get(0)?.name?.clone()`: a copy of a text that
+		// may be missing (ADR-body-steps-v1 D12, #6158).
+		Expr::SafeField { .. } => is_text_or_null(type_of_place(receiver, ask, walk)),
+		Expr::Variable(..) => copies_text(receiver, ask, walk)
+			|| is_text_or_null(type_of_place(receiver, ask, walk)),
 		else => copies_text(receiver, ask, walk),
+	}
+}
+
+// Text, its own or a view, that may be missing.
+fn is_text_or_null(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Named { .. } => a_text_type(ty),
+		Ty::Nullable(inner) => is_text_or_null(inner),
+		else => false,
 	}
 }
 
@@ -7262,7 +7297,7 @@ fn type_of_items(list: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> Ty
 fn takes_its_elements(
 	at: i64,
 	iter: ref Expr,
-	bindings: ref Vec[winnow_grammar::Symbol],
+	bindings: ref Vec[parsing::Symbol],
 	body: ref Block,
 	ask: ref BufferAsk,
 	unaliased: fn(ref String) -> String sync,
@@ -7962,6 +7997,7 @@ fn method_origins(
 	// `text.split(" ").next()` is `Seq::next`, whatever `next` this package
 	// declares, so the package's methods by that name say nothing of it.
 	let on_std = buffers_on_std(receiver, ask)
+	let judged = judged_type(receiver, ask, walk)
 	let keeping = if on_std { null } else {
 		let owner = receiver_written_type(receiver, ask, walk)
 		keeping_method_key(ask.own, ask.own_methods, walk.target, on_self, method, owner)
@@ -7989,7 +8025,8 @@ fn method_origins(
 		|| (keeping == null && !on_std && !method_borrows_self(
 			ask,
 			method,
-		) && owned_by_every_method(ask.own, ask.own_methods, method)) {
+			judged,
+		) && owned_by_every_method(ask, method, judged)) {
 			let mut each: Vec[collections::BTreeSet[(i64, String)]] = []
 			let mut position = 0
 			for arg in args {
@@ -8009,13 +8046,13 @@ fn method_origins(
 	// method by that name names its result's sources (`returns = "from self"`,
 	// `-> T from self`, Part III 13.5), a key handed to `m.get(key)` is not
 	// one; where any names none, every argument is.
-	let named = method_sources(ask, method)
+	let named = method_sources(ask, method, judged)
 	let of_receiver = lent_origins(receiver, ask, holes_of, unaliased, walk)
 	if named == null || (named?.contains(-1) ?? true) {
 		add_all(of_receiver, out)
 		// A struct of this frame's own whose method hands back a view of
 		// `self` is pointed into as an argument a call borrows from is.
-		if !on_std && method_borrows_self(ask, method) {
+		if !on_std && method_borrows_self(ask, method, judged) {
 			let root = held_at_the_root(receiver, ask, walk)
 			if root != null {
 				out.insert(root?.clone() ?? (0, ""))
@@ -8046,10 +8083,31 @@ fn method_origins(
 	return out
 }
 
-// Whether a method of this package by that name hands back a view of its
-// receiver.
-fn method_borrows_self(ask: ref BufferAsk, method: String) -> bool {
-	for key in method_keys(ask.own_methods, method) {
+/// **The type a method is asked of**, as far as the source says it: a program's
+/// `Shelf::read` says nothing of `file.read(piece)` on a `fs::File`, nor does
+/// `mem::Room::take` of `items.iter().take(n)`. Null where the source does not
+/// say it, and every method by the name is asked.
+fn judged_type(receiver: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> String? {
+	let made = made_name(type_of_place(receiver, ask, walk))
+	if made != "" {
+		return made
+	}
+	return match receiver {
+		Expr::MethodCall { method, .. } => {
+			let called = ask.names.resolve(method)
+			if has_a_method(ask.own_methods, called) {
+				return null
+			}
+			std_method_result_type(ask.library, ask.library_methods, called)
+		},
+		else => null,
+	}
+}
+
+// Whether a method of this package by that name, of the type `owner` where it
+// is known, hands back a view of its receiver.
+fn method_borrows_self(ask: ref BufferAsk, method: String, owner: String?) -> bool {
+	for key in methods_judged(ask.own_methods, method, owner, ask) {
 		if borrowed_positions(key, ask).contains(0) {
 			return true
 		}
@@ -8230,7 +8288,8 @@ fn made_method_arguments(
 		}
 		if !made
 			|| !lends_in_own(contract, k + 1, copying)
-			|| buffers_view_call(args[k], ask, unaliased) {
+			|| !a_result_may_view(contract, k + 1)
+			|| buffers_view_call(args[k], ask, unaliased, walk) {
 			continue
 		}
 		let id = (walk.statement, f"{method}#{k}")
@@ -8249,11 +8308,16 @@ fn made_method_arguments(
 
 /// The arguments the result of a method named `method` is from, by position
 /// (`-1` the receiver), over every method of both ledgers by that name; null
-/// where there is none, or one names no sources and is no removal.
-fn method_sources(ask: ref BufferAsk, method: String) -> collections::BTreeSet[i64]? {
+/// where there is none, or one names no sources and is no removal. Where the
+/// receiver's type `owner` is known, its method alone is asked.
+fn method_sources(
+	ask: ref BufferAsk,
+	method: String,
+	owner: String?,
+) -> collections::BTreeSet[i64]? {
 	let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
 	let mut any = false
-	for key in method_keys(ask.own_methods, method) {
+	for key in methods_judged(ask.own_methods, method, owner, ask) {
 		let contract = ask.own.functions[key] ?? return null
 		if a_free_function(contract) {
 			continue
@@ -8263,7 +8327,7 @@ fn method_sources(ask: ref BufferAsk, method: String) -> collections::BTreeSet[i
 			return null
 		}
 	}
-	for key in method_keys(ask.library_methods, method) {
+	for key in methods_judged(ask.library_methods, method, owner, ask) {
 		let contract = ask.library.functions[key] ?? return null
 		if a_free_function(contract) {
 			continue
@@ -8347,8 +8411,6 @@ fn sources_of_a_method(contract: ref FnContract, mut into: collections::BTreeSet
 	return true
 }
 
-/// Whether every method of `ledger` named `method` hands back a result that
-/// holds no view - and there is one.
 /// Whether a receiver is a call of a method of `std` this package does not
 /// declare, whose result is of one type of `std`'s (`std_method_result_type`).
 fn buffers_on_std(receiver: ref Expr, ask: ref BufferAsk) -> bool {
@@ -8362,10 +8424,12 @@ fn buffers_on_std(receiver: ref Expr, ask: ref BufferAsk) -> bool {
 	return std_method_result_type(ask.library, ask.library_methods, called) != null
 }
 
-fn owned_by_every_method(ledger: ref Ledger, methods: ref MethodIndex, method: String) -> bool {
+/// Whether every method of this package named `method`, of the type `owner`
+/// where it is known, hands back a result that holds no view - and there is one.
+fn owned_by_every_method(ask: ref BufferAsk, method: String, owner: String?) -> bool {
 	let mut any = false
-	for key in method_keys(methods, method) {
-		let contract = ledger.functions[key] ?? continue
+	for key in methods_judged(ask.own_methods, method, owner, ask) {
+		let contract = ask.own.functions[key] ?? continue
 		{
 			let signature = contract.signature ?? return false
 			any = true
@@ -8660,7 +8724,10 @@ fn made_arguments(
 		// reads it in place, and what the entry hands back may view it, so an
 		// input made in the call - `J::read[Line](Bytes(…))` - is kept beside it.
 		let lent = lends_in(contract, k, copying) || (k == 0 && a_grammar_entry(contract))
-		if !makes_a_source(args[k]) || !lent || buffers_view_call(args[k], ask, unaliased) {
+		if !makes_a_source(args[k]) || !lent || buffers_view_call(args[k], ask, unaliased, walk) {
+			continue
+		}
+		if views && !a_result_may_view(contract, k) {
 			continue
 		}
 		let id = (walk.statement, f"{named}#{k}")
@@ -8853,7 +8920,7 @@ fn stored_arguments(
 		// its own origins into the place, among them the buffer a callee made of
 		// its own text (`put(page, first(said))`), which lives where `page` does.
 		if !makes_a_source(args[k])
-			|| buffers_view_call(args[k], ask, unaliased)
+			|| buffers_view_call(args[k], ask, unaliased, walk)
 			|| a_view_on_a_keep(args[k], ask, unaliased) {
 			if k < each.len() {
 				let root = filled?.clone() ?? continue
@@ -8881,6 +8948,32 @@ fn stored_arguments(
 		origins.insert(id)
 		flow_into(root, origins, walk)
 	}
+}
+
+/// Whether a result may view the parameter at `k`: the contract names what
+/// the result is from, and this is one of them. Any may be viewed where the
+/// contract names nothing, or something that is no parameter.
+fn a_result_may_view(contract: ref FnContract, k: i64) -> bool {
+	let signature = contract.signature ?? return true
+	if contract.borrows.is_empty() {
+		return true
+	}
+	for b in contract.borrows {
+		let root = b.split(".").next() ?? b
+		let mut found = false
+		for (at, (name, _)) in signature.params.iter().enumerate() {
+			if name == root {
+				found = true
+				if at == k {
+					return true
+				}
+			}
+		}
+		if !found {
+			return true
+		}
+	}
+	return false
 }
 
 /// Whether `expr` calls what hands back a value that borrows, at any depth:
@@ -8911,10 +9004,15 @@ fn a_borrowing_type(ty: ref Ty, ask: ref BufferAsk) -> bool {
 }
 
 /// A result that may view an argument: a view, a struct of views, or a
-/// tuple one part of which is either (`(ref(s) String, i64)`, #1036).
+/// tuple one part of which is either (`(ref(s) String, i64)`, #1036), or a
+/// list or an option of one: `Vec[Pair]` views what each `Pair` does.
 fn a_result_of_views(result: ref Ty, ask: ref BufferAsk) -> bool {
 	return match result {
 		Ty::Tuple(parts) => parts.iter().any(fn(part) { a_result_of_views(part, ask) }),
+		Ty::Nullable(inner) => result.is_a_view() || a_result_of_views(inner, ask),
+		Ty::Named { args, .. } => result.is_a_view()
+			|| a_struct_of_views(result, ask)
+			|| args.iter().any(fn(arg) { a_result_of_views(arg, ask) }),
 		else => result.is_a_view() || a_struct_of_views(result, ask),
 	}
 }
@@ -9010,6 +9108,7 @@ fn buffers_view_call(
 	arg: ref Expr,
 	ask: ref BufferAsk,
 	unaliased: fn(ref String) -> String sync,
+	walk: ref BufferWalk,
 ) -> bool {
 	return match arg {
 		Expr::Call { func, .. } => {
@@ -9025,10 +9124,128 @@ fn buffers_view_call(
 		// `second(o.trim(), o2.trim())` views `o2`, which outlives the call.
 		Expr::MethodCall { receiver, method, .. } => {
 			let name = ask.names.resolve(method)
-			name != "clone" && buffers_a_trim(name, ask) && !made_in_the_call(receiver)
+			!made_in_the_call(receiver) && name != "clone" && (
+				buffers_a_trim(name, ask) || a_method_lends_itself(receiver, name, ask, walk)
+			)
 		}
 		else => false,
 	}
+}
+
+/// **A method that hands back a view of its receiver makes no buffer**
+/// (#6292): `part(self.held.bytes(), 0, n)` views `self`, as
+/// `part(self.data[0..], 0, n)` does. Every method the call may mean has to
+/// say so: one that hands back its own value, or takes a keep, makes the
+/// argument here.
+fn a_method_lends_itself(
+	receiver: ref Expr,
+	method: String,
+	ask: ref BufferAsk,
+	walk: ref BufferWalk,
+) -> bool {
+	let judged = match on_self_itself(receiver, ask) {
+		true => walk.target?.clone(),
+		false => receiver_type_name(receiver, ask, walk) ?? judged_type(receiver, ask, walk),
+	}
+	let of_traits = trait_methods_alone(receiver, method, judged, ask, walk)
+	if of_traits.len() > 0 {
+		return of_traits.iter().all(fn(key) { declared_from_the_receiver(ask.own.functions[key]) })
+	}
+	let mut any = false
+	for key in methods_judged(ask.own_methods, method, judged, ask) {
+		if !a_view_of_the_receiver(ask.own.functions[key], ask) {
+			return false
+		}
+		any = true
+	}
+	for key in methods_judged(ask.library_methods, method, judged, ask) {
+		if !a_view_of_the_receiver(ask.library.functions[key], ask) {
+			return false
+		}
+		any = true
+	}
+	return any
+}
+
+// The trait methods of this package a call can mean where the receiver's type
+// has no method by that name of its own: a type parameter's, whose methods are
+// its bounds' (#5900). `self.input.all()` on an `input: I` is no `Seq::all` of
+// the library. Empty where the type is not known, or has the method itself.
+fn trait_methods_alone(
+	receiver: ref Expr,
+	method: String,
+	judged: String?,
+	ask: ref BufferAsk,
+	walk: ref BufferWalk,
+) -> Vec[String] {
+	match judged {
+		null => if !a_type_parameters_field(receiver, ask, walk) {
+			return []
+		},
+		typed => if methods_of(ask.own_methods, method, typed).len() > 0
+			|| methods_of(ask.library_methods, method, typed).len() > 0 {
+			return []
+		},
+	}
+	let mut found: Vec[String] = []
+	for key in method_keys(ask.own_methods, method) {
+		let owner = key.strip_suffix(f"::{method}") ?? continue
+		if ask.own.traits.contains_key(owner) {
+			found.push(key)
+		}
+	}
+	return found
+}
+
+// Whether the receiver is a field whose declared type is a parameter of its
+// struct: `self.input` for `struct Whole[I] { input: I }`.
+fn a_type_parameters_field(
+	receiver: ref Expr,
+	ask: ref BufferAsk,
+	walk: ref BufferWalk,
+) -> bool {
+	let (base, named) = match receiver {
+		Expr::Field { base, name, .. } => (base, ask.names.resolve(name)),
+		else => return false,
+	}
+	let owner = match on_self_itself(base, ask) {
+		true => walk.target?.clone(),
+		false => receiver_written_type(base, ask, walk),
+	} ?? return false
+	let held = ask.own.types[owner] ?? return false
+	return held.fields.iter().any(fn(field) {
+		field.name == named && match field.ty {
+			Ty::Var { .. } => true,
+			else => false,
+		}
+	})
+}
+
+// Whether the receiver is `self` itself, whose type is the `impl`'s.
+fn on_self_itself(receiver: ref Expr, ask: ref BufferAsk) -> bool {
+	return match receiver {
+		Expr::Variable(name, _) => ask.names.resolve(name) == "self",
+		else => false,
+	}
+}
+
+// Whether a method's result is a view its contract says is from the receiver
+// alone.
+fn a_view_of_the_receiver(found: ref FnContract?, ask: ref BufferAsk) -> bool {
+	let contract = found ?? return false
+	return contract.borrows.len() == 1
+		&& contract.borrows.contains("self")
+		&& buffers_hands_back_a_view(found, ask)
+}
+
+// Whether a trait's method says its result is from the receiver alone. It has no
+// body, so the written `from self` is all that makes its result a view: its
+// ledger type is the plain one (ADR-views-v5 D10).
+fn declared_from_the_receiver(found: ref FnContract?) -> bool {
+	let contract = found ?? return false
+	return contract.borrows.len() == 1
+		&& contract.borrows.contains("self")
+		&& !takes_a_keep(contract)
 }
 
 /// **A call that hands back a view and takes a keep** (ADR-tether-v1 D10): the
@@ -9382,7 +9599,7 @@ fn a_sequence_container(written: ref Type?, ask: ref BufferAsk) -> bool {
 /// none (a number, text of its own), -1 where the struct is not known.
 fn written_view_fields(
 	keeper: String,
-	field: winnow_grammar::Symbol,
+	field: parsing::Symbol,
 	ask: ref BufferAsk,
 	walk: ref BufferWalk,
 ) -> i64 {

@@ -579,7 +579,7 @@ fn stream_binding_type(
 				}
 			}
 			if name == "ident" || name == "intern" {
-				return tokens("::winnow_grammar::Symbol")
+				return tokens("::nikaia_std::parser_runtime::Symbol")
 			}
 			if name == "char" || name == "any" {
 				return tokens("char")

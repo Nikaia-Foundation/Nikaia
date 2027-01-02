@@ -3,9 +3,8 @@
 //!
 //! A grammar could be run here by walking the grammar tree this compiler
 //! already holds. **It must not be**, and the reason is not the size of the
-//! work. `winnow-grammar` is a code **generator**: its model crate parses the
-//! grammar language, validates it, and hands the result to a macro that writes
-//! a parser. There is no interpreter in it to borrow — so interpreting would be
+//! work. `packages/parser-generator` is a code **generator**: it reads the
+//! grammar language, validates it, and writes a parser. There is no interpreter in it to borrow — so interpreting would be
 //! a **second implementation of the same semantics**, and Part II 10.2's
 //! promise that one grammar means the same thing at both stages would stop
 //! being a property and become a hope. The disagreements would land in the

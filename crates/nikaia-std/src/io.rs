@@ -3573,6 +3573,18 @@ impl Stream {
         })
     }
 
+    /// The reader a Rust program hands to a `@stream` entry of a library
+    /// written in Nikaia (ADR-platform-layer-v1): the host's value, handed
+    /// through.
+    #[doc(hidden)]
+    pub fn over(reader: impl std::io::Read + Send + 'static) -> Stream {
+        Stream {
+            source: Box::new(reader),
+            shown: "a reader".to_owned(),
+            stdin: false,
+        }
+    }
+
     /// Bytes into `into`, the next the stream has; how many, `0` at its end.
     pub fn read(&mut self, into: &mut [u8]) -> Result<i64, IoError> {
         loop {
@@ -3604,6 +3616,29 @@ impl Stream {
             }
         }
         Ok(self.read(into)?)
+    }
+}
+
+/// **A reader that is lent reads as it does itself**: a walk takes its reader
+/// by value, and a program keeps the one it hands to a grammar
+/// (ADR-platform-layer-v1; Nikaia has no `impl` for a lent type).
+impl<R: crate::parser_runtime::Source> crate::parser_runtime::Source for &mut R {
+    fn read(&mut self, into: &mut [u8]) -> Result<i64, Box<dyn std::error::Error>> {
+        (**self).read(into)
+    }
+
+    fn waits() -> bool {
+        R::waits()
+    }
+}
+
+/// The same for a reader whose reads wait.
+impl<R: crate::parser_runtime::AsyncSource> crate::parser_runtime::AsyncSource for &mut R {
+    async fn read(
+        &mut self,
+        into: &mut crate::block::List<u8>,
+    ) -> Result<i64, Box<dyn std::error::Error>> {
+        (**self).read(into).await
     }
 }
 

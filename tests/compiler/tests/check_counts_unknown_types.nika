@@ -1,0 +1,56 @@
+// tools/check_json.nika `--unknown` (E of #6155, #6158): how many expressions
+// the check left without a type, by file and by kind of expression.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+/// The checkout (under `nikaia test`, the one `nikaia` was started in).
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+// A field's type is only known where a type is handed in.
+fn shown_with(main: String) -> String {
+	let head = "struct Point { x: i64, y: i64 }\n\nfn shown[T](T, value: T) sync {\n\tmatch T::kind {\n\t\tStruct(s) => {\n\t\t\tfor f in s::fields { said(f.ty, f.of(value)) }\n\t\t},\n\t\telse => {},\n\t}\n}\n\nfn said[T](T, value: T) sync {}\n"
+	return f"{head}{main}\n"
+}
+
+fn counted(tmp: ref fs::Root, name: String, main: String) throws {
+	fs::write(
+		f"{name}.nika",
+		tmp,
+		shown_with(main),
+	)
+	let dir = tmp.path().to_text()
+	let checked = process::command(
+		toolchain(),
+		["check", "--walk", name.clone(), f"{name}.nika"],
+	).dir(dir).run()
+	print(checked.stderr)
+	unknown(dir, name)
+}
+
+fn unknown(dir: String, folder: String) throws {
+	let ran = process::command(
+		toolchain(),
+		["run", f"{root()}/tools/check_json.nika", "--", folder.clone(), "--unknown"],
+	).dir(dir).run()
+	println(f"== {folder}: exit {ran.code}")
+	print(ran.stdout)
+	print(ran.stderr)
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	// Nobody hands a type in: what `f.of(value)` is stays open.
+	counted(tmp, "open", "fn main() {}")
+	// Once a call is read, a later pass knows it, and the last pass counts.
+	counted(tmp, "called", "fn main() { shown(Point, Point { x: 1, y: 2 }) }")
+	unknown(tmp.path().to_text(), "missing")
+}

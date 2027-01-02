@@ -3,10 +3,10 @@
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct NnState {
-    pub(crate) declared: collections::BTreeMap<winnow_grammar::Symbol, i64>,
-    pub(crate) candidates: collections::BTreeMap<winnow_grammar::Symbol, i64>,
-    pub(crate) symbols: Vec<winnow_grammar::Symbol>,
-    pub(crate) spoiled: collections::BTreeSet<winnow_grammar::Symbol>,
+    pub(crate) declared: collections::BTreeMap<parsing::Symbol, i64>,
+    pub(crate) candidates: collections::BTreeMap<parsing::Symbol, i64>,
+    pub(crate) symbols: Vec<parsing::Symbol>,
+    pub(crate) spoiled: collections::BTreeSet<parsing::Symbol>,
     pub(crate) seen: collections::BTreeSet<String>,
 }
 #[automatically_derived]
@@ -16,7 +16,7 @@ impl nikaia_std::block::DeepSize for NnState {
     }
 }
 
-pub fn nonnegative_locals(body: &Block, handed: Option<&collections::BTreeSet<i64>>) -> Vec<winnow_grammar::Symbol> {
+pub fn nonnegative_locals(body: &Block, handed: Option<&collections::BTreeSet<i64>>) -> Vec<parsing::Symbol> {
     let mut state = NnState { declared: collections::BTreeMap::new(), candidates: collections::BTreeMap::new(), symbols: vec![], spoiled: collections::BTreeSet::new(), seen: collections::BTreeSet::new() };
     let visited = visited_in_block(body);
     nn_every(body, &visited, &mut state);
@@ -29,7 +29,7 @@ pub fn nonnegative_locals(body: &Block, handed: Option<&collections::BTreeSet<i6
             _ => { },
         }
     }
-    let mut out: Vec<winnow_grammar::Symbol> = vec![];
+    let mut out: Vec<parsing::Symbol> = vec![];
     for at in 0..state.symbols.len() as i64 {
         let symbol = *unsafe { nikaia_std::proven::read(&state.symbols, (at) as usize) };
         if nn_every_declaration(&state, symbol) && !state.spoiled.contains(&symbol) { out.push(symbol); }
@@ -37,9 +37,9 @@ pub fn nonnegative_locals(body: &Block, handed: Option<&collections::BTreeSet<i6
     out
 }
 
-pub fn nonnegative_rebound(body: &Block) -> collections::BTreeSet<winnow_grammar::Symbol> {
+pub fn nonnegative_rebound(body: &Block) -> collections::BTreeSet<parsing::Symbol> {
     let state = nn_bound(body);
-    let mut out: collections::BTreeSet<winnow_grammar::Symbol> = state.spoiled.copy_owned();
+    let mut out: collections::BTreeSet<parsing::Symbol> = state.spoiled.copy_owned();
     for (name, _) in state.declared.iter() {
         let name = *name;
         out.insert(name);
@@ -66,7 +66,7 @@ pub(crate) fn nn_bound(body: &Block) -> NnState {
     state
 }
 
-pub(crate) fn nn_every_declaration(state: &NnState, name: winnow_grammar::Symbol) -> bool {
+pub(crate) fn nn_every_declaration(state: &NnState, name: parsing::Symbol) -> bool {
     let declared = nikaia_std::index::or(state.declared.get(&name), || 0);
     declared > 0 && nikaia_std::index::or(state.candidates.get(&name), || 0) == declared
 }
@@ -92,15 +92,15 @@ pub(crate) fn nn_spoil_all(args: &[Expr], handed: Option<&collections::BTreeSet<
     }
 }
 
-pub(crate) fn nn_spoil(name: winnow_grammar::Symbol, state: &mut NnState) { state.spoiled.insert(name); }
+pub(crate) fn nn_spoil(name: parsing::Symbol, state: &mut NnState) { state.spoiled.insert(name); }
 
-pub(crate) fn nn_candidate(name: winnow_grammar::Symbol, state: &mut NnState) {
+pub(crate) fn nn_candidate(name: parsing::Symbol, state: &mut NnState) {
     let before = nikaia_std::index::or(state.candidates.get(&name), || 0);
     state.candidates.insert(name, before + 1);
     if before == 0 { state.symbols.push(name); }
 }
 
-pub(crate) fn nn_declare(name: winnow_grammar::Symbol, state: &mut NnState) {
+pub(crate) fn nn_declare(name: parsing::Symbol, state: &mut NnState) {
     let before = nikaia_std::index::or(state.declared.get(&name), || 0);
     state.declared.insert(name, before + 1);
 }

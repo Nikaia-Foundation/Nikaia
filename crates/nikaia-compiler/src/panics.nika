@@ -23,6 +23,7 @@
 // `task::OverBudget`.
 
 use std::collections
+use std::parsing
 
 /// **What the check and the bounds walk say about one file.** Where
 /// `checked` is false the walk has not been asked: a check is then noted in
@@ -74,7 +75,7 @@ pub struct PanicsGraph {
 /// in order.
 pub fn unit_panics(
 	program: ref Program,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	facts: ref PanicFacts,
 	own: ref Ledger,
@@ -526,7 +527,7 @@ fn panics_worth_proving(
 pub fn panics_of_task(
 	task: ref Expr,
 	items: ref Vec[Spanned[Item]],
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	facts: ref PanicFacts,
 	own: ref Ledger,
@@ -572,7 +573,7 @@ pub fn panics_of_task(
 pub fn places_of_task(
 	task: ref Expr,
 	items: ref Vec[Spanned[Item]],
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	facts: ref PanicFacts,
 	own: ref Ledger,
@@ -624,7 +625,7 @@ fn panics_function(
 	key: String,
 	body: ref Block,
 	items: ref Vec[Spanned[Item]],
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	facts: ref PanicFacts,
 	own: ref Ledger,
@@ -738,7 +739,7 @@ fn panics_check(proved: bool, facts: ref PanicFacts, mut reach: PanicReach) {
 fn panics_block(
 	block: ref Block,
 	items: ref Vec[Spanned[Item]],
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	facts: ref PanicFacts,
 	own: ref Ledger,
@@ -754,7 +755,7 @@ fn panics_stmt(
 	stmt: ref Stmt,
 	span: ref Span,
 	items: ref Vec[Spanned[Item]],
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	facts: ref PanicFacts,
 	own: ref Ledger,
@@ -836,7 +837,7 @@ fn panics_division(divisor: ref Expr, mut reach: PanicReach) {
 fn panics_expr(
 	expr: ref Expr,
 	items: ref Vec[Spanned[Item]],
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	facts: ref PanicFacts,
 	own: ref Ledger,
@@ -971,7 +972,7 @@ fn panics_call(
 	expr: ref Expr,
 	func: ref Expr,
 	items: ref Vec[Spanned[Item]],
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	mut reach: PanicReach,

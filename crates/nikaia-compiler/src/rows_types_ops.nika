@@ -1,0 +1,1646 @@
+// crates/nikaia-compiler/src/rows_types_ops.nika
+//
+// **The type and the callee of every operator** (ADR-body-steps-v1 D2, D3; Part I
+// 2.2): the part of `rows_types.nika` that answers `+`, `==`, `<<`, `-x`, `as` and
+// `&&`. An operator is a call, and its callee is its own sign: `+` over numbers.
+// Two texts are `joined`, a cast is the call of the type it gives, and the
+// operator of a declared type is the function its declaration names.
+//
+// **Two integers of two types are computed in their common type**, which is the
+// type of the value. That each side becomes one is a conversion of its own, which
+// the pass does not fill yet.
+//
+// **Numbers that are only written are computed exactly** (ADR-285 D22, D40): what
+// `3000000000 - 2999999999` comes to is what has to fit. What is computed of a
+// name's number has the name's type and has to fit it at each step. So the sums
+// are done at the end, where every type is known.
+
+use std::collections
+use std::text
+
+/// An operator of a declared type. A type and a text stand by their numbers.
+pub struct TypedOperator {
+	/// `+`, and `==` or `<` for all that compare or order.
+	pub sign: i64,
+	/// The type of each side, or of the only one.
+	pub takes: Vec[i64],
+	pub gives: i64,
+	pub callee: i64,
+}
+
+/// What an operator says is wrong with its sides. Types and texts stand by their
+/// numbers.
+pub enum OperatorFault {
+	/// Two numbers have no type both can be computed in.
+	Mixed { left: i64, right: i64 },
+	NoOperator { sign: String, left: i64, right: i64 },
+	/// A side may be `null`.
+	OperatorMissing { sign: String, type_of: i64 },
+	OnlyWhole { sign: String, type_of: i64 },
+	/// Two values that are compared have two types.
+	Compares { left: i64, right: i64 },
+	/// Values of the type have no equality, or no order.
+	NotCompared { sign: String, type_of: i64 },
+	/// The type does not hold what is computed, which no number says for `null`.
+	ComesTo { number: Integer?, type_of: i64 },
+	DividesByZero,
+	ShiftsTooFar { type_of: i64, by: Integer, width: i64 },
+	LaneShift { type_of: i64, width: i64 },
+	/// `as` names a type it never gives.
+	NoCastTo { type_of: i64 },
+	NoCast { from: i64, to: i64 },
+	/// `'é'` as a `u8`.
+	NotAByte { text: i64 },
+	/// `'\xff'` as a `scalar`.
+	NotAScalar { text: i64 },
+	BeyondF32,
+}
+
+/// What the call of a construct is.
+enum TypesCalls {
+	Operator,
+	Cast,
+	/// `&&` and `||`, which leave their right side out.
+	Skips,
+	Range,
+	Tuple,
+	List,
+	/// `[v; n]`.
+	Repeat,
+	/// A formatted text, and a hole in one.
+	Joined,
+	Hole,
+	/// The literal of a `struct` or of a variant.
+	Struct,
+	Else,
+}
+
+fn types_calls(construct: String) -> TypesCalls sync {
+	return match construct {
+		"Expr::Cast" => TypesCalls::Cast
+		"BinaryOp::And" | "BinaryOp::Or" => TypesCalls::Skips
+		"Expr::Range" => TypesCalls::Range
+		"Expr::Tuple" => TypesCalls::Tuple
+		"Expr::ListLit" => TypesCalls::List
+		"Expr::ListRepeat" => TypesCalls::Repeat
+		"Expr::LitInterpolated" => TypesCalls::Joined
+		"FPart::Hole" => TypesCalls::Hole
+		"Expr::StructLit" => TypesCalls::Struct
+		else => if construct.starts_with("BinaryOp::") || construct.starts_with("UnaryOp::") {
+			TypesCalls::Operator
+		} else { TypesCalls::Else }
+	}
+}
+
+/// What an operator does with its sides.
+enum TypesSign {
+	Counts,
+	Bits,
+	Shifts,
+	Equal,
+	Orders,
+	Negates,
+	Turns,
+}
+
+/// The use of an operator, of which the types may still be open.
+struct TypesOperator {
+	sign: String,
+	does: TypesSign,
+	/// The rows of the sides; for one side both are that.
+	left: i64,
+	right: i64,
+	/// The type of the right side.
+	other: i64,
+	/// The side is written `null`.
+	left_null: bool,
+	right_null: bool,
+}
+
+/// What is known of the type of a side.
+enum TypesSide {
+	Open,
+	/// A number or a character no use has asked for a type.
+	Number(TypesWritten),
+	/// The name of the type.
+	Known(String),
+}
+
+/// Whether values of a type can be compared.
+enum TypesCompare {
+	Yes,
+	No,
+	/// A part of the type is not known yet.
+	Open,
+}
+
+/// What the numbers of a body are computed from, in the order it runs.
+enum TypesStep {
+	Literal { row: i64, is: Integer },
+	/// A place that is set only here.
+	Set { place: i64, value: i64 },
+	Use { row: i64, place: i64 },
+	/// `sets` is `a += b`: the row has no type, its left side has.
+	Operation { row: i64, sign: String, does: TypesSign, left: i64, right: i64, sets: bool },
+}
+
+fn types_sign(sign: String, two: bool) -> TypesSign? sync {
+	if !two {
+		return match sign {
+			"-" => TypesSign::Negates
+			"!" => TypesSign::Turns
+			else => null
+		}
+	}
+	return match sign {
+		"+" | "-" | "*" | "/" | "%" => TypesSign::Counts
+		"&" | "|" | "^" => TypesSign::Bits
+		"<<" | ">>" => TypesSign::Shifts
+		"==" | "!=" => TypesSign::Equal
+		"<" | "<=" | ">" | ">=" => TypesSign::Orders
+		else => null
+	}
+}
+
+fn types_decimal(name: String) -> bool sync {
+	return name == "f32" || name == "f64"
+}
+
+/// The one type two numbers of these types are computed in, if there is one.
+fn types_common(a: String, b: String) -> String? sync {
+	if types_decimal(a) || types_decimal(b) { return if a == b { a.clone() } else { null } }
+	return common_integer(a, b)
+}
+
+/// Whether `as` gives a `to` from a `from` (Part I 2.2).
+fn types_casts(from: String, to: String) -> bool sync {
+	if from == to { return true }
+	if types_whole(to) {
+		return types_whole(from) || ["f32", "f64", "bool", "scalar"].contains(from)
+	}
+	if types_decimal(to) { return types_whole(from) || types_decimal(from) }
+	return to == "scalar" && from == "u8"
+}
+
+/// Whether what is written so can have the type `name`.
+fn types_takes(written: TypesWritten, name: String) -> bool sync {
+	return match written {
+		TypesWritten::Whole => types_whole(name)
+		TypesWritten::Decimal => types_decimal(name)
+		TypesWritten::Letter => name == "u8" || name == "scalar"
+	}
+}
+
+/// `n` cut to the bits of the type `name`, where they can be told.
+fn types_cut(n: Integer, name: String) -> Integer? {
+	if integer_fits(n, name) { return n }
+	if n.negative { return null }
+	// The bits below the highest, and the highest.
+	let (below, highest) = match name {
+		"u8" => (0x7F as u64, 0x80 as u64)
+		"i32" | "u32" => (0x7FFF_FFFF as u64, 0x8000_0000 as u64)
+		else => (0x7FFF_FFFF_FFFF_FFFF as u64, 0x8000_0000_0000_0000 as u64)
+	}
+	let low = integer(n.magnitude & below, false)
+	if (n.magnitude & highest) == 0 { return low }
+	if name == "i32" || name == "i64" { return integer_difference(low, integer(highest, false)) }
+	return integer_sum(low, integer(highest, false))
+}
+
+/// `!n`, every bit of the type `name` turned.
+fn types_turned(n: Integer, name: String) -> Integer? {
+	if name == "i32" || name == "i64" {
+		return integer_difference(integer_negated(n), integer(1, false))
+	}
+	return integer_difference(integer_limit(name, "MAX"), n)
+}
+
+/// What the operator gives for two numbers, `null` where no whole number says it.
+fn types_sum(sign: String, a: Integer, b: Integer) -> Integer? {
+	return match sign {
+		"+" => integer_sum(a, b)
+		"-" => integer_difference(a, b)
+		"*" => integer_product(a, b)
+		"/" => integer_quotient(a, b, false)
+		"%" => integer_quotient(a, b, true)
+		"<<" => integer_shifted(a, b, true)
+		">>" => integer_shifted(a, b, false)
+		else => integer_bits(a, b, sign)
+	}
+}
+
+/// Whether the value has a type its sides decide, and not always `bool`.
+fn types_sign_gives_a_side(does: TypesSign) -> bool sync {
+	return match does {
+		TypesSign::Equal | TypesSign::Orders => false
+		else => true
+	}
+}
+
+impl TypesWalk {
+	/// Whether row `n` is of an operator that was refused.
+	fn is_lost(self, types: ref RowsTypes, n: i64) -> bool throws {
+		return self.lost.contains(types_root(types, self.type_at(n)))
+	}
+
+	fn refuse_as(mut self, row: i64, fault: OperatorFault) sync {
+		self.refuse(row, TypeFault::Operator { fault: fault })
+	}
+
+	/// Row `row` calls `callee`.
+	fn calls(mut self, mut texts: ref RowsTexts, row: i64, callee: String) sync {
+		self.callees.insert(row, texts.number(callee))
+	}
+
+	fn side(self, types: ref RowsTypes, texts: ref RowsTexts, n: i64) -> TypesSide throws {
+		let root = types_root(types, n)
+		if !types_is_open(types, root) { return TypesSide::Known(types_head(types, texts, root)) }
+		return match self.numbers.get(root) {
+			null => TypesSide::Open
+			numbers => TypesSide::Number(numbers.written)
+		}
+	}
+
+	/// The type of a call, `null` where this pass does not cover it.
+	fn called(
+		mut self,
+		table: ref TypesTable,
+		declared: ref TypedThings,
+		mut types: ref RowsTypes,
+		mut body: ref RowsBody,
+		row: Row,
+		n: i64,
+	) -> i64? throws {
+		let parts = body.rows.parts(n)
+		let left = parts.first() ?? return null
+		match table.calls(row) {
+			TypesCalls::Cast => {
+				let to = parts.last() ?? return null
+				return self.cast(types, body.texts, n, left, to)
+			}
+			TypesCalls::Operator => {
+				let text = names_text_of(row) ?? throw RowsFault::NoSuchRow { row: n }
+				let sign = body.texts.text(text).clone()
+				let does = types_sign(sign, parts.len() == 2) ?? return null
+				let gives = match does {
+					TypesSign::Equal | TypesSign::Orders => types.named(
+						body.texts.number("bool"),
+						[],
+					)
+					else => types.open()
+				}
+				self.operates(declared, types, body, n, sign, does, gives, false)
+				return gives
+			}
+			else => return null
+		}
+	}
+
+	/// `sign` over the parts of row `n`, whose value has the type `gives`.
+	fn operates(
+		mut self,
+		declared: ref TypedThings,
+		mut types: ref RowsTypes,
+		mut body: ref RowsBody,
+		n: i64,
+		sign: String,
+		does: TypesSign,
+		gives: i64,
+		sets: bool,
+	) throws {
+		let parts = body.rows.parts(n)
+		let left = parts.first() ?? throw RowsFault::NoSuchRow { row: n }
+		let right = parts.last() ?? throw RowsFault::NoSuchRow { row: n }
+		let of = self.type_at(left)
+		let other = self.type_at(right)
+		self.steps.push(TypesStep::Operation {
+			row: n,
+			sign: sign.clone(),
+			does: does,
+			left: left,
+			right: right,
+			sets: sets,
+		})
+		self.exactly(types, body.texts, n, sign, does, left, right)
+		let use_of = TypesOperator {
+			sign: sign,
+			does: does,
+			left: left,
+			right: right,
+			other: other,
+			left_null: body.rows.row(left).form == RowForm::Null,
+			right_null: body.rows.row(right).form == RowForm::Null,
+		}
+		let later = TypesLater {
+			row: n,
+			of: of,
+			ask: TypesAsk::Operator(use_of),
+			gives: gives,
+			through: false,
+		}
+		if !self.answered(declared, types, body.texts, later) { self.later.push(later) }
+	}
+
+	/// **An operation on numbers that are only written is such a number itself**:
+	/// its value asks for a type, and those of its sides no longer do.
+	fn exactly(
+		mut self,
+		mut types: ref RowsTypes,
+		texts: ref RowsTexts,
+		n: i64,
+		sign: String,
+		does: TypesSign,
+		left: i64,
+		right: i64,
+	) throws {
+		let a = self.exact.get(left)?.clone() ?? return
+		let b = self.exact.get(right)?.clone() ?? return
+		let of = self.type_at(left)
+		let mut how = TypesHow::Counted
+		if a.how == TypesHow::Shifted { how = TypesHow::Shifted }
+		let is = match does {
+			TypesSign::Negates => integer_negated(a.is)
+			TypesSign::Counts | TypesSign::Bits => {
+				if b.how == TypesHow::Shifted { how = TypesHow::Shifted }
+				types_sum(sign, a.is, b.is) ?? return
+			}
+			TypesSign::Shifts => {
+				how = TypesHow::Shifted
+				types_sum(sign, a.is, b.is) ?? return
+			}
+			else => return
+		}
+		if does != TypesSign::Shifts && !self.one(types, texts, of, self.type_at(right)) { return }
+		let root = types_root(types, of)
+		let numbers = self.numbers.get(root)?.clone() ?? return
+		let number = TypesNumber { is: is, row: n, how: how }
+		self.exact.insert(n, number)
+		self.numbers.insert(root, numbers with { values: [number] })
+	}
+
+	/// Answers an operator, if enough is known of its sides.
+	fn operated(
+		mut self,
+		declared: ref TypedThings,
+		mut types: ref RowsTypes,
+		mut texts: ref RowsTexts,
+		later: ref TypesLater,
+		op: ref TypesOperator,
+	) -> bool throws {
+		let a = types_root(types, later.of)
+		let b = types_root(types, op.other)
+		if self.lost.contains(a) || self.lost.contains(b)
+			|| self.is_lost(types, op.left) || self.is_lost(types, op.right) {
+			self.lose_value(types, later)
+			return true
+		}
+		return match op.does {
+			TypesSign::Equal | TypesSign::Orders => self.compared(declared, types, texts, later, op)
+			TypesSign::Shifts => self.shifted(declared, types, texts, later, op)
+			TypesSign::Counts | TypesSign::Bits => self.counted(declared, types, texts, later, op)
+			TypesSign::Negates | TypesSign::Turns => self.alone(declared, types, texts, later, op)
+		}
+	}
+
+	/// The operator is refused, and nothing more is said of its value.
+	fn refuse_operator(
+		mut self,
+		mut types: ref RowsTypes,
+		later: ref TypesLater,
+		fault: OperatorFault,
+	) -> bool throws {
+		self.refuse_as(later.row, fault)
+		self.lose_value(types, later)
+		return true
+	}
+
+	/// The value of the operator has no type that is known.
+	fn lose_value(mut self, mut types: ref RowsTypes, later: ref TypesLater) throws {
+		self.lose(types, later.gives)
+		match later.ask {
+			TypesAsk::Operator(op) => {
+				// Two characters are one with their value until it is known what they are.
+				if types_sign_gives_a_side(op.does) && !types_is_open(types, later.gives) {
+					let gone = self.gone(types)
+					self.of.insert(later.row, gone)
+				}
+			}
+			else => {}
+		}
+	}
+
+	/// The value of the operator has the type `is`.
+	fn gives(
+		mut self,
+		mut types: ref RowsTypes,
+		mut texts: ref RowsTexts,
+		later: ref TypesLater,
+		callee: String,
+		is: i64,
+	) -> bool throws {
+		self.calls(texts, later.row, callee)
+		self.meet(types, texts, later.row, later.gives, is)
+		return true
+	}
+
+	/// The value of the operator has the open type `is` of the numbers `written`. A
+	/// character has an operator only as a `u8`, so that is still to be asked.
+	fn gives_open(
+		mut self,
+		mut types: ref RowsTypes,
+		mut texts: ref RowsTexts,
+		later: ref TypesLater,
+		op: ref TypesOperator,
+		written: TypesWritten,
+		is: i64,
+	) -> bool throws {
+		if written == TypesWritten::Letter {
+			self.meet(types, texts, later.row, later.gives, is)
+			return false
+		}
+		let whole = match op.does {
+			TypesSign::Bits | TypesSign::Shifts | TypesSign::Turns => true
+			else => false
+		}
+		if whole && written == TypesWritten::Decimal {
+			return self.refuse_operator(types, later, OperatorFault::OnlyWhole {
+				sign: op.sign.clone(),
+				type_of: is,
+			})
+		}
+		return self.gives(types, texts, later, op.sign, is)
+	}
+
+	/// `-a` and `!a`.
+	fn alone(
+		mut self,
+		declared: ref TypedThings,
+		mut types: ref RowsTypes,
+		mut texts: ref RowsTexts,
+		later: ref TypesLater,
+		op: ref TypesOperator,
+	) -> bool throws {
+		let a = types_root(types, later.of)
+		match self.side(types, texts, a) {
+			TypesSide::Open => return false
+			TypesSide::Number(written) => return self.gives_open(
+				types,
+				texts,
+				later,
+				op,
+				written,
+				a,
+			)
+			TypesSide::Known(name) => {
+				let has = if op.does == TypesSign::Negates {
+					["i32", "i64", "f32", "f64"].contains(name)
+				} else {
+					name == "bool" || types_whole(name) || types_lanes(types, texts, a, op)
+				}
+				if has { return self.gives(types, texts, later, op.sign, a) }
+				if self.by_declaration(declared, types, texts, later, op, a, null) { return true }
+				return self.refuse_operator(
+					types,
+					later,
+					types_no_operator(types, texts, op.sign, a, a),
+				)
+			}
+		}
+	}
+
+	/// `a + b` and `a & b`.
+	fn counted(
+		mut self,
+		declared: ref TypedThings,
+		mut types: ref RowsTypes,
+		mut texts: ref RowsTexts,
+		later: ref TypesLater,
+		op: ref TypesOperator,
+	) -> bool throws {
+		let a = types_root(types, later.of)
+		let b = types_root(types, op.other)
+		let left = self.side(types, texts, a)
+		let right = self.side(types, texts, b)
+		match (left, right) {
+			(TypesSide::Open, _) => return false
+			(_, TypesSide::Open) => return false
+			(TypesSide::Number(written), TypesSide::Number(_)) => {
+				if !self.one(types, texts, a, b) {
+					return self.refuse_operator(
+						types,
+						later,
+						OperatorFault::Mixed { left: a, right: b },
+					)
+				}
+				return self.gives_open(types, texts, later, op, written, types_root(types, a))
+			}
+			(TypesSide::Number(written), TypesSide::Known(name)) => {
+				if types_number(name) && types_takes(written, name) {
+					self.meet(types, texts, op.left, b, a)
+					return self.counted_as(types, texts, later, op, name)
+				}
+				if self.by_declaration(declared, types, texts, later, op, a, b) { return true }
+				let fault = if types_number(name) && written != TypesWritten::Letter {
+					OperatorFault::Mixed { left: a, right: b }
+				} else { types_no_operator(types, texts, op.sign, a, b) }
+				return self.refuse_operator(types, later, fault)
+			}
+			(TypesSide::Known(name), TypesSide::Number(written)) => {
+				if types_number(name) && types_takes(written, name) {
+					self.meet(types, texts, op.right, a, b)
+					return self.counted_as(types, texts, later, op, name)
+				}
+				if self.by_declaration(declared, types, texts, later, op, a, b) { return true }
+				let fault = if types_number(name) && written != TypesWritten::Letter {
+					OperatorFault::Mixed { left: a, right: b }
+				} else { types_no_operator(types, texts, op.sign, a, b) }
+				return self.refuse_operator(types, later, fault)
+			}
+			(TypesSide::Known(name), TypesSide::Known(other)) => {
+				if types_number(name) && types_number(other) {
+					let common = types_common(name, other) ?? return self.refuse_operator(
+						types,
+						later,
+						OperatorFault::Mixed { left: a, right: b },
+					)
+					return self.counted_as(types, texts, later, op, common)
+				}
+				if op.sign == "+" && name == "String" && other == "String" {
+					return self.gives(types, texts, later, "joined", a)
+				}
+				if types_lanes(types, texts, a, op) && types_same(types, a, b) {
+					return self.gives(types, texts, later, op.sign, a)
+				}
+				if self.by_declaration(declared, types, texts, later, op, a, b) { return true }
+				return self.refuse_operator(
+					types,
+					later,
+					types_no_operator(types, texts, op.sign, a, b),
+				)
+			}
+		}
+	}
+
+	/// Both sides are numbers that are computed in the type `name`.
+	fn counted_as(
+		mut self,
+		mut types: ref RowsTypes,
+		mut texts: ref RowsTexts,
+		later: ref TypesLater,
+		op: ref TypesOperator,
+		name: String,
+	) -> bool throws {
+		let is = types.named(texts.number(name), [])
+		if op.does == TypesSign::Bits && !types_whole(name) {
+			return self.refuse_operator(types, later, OperatorFault::OnlyWhole {
+				sign: op.sign.clone(),
+				type_of: is,
+			})
+		}
+		return self.gives(types, texts, later, op.sign, is)
+	}
+
+	/// `a << b`: the value has the type of `a`, and `b` is any whole number.
+	fn shifted(
+		mut self,
+		declared: ref TypedThings,
+		mut types: ref RowsTypes,
+		mut texts: ref RowsTexts,
+		later: ref TypesLater,
+		op: ref TypesOperator,
+	) -> bool throws {
+		let a = types_root(types, later.of)
+		let b = types_root(types, op.other)
+		let left = self.side(types, texts, a)
+		let by_whole = match self.side(types, texts, b) {
+			TypesSide::Open => return false
+			TypesSide::Number(written) => written == TypesWritten::Whole
+			TypesSide::Known(name) => types_whole(name)
+		}
+		match left {
+			TypesSide::Open => return false
+			TypesSide::Number(written) => {
+				if by_whole { return self.gives_open(types, texts, later, op, written, a) }
+			}
+			TypesSide::Known(name) => {
+				if by_whole && types_whole(name) {
+					return self.gives(types, texts, later, op.sign, a)
+				}
+				if by_whole && types_lanes(types, texts, a, op) {
+					let width = check_simd_bits_of(types_lane(types, texts, a))
+					let by = self.exact.get(op.right)?.is?.clone() ?? integer(64, false)
+					let count = integer_as_count(by) ?? 64
+					if count < 0 || count >= width {
+						self.refuse_as(
+							later.row,
+							OperatorFault::LaneShift { type_of: a, width: width },
+						)
+					}
+					return self.gives(types, texts, later, op.sign, a)
+				}
+				if self.by_declaration(declared, types, texts, later, op, a, b) { return true }
+				if !types_number(name) {
+					return self.refuse_operator(
+						types,
+						later,
+						types_no_operator(types, texts, op.sign, a, a),
+					)
+				}
+				if types_decimal(name) {
+					return self.refuse_operator(types, later, OperatorFault::OnlyWhole {
+						sign: op.sign.clone(),
+						type_of: a,
+					})
+				}
+			}
+		}
+		return self.refuse_operator(
+			types,
+			later,
+			OperatorFault::OnlyWhole { sign: op.sign.clone(), type_of: b },
+		)
+	}
+
+	/// `a == b` and `a < b`.
+	fn compared(
+		mut self,
+		declared: ref TypedThings,
+		mut types: ref RowsTypes,
+		mut texts: ref RowsTexts,
+		later: ref TypesLater,
+		op: ref TypesOperator,
+	) -> bool throws {
+		let a = types_root(types, later.of)
+		let b = types_root(types, op.other)
+		let left = self.side(types, texts, a)
+		let right = self.side(types, texts, b)
+		if op.does == TypesSign::Equal && op.left_null != op.right_null {
+			let (value, side, empty) = if op.right_null { (a, left, b) } else { (b, right, a) }
+			match side {
+				TypesSide::Open => return false
+				TypesSide::Known("?") => { self.one(types, texts, a, b) }
+				else => {
+					// A value that is there is no `null`: the answer is known, not refused.
+					match types.type_of(empty).clone() {
+						RowType::Named { takes, .. } => {
+							for of in takes { self.one(types, texts, of, value) }
+						}
+						RowType::Open(_) => {}
+					}
+				}
+			}
+			self.calls(texts, later.row, op.sign)
+			return true
+		}
+		match (left, right) {
+			(TypesSide::Open, _) => return false
+			(_, TypesSide::Open) => return false
+			(TypesSide::Known(name), TypesSide::Known(other)) => {
+				if types_whole(name) && types_whole(other) {
+					self.calls(texts, later.row, op.sign)
+					return true
+				}
+			}
+			else => {}
+		}
+		if !self.one(types, texts, a, b) {
+			self.lose(types, a)
+			self.lose(types, b)
+			return self.refuse_operator(types, later, OperatorFault::Compares { left: a, right: b })
+		}
+		let of = types_root(types, a)
+		match self.compares(declared, types, texts, of, op.does == TypesSign::Orders) {
+			TypesCompare::Open => return false
+			TypesCompare::Yes => { self.calls(texts, later.row, op.sign) }
+			TypesCompare::No => {
+				let name = types_head(types, texts, of)
+				let fault = if name == "?" && op.does == TypesSign::Orders {
+					types_no_operator(types, texts, op.sign, of, of)
+				} else { OperatorFault::NotCompared { sign: op.sign.clone(), type_of: of } }
+				return self.refuse_operator(types, later, fault)
+			}
+		}
+		return true
+	}
+
+	/// Whether two values of type `n` can be compared, or put in order.
+	fn compares(
+		self,
+		declared: ref TypedThings,
+		types: ref RowsTypes,
+		texts: ref RowsTexts,
+		n: i64,
+		order: bool,
+	) -> TypesCompare throws {
+		let root = types_root(types, n)
+		match types.type_of(root) {
+			RowType::Open(_) => {
+				if self.numbers.contains_key(root) || self.lost.contains(root) {
+					return TypesCompare::Yes
+				}
+				return TypesCompare::Open
+			}
+			RowType::Named { name, takes } => {
+				let said = texts.text(name)
+				let has = types_decimal(said) || COMPARE_PLAIN.contains(said) || said == "()"
+					|| said == "?" && !order
+					|| COMPARE_CONTAINERS.contains(said)
+					&& !(order && COMPARE_UNORDERED.contains(said))
+					|| types_compares(declared, texts, name, order)
+				if !has { return TypesCompare::No }
+				let mut found = TypesCompare::Yes
+				for part in takes {
+					// What may be missing has an order inside of a list, `null` first.
+					let of = if types_head(types, texts, part) == "?" {
+						match types.type_of(types_root(types, part)) {
+							RowType::Named { takes: inside, .. } => inside.first() ?? part
+							RowType::Open(_) => part
+						}
+					} else { part }
+					match self.compares(declared, types, texts, of, order) {
+						TypesCompare::Yes => {}
+						TypesCompare::No => return TypesCompare::No
+						TypesCompare::Open => { found = TypesCompare::Open }
+					}
+				}
+				return found
+			}
+		}
+	}
+
+	/// Asks the declarations of the two types for the operator; `b` is `null` for one
+	/// side.
+	fn by_declaration(
+		mut self,
+		declared: ref TypedThings,
+		mut types: ref RowsTypes,
+		mut texts: ref RowsTexts,
+		later: ref TypesLater,
+		op: ref TypesOperator,
+		a: i64,
+		b: i64?,
+	) -> bool throws {
+		for side in [a, b ?? a] {
+			match types.type_of(types_root(types, side)).clone() {
+				RowType::Open(_) => {}
+				RowType::Named { name, takes } => {
+					let shape = declared.shapes.get(name) ?? continue
+					for entry in shape.operators {
+						if texts.text(entry.sign) != op.sign { continue }
+						let first = entry.takes.first() ?? continue
+						let first = types_of_a_part(types, shape, takes, first)
+						if !self.may_be(types, texts, first, a) { continue }
+						match b {
+							null => { if entry.takes.len() != 1 { continue } }
+							b => {
+								if entry.takes.len() != 2 { continue }
+								let second = entry.takes.last() ?? continue
+								let second = types_of_a_part(types, shape, takes, second)
+								if !self.may_be(types, texts, second, b) { continue }
+								self.meet(types, texts, op.right, second, b)
+							}
+						}
+						self.meet(types, texts, op.left, first, a)
+						let is = types_of_a_part(types, shape, takes, entry.gives)
+						let callee = texts.text(entry.callee).clone()
+						return self.gives(types, texts, later, callee, is)
+					}
+				}
+			}
+		}
+		return false
+	}
+
+	/// Whether a value of type `got` can stand where a declaration says `wanted`.
+	fn may_be(
+		self,
+		mut types: ref RowsTypes,
+		texts: ref RowsTexts,
+		wanted: i64,
+		got: i64,
+	) -> bool throws {
+		return match self.side(types, texts, got) {
+			TypesSide::Number(written) => types_takes(written, types_head(types, texts, wanted))
+			else => types_same(types, wanted, got)
+		}
+	}
+
+	/// `value as T`, where row `to` is the type.
+	fn cast(
+		mut self,
+		mut types: ref RowsTypes,
+		mut texts: ref RowsTexts,
+		n: i64,
+		value: i64,
+		to: i64,
+	) -> i64 throws {
+		let of = self.type_at(value)
+		let to = types_root(types, self.type_at(to))
+		if self.lost.contains(to) { return to }
+		let name = types_head(types, texts, to)
+		if !types_number(name) && !["bool", "scalar", "String"].contains(name) {
+			self.refuse_as(n, OperatorFault::NoCastTo { type_of: to })
+			return to
+		}
+		self.calls(texts, n, name)
+		// A number that stands right there is written in the type it becomes.
+		match self.numbers.get(types_root(types, of))?.clone() {
+			null => {}
+			numbers => {
+				let stands = match self.exact.get(value) {
+					null => self.spelled.iter().any(fn(one) { one.0 == value })
+					number => number.how != TypesHow::Shifted
+				}
+				if stands && types_takes(numbers.written, name) {
+					self.meet(types, texts, value, to, of)
+					return to
+				}
+			}
+		}
+		let later = TypesLater { row: n, of: of, ask: TypesAsk::Cast, gives: to, through: false }
+		if !self.casted(types, texts, later) { self.later.push(later) }
+		return to
+	}
+
+	/// Answers a cast, once it is known what the value is.
+	fn casted(
+		mut self,
+		types: ref RowsTypes,
+		texts: ref RowsTexts,
+		later: ref TypesLater,
+	) -> bool throws {
+		let of = types_root(types, later.of)
+		if self.lost.contains(of) { return true }
+		if types_is_open(types, of) { return false }
+		if !types_casts(types_head(types, texts, of), types_head(types, texts, later.gives)) {
+			self.refuse_as(later.row, OperatorFault::NoCast { from: of, to: later.gives })
+		}
+		return true
+	}
+
+	/// Holds what is spelled out for the open type `open` against the type `name`.
+	fn spells(
+		mut self,
+		types: ref RowsTypes,
+		texts: ref RowsTexts,
+		open: i64,
+		name: String,
+	) throws {
+		for (row, text) in self.spelled.clone() {
+			if types_root(types, self.type_at(row)) != open { continue }
+			let written = texts.text(text)
+			match name {
+				"u8" => {
+					if !literal_is_a_byte(written) {
+						self.refuse_as(row, OperatorFault::NotAByte { text: text })
+					}
+				}
+				"scalar" => {
+					if a_high_byte(written) != null {
+						self.refuse_as(row, OperatorFault::NotAScalar { text: text })
+					}
+				}
+				"f32" => {
+					let number = text::parse_f64(written) ?? 0.0
+					if number > 340282346638528859811704183484516925440.0 {
+						self.refuse_as(row, OperatorFault::BeyondF32)
+					}
+				}
+				else => {}
+			}
+		}
+	}
+
+	/// **Where nothing else says what a side is, the other side does**: `x == 5`
+	/// where nothing is known of `x`. Says whether that made anything known.
+	fn press(mut self, mut types: ref RowsTypes, texts: ref RowsTexts) -> bool throws {
+		for later in self.later.clone() {
+			match later.ask {
+				TypesAsk::Operator(op) => {
+					let a = types_root(types, later.of)
+					let b = types_root(types, op.other)
+					if a == b { continue }
+					let left = self.side(types, texts, a)
+					let right = self.side(types, texts, b)
+					let beside = match (left, right) {
+						(TypesSide::Open, side) => side
+						(side, TypesSide::Open) => side
+						else => continue
+					}
+					let joins = match op.does {
+						TypesSign::Equal | TypesSign::Orders => true
+						TypesSign::Counts | TypesSign::Bits => match beside {
+							TypesSide::Open => false
+							TypesSide::Number(_) => true
+							TypesSide::Known(name) => types_number(name)
+								|| name.starts_with("simd::")
+						}
+						else => false
+					}
+					if joins && self.one(types, texts, a, b) { return true }
+				}
+				else => {}
+			}
+		}
+		return false
+	}
+
+	/// **Computes what can be known of the numbers of the body**, and refuses what
+	/// its type does not hold, at the innermost operation.
+	fn compute(mut self, types: ref RowsTypes, texts: ref RowsTexts) throws {
+		let mut known: collections::HashMap[i64, Integer] = collections::HashMap()
+		let mut held: collections::HashMap[i64, Integer] = collections::HashMap()
+		for step in self.steps.clone() {
+			match step {
+				TypesStep::Literal { row, is } => {
+					if integer_fits(is, types_head(types, texts, self.type_at(row))) {
+						known.insert(row, is)
+					}
+				}
+				TypesStep::Set { place, value } => {
+					match known.get(value)?.clone() {
+						null => {}
+						is => { held.insert(place, is) }
+					}
+				}
+				TypesStep::Use { row, place } => {
+					match held.get(place)?.clone() {
+						null => {}
+						is => { known.insert(row, is) }
+					}
+				}
+				TypesStep::Operation { row, sign, does, left, right, sets } => {
+					let typed = self.type_at(if sets { left } else { row })
+					let name = types_head(types, texts, typed)
+					if !types_whole(name) { continue }
+					match self.exact.get(row)?.clone() {
+						null => {}
+						number => {
+							if number.how != TypesHow::Shifted {
+								// Its value was held against the type where that was known.
+								if integer_fits(number.is, name) { known.insert(row, number.is) }
+								continue
+							}
+							if !self.sides_fit(left, right, does, name, typed) { continue }
+						}
+					}
+					let a = known.get(left)?.clone()
+					let b = known.get(right)?.clone()
+					let is = self.computed(row, sign, does, a, b, name, typed) ?? continue
+					known.insert(row, is)
+				}
+			}
+		}
+	}
+
+	/// Whether the written sides of an operation with a shift in it fit its type.
+	fn sides_fit(
+		mut self,
+		left: i64,
+		right: i64,
+		does: TypesSign,
+		name: String,
+		type_of: i64,
+	) -> bool {
+		let mut fits = true
+		let sides = if does == TypesSign::Shifts { [left] } else { [left, right] }
+		for side in sides {
+			let number = self.exact.get(side)?.clone() ?? continue
+			if number.how == TypesHow::Shifted || integer_fits(number.is, name) { continue }
+			self.refuse_number(number, type_of)
+			fits = false
+		}
+		return fits
+	}
+
+	fn refuse_number(mut self, number: TypesNumber, type_of: i64) {
+		match number.how {
+			TypesHow::Written => {
+				self.refuse(number.row, TypeFault::NotHeld { number: number.is, type_of: type_of })
+			}
+			else => {
+				let fault = OperatorFault::ComesTo { number: number.is, type_of: type_of }
+				self.refuse_as(number.row, fault)
+			}
+		}
+	}
+
+	/// What row `row` comes to in the type `name`, `null` where that is not known or
+	/// is refused.
+	fn computed(
+		mut self,
+		row: i64,
+		sign: String,
+		does: TypesSign,
+		a: Integer?,
+		b: Integer?,
+		name: String,
+		type_of: i64,
+	) -> Integer? {
+		let mut is: Integer? = null
+		match does {
+			TypesSign::Equal | TypesSign::Orders => return null
+			TypesSign::Negates => { is = integer_negated(a ?? return null) }
+			TypesSign::Turns => return types_turned(a ?? return null, name)
+			TypesSign::Bits => return types_sum(sign, a ?? return null, b ?? return null)
+			TypesSign::Shifts => {
+				let by = b ?? return null
+				let width = check_simd_bits_of(name)
+				let count = integer_as_count(by) ?? width
+				if count < 0 || count >= width {
+					self.refuse_as(
+						row,
+						OperatorFault::ShiftsTooFar { type_of: type_of, by: by, width: width },
+					)
+					return null
+				}
+				return types_cut(types_sum(sign, a ?? return null, by) ?? return null, name)
+			}
+			TypesSign::Counts => {
+				let by = b ?? return null
+				if by.magnitude == 0 && (sign == "/" || sign == "%") {
+					self.refuse_as(row, OperatorFault::DividesByZero)
+					return null
+				}
+				is = types_sum(sign, a ?? return null, by)
+			}
+		}
+		match is {
+			null => {}
+			is => { if integer_fits(is, name) { return is } }
+		}
+		self.refuse_as(row, OperatorFault::ComesTo { number: is, type_of: type_of })
+		return null
+	}
+}
+
+/// Whether a declaration says that values of the type `name` compare. What orders
+/// them says so for `<`, and compares them too.
+fn types_compares(
+	declared: ref TypedThings,
+	texts: ref RowsTexts,
+	name: i64,
+	order: bool,
+) -> bool throws {
+	let shape = declared.shapes.get(name) ?? return false
+	for entry in shape.operators {
+		let sign = texts.text(entry.sign)
+		if sign == "<" || !order && sign == "==" { return true }
+	}
+	return false
+}
+
+/// Whether two types are one, with nothing open in them.
+fn types_same(mut types: ref RowsTypes, a: i64, b: i64) -> bool throws {
+	if types_open_part(types, a) != null || types_open_part(types, b) != null { return false }
+	return types.known(a) == types.known(b)
+}
+
+fn types_number(name: String) -> bool sync {
+	return types_whole(name) || types_decimal(name)
+}
+
+/// The type of one lane of the vector or mask `n`, empty where it is none.
+fn types_lane(types: ref RowsTypes, texts: ref RowsTexts, n: i64) -> String throws {
+	if !["simd::Lanes", "simd::Fixed", "simd::Mask"].contains(types_head(types, texts, n)) {
+		return ""
+	}
+	return match types.type_of(types_root(types, n)) {
+		RowType::Named { takes, .. } => types_head(types, texts, takes.first() ?? return "")
+		RowType::Open(_) => ""
+	}
+}
+
+/// Whether a vector or mask of type `n` has the operator, lane by lane (ADR-377
+/// D3, D4, D9): `+ - * /` for floats, and the bit operators for integers.
+fn types_lanes(
+	types: ref RowsTypes,
+	texts: ref RowsTexts,
+	n: i64,
+	op: ref TypesOperator,
+) -> bool throws {
+	let lane = types_lane(types, texts, n)
+	if lane == "" { return false }
+	let mask = types_head(types, texts, n) == "simd::Mask"
+	return match op.does {
+		TypesSign::Counts => types_decimal(lane) && !mask && op.sign != "%"
+		TypesSign::Bits | TypesSign::Turns => mask || !types_decimal(lane)
+		TypesSign::Shifts => !mask && !types_decimal(lane)
+		else => false
+	}
+}
+
+/// The refusal of `sign` on the types `a` and `b`.
+fn types_no_operator(
+	types: ref RowsTypes,
+	texts: ref RowsTexts,
+	sign: String,
+	a: i64,
+	b: i64,
+) -> OperatorFault throws {
+	for side in [a, b] {
+		if types_head(types, texts, side) == "?" {
+			return OperatorFault::OperatorMissing { sign: sign.clone(), type_of: side }
+		}
+	}
+	return OperatorFault::NoOperator { sign: sign.clone(), left: a, right: b }
+}
+
+impl OperatorFault {
+	/// What the program is told.
+	pub fn message(self, texts: ref RowsTexts, types: ref RowsTypes) -> String throws {
+		return match self {
+			OperatorFault::NoOperator { sign, left, right } => {
+				let left = rows_type_text(texts, types, left)
+				let right = rows_type_text(texts, types, right)
+				if left == right {
+					f"You can't use `{sign}` on `{left}`."
+				} else {
+					f"You can't use `{sign}` on {an_or_a(left)} `{left}` and {an_or_a(right)} `{right}`."
+				}
+			}
+			OperatorFault::OperatorMissing { sign, type_of } => {
+				f"`{sign}` is given `{rows_type_text(texts, types, type_of)}`, which may be `null`."
+			}
+			OperatorFault::OnlyWhole { sign, type_of } => {
+				let type_of = rows_type_text(texts, types, type_of)
+				f"`{sign}` works on integers, but this is {an_or_a(type_of)} `{type_of}`."
+			}
+			OperatorFault::Mixed { left, right } => {
+				let left = rows_type_text(texts, types, left)
+				let right = rows_type_text(texts, types, right)
+				f"You're mixing {an_or_a(left)} `{left}` and {an_or_a(right)} `{right}` in one operation."
+			}
+			OperatorFault::Compares { left, right } => {
+				let right = rows_type_text(texts, types, right)
+				f"This compares `{rows_type_text(texts, types, left)}` with `{right}`."
+			}
+			OperatorFault::NotCompared { sign, type_of } => {
+				let does = if sign == "==" || sign == "!=" { "compare" } else { "order" }
+				f"You can't {does} two `{rows_type_text(texts, types, type_of)}` values with `{sign}`."
+			}
+			OperatorFault::ComesTo { number, type_of } => {
+				let type_of = rows_type_text(texts, types, type_of)
+				let number = match number {
+					null => "a number"
+					number => integer_text(number)
+				}
+				f"This comes to {number}, which doesn't fit in {an_or_a(type_of)} `{type_of}`."
+			}
+			OperatorFault::DividesByZero => "This divides by zero."
+			OperatorFault::ShiftsTooFar { type_of, by, width } => {
+				let type_of = rows_type_text(texts, types, type_of)
+				f"This shifts {an_or_a(type_of)} `{type_of}` by {integer_text(by)} places, and it has {width} bits."
+			}
+			OperatorFault::LaneShift { type_of, width } => {
+				f"The lanes of `{rows_type_text(texts, types, type_of)}` shift by a number that is written here, at least 0 and less than {width}."
+			}
+			OperatorFault::NoCastTo { type_of } => {
+				f"`as` gives a number, a `scalar`, a `bool` or a `String`, never `{rows_type_text(texts, types, type_of)}`."
+			}
+			OperatorFault::NoCast { from, to } => {
+				let from = rows_type_text(texts, types, from)
+				let to = rows_type_text(texts, types, to)
+				if to == "scalar" && types_whole(from) {
+					f"An integer is a `scalar` by `as` only from a `u8`, and this is {an_or_a(from)} `{from}`."
+				} else {
+					f"`as` makes no `{to}` of {an_or_a(from)} `{from}`."
+				}
+			}
+			OperatorFault::NotAByte { text } => {
+				f"`'{texts.text(text)}'` is no single byte, so it can't be a `u8`."
+			}
+			OperatorFault::NotAScalar { text } => {
+				let byte = a_high_byte(texts.text(text)) ?? 128
+				f"`'{texts.text(text)}'` is the byte {byte}, and it is used as a `scalar`."
+			}
+			OperatorFault::BeyondF32 => "This number is beyond the range of an `f32`."
+		}
+	}
+}
+
+/// The bodies of the tests, a line each: `let NAME = LEFT SIGN RIGHT` as rows.
+fn types_two(name: String, left: String, sign: String, right: String) -> String throws {
+	let construct = match sign {
+		"+" => "Add"
+		"-" => "Sub"
+		"*" => "Mul"
+		"/" => "Div"
+		"%" => "Rem"
+		"&" => "BitAnd"
+		"|" => "BitOr"
+		"<<" => "Shl"
+		">>" => "Shr"
+		"==" => "Eq"
+		else => "Lt"
+	}
+	return f"{left}\n{right}\nBinaryOp::{construct} t={sign} p=2\nStmt::Let x={name} p=1\n"
+}
+
+/// One operator between two rows, with what the parameters `given` are.
+fn types_of_two(given: Vec[String], left: String, sign: String, right: String) -> String throws {
+	return types_tried(given, f"{types_two("a", left, sign, right)}block p=1\n--")
+}
+
+test "two numbers are computed in their common type" {
+	let given = ["i: i32", "l: i64", "b: u8", "u: u64", "f: f64"]
+	let i = "Expr::Variable x=i"
+	let l = "Expr::Variable x=l"
+	let u = "Expr::Variable x=u"
+	let got = types_of_two(given, i, "+", l)
+	assert(got == "0 i32, 1 i64, 2 i64")
+	let got = types_of_two(given, "Expr::Variable x=b", "&", i)
+	assert(got == "0 u8, 1 i32, 2 i32")
+	let got = types_of_two(given, u, "+", l)
+	assert(got == "0 u64, 1 i64\nrow 2: You're mixing a `u64` and an `i64` in one operation.")
+	let got = types_of_two(given, i, "+", "Expr::Variable x=f")
+	assert(got == "0 i32, 1 f64\nrow 2: You're mixing an `i32` and a `f64` in one operation.")
+	let got = types_of_two(given, u, "<", l)
+	assert(got == "0 u64, 1 i64, 2 bool")
+	let got = types_of_two(given, i, "<<", l)
+	assert(got == "0 i32, 1 i64, 2 i32")
+}
+
+test "a number that is written has the type of the other side" {
+	let given = ["b: u8", "f: f32"]
+	let b = "Expr::Variable x=b"
+	let got = types_of_two(given, b, "+", "Expr::LitInt t=1")
+	assert(got == "0 u8, 1 u8, 2 u8")
+	let got = types_of_two(given, "Expr::LitInt t=300", "==", b)
+	assert(got == "0 u8, 1 u8, 2 bool\nrow 0: `300` doesn't fit in a `u8`.")
+	let got = types_of_two(given, "Expr::LitFloat t=1.5", "*", "Expr::Variable x=f")
+	assert(got == "0 f32, 1 f32, 2 f32")
+	let got = types_of_two(given, "Expr::LitInt t=2", "*", "Expr::Variable x=f")
+	assert(got == "0 i32, 1 f32\nrow 2: You're mixing an `i32` and a `f32` in one operation.")
+	let got = types_of_two(given, b, "+", "Expr::LitChar t=a")
+	assert(got == "0 u8, 1 u8, 2 u8")
+}
+
+test "a use asks through an operator for the type of both sides" {
+	// `let a = 1; let c = a + 2; let d: u8 = c`
+	let got = types_tried([], "
+		Expr::LitInt t=1
+		Stmt::Let x=a p=1
+		Expr::Variable x=a
+		Expr::LitInt t=2
+		BinaryOp::Add t=+ p=2
+		Stmt::Let x=c p=1
+		Expr::TypeArgument t=u8
+		Expr::Variable x=c
+		Stmt::Let x=d p=2
+		block p=3
+		--")
+	assert(got == "0 u8, 2 u8, 3 u8, 4 u8, 7 u8")
+}
+
+test "numbers that are only written are computed exactly" {
+	let got = types_of_two([], "Expr::LitInt t=3000000000", "-", "Expr::LitInt t=2999999999")
+	assert(got == "0 i32, 1 i32, 2 i32")
+	let got = types_of_two([], "Expr::LitInt t=1", "<<", "Expr::LitInt t=40")
+	assert(got == "0 i64, 1 i32, 2 i64")
+	let got = types_of_two([], "Expr::LitInt t=1", "<<", "Expr::LitInt t=63")
+	assert(got == "0 i64, 1 i32, 2 i64\nrow 2: This comes to 9223372036854775808, which doesn't fit in an `i64`.")
+	let got = types_of_two([], "Expr::LitInt t=1", "/", "Expr::LitInt t=0")
+	assert(got == "0 i32, 1 i32, 2 i32\nrow 2: This divides by zero.")
+}
+
+test "a number asked for is held to its type, and the bits of a shift are cut to it" {
+	// `let a: u8 = 300 - 100; let b: u8 = 200 + 100; let c: u8 = 255 << 1`
+	// `let d: i32 = (1 << 31) + 1`
+	let got = types_tried([], "
+		Expr::TypeArgument t=u8
+		Expr::LitInt t=300
+		Expr::LitInt t=100
+		BinaryOp::Sub t=- p=2
+		Stmt::Let x=a p=2
+		Expr::TypeArgument t=u8
+		Expr::LitInt t=200
+		Expr::LitInt t=100
+		BinaryOp::Add t=+ p=2
+		Stmt::Let x=b p=2
+		Expr::TypeArgument t=u8
+		Expr::LitInt t=255
+		Expr::LitInt t=1
+		BinaryOp::Shl t=<< p=2
+		Stmt::Let x=c p=2
+		Expr::TypeArgument t=i32
+		Expr::LitInt t=1
+		Expr::LitInt t=31
+		BinaryOp::Shl t=<< p=2
+		Expr::LitInt t=1
+		BinaryOp::Add t=+ p=2
+		Stmt::Let x=d p=2
+		block p=4
+		--")
+	assert(got == "1 u8, 2 u8, 3 u8, 6 u8, 7 u8, 8 u8, 11 u8, 12 i32, 13 u8, 16 i32, 17 i32, 18 i32, 19 i32, 20 i32\nrow 8: This comes to 300, which doesn't fit in a `u8`.")
+}
+
+/// `n` in the bits of the type `name`.
+fn types_cut_text(n: u64, name: String) -> String throws {
+	return match types_cut(integer(n, false), name) {
+		null => "none"
+		is => integer_text(is)
+	}
+}
+
+test "the bits of a type" {
+	let got = [
+		types_cut_text(510, "u8"),
+		types_cut_text(2147483648, "i32"),
+		types_cut_text(2147483649, "i32"),
+		types_cut_text(4294967296, "i32"),
+	]
+	assert(got == ["254", "-2147483648", "-2147483647", "0"])
+	let got = [
+		types_cut_text(9223372036854775808, "i64"),
+		types_cut_text(4294967297, "u32"),
+		types_cut_text(7, "u8"),
+	]
+	assert(got == ["-9223372036854775808", "1", "7"])
+}
+
+test "what a name holds is computed in its type, and refused at the first step that is too large" {
+	// `let a = 2000000000; let b = a + a; let c = b * 3; let z = 0; let d = a / z`
+	let got = types_tried([], "
+		Expr::LitInt t=2000000000
+		Stmt::Let x=a p=1
+		Expr::Variable x=a
+		Expr::Variable x=a
+		BinaryOp::Add t=+ p=2
+		Stmt::Let x=b p=1
+		Expr::Variable x=b
+		Expr::LitInt t=3
+		BinaryOp::Mul t=* p=2
+		Stmt::Let x=c p=1
+		Expr::LitInt t=0
+		Stmt::Let x=z p=1
+		Expr::Variable x=a
+		Expr::Variable x=z
+		BinaryOp::Div t=/ p=2
+		Stmt::Let x=d p=1
+		block p=5
+		--")
+	assert(got == "0 i32, 2 i32, 3 i32, 4 i32, 6 i32, 7 i32, 8 i32, 10 i32, 12 i32, 13 i32, 14 i32\nrow 4: This comes to 4000000000, which doesn't fit in an `i32`.\nrow 14: This divides by zero.")
+}
+
+test "a name that changes has no value that is known" {
+	// `let mut a = 2000000000; a += a; let b = a + a`
+	let got = types_tried([], "
+		Expr::LitInt t=2000000000
+		Stmt::Let/1 x=a p=1
+		Stmt::Assign/3 x=a
+		Expr::Variable x=a
+		Stmt::Assign/1 t=+= p=2
+		Expr::Variable x=a
+		Expr::Variable x=a
+		BinaryOp::Add t=+ p=2
+		Stmt::Let x=b p=1
+		block p=3
+		--")
+	assert(got == "0 i32, 2 i32, 3 i32, 5 i32, 6 i32, 7 i32")
+}
+
+test "`+=` gives the place's type, and divides by no zero" {
+	// `let mut a = i; a += l; a /= 0`
+	let got = types_tried(["i: i32", "l: i64"], "
+		Expr::Variable x=i
+		Stmt::Let/1 x=a p=1
+		Stmt::Assign/3 x=a
+		Expr::Variable x=l
+		Stmt::Assign/1 t=+= p=2
+		Stmt::Assign/3 x=a
+		Expr::LitInt t=0
+		Stmt::Assign/1 t=/= p=2
+		block p=3
+		--")
+	assert(got == "0 i32, 2 i32, 3 i64, 5 i32, 6 i32\nrow 4: This is `i64`, and `i32` is wanted here.\nrow 7: This divides by zero.")
+}
+
+test "a shift by more places than the type has bits is refused" {
+	let given = ["i: i32", "f: f64"]
+	let got = types_of_two(given, "Expr::Variable x=i", "<<", "Expr::LitInt t=32")
+	assert(got == "0 i32, 1 i32, 2 i32\nrow 2: This shifts an `i32` by 32 places, and it has 32 bits.")
+	let got = types_of_two(given, "Expr::Variable x=f", "<<", "Expr::LitInt t=1")
+	assert(got == "0 f64, 1 i32\nrow 2: `<<` works on integers, but this is a `f64`.")
+	let got = types_of_two(given, "Expr::Variable x=i", "|", "Expr::LitFloat t=1.5")
+	assert(got == "0 i32, 1 f64\nrow 2: You're mixing an `i32` and a `f64` in one operation.")
+}
+
+test "two texts are joined, and nothing else is with one" {
+	let given = ["s: String", "b: bool", "o: i64?"]
+	let s = "Expr::Variable x=s"
+	let got = types_of_two(given, s, "+", "Expr::LitStr t=no")
+	assert(got == "0 String, 1 String, 2 String")
+	let got = types_of_two(given, s, "+", "Expr::LitInt t=1")
+	assert(got == "0 String, 1 i32\nrow 2: You can't use `+` on a `String` and an `i32`.")
+	let got = types_of_two(given, "Expr::Variable x=b", "+", "Expr::Variable x=b")
+	assert(got == "0 bool, 1 bool\nrow 2: You can't use `+` on `bool`.")
+	let got = types_of_two(given, "Expr::LitInt t=1", "+", "Expr::Variable x=o")
+	assert(got == "0 i32, 1 i64?\nrow 2: `+` is given `i64?`, which may be `null`.")
+}
+
+test "a side with one sign" {
+	// `let a = -5; let b: u8 = -5; let c = !t; let d = -t; let e = -u; let f = -2147483648`
+	let got = types_tried(["t: bool", "u: u8"], "
+		Expr::LitInt t=5
+		UnaryOp::Neg t=- p=1
+		Stmt::Let x=a p=1
+		Expr::TypeArgument t=u8
+		Expr::LitInt t=5
+		UnaryOp::Neg t=- p=1
+		Stmt::Let x=b p=2
+		Expr::Variable x=t
+		UnaryOp::Not t=! p=1
+		Stmt::Let x=c p=1
+		Expr::Variable x=t
+		UnaryOp::Neg t=- p=1
+		Stmt::Let x=d p=1
+		Expr::Variable x=u
+		UnaryOp::Neg t=- p=1
+		Stmt::Let x=e p=1
+		Expr::LitInt t=2147483648
+		UnaryOp::Neg t=- p=1
+		Stmt::Let x=f p=1
+		block p=6
+		--")
+	assert(got == "0 i32, 1 i32, 4 u8, 5 u8, 7 bool, 8 bool, 10 bool, 13 u8, 16 i32, 17 i32\nrow 5: This comes to -5, which doesn't fit in a `u8`.\nrow 11: You can't use `-` on `bool`.\nrow 14: You can't use `-` on `u8`.")
+}
+
+test "a character is a `u8` or a `scalar`, by its use" {
+	// `let a: u8 = 'a'; let b: scalar = 'a'; let c: u8 = 'é'; let d = '\xff'`
+	let got = types_tried([], "
+		Expr::TypeArgument t=u8
+		Expr::LitChar t=a
+		Stmt::Let x=a p=2
+		Expr::TypeArgument t=scalar
+		Expr::LitChar t=a
+		Stmt::Let x=b p=2
+		Expr::TypeArgument t=u8
+		Expr::LitChar t=é
+		Stmt::Let x=c p=2
+		Expr::LitChar t=\\xff
+		Stmt::Let x=d p=1
+		block p=4
+		--")
+	assert(got == "1 u8, 4 scalar, 7 u8, 9 scalar\nrow 7: `'é'` is no single byte, so it can't be a `u8`.\nrow 9: `'\\xff'` is the byte 255, and it is used as a `scalar`.")
+	let got = types_of_two([], "Expr::LitChar t=a", "+", "Expr::LitChar t=b")
+	assert(got == "0 scalar, 1 scalar\nrow 2: You can't use `+` on `scalar`.")
+	// `let x = 'a' + 'b' + 'c'`: the inner one is refused, and the outer one says nothing.
+	let got = types_tried([], "
+		Expr::LitChar t=a
+		Expr::LitChar t=b
+		BinaryOp::Add t=+ p=2
+		Expr::LitChar t=c
+		BinaryOp::Add t=+ p=2
+		Stmt::Let x=x p=1
+		block p=1
+		--")
+	assert(got == "0 scalar, 1 scalar, 3 scalar\nrow 2: You can't use `+` on `scalar`.")
+}
+
+test "what compares, and what has an order" {
+	let given = [
+		"p: Point", "q: Pair[i64]", "o: i64?", "l: i64", "v: Vec[f64]", "h: HashMap[String, i64]",
+		"g: Vec[Pair[i64]]",
+	]
+	let got = types_of_two(given, "Expr::Variable x=p", "==", "Expr::Variable x=p")
+	assert(got == "0 Point, 1 Point, 2 bool")
+	let got = types_of_two(given, "Expr::Variable x=p", "<", "Expr::Variable x=p")
+	assert(got == "0 Point, 1 Point, 2 bool\nrow 2: You can't order two `Point` values with `<`.")
+	let got = types_of_two(given, "Expr::Variable x=q", "==", "Expr::Variable x=q")
+	assert(got == "0 Pair[i64], 1 Pair[i64], 2 bool\nrow 2: You can't compare two `Pair[i64]` values with `==`.")
+	let got = types_of_two(given, "Expr::Variable x=v", "<", "Expr::Variable x=v")
+	assert(got == "0 Vec[f64], 1 Vec[f64], 2 bool")
+	let got = types_of_two(given, "Expr::Variable x=h", "<", "Expr::Variable x=h")
+	assert(got == "0 HashMap[String, i64], 1 HashMap[String, i64], 2 bool\nrow 2: You can't order two `HashMap[String, i64]` values with `<`.")
+	let got = types_of_two(given, "Expr::Variable x=g", "==", "Expr::Variable x=g")
+	assert(got == "0 Vec[Pair[i64]], 1 Vec[Pair[i64]], 2 bool\nrow 2: You can't compare two `Vec[Pair[i64]]` values with `==`.")
+	let got = types_of_two(given, "Expr::Variable x=o", "==", "Expr::Variable x=o")
+	assert(got == "0 i64?, 1 i64?, 2 bool")
+	let got = types_of_two(given, "Expr::Variable x=o", "<", "Expr::Variable x=o")
+	assert(got == "0 i64?, 1 i64?, 2 bool\nrow 2: `<` is given `i64?`, which may be `null`.")
+	let got = types_of_two(given, "Expr::Variable x=o", "==", "Expr::Variable x=l")
+	assert(got == "0 i64?, 1 i64, 2 bool\nrow 2: This compares `i64?` with `i64`.")
+}
+
+test "every value can be compared with `null`" {
+	let given = ["o: i64?", "l: i64"]
+	let got = types_of_two(given, "Expr::Variable x=o", "==", "Expr::LitNull")
+	assert(got == "0 i64?, 1 i64?, 2 bool")
+	let got = types_of_two(given, "Expr::LitNull", "==", "Expr::Variable x=l")
+	assert(got == "0 i64?, 1 i64, 2 bool")
+}
+
+test "the operators a declaration gives its type" {
+	// `p + p; p * 3; 3 * p; -p; p * p`
+	let given = ["p: Point"]
+	let p = "Expr::Variable x=p"
+	let three = "Expr::LitInt t=3"
+	let got = types_of_two(given, p, "+", p)
+	assert(got == "0 Point, 1 Point, 2 Point")
+	let got = types_of_two(given, p, "*", three)
+	assert(got == "0 Point, 1 u32, 2 Point")
+	let got = types_of_two(given, three, "*", p)
+	assert(got == "0 u32, 1 Point, 2 Point")
+	let got = types_of_two(given, p, "*", p)
+	assert(got == "0 Point, 1 Point\nrow 2: You can't use `*` on `Point`.")
+}
+
+test "both sides of `&&` are a `bool`, and so is what it gives" {
+	// `let a = t && i`, and `let a = t || t`
+	let got = types_tried(["t: bool", "i: i64"], "
+		Expr::Variable x=t
+		Expr::Variable x=i
+		BinaryOp::And/0 x=r p=1
+		BinaryOp::And/1 p=1
+		BinaryOp::And/2 t=false
+		BinaryOp::And/0 x=r p=1
+		BinaryOp::And/1 p=1
+		BinaryOp::And/3 x=r p=3
+		Stmt::Let x=a p=1
+		block p=1
+		--")
+	assert(got == "0 bool, 1 i64, 4 bool, 7 bool\nrow 1: This is `i64`, and `bool` is wanted here.")
+}
+
+/// `let a = VALUE as TO`, with what the parameters `given` are.
+fn types_of_a_cast(given: Vec[String], value: String, to: String) -> String throws {
+	return types_tried(
+		given,
+		f"{value}\nExpr::Cast/0 t={to}\nExpr::Cast/1 p=2\nStmt::Let x=a p=1\nblock p=1\n--",
+	)
+}
+
+test "a cast gives the type it names, of the values that have one there" {
+	let given = ["i: i64", "f: f64", "s: String", "o: i64?", "b: u8"]
+	let got = types_of_a_cast(given, "Expr::Variable x=f", "i32")
+	assert(got == "0 f64, 2 i32")
+	let got = types_of_a_cast(given, "Expr::Variable x=b", "scalar")
+	assert(got == "0 u8, 2 scalar")
+	let got = types_of_a_cast(given, "Expr::Variable x=i", "scalar")
+	assert(got == "0 i64, 2 scalar\nrow 2: An integer is a `scalar` by `as` only from a `u8`, and this is an `i64`.")
+	let got = types_of_a_cast(given, "Expr::Variable x=s", "i64")
+	assert(got == "0 String, 2 i64\nrow 2: `as` makes no `i64` of a `String`.")
+	let got = types_of_a_cast(given, "Expr::Variable x=i", "Point")
+	assert(got == "0 i64, 2 Point\nrow 2: `as` gives a number, a `scalar`, a `bool` or a `String`, never `Point`.")
+	let got = types_of_a_cast(given, "Expr::LitInt t=300", "u8")
+	assert(got == "0 u8, 2 u8\nrow 0: `300` doesn't fit in a `u8`.")
+	let got = types_of_a_cast(given, "Expr::LitInt t=3", "f64")
+	assert(got == "0 i32, 2 f64")
+	let got = types_of_a_cast(given, "Expr::LitChar t=a", "i64")
+	assert(got == "0 scalar, 2 i64")
+	let got = types_of_a_cast(given, "Expr::LitFloat t=1e39", "f32")
+	assert(got == "0 f32, 2 f32\nrow 0: This number is beyond the range of an `f32`.")
+}
+
+test "a vector has the operators its lanes have" {
+	let given = ["f: simd::Lanes[f32]", "i: simd::Lanes[i32]", "m: simd::Mask[i32]"]
+	let f = "Expr::Variable x=f"
+	let i = "Expr::Variable x=i"
+	let m = "Expr::Variable x=m"
+	let got = types_of_two(given, f, "*", f)
+	assert(got == "0 simd::Lanes[f32], 1 simd::Lanes[f32], 2 simd::Lanes[f32]")
+	let got = types_of_two(given, f, "%", f)
+	assert(got == "0 simd::Lanes[f32], 1 simd::Lanes[f32]\nrow 2: You can't use `%` on `simd::Lanes[f32]`.")
+	let got = types_of_two(given, i, "+", i)
+	assert(got == "0 simd::Lanes[i32], 1 simd::Lanes[i32]\nrow 2: You can't use `+` on `simd::Lanes[i32]`.")
+	let got = types_of_two(given, m, "&", m)
+	assert(got == "0 simd::Mask[i32], 1 simd::Mask[i32], 2 simd::Mask[i32]")
+	let got = types_of_two(given, i, "<<", "Expr::LitInt t=3")
+	assert(got == "0 simd::Lanes[i32], 1 i32, 2 simd::Lanes[i32]")
+	let got = types_of_two(given, i, "<<", "Expr::LitInt t=32")
+	assert(got == "0 simd::Lanes[i32], 1 i32, 2 simd::Lanes[i32]\nrow 2: The lanes of `simd::Lanes[i32]` shift by a number that is written here, at least 0 and less than 32.")
+	let got = types_of_two(given, m, "<<", "Expr::LitInt t=3")
+	assert(got == "0 simd::Mask[i32], 1 i32\nrow 2: You can't use `<<` on `simd::Mask[i32]`.")
+}
+
+test "what is not known of one side is what the other is" {
+	// `let mut o = null; let b = o == p`, where `p` is an `i64?`
+	let got = types_tried(["p: i64?"], "
+		Expr::LitNull
+		Stmt::Let/1 x=o p=1
+		Expr::Variable x=o
+		Expr::Variable x=p
+		BinaryOp::Eq t=== p=2
+		Stmt::Let x=b p=1
+		block p=2
+		--")
+	assert(got == "0 i64?, 2 i64?, 3 i64?, 4 bool")
+}
+
+test "each operator has its callee" {
+	let given = ["s: String", "p: Point", "i: i64"]
+	let mut told: Vec[String] = []
+	for (left, sign, right) in [
+		("s", "+", "s"),
+		("p", "+", "p"),
+		("i", "+", "i"),
+		("i", "<", "i"),
+	] {
+		let text = types_two("a", f"Expr::Variable x={left}", sign, f"Expr::Variable x={right}")
+		let (body, _) = types_filled(given, null, f"{text}block p=1\n--")
+		let (callee, _) = body.cells.callee.at(2) ?? continue
+		told.push(body.texts.text(callee).clone())
+	}
+	assert(told == ["joined", "Point::add", "+", "<"])
+}

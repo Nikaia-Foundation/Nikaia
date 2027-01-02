@@ -59,7 +59,7 @@ impl CheckState {
     }
     pub(crate) fn a_held_cleanup_returned(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) {
         let name = match value {
-            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
+            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(&name).to_string()) },
             _ => return,
         };
         let binding = self.binding_id(&name);
@@ -100,7 +100,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn taken_so_far(&self) -> CheckTakenSoFar { CheckTakenSoFar { walked: self.walked.len() as i64, handed: self.handed.len() as i64, concatenations: self.flow.pending_concatenations.len() as i64, handles: self.flow.pending_handles.len() as i64 } }
+    pub(crate) fn taken_so_far(&self) -> CheckTakenSoFar { CheckTakenSoFar { walked: self.walked.len() as i64, handed: self.handed.len() as i64, concatenations: self.flow.pending_concatenations.len() as i64, errors: self.flow.pending_errors.len() as i64, handles: self.flow.pending_handles.len() as i64 } }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_branch_that_leaves(&mut self, from: &CheckTakenSoFar, exits: bool, span: &Span) {
@@ -113,6 +113,12 @@ impl CheckState {
         at = from.handed;
         while at < self.handed.len() as i64 {
             if (&self.handed[nikaia_std::index::at(at)]).until.is_none() { (*unsafe { nikaia_std::proven::slot(&mut self.handed, (at) as usize) }).until = Some(span.end as i64); }
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        }
+        at = from.errors;
+        while at < self.flow.pending_errors.len() as i64 {
+            let one = match self.flow.pending_errors.get_mut::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => break };
+            if one.taken.until.is_none() { one.taken.until = Some(span.end as i64); }
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
         if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.repeats.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |around| { around.what == "loop" }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return; }
@@ -345,8 +351,8 @@ impl CheckState {
         !self.an_index_changed(from.name, from.turn, at.turn) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.flow.turns.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |event| { event.changes(from.name) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match event.under.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |one| { one.0 < 0 && at.under.contains(&one) && !from.under.contains(&one) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } })
     }
     pub(crate) fn an_index_changed(&self, index: i64, from: i64, to: i64) -> bool {
-        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.flow.turns.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; if __nikaia_apply(__nikaia_item, |__nikaia_tuple21099| {
-            let (at, event) = __nikaia_tuple21099;
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.flow.turns.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; if __nikaia_apply(__nikaia_item, |__nikaia_tuple21377| {
+            let (at, event) = __nikaia_tuple21377;
             at >= from && at < to && event.changes(index)
         }) { __nikaia_found = true; break; } } __nikaia_found } } })
     }
@@ -407,7 +413,7 @@ impl CheckState {
             match element {
                 Expr::Field { base, name, .. } => {
                     let base = nikaia_std::boxed::open(base); let name = *name;
-                    fields = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(name), __nikaia_f1 = fields] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), ".{}{}", __nikaia_f0, __nikaia_f1);
+                    fields = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(&name), __nikaia_f1 = fields] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), ".{}{}", __nikaia_f0, __nikaia_f1);
                     element = base;
                     peeled += 1;
                 },
@@ -508,7 +514,7 @@ impl CheckState {
             },
             Expr::Variable(name, _) => {
                 let name = *name;
-                at = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
+                at = nikaia_std::block::Text::from(world.words.resolve(&name).to_string());
             },
             _ => { return None; },
         }
@@ -692,7 +698,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn lambdas_kept_by_names(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol], value: &Expr, span: &Span) {
+    pub(crate) fn lambdas_kept_by_names(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[parsing::Symbol], value: &Expr, span: &Span) {
         if names.len() == 1 {
             self.lambdas_kept_by(world, names, 0, value, span);
             return;
@@ -709,12 +715,12 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn lambdas_kept_by(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol], at: i64, value: &Expr, span: &Span) {
+    pub(crate) fn lambdas_kept_by(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[parsing::Symbol], at: i64, value: &Expr, span: &Span) {
         let mut lambdas: Vec<(i64, i64, i64)> = vec![];
         let mut others: Vec<i64> = vec![];
         self.lambdas_kept_in(world, value, &mut lambdas, &mut others);
         if lambdas.is_empty() && others.is_empty() { return; }
-        let name = nikaia_std::block::Text::from(world.words.resolve(match names.get::<usize>(nikaia_std::count::of(at)).copied() { Some(__nikaia_value) => __nikaia_value, None => return }).to_string());
+        let name = nikaia_std::block::Text::from(world.words.resolve(&match names.get::<usize>(nikaia_std::count::of(at)).copied() { Some(__nikaia_value) => __nikaia_value, None => return }).to_string());
         let binding = match self.binding_id(&name) { Some(__nikaia_value) => __nikaia_value, None => return };
         self.flow.keepers.push(CheckKeeper { name, binding, span: span.clone(), choices: self.branch.copy_owned(), lambdas, others });
     }
@@ -741,7 +747,7 @@ impl CheckState {
             Expr::Block(block, _) => { break '__nikaia_again match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return }; },
             Expr::Variable(symbol, _) => {
                 let symbol = *symbol;
-                let binding = match self.binding_id(world.words.resolve(symbol)) { Some(__nikaia_value) => __nikaia_value, None => return };
+                let binding = match self.binding_id(world.words.resolve(&symbol)) { Some(__nikaia_value) => __nikaia_value, None => return };
                 if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.flow.keepers.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.binding == binding }) { __nikaia_found = true; break; } } __nikaia_found } } }) { others.push(binding); }
             },
             _ => { },
@@ -870,7 +876,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_lent_let(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, side: &Expr) -> bool {
         let name = match side {
-            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
+            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string()) },
             _ => return false,
         };
         let frame = self.frame_of(&name);
@@ -924,7 +930,7 @@ impl CheckState {
     pub(crate) fn a_sequence_is_walked(&mut self, iter: &Expr, over: &Ty, span: &Span, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) {
         if !a_sequence_that_is_used_up(over) && !the_command_line(over) { return; }
         let name = match iter {
-            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
+            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string()) },
             _ => return,
         };
         let taken = self.taken(name, over.clone(), self.read_seq, "", span);
@@ -1066,12 +1072,21 @@ impl CheckState {
         let what = nikaia_std::block::Text::from((&self.repeats[nikaia_std::index::at(around)]).what.to_string());
         self.handed_over_again(world, &what, name, ty, &to, span, false);
     }
+    pub(crate) fn the_innermost_repeat(&self) -> Option<i64> {
+        let mut found: Option<i64> = None;
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.repeats.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, around) = __nikaia_item; 
+            if !around.once { found = Some(at); }
+        } } } }
+        found
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn held_in_a_loop(&mut self, bound: i64, taken: &CheckTaken, again: &CheckAgain) {
         let mut places = self.flow.taking_in.copy_owned();
         if places.is_empty() { places.push((self.flow.turns.len() as i64, self.stands_under())); }
-        let around = match self.repeats.last_mut() { Some(__nikaia_value) => __nikaia_value, None => return };
+        let innermost = match self.the_innermost_repeat() { Some(__nikaia_value) => __nikaia_value, None => return };
+        let around = match self.repeats.get_mut::<usize>(nikaia_std::count::of(innermost)) { Some(__nikaia_value) => __nikaia_value, None => return };
         if around.what != "loop" || around.frame <= bound { return; }
         for (at, under) in places { around.held.push(CheckHeldTaking { taken: taken.clone(), places: vec![the_place_taken(&taken)], again: again.clone(), under: under.copy_owned(), at, out: at, bound }); }
     }
@@ -1088,7 +1103,8 @@ impl CheckState {
         if bound < 0 { return; }
         let places = the_places_of(out, &taken);
         let gone = self.gone_from(root, out.turn, &out.under, &places, out_since(out, &taken));
-        let around = match self.repeats.last_mut() { Some(__nikaia_value) => __nikaia_value, None => return };
+        let innermost = match self.the_innermost_repeat() { Some(__nikaia_value) => __nikaia_value, None => return };
+        let around = match self.repeats.get_mut::<usize>(nikaia_std::count::of(innermost)) { Some(__nikaia_value) => __nikaia_value, None => return };
         if around.what != "loop" || around.frame <= bound { return; }
         for one in gone { if one.last { around.held.push(CheckHeldTaking { taken: taken.clone(), places: places_as_known(&places, one.stale), again: CheckAgain::TakenOut, under: one.under.copy_owned(), at: out.turn, out: one.at, bound }); } }
     }
@@ -1114,7 +1130,8 @@ impl CheckState {
             if next && !left { left = self.out_after_a_turn(&walked, walked.begins, &walked.under, &places).1; }
             if !left { continue; }
             taking.out = last;
-            let out = match self.repeats.last_mut() { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let innermost = match self.the_innermost_repeat() { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let out = match self.repeats.get_mut::<usize>(nikaia_std::count::of(innermost)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             if out.what == "loop" && out.frame > taking.bound { out.held.push(taking.clone()); }
         }
         self.flow.loops_walked.push(walked);
@@ -1224,6 +1241,10 @@ impl CheckState {
             CheckAgain::Beside(node) => {
                 let node = *node;
                 self.facts.lent_concatenated.insert(node);
+            },
+            CheckAgain::Matched(node) => {
+                let node = *node;
+                self.facts.errors_read_again.insert(node);
             },
             CheckAgain::Handle(node, field) => {
                 let node = *node;
@@ -1336,7 +1357,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_concatenated_name(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, side: &Expr, ty: &Ty, span: &Span) {
         let name = match side {
-            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
+            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string()) },
             _ => return,
         };
         if !is_text_type(ty) { return; }
@@ -1380,10 +1401,30 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_caught_error_matched(&mut self, value: &Expr, ty: &Ty, span: &Span) {
+        let bound = self.frame_of("error");
+        if bound < 0 { return; }
+        let node = node_key(value);
+        let taken = self.taken(String::from("error"), ty.clone(), self.read_seq, "", span);
+        self.held_in_a_loop(bound, &taken.clone(), &CheckAgain::Matched(node));
+        self.flow.pending_errors.push(CheckPendingError { node, taken });
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn caught_errors_read_again(&mut self) {
+        let pending = self.flow.pending_errors.copy_owned();
+        self.flow.pending_errors = vec![];
+        for one in pending { if self.error_read_beside(&one.taken) || self.read_again_after(&one.taken) { self.facts.errors_read_again.insert(one.node); } }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn error_read_beside(&self, taken: &CheckTaken) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.reads_on_paths.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |read| { read.binding == taken.binding && read.seq > taken.seq && read.at >= taken.from && read.at < taken.at && !choices_apart(&taken.choices, &read.choices) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     #[inline(never)]
     pub(crate) fn a_handle_handed_on(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, ty: &Ty, whole: &Span) {
         let name = match value {
-            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
+            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string()) },
             _ => return,
         };
         let node = node_key(value);
@@ -1866,11 +1907,11 @@ pub(crate) fn a_copy_said(path: &str, ty: &Ty) -> String {
 // this was written - see `contracts::sync`.
 pub(crate) fn an_element_place(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, place: &Expr) -> Option<String> {
     match place {
-        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(world.words.resolve(name).to_string())) },
+        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(world.words.resolve(&name).to_string())) },
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             let held = match an_element_place(world, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held, __nikaia_f1 = world.words.resolve(name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1))
+            Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held, __nikaia_f1 = world.words.resolve(&name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1))
         },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
@@ -1891,8 +1932,8 @@ pub(crate) fn a_name_counted_from(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
     let added = *op == BinaryOp::Add;
     if !added && *op != BinaryOp::Sub { return None; }
     match (lhs, rhs) {
-        (Expr::Variable(name, _), Expr::LitInt { value, .. }) if { let value = *value; value != 0u64 } => { let name = *name; Some(nikaia_std::block::Text::from(world.words.resolve(name).to_string())) },
-        (Expr::LitInt { value, .. }, Expr::Variable(name, _)) if { let value = *value; added && value != 0u64 } => { let name = *name; Some(nikaia_std::block::Text::from(world.words.resolve(name).to_string())) },
+        (Expr::Variable(name, _), Expr::LitInt { value, .. }) if { let value = *value; value != 0u64 } => { let name = *name; Some(nikaia_std::block::Text::from(world.words.resolve(&name).to_string())) },
+        (Expr::LitInt { value, .. }, Expr::Variable(name, _)) if { let value = *value; added && value != 0u64 } => { let name = *name; Some(nikaia_std::block::Text::from(world.words.resolve(&name).to_string())) },
         _ => None,
     }
 }
@@ -1902,7 +1943,7 @@ pub(crate) fn a_name_counted_from(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
 pub(crate) fn an_index_written(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, index: &Expr) -> String {
     match index {
         Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; if negative { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = value] 21, "-{}", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = value] 20, "{}", __nikaia_f0) } },
-        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(&name).to_string()) },
         _ => String::from("…"),
     }
 }
@@ -2124,7 +2165,7 @@ impl CheckState {
             return;
         }
         let name = match receiver {
-            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
+            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string()) },
             _ => return,
         };
         let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -2148,7 +2189,7 @@ impl CheckState {
             _ => return,
         };
         let name = match receiver {
-            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
+            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string()) },
             _ => return,
         };
         let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -2163,7 +2204,7 @@ impl CheckState {
         if self.reading_only || !self.task_bindings.is_empty() { return; }
         let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => return };
         let receiver = match value {
-            Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; if world.words.resolve(method) == "clone" && args.is_empty() { receiver } else { return; } },
+            Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; if world.words.resolve(&method) == "clone" && args.is_empty() { receiver } else { return; } },
             _ => return,
         };
         let root = match place_clone_root(world, receiver) { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -2194,7 +2235,7 @@ impl CheckState {
     pub(crate) fn a_replace_seen(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, args: &[Expr], span: &Span, by: &str, text: bool) {
         if self.reading_only || !self.task_bindings.is_empty() { return; }
         let name = match receiver {
-            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
+            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string()) },
             _ => return,
         };
         if text && (!self.flow.lone_texts.contains(nikaia_std::index::as_text(&name)) || self.flow.mixed_text.contains(nikaia_std::index::as_text(&name))) { return; }
@@ -2205,7 +2246,7 @@ impl CheckState {
                 match each {
                     Expr::Variable(v, _) => {
                         let v = *v;
-                        if world.words.resolve(v) == name { return; }
+                        if world.words.resolve(&v) == name { return; }
                     },
                     _ => { },
                 }
@@ -2282,7 +2323,7 @@ impl CheckState {
         let receiver = match iter {
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                if !args.is_empty() || world.words.resolve(method) != "clone" { return; }
+                if !args.is_empty() || world.words.resolve(&method) != "clone" { return; }
                 receiver.clone()
             },
             _ => return,
@@ -2339,7 +2380,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_name_that_views(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         let name = match expr {
-            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
+            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string()) },
             _ => return false,
         };
         let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -2369,7 +2410,7 @@ impl CheckState {
         let (receiver, call) = match value {
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                if !args.is_empty() || world.words.resolve(method) != "clone" { return; }
+                if !args.is_empty() || world.words.resolve(&method) != "clone" { return; }
                 (receiver.clone(), value.clone())
             },
             Expr::Coalesce { value: tried, fallback, .. } => {
@@ -2378,7 +2419,7 @@ impl CheckState {
                 match tried {
                     Expr::SafeMethod { receiver, method, args, .. } => {
                         let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                        if !args.is_empty() || world.words.resolve(method) != "clone" { return; }
+                        if !args.is_empty() || world.words.resolve(&method) != "clone" { return; }
                         (receiver.clone(), tried.clone())
                     },
                     _ => return,
@@ -2438,7 +2479,7 @@ impl CheckState {
         match func {
             Expr::Variable(symbol, _) => {
                 let symbol = *symbol;
-                if self.binding(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(symbol)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0)).is_none() { return; }
+                if self.binding(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(&symbol)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0)).is_none() { return; }
                 self.flow.hand_backs.local_calls.insert(id_of(call) as i64);
             },
             _ => { },
@@ -2598,13 +2639,13 @@ impl CheckState {
                 match inner {
                     Expr::Variable(symbol, _) => {
                         let symbol = *symbol;
-                        let named = world.words.resolve(symbol);
+                        let named = world.words.resolve(&symbol);
                         if names.contains(nikaia_std::index::as_text(&named)) { { let __nikaia_stored = nikaia_std::index::or(mentions.get(nikaia_std::index::as_text(&named)), || 0).saturating_add(1); nikaia_std::index::set(&mut mentions, nikaia_std::block::Text::from(named.to_string()), __nikaia_stored); } }
                     },
                     Expr::Call { func, id, .. } => { let func = nikaia_std::boxed::open(func); let id = *id; match func {
                         Expr::Variable(symbol, _) => {
                             let symbol = *symbol;
-                            let named = world.words.resolve(symbol);
+                            let named = world.words.resolve(&symbol);
                             if !names.contains(nikaia_std::index::as_text(&named)) { continue; }
                             if fine.contains(&(id.get() as i64)) {
                                 read.entry(nikaia_std::block::Text::from(named.to_string())).or_insert(collections::BTreeSet::new()).insert(id.get() as i64);
@@ -2617,7 +2658,7 @@ impl CheckState {
                     }; },
                     Expr::MethodCall { method, id, .. } => {
                         let id = *id; let method = *method;
-                        let named = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(method)] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0);
+                        let named = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(&method)] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0);
                         if names.contains(nikaia_std::index::as_text(&named)) {
                             { let __nikaia_stored = nikaia_std::index::or(mentions.get(nikaia_std::index::as_text(&named)), || 0).saturating_add(1); nikaia_std::index::set(&mut mentions, nikaia_std::block::Text::from(named.to_string()), __nikaia_stored); }
                             if fine.contains(&(id.get() as i64)) {
@@ -2630,7 +2671,7 @@ impl CheckState {
                     },
                     Expr::SafeMethod { method, .. } => {
                         let method = *method;
-                        let named = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(method)] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0);
+                        let named = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(&method)] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0);
                         if names.contains(nikaia_std::index::as_text(&named)) { { let __nikaia_stored = nikaia_std::index::or(mentions.get(nikaia_std::index::as_text(&named)), || 0).saturating_add(1); nikaia_std::index::set(&mut mentions, nikaia_std::block::Text::from(named.to_string()), __nikaia_stored); } }
                     },
                     _ => { },
@@ -2915,7 +2956,7 @@ pub(crate) fn a_collect_of_a_chain<'r>(world: &CheckWorld<'_, '_, '_, '_, '_, '_
     match expr {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if args.is_empty() && world.words.resolve(method) == "collect" { return Some(receiver); }
+            if args.is_empty() && world.words.resolve(&method) == "collect" { return Some(receiver); }
         },
         _ => { },
     }
@@ -2957,7 +2998,7 @@ pub(crate) fn handed_copy_argument<'r>(world: &CheckWorld<'_, '_, '_, '_, '_, '_
             Expr::Variable(symbol, _) => {
                 let symbol = *symbol;
                 if !config.is_empty() { return None; }
-                let at = match candidates.get(nikaia_std::index::as_text(&(world.words.resolve(symbol)))) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None };
+                let at = match candidates.get(nikaia_std::index::as_text(&(world.words.resolve(&symbol)))) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None };
                 let given = match args.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 if !lives_past_the_call(world, given, at_once) { return None; }
                 return Some(given);
@@ -2967,7 +3008,7 @@ pub(crate) fn handed_copy_argument<'r>(world: &CheckWorld<'_, '_, '_, '_, '_, '_
         Expr::MethodCall { method, args, config, .. } => {
             let method = *method;
             if !config.is_empty() || candidates.is_empty() { return None; }
-            let at = match candidates.get(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(method)] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0)))) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None };
+            let at = match candidates.get(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(&method)] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0)))) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None };
             let given = match args.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
             if !lives_past_the_call(world, given, at_once) { return None; }
             return Some(given);
@@ -3069,10 +3110,10 @@ pub(crate) fn called_at(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '
         if (id_of(inner) as i64) != site { continue; }
         match inner {
             Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
-                Expr::Variable(symbol, _) => { let symbol = *symbol; return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(symbol)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0); },
+                Expr::Variable(symbol, _) => { let symbol = *symbol; return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(&symbol)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0); },
                 _ => { },
             }; },
-            Expr::MethodCall { method, .. } => { let method = *method; return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(method)] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0); },
+            Expr::MethodCall { method, .. } => { let method = *method; return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(&method)] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0); },
             _ => { },
         }
     }
@@ -3164,7 +3205,7 @@ pub(crate) fn copies_read_at_once(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
         Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); match func {
             Expr::Variable(symbol, _) => {
                 let symbol = *symbol;
-                match ::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(symbol))) {
+                match ::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(&symbol))) {
                     "print" | "println" | "eprint" | "eprintln" => { for arg in args.iter() { for site in ways_read_at_once(world, arg, arg, candidates) { found.push(site); } } },
                     name => {
                         for at in 0..args.len() as i64 {
@@ -3178,7 +3219,7 @@ pub(crate) fn copies_read_at_once(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
         }; },
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            let called = world.words.resolve(method);
+            let called = world.words.resolve(&method);
             if !ledger_candidates(world.own, world.own_methods, called).is_empty() { return found; }
             match ::core::convert::AsRef::<str>::as_ref(&called) {
                 "len" | "is_empty" | "starts_with" | "ends_with" | "contains" => { for site in ways_read_at_once(world, expr, receiver, candidates) { found.push(site); } },
@@ -3219,7 +3260,7 @@ pub(crate) fn clone_fallback_written(fallback: &Expr) -> bool { matches!(fallbac
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn names_only_in_texts(words: &winnow_grammar::InternerContext, expr: &Expr) -> collections::BTreeSet<String> {
+pub(crate) fn names_only_in_texts(words: &parsing::InternerContext, expr: &Expr) -> collections::BTreeSet<String> {
     let mut held: collections::BTreeSet<i64> = collections::BTreeSet::new();
     let mut inside: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut outside: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -3236,7 +3277,7 @@ pub(crate) fn names_only_in_texts(words: &winnow_grammar::InternerContext, expr:
         match each {
             Expr::Variable(symbol, _) => {
                 let symbol = *symbol;
-                let name = nikaia_std::block::Text::from(words.resolve(symbol).to_string());
+                let name = nikaia_std::block::Text::from(words.resolve(&symbol).to_string());
                 if held.contains(&(id_of(each) as i64)) { inside.insert(name); } else { outside.insert(name); }
             },
             _ => { },
@@ -3247,17 +3288,17 @@ pub(crate) fn names_only_in_texts(words: &winnow_grammar::InternerContext, expr:
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn place_held(words: &winnow_grammar::InternerContext, expr: &Expr) -> (String, bool) {
+pub(crate) fn place_held(words: &parsing::InternerContext, expr: &Expr) -> (String, bool) {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
-        Expr::Variable(symbol, _) => { let symbol = *symbol; (nikaia_std::block::Text::from(words.resolve(symbol).to_string()), false) },
+        Expr::Variable(symbol, _) => { let symbol = *symbol; (nikaia_std::block::Text::from(words.resolve(&symbol).to_string()), false) },
         Expr::Field { base, name, .. } | Expr::SafeField { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             let (path, through) = place_held(words, base);
-            if through { (path, true) } else { (nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = words.resolve(name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1), false) }
+            if through { (path, true) } else { (nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = words.resolve(&name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1), false) }
         },
         Expr::Index { base, .. } => {
             let base = nikaia_std::boxed::open(base);
@@ -3283,7 +3324,7 @@ pub(crate) fn place_clone_root(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     match place {
-        Expr::Variable(symbol, _) => { let symbol = *symbol; Some(nikaia_std::block::Text::from(world.words.resolve(symbol).to_string())) },
+        Expr::Variable(symbol, _) => { let symbol = *symbol; Some(nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string())) },
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         _ => None,
@@ -3328,7 +3369,7 @@ pub(crate) fn clone_of_a_made_value(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
         Expr::Call { .. } => true,
         Expr::MethodCall { method, .. } => {
             let method = *method;
-            let name = world.words.resolve(method);
+            let name = world.words.resolve(&method);
             name != "get" && name != "get_mut" && name != "first" && name != "last" && name != "peek"
         },
         Expr::LitStr { .. } => true,
@@ -3458,7 +3499,7 @@ impl nikaia_std::block::DeepSize for CheckWalkOpen {
     }
 }
 
-pub(crate) fn check_last_walks(words: &winnow_grammar::InternerContext, body: &Block) -> collections::BTreeMap<i64, CheckLastWalk> {
+pub(crate) fn check_last_walks(words: &parsing::InternerContext, body: &Block) -> collections::BTreeMap<i64, CheckLastWalk> {
     let mut out: collections::BTreeMap<i64, CheckLastWalk> = collections::BTreeMap::new();
     let open = check_last_walks_block(words, body, &mut out);
     for one in open { out.insert(one.at, check_last_walk_unread("parameter")); }
@@ -3466,7 +3507,7 @@ pub(crate) fn check_last_walks(words: &winnow_grammar::InternerContext, body: &B
     out
 }
 
-pub(crate) fn check_last_walks_viewed(words: &winnow_grammar::InternerContext, body: &Block, block: &Block, out: &mut collections::BTreeMap<i64, CheckLastWalk>) {
+pub(crate) fn check_last_walks_viewed(words: &parsing::InternerContext, body: &Block, block: &Block, out: &mut collections::BTreeMap<i64, CheckLastWalk>) {
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::For { iter, .. } => { match iter {
@@ -3481,7 +3522,7 @@ pub(crate) fn check_last_walks_viewed(words: &winnow_grammar::InternerContext, b
                         None => { },
                         Some(ref last) => { if !last.read {
                             let mut marked = last.clone();
-                            marked.viewers = a_list_viewed_after(words, body, at, words.resolve(word));
+                            marked.viewers = a_list_viewed_after(words, body, at, words.resolve(&word));
                             marked.viewed = !marked.viewers.is_empty();
                             out.insert(at, marked);
                         } },
@@ -3496,7 +3537,7 @@ pub(crate) fn check_last_walks_viewed(words: &winnow_grammar::InternerContext, b
 }
 
 #[inline(always)]
-pub(crate) fn a_list_viewed_after(words: &winnow_grammar::InternerContext, body: &Block, at: i64, list: &str) -> Vec<String> {
+pub(crate) fn a_list_viewed_after(words: &parsing::InternerContext, body: &Block, at: i64, list: &str) -> Vec<String> {
     let mut filled: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     a_list_viewed_in(words, body, at, list, &mut filled, &mut read);
@@ -3505,7 +3546,7 @@ pub(crate) fn a_list_viewed_after(words: &winnow_grammar::InternerContext, body:
     out
 }
 
-pub(crate) fn a_list_viewed_in(words: &winnow_grammar::InternerContext, block: &Block, at: i64, list: &str, filled: &mut collections::BTreeSet<String>, read: &mut collections::BTreeSet<String>) -> bool {
+pub(crate) fn a_list_viewed_in(words: &parsing::InternerContext, block: &Block, at: i64, list: &str, filled: &mut collections::BTreeSet<String>, read: &mut collections::BTreeSet<String>) -> bool {
     let mut found = false;
     for stmt in block.stmts.iter() {
         if found {
@@ -3521,7 +3562,7 @@ pub(crate) fn a_list_viewed_in(words: &winnow_grammar::InternerContext, block: &
 }
 
 #[inline(always)]
-pub(crate) fn a_list_filled_by(words: &winnow_grammar::InternerContext, stmt: &Stmt, list: &str, filled: &mut collections::BTreeSet<String>) {
+pub(crate) fn a_list_filled_by(words: &parsing::InternerContext, stmt: &Stmt, list: &str, filled: &mut collections::BTreeSet<String>) {
     let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in_statement(stmt, words, &mut named);
     if !named.contains(nikaia_std::index::as_text(&list)) || a_list_only_pushed_to(words, stmt, list) { return; }
@@ -3529,7 +3570,7 @@ pub(crate) fn a_list_filled_by(words: &winnow_grammar::InternerContext, stmt: &S
         Stmt::Let { names, .. } => {
             for name in names.iter() {
                 let name = *name;
-                filled.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                filled.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string()));
             }
         },
         Stmt::Assign { target, .. } => { names_in(target, words, filled); },
@@ -3538,7 +3579,7 @@ pub(crate) fn a_list_filled_by(words: &winnow_grammar::InternerContext, stmt: &S
     for expr in visited_in_stmt(stmt) {
         match expr {
             Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); match receiver {
-                Expr::Variable(word, _) => { let word = *word; if words.resolve(word) != list { filled.insert(nikaia_std::block::Text::from(words.resolve(word).to_string())); }; },
+                Expr::Variable(word, _) => { let word = *word; if words.resolve(&word) != list { filled.insert(nikaia_std::block::Text::from(words.resolve(&word).to_string())); }; },
                 _ => { },
             }; },
             _ => { },
@@ -3548,15 +3589,15 @@ pub(crate) fn a_list_filled_by(words: &winnow_grammar::InternerContext, stmt: &S
 }
 
 #[inline(always)]
-pub(crate) fn a_list_only_pushed_to(words: &winnow_grammar::InternerContext, stmt: &Stmt, list: &str) -> bool {
+pub(crate) fn a_list_only_pushed_to(words: &parsing::InternerContext, stmt: &Stmt, list: &str) -> bool {
     let mut mentions = 0;
     let mut pushed = 0;
     for expr in visited_in_stmt(stmt) {
         match expr {
-            Expr::Variable(word, _) => { let word = *word; if words.resolve(word) == list { mentions += 1; }; },
-            Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; if words.resolve(method) == "push" {
+            Expr::Variable(word, _) => { let word = *word; if words.resolve(&word) == list { mentions += 1; }; },
+            Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; if words.resolve(&method) == "push" {
                 match receiver {
-                    Expr::Variable(word, _) => { let word = *word; if words.resolve(word) == list { pushed += 1; }; },
+                    Expr::Variable(word, _) => { let word = *word; if words.resolve(&word) == list { pushed += 1; }; },
                     _ => { },
                 }
             }; },
@@ -3568,7 +3609,7 @@ pub(crate) fn a_list_only_pushed_to(words: &winnow_grammar::InternerContext, stm
 
 pub(crate) fn check_last_walk_unread(bound: &str) -> CheckLastWalk { CheckLastWalk { bound: nikaia_std::block::Text::from(bound.to_string()), read: false, round: false, at: Span { start: 0u32, end: 0u32 }, node: -1, made: false, viewed: false, viewers: vec![] } }
 
-pub(crate) fn check_last_walks_block(words: &winnow_grammar::InternerContext, block: &Block, out: &mut collections::BTreeMap<i64, CheckLastWalk>) -> Vec<CheckWalkOpen> {
+pub(crate) fn check_last_walks_block(words: &parsing::InternerContext, block: &Block, out: &mut collections::BTreeMap<i64, CheckLastWalk>) -> Vec<CheckWalkOpen> {
     let mut open: Vec<CheckWalkOpen> = vec![];
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, stmt) = __nikaia_item; 
@@ -3585,7 +3626,7 @@ pub(crate) fn check_last_walks_block(words: &winnow_grammar::InternerContext, bl
     open
 }
 
-pub(crate) fn check_last_walks_read_after(words: &winnow_grammar::InternerContext, block: &Block, from: i64, name: &str) -> Option<CheckLastWalk> {
+pub(crate) fn check_last_walks_read_after(words: &parsing::InternerContext, block: &Block, from: i64, name: &str) -> Option<CheckLastWalk> {
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, stmt) = __nikaia_item; 
         if (at as i64) >= from {
@@ -3598,10 +3639,10 @@ pub(crate) fn check_last_walks_read_after(words: &winnow_grammar::InternerContex
 }
 
 #[inline(always)]
-pub(crate) fn check_last_walks_node(words: &winnow_grammar::InternerContext, stmt: &Stmt, name: &str) -> i64 {
+pub(crate) fn check_last_walks_node(words: &parsing::InternerContext, stmt: &Stmt, name: &str) -> i64 {
     for expr in visited_in_stmt(stmt) {
         match expr {
-            Expr::Variable(word, _) => { let word = *word; if words.resolve(word) == name { return id_of(expr) as i64; }; },
+            Expr::Variable(word, _) => { let word = *word; if words.resolve(&word) == name { return id_of(expr) as i64; }; },
             _ => { },
         }
     }
@@ -3609,13 +3650,13 @@ pub(crate) fn check_last_walks_node(words: &winnow_grammar::InternerContext, stm
 }
 
 #[inline(always)]
-pub(crate) fn check_last_walks_made_before(words: &winnow_grammar::InternerContext, block: &Block, before: i64, name: &str) -> bool {
+pub(crate) fn check_last_walks_made_before(words: &parsing::InternerContext, block: &Block, before: i64, name: &str) -> bool {
     let mut made = false;
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, stmt) = __nikaia_item; 
         if (at as i64) < before {
             match &stmt.node {
-                Stmt::Let { names, value, deep, .. } => { let deep = *deep; if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |word| { words.resolve(*word) == name }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+                Stmt::Let { names, value, deep, .. } => { let deep = *deep; if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |word| { words.resolve(word) == name }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
                     made = names.len() == 1 && !deep && match value {
                         Expr::ListLit { .. } => true,
                         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); matches!(func, Expr::Variable(_, _)) },
@@ -3630,12 +3671,12 @@ pub(crate) fn check_last_walks_made_before(words: &winnow_grammar::InternerConte
 }
 
 #[inline(always)]
-pub(crate) fn check_last_walks_bound_before(words: &winnow_grammar::InternerContext, block: &Block, before: i64, name: &str) -> bool {
+pub(crate) fn check_last_walks_bound_before(words: &parsing::InternerContext, block: &Block, before: i64, name: &str) -> bool {
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, stmt) = __nikaia_item; 
         if (at as i64) < before {
             match &stmt.node {
-                Stmt::Let { names, .. } => { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |word| { words.resolve(*word) == name }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return true; } },
+                Stmt::Let { names, .. } => { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |word| { words.resolve(word) == name }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return true; } },
                 _ => { },
             }
         }
@@ -3644,7 +3685,7 @@ pub(crate) fn check_last_walks_bound_before(words: &winnow_grammar::InternerCont
 }
 
 #[inline(always)]
-pub(crate) fn check_last_walks_stmt(words: &winnow_grammar::InternerContext, stmt: &Spanned<Stmt>, out: &mut collections::BTreeMap<i64, CheckLastWalk>) -> Vec<CheckWalkOpen> {
+pub(crate) fn check_last_walks_stmt(words: &parsing::InternerContext, stmt: &Spanned<Stmt>, out: &mut collections::BTreeMap<i64, CheckLastWalk>) -> Vec<CheckWalkOpen> {
     match &stmt.node {
         Stmt::For { bindings, iter, body, handler, .. } => {
             let mut inner = check_last_walks_block(words, body, out);
@@ -3652,9 +3693,9 @@ pub(crate) fn check_last_walks_stmt(words: &winnow_grammar::InternerContext, stm
                 None => { },
                 Some(caught) => { inner.extend(check_last_walks_block(words, caught, out)); },
             }
-            for one in inner { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match bindings.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |word| { words.resolve(*word) == one.name }) { __nikaia_found = true; break; } } __nikaia_found } } }) { out.insert(one.at, check_last_walk_unread("for")); } else { out.insert(one.at, check_last_walks_round(words, stmt, &one.name)); } }
+            for one in inner { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match bindings.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |word| { words.resolve(word) == one.name }) { __nikaia_found = true; break; } } __nikaia_found } } }) { out.insert(one.at, check_last_walk_unread("for")); } else { out.insert(one.at, check_last_walks_round(words, stmt, &one.name)); } }
             let list: String = match iter {
-                Expr::Variable(word, _) => { let word = *word; nikaia_std::block::Text::from(words.resolve(word).to_string()) },
+                Expr::Variable(word, _) => { let word = *word; nikaia_std::block::Text::from(words.resolve(&word).to_string()) },
                 _ => return vec![],
             };
             let mut read = check_last_walks_read_after(words, body, 0, &list);
@@ -3675,9 +3716,9 @@ pub(crate) fn check_last_walks_stmt(words: &winnow_grammar::InternerContext, stm
     }
 }
 
-pub(crate) fn check_last_walks_round(words: &winnow_grammar::InternerContext, stmt: &Spanned<Stmt>, name: &str) -> CheckLastWalk { CheckLastWalk { bound: String::from(""), read: true, round: true, at: stmt.span.clone(), node: check_last_walks_node(words, &stmt.node, name), made: false, viewed: false, viewers: vec![] } }
+pub(crate) fn check_last_walks_round(words: &parsing::InternerContext, stmt: &Spanned<Stmt>, name: &str) -> CheckLastWalk { CheckLastWalk { bound: String::from(""), read: true, round: true, at: stmt.span.clone(), node: check_last_walks_node(words, &stmt.node, name), made: false, viewed: false, viewers: vec![] } }
 
-pub(crate) fn check_last_walks_expr(words: &winnow_grammar::InternerContext, value: &Expr, out: &mut collections::BTreeMap<i64, CheckLastWalk>) -> Vec<CheckWalkOpen> {
+pub(crate) fn check_last_walks_expr(words: &parsing::InternerContext, value: &Expr, out: &mut collections::BTreeMap<i64, CheckLastWalk>) -> Vec<CheckWalkOpen> {
     match value {
         Expr::If { then_branch, else_branch, .. } => {
             let mut open = check_last_walks_block(words, then_branch, out);
@@ -3698,12 +3739,12 @@ pub(crate) fn check_last_walks_expr(words: &winnow_grammar::InternerContext, val
     }
 }
 
-pub(crate) fn keeping_key(words: &winnow_grammar::InternerContext, owner: &str, node: &Item) -> Option<String> {
+pub(crate) fn keeping_key(words: &parsing::InternerContext, owner: &str, node: &Item) -> Option<String> {
     match node {
         Item::Fn { name, .. } => {
             let name = *name;
             let named = match name { Some(__nikaia_value) => __nikaia_value, None => return None };
-            if owner.is_empty() { Some(nikaia_std::block::Text::from(words.resolve(named).to_string())) } else { Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = words.resolve(named)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)) }
+            if owner.is_empty() { Some(nikaia_std::block::Text::from(words.resolve(&named).to_string())) } else { Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = words.resolve(&named)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)) }
         },
         _ => None,
     }
@@ -3739,11 +3780,11 @@ pub(crate) fn kept_by_both(a: &[i64], b: &[i64]) -> Vec<i64> {
     out
 }
 
-pub fn written_keeps_of(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> collections::BTreeMap<String, Vec<String>> {
+pub fn written_keeps_of(words: &parsing::InternerContext, items: &[Spanned<Item>]) -> collections::BTreeMap<String, Vec<String>> {
     let mut out: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
     for item in items.iter() {
         match &item.node {
-            Item::Impl { target, methods, .. } => { for method in methods.iter() { written_keeps_add(words, words.resolve(target.name), &method.node, &mut out); } },
+            Item::Impl { target, methods, .. } => { for method in methods.iter() { written_keeps_add(words, words.resolve(&target.name), &method.node, &mut out); } },
             _ => { written_keeps_add(words, "", &item.node, &mut out); },
         }
     }
@@ -3751,12 +3792,12 @@ pub fn written_keeps_of(words: &winnow_grammar::InternerContext, items: &[Spanne
 }
 
 #[inline(always)]
-pub(crate) fn written_keeps_add(words: &winnow_grammar::InternerContext, owner: &str, node: &Item, out: &mut collections::BTreeMap<String, Vec<String>>) {
+pub(crate) fn written_keeps_add(words: &parsing::InternerContext, owner: &str, node: &Item, out: &mut collections::BTreeMap<String, Vec<String>>) {
     let key = match keeping_key(words, owner, node) { Some(__nikaia_value) => __nikaia_value, None => return };
     match node {
         Item::Fn { args, .. } => {
             let mut params: Vec<String> = vec![];
-            params.reserve(args.iter().size_hint().0); for arg in args.iter() { params.push(if arg.keep { nikaia_std::block::Text::from(words.resolve(arg.name).to_string()) } else { String::from("") }); }
+            params.reserve(args.iter().size_hint().0); for arg in args.iter() { params.push(if arg.keep { nikaia_std::block::Text::from(words.resolve(&arg.name).to_string()) } else { String::from("") }); }
             out.insert(key, params);
         },
         _ => { },
@@ -3764,7 +3805,7 @@ pub(crate) fn written_keeps_add(words: &winnow_grammar::InternerContext, owner: 
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn a_taking_text_walk(words: &winnow_grammar::InternerContext, keeps: &collections::BTreeMap<String, Vec<String>>, kept: &collections::BTreeMap<String, Vec<i64>>, function: &str, list: &str, bindings: &[winnow_grammar::Symbol], body: &Block, last: &CheckLastWalk) -> bool {
+pub fn a_taking_text_walk(words: &parsing::InternerContext, keeps: &collections::BTreeMap<String, Vec<String>>, kept: &collections::BTreeMap<String, Vec<i64>>, function: &str, list: &str, bindings: &[parsing::Symbol], body: &Block, last: &CheckLastWalk) -> bool {
     if last.read || last.viewed { return false; }
     let owned = match &*last.bound {
         "let" => last.made,
@@ -3778,12 +3819,12 @@ pub fn a_taking_text_walk(words: &winnow_grammar::InternerContext, keeps: &colle
     a_walked_name_handed_whole(words, kept, bindings, body, &collections::BTreeSet::new())
 }
 
-pub fn kept_params_of(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> collections::BTreeMap<String, Vec<i64>> {
+pub fn kept_params_of(words: &parsing::InternerContext, items: &[Spanned<Item>]) -> collections::BTreeMap<String, Vec<i64>> {
     let mut kept: collections::BTreeMap<String, Vec<i64>> = collections::BTreeMap::new();
     let mut called: Vec<String> = vec![];
     for item in items.iter() {
         match &item.node {
-            Item::Impl { target, methods, .. } => { for method in methods.iter() { kept_params_written(words, words.resolve(target.name), &method.node, &mut kept, &mut called); } },
+            Item::Impl { target, methods, .. } => { for method in methods.iter() { kept_params_written(words, words.resolve(&target.name), &method.node, &mut kept, &mut called); } },
             _ => { kept_params_written(words, "", &item.node, &mut kept, &mut called); },
         }
     }
@@ -3793,7 +3834,7 @@ pub fn kept_params_of(words: &winnow_grammar::InternerContext, items: &[Spanned<
         changed = false;
         for item in items.iter() {
             match &item.node {
-                Item::Impl { target, methods, .. } => { for method in methods.iter() { if kept_params_found(words, words.resolve(target.name), &method.node, &mut kept) { changed = true; } } },
+                Item::Impl { target, methods, .. } => { for method in methods.iter() { if kept_params_found(words, words.resolve(&target.name), &method.node, &mut kept) { changed = true; } } },
                 _ => { if kept_params_found(words, "", &item.node, &mut kept) { changed = true; } },
             }
         }
@@ -3803,7 +3844,7 @@ pub fn kept_params_of(words: &winnow_grammar::InternerContext, items: &[Spanned<
 }
 
 #[inline(always)]
-pub(crate) fn kept_params_written(words: &winnow_grammar::InternerContext, owner: &str, node: &Item, kept: &mut collections::BTreeMap<String, Vec<i64>>, called: &mut Vec<String>) {
+pub(crate) fn kept_params_written(words: &parsing::InternerContext, owner: &str, node: &Item, kept: &mut collections::BTreeMap<String, Vec<i64>>, called: &mut Vec<String>) {
     let key = match keeping_key(words, owner, node) { Some(__nikaia_value) => __nikaia_value, None => return };
     match node {
         Item::Fn { receiver, args, .. } => {
@@ -3820,7 +3861,7 @@ pub(crate) fn kept_params_written(words: &winnow_grammar::InternerContext, owner
 }
 
 #[inline(always)]
-pub(crate) fn kept_params_found(words: &winnow_grammar::InternerContext, owner: &str, node: &Item, kept: &mut collections::BTreeMap<String, Vec<i64>>) -> bool {
+pub(crate) fn kept_params_found(words: &parsing::InternerContext, owner: &str, node: &Item, kept: &mut collections::BTreeMap<String, Vec<i64>>) -> bool {
     let key = match keeping_key(words, owner, node) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let mut now = match match kept.get(nikaia_std::index::as_text(&key)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -3843,21 +3884,21 @@ pub(crate) fn kept_params_found(words: &winnow_grammar::InternerContext, owner: 
     true
 }
 
-pub fn a_walked_name_handed_whole(words: &winnow_grammar::InternerContext, kept: &collections::BTreeMap<String, Vec<i64>>, bindings: &[winnow_grammar::Symbol], body: &Block, lending: &collections::BTreeSet<(i64, String)>) -> bool { a_name_handed_on(words, kept, bindings, body, true, lending) }
+pub fn a_walked_name_handed_whole(words: &parsing::InternerContext, kept: &collections::BTreeMap<String, Vec<i64>>, bindings: &[parsing::Symbol], body: &Block, lending: &collections::BTreeSet<(i64, String)>) -> bool { a_name_handed_on(words, kept, bindings, body, true, lending) }
 
 #[inline(always)]
-pub(crate) fn a_name_handed_on(words: &winnow_grammar::InternerContext, kept: &collections::BTreeMap<String, Vec<i64>>, bindings: &[winnow_grammar::Symbol], body: &Block, returns: bool, lending: &collections::BTreeSet<(i64, String)>) -> bool {
+pub(crate) fn a_name_handed_on(words: &parsing::InternerContext, kept: &collections::BTreeMap<String, Vec<i64>>, bindings: &[parsing::Symbol], body: &Block, returns: bool, lending: &collections::BTreeSet<(i64, String)>) -> bool {
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
     for b in bindings.iter() {
         let b = *b;
-        names.insert(nikaia_std::block::Text::from(words.resolve(b).to_string()));
+        names.insert(nikaia_std::block::Text::from(words.resolve(&b).to_string()));
     }
     for expr in visited_in_block(body) {
         let handed = match expr {
             Expr::Call { func, args, .. } => {
                 let func = nikaia_std::boxed::open(func);
                 let callee = match func {
-                    Expr::Variable(word, _) => { let word = *word; nikaia_std::block::Text::from(words.resolve(word).to_string()) },
+                    Expr::Variable(word, _) => { let word = *word; nikaia_std::block::Text::from(words.resolve(&word).to_string()) },
                     Expr::Path(segments, _) => written_path(words, segments),
                     _ => continue,
                 };
@@ -3865,7 +3906,7 @@ pub(crate) fn a_name_handed_on(words: &winnow_grammar::InternerContext, kept: &c
             },
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                let name = words.resolve(method);
+                let name = words.resolve(&method);
                 if puts_its_argument(name) { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { walked_one_of(words, arg, &names, returns) }) { __nikaia_found = true; break; } } __nikaia_found } } }) } else {
                     let own = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = walked_receiver(words, receiver), __nikaia_f1 = name] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
                     let key = if kept.contains_key(nikaia_std::index::as_text(&own)) { own } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0) };
@@ -3883,7 +3924,7 @@ pub(crate) fn a_name_handed_on(words: &winnow_grammar::InternerContext, kept: &c
     walked_assigns_a_name(words, body, &names, returns) || returns && walked_returned_by_choice(words, body, &names, false)
 }
 
-pub(crate) fn walked_returned_by_choice(words: &winnow_grammar::InternerContext, block: &Block, names: &collections::BTreeSet<String>, looped: bool) -> bool {
+pub(crate) fn walked_returned_by_choice(words: &parsing::InternerContext, block: &Block, names: &collections::BTreeSet<String>, looped: bool) -> bool {
     let mut here = names.copy_owned();
     for stmt in block.stmts.iter() {
         let found = match &stmt.node {
@@ -3901,7 +3942,7 @@ pub(crate) fn walked_returned_by_choice(words: &winnow_grammar::InternerContext,
                 let mut inner = here.copy_owned();
                 for name in bindings.iter() {
                     let name = *name;
-                    inner.remove(nikaia_std::index::as_text(&(words.resolve(name))));
+                    inner.remove(nikaia_std::index::as_text(&(words.resolve(&name))));
                 }
                 walked_returned_by_choice(words, body, &inner, true)
             },
@@ -3914,7 +3955,7 @@ pub(crate) fn walked_returned_by_choice(words: &winnow_grammar::InternerContext,
     false
 }
 
-pub(crate) fn walked_returned_in(words: &winnow_grammar::InternerContext, value: &Expr, names: &collections::BTreeSet<String>, looped: bool) -> bool {
+pub(crate) fn walked_returned_in(words: &parsing::InternerContext, value: &Expr, names: &collections::BTreeSet<String>, looped: bool) -> bool {
     match value {
         Expr::If { then_branch, else_branch, .. } => {
             walked_returned_by_choice(words, then_branch, names, looped) || match else_branch {
@@ -3929,9 +3970,9 @@ pub(crate) fn walked_returned_in(words: &winnow_grammar::InternerContext, value:
     }
 }
 
-pub(crate) fn walked_choice_of(words: &winnow_grammar::InternerContext, value: &Expr, names: &collections::BTreeSet<String>) -> bool {
+pub(crate) fn walked_choice_of(words: &parsing::InternerContext, value: &Expr, names: &collections::BTreeSet<String>) -> bool {
     match value {
-        Expr::Variable(word, _) => { let word = *word; names.contains(nikaia_std::index::as_text(&(words.resolve(word)))) },
+        Expr::Variable(word, _) => { let word = *word; names.contains(nikaia_std::index::as_text(&(words.resolve(&word)))) },
         Expr::If { then_branch, else_branch, .. } => {
             walked_choice_ends(words, then_branch, names) || match else_branch {
                 None => false,
@@ -3945,7 +3986,7 @@ pub(crate) fn walked_choice_of(words: &winnow_grammar::InternerContext, value: &
     }
 }
 
-pub(crate) fn walked_choice_ends(words: &winnow_grammar::InternerContext, block: &Block, names: &collections::BTreeSet<String>) -> bool {
+pub(crate) fn walked_choice_ends(words: &parsing::InternerContext, block: &Block, names: &collections::BTreeSet<String>) -> bool {
     let mut here = names.copy_owned();
     for stmt in block.stmts.iter() {
         match &stmt.node {
@@ -3961,44 +4002,44 @@ pub(crate) fn walked_choice_ends(words: &winnow_grammar::InternerContext, block:
 }
 
 #[inline(always)]
-pub(crate) fn walked_names_bound(words: &winnow_grammar::InternerContext, bound: &[winnow_grammar::Symbol], handed: bool, names: &mut collections::BTreeSet<String>) {
+pub(crate) fn walked_names_bound(words: &parsing::InternerContext, bound: &[parsing::Symbol], handed: bool, names: &mut collections::BTreeSet<String>) {
     for name in bound.iter() {
         let name = *name;
-        if handed { names.insert(nikaia_std::block::Text::from(words.resolve(name).to_string())); } else { names.remove(nikaia_std::index::as_text(&(words.resolve(name)))); }
+        if handed { names.insert(nikaia_std::block::Text::from(words.resolve(&name).to_string())); } else { names.remove(nikaia_std::index::as_text(&(words.resolve(&name)))); }
     }
 }
 
-pub(crate) fn walked_in_a_field(words: &winnow_grammar::InternerContext, node: i64, fields: &[FieldInit], names: &collections::BTreeSet<String>, returns: bool, lending: &collections::BTreeSet<(i64, String)>) -> bool {
+pub(crate) fn walked_in_a_field(words: &parsing::InternerContext, node: i64, fields: &[FieldInit], names: &collections::BTreeSet<String>, returns: bool, lending: &collections::BTreeSet<(i64, String)>) -> bool {
     ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| {
-        if lending.contains(&(node, nikaia_std::block::Text::from(words.resolve(field.name).to_string()))) { return false; }
+        if lending.contains(&(node, nikaia_std::block::Text::from(words.resolve(&field.name).to_string()))) { return false; }
         match &field.value {
-            None => names.contains(nikaia_std::index::as_text(&(words.resolve(field.name)))),
+            None => names.contains(nikaia_std::index::as_text(&(words.resolve(&field.name)))),
             Some(value) => walked_one_of(words, value, names, returns),
         }
     }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
-pub(crate) fn kept_one_of(words: &winnow_grammar::InternerContext, positions: Option<&[i64]>, args: &[Expr], names: &collections::BTreeSet<String>, fields: bool) -> bool {
+pub(crate) fn kept_one_of(words: &parsing::InternerContext, positions: Option<&[i64]>, args: &[Expr], names: &collections::BTreeSet<String>, fields: bool) -> bool {
     let kept = match positions { Some(__nikaia_value) => __nikaia_value, None => return false };
     ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; if __nikaia_apply(__nikaia_item, |pair| { kept.contains(&(pair.0 as i64)) && walked_one_of(words, pair.1, names, fields) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
-pub(crate) fn walked_receiver(words: &winnow_grammar::InternerContext, receiver: &Expr) -> String {
+pub(crate) fn walked_receiver(words: &parsing::InternerContext, receiver: &Expr) -> String {
     match receiver {
-        Expr::Variable(word, _) => { let word = *word; nikaia_std::block::Text::from(words.resolve(word).to_string()) },
+        Expr::Variable(word, _) => { let word = *word; nikaia_std::block::Text::from(words.resolve(&word).to_string()) },
         _ => String::from(""),
     }
 }
 
-pub(crate) fn walked_one_of(words: &winnow_grammar::InternerContext, expr: &Expr, names: &collections::BTreeSet<String>, fields: bool) -> bool {
+pub(crate) fn walked_one_of(words: &parsing::InternerContext, expr: &Expr, names: &collections::BTreeSet<String>, fields: bool) -> bool {
     match expr {
-        Expr::Variable(word, _) => { let word = *word; names.contains(nikaia_std::index::as_text(&(words.resolve(word)))) },
+        Expr::Variable(word, _) => { let word = *word; names.contains(nikaia_std::index::as_text(&(words.resolve(&word)))) },
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); fields && walked_one_of(words, base, names, fields) },
         _ => false,
     }
 }
 
-pub(crate) fn walked_assigns_a_name(words: &winnow_grammar::InternerContext, block: &Block, names: &collections::BTreeSet<String>, returns: bool) -> bool {
+pub(crate) fn walked_assigns_a_name(words: &parsing::InternerContext, block: &Block, names: &collections::BTreeSet<String>, returns: bool) -> bool {
     for stmt in block.stmts.iter() {
         let whole = match &stmt.node {
             Stmt::Assign { value, .. } => walked_one_of(words, value, names, returns),

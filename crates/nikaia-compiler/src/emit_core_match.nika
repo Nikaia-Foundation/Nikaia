@@ -9,6 +9,8 @@
 // `emit_core_nest_written` writes the one at a place, the traversal being the
 // same.
 
+use std::parsing
+
 /// Whether `value` is the name a `catch` binds its error to.
 fn emit_match_is_caught(world: ref EmitWorld, value: ref Expr) -> bool {
 	return match value {
@@ -79,10 +81,10 @@ fn emit_match_else_unreachable(world: ref EmitWorld, arms: ref Vec[MatchArm]) ->
 /// The path of a pattern that matches a variant whatever its values are:
 /// `Bad::Neg`, `Msg::Write(text)` with only bindings and `_` inside, and
 /// `Msg::Move { x, .. }` with only bindings.
-fn emit_match_whole_variant(pattern: MatchPattern) -> Vec[winnow_grammar::Symbol]? {
+fn emit_match_whole_variant(pattern: MatchPattern) -> Vec[parsing::Symbol]? {
 	return match pattern {
-		MatchPattern::Path(path) => path,
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Path(path, ..) => path,
+		MatchPattern::Tuple { path, parts, .. } => {
 			for part in parts {
 				if !emit_match_binds_whole(part) {
 					return null
@@ -109,7 +111,7 @@ fn emit_match_binds_whole(pattern: ref MatchPattern) -> bool {
 		MatchPattern::Otherwise => true,
 		MatchPattern::Rest => true,
 		MatchPattern::RestNamed(_) => true,
-		MatchPattern::Path(path) => path.len() == 1,
+		MatchPattern::Path(path, ..) => path.len() == 1,
 		else => false,
 	}
 }
@@ -288,7 +290,7 @@ fn emit_match_subject[H: EmitHost](
 		// own, and the body may still change it: the reference is lent on.
 		for arm in arms {
 			let whole = match arm.pattern {
-				MatchPattern::Path(path) => path.len() == 1,
+				MatchPattern::Path(path, ..) => path.len() == 1,
 				else => false,
 			}
 			if whole {
@@ -327,7 +329,7 @@ fn emit_match_is_list(pattern: ref MatchPattern) -> bool {
 /// Marks the positions of a bare tuple pattern that are list patterns.
 fn emit_match_list_positions(pattern: ref MatchPattern, mut sliced: Vec[bool]) {
 	match pattern {
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, parts, .. } => {
 			if path.len() == 0 && parts.len() == sliced.len() {
 				let mut k = 0
 				for part in parts {
@@ -347,7 +349,7 @@ fn emit_match_list_positions(pattern: ref MatchPattern, mut sliced: Vec[bool]) {
 	}
 }
 
-fn emit_match_path(world: ref EmitWorld, path: ref Vec[winnow_grammar::Symbol]) -> String {
+fn emit_match_path(world: ref EmitWorld, path: ref Vec[parsing::Symbol]) -> String {
 	let mut parts: Vec[String] = []
 	for each in path {
 		parts.push(emit_text(world, each))
@@ -418,7 +420,7 @@ impl EmitState {
 	fn emit_match_bound(
 		ref self,
 		world: ref EmitWorld,
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		wild: bool,
 		lent_key: i64,
 		looks: bool,
@@ -514,17 +516,16 @@ impl EmitState {
 				}
 				out.push("]")
 			},
-			MatchPattern::Literal(value) => self.emit_expr(
-				world,
-				walk,
-				out,
-				host,
-				value,
-				depth,
-				flow,
-				scope,
-			),
-			MatchPattern::Path(p) => {
+			MatchPattern::Literal(value) => {
+				// A text asked beside the pattern (`emit_match_texts.nika`).
+				let asked = self.nested_text(pattern)
+				if asked >= 0 {
+					out.push(self.emit_match_text_name(asked, lent_key))
+				} else {
+					self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+				}
+			},
+			MatchPattern::Path(p, ..) => {
 				// **A type named whole** (`Bad =>`, `regex::Error =>` over a
 				// `match error`) matches every value of the type it is over,
 				// whatever its fields or variants (ADR-357 D1, #673): the
@@ -550,7 +551,7 @@ impl EmitState {
 			},
 			// **The parts are patterns**, so this recurses (ADR-patterns-v1 D10). An empty
 			// path is the bare tuple `(0, 0)`, which names no type.
-			MatchPattern::Tuple { path, parts } => {
+			MatchPattern::Tuple { path, parts, .. } => {
 				out.push(emit_match_path(world, path))
 				out.push("(")
 				let mut i = 0
@@ -586,7 +587,7 @@ impl EmitState {
 			// a binding of the field's own name is the shorthand, any other
 			// pattern follows `field: `. Where the names are not wanted the
 			// shorthand fields are the rest.
-			MatchPattern::Named { path, fields, rest } => {
+			MatchPattern::Named { path, fields, rest, .. } => {
 				out.push(f"{emit_match_path(world, path)} {{ ")
 				let mut first = true
 				// A hidden field of a parameter no field names is never matched (#3723).
@@ -642,6 +643,11 @@ impl EmitState {
 				out.push(" }")
 			},
 			MatchPattern::Or(alternatives) => {
+				let asked = self.nested_text(pattern)
+				if asked >= 0 {
+					out.push(self.emit_match_text_name(asked, lent_key))
+					return n
+				}
 				let mut i = 0
 				for alternative in alternatives {
 					if i > 0 {
@@ -804,7 +810,7 @@ impl EmitState {
 		scope: ref EmitScope,
 	) -> i64? sync throws {
 		match pattern {
-			MatchPattern::Tuple { path, parts } => {
+			MatchPattern::Tuple { path, parts, .. } => {
 				out.push(emit_match_path(world, path))
 				out.push("(")
 				let mut n = before
@@ -850,7 +856,7 @@ impl EmitState {
 			},
 			// **A struct's field found set is `field: Some(…)`** (#886):
 			// `set` holds the fields' indexes as the pattern writes them.
-			MatchPattern::Named { path, fields, rest } => {
+			MatchPattern::Named { path, fields, rest, .. } => {
 				out.push(f"{emit_match_path(world, path)} {{ ")
 				let mut n = before
 				let mut first = true
@@ -942,7 +948,7 @@ impl EmitState {
 	) -> i64 sync throws {
 		let mut n = before
 		match pattern {
-			MatchPattern::Tuple { path, parts } => {
+			MatchPattern::Tuple { path, parts, .. } => {
 				let mut i = 0
 				for part in parts {
 					let nests = self.boxed_part(world, path, i) && !binds_a_part(part)
@@ -1045,45 +1051,50 @@ impl EmitState {
 	}
 
 	/// Whether an arm's pattern is an `|` at its top that looks into a boxed
-	/// part, which is written as an arm per alternative (ADR-246 D5 item 4).
+	/// part, which is written as an arm per alternative (ADR-246 D5 item 4), or
+	/// has one around a text asked beside it (`emit_match_spread`).
 	fn splits_an_alternative(ref self, world: ref EmitWorld, arms: ref Vec[MatchArm]) -> bool {
 		for arm in arms {
 			if emit_match_alternatives(arm.pattern) && self.looks_inside_a_box(world, arm.pattern) {
+				return true
+			}
+			if self.emit_match_spread(arm.pattern).len() > 1 {
 				return true
 			}
 		}
 		return false
 	}
 
-	/// Whether the boxed part number `wanted` of a pattern (numbered as
-	/// `emit_core_nest_written` numbers them from `before`) is an `|` at its
-	/// top, which a `let … else` writes in parentheses (#3246). What comes back
+	/// The boxed part number `wanted` of a pattern (numbered as
+	/// `emit_core_nest_written` numbers them from `before`). What comes back
 	/// first is the number of boxed parts in this pattern, as there.
-	fn nest_alternatives(
+	fn nest_at(
 		ref self,
 		world: ref EmitWorld,
 		pattern: ref MatchPattern,
 		wanted: i64,
 		before: i64,
-	) -> (i64, bool) {
+	) -> (i64, MatchPattern?) {
 		let mut n = before
-		let mut found = false
+		let mut found: MatchPattern? = null
 		match pattern {
-			MatchPattern::Tuple { path, parts } => {
+			MatchPattern::Tuple { path, parts, .. } => {
 				let mut i = 0
 				for part in parts {
 					let nests = self.boxed_part(world, path, i) && !binds_a_part(part)
 					i += 1
 					if nests {
 						if n == wanted {
-							found = emit_match_alternatives(part)
+							found = part.clone()
 						}
 						n += 1
 						continue
 					}
-					let (after, inner) = self.nest_alternatives(world, part, wanted, n)
+					let (after, inner) = self.nest_at(world, part, wanted, n)
 					n = after
-					found = found || inner
+					if inner != null {
+						found = inner
+					}
 				}
 			},
 			MatchPattern::Named { path, fields, .. } => {
@@ -1093,26 +1104,45 @@ impl EmitState {
 					}
 					if self.boxed_field(world, path, field.name) && !binds_a_part(field.pat) {
 						if n == wanted {
-							found = emit_match_alternatives(field.pat)
+							found = field.pat.clone()
 						}
 						n += 1
 						continue
 					}
-					let (after, inner) = self.nest_alternatives(world, field.pat, wanted, n)
+					let (after, inner) = self.nest_at(world, field.pat, wanted, n)
 					n = after
-					found = found || inner
+					if inner != null {
+						found = inner
+					}
 				}
 			},
 			MatchPattern::Or(alternatives) => {
 				for alternative in alternatives {
-					let (after, inner) = self.nest_alternatives(world, alternative, wanted, n)
+					let (after, inner) = self.nest_at(world, alternative, wanted, n)
 					n = after
-					found = found || inner
+					if inner != null {
+						found = inner
+					}
 				}
 			},
 			else => {},
 		}
 		return (n, found)
+	}
+
+	/// Whether that part is an `|` at its top, which a `let … else` writes in
+	/// parentheses (#3246).
+	fn nest_alternatives(
+		ref self,
+		world: ref EmitWorld,
+		pattern: ref MatchPattern,
+		wanted: i64,
+	) -> bool {
+		let (_, nest) = self.nest_at(world, pattern, wanted, 0)
+		return match nest {
+			null => false,
+			part => emit_match_alternatives(part),
+		}
 	}
 
 	/// **A kind test, written once** (ADR-type-kinds-v1 D11): an `if` chain,
@@ -1385,10 +1415,16 @@ impl EmitState {
 			// **An `|` there is written in parentheses** (#3246): a `let` takes one
 			// only so.
 			let mut bound = written.buf.clone()
-			if self.nest_alternatives(world, pattern, at, 0).1 {
+			if self.nest_alternatives(world, pattern, at) {
 				bound = f"({bound})"
 			}
-			taken_apart.push_str(f"let __nikaia_box{at} = nikaia_std::boxed::open(__nikaia_box{at}); {allow}let {bound} = __nikaia_box{at} else {{ unreachable!(\"the guard matched it\") }}; ")
+			// A text asked in there is a name here, and the pattern may fit always.
+			let fits = if written.buf.contains("__nikaia_text") {
+				"#[allow(irrefutable_let_patterns)] "
+			} else {
+				""
+			}
+			taken_apart.push_str(f"let __nikaia_box{at} = nikaia_std::boxed::open(__nikaia_box{at}); {allow}{fits}let {bound} = __nikaia_box{at} else {{ unreachable!(\"the guard matched it\") }}; ")
 		}
 		let mut opened: Vec[String] = []
 		for name in self.boxed_bindings(world, pattern) {
@@ -1614,6 +1650,10 @@ impl EmitState {
 	/// because Rust has no fall-through and the members are separate types. An arm
 	/// that names no member at all (a bare name, `else`, a literal) is the
 	/// catch-all.
+	///
+	/// **With `again` the error is read after the `match`** (#6194): each half
+	/// looks at its member in place, and `error` stays the whole sum, in the
+	/// arms too. The checker let no part be taken out of it (`NK2105`).
 	fn emit_core_match_over_a_sum[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -1621,7 +1661,8 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		sum: String,
-		arms: ref Vec[MatchArm],
+		written: ref Vec[MatchArm],
+		again: bool,
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
@@ -1639,10 +1680,15 @@ impl EmitState {
 		// Which member each arm belongs to, `-1` for the catch-all. A variant of a
 		// type that is **not** in this set cannot arrive here; it stays with the
 		// catch-all rather than being dropped.
+		//
+		// **One generic error with two sets of arguments is two members**
+		// (ADR-generic-enums-v1 D8), and an arm that names it is written in
+		// the half of each.
+		let mut arms: Vec[MatchArm] = []
 		let mut home: Vec[i64] = []
 		let mut catch_all = 0
-		for arm in arms {
-			let mut at = -1
+		for arm in written {
+			let mut found = false
 			let member = member_of(
 				world.words,
 				self.declared_errors,
@@ -1652,18 +1698,24 @@ impl EmitState {
 			)
 			if member != null {
 				let named = member ?? return
+				// One written with its arguments is that member alone (D9).
+				let written_type = emit_pattern_error(world, arm.pattern)
 				let mut k = 0
 				for each in members {
-					if each == named && at < 0 {
-						at = k
+					if without_arguments(each) == named
+						&& (written_type ?? each) == each {
+						arms.push(arm.clone())
+						home.push(k)
+						found = true
 					}
 					k += 1
 				}
 			}
-			if at < 0 {
+			if !found {
 				catch_all += 1
+				arms.push(arm.clone())
+				home.push(-1)
 			}
-			home.push(at)
 		}
 		// **The set of error types is open** (ADR-023 D4), so no `match` over it can
 		// be exhaustive and every one of them needs a catch-all.
@@ -1691,21 +1743,26 @@ impl EmitState {
 			// - and the site is kept in a local beside it, for the arm that passes
 			// the error on.
 			let own = self.name_of_error(world, member) != 0
-			let inside = flow with { caught_named: own }
-			let named_member: String? = member.clone()
-			let inside_scope = scope.clone() with { caught_member: named_member }
+			let mut inside = flow
+			let mut inside_scope = scope.clone()
+			if !again {
+				let named_member: String? = member.clone()
+				inside = flow with { caught_named: own }
+				inside_scope = scope.clone() with { caught_member: named_member }
+			}
 			let variant = sum_variant(member)
-			if own {
+			if again {
+				let held = if own { "*__nikaia_held.held()" } else { "*__nikaia_held" }
+				out.push(f"{pad}{self.sum_root()}{sum}::{variant}(ref __nikaia_held) => match {held} {{\n")
+			} else if own {
 				out.push(f"{pad}{self.sum_root()}{sum}::{variant}(error) => {{ let (error, __nikaia_site) = error.split(); match error {{\n")
 			} else {
 				out.push(f"{pad}{self.sum_root()}{sum}::{variant}(error) => match error {{\n")
 			}
 			// The member's own arms, then the catch-all.
 			for pass in 0..<2 {
-				let mut k = 0
-				for arm in arms {
-					let mine = if pass == 0 { home[k] == m } else { home[k] < 0 }
-					k += 1
+				for (arm, at) in arms.iter().zip(home.iter()) {
+					let mine = if pass == 0 { at == m } else { at < 0 }
 					if !mine {
 						continue
 					}
@@ -1745,20 +1802,16 @@ impl EmitState {
 						inside,
 						inside_scope,
 					)
-					if arm.guard != null {
-						out.push(" if ")
-						let guard = arm.guard ?? return
-						self.emit_expr(
-							world,
-							walk,
-							out,
-							host,
-							guard,
-							depth + 2,
-							inside,
-							inside_scope,
-						)
-					}
+					self.emit_sum_guard(
+						world,
+						walk,
+						out,
+						host,
+						arm,
+						depth + 2,
+						inside,
+						inside_scope,
+					)
 					out.push(" => ")
 					self.emit_core_arm_body_led(
 						world,
@@ -1776,7 +1829,7 @@ impl EmitState {
 					out.push(",\n")
 				}
 			}
-			if own {
+			if own && !again {
 				out.push(f"{pad}}} }},\n")
 			} else {
 				out.push(f"{pad}}},\n")
@@ -1807,7 +1860,7 @@ impl EmitState {
 			}
 			let mut homes: Vec[String] = []
 			for alternative in alternatives {
-				homes.push(member_of(
+				homes.push(emit_pattern_error(world, alternative) ?? member_of(
 					world.words,
 					self.declared_errors,
 					world.library,
@@ -1838,6 +1891,33 @@ impl EmitState {
 		return split
 	}
 
+	/// The errors an arm over a box takes: the type it names, and a generic one
+	/// once for each set of arguments the checker saw arrive (`caught_arms`).
+	/// An arm that writes the arguments takes that error alone
+	/// (ADR-generic-enums-v1 D9).
+	fn caught_members(
+		ref self,
+		world: ref EmitWorld,
+		arm: ref MatchArm,
+		named: String,
+	) -> Vec[String] {
+		let written = emit_pattern_error(world, arm.pattern)
+		let mut out: Vec[String] = []
+		let arriving = self.facts.caught_arms.get(node_key(arm.body)) ?? return [
+			(written ?? named).clone(),
+		]
+		for each in arriving {
+			let spelled = each.replace("$", "")
+			if without_arguments(each) == named && (written ?? spelled) == spelled {
+				out.push(each.clone())
+			}
+		}
+		if out.is_empty() {
+			out.push((written ?? named).clone())
+		}
+		return out
+	}
+
 	/// **`match error { .. }` over the box a `join` hands on** (ADR-346 D5): one
 	/// arm per error type the patterns name, opened by that type, and the
 	/// catch-all for the rest, as over a sum.
@@ -1852,17 +1932,18 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		arms: ref Vec[MatchArm],
+		written: ref Vec[MatchArm],
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
 		let mut members: Vec[String] = []
+		let mut arms: Vec[MatchArm] = []
 		let mut home: Vec[i64] = []
-		let mut covered: Vec[bool] = []
+		let mut covered: Vec[i64] = []
 		let mut catch_all = 0
-		for arm in arms {
-			let mut at = -1
+		for arm in written {
+			let mut found = false
 			let member = member_of(
 				world.words,
 				self.declared_errors,
@@ -1872,29 +1953,36 @@ impl EmitState {
 			)
 			if member != null {
 				let named = member ?? return
-				let mut k = 0
-				for each in members {
-					if each == named && at < 0 {
-						at = k
-					}
-					k += 1
-				}
-				if at < 0 {
-					at = k
-					members.push(named.clone())
-					covered.push(false)
-				}
 				// **A member an unguarded arm takes whole leaves nothing to
 				// the catch-all in its block** (#3727): written there, a
 				// `throw error` of that member would not fit the channel.
-				if arm.guard == null && emit_pattern_names_whole(world, arm.pattern, named) {
-					covered[at] = true
+				let whole = arm.guard == null && emit_pattern_names_whole(world, arm.pattern, named)
+				// A generic error's arm opens the box once for each set of
+				// arguments that can arrive (ADR-generic-enums-v1 D8).
+				for each in self.caught_members(world, arm, named) {
+					let mut at = -1
+					for (k, other) in members.iter().enumerate() {
+						if other == each {
+							at = k as i64
+						}
+					}
+					if at < 0 {
+						at = members.len() as i64
+						members.push(each.clone())
+					}
+					if whole {
+						covered.push(at)
+					}
+					arms.push(arm.clone())
+					home.push(at)
+					found = true
 				}
 			}
-			if at < 0 {
+			if !found {
 				catch_all += 1
+				arms.push(arm.clone())
+				home.push(-1)
 			}
-			home.push(at)
 		}
 		// **No catch-all where the checker proved the arms cover the set**
 		// (ADR-351 D2): the box holds one of the named members, and nothing
@@ -1974,7 +2062,16 @@ impl EmitState {
 				}
 				// **Opened in its envelope** (ADR-280 D10, #5912): where it was
 				// raised and what joined it stay with it.
-				let opened = if own {
+				let holds = if scope.caught_held {
+					f"nikaia_std::error::holds_in::<{bare}, _>(&error)"
+				} else {
+					f"nikaia_std::error::holds::<{bare}>(&*error)"
+				}
+				let opened = if scope.caught_held && own {
+					f"let (error, __nikaia_site) = nikaia_std::error::taken::<{bare}, _>"
+				} else if scope.caught_held {
+					f"let error = nikaia_std::error::boxed(error); let error = nikaia_std::error::opened::<{bare}>"
+				} else if own {
 					f"let (error, __nikaia_site) = nikaia_std::error::reopened::<{bare}>"
 				} else {
 					f"let error = nikaia_std::error::opened::<{bare}>"
@@ -1985,7 +2082,7 @@ impl EmitState {
 					out.push(f"{next}{{ let (__nikaia_held, __nikaia_caught) = {{ let error = __nikaia_caught; let __nikaia_held = nikaia_std::error::holds::<{bare}>(&*error); (__nikaia_held, error) }}; if __nikaia_held {{ {opened}(__nikaia_caught){split}; ")
 				} else {
 					let ask = if m == 0 { "if" } else { " else if" }
-					out.push(f"{ask} nikaia_std::error::holds::<{bare}>(&*error) {{ {opened}(error){split}; ")
+					out.push(f"{ask} {holds} {{ {opened}(error){split}; ")
 				}
 				out.push("match error {\n")
 			} else if slotted {
@@ -1996,11 +2093,9 @@ impl EmitState {
 				out.push(" else { match error {\n")
 			}
 			for pass in 0..<2 {
-				let mut k = 0
-				for arm in arms {
-					let mine = if pass == 0 { home[k] == m && m < count } else { home[k] < 0 }
-					k += 1
-					if !mine || (pass == 1 && m < count && covered[m]) {
+				for (arm, at) in arms.iter().zip(home.iter()) {
+					let mine = if pass == 0 { at == m && m < count } else { at < 0 }
+					if !mine || (pass == 1 && m < count && covered.contains(m)) {
 						continue
 					}
 					out.push(inner)
@@ -2012,7 +2107,7 @@ impl EmitState {
 					let mut arm_scope = inside_scope.clone()
 					if m == count {
 						match arm.pattern {
-							MatchPattern::Path(parts) => {
+							MatchPattern::Path(parts, ..) => {
 								if parts.len() == 1 {
 									let mut names = inside_scope.caught_boxed.clone()
 									names.push(emit_text(world, parts[0]))
@@ -2036,11 +2131,7 @@ impl EmitState {
 						inside,
 						arm_scope,
 					)
-					if arm.guard != null {
-						out.push(" if ")
-						let guard = arm.guard ?? return
-						self.emit_expr(world, walk, out, host, guard, depth + 2, inside, arm_scope)
-					}
+					self.emit_sum_guard(world, walk, out, host, arm, depth + 2, inside, arm_scope)
 					out.push(" => ")
 					self.emit_core_arm_body_led(
 						world,
@@ -2086,7 +2177,16 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
-		if nests == 0 && arm.guard == null {
+		let texts = self.emit_match_texts_asked(
+			world,
+			walk,
+			host,
+			arm.pattern,
+			depth,
+			flow,
+			scope,
+		)
+		if nests == 0 && texts.is_empty() && arm.guard == null {
 			return
 		}
 		let key = node_key(arm.body)
@@ -2098,8 +2198,12 @@ impl EmitState {
 			&& nests > 0
 			&& self.facts.guards_inside_boxes.contains_key(key)
 		out.push(" if ")
+		out.push(texts)
+		if inside && !texts.is_empty() {
+			out.push(" && ")
+		}
 		for at in 0..<nests {
-			if at > 0 && !inside {
+			if (at > 0 || !texts.is_empty()) && !inside {
 				out.push(" && ")
 			}
 			out.push(if inside { "match " } else { "matches!(" })
@@ -2118,6 +2222,7 @@ impl EmitState {
 				flow,
 				scope,
 			)
+			self.emit_match_nest_texts(world, walk, out, host, arm.pattern, at, depth, flow, scope)
 			out.push(if inside { " => " } else { ")" })
 		}
 		if arm.guard == null {
@@ -2143,7 +2248,7 @@ impl EmitState {
 		}
 		// In parentheses only beside the conditions above, where an `||` in it
 		// would otherwise bind wider.
-		let beside = nests > 0 && !inside
+		let beside = (nests > 0 || !texts.is_empty()) && !inside
 		if beside {
 			out.push(" && (")
 		}
@@ -2230,7 +2335,19 @@ impl EmitState {
 				self.emit_core_match_over_a_box(world, walk, out, host, split, depth, flow, scope)
 				return
 			}
-			self.emit_core_match_over_a_sum(world, walk, out, host, sum, split, depth, flow, scope)
+			let again = self.facts.errors_read_again.contains(node_key(value))
+			self.emit_core_match_over_a_sum(
+				world,
+				walk,
+				out,
+				host,
+				sum,
+				split,
+				again,
+				depth,
+				flow,
+				scope,
+			)
 			return
 		}
 		// **An arm whose `|` at the top looks into a boxed part is the arms of
@@ -2241,24 +2358,23 @@ impl EmitState {
 		if self.splits_an_alternative(world, arms) {
 			let mut split: Vec[MatchArm] = []
 			for arm in arms {
-				let mut alone = true
-				match arm.pattern {
-					MatchPattern::Or(alternatives) => {
-						if self.looks_inside_a_box(world, arm.pattern) {
-							alone = false
-							for alternative in alternatives {
-								split.push(MatchArm {
-									pattern: alternative.clone(),
-									guard: arm.guard?.clone(),
-									body: arm.body.clone(),
-								})
+				for pattern in self.emit_match_spread(arm.pattern) {
+					let mut alternatives: Vec[MatchPattern] = [pattern.clone()]
+					match pattern {
+						MatchPattern::Or(each) => {
+							if self.looks_inside_a_box(world, pattern) {
+								alternatives = each.clone()
 							}
-						}
-					},
-					else => {},
-				}
-				if alone {
-					split.push(arm.clone())
+						},
+						else => {},
+					}
+					for alternative in alternatives {
+						split.push(MatchArm {
+							pattern: alternative.clone(),
+							guard: arm.guard?.clone(),
+							body: arm.body.clone(),
+						})
+					}
 				}
 			}
 			self.emit_core_match(world, walk, out, host, value, split, depth, flow, scope)
@@ -2272,13 +2388,13 @@ impl EmitState {
 		// it writes.
 		let nullish = shapes_has_a_null_arm(arms)
 		if answer != null && !nullish {
-			let mut inside_a_box = false
+			let mut beside = false
 			for arm in arms {
-				if self.looks_inside_a_box(world, arm.pattern) {
-					inside_a_box = true
+				if self.asks_beside(world, arm.pattern) {
+					beside = true
 				}
 			}
-			if !inside_a_box {
+			if !beside {
 				if !(answer ?? true) {
 					out.push("!")
 				}
@@ -2634,8 +2750,8 @@ impl EmitState {
 		pattern: ref MatchPattern,
 	) -> bool {
 		return match pattern {
-			MatchPattern::Path(path) => self.emit_match_hides(world, path),
-			MatchPattern::Tuple { path, parts } => {
+			MatchPattern::Path(path, ..) => self.emit_match_hides(world, path),
+			MatchPattern::Tuple { path, parts, .. } => {
 				self.emit_match_hides(world, path)
 					|| parts.iter().any(fn(p) { self.emit_match_names_a_hiding_enum(world, p) })
 			},
@@ -2659,7 +2775,7 @@ impl EmitState {
 	fn emit_match_hides(
 		ref self,
 		world: ref EmitWorld,
-		path: ref Vec[winnow_grammar::Symbol],
+		path: ref Vec[parsing::Symbol],
 	) -> bool {
 		return path.len() == 2 && self.phantoms.contains_key(emit_text(world, path[0]))
 	}
@@ -2786,13 +2902,14 @@ impl EmitState {
 fn emit_match_only(world: ref EmitWorld, pattern: ref MatchPattern, name: String) -> String {
 	let mut out: String = ""
 	match pattern {
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, parts, .. } => {
 			let mut each: Vec[String] = []
 			for part in parts {
 				let one: String = match part {
 					MatchPattern::Rest => "..",
 					MatchPattern::RestNamed(_) => "..",
-					MatchPattern::Path(p) => if p.len() == 1 && emit_match_path(world, p) == name {
+					MatchPattern::Path(p, ..) => if p.len() == 1
+						&& emit_match_path(world, p) == name {
 						escaped_name(name)
 					} else {
 						"_"
@@ -2806,7 +2923,7 @@ fn emit_match_only(world: ref EmitWorld, pattern: ref MatchPattern, name: String
 		MatchPattern::Named { path, fields, .. } => {
 			for field in fields {
 				let bound = match field.pat {
-					MatchPattern::Path(p) => p.len() == 1 && emit_match_path(world, p) == name,
+					MatchPattern::Path(p, ..) => p.len() == 1 && emit_match_path(world, p) == name,
 					else => false,
 				}
 				if bound {
@@ -2827,7 +2944,7 @@ fn emit_match_only(world: ref EmitWorld, pattern: ref MatchPattern, name: String
 /// Whether a field's pattern is its own name: the shorthand.
 fn emit_match_shorthand(world: ref EmitWorld, field: ref PatternField) -> bool {
 	return match field.pat {
-		MatchPattern::Path(one) => one.len() == 1
+		MatchPattern::Path(one, ..) => one.len() == 1
 			&& emit_text(world, one[0]) == emit_text(world, field.name),
 		else => false,
 	}
@@ -2959,6 +3076,13 @@ impl EmitState {
 	}
 }
 
+/// The error a pattern writes with its arguments, `Mode[E]` of
+/// `Mode[E]::Back(_)` (ADR-generic-enums-v1 D9); `null` without brackets.
+fn emit_pattern_error(world: ref EmitWorld, pattern: ref MatchPattern) -> String? {
+	let own = pattern_own_type(world.words, world.aliases, pattern) ?? return null
+	return pattern_type_text(own)
+}
+
 /// Whether `pattern` is the bare path of the error `member`
 /// (`task::TimedOut =>`), which takes every value of it.
 fn emit_pattern_names_whole(
@@ -2967,7 +3091,7 @@ fn emit_pattern_names_whole(
 	member: String,
 ) -> bool {
 	match pattern {
-		MatchPattern::Path(path) => {
+		MatchPattern::Path(path, ..) => {
 			let mut whole: Vec[String] = []
 			for symbol in path {
 				whole.push(emit_text(world, symbol))
@@ -2994,7 +3118,7 @@ fn emit_match_binding_only(
 	only: bool,
 ) -> MatchPattern {
 	return match pattern {
-		MatchPattern::Path(one) => if one.len() == 1
+		MatchPattern::Path(one, ..) => if one.len() == 1
 			&& names.contains(emit_text(world, one[0])) != only {
 			MatchPattern::Otherwise
 		} else {
@@ -3005,8 +3129,9 @@ fn emit_match_binding_only(
 		} else {
 			MatchPattern::Rest
 		},
-		MatchPattern::Tuple { path, parts } => MatchPattern::Tuple {
+		MatchPattern::Tuple { path, args, parts } => MatchPattern::Tuple {
 			path: path.clone(),
+			args: args?.clone(),
 			parts: parts.iter().map(fn(part) {
 				emit_match_binding_only(world, part, names, only)
 			}).collect(),
@@ -3016,8 +3141,9 @@ fn emit_match_binding_only(
 				emit_match_binding_only(world, part, names, only)
 			}).collect(),
 		),
-		MatchPattern::Named { path, fields, rest } => MatchPattern::Named {
+		MatchPattern::Named { path, args, fields, rest } => MatchPattern::Named {
 			path: path.clone(),
+			args: args?.clone(),
 			fields: fields.iter().map(fn(field) {
 				PatternField {
 					name: field.name,

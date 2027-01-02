@@ -1,0 +1,15 @@
+// ADR-grammar-typed-read-v2 D3: `members[S]` builds a struct the grammar's
+// package declares; a name it declares no struct for is refused (NK1164).
+// `nikaia fmt` does not ask it: it reads one file, and `S` may stand in
+// another one of the package.
+grammar R {
+	rule WS = "" -> { }
+	rule key -> i64 = d:dec[i64](digit+) -> { d }
+	entry rule read -> i64 = m:members[S](key, v[_], ",") -> { 1 }
+	rule v[T] -> T = d:dec[T](digit+) -> { d }
+}
+
+fn main() throws {
+	let input = Bytes("42".bytes().collect())
+	println(f"{R::read(input)}")
+}

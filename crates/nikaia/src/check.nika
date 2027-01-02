@@ -2,6 +2,7 @@ use std::fs
 use std::env
 use std::process
 use std::collections
+use std::parsing
 use std::text
 use compiler
 
@@ -446,6 +447,9 @@ fn hollow(computes: bool, harvesting: bool) -> compiler::CheckState sync {
 		inside_a_door: false,
 		inside_an_action: null,
 		emitting: null,
+		grammar_output: null,
+		appending: null,
+		appends: [],
 		inside_a_drop: false,
 		inside_a_trait_s_impl: false,
 		inside_a_sync_function: null,
@@ -649,11 +653,11 @@ impl compiler::CheckHost for Host {
 		func: ref compiler::Expr,
 		arity: i64,
 		receiver: bool,
-	) -> (Vec[winnow_grammar::Symbol], compiler::Expr) sync {
+	) -> (Vec[parsing::Symbol], compiler::Expr) sync {
 		return self.parsed.kept_function_call(func, arity, receiver)
 	}
 
-	fn intern(ref self, text: String) -> winnow_grammar::Symbol sync {
+	fn intern(ref self, text: String) -> parsing::Symbol sync {
 		return self.parsed.interner.intern_string(text)
 	}
 
@@ -803,9 +807,16 @@ impl compiler::CheckHost for Host {
 		modules: ref collections::BTreeSet[String],
 		copies: ref collections::BTreeMap[(String, String), collections::BTreeMap[String, compiler::BuildValue]],
 	) -> compiler::CheckFacts sync {
+		// The file is among them where the package's files do not hold it: the
+		// file walked may enter a grammar this one declares.
+		let mut units: Vec[ref Parsed] = []
+		if self.here == null {
+			units.push(self.parsed)
+		}
+		units.extend(self.beside.iter())
 		return instantiations_in(
 			self.beside[at],
-			self.beside,
+			units,
 			self.own,
 			self.library,
 			modules,

@@ -7,6 +7,7 @@
 // `check_visit.nika` and asks the host for the holes of a literal.
 
 use std::collections
+use std::parsing
 use std::text
 
 /// What a contract is not pure for, in a word the message says: it can pause,
@@ -261,9 +262,9 @@ fn check_walks_starts_the_handle(
 		Stmt::Expr(value) => match value {
 			Expr::MethodCall { receiver, method, args, .. } if args.len() == 0
 				&& f"{world.words.resolve(method)}" == "start" => match receiver {
-					Expr::Variable(word, _) => f"{world.words.resolve(word)}" == names[0],
-					else => false,
-				},
+				Expr::Variable(word, _) => f"{world.words.resolve(word)}" == names[0],
+				else => false,
+			},
 			else => false,
 		},
 		else => false,
@@ -364,7 +365,7 @@ fn check_walks_task(
 fn check_walks_task_untouched(
 	state: ref CheckState,
 	inner: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	walking: ref Walking,
 ) -> String? {
 	let mut values: Vec[Expr] = []
@@ -389,7 +390,7 @@ fn check_walks_task_untouched(
 fn check_walks_values_untouched(
 	state: ref CheckState,
 	mut values: Vec[Expr],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	walking: ref Walking,
 ) -> String? {
 	for value in values.drain() {
@@ -429,7 +430,7 @@ fn check_walks_values_untouched(
 fn check_walks_typed(
 	state: ref CheckState,
 	value: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	walking: ref Walking,
 ) -> collections::BTreeMap[String, String] {
 	let mut mentioned: collections::BTreeSet[String] = collections::BTreeSet()
@@ -445,8 +446,8 @@ fn check_walks_typed(
 			|| state.enums.contains_key(ty)
 			|| walking.own.types.contains_key(ty)
 			|| state.type_parameters.contains_key(ty) {
-				continue
-			}
+			continue
+		}
 		out.insert(name.clone(), ty)
 	}
 	return out
@@ -484,7 +485,7 @@ fn check_walks_untouched_warning(span: ref Span, call: String, inside: bool) -> 
 fn check_walks_task_operations(
 	state: ref CheckState,
 	inner: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	walking: ref Walking,
 ) -> Vec[Operation]? {
 	let mut stmts: Vec[Stmt] = []
@@ -527,7 +528,7 @@ fn check_walks_values_operations(
 	state: ref CheckState,
 	mut stmts: Vec[Stmt],
 	mut handles: collections::BTreeMap[String, CheckWalksHandle],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	walking: ref Walking,
 ) -> Vec[Operation]? {
 	let mut out: Vec[Operation] = []
@@ -586,7 +587,7 @@ fn check_walks_values_operations(
 fn check_walks_note_handle(
 	stmt: ref Stmt,
 	mut handles: collections::BTreeMap[String, CheckWalksHandle],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	walking: ref Walking,
 ) -> CheckWalksOpened? {
 	let (names, value) = match stmt {
@@ -673,7 +674,7 @@ fn check_walks_note_handle(
 
 /// Whether the `fs::open` a value calls, under a `?` or a `catch`, passes
 /// `append: true` as the literal.
-fn check_walks_appends(value: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+fn check_walks_appends(value: ref Expr, words: ref parsing::InternerContext) -> bool {
 	return match value {
 		Expr::Try(inner, _) => check_walks_appends(inner, words),
 		Expr::TryCatch { expr, .. } => check_walks_appends(expr, words),
@@ -700,7 +701,7 @@ fn check_walks_handle_door(
 	state: ref CheckState,
 	value: ref Expr,
 	handles: ref collections::BTreeMap[String, CheckWalksHandle],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	walking: ref Walking,
 ) -> CheckWalksDoor {
 	let (receiver, method, args, config) = match value {
@@ -791,7 +792,7 @@ enum CheckWalksDoor {
 fn check_walks_lock_door(
 	state: ref CheckState,
 	value: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	walking: ref Walking,
 ) -> CheckWalksDoor {
 	return match value {
@@ -840,7 +841,7 @@ fn check_walks_doors_over_locks(
 	value: ref Expr,
 	write: bool,
 	args: ref Vec[Expr],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	walking: ref Walking,
 ) -> CheckWalksDoor {
 	let mut mentions: collections::BTreeSet[String] = collections::BTreeSet()
@@ -879,7 +880,7 @@ fn check_walks_doors_over_locks(
 fn check_walks_lock_named(
 	state: ref CheckState,
 	arg: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> String? {
 	let name = match arg {
 		Expr::Variable(name, _) => words.resolve(name).clone(),
@@ -908,7 +909,7 @@ fn check_walks_resource_door(
 	receiver: ref Expr,
 	door: String,
 	config: ref Vec[ConfigArg],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	walking: ref Walking,
 ) -> CheckWalksDoor {
 	let name = match receiver {
@@ -922,8 +923,8 @@ fn check_walks_resource_door(
 	}
 	if !ty.contains("::")
 		&& (state.structs.contains_key(ty) || state.enums.contains_key(ty) || walking.own.types.contains_key(ty)) {
-			return CheckWalksDoor::NotADoor
-		}
+		return CheckWalksDoor::NotADoor
+	}
 	let owner = bound_owner(ty) ?? return CheckWalksDoor::NotADoor
 	let mut options: Vec[String] = []
 	for option in config {
@@ -1018,7 +1019,7 @@ fn check_walks_door_on(
 	receiver: ref Expr,
 	door: String,
 	args: ref Vec[Expr],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	walking: ref Walking,
 ) -> CheckWalksDoor {
 	let write = door == "set" || door == "update"
@@ -1089,7 +1090,7 @@ fn check_walks_door_on(
 fn check_walks_update_family(
 	lambda: ref Expr,
 	held: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> String {
 	return match lambda {
 		Expr::Closure { params, body, .. } => {
@@ -1119,7 +1120,7 @@ fn check_walks_assign_family(
 	target: ref Expr,
 	op: ref BinaryOp?,
 	written: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> String {
 	if !check_walks_is_the_value(target, value, words) {
 		return ""
@@ -1160,7 +1161,7 @@ fn check_walks_insert_family(
 	value: String,
 	written: ref Expr,
 	held: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> String {
 	let set = held == "collections::BTreeSet"
 		|| held == "collections::HashSet"
@@ -1177,8 +1178,8 @@ fn check_walks_insert_family(
 				|| config.len() != 0
 				|| !check_walks_is_the_value(receiver, value, words)
 				|| check_walks_reads_the_value(args[0], value, words) {
-					return ""
-				}
+				return ""
+			}
 			"insert"
 		},
 		else => "",
@@ -1201,7 +1202,7 @@ fn check_walks_held_name(lock: ref Ty) -> String {
 fn check_walks_is_the_value(
 	expr: ref Expr,
 	value: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return match expr {
 		Expr::Variable(name, _) => words.resolve(name) == value,
@@ -1213,7 +1214,7 @@ fn check_walks_is_the_value(
 fn check_walks_reads_the_value(
 	expr: ref Expr,
 	value: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
 	names_in(expr, words, named)
@@ -1525,7 +1526,7 @@ fn check_walks_statement_operations(
 	state: ref CheckState,
 	stmt: ref Stmt,
 	mut handles: collections::BTreeMap[String, CheckWalksHandle],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	walking: ref Walking,
 ) -> Vec[Operation]? {
 	match stmt {
@@ -1542,7 +1543,7 @@ fn check_walks_statement_operations(
 fn check_walks_statement_untouched(
 	state: ref CheckState,
 	stmt: ref Stmt,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	walking: ref Walking,
 ) -> String? {
 	let value = match stmt {
@@ -1687,8 +1688,8 @@ fn check_walks_window(
 			let again = task.repeats && stmt.span.start as i64 >= task.again
 			if (stmt.span.start < task.span.end && !again)
 				|| stmt.span.start as i64 >= task.until {
-					continue
-				}
+				continue
+			}
 			let changed = check_walks_changes_a_name(state, stmt.span, task.names)
 			if changed != null {
 				let (name, moved) = changed ?? ("", false)
@@ -1832,8 +1833,8 @@ impl CheckState {
 			while each < self.flow.changes_seen.len() && each < self.flow.changes_bound.len() {
 				if self.flow.changes_seen[each].1 >= from
 					&& moved.contains(self.flow.changes_bound[each].1) {
-						again = true
-					}
+					again = true
+				}
 				each += 1
 			}
 			// **Another task that names it may still read it** (D8): it
@@ -1949,8 +1950,8 @@ impl CheckState {
 					&& earlier.span.end <= later.span.end
 				if !itself
 					&& (!before || inside || held || later.span.start as i64 >= earlier.until) {
-						continue
-					}
+					continue
+				}
 				let noted = rows.len()
 				let mut clash: Verdict? = null
 				if itself {
@@ -2274,7 +2275,7 @@ impl CheckState {
 	fn a_code_alias(
 		ref self,
 		world: ref CheckWorld,
-		called: winnow_grammar::Symbol,
+		called: parsing::Symbol,
 		value: ref Expr,
 		typed: bool,
 	) -> CheckCodeAlias? sync {
@@ -2319,15 +2320,15 @@ impl CheckState {
 		let mut names: Vec[CheckCodeName] = []
 		let mut id = self.binding_id(name) ?? return names
 		let mut called = name.clone()
+		let first = self.facts.code_aliases.get(id) ?? return names
+		let origin: String = if first.parameter { first.origin.clone() } else { "" }
 		while true {
 			let alias = self.facts.code_aliases.get(id)
-			if alias == null && names.is_empty() {
-				return names
-			}
 			if (self.binding_id(called) ?? -1) == id {
 				names.push(CheckCodeName {
 					name: called.clone(),
 					id: if alias == null { -1 } else { id },
+					origin: origin.clone(),
 				})
 			}
 			let next = alias ?? return names
@@ -2371,7 +2372,11 @@ impl CheckState {
 					})
 					self.facts.code_alias_rebound.insert(at, again)
 				}
-				names = [CheckCodeName { name: deepest.name.clone(), id: -1 }]
+				names = [CheckCodeName {
+					name: deepest.name.clone(),
+					id: -1,
+					origin: deepest.origin.clone(),
+				}]
 			}
 		}
 		self.facts.code_alias_chains.insert(node, names)
@@ -2547,10 +2552,20 @@ impl CheckState {
 				continue
 			}
 			let from = f"{arg.caller}::{arg.handed}"
-			let kind = if arg.lambda {
+			// Run at most once, code is given away; a name used again after
+			// the call is lent on, unless a lambda is written around it.
+			let gives = arg.once
+				&& (arg.lambda
+						|| arg.once_here
+						|| arg.item
+						|| self.facts.kept_runs.contains_key(arg.node)
+						|| self.facts.fitted_run_code.contains_key(arg.node))
+			let kind = if gives {
+				7
+			} else if arg.lambda {
 				1
 			} else if arg.handed != "" && !at_once.contains(from) {
-				2
+				if arg.once && arg.arity >= 0 { arg.arity.saturating_add(10) } else { 2 }
 			} else if arg.handed != "" { 3 } else if arg.bound { 5 } else if arg.item { 6 } else {
 				4
 			}

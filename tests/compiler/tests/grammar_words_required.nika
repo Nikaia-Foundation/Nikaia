@@ -3,24 +3,24 @@
 // a table nobody can reach, so each call below is refused with NK1330, the
 // symbol in an element, a field, a variant, a variant's field, behind `?` and in a tuple.
 
-use std::winnow_grammar
+use std::parsing
 
 struct Named {
-    name: winnow_grammar::Symbol,
+    name: parsing::Symbol,
 }
 
 enum Word {
-    Plain(winnow_grammar::Symbol),
+    Plain(parsing::Symbol),
     Number(i64),
 }
 
 enum Tagged {
-    Tag { name: winnow_grammar::Symbol },
+    Tag { name: parsing::Symbol },
 }
 
 grammar Names {
     rule WS = " "* -> { }
-    entry rule names -> Vec[winnow_grammar::Symbol] = ns:ident+ eof -> { ns }
+    entry rule names -> Vec[parsing::Symbol] = ns:ident+ eof -> { ns }
     entry rule named -> Named = n:ident eof -> { Named { name: n } }
     entry rule word -> Word = n:ident eof -> { Word::Plain(n) }
     entry rule maybe -> Named? = n:ident eof -> { Named { name: n } }

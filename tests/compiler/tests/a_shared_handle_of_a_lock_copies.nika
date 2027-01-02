@@ -1,0 +1,22 @@
+// A copy of a `Shared` is one more handle to the same value, so a struct that
+// holds one copies whatever stands behind the handle, a lock too.
+struct Counter {
+	hits: Locked[i64],
+}
+
+struct Handle {
+	name: String,
+	counter: Shared[Counter],
+}
+
+fn twin(handle: ref Handle) -> Handle {
+	return handle.clone()
+}
+
+fn main() throws {
+	let handle = Handle { name: "a", counter: Shared(Counter { hits: Locked(1) }) }
+	let mut other = twin(handle)
+	other.name = "b"
+	other.counter.hits.set(2)
+	println(f"{handle.name} {other.name} {handle.counter.hits.get()}")
+}

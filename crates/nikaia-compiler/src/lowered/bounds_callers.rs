@@ -90,7 +90,7 @@ impl nikaia_std::block::DeepSize for CallersCall {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn bounds_callers_why(why: &str, function: &str, list: &str, text: &str, strict: bool, programs: &[&Program], texts: &[&winnow_grammar::InternerContext], files: &[BoundsCallerFile]) -> String {
+pub(crate) fn bounds_callers_why(why: &str, function: &str, list: &str, text: &str, strict: bool, programs: &[&Program], texts: &[&parsing::InternerContext], files: &[BoundsCallerFile]) -> String {
     let (said, first) = match why.split_once("\t") { Some(__nikaia_value) => __nikaia_value, None => { return callers_named(why, 0, function, programs, texts, files); } };
     #[allow(unused_mut)] let mut steps: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut visited: collections::BTreeSet<(i64, String)> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut steps = steps;
@@ -144,7 +144,7 @@ pub(crate) fn bounds_callers_why(why: &str, function: &str, list: &str, text: &s
     nikaia_std::__nikaia_sized_format!([__nikaia_f0 = said, __nikaia_f1 = path, __nikaia_f2 = end] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}: {}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2)
 }
 
-pub(crate) fn callers_step(programs: &[&Program], texts: &[&winnow_grammar::InternerContext], files: &[BoundsCallerFile], failed: &[CallersRefusal], visited: &collections::BTreeSet<(i64, String)>) -> Option<CallersStep> {
+pub(crate) fn callers_step(programs: &[&Program], texts: &[&parsing::InternerContext], files: &[BoundsCallerFile], failed: &[CallersRefusal], visited: &collections::BTreeSet<(i64, String)>) -> Option<CallersStep> {
     let mut first: Option<CallersStep> = None;
     for refusal in failed.iter() {
         for one in refusal.failed.iter() {
@@ -250,7 +250,7 @@ pub(crate) fn callers_paths(text: &str, param: &str) -> Vec<String> {
 }
 
 #[inline(always)]
-pub(crate) fn callers_named(reason: &str, at: i64, function: &str, programs: &[&Program], texts: &[&winnow_grammar::InternerContext], files: &[BoundsCallerFile]) -> String {
+pub(crate) fn callers_named(reason: &str, at: i64, function: &str, programs: &[&Program], texts: &[&parsing::InternerContext], files: &[BoundsCallerFile]) -> String {
     let gate = derived_named_beside();
     if !reason.contains(&*gate) { return nikaia_std::block::Text::from(reason.to_string()); }
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match files.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
@@ -282,7 +282,7 @@ pub(crate) fn callers_none(files: &[BoundsCallerFile], at: i64, function: &str, 
     nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(held.join(", ")), __nikaia_f1 = read] 71 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "they prove {}, and no claim on `{}` that would do here is proposed for them", __nikaia_f0, __nikaia_f1)
 }
 
-pub(crate) fn callers_call(programs: &[&Program], texts: &[&winnow_grammar::InternerContext], files: &[BoundsCallerFile], refusal: &CallersRefusal, node: i64) -> Option<CallersCall> {
+pub(crate) fn callers_call(programs: &[&Program], texts: &[&parsing::InternerContext], files: &[BoundsCallerFile], refusal: &CallersRefusal, node: i64) -> Option<CallersCall> {
     let program = match programs.get::<usize>(nikaia_std::count::of(refusal.file)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let words = match texts.get::<usize>(nikaia_std::count::of(refusal.file)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let file = match files.get::<usize>(nikaia_std::count::of(refusal.file)) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -290,7 +290,7 @@ pub(crate) fn callers_call(programs: &[&Program], texts: &[&winnow_grammar::Inte
         match &item.node {
             Item::Fn { name, args, body, .. } => {
                 let name = *name;
-                let named = nikaia_std::block::Text::from(words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
+                let named = nikaia_std::block::Text::from(words.resolve(&match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
                 let gate = bounds_report_gate(&file.gates, &named);
                 let found = callers_call_in(&named, &gate, args, body, words, &file.source, refusal, node);
                 if found.is_some() { return std::convert::identity(found); }
@@ -301,7 +301,7 @@ pub(crate) fn callers_call(programs: &[&Program], texts: &[&winnow_grammar::Inte
                     match &method.node {
                         Item::Fn { name, args, body, .. } => {
                             let name = *name;
-                            let named = nikaia_std::block::Text::from(words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
+                            let named = nikaia_std::block::Text::from(words.resolve(&match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
                             let gate = if trait_name.is_some() { bounds_report_of_a_trait() } else { bounds_report_gate(&file.gates, &named) };
                             let found = callers_call_in(&named, &gate, args, body, words, &file.source, refusal, node);
                             if found.is_some() { return std::convert::identity(found); }
@@ -317,7 +317,7 @@ pub(crate) fn callers_call(programs: &[&Program], texts: &[&winnow_grammar::Inte
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn callers_call_in(function: &str, gate: &str, args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext, source: &str, refusal: &CallersRefusal, node: i64) -> Option<CallersCall> {
+pub(crate) fn callers_call_in(function: &str, gate: &str, args: &[FnArg], body: &Block, words: &parsing::InternerContext, source: &str, refusal: &CallersRefusal, node: i64) -> Option<CallersCall> {
     for call in visited_in_block(body) {
         if node_key(call) != node { continue; }
         let handed = callers_handed(call);

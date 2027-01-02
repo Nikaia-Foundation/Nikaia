@@ -135,15 +135,18 @@ fn a_lambda_that_does_less_fits_a_type_that_allows_more() {
 /// `access` take and what costs nothing.
 #[test]
 fn a_run_parameter_lowers_to_a_closure_argument() {
-    // **A view of it** (Part I 5.4 C): `on_tick` only calls its handler, so the
-    // parameter is immediate and borrows, exactly as an ordinary parameter the
-    // body only reads does. The `&` used not to be written, which held for as
-    // long as nothing handed a handler **on** - and then `rustc` said *use of
-    // moved value* about a file nobody wrote.
-    let rust = lowered("fn on_tick(handler: fn() sync) { }\nfn main() { }\n");
+    // A handler run at most once is taken whole, as `FnOnce` (ADR-lambdas-v2
+    // D2); one that may run again is a view of it (Part I 5.4 C).
+    let once = lowered("fn on_tick(handler: fn() sync) { handler() }\nfn main() { }\n");
     assert!(
-        rust.contains("fn on_tick(handler: &mut impl ::core::ops::FnMut())"),
-        "{rust}"
+        once.contains("fn on_tick(handler: impl ::core::ops::FnOnce())"),
+        "{once}"
+    );
+    let twice =
+        lowered("fn on_tick(handler: fn() sync) {\n handler()\n handler()\n }\nfn main() { }\n");
+    assert!(
+        twice.contains("fn on_tick(handler: &mut impl ::core::ops::FnMut())"),
+        "{twice}"
     );
 }
 
@@ -185,7 +188,7 @@ fn throws_on_the_type_is_the_result_a_throws_function_has() {
     let plain = lowered("fn load(reader: fn(Path) -> Bytes sync throws) { }\nfn main() { }\n");
     assert!(
         plain.contains(
-            "&mut impl ::core::ops::FnMut(&Path) -> Result<Bytes, std::boxed::Box<dyn std::error::Error>>"
+            "impl ::core::ops::FnOnce(&Path) -> Result<Bytes, std::boxed::Box<dyn std::error::Error>>"
         ),
         "{plain}"
     );
@@ -196,14 +199,14 @@ fn throws_on_the_type_is_the_result_a_throws_function_has() {
     let run = lowered("fn load(reader: fn(Path) -> Bytes throws) { }\nfn main() { }\n");
     assert!(
         run.contains(
-            "&mut impl ::core::ops::AsyncFnMut(&Path) -> Result<Bytes, std::boxed::Box<dyn std::error::Error>>"
+            "impl ::core::ops::AsyncFnOnce(&Path) -> Result<Bytes, std::boxed::Box<dyn std::error::Error>>"
         ),
         "{run}"
     );
     let nothing = lowered("fn attempt(step: fn() sync throws) { }\nfn main() { }\n");
     assert!(
         nothing.contains(
-            "impl ::core::ops::FnMut() -> Result<(), std::boxed::Box<dyn std::error::Error>>"
+            "impl ::core::ops::FnOnce() -> Result<(), std::boxed::Box<dyn std::error::Error>>"
         ),
         "{nothing}"
     );
@@ -215,8 +218,8 @@ fn throws_on_the_type_is_the_result_a_throws_function_has() {
 ///
 /// **And the shape is the one the body asks for**
 /// ([ADR-277](../../../docs/specification/adr/adr-277.md) D11): `run` calls `f`
-/// and does not keep it, so the parameter is `impl AsyncFn() -> String` and the
-/// lambda an `async` closure — 1.37 ns/call against the box's 11.99, on a
+/// once and does not keep it, so the parameter is `impl AsyncFnOnce() -> String`
+/// and the lambda an `async` closure — 1.37 ns/call against the box's 11.99, on a
 /// 0.31 floor. What this test asserted before that record — that the program
 /// lowers rather than being refused — is D2 and holds either way.
 #[test]
@@ -228,13 +231,13 @@ fn a_lambda_that_pauses_fits_a_parameter_that_allows_pausing() {
     // to return an error here rather than write anything.
     let rust = lowered(source);
     assert!(
-        rust.contains("fn run(f: &mut impl ::core::ops::AsyncFnMut() -> String)"),
-        "a run parameter takes the bound, and a view of it: {rust}"
+        rust.contains("fn run(f: impl ::core::ops::AsyncFnOnce() -> String)"),
+        "a run parameter takes the bound: {rust}"
     );
     // **No `move`**, which is Part I 5.4 A: a lambda handed to a parameter the
     // body only calls borrows what it captures.
     assert!(
-        rust.contains("run(&mut async || {"),
+        rust.contains("run(async || {"),
         "and the lambda is an `async` closure: {rust}"
     );
     assert!(

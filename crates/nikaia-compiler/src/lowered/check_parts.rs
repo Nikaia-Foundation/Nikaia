@@ -20,13 +20,13 @@ impl CheckState {
         match part {
             Expr::Variable(written, _) => {
                 let written = *written;
-                name = nikaia_std::block::Text::from(world.words.resolve(written).to_string());
+                name = nikaia_std::block::Text::from(world.words.resolve(&written).to_string());
             },
             Expr::Path(parts, _) => {
                 let mut texts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
                 texts.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for one in parts.iter() {
                     let one = *one;
-                    texts.push_in(nikaia_std::block::Text::from(world.words.resolve(one).to_string()), nikaia_std::block::place::Block);
+                    texts.push_in(nikaia_std::block::Text::from(world.words.resolve(&one).to_string()), nikaia_std::block::place::Block);
                 }
                 name = nikaia_std::block::Text::from(texts.join("::"));
             },
@@ -41,13 +41,13 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_field_that_is_code(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, method: winnow_grammar::Symbol) -> Option<Ty> {
+    pub(crate) fn a_field_that_is_code(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, method: parsing::Symbol) -> Option<Ty> {
         let mut name: String = String::from("");
         match on {
             Ty::Named { name: written, .. } => { name = nikaia_std::block::Text::from(written.to_string()); },
             _ => { return None; },
         }
-        let method = nikaia_std::block::Text::from(world.words.resolve(method).to_string());
+        let method = nikaia_std::block::Text::from(world.words.resolve(&method).to_string());
         if resolve_call(world, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = method] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)).is_some() { return None; }
         let fields = match self.fields_of(world, &name) { Some(__nikaia_value) => __nikaia_value, None => return None };
         for field in fields.iter() {

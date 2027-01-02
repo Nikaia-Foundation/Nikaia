@@ -8,6 +8,7 @@
 // carry each precondition's check, and how a claim no walk reached is held.
 
 use std::collections
+use std::parsing
 use logic
 
 /// What the passes make beside the walk's own answers.
@@ -42,7 +43,7 @@ fn prover_called_properties(own: ref Ledger) -> collections::BTreeSet[String] {
 pub fn prover_passes(
 	mut walk: ProverWalk,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -444,7 +445,7 @@ fn checked_through(
 fn hold_unreached(
 	mut walk: ProverWalk,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	let mut tests: Vec[(i64, i64)] = []
 	for item in program.items {

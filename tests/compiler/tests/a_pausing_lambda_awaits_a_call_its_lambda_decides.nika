@@ -1,0 +1,55 @@
+// A call whose `sync` its lambda decides, written in the lambda of another such
+// call: both wait where the code handed in pauses.
+use std::time
+
+struct Core {
+	seen: i64,
+}
+
+impl Core {
+	fn step(mut self, item: fn(n: i64) -> i64) -> i64 sync(item) {
+		self.seen += 1
+		return item(self.seen)
+	}
+
+	fn run(mut self, act: fn(mut core: Core, n: i64) -> i64) -> i64 sync(act) {
+		return act(self, 1)
+	}
+
+	// The lambda hands the parameter of the function around it on.
+	fn all(mut self, item: fn(n: i64) -> i64) -> i64 sync(item) {
+		return self.run(fn(mut core, _n) { core.step(item) })
+	}
+
+	// The same through a free function.
+	fn through(mut self, item: fn(n: i64) -> i64) -> i64 sync(item) {
+		return self.run(fn(mut core, _n) { one(core, item) })
+	}
+
+	// The lambda calls it in a lambda of its own.
+	fn inner(mut self, item: fn(n: i64) -> i64) -> i64 sync(item) {
+		return self.run(fn(mut core, _n) { core.step(fn(n) { item(n) }) })
+	}
+}
+
+fn one(mut core: Core, item: fn(n: i64) -> i64) -> i64 sync(item) {
+	return core.step(item)
+}
+
+fn waited(n: i64) -> i64 {
+	time::sleep(1.millis())
+	return n * 10
+}
+
+// Nothing here pauses, so nothing here is awaited.
+fn plain(mut core: Core) -> i64 sync {
+	return core.all(fn(n) { n * 100 }) + core.through(fn(n) { n }) + core.inner(fn(n) { n })
+}
+
+fn main() throws {
+	let mut core = Core { seen: 0 }
+	println(core.all(fn(n) { waited(n) }))
+	println(core.through(fn(n) { waited(n) }))
+	println(core.inner(fn(n) { waited(n) }))
+	println(plain(core))
+}

@@ -1,0 +1,50 @@
+// A free function whose `sync` its lambda decides hands that lambda on to a
+// method, which has the pausing form only. The lambda may fail: what it throws
+// comes back whether it pauses or not.
+use std::time
+
+struct Core {
+	seen: i64,
+}
+
+enum Wrong { Big(i64) }
+
+impl Error for Wrong {
+	fn message(self) -> String {
+		return match self { Wrong::Big(n) => f"{n} is too big" }
+	}
+}
+
+impl Core {
+	fn step(mut self, item: fn(n: i64) -> i64 throws) -> i64 sync(item) throws {
+		self.seen += 1
+		return item(self.seen)
+	}
+}
+
+fn one(mut core: Core, item: fn(n: i64) -> i64 throws) -> i64 sync(item) throws {
+	return core.step(item)
+}
+
+fn small(n: i64) -> i64 throws {
+	if n > 2 { throw Wrong::Big(n) }
+	return n
+}
+
+fn waited(n: i64) -> i64 throws {
+	time::sleep(1.millis())
+	return small(n) * 10
+}
+
+// Nothing here pauses, so nothing here is awaited.
+fn plain(mut core: Core) -> i64 sync throws {
+	return one(core, fn(n) { small(n) })
+}
+
+fn main() throws {
+	let mut core = Core { seen: 0 }
+	println(plain(core))
+	println(one(core, fn(n) { waited(n) }))
+	println(plain(core) catch { println(error.message()); -1 })
+	println(one(core, fn(n) { waited(n) }) catch { println(error.message()); -1 })
+}

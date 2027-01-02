@@ -48,6 +48,7 @@
 
 use crate::parser::Parsed;
 use nikaia_compiler::text_tiers_write::{TierBeside, tier_alone, tier_beside, tier_refine};
+use nikaia_compiler::ty::{Ledger, MethodIndex, method_index};
 use nikaia_std::block::names::String;
 use std::collections::BTreeMap;
 
@@ -75,7 +76,8 @@ pub fn refine_package(files: &mut [&mut Parsed], beneath: BTreeMap<String, bool>
 /// What `refine_package` reads of the files (`tier_beside`).
 pub fn beside_fields(files: &[&Parsed], beneath: BTreeMap<String, bool>) -> TierBeside {
     let views: Vec<_> = files.iter().map(|parsed| parsed.view()).collect();
-    tier_beside(&views, beneath)
+    let (library, methods) = std_functions();
+    tier_beside(&views, beneath, library, methods)
 }
 
 /// What the methods of other packages' files hand back (`tier_beneath_views`).
@@ -84,15 +86,20 @@ pub fn beneath_views<'a>(files: impl Iterator<Item = &'a Parsed>) -> BTreeMap<St
     nikaia_compiler::text_tiers::tier_beneath_views(&views)
 }
 
-/// One file, against the published fields of its package's files
-/// (`tier_refine`), with `std`'s ledger.
-pub fn refine_with(parsed: &mut Parsed, beside: &TierBeside) {
+/// `std`'s ledger and its methods by name.
+fn std_functions() -> (&'static Ledger, &'static MethodIndex) {
     let library = crate::build_state::std_ledger();
     // Built once: every proved condition is parsed and refined here, and
     // `std`'s ledger never changes, so neither does its index.
-    static METHODS: std::sync::OnceLock<nikaia_compiler::ty::MethodIndex> =
-        std::sync::OnceLock::new();
-    let methods = METHODS.get_or_init(|| nikaia_compiler::ty::method_index(library));
+    static METHODS: std::sync::OnceLock<MethodIndex> = std::sync::OnceLock::new();
+    let methods = METHODS.get_or_init(|| method_index(library));
+    (library, methods)
+}
+
+/// One file, against the published fields of its package's files
+/// (`tier_refine`), with `std`'s ledger.
+pub fn refine_with(parsed: &mut Parsed, beside: &TierBeside) {
+    let (library, methods) = std_functions();
     let refined = tier_refine(
         &mut parsed.program,
         &parsed.interner,

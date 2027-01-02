@@ -1,0 +1,46 @@
+use compiler_tests
+
+// A combinator of another file and package that writes `Mode[E]::Back(_)` takes
+// each caller's own error (ADR-generic-enums-v1 D9, #6299), and a caller names
+// the type with its package, `compiler_tests::BesideMode[i64]::Back(n)`.
+fn said(rule: fn() -> i64 sync throws) -> String sync {
+	let got = rule() catch {
+		match error {
+			compiler_tests::BesideMode[i64]::Back(n) => { return f"back {n}" },
+			compiler_tests::BesideSlow[i64] { n } => { return f"slow {n}" },
+			else => { return error.message() },
+		}
+	}
+	return f"{got}"
+}
+
+fn number() -> i64 sync throws {
+	throw compiler_tests::BesideMode::Back(3)
+}
+
+fn text() -> i64 sync throws {
+	throw compiler_tests::BesideMode::Back("k")
+}
+
+fn main() throws {
+	let one: i64 = 1
+	let empty: String = ""
+	let first = compiler_tests::beside_alternative(number, one)
+	println(first == null)
+	let second = compiler_tests::beside_alternative(text, empty)
+	println(second == null)
+	let kept = compiler_tests::beside_alternative(fn() { 4 }, "")
+	println(kept ?? 0)
+	let other = compiler_tests::beside_alternative(text, one) catch {
+		println(f"passed on: {error.message()}")
+		null
+	}
+	println(other == null)
+	println(compiler_tests::beside_through(text, empty) + compiler_tests::beside_through(
+		number,
+		one,
+	))
+	println(said(fn() { throw compiler_tests::BesideMode::Back(9) }))
+	println(said(fn() { throw compiler_tests::BesideMode::Back("nine") }))
+	println(said(fn() { throw compiler_tests::BesideSlow { n: 8 } }))
+}

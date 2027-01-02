@@ -1,0 +1,49 @@
+// An arm that names a plain error enum over what handed-in code fails with
+// gives the type its parts are read with: `e` is a `Told?` here, and goes on
+// as one.
+
+struct Told { n: i64 }
+
+enum Failing { Back(Told?), Cut(Told?), Stop }
+
+impl Error for Failing {
+	fn message(self) -> String {
+		return "failing"
+	}
+}
+
+enum Tried { Taken, Over, Failed(Failing) }
+
+fn try_item[S](mut s: S, n: i64, item: fn(mut s: S, n: i64) -> bool throws) -> Tried sync(item) throws {
+	let more = item(s, n) catch {
+		match error {
+			Failing::Stop => return Tried::Failed(Failing::Stop),
+			Failing::Back(e) => return Tried::Failed(Failing::Back(e)),
+			Failing::Cut(e) => return Tried::Failed(Failing::Cut(e)),
+			else => throw error,
+		}
+	}
+	return if more { Tried::Taken } else { Tried::Over }
+}
+
+fn shown(tried: Tried) -> String {
+	return match tried {
+		Tried::Taken => f"taken",
+		Tried::Over => f"over",
+		Tried::Failed(Failing::Back(e)) => f"back {e?.n ?? 0}",
+		Tried::Failed(Failing::Cut(e)) => f"cut {e?.n ?? 0}",
+		Tried::Failed(Failing::Stop) => f"stop",
+	}
+}
+
+fn counted(mut seen: Vec[i64], n: i64) -> bool {
+	seen.push(n)
+	return n == 1
+}
+
+fn main() throws {
+	let mut seen: Vec[i64] = []
+	println(shown(try_item(seen, 1, fn(mut seen, n) { counted(seen, n) })))
+	println(shown(try_item(seen, 2, fn(mut seen, n) { counted(seen, n) })))
+	println(seen.len())
+}

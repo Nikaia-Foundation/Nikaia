@@ -286,7 +286,7 @@ pub mod builtins {
 }
 pub mod codegen {
     #[allow(unused_imports)]
-    pub use super::{is_template, generate_rust, Codegen, codegen_new, q, ident, joined, each_followed, each_preceded, concat, ty_toks, expr_toks, usize_lit, u8_lit, u64_lit, bool_lit, str_lit, lit_str, lit_char, lit_byte_str, display, generic_params, where_predicates, is_lifetime_param, type_param_name, path_get_ident, path_is_ident, path_segments, str_or_char_value, rustc_display};
+    pub use super::{is_template, does_nothing, generate_rust, Codegen, called, no_step, ok, ok_type, reported, ok_unit, dropped, thrown, ident_path, entered, count_lit, byte_str, codegen_new, q, ident, joined, each_followed, each_preceded, concat, ty_toks, expr_toks, usize_lit, i64_lit, u8_lit, u64_lit, bool_lit, str_lit, lit_str, lit_char, lit_byte_str, display, generic_params, where_predicates, is_lifetime_param, type_param_name, path_get_ident, path_is_ident, path_segments, str_or_char_value, rustc_display};
 }
 pub mod codegen_edge {
     #[allow(unused_imports)]
@@ -294,7 +294,7 @@ pub mod codegen_edge {
 }
 pub mod codegen_expr {
     #[allow(unused_imports)]
-    pub use super::{alt_of, compile_error, set_binding, replace_type, ScanSet, substitute_pattern, get_inner_binding};
+    pub use super::{choice_of, byte_set_lit, compile_error, set_binding, replace_type, ScanSet, substitute_pattern, get_inner_binding, literal_named, boxed, unboxed};
 }
 pub mod codegen_fields {}
 pub mod codegen_fixed {
@@ -306,7 +306,7 @@ pub mod codegen_stream {}
 pub mod codegen_variants {}
 pub mod first_bytes {
     #[allow(unused_imports)]
-    pub use super::{ByteSet, byte_set, FirstBytes, first_bytes_new};
+    pub use super::{ByteSet, byte_set, Next, next_nothing, FirstBytes, first_bytes_new};
 }
 pub mod frame {
     #[allow(unused_imports)]
@@ -346,7 +346,7 @@ pub mod streams {
 }
 pub mod transplant {
     #[allow(unused_imports)]
-    pub use super::{macro_spans, replace_spans};
+    pub use super::{macro_spans, replace_spans, with_input_calls};
 }
 pub mod validator {
     #[allow(unused_imports)]
@@ -356,4 +356,4 @@ pub mod validator {
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "7e8cd875cc9ee59ef306dd2113f698d6c6acc49475d6ec2458fba03b9f15cc6a";
+pub const LOWERED_DIGEST: &str = "d55d97a52a598c07a50ea0b723c9fd41bdf70c77bac81f3f0504322f821fc392";

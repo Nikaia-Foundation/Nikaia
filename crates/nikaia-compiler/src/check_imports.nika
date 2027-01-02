@@ -6,6 +6,7 @@
 // the findings go where the walk's other findings go.
 
 use std::collections
+use std::parsing
 
 /// **`std` modules a page or a record names and this compiler does not describe
 /// yet** ([Part III C.4](../../docs/specification/30-nikaia-tooling.md)).
@@ -120,7 +121,7 @@ impl CheckState {
 	fn an_import_that_brings_a_name_in(
 		ref mut self,
 		world: ref CheckWorld,
-		path: ref Vec[winnow_grammar::Symbol],
+		path: ref Vec[parsing::Symbol],
 		span: ref Span,
 	) sync {
 		let mut segments: Vec[String] = []

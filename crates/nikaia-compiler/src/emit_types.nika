@@ -7,6 +7,7 @@
 // Methods of `EmitState`; `EmitWorld` is the file's names and `std`'s ledger.
 
 use std::collections
+use std::parsing
 
 /// The last segment of a path: `a::b::c` is `c`.
 fn emit_base(name: String) -> String {
@@ -17,7 +18,7 @@ fn emit_base(name: String) -> String {
 	return last
 }
 
-fn emit_segments(world: ref EmitWorld, path: ref Vec[winnow_grammar::Symbol]) -> Vec[String] {
+fn emit_segments(world: ref EmitWorld, path: ref Vec[parsing::Symbol]) -> Vec[String] {
 	let mut out: Vec[String] = []
 	for symbol in path {
 		out.push(world.words.resolve(symbol).clone())
@@ -105,7 +106,7 @@ impl EmitState {
 	fn boxed_part(
 		ref self,
 		world: ref EmitWorld,
-		path: ref Vec[winnow_grammar::Symbol],
+		path: ref Vec[parsing::Symbol],
 		at: i64,
 	) -> bool {
 		if path.len() < 2 {
@@ -123,8 +124,8 @@ impl EmitState {
 	fn boxed_field(
 		ref self,
 		world: ref EmitWorld,
-		path: ref Vec[winnow_grammar::Symbol],
-		field: winnow_grammar::Symbol,
+		path: ref Vec[parsing::Symbol],
+		field: parsing::Symbol,
 	) -> bool {
 		if path.len() < 2 {
 			return false
@@ -140,7 +141,7 @@ impl EmitState {
 	/// whole of it.
 	fn looks_inside_a_box(ref self, world: ref EmitWorld, pattern: ref MatchPattern) -> bool {
 		return match pattern {
-			MatchPattern::Tuple { path, parts } => self.looks_inside_parts(world, path, parts),
+			MatchPattern::Tuple { path, parts, .. } => self.looks_inside_parts(world, path, parts),
 			MatchPattern::Named { path, fields, .. } => self.looks_inside_fields(
 				world,
 				path,
@@ -154,7 +155,7 @@ impl EmitState {
 	fn looks_inside_parts(
 		ref self,
 		world: ref EmitWorld,
-		path: ref Vec[winnow_grammar::Symbol],
+		path: ref Vec[parsing::Symbol],
 		parts: ref Vec[MatchPattern],
 	) -> bool {
 		for at in 0..<parts.len() {
@@ -171,7 +172,7 @@ impl EmitState {
 	fn looks_inside_fields(
 		ref self,
 		world: ref EmitWorld,
-		path: ref Vec[winnow_grammar::Symbol],
+		path: ref Vec[parsing::Symbol],
 		fields: ref Vec[PatternField],
 	) -> bool {
 		for field in fields {
@@ -199,7 +200,7 @@ impl EmitState {
 	}
 
 	/// Whether a name is a type that holds a view or carries a tether.
-	pub fn borrows(ref self, world: ref EmitWorld, name: winnow_grammar::Symbol) -> bool {
+	pub fn borrows(ref self, world: ref EmitWorld, name: parsing::Symbol) -> bool {
 		let text = world.words.resolve(name)
 		return self.borrowing.contains(text) || self.tethered.contains(text)
 	}
@@ -339,7 +340,7 @@ impl EmitState {
 	/// The name a call's callee is written with where it is a variable.
 	fn called_name(
 		ref self,
-		words: ref winnow_grammar::InternerContext,
+		words: ref parsing::InternerContext,
 		func: ref Expr,
 	) -> String {
 		match func {
@@ -352,7 +353,7 @@ impl EmitState {
 	}
 
 	/// The `#[derive]` line of a struct or an enum.
-	pub fn derives(ref self, world: ref EmitWorld, name: winnow_grammar::Symbol) -> String {
+	pub fn derives(ref self, world: ref EmitWorld, name: parsing::Symbol) -> String {
 		let text = world.words.resolve(name).clone()
 		let mut parts: Vec[String] = ["Debug"]
 		// **A type holding a handle that does not copy is no `Clone`**

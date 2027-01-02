@@ -1,0 +1,18 @@
+struct Slow[T] { n: T }
+
+impl[T] Error for Slow[T] {
+	fn message(self) -> String {
+		return "slow"
+	}
+}
+
+fn digit(n: i64) -> i64 throws {
+	if n == 0 {
+		throw Slow { n: 3 }
+	}
+	return n
+}
+
+fn main() throws {
+	println(digit(0) catch { match error { Slow { n } => n } })
+}

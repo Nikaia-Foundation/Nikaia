@@ -75,6 +75,7 @@
 // ordinary case and its body is not walked.
 
 use std::collections
+use std::parsing
 
 /// The entries that open a lock, by their ledger keys (ADR-281 D10). A closed
 /// list, like `touch`'s kinds and for the same reason: a name this does not
@@ -156,7 +157,7 @@ fn stored_reaches(
 /// under the key the ledger uses. `calls` is the checker's answer by that key.
 fn unit_reaches(
 	items: ref Vec[Spanned[Item]],
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	unaliased: fn(ref String) -> String sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	calls: ref collections::BTreeMap[String, BodyCalls],
@@ -262,7 +263,7 @@ fn outside_a_task(calls: ref CheckMethodCalls) -> BodyCalls {
 /// function field it is stored in (ADR-230 D1).
 pub fn free_calls(
 	body: ref Block,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	unaliased: fn(ref String) -> String sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> collections::BTreeSet[String] {
@@ -276,7 +277,7 @@ pub fn free_calls(
 /// type is everything but the last segment.
 fn declared_types(
 	items: ref Vec[Spanned[Item]],
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	mut declared: collections::BTreeSet[String],
 ) {
 	for item in items {
@@ -313,9 +314,9 @@ fn locking_of(
 // is a method; the anonymous constructor of Part I 4.2 is `new`, which a
 // caller reaches as `Type::new`.
 fn key_of_function(
-	name: ref winnow_grammar::Symbol?,
+	name: ref parsing::Symbol?,
 	owner: String,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 ) -> String {
 	let symbol = name ?? return with_owner(owner, "new")
 	return with_owner(owner, names.resolve(symbol))
@@ -333,7 +334,7 @@ fn with_owner(owner: String, own: String) -> String {
 fn body_reaches(
 	body: ref Block,
 	calls: ref BodyCalls?,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	unaliased: fn(ref String) -> String sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> Reaches {
@@ -364,7 +365,7 @@ fn resolved_into(calls: ref BodyCalls?, with_fields: bool, mut reaches: Reaches)
 
 fn rules_reaches(
 	def: ref GrammarDef,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	unaliased: fn(ref String) -> String sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	calls: ref collections::BTreeMap[String, BodyCalls],
@@ -395,7 +396,7 @@ fn rules_reaches(
 // call** (ADR-281), so it is named here where every other free call is.
 fn walk_calls(
 	block: ref Block,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	unaliased: fn(ref String) -> String sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	mut reaches: Reaches,

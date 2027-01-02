@@ -7,7 +7,7 @@ pub(crate) const COMPARE_CONTAINERS: [&str; 15] = ["Vec", "List", "Array", "Opti
 
 pub fn compares_by_itself(name: &str) -> bool { nikaia_std::list::contains(&COMPARE_PLAIN, &name) || nikaia_std::list::contains(&COMPARE_CONTAINERS, &name) }
 
-pub(crate) const COMPARE_UNCOPIED: [&str; 13] = ["TaskHandle", "task::ChildHandle", "Locked", "SharedMut", "net::Connection", "net::Listener", "fs::File", "process::Child", "channel::Sender", "channel::Receiver", "channel::Reply", "channel::Answer", "io::Stream"];
+pub(crate) const COMPARE_UNCOPIED: [&str; 16] = ["TaskHandle", "task::ChildHandle", "Locked", "SharedMut", "net::Connection", "net::Listener", "fs::File", "process::Child", "channel::Sender", "channel::Receiver", "channel::Reply", "channel::Answer", "io::Stream", "mem::Room", "mem::Texts", "mem::Checked"];
 
 pub(crate) const COMPARE_UNORDERED: [&str; 7] = ["Set", "collections::HashMap", "collections::HashSet", "HashMap", "HashSet", "TrustedMap", "TrustedSet"];
 
@@ -117,6 +117,7 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
             return nikaia_std::list::contains(&own, &"Clone");
         }
         if nikaia_std::list::contains(&COMPARE_UNCOPIED, &name) { return false; }
+        if name == "Shared" { return true; }
         let mut key = nikaia_std::block::Text::from(name.to_string());
         if !args.is_empty() {
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -450,7 +451,7 @@ impl CheckState {
         };
         if !hull { return; }
         let bound = match target {
-            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
+            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(&name).to_string()) },
             _ => return,
         };
         let note: String = String::from("Changing shared state goes through a method that takes the lock.");
@@ -516,17 +517,17 @@ impl CheckState {
 }
 
 #[inline(always)]
-pub(crate) fn compare_wrapped_by_the_tiers(body: &Expr, name: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn compare_wrapped_by_the_tiers(body: &Expr, name: &str, words: &parsing::InternerContext) -> bool {
     for expr in visited_in_expr(body) {
         match expr {
             Expr::MethodCall { receiver, method, args, config, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                let called = words.resolve(method);
+                let called = words.resolve(&method);
                 if !args.is_empty() || !config.is_empty() || called != "into_either" && called != "into_either_maybe" { continue; }
                 match receiver {
                     Expr::Variable(read, _) => {
                         let read = *read;
-                        if words.resolve(read) == name { return true; }
+                        if words.resolve(&read) == name { return true; }
                     },
                     _ => { },
                 }
@@ -675,7 +676,7 @@ pub(crate) fn compare_language_impls(asking: &CheckComparable<'_, '_, '_, '_, '_
     refused
 }
 
-pub(crate) fn compare_language_impl(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, here: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, trait_name: Option<winnow_grammar::Symbol>, target: &Type, words: &[String], span: &Span) -> Option<CheckFinding> {
+pub(crate) fn compare_language_impl(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, here: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, trait_name: Option<parsing::Symbol>, target: &Type, words: &[String], span: &Span) -> Option<CheckFinding> {
     let symbol = match trait_name { Some(__nikaia_value) => __nikaia_value, None => return None };
     let trait_text = here.text(symbol);
     if trait_text != "Eq" && trait_text != "Ord" && trait_text != "Hash" && trait_text != "Iterator" || asking.own.traits.contains_key(nikaia_std::index::as_text(&trait_text)) { return None; }

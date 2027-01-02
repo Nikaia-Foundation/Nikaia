@@ -7,7 +7,9 @@
 // library's, what an `impl` says about a method, a refusal with its place, the
 // build's settings as booleans, and the two halves `Flow` splits into.
 
-/// Where a statement stands in the body it is in (ADR-grammar-lowering-v1 D2's "the lowering
+use std::parsing
+
+/// Where a statement stands in the body it is in (ADR-grammar-lowering-v2 D2's "the lowering
 /// never guesses a meaning"): not a value position, a value, or a value that
 /// may be a `return`.
 pub enum EmitTail {
@@ -417,9 +419,12 @@ pub struct EmitScope {
 	/// name itself, else in a local each read takes it out of
 	/// (`emit_core_caught.nika`), and the name it is read by.
 	pub caught_slot: i64,
+	/// **What is caught is the caller's type** (`HELD`, #6300), and no box:
+	/// each arm asks it for its member.
+	pub caught_held: bool,
 	pub caught_name: String,
 	pub bound: String,
-	pub changed: Vec[winnow_grammar::Symbol],
+	pub changed: Vec[parsing::Symbol],
 	/// **The channel a group's tasks fail in** (ADR-346 D7), and the
 	/// function whose channel it is (`""` where it is the box): set where the
 	/// group opens, and carried into its lambdas.
@@ -434,9 +439,23 @@ pub struct EmitScope {
 	/// set of a lambda a `std` step fails through, which `channel` carries and
 	/// no `function` names.
 	pub fails_with: Vec[String],
+	/// **The function around code of its own that is written `async`** (#5900):
+	/// a lambda that pauses, a task, a race's arm. A call whose `sync` its
+	/// lambda decides is awaited there, though `function` names none, and one
+	/// that closes a pausing cycle is boxed. `""` where the code is boxed
+	/// itself; null where nothing is awaited but in the function's own body.
+	pub awaits_in: String?,
 }
 
 impl EmitScope {
+	/// The function a call here is made in, for the cycles it may close.
+	pub fn caller(self) -> String {
+		if self.function != "" {
+			return self.function.clone()
+		}
+		return self.awaits_in?.clone() ?? ""
+	}
+
 	/// Nothing around: the opaque channel, no names.
 	pub fn plain() -> EmitScope {
 		return EmitScope {
@@ -447,6 +466,7 @@ impl EmitScope {
 			caught_member: null,
 			caught_boxed: [],
 			caught_slot: 0,
+			caught_held: false,
 			caught_name: "",
 			bound: "",
 			changed: [],
@@ -454,6 +474,7 @@ impl EmitScope {
 			tasks_function: "",
 			either_rule: false,
 			fails_with: [],
+			awaits_in: null,
 		}
 	}
 }

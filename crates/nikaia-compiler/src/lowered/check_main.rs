@@ -3,21 +3,21 @@
 
 pub(crate) fn main_word_type(name: &str) -> bool { name == "int" || is_whole_number(name) || name == "f64" || name == "bool" || name == "String" }
 
-pub(crate) fn main_refused_type(ty: &Type, words: &winnow_grammar::InternerContext, last: bool) -> Option<String> {
+pub(crate) fn main_refused_type(ty: &Type, words: &parsing::InternerContext, last: bool) -> Option<String> {
     if ty.is_view || ty.is_mut { return Some(String::from("a `ref` parameter")); }
-    let name = words.resolve(ty.name);
+    let name = words.resolve(&ty.name);
     if ty.is_tuple || (*ty.code).is_some() || ty.count.is_some() { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = main_written_type(ty, words)] 4 + nikaia_std::block::room(__nikaia_f0), "a `{}`", __nikaia_f0)); }
     if name == "Vec" && ty.generics.len() == 1 && !ty.is_nullable {
         if !last { return Some(String::from("a `Vec` that is not the last subject parameter")); }
         let item = unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) };
-        if item.is_nullable || !item.generics.is_empty() || item.is_view || item.is_tuple || !main_word_type(words.resolve(item.name)) { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = main_written_type(ty, words)] 4 + nikaia_std::block::room(__nikaia_f0), "a `{}`", __nikaia_f0)); }
+        if item.is_nullable || !item.generics.is_empty() || item.is_view || item.is_tuple || !main_word_type(words.resolve(&item.name)) { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = main_written_type(ty, words)] 4 + nikaia_std::block::room(__nikaia_f0), "a `{}`", __nikaia_f0)); }
         return None;
     }
     if !ty.generics.is_empty() || !main_word_type(name) { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = main_written_type(ty, words)] 4 + nikaia_std::block::room(__nikaia_f0), "a `{}`", __nikaia_f0)); }
     None
 }
 
-pub(crate) fn main_never_written(ty: &Type, words: &winnow_grammar::InternerContext) -> bool { words.resolve(ty.name) == "never" && ty.generics.is_empty() && !ty.is_nullable && !ty.is_view && !ty.is_tuple }
+pub(crate) fn main_never_written(ty: &Type, words: &parsing::InternerContext) -> bool { words.resolve(&ty.name) == "never" && ty.generics.is_empty() && !ty.is_nullable && !ty.is_view && !ty.is_tuple }
 
 pub(crate) fn main_option_word(name: &str) -> String { nikaia_std::block::Text::from(name.replace('_', "-")) }
 
@@ -27,7 +27,7 @@ pub(crate) fn main_may_read(state: &CheckState, world: &CheckWorld<'_, '_, '_, '
         match each {
             Expr::Variable(symbol, _) => {
                 let symbol = *symbol;
-                if world.words.resolve(symbol) == name && !state.facts.declared.contains_key(&node_key(each)) { return true; }
+                if world.words.resolve(&symbol) == name && !state.facts.declared.contains_key(&node_key(each)) { return true; }
             },
             Expr::StructLit { fields, .. } => { if main_shorthand(world, fields, name) { return true; } },
             Expr::With { fields, .. } => { if main_shorthand(world, fields, name) { return true; } },
@@ -38,7 +38,7 @@ pub(crate) fn main_may_read(state: &CheckState, world: &CheckWorld<'_, '_, '_, '
     false
 }
 
-pub(crate) fn main_shorthand(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, fields: &[FieldInit], name: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { field.value.is_none() && world.words.resolve(field.name) == name }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+pub(crate) fn main_shorthand(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, fields: &[FieldInit], name: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { field.value.is_none() && world.words.resolve(&field.name) == name }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -63,8 +63,8 @@ impl CheckState {
             }
         }
         let mut params: Vec<(String, bool)> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        params.reserve_in(args.iter().size_hint().0, nikaia_std::block::place::Block); for arg in args.iter() { params.push_in((nikaia_std::block::Text::from(world.words.resolve(arg.name).to_string()), false), nikaia_std::block::place::Block); }
-        params.reserve_in(config.iter().size_hint().0, nikaia_std::block::place::Block); for option in config.iter() { params.push_in((nikaia_std::block::Text::from(world.words.resolve(option.name).to_string()), true), nikaia_std::block::place::Block); }
+        params.reserve_in(args.iter().size_hint().0, nikaia_std::block::place::Block); for arg in args.iter() { params.push_in((nikaia_std::block::Text::from(world.words.resolve(&arg.name).to_string()), false), nikaia_std::block::place::Block); }
+        params.reserve_in(config.iter().size_hint().0, nikaia_std::block::place::Block); for option in config.iter() { params.push_in((nikaia_std::block::Text::from(world.words.resolve(&option.name).to_string()), true), nikaia_std::block::place::Block); }
         for (param, option) in params.iter() {
             let option = *option;
             let id = match self.binding_id(param) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -84,7 +84,7 @@ impl CheckState {
             Item::Fn { name, receiver, args, config, ret_type, .. } => {
                 let name = *name;
                 let called = match name { Some(__nikaia_value) => __nikaia_value, None => return };
-                if receiver.is_some() || world.words.resolve(called) != "main" { return; }
+                if receiver.is_some() || world.words.resolve(&called) != "main" { return; }
                 match ret_type {
                     None => { },
                     Some(ty) => { if !main_never_written(ty, world.words) { self.findings.push(check_refusal("NK1393", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = main_written_type(ty, world.words)] 63 + nikaia_std::block::room(__nikaia_f0), "`main` is declared to return `{}`, but `main` hands back nothing.", __nikaia_f0), vec![String::from("`main` ends the program: it returns nothing, or says `-> never` where it never comes back; the exit status is set by a fatal error or `process::exit` (Part I 5.5).")], Some(String::from("Leave the result out, or write `-> never` for a `main` that never ends; end the program with `process::exit(code)` for another exit status.")))); } },
@@ -93,17 +93,17 @@ impl CheckState {
                 let mut maybe: String = String::from("");
                 for index in 0..args.len() as i64 {
                     let arg = unsafe { nikaia_std::proven::read(&args, (index) as usize) };
-                    let param = nikaia_std::block::Text::from(world.words.resolve(arg.name).to_string());
+                    let param = nikaia_std::block::Text::from(world.words.resolve(&arg.name).to_string());
                     self.main_underscored(&param, false, span);
                     let last = ((unsafe { nikaia_std::proven::add::<i64>(index, 1) }) as usize) == args.len();
                     let refused = main_refused_type(&arg.ty, world.words, last);
-                    if refused.is_none() && maybe != "" && !arg.ty.is_nullable && !(last && world.words.resolve(arg.ty.name) == "Vec") { self.findings.push(check_refusal("NK1273", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = param, __nikaia_f1 = maybe] 64 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` of `main` is a required word after `{}`, which may be left out.", __nikaia_f0, __nikaia_f1), vec![String::from("A subject of type `T?` may be left out at the end; it stands after every required subject and before a last `Vec[T]` (Part I 5.5).")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = param, __nikaia_f1 = maybe] 41 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Move `{}` before `{}`, or make it a `T?` too.", __nikaia_f0, __nikaia_f1)))); }
+                    if refused.is_none() && maybe != "" && !arg.ty.is_nullable && !(last && world.words.resolve(&arg.ty.name) == "Vec") { self.findings.push(check_refusal("NK1273", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = param, __nikaia_f1 = maybe] 64 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` of `main` is a required word after `{}`, which may be left out.", __nikaia_f0, __nikaia_f1), vec![String::from("A subject of type `T?` may be left out at the end; it stands after every required subject and before a last `Vec[T]` (Part I 5.5).")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = param, __nikaia_f1 = maybe] 41 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Move `{}` before `{}`, or make it a `T?` too.", __nikaia_f0, __nikaia_f1)))); }
                     if arg.ty.is_nullable && maybe == "" { maybe = nikaia_std::block::Text::from(param.to_string()); }
                     let why = match refused { Some(__nikaia_value) => __nikaia_value, None => continue };
                     self.findings.push(check_refusal("NK1273", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = param, __nikaia_f1 = why] 57 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` of `main` can't be a word on the command line: it is {}.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::block::Text::from(note.to_string())], Some(nikaia_std::block::Text::from("Take the word as a `String` and convert it in the body, or read `cli::args()` for a shape `main`'s parameters don't have."))));
                 }
                 for option in config.iter() {
-                    let param = nikaia_std::block::Text::from(world.words.resolve(option.name).to_string());
+                    let param = nikaia_std::block::Text::from(world.words.resolve(&option.name).to_string());
                     self.main_underscored(&param, true, span);
                     let why = main_refused_type(&option.ty, world.words, false);
                     if why.is_some() { self.findings.push(check_refusal("NK1273", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = param, __nikaia_f1 = nikaia_std::index::or(why.as_deref(), || "")] 57 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` of `main` can't be a word on the command line: it is {}.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::block::Text::from(note.to_string())], Some(nikaia_std::block::Text::from("Take the word as a `String` and convert it in the body, or read `cli::args()` for a shape `main`'s parameters don't have.")))); }

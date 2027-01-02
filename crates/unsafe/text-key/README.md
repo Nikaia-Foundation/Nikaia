@@ -13,7 +13,7 @@ assert!(text_key::same::<&'static str, &str>());
 ```
 
 The caller is `nikaia-std`'s map (`src/map.rs`,
-[ADR-grammar-lowering-v1](../../../docs/specification/adr/adr-grammar-lowering-v1.md) D5): one type for every
+[ADR-grammar-lowering-v2](../../../docs/specification/adr/adr-grammar-lowering-v2.md) D5): one type for every
 key, which hashes and compares a text key (`str`, `&str`, `String`,
 `&String`, `Box<str>`, `Rc<str>`, `Arc<str>`, `Cow<str>`) or a run of bytes
 (`[u8]`, `&[u8]`, `Vec<u8>`, `&Vec<u8>`, `Box<[u8]>`) a word at a time instead

@@ -1,0 +1,20 @@
+/// The callers of `bytes_beside.nika`'s methods and function, in a file of
+/// their own (#5898).
+pub fn bytes_beside_at_once[C](mut input: BytesBeside[C], n: i64) -> String from input throws {
+	return input.bytes_beside_cut(n).text()
+}
+
+pub fn bytes_beside_by_name[C](mut input: BytesBeside[C], n: i64) -> String from input throws {
+	let taken = input.bytes_beside_cut(n)
+	return taken.text()
+}
+
+pub fn bytes_beside_of_head(b: Bytes, n: i64) -> String from b throws {
+	let head = bytes_beside_head(b, n)
+	return head.text()
+}
+
+pub fn bytes_beside_counted[C](mut input: BytesBeside[C], n: i64) -> i64 throws {
+	let taken = input.bytes_beside_copied(n)
+	return taken.text().scalars.count()
+}

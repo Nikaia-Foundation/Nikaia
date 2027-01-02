@@ -1,16 +1,16 @@
 //! `nikaia fmt` ([ADR-337](../../../docs/specification/adr/adr-337.md),
-//! Part III 13.2): the comments the parser hands beside the tree, and the
+//! Part III 13.2): the comments the scan finds in a file, and the
 //! printer that puts them back.
 
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
-/// The text of every comment the parser recorded, in order.
+/// The text of every comment of a source, in order.
 fn comments(source: &str) -> Vec<String> {
-    let parsed = parse_to_ast(source).expect("parses");
-    parsed
-        .comments
+    parse_to_ast(source).expect("parses");
+    nikaia_compiler::parser_grammar::pg_comments(source)
+        .expect("scans")
         .iter()
         .map(|span| source[span.start as usize..span.end as usize].to_text())
         .collect()

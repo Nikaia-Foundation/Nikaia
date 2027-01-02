@@ -9,6 +9,8 @@
 // and a condition that is not a `bool` (`NK1108`). The words are
 // `written_expression` over the file's names.
 
+use std::parsing
+
 /// The name a tuple's part takes where the help takes it apart: `a`, `b`, …
 fn check_exprs_part_name(index: i64) -> String {
 	let letters = ["a", "b", "c", "d", "e", "f", "g", "h"]
@@ -97,7 +99,7 @@ fn width_of_binary(
 fn width_of_method(
 	world: ref CheckWorld,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	into: String,
 ) -> Vec[String] {
 	let name = world.words.resolve(method).clone()
@@ -811,7 +813,7 @@ fn a_parameter_binding(local: ref CheckLocal) -> bool {
 fn a_variant_path(
 	state: ref CheckState,
 	world: ref CheckWorld,
-	segments: ref Vec[winnow_grammar::Symbol],
+	segments: ref Vec[parsing::Symbol],
 ) -> bool {
 	if segments.len() != 2 {
 		return false

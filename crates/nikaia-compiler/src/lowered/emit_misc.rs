@@ -244,6 +244,12 @@ impl EmitState {
         matches!(contract.sync_claim, Sync::From(_))
     }
     pub(crate) fn lowered_pausing(&self, key: &str) -> bool { call_pauses(&self.own_contracts, key) || self.lambda_decides(key) }
+    pub(crate) fn awaits_here(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, scope: &EmitScope) -> bool { !world.sync_form && (scope.awaits_in.is_some() || self.lowered_pausing(&scope.function)) }
+    pub(crate) fn has_a_sync_form(&self, name: String) -> bool {
+        if !self.lambda_decides(&name) { return false; }
+        let (owner, _) = nikaia_std::index::or(name.rsplit_once("::"), || ("".into(), std::convert::AsRef::<str>::as_ref(&*name)));
+        !type_last_segment(owner).starts_with(|c: scalar| { c.is_uppercase() })
+    }
     pub(crate) fn closes_a_pausing_cycle(&self, caller: &str, callee: &str) -> bool {
         let seen = match self.pausing_reach.get(nikaia_std::index::as_text(&callee)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         seen.contains(nikaia_std::index::as_text(&caller))
@@ -270,7 +276,7 @@ impl EmitState {
         if bound.is_some() { return nikaia_std::block::Text::from(nikaia_std::index::or(bound, || "").to_string()); }
         nikaia_std::index::or(walk.specialised_for(head), || nikaia_std::block::Text::from(head.to_string()).into())
     }
-    pub(crate) fn type_asked(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, segments: &[winnow_grammar::Symbol]) -> String {
+    pub(crate) fn type_asked(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, segments: &[parsing::Symbol]) -> String {
         let head = self.type_named(world, walk, &emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) }));
         if segments.len() > 1 && emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "result" && check_fn_is_key(&head) {
             let result: Vec<String> = nikaia_std::index::or(match self.facts.type_parts.get(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head] 8 + nikaia_std::block::room(__nikaia_f0), "{}::result", __nikaia_f0)))) {
@@ -318,7 +324,7 @@ impl EmitState {
         }
         String::from("")
     }
-    pub(crate) fn reflected_field_type(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, base: &Expr, member: winnow_grammar::Symbol, wanted: &str) -> Option<String> {
+    pub(crate) fn reflected_field_type(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, base: &Expr, member: parsing::Symbol, wanted: &str) -> Option<String> {
         if walk.reflected(world, base, member, wanted).is_none() {
             let owner: String = nikaia_std::index::or(walk.reflected_owner(world, base), || "".into());
             if !check_functions_is_list(&owner) || walk.reflected(world, base, member, &check_functions_member(wanted)).is_none() { return None; }
@@ -371,16 +377,16 @@ impl EmitState {
     pub(crate) fn unrolled_owner(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, on: &str, iter: &Expr) -> String {
         match iter {
             Expr::Field { base, name: member, .. } => { let base = nikaia_std::boxed::open(base); let member = *member; nikaia_std::index::or(self.listed_params(world, walk, base, member), || nikaia_std::index::or(self.reflected_field_type(world, walk, base, member, "ty::fields"), || "".into()).into()) },
-            Expr::Path(segments, _) if segments.len() == 2 && world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "functions" => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(walk.specialised_for(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })), || nikaia_std::block::Text::from(on.to_string()).into())] 11 + nikaia_std::block::room(__nikaia_f0), "{}::functions", __nikaia_f0),
+            Expr::Path(segments, _) if segments.len() == 2 && world.words.resolve(unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "functions" => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(walk.specialised_for(world.words.resolve(unsafe { nikaia_std::proven::read(&segments, (0) as usize) })), || nikaia_std::block::Text::from(on.to_string()).into())] 11 + nikaia_std::block::room(__nikaia_f0), "{}::functions", __nikaia_f0),
             Expr::Path(segments, _) if segments.len() == 3 => self.type_asked(world, walk, segments),
-            Expr::Path(segments, _) if !segments.is_empty() => nikaia_std::index::or(match walk.type_names.get(nikaia_std::index::as_text(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })))) {
+            Expr::Path(segments, _) if !segments.is_empty() => nikaia_std::index::or(match walk.type_names.get(nikaia_std::index::as_text(&(world.words.resolve(unsafe { nikaia_std::proven::read(&segments, (0) as usize) })))) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
-            }, || nikaia_std::index::or(walk.specialised_for(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })), || nikaia_std::block::Text::from(on.to_string()).into()).into()),
+            }, || nikaia_std::index::or(walk.specialised_for(world.words.resolve(unsafe { nikaia_std::proven::read(&segments, (0) as usize) })), || nikaia_std::block::Text::from(on.to_string()).into()).into()),
             _ => nikaia_std::block::Text::from(on.to_string()),
         }
     }
-    pub(crate) fn listed_params(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, base: &Expr, member: winnow_grammar::Symbol) -> Option<String> {
+    pub(crate) fn listed_params(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, base: &Expr, member: parsing::Symbol) -> Option<String> {
         let function = match walk.reflected(world, base, member, "params") { Some(__nikaia_value) => __nikaia_value, None => return None };
         let owner: String = match walk.reflected_owner(world, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let on = match owner.strip_suffix("::functions") { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -404,7 +410,7 @@ impl EmitState {
                 };
             },
             Expr::Path(segments, _) => {
-                if segments.len() == 3 && world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "result" && world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (2) as usize) }) == "fields" {
+                if segments.len() == 3 && world.words.resolve(unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "result" && world.words.resolve(unsafe { nikaia_std::proven::read(&segments, (2) as usize) }) == "fields" {
                     let ty = self.type_asked(world, walk, segments);
                     return match self.facts.type_fields.get(nikaia_std::index::as_text(&ty)) {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -412,8 +418,8 @@ impl EmitState {
                     };
                 }
                 if segments.len() != 2 { return None; }
-                let parameter = world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) });
-                let member = world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) });
+                let parameter = world.words.resolve(unsafe { nikaia_std::proven::read(&segments, (0) as usize) });
+                let member = world.words.resolve(unsafe { nikaia_std::proven::read(&segments, (1) as usize) });
                 if member == "functions" {
                     let owner = self.unrolled_owner(world, walk, on, iter);
                     return match self.facts.type_fields.get(nikaia_std::index::as_text(&owner)) {
@@ -451,7 +457,7 @@ impl EmitState {
     pub(crate) fn boxed_bindings(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern) -> Vec<String> {
         let mut out: Vec<String> = vec![];
         match pattern {
-            MatchPattern::Tuple { path, parts } => {
+            MatchPattern::Tuple { path, parts, .. } => {
                 let (owner, variant) = self.boxed_owner(world, path);
                 for at in 0..parts.len() as i64 {
                     let boxed = !variant.is_empty() && self.is_boxed(&owner, &boxed_member(&variant, at, ""));
@@ -462,7 +468,7 @@ impl EmitState {
                 let (owner, variant) = self.boxed_owner(world, path);
                 if owner.is_empty() { return out; }
                 for each in fields.iter() {
-                    let field = nikaia_std::block::Text::from(world.words.resolve(each.name).to_string());
+                    let field = nikaia_std::block::Text::from(world.words.resolve(&each.name).to_string());
                     let mut member = nikaia_std::block::Text::from(field.to_string());
                     if !variant.is_empty() { member = boxed_member(&variant, -1, &field); }
                     if self.is_boxed(&owner, &member) && self.binds_one_name(&each.pat) { out.extend(self.single_binding(world, &each.pat)); } else { out.extend(self.boxed_bindings(world, &each.pat)); }
@@ -475,27 +481,27 @@ impl EmitState {
     }
     pub(crate) fn binds_one_name(&self, pattern: &MatchPattern) -> bool {
         match pattern {
-            MatchPattern::Path(one) => one.len() == 1,
+            MatchPattern::Path(one, ..) => one.len() == 1,
             _ => false,
         }
     }
     pub(crate) fn single_binding(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern) -> Vec<String> {
         match pattern {
-            MatchPattern::Path(one) => self.binding_if_named(world, one),
+            MatchPattern::Path(one, ..) => self.binding_if_named(world, one),
             _ => vec![],
         }
     }
-    pub(crate) fn binding_if_named(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, one: &[winnow_grammar::Symbol]) -> Vec<String> {
+    pub(crate) fn binding_if_named(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, one: &[parsing::Symbol]) -> Vec<String> {
         if one.is_empty() { return vec![]; }
-        let name = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&one, (0) as usize) }).to_string());
+        let name = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&one, (0) as usize) }).to_string());
         if name == "_" { return vec![]; }
         vec![name]
     }
-    pub(crate) fn boxed_owner(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol]) -> (String, String) {
+    pub(crate) fn boxed_owner(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[parsing::Symbol]) -> (String, String) {
         if path.is_empty() { return (String::from(""), String::from("")); }
-        let last = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 1)) as usize) }).to_string());
+        let last = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 1)) as usize) }).to_string());
         if path.len() >= 2 {
-            let owner = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 2)) as usize) }).to_string());
+            let owner = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 2)) as usize) }).to_string());
             if self.facts.boxed_members.contains_key(nikaia_std::index::as_text(&owner)) { return (owner, last); }
         }
         (last, String::from(""))

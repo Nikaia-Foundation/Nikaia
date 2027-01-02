@@ -78,6 +78,26 @@ proves it, its certificate is kept in `nikaia.proofs` and replayed like every
 other. A hand-written formula per entry would drift from the entry and is not
 allowed.
 
+*As built (#4362).* `nikaia run scripts/lowerings.nika -- --refresh` writes the
+formulas into `packages/semantics/src/lowerings.nika`, one function per entry
+and number type; `--check` refuses a file that is not the one the table gives
+and a claim that is not proved. The formula speaks of the exact number the
+construct comes to, not of its two operands: where the entry's condition holds
+for that number, it lies inside the type, and the emitted Rust number
+(`rust_i32` and its kin in `rust_numbers.nika`) equals it. It therefore holds
+for every pair of operands and needs no products of two unknowns. Two things it
+does not show:
+
+* That `means_mul` stops exactly where the number lies outside the type. The
+  tool asks that the meaning function is there; that its `checked_mul` is null
+  exactly outside the type is the definition of `checked_mul`, not a claim.
+* Anything at `i64` and `u64`: a number outside them fits no type the model
+  could be written in. They stand on the D4 list.
+
+These claims are plain enough that the prover decides them anew at every check
+and writes no certificate for them; one that needs a search is kept in the
+package's `nikaia.proofs`.
+
 ### D4 - An entry without a discharged obligation is on a named list.
 
 Each entry carries a replayed certificate or a line on the list of the
@@ -88,6 +108,12 @@ entry has neither. This keeps ADR-270 D30's rule one layer out: what the
 prover cannot yet prove about the compiler is the language's work list,
 visible and counted.
 
+*As built (#4362).* The list is
+`crates/nikaia-compiler/src/proven_lowerings.axioms`, one line
+`CALL TYPE REASON` each, `*` for an operation without a meaning function. The
+same `--check` fails on an entry with neither a proved formula nor a line, on a
+line without a reason, and on a line whose entry is proved or gone.
+
 ## 4. Consequences
 
 * The trusted part of a removed check shrinks from "every emitter arm that
@@ -95,8 +121,7 @@ visible and counted.
 * A new removed check is added as an entry, and the D1 error stops one being
   added past the table.
 * The first entry proved is `mul`, the rule `docs/formal-semantics.md` works
-  through; until the prover reads products of two unknowns it may stand on the
-  list with that reason, and the mechanism is still complete.
+  through, at `i32`, `u8` and `u32`, with `add` beside it (D3, *As built*).
 * The other entries need meaning functions in the form #3006 sets out before
   their obligations can be generated.
 

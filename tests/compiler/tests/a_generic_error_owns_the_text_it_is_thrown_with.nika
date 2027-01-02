@@ -1,0 +1,25 @@
+struct Slow[T] { n: T, m: T? }
+enum Mode[T] { Back(T), Named { m: T } }
+impl[T] Error for Slow[T] { fn message(self) -> String { return "slow" } }
+impl[T] Error for Mode[T] { fn message(self) -> String { return "mode" } }
+
+fn lit(k: i64) -> i64 throws {
+	if k == 0 { throw Slow { n: "two", m: "x" } }
+	throw Mode::Back("three")
+}
+
+fn lent(given: String) -> i64 throws { throw Mode::Named { m: given } }
+
+fn short(n: String) -> i64 throws { throw Slow { n, m: null } }
+
+fn main() throws {
+	for k in 0..=1 {
+		println(lit(k) catch { match error {
+			Slow { n, .. } => n.bytes.len(),
+			Mode::Back(n) => n.bytes.len(),
+			Mode::Named { m } => m.bytes.len(),
+		} })
+	}
+	println(lent("fours") catch { match error { Mode::Named { m } => m.bytes.len(), else => 0 } })
+	println(short("sixsix") catch { match error { Slow { n, .. } => n.bytes.len() } })
+}

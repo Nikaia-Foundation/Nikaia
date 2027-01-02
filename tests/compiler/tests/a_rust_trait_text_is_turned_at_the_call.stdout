@@ -1,0 +1,6 @@
+--- both calls: exit 0
+square 3
+SQUARE 3
+5
+here
+square 3, SQUARE 3, maybe 12, none, 16

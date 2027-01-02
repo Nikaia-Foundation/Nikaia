@@ -11,6 +11,7 @@
 // type nothing here can read holds a view.
 
 use std::collections
+use std::parsing
 
 /// What a whole unit says about views: which types hold one, and what the
 /// structs among them are made of.
@@ -34,13 +35,13 @@ pub struct DeclaredStruct {
 	pub owned: collections::BTreeSet[String],
 	/// **The names of the file that declares it**: a field's type is written
 	/// in them, and a struct may stand beside the file that asks.
-	pub names: winnow_grammar::InternerContext,
+	pub names: parsing::InternerContext,
 }
 
 impl KeepContext {
 	/// One unit's declarations.
 	pub fn of(
-		names: ref winnow_grammar::InternerContext,
+		names: ref parsing::InternerContext,
 		items: ref Vec[Spanned[Item]],
 	) -> KeepContext {
 		let mut structs: collections::BTreeMap[String, DeclaredStruct] = collections::BTreeMap()
@@ -88,7 +89,7 @@ impl KeepContext {
 	/// needs beyond it - covariance - holds for every such struct.
 	fn not_held(
 		ref self,
-		names: ref winnow_grammar::InternerContext,
+		names: ref parsing::InternerContext,
 		ty: ref Type,
 		mut seen: Vec[String],
 	) -> String? {
@@ -157,7 +158,7 @@ impl KeepContext {
 
 	/// Whether a written type holds a view: it is one, or names a type that
 	/// holds one, or an argument of it does.
-	pub fn carries(ref self, names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
+	pub fn carries(ref self, names: ref parsing::InternerContext, ty: ref Type) -> bool {
 		if (ty.is_view && !ty.lasting) || self.borrowing.contains(names.resolve(ty.name)) {
 			return true
 		}
@@ -171,7 +172,7 @@ impl KeepContext {
 }
 
 /// Text of its own: `String` the tier pass left so (#1368).
-fn owns_text(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
+fn owns_text(names: ref parsing::InternerContext, ty: ref Type) -> bool {
 	if ty.is_view || ty.is_tuple || ty.code != null || ty.is_nullable || ty.lasting {
 		return false
 	}
@@ -180,7 +181,7 @@ fn owns_text(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
 
 /// The struct of views a written type names, outermost first.
 fn struct_in(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	ty: ref Type,
 	borrowing: ref collections::BTreeSet[String],
 ) -> String? {
@@ -199,7 +200,7 @@ fn struct_in(
 
 /// Whether a written type names a struct of views anywhere in it.
 fn names_a_struct_of_views(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	ty: ref Type,
 	borrowing: ref collections::BTreeSet[String],
 ) -> bool {
@@ -319,7 +320,7 @@ fn keeping_method_key(
 /// before brackets that hold types; brackets that hold a value are an index,
 /// and the code read out of a collection has no name.
 pub fn written_callee(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	func: ref Expr,
 	unaliased: fn(ref String) -> String sync,
 ) -> String? {
@@ -342,7 +343,7 @@ pub fn written_callee(
 /// Whether what stands in the brackets of `f[…](…)` is types: a type's name
 /// begins with a capital or is a scalar's, and a type no expression spells is
 /// a node of its own.
-fn types_in_brackets(names: ref winnow_grammar::InternerContext, index: ref Expr) -> bool {
+fn types_in_brackets(names: ref parsing::InternerContext, index: ref Expr) -> bool {
 	return match index {
 		Expr::TypeArgument(_, _) => true,
 		Expr::Variable(name, _) => a_type_word(names.resolve(name)),
@@ -367,7 +368,7 @@ fn a_type_word(word: String) -> bool {
 }
 
 /// The local an expression is rooted in: `xs`, `self.items`, `m[k]`.
-pub fn root_of(names: ref winnow_grammar::InternerContext, expr: ref Expr) -> String? {
+pub fn root_of(names: ref parsing::InternerContext, expr: ref Expr) -> String? {
 	return match expr {
 		Expr::Variable(name, _) => names.resolve(name).clone(),
 		Expr::Field { base, .. } => root_of(names, base),
@@ -380,7 +381,7 @@ pub fn root_of(names: ref winnow_grammar::InternerContext, expr: ref Expr) -> St
 
 /// The local a removal takes an element out of: `kept.remove(0)`,
 /// `kept.pop()`, and the same under `?` or a `catch`.
-fn taken_from(names: ref winnow_grammar::InternerContext, value: ref Expr) -> String? {
+fn taken_from(names: ref parsing::InternerContext, value: ref Expr) -> String? {
 	return match value {
 		Expr::MethodCall { receiver, method, .. } => if hands_back_what_it_removes(names.resolve(method)) {
 			root_of(names, receiver)

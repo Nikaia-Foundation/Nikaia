@@ -102,8 +102,8 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_name_folded(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: winnow_grammar::Symbol) -> Folded {
-        let written = world.words.resolve(name);
+    pub(crate) fn a_name_folded(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: parsing::Symbol) -> Folded {
+        let written = world.words.resolve(&name);
         let local = match self.binding(written) { Some(__nikaia_value) => __nikaia_value, None => return Folded::Nothing };
         let mut known: Option<Integer> = match local.constant.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -139,8 +139,8 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn an_open_comptime_named(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: winnow_grammar::Symbol) -> Option<CheckOpenComptime> {
-        let local = match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    pub(crate) fn an_open_comptime_named(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: parsing::Symbol) -> Option<CheckOpenComptime> {
+        let local = match self.binding(world.words.resolve(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let at = match *nikaia_std::index::get(&self.open_comptimes, &local.id) { Some(__nikaia_value) => __nikaia_value, None => return None };
         Some(CheckOpenComptime { name: nikaia_std::block::Text::from(local.name.to_string()), at: at.clone() })
     }

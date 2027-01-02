@@ -8,7 +8,7 @@
 // pass after it meets a tuple as a target.
 
 use std::node_id
-use std::winnow_grammar
+use std::parsing
 
 /// The name of the part whose place starts at the byte `start`. No `NAME` takes
 /// the `·`, and Rust's names do.
@@ -25,7 +25,7 @@ pub fn is_a_tuple_part(name: String) -> bool {
 pub comptime TUPLE_ASSIGNED: ref String = "A tuple on the left of `=`"
 
 /// A position that is a place, with the name its part is bound to.
-pub fn tuple_part(name: winnow_grammar::Symbol, place: Expr) -> Expr {
+pub fn tuple_part(name: parsing::Symbol, place: Expr) -> Expr {
 	return Expr::Call {
 		func: Expr::Variable(name, node_id::NodeId::parsed()),
 		args: [place],
@@ -52,7 +52,7 @@ pub fn tuple_assignment(written: Spanned[Stmt]) -> Vec[Spanned[Stmt]] {
 	let span = written.span
 	return match written.node {
 		Stmt::Assign { target, value, .. } => {
-			let mut names: Vec[winnow_grammar::Symbol] = []
+			let mut names: Vec[parsing::Symbol] = []
 			let mut shape: Vec[i64] = []
 			let mut places: Vec[Spanned[Stmt]] = []
 			tuple_positions(target, span, names, shape, places)
@@ -90,7 +90,7 @@ pub fn tuple_assignment(written: Spanned[Stmt]) -> Vec[Spanned[Stmt]] {
 fn tuple_positions(
 	target: Expr,
 	whole: ref Span,
-	mut names: Vec[winnow_grammar::Symbol],
+	mut names: Vec[parsing::Symbol],
 	mut shape: Vec[i64],
 	mut places: Vec[Spanned[Stmt]],
 ) {

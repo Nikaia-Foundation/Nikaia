@@ -77,9 +77,9 @@ pub fn prove_told(own: &Ledger, library: &Ledger, kept: bool) -> ProveTold {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn prove_part(told: &ProveTold, names: &winnow_grammar::InternerContext, count: u32, source: &str, said: &str) -> ProvePart {
+pub fn prove_part(told: &ProveTold, names: &parsing::InternerContext, count: u32, source: &str, said: &str) -> ProvePart {
     let mut words: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for word in 0..count { words_of(names.resolve(winnow_grammar::Symbol::from_index(word)), &mut words); }
+    for word in 0..count { words_of(names.resolve(&parsing::Symbol::from_index(word)), &mut words); }
     words_of(source, &mut words);
     words_of(said, &mut words);
     pk_part(told, &words)

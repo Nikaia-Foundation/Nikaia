@@ -1,0 +1,87 @@
+// **A method of a described Rust trait that keeps the text it takes** (#6259):
+// Rust hands over a `String`, and the trait's half of the method turns it into
+// the text the type's own method stores. `shapes::fill` calls it from Rust.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+/// The crate `shapes`, declaring `lib`, and a program beside it that
+/// depends on it.
+fn project(tmp: ref fs::Root, lib: String) throws {
+	process::command(
+		"mkdir",
+		[
+			"-p",
+			f"{tmp.path().to_text()}/rs/src",
+			f"{tmp.path().to_text()}/app/src",
+			f"{tmp.path().to_text()}/app/contracts",
+		],
+	).run()
+	fs::write(
+		"rs/Cargo.toml",
+		tmp,
+		"[package]\nname = \"shapes\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\n\n[workspace]\n",
+	)
+	fs::write(
+		"rs/src/lib.rs",
+		tmp,
+		lib,
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nshapes = { type = \"rust\", path = \"../rs\" }\n",
+	)
+}
+
+/// The description of `shapes`, with the hash of `src/lib.rs` it was
+/// reviewed against.
+fn described(tmp: ref fs::Root, entries: String) throws {
+	fs::write("app/contracts/shapes.contracts", tmp, entries)
+	let hash = process::command(
+		"sh",
+		["-c", f"sha256sum {tmp.path().to_text()}/rs/src/lib.rs | cut -d' ' -f1"],
+	).run().stdout.trim().clone()
+	fs::write(
+		"app/contracts/shapes.derived",
+		tmp,
+		"version = 3\ntoolchain = \"nikaia 0.1.0\"\ninference = \"described-from-signatures\"\n\n[sources]\n\"src/lib.rs\" = \""
+			+ hash
+			+ "\"\n",
+	)
+}
+
+/// `nikaia COMMAND src/main.nika` on `main`, in the program's directory.
+fn ran(tmp: ref fs::Root, command: String, case: String, main: String) throws {
+	fs::write("app/src/main.nika", tmp, main)
+	let out = process::command(
+		toolchain(),
+		[command, "src/main.nika"],
+	).dir(f"{tmp.path().to_text()}/app").run()
+	println(f"--- {case}: exit {out.code}")
+	print(f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP"))
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	project(
+		tmp,
+		"pub trait Keeps {\n    fn put(&mut self, who: String) -> String;\n    fn note(&mut self, n: i64, who: Option<String>);\n}\npub fn fill<T: Keeps>(x: &mut T) -> String {\n    x.note(7, Some(String::from(\"rust\")));\n    x.note(8, None);\n    x.put(String::from(\"from rust\"))\n}\n",
+	)
+	described(
+		tmp,
+		"version = 4\n\n[trait.\"shapes::Keeps\"]\nparams = []\n\n[fn.\"shapes::Keeps::put\"]\npub = true\nsync = true\nkeeps = [\"who\"]\nsignature = \"(ref mut self, keep who: String) -> String\"\nrust = \"fn put(&mut self, who: String) -> String\"\n\n[fn.\"shapes::Keeps::note\"]\npub = true\nsync = true\nkeeps = [\"who\"]\nsignature = \"(ref mut self, n: i64, keep who: String?)\"\nrust = \"fn note(&mut self, n: i64, who: Option<String>)\"\n\n[fn.\"shapes::fill\"]\npub = true\nsync = true\nsignature = \"[T](mut x: T) -> String\"\n",
+	)
+	ran(
+		tmp,
+		"run",
+		"kept",
+		"use shapes\n\nstruct Shelf {\n\tall: Vec[String],\n}\n\nimpl shapes::Keeps for Shelf {\n\tfn put(mut self, keep who: String) -> String {\n\t\tself.all.push(who)\n\t\treturn f\"{self.all.len()} kept\"\n\t}\n\tfn note(mut self, n: i64, keep who: String?) {\n\t\tself.all.push(who ?? f\"none {n}\")\n\t}\n}\n\nfn main() throws {\n\tlet mut s = Shelf { all: [] }\n\tprintln(s.put(f\"own {s.all.len()}\"))\n\tprintln(shapes::fill(s))\n\tprintln(s.all.join(\", \"))\n}\n",
+	)
+}

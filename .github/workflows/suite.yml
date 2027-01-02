@@ -826,7 +826,7 @@ jobs:
         run: rustup show
 
       # The crates.io sources the tests' own Cargo builds read offline (a
-      # test that builds a Rust library resolves `winnow`'s dependencies).
+      # test that builds a Rust library resolves its dependencies).
       - name: Restore the cargo registry
         uses: actions/cache/restore@v4
         with:
@@ -1163,6 +1163,12 @@ jobs:
       - name: The unproved checks of std and the toolchain do not grow
         if: matrix.shard == 'ledgers'
         run: ./target/release/nikaia run scripts/unproved.nika -- --check
+
+      # Every lowering that drops a check has a proved obligation or a line on
+      # the list with the reason (#4362, ADR-proven-lowerings-v1 D4).
+      - name: The lowerings that drop a check are proved or listed
+        if: matrix.shard == 'ledgers'
+        run: ./target/release/nikaia run scripts/lowerings.nika -- --check
 
       # The accepted-programs sweep (#705) of this shard's own dump, right
       # after its tests: no job waits for the slowest shard to sweep them all.

@@ -1,0 +1,26 @@
+// What a map keyed by views is written under is a view (ADR-views-v5 D5): a
+// literal, a parameter that is lent, an element and a field read, and a part
+// of a text go in as views of the text they stand for.
+use std::collections
+
+struct User {
+	name: String,
+}
+
+fn counted(name: String, parts: ref Vec[String], user: ref User) -> i64 {
+	let mut seen: collections::HashMap[ref String, i64] = collections::HashMap()
+	seen["one"] = 1
+	seen[name] = 2
+	seen[parts[0]] = 3
+	seen[user.name] = 4
+	for word in name.split("-") {
+		seen[word] = 5
+	}
+	seen[parts[1]] = seen[user.name] ?? 0
+	return seen.len()
+}
+
+fn main() throws {
+	let n = 1
+	println(counted(f"x-{n}", [f"a{n}", f"b{n}"], User { name: f"u{n}" }))
+}

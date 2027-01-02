@@ -1,0 +1,25 @@
+error[NK1110]: You can't use `Room` from here: it's private to `mem`.
+  --> tests/the_parser_runtimes_room_is_no_programs_to_name.nika:7:2
+   |
+ 7 | 	let mut room = mem::Room()
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: Everything is private to its package unless it's declared `pub`.
+   = help: `Room` is a helper inside `std`; use something `mem` makes public.
+error[NK1110]: You can't use `thread_is_marked` from here: it's private to `mem`.
+  --> tests/the_parser_runtimes_room_is_no_programs_to_name.nika:9:5
+   |
+ 9 | 	if !mem::thread_is_marked() {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: Everything is private to its package unless it's declared `pub`.
+   = help: `thread_is_marked` is a helper inside `std`; use something `mem` makes public.
+error[NK1110]: You can't use `mark_thread` from here: it's private to `mem`.
+   --> tests/the_parser_runtimes_room_is_no_programs_to_name.nika:10:3
+    |
+ 10 | 		mem::mark_thread()
+    |   ^^^^^^^^^^^^^^^^^^
+    |
+    = note: Everything is private to its package unless it's declared `pub`.
+    = help: `mark_thread` is a helper inside `std`; use something `mem` makes public.
+3 type errors

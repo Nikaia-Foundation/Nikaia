@@ -95,7 +95,10 @@ fn at_end(r: Reader) -> bool {
 }
 
 // The byte at the position; NUL at the end (check `at_end` first where the
-// end is an error of its own).
+// end is an error of its own). Inlined at each of its calls: where rustc is
+// left to weigh it, a change elsewhere in `std` turns it into a call, 4 % of
+// reading a large document.
+@inline(always)
 fn peek(r: Reader) -> u8 {
     if r.pos < r.c.text().bytes.len() {
         return r.c.text().bytes[r.pos]

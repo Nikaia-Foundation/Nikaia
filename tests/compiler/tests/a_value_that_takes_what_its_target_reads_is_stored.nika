@@ -1,0 +1,52 @@
+// The key or the index of an assignment reads the value that is stored (#6220):
+// it is worked out before the value goes in.
+use std::collections
+
+struct P {
+	id: i64,
+	name: String,
+}
+
+struct Box1 {
+	p: P,
+}
+
+fn make(id: i64) -> P {
+	return P { id: id, name: f"n{id}" }
+}
+
+fn wrapped(p: P) -> Box1 {
+	return Box1 { p: p }
+}
+
+fn main() throws {
+	let mut texts: collections::HashMap[String, String] = collections::HashMap()
+	let l = make(1).name
+	texts[l.clone()] = l
+	println(texts["n1"] ?? "")
+	let h = make(2).name
+	texts[f"<{h}>"] = h
+	println(texts["<n2>"] ?? "")
+
+	let mut by_id: collections::HashMap[i64, P] = collections::HashMap()
+	let p = make(3)
+	by_id[p.id] = p
+	println(by_id[3]?.name ?? "")
+	let mut by_name: collections::BTreeMap[String, P] = collections::BTreeMap()
+	let q = make(4)
+	by_name[q.name.clone()] = q
+	println(by_name["n4"]?.id ?? -1)
+	let mut boxes: collections::HashMap[i64, Box1] = collections::HashMap()
+	let r = make(5)
+	boxes[r.id] = wrapped(r)
+	println(boxes[5]?.p?.name ?? "")
+
+	let mut xs = [make(0), make(0)]
+	let s = make(1)
+	xs[s.id] = s
+	println(xs[1].name)
+	let mut lines: Vec[String] = ["", "", "", ""]
+	let t = make(6).name
+	lines[t.bytes.len()] = t
+	println(lines[2])
+}

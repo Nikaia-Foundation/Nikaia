@@ -3,7 +3,7 @@
 // sequential entry does (ADR-grammar-syntax-v1 D12, ADR-grammar-input-v1 D10, ADR-grammar-typed-read-v2 D7,
 // #1509): they are taken before the reader starts and move to it.
 
-use std::winnow_grammar
+use std::parsing
 
 struct Item {
 	word: String,
@@ -24,8 +24,8 @@ grammar Optioned {
 }
 
 grammar Interned {
-	@stream entry rule names -> winnow_grammar::Symbol = name+
-	rule name -> winnow_grammar::Symbol = n:ident ";" -> { n }
+	@stream entry rule names -> parsing::Symbol = name+
+	rule name -> parsing::Symbol = n:ident ";" -> { n }
 }
 
 fn least_two(text: String) -> i64 throws {
@@ -51,7 +51,7 @@ fn main() throws {
 	}
 	println(seen)
 	println(least_two("x;y;!"))
-	let words = winnow_grammar::InternerContext()
+	let words = parsing::InternerContext()
 	for s in Interned::names(Bytes("ab;cd;".bytes().collect()); words: words) {
 		println(words.resolve(s))
 	}

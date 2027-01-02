@@ -1,0 +1,47 @@
+// **An `impl` of `Error` stands on a type with parameters** (#6262,
+// ADR-generic-enums-v1 D8): a struct and an `enum` answer `message()`.
+trait Told {
+	fn told(self) -> String sync
+}
+
+struct Slow[T] { n: T }
+
+impl[T] Error for Slow[T] {
+	fn message(self) -> String {
+		return "slow"
+	}
+}
+
+enum Mode[E] {
+	Back(E),
+	Cut(E),
+}
+
+impl[E: Told] Error for Mode[E] {
+	fn message(self) -> String {
+		return match self {
+			Mode::Back(inner) => inner.told(),
+			Mode::Cut(inner) => inner.told(),
+		}
+	}
+}
+
+struct Lost { at: i64 }
+
+impl Told for Lost {
+	fn told(self) -> String sync {
+		return f"told at {self.at}"
+	}
+}
+
+impl Error for Lost {
+	fn message(self) -> String {
+		return f"lost at {self.at}"
+	}
+}
+
+fn main() throws {
+	println(Slow { n: 3 }.message())
+	let mode = Mode::Cut(Lost { at: 4 })
+	println(mode.message())
+}

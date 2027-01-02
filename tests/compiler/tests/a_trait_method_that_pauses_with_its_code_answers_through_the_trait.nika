@@ -1,0 +1,34 @@
+// **A trait's method written `sync(body)` whose type also has the method as
+// its own answers through the trait** (ADR-288 D30): the trait's half waits
+// for the type's own method, as it does where that one always pauses.
+trait Ran {
+	fn ran(self, body: fn() -> i64) -> i64 sync(body)
+	fn down(mut self, left: i64, body: fn() -> i64) -> i64 sync(body)
+}
+
+struct Runs { count: i64 }
+
+impl Ran for Runs {
+	fn ran(self, body: fn() -> i64) -> i64 sync(body) {
+		return body() + self.count
+	}
+
+	fn down(mut self, left: i64, body: fn() -> i64) -> i64 sync(body) {
+		if left > 0 {
+			self.count += 1
+			return self.down(left - 1, body)
+		}
+		return body() + self.count
+	}
+}
+
+fn through[R: Ran](mut runs: R) -> i64 {
+	return runs.ran(fn() { 20 }) + runs.down(2, fn() { 300 })
+}
+
+fn main() throws {
+	let mut runs = Runs { count: 1 }
+	println(f"{runs.ran(fn() { 7 })}")
+	println(f"{runs.down(3, fn() { 7 })}")
+	println(f"{through(runs)}")
+}

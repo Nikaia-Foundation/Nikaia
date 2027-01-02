@@ -11,6 +11,7 @@
 // pass's `tier_hole_wrapped`.
 
 use std::collections
+use std::parsing
 
 /// `emit_around` for the wrap the checker recorded at `at`, if any.
 fn emit_leaf_wrapped(
@@ -160,8 +161,10 @@ impl EmitState {
 		}
 		// **A name an enclosing arm lent** (#1355) is a reference already.
 		// And a name put into a keep (#99).
+		// A key bound in front of its assignment (#6273) is a value.
+		let named_ahead = walk.held.contains_key(node_key(index))
 		if kind == 0
-			|| (kind == 2 && (self.emit_match_lent_subject(
+			|| (kind == 2 && !named_ahead && (self.emit_match_lent_subject(
 				world,
 				index,
 			) == "*" || self.emit_stmt_a_kept_name(world, walk, index))) {
@@ -776,7 +779,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		on_node: i64,
 		args: i64,
 		config: ref Vec[ConfigArg],
@@ -879,7 +882,7 @@ impl EmitState {
 	) -> bool sync throws {
 		for c in config {
 			if emit_text(world, c.name) == "positions" {
-				out.push("let __wg_positions: winnow_grammar::Positions = ")
+				out.push("let __wg_positions: ::nikaia_std::parsing::Positions = ")
 				self.emit_expr(world, walk, out, host, c.value, depth, flow, scope)
 				out.push("; ")
 				return true
@@ -908,11 +911,11 @@ impl EmitState {
 			if emit_text(world, c.name) == "item_cap" {
 				out.push("let __wg_reading = { let __wg_cap: i64 = ")
 				self.emit_expr(world, walk, out, host, c.value, depth, flow, scope)
-				out.push("; if __wg_cap < 1 { panic!(\"`item_cap: {}` caps every item at {} bytes, and an item cap is at least 1\", __wg_cap, __wg_cap) } let mut __wg_reading = winnow_grammar::rt::Reading::default(); __wg_reading.max_frame = __wg_cap as usize; __wg_reading }; ")
+				out.push("; if __wg_cap < 1 { panic!(\"`item_cap: {}` caps every item at {} bytes, and an item cap is at least 1\", __wg_cap, __wg_cap) } nikaia_std::parser_runtime::Reading::new(1048576, __wg_cap) }; ")
 				return "__wg_reading"
 			}
 		}
-		return "winnow_grammar::rt::Reading::default()"
+		return "nikaia_std::parser_runtime::Reading::new(1048576, 16777216)"
 	}
 
 	fn emit_core_grammar_each[H: EmitHost](
@@ -1013,7 +1016,7 @@ impl EmitState {
 			flow,
 			scope,
 		)
-		let mut reading = "winnow_grammar::rt::Reading::default()"
+		let mut reading = "nikaia_std::parser_runtime::Reading::new(1048576, 16777216)"
 		if read {
 			reading = self.emit_call_reading(world, walk, out, host, config, depth, flow, scope)
 		}
@@ -1021,7 +1024,7 @@ impl EmitState {
 		match table {
 			null => {},
 			words => {
-				out.push("let __wg_words = winnow_grammar::InternerContext::clone(&")
+				out.push("let __wg_words = nikaia_std::parser_runtime::InternerContext::clone(&")
 				self.emit_expr(world, walk, out, host, words, depth, flow, scope)
 				out.push("); ")
 				context = emit_grammar_context("__wg_words")
@@ -1034,15 +1037,15 @@ impl EmitState {
 		}
 		let mut called = entry.clone()
 		let mut source: String = "__wg_source, &mut __wg_context"
-		let mut rendered: String = "__wg_error.render(__wg_source)"
+		let mut rendered: String = "__wg_error.render(::core::convert::AsRef::<[u8]>::as_ref(__wg_source))"
 		if positioned {
-			rendered = "__wg_error.render_as(__wg_source, __wg_positions)"
+			rendered = "__wg_error.render_as(::core::convert::AsRef::<[u8]>::as_ref(__wg_source), &__wg_positions)"
 		}
 		// **Over a `net::Stream`, each refill is awaited** (#3431, decision
 		// B′): the engine's `_reader_each_async`, in the walk's own task, with
 		// no thread.
 		// **The choice of positions is the context's** (ADR-grammar-variants-v1):
-		// winnow-grammar reads it only where a stream drops bytes.
+		// the runtime reads it only where a stream drops bytes.
 		if positioned {
 			context = f"{context}.with_positions(__wg_positions)"
 		}
@@ -1052,9 +1055,8 @@ impl EmitState {
 			source = f"&mut *__wg_stream, &mut __wg_context, {reading}"
 			rendered = "__wg_error.render_excerpt()"
 			if positioned {
-				rendered = "__wg_error.render_excerpt_as(__wg_positions)"
+				rendered = "__wg_error.render_excerpt_as(&__wg_positions)"
 			}
-			rendered = emit_item_cap_named(rendered)
 			if self.facts.awaited_stream_entries.contains(node_key(input)) {
 				called = "reader_each_async"
 				awaited = ".await"
@@ -1076,8 +1078,8 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		grammar_symbol: winnow_grammar::Symbol,
-		entry: winnow_grammar::Symbol,
+		grammar_symbol: parsing::Symbol,
+		entry: parsing::Symbol,
 		input: ref Expr,
 		values: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
@@ -1158,7 +1160,7 @@ impl EmitState {
 			match table {
 				null => out.push(f", {options}(), {claimed}, |source, how| {lowered}::parse_{rule_name}_pieces(source, &{emit_grammar_context("")}, how)){question}"),
 				words => {
-					out.push(f", {options}(), {claimed}, |source, how| {lowered}::parse_{rule_name}_pieces(source, &winnow_grammar::ParseContext::with_state_and_interner(nikaia_std::runtime::line_breaks(), winnow_grammar::InternerContext::clone(&")
+					out.push(f", {options}(), {claimed}, |source, how| {lowered}::parse_{rule_name}_pieces(source, &nikaia_std::parser_runtime::ParseContext::with_state_and_interner(nikaia_std::runtime::line_breaks(), nikaia_std::parser_runtime::InternerContext::clone(&")
 					self.emit_expr(world, walk, out, host, words, depth, flow, scope)
 					out.push(f")), how)){question}")
 				},
@@ -1292,21 +1294,21 @@ impl EmitState {
 				flow,
 				scope,
 			)
-			let mut reading = "winnow_grammar::rt::Reading::default()"
+			let mut reading = "nikaia_std::parser_runtime::Reading::new(1048576, 16777216)"
 			if read {
 				reading = self.emit_call_reading(world, walk, out, host, config, depth, flow, scope)
 			}
 			let mut excerpt = "__wg_error.render_excerpt()"
-			let mut whole = "__wg_error.render(&__wg_source[..])"
+			let mut whole = "__wg_error.render(::core::convert::AsRef::<[u8]>::as_ref(&__wg_source[..]))"
 			if positioned {
-				excerpt = "__wg_error.render_excerpt_as(__wg_positions)"
-				whole = "__wg_error.render_as(&__wg_source[..], __wg_positions)"
+				excerpt = "__wg_error.render_excerpt_as(&__wg_positions)"
+				whole = "__wg_error.render_as(::core::convert::AsRef::<[u8]>::as_ref(&__wg_source[..]), &__wg_positions)"
 			}
 			let mut context = emit_grammar_context("")
 			match table {
 				null => {},
 				words => {
-					out.push("let __wg_words = winnow_grammar::InternerContext::clone(&")
+					out.push("let __wg_words = nikaia_std::parser_runtime::InternerContext::clone(&")
 					self.emit_expr(world, walk, out, host, words, depth, flow, scope)
 					out.push("); ")
 					context = emit_grammar_context("__wg_words")
@@ -1317,7 +1319,6 @@ impl EmitState {
 			}
 			let emitting = self.facts.emitting_entries.contains(f"{name}::{rule_name}")
 			if read {
-				excerpt = emit_item_cap_named(excerpt)
 				// **An item goes over before the next read** (#3433): input
 				// that pauses does not hold it back until 255 more arrive.
 				out.push(emit_stream_refilled_start())
@@ -1334,28 +1335,35 @@ impl EmitState {
 			return
 		}
 		// A sequential entry rule: the parser is driven over the whole input once.
-		// **An input made in the call is kept beside it** (Part II 10.6,
-		// #2496): what the entry hands back may view it.
-		let keep = if made_in_the_call(input) {
-			self.argument_keep(walk, scope.function, flow.statement, f"{name}::{rule_name}", 0)
-				?? ""
-		} else {
-			""
-		}
+		let entry_name = f"{name}::{rule_name}"
 		match table {
 			null => {
-				if keep != "" {
-					out.push(f"nikaia_std::grammar::parse{over}(&**({keep}).put(")
-					self.emit_expr(world, walk, out, host, input, depth, flow, scope)
-					out.push(")")
-				} else {
-					out.push(f"nikaia_std::grammar::parse{over}(&*")
-					self.emit_expr(world, walk, out, host, input, depth, flow, scope)
-				}
+				out.push(f"nikaia_std::grammar::parse{over}(")
+				self.emit_grammar_input(
+					world,
+					walk,
+					out,
+					host,
+					entry_name,
+					input,
+					depth,
+					flow,
+					scope,
+				)
 			},
 			words => {
-				out.push(f"nikaia_std::grammar::parse{over}_in(&*")
-				self.emit_expr(world, walk, out, host, input, depth, flow, scope)
+				out.push(f"nikaia_std::grammar::parse{over}_in(")
+				self.emit_grammar_input(
+					world,
+					walk,
+					out,
+					host,
+					entry_name,
+					input,
+					depth,
+					flow,
+					scope,
+				)
 				out.push(", &")
 				self.emit_expr(world, walk, out, host, words, depth, flow, scope)
 			},
@@ -1402,6 +1410,39 @@ impl EmitState {
 			null => {},
 		}
 		out.push(f")){question}")
+	}
+
+	/// What the entry `entry` parses, lent. **An input made in the call is
+	/// kept beside it** (Part II 10.6, #2496): what the entry hands back may
+	/// view it, from a grammar of this file or of another (#6259).
+	fn emit_grammar_input[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		entry: String,
+		input: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let keep = if made_in_the_call(input) {
+			self.argument_keep(walk, scope.function, flow.statement, entry, 0)
+		} else {
+			null
+		}
+		match keep {
+			null => {
+				out.push("&*")
+				self.emit_expr(world, walk, out, host, input, depth, flow, scope)
+			},
+			held => {
+				out.push(f"&**({held}).put(")
+				self.emit_expr(world, walk, out, host, input, depth, flow, scope)
+				out.push(")")
+			},
+		}
 	}
 
 	/// The pieces of a template, appended to `__html` in order.
@@ -1474,7 +1515,7 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		name: String,
-		context: winnow_grammar::Symbol?,
+		context: parsing::Symbol?,
 		content: String,
 		site: i64,
 		depth: i64,
@@ -1838,12 +1879,4 @@ fn emit_if_only_value(block: ref Block) -> Expr? {
 		}
 	}
 	return null
-}
-
-/// **An item past the cap names the call's option** (ADR-grammar-typed-read-v2
-/// D15): winnow-grammar's message ends by naming its own field,
-/// `Reading::max_frame`, which a Nikaia program does not see; the rendered
-/// text names `item_cap:` in its place.
-fn emit_item_cap_named(rendered: String) -> String {
-	return f"{rendered}.replace(\"(raise `Reading::max_frame`)\", \"(give the call a larger `item_cap:`)\")"
 }

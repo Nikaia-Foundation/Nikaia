@@ -1,0 +1,45 @@
+// #5899: a function that hands on a view of text it got from a function or a
+// method another file of its package declares: `return cut(p)` with `cut` in
+// `cuts.nika`. The result is a view of `p` there as in one file (ADR-views-v5
+// D8, ADR-text-representation-v2 D22), through a `let`, over a third file, a
+// nullable one and a method's. A callee that hands back text of its own keeps
+// its answer.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/app/src"]).run()
+	fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"fn kept(p: String) -> String sync {\n\treturn cut(p)\n}\n\nfn named(p: String) -> String sync {\n\tlet found = cut(p)\n\treturn found\n}\n\nfn far(p: String) -> String sync {\n\treturn passed(p)\n}\n\nfn sought(p: String) -> String? sync {\n\treturn after_dash(p)\n}\n\nfn all(line: ref Line) -> String sync {\n\treturn line.all()\n}\n\nfn first(line: ref Line, n: i64) -> String sync {\n\treturn line.take(n)\n}\n\nfn loud(p: String) -> String sync {\n\treturn shout(p)\n}\n\nstruct Held {\n\tname: String,\n}\n\nfn held(p: String) -> Held sync {\n\treturn Held { name: cut(p) }\n}\n\nfn main() throws {\n\tlet text = f\" a-{1 + 1} \"\n\tprintln(kept(text))\n\tprintln(named(text))\n\tprintln(far(text))\n\tprintln(sought(text) ?? \"nothing\")\n\tprintln(sought(\"plain\") ?? \"nothing\")\n\tlet line = Line { text: f\" whole {3} \" }\n\tprintln(all(line))\n\tprintln(first(line, 6))\n\tprintln(loud(text))\n\tprintln(held(text).name)\n}\n",
+	)
+	fs::write(
+		"app/src/between.nika",
+		tmp,
+		"pub fn passed(p: String) -> String sync {\n\treturn cut(p)\n}\n",
+	)
+	fs::write(
+		"app/src/cuts.nika",
+		tmp,
+		"pub fn cut(p: String) -> String sync {\n\treturn p.trim()\n}\n\npub fn after_dash(p: String) -> String? sync {\n\tlet (_, rest) = p.split_once(\"-\") ?? return null\n\treturn rest\n}\n\npub fn shout(p: String) -> String sync {\n\treturn p.to_uppercase()\n}\n\npub struct Line {\n\tpub text: String,\n}\n\nimpl Line {\n\tpub fn all(self) -> String sync {\n\t\treturn self.text.trim()\n\t}\n\n\tpub fn take(self, n: i64) -> String sync {\n\t\tlet (head, _) = self.text.split_once(\"e\") ?? return self.text\n\t\treturn if n > 0 { head } else { self.text }\n\t}\n}\n",
+	)
+	let out = process::command(toolchain(), ["run"]).dir(f"{tmp.path().to_text()}/app").run()
+	for line in f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP").lines() {
+		if !line.trim().starts_with("Compiling") {
+			println(line)
+		}
+	}
+	println(f"exit {out.code}")
+}

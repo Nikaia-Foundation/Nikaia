@@ -1,0 +1,69 @@
+// A function that calls the code it was given inside a lambda it hands on
+// still names that code's failures (ADR-351 D4): its caller's `catch` is
+// complete with the types of what it handed in.
+struct Low {}
+
+impl Error for Low {
+	fn message(self) -> String {
+		return "low"
+	}
+}
+
+struct High {}
+
+impl Error for High {
+	fn message(self) -> String {
+		return "high"
+	}
+}
+
+fn accepted[O](step: fn(n: i64) -> O throws) -> O? sync(step) throws {
+	return step(1)
+}
+
+// The code is called in a lambda, which `accepted` runs.
+fn wrapped[O](fast: fn(n: i64) -> O throws) -> O? sync(fast) throws {
+	return accepted(fn(i) { fast(i + 1) })
+}
+
+// And handed on once more by its name.
+fn ordered[O](fast: fn(n: i64) -> O throws) -> O? sync(fast) throws {
+	return wrapped(fast)
+}
+
+fn checked(n: i64) -> i64 throws {
+	if n > 5 {
+		throw High {}
+	}
+	if n > 1 {
+		throw Low {}
+	}
+	return n
+}
+
+fn name_of(run: fn(n: i64) -> i64 throws) -> String {
+	let got = ordered(run) catch {
+		match error {
+			High => return "a high one",
+			Low => return "a low one",
+			else => return "another",
+		}
+	}
+	return f"{got ?? 0}"
+}
+
+fn direct() -> String {
+	let got = ordered(checked) catch {
+		match error {
+			High => return "high, directly",
+			Low => return "low, directly",
+		}
+	}
+	return f"{got ?? 0}"
+}
+
+fn main() throws {
+	println(name_of(checked))
+	println(direct())
+	println(name_of(fn(n) { n * 2 }))
+}

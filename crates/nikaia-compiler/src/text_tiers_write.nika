@@ -10,6 +10,7 @@
 
 use std::collections
 use std::node_id
+use std::parsing
 
 /// What a package's files read of each other: the published fields of the
 /// published structs, as written (`tier_beside_fields`), what the struct
@@ -17,7 +18,9 @@ use std::node_id
 /// the functions one file declares and another calls (`tier_beside_calls`,
 /// #1831), those declared to hand back a list of text of its own
 /// (`tier_beside_lists`, #1510), and the methods that hand back a view of
-/// their receiver only (`tier_beside_views`, #585), the structs a grammar's
+/// their receiver only (`tier_beside_views`, #585), those that hand back a view
+/// another file hands on (`tier_beside_texts`, #5899), those that lend bytes
+/// (`tier_beside_bytes`, #5898), the structs a grammar's
 /// `members[S]` fills (`tier_beside_members`, #4619), what the methods of the
 /// packages it depends on hand back (`TierAsk.beneath`, #4656), and the
 /// function fields, with what each parameter takes
@@ -29,6 +32,8 @@ pub struct TierBeside {
 	pub calls: collections::BTreeSet[String],
 	pub lists: collections::BTreeSet[String],
 	pub views: collections::BTreeSet[String],
+	pub texts: collections::BTreeSet[String],
+	pub bytes: collections::BTreeSet[String],
 	pub beneath: collections::BTreeMap[String, bool],
 	pub members: collections::BTreeSet[String],
 	pub code_fields: collections::BTreeMap[String, Vec[(String, Vec[CodeTake])]],
@@ -37,21 +42,103 @@ pub struct TierBeside {
 
 /// What `files` read of each other, read before any of them is decided, so
 /// the answer does not hang on the order. `beneath` is what the packages they
-/// depend on declare.
+/// depend on declare, `library` and `methods` what `std` does.
 pub fn tier_beside(
 	files: ref Vec[ParsedView],
 	keep beneath: collections::BTreeMap[String, bool],
+	library: ref Ledger,
+	methods: ref MethodIndex,
 ) -> TierBeside {
-	return TierBeside {
+	let mut out = TierBeside {
 		fields: tier_beside_fields(files),
 		fills: tier_slice_fills(files),
 		calls: tier_beside_calls(files),
 		lists: tier_beside_lists(files),
 		views: tier_beside_views(files),
+		texts: collections::BTreeSet(),
+		bytes: tier_beside_bytes(files),
 		beneath: beneath,
 		members: tier_beside_members(files),
 		code_fields: tier_code_fields(files),
 		params: tier_beside_params(files),
+	}
+	tier_beside_texts(files, library, methods, out)
+	return out
+}
+
+/// **Which of the package's functions and methods hand back a view of text
+/// that another file hands on** (`TierAsk.beside_texts`; ADR-views-v5 D8,
+/// ADR-text-representation-v2 D22, #5899). The file that declares one is
+/// decided to know: only where another file hands its text on and it may be
+/// a view, so most packages decide no file twice. A view found may make
+/// another file's result one, which is then decided again.
+fn tier_beside_texts(
+	files: ref Vec[ParsedView],
+	library: ref Ledger,
+	methods: ref MethodIndex,
+	mut beside: TierBeside,
+) {
+	let found = tier_texts_asked(files)
+	let mut views = found.views.clone()
+	beside.texts = tier_texts_by_name(files, views)
+	let mut due: Vec[bool] = found.open.iter().map(fn(keys) { !keys.is_empty() }).collect()
+	for _ in 0..<16 {
+		let mut grown: collections::BTreeSet[String] = collections::BTreeSet()
+		for ((file, open), now) in files.iter().zip(found.open.iter()).zip(due.iter()) {
+			if now {
+				let mut program = Program {
+					items: file.items.clone(),
+					set_aside: [],
+					bare_ranges: [],
+				}
+				tier_separate_repeated_ids(program)
+				tier_comptime_text_is_a_view(program, file.words)
+				let ask = tier_ask(file.words, file.aliases, library, methods, beside)
+				for key in tier_texts_lent(text_tiers(program, ask), open) {
+					if views.insert(key.clone()) {
+						grown.insert((key.rsplit("::").next() ?? continue).clone())
+					}
+				}
+			}
+		}
+		if grown.is_empty() {
+			return
+		}
+		beside.texts = tier_texts_by_name(files, views)
+		due = found
+			.open
+			.iter()
+			.zip(found.asked.iter())
+			.map(fn(pair) {
+				!pair.0.is_empty() && grown.iter().any(fn(name) { pair.1.contains(name) })
+			})
+			.collect()
+	}
+}
+
+/// What the decision of one file is handed.
+fn tier_ask(
+	names: ref parsing::InternerContext,
+	aliases: ref collections::BTreeMap[String, String],
+	library: ref Ledger,
+	methods: ref MethodIndex,
+	beside: ref TierBeside,
+) -> TierAsk {
+	return TierAsk {
+		names: names,
+		aliases: aliases,
+		library: library,
+		methods: methods,
+		beside: beside.fields,
+		beside_calls: beside.calls,
+		beside_lists: beside.lists,
+		beside_views: beside.views,
+		beside_texts: beside.texts,
+		beside_bytes: beside.bytes,
+		beneath: beside.beneath,
+		members: beside.members,
+		code_fields: beside.code_fields,
+		beside_params: beside.params,
 	}
 }
 
@@ -64,6 +151,8 @@ pub fn tier_alone(file: ParsedView) -> TierBeside {
 		calls: collections::BTreeSet(),
 		lists: collections::BTreeSet(),
 		views: collections::BTreeSet(),
+		texts: collections::BTreeSet(),
+		bytes: collections::BTreeSet(),
 		beneath: collections::BTreeMap(),
 		members: tier_beside_members(files),
 		code_fields: tier_code_fields(files),
@@ -82,7 +171,7 @@ pub struct TierRefined {
 	pub refused_moves: collections::BTreeMap[i64, TierRefusal],
 	/// Each hole's wraps, by the byte its `{` stands at: the value's id and
 	/// the method it is wrapped in, the first of each id the one taken.
-	pub hole_wraps: collections::BTreeMap[u32, Vec[(i64, winnow_grammar::Symbol)]],
+	pub hole_wraps: collections::BTreeMap[u32, Vec[(i64, parsing::Symbol)]],
 	pub said: Vec[String]?,
 	pub views: collections::BTreeSet[String],
 }
@@ -95,7 +184,7 @@ pub struct TierRefined {
 /// into the types (`tier_write`).
 pub fn tier_refine(
 	mut program: Program,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	library: ref Ledger,
 	methods: ref MethodIndex,
@@ -103,20 +192,7 @@ pub fn tier_refine(
 ) -> TierRefined {
 	tier_separate_repeated_ids(program)
 	tier_comptime_text_is_a_view(program, names)
-	let ask = TierAsk {
-		names: names,
-		aliases: aliases,
-		library: library,
-		methods: methods,
-		beside: beside.fields,
-		beside_calls: beside.calls,
-		beside_lists: beside.lists,
-		beside_views: beside.views,
-		beneath: beside.beneath,
-		members: beside.members,
-		code_fields: beside.code_fields,
-		beside_params: beside.params,
-	}
+	let ask = tier_ask(names, aliases, library, methods, beside)
 	let decided = text_tiers(program, ask)
 	// A parameter handed back is a view of it, of any type (ADR-views-v5 D12, #1239).
 	// Its text views in an impl of a trait were written `String` (#1250).
@@ -136,7 +212,7 @@ pub fn tier_refine(
 	if decided.tiers.len() == 0 && decided.lets.len() == 0 && decided.adopted.len() == 0 {
 		return refined
 	}
-	let into: Vec[winnow_grammar::Symbol] = [
+	let into: Vec[parsing::Symbol] = [
 		names.intern_string("into_either"),
 		names.intern_string("into_either_maybe"),
 		names.intern_string("either_items"),
@@ -144,7 +220,7 @@ pub fn tier_refine(
 		names.intern_string("either_values"),
 		names.intern_string("either_pairs"),
 	]
-	let mut wraps: collections::BTreeMap[i64, winnow_grammar::Symbol] = collections::BTreeMap()
+	let mut wraps: collections::BTreeMap[i64, parsing::Symbol] = collections::BTreeMap()
 	for (at, hand) in decided.wraps {
 		let symbol = into.get(hand_number(hand)) ?? continue
 		wraps.insert(at, symbol)
@@ -156,7 +232,7 @@ pub fn tier_refine(
 		for wrap in held {
 			nodes.insert((id_of(wrap.value) as i64, hand_number(wrap.hand)))
 		}
-		let mut one: Vec[(i64, winnow_grammar::Symbol)] = []
+		let mut one: Vec[(i64, parsing::Symbol)] = []
 		for (node, hand) in nodes {
 			let symbol = into.get(hand) ?? continue
 			one.push((node, symbol))
@@ -206,7 +282,7 @@ pub fn tier_refine(
 /// the first of `wraps` with its id the one taken. The wrapper takes an id of
 /// its own and what it wraps keeps its own, so a reader of the copy finds
 /// what the checker recorded about the value.
-pub fn tier_wrap_hole(mut hole: Expr, wraps: ref Vec[(i64, winnow_grammar::Symbol)]) {
+pub fn tier_wrap_hole(mut hole: Expr, wraps: ref Vec[(i64, parsing::Symbol)]) {
 	let mut job = tier_job(TIER_WRAPS)
 	for (id, method) in wraps {
 		if !job.wraps.contains_key(id) {
@@ -217,7 +293,7 @@ pub fn tier_wrap_hole(mut hole: Expr, wraps: ref Vec[(i64, winnow_grammar::Symbo
 }
 
 /// A copy of `hole` with its wraps applied (`tier_wrap_hole`).
-pub fn tier_hole_wrapped(hole: ref Expr, wraps: ref Vec[(i64, winnow_grammar::Symbol)]) -> Expr {
+pub fn tier_hole_wrapped(hole: ref Expr, wraps: ref Vec[(i64, parsing::Symbol)]) -> Expr {
 	let mut wrapped = hole.clone()
 	tier_wrap_hole(wrapped, wraps)
 	return wrapped
@@ -239,7 +315,7 @@ fn tier_separate_repeated_ids(mut program: Program) {
 /// means what `comptime X: ref String` means, and every later reader reads it
 /// so. Only a bare `String`; a `String?`, a `Vec[String]` or a struct with a
 /// `String` field is not text the build fixes as one view.
-fn tier_comptime_text_is_a_view(mut program: Program, names: ref winnow_grammar::InternerContext) {
+fn tier_comptime_text_is_a_view(mut program: Program, names: ref parsing::InternerContext) {
 	let mut job = tier_job(TIER_COMPTIME)
 	job.text = names.intern_string("String")
 	for mut item in program.items {
@@ -286,9 +362,9 @@ struct TierJob {
 	/// The ids met so far (`TIER_IDS`).
 	seen: collections::BTreeSet[u32],
 	/// `String` (`TIER_COMPTIME`), or `asset` (`TIER_ASSETS`).
-	text: winnow_grammar::Symbol?,
+	text: parsing::Symbol?,
 	/// The method each id is wrapped in (`TIER_WRAPS`).
-	wraps: collections::BTreeMap[i64, winnow_grammar::Symbol],
+	wraps: collections::BTreeMap[i64, parsing::Symbol],
 	/// The text read for each path (`TIER_ASSETS`).
 	read: collections::BTreeMap[String, String],
 }
@@ -334,7 +410,7 @@ fn tier_visit_stmt(mut stmt: Stmt, job: ref TierJob) {
 /// and the call is a node of its own. The value's place stood empty for a
 /// moment under the id first taken here, which keeps the ids handed out
 /// after it where they were.
-fn tier_wrapped(mut expr: Expr, keep method: winnow_grammar::Symbol) {
+fn tier_wrapped(mut expr: Expr, keep method: parsing::Symbol) {
 	node_id::NodeId::fresh()
 	expr = Expr::MethodCall {
 		receiver: expr.clone(),

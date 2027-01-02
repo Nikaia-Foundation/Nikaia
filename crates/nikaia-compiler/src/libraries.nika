@@ -12,7 +12,7 @@
 // There is no build script: nothing of a package runs.
 //
 // Finding the `extern` blocks is the host's (`ProjectDriveHost::extern_libraries`):
-// it reads the parsed tree, and the parser is Rust until #557. Starting
+// it reads the parsed tree, which the host holds. Starting
 // `pkg-config` is `std`'s `process::command` (ADR-platform-layer-v1).
 
 use std::collections

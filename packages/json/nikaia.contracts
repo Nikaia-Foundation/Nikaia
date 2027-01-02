@@ -100,6 +100,7 @@ signature = "(c: u8) -> bool"
 
 [fn."kind_of"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "(v: Value) -> ref String"

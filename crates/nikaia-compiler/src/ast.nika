@@ -11,13 +11,14 @@
 // so. What that decided differently from the hand-written tree, the Rust
 // readers follow.
 //
-// Identifiers are interned: the tree stores a `winnow_grammar::Symbol` handle
+// Identifiers are interned: the tree stores a `parsing::Symbol` handle
 // and the text is recovered through the `InternerContext` that produced it.
 // This is Spec Part II, 10.6 in practice - identifiers are short, repeat
 // constantly, and are compared far more often than they are read, so interning
 // stores each distinct spelling once and makes equality an integer comparison.
 
 use std::node_id
+use std::parsing
 
 /// A byte range in the `.nika` source a node was parsed from.
 ///
@@ -70,7 +71,7 @@ pub struct Spanned[T] {
 /// the struct the path names, by position for the fields without a default
 /// and by name after the `;` for those with one.
 pub struct Attribute {
-	pub name: winnow_grammar::Symbol,
+	pub name: parsing::Symbol,
 	pub args: Vec[Expr],
 	pub config: Vec[ConfigArg],
 	pub span: Span,
@@ -111,7 +112,7 @@ pub enum Item {
 	Fn {
 		/// `None` for the anonymous constructor of Kap 4.2 - a `pub fn` with no
 		/// name inside an `impl`, called as `Type(…)`.
-		name: winnow_grammar::Symbol?,
+		name: parsing::Symbol?,
 		generics: Vec[GenericParam], // Kap 4.5: [T]
 		/// Kap 4.2/5.1: `ref self`, `ref mut self`, `mut self`, `keep self` or
 		/// `self`, when this is a method.
@@ -124,14 +125,14 @@ pub enum Item {
 		/// a DSL's deferred parameters with. It stands where the options stand,
 		/// because a DSL parameter *is* configuration, and it is exclusive with
 		/// them: a function takes options or a spread, never both.
-		spread: winnow_grammar::Symbol?,
+		spread: parsing::Symbol?,
 		ret_type: Type?,
 		body: Block,
 		is_sync: bool, // Kap 12.1: sync keyword
 		/// `sync(f, g)` ([ADR-288](../../../docs/specification/adr/adr-288.md)
 		/// D4): the parameters whose lambdas alone may make it pause. Empty
 		/// for a plain `sync` and for none.
-		sync_by: Vec[winnow_grammar::Symbol],
+		sync_by: Vec[parsing::Symbol],
 		is_public: bool, // Kap 9.2
 		/// Kap 7.1: `throws`. Named `can_throw` because `throws` is a word the
 		/// language keeps, and the tree is declared in it (ADR-294).
@@ -144,12 +145,12 @@ pub enum Item {
 		/// into, as written ([ADR-views-v5](../../../docs/specification/adr/adr-views-v5.md)
 		/// D8). Empty where no `from` is written; the check holds the body
 		/// against it (`check_result_from.nika`).
-		ret_from: Vec[winnow_grammar::Symbol],
+		ret_from: Vec[parsing::Symbol],
 	},
 
 	// Kap 4.4: enum Message { Quit, Move { x: i32 }, Write(String) }
 	Enum {
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		/// The parameters between the brackets, bounds included
 		/// (ADR-generic-enums-v1 D1).
 		generics: Vec[GenericParam],
@@ -162,7 +163,7 @@ pub enum Item {
 
 	// Kap 4.1: struct User { ... }
 	Struct {
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		generics: Vec[GenericParam],
 		fields: Vec[FieldDef],
 		is_public: bool,
@@ -184,7 +185,7 @@ pub enum Item {
 	// thrown ([ADR-023](../../../docs/specification/adr/adr-023.md) D3).
 	Impl {
 		/// The trait being implemented, or `None` for an inherent `impl`.
-		trait_name: winnow_grammar::Symbol?,
+		trait_name: parsing::Symbol?,
 		target: Type,
 		methods: Vec[Spanned[Item]], // Enthält Item::Fn
 		/// **What a sequence is as a whole**, the words after the type of
@@ -220,7 +221,7 @@ pub enum Item {
 	// separate decision and not this one
 	// ([ADR-295](../../../docs/specification/adr/adr-295.md)).
 	Trait {
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		methods: Vec[Spanned[TraitMethod]],
 		is_public: bool,
 		/// **`[T]` of `trait Store[T]`** (ADR-generic-traits-v1 D1): in its
@@ -308,7 +309,7 @@ pub enum Item {
 	/// this language is immutable unless it says `mut`, so `const` would have
 	/// named a property every other binding already has.
 	Comptime {
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		/// Written or inferred, the way a `let`'s is (D4).
 		ty: Type?,
 		value: Expr,
@@ -322,11 +323,11 @@ pub enum Item {
 	},
 
 	Import {
-		path: Vec[winnow_grammar::Symbol],
+		path: Vec[parsing::Symbol],
 		/// `use http as h` - what this file calls the package
 		/// ([ADR-286](../../../docs/specification/adr/adr-286.md) D12). `None`
 		/// where the package's own name is used.
-		alias: winnow_grammar::Symbol?,
+		alias: parsing::Symbol?,
 	},
 }
 
@@ -349,7 +350,7 @@ pub enum Stmt {
 		/// statement and a walk that has to remember a second one is a walk
 		/// that will forget it. Never empty - the grammar has no way to write
 		/// `let () = …`.
-		names: Vec[winnow_grammar::Symbol],
+		names: Vec[parsing::Symbol],
 		/// **How the names nest** (ADR-patterns-v1): empty for one name or a flat
 		/// tuple, otherwise the pattern in prefix order - a tuple's width, `0`
 		/// for a name. `(a, (b, c))` is `[2, 0, 2, 0, 0]`. `[-1]` is a variant
@@ -379,7 +380,7 @@ pub enum Stmt {
 	/// between the two is where the name is visible, never what may stand to the
 	/// right of the `=`.
 	Comptime {
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		ty: Type?,
 		value: Expr,
 		/// The item form's bounds (ADR-321 D11), in a body as well.
@@ -396,7 +397,7 @@ pub enum Stmt {
 
 	// Kap 3.3: for x in xs { ... }, for (k, v) in map { ... }
 	For {
-		bindings: Vec[winnow_grammar::Symbol],
+		bindings: Vec[parsing::Symbol],
 		/// How the bindings nest, as `Let::shape` (ADR-patterns-v1).
 		shape: Vec[i64],
 		/// `mut` in front of the whole head (ADR-views-v5 D24), as `Let::mutable`.
@@ -412,7 +413,7 @@ pub enum Stmt {
 		handler: Block?,
 		/// The handler's name for the step's error, `catch e { … }`; `null`
 		/// for `catch { … }`, where it is `error` (Part I 7.1).
-		caught: winnow_grammar::Symbol?,
+		caught: parsing::Symbol?,
 		/// **The handler is a block of arms** (ADR-catch-1 D1,
 		/// ADR-loop-failure-v2 D8): `handler` holds the one `match error { … }`
 		/// they mean, and an arm over an error the sequence `resumes` after
@@ -595,7 +596,7 @@ pub enum Expr {
 	/// program `rustc` will ask for an annotation about - which is right,
 	/// because nothing here can say what it is the absence of.
 	LitNull(node_id::NodeId),
-	Variable(winnow_grammar::Symbol, node_id::NodeId),
+	Variable(parsing::Symbol, node_id::NodeId),
 
 	// Kap 3.1: Blöcke sind Expressions
 	Block(Block, node_id::NodeId),
@@ -691,29 +692,29 @@ pub enum Expr {
 
 	// Part II, Kap 10.5: dsl sql db { ... }
 	Dsl {
-		target: winnow_grammar::Symbol, // z.B. sql
+		target: parsing::Symbol, // z.B. sql
 		/// `dsl sqlite::Sql`: the package a grammar comes from
 		/// ([ADR-database-v2](../../../docs/specification/adr/adr-database-v2.md) D20). `None`
 		/// for a grammar the program declares, and for `html`.
-		package: winnow_grammar::Symbol?,
+		package: parsing::Symbol?,
 		/// `dsl json::Json::value`: the entry the block runs
 		/// ([ADR-database-v2](../../../docs/specification/adr/adr-database-v2.md) D21).
 		/// A path of two names is held as `package` and `target`, whatever its
 		/// first name is: `Json::value` is told from `json::Json` where the
 		/// grammars are known (`check_core_dsl_named`).
-		entry: winnow_grammar::Symbol?,
-		context: winnow_grammar::Symbol?, // z.B. db (optional)
+		entry: parsing::Symbol?,
+		context: parsing::Symbol?, // z.B. db (optional)
 		content: String, // Simplified from TokenStream
 		id: node_id::NodeId,
 	},
 
 	// Ein qualifizierter Pfad: Summary::new, u8::from_str_radix
-	Path(Vec[winnow_grammar::Symbol], node_id::NodeId),
+	Path(Vec[parsing::Symbol], node_id::NodeId),
 
 	// Methodenaufruf: acc.record(m)
 	MethodCall {
 		receiver: Expr,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		/// **The type arguments written in its brackets**, `p.cast[U]()`
 		/// (Part I 5, Part III 15.1, #3610): in the order the method's own
 		/// type parameters are declared; empty where none are written.
@@ -729,13 +730,13 @@ pub enum Expr {
 	// Feldzugriff: self.min
 	Field {
 		base: Expr,
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		id: node_id::NodeId,
 	},
 
 	// Struct-Literal: Reading { name, temp }
 	StructLit {
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		fields: Vec[FieldInit],
 		id: node_id::NodeId,
 	},
@@ -752,7 +753,7 @@ pub enum Expr {
 	/// the operand's type is the checker's answer rather than the parser's. So
 	/// the checker records it under this node's id and the emitter reads it
 	/// back, which is the handover a `comptime`'s value already makes
-	/// ([ADR-grammar-lowering-v1](../../../docs/specification/adr/adr-grammar-lowering-v1.md) D2: the emitter
+	/// ([ADR-grammar-lowering-v2](../../../docs/specification/adr/adr-grammar-lowering-v2.md) D2: the emitter
 	/// is told, it does not work it out). `at` is the byte the `with` stands at,
 	/// read as a place for a message.
 	With {
@@ -766,7 +767,7 @@ pub enum Expr {
 	// names - the automatic `a`, `b`, `c` are withdrawn (ADR-277), so `fn { … }`
 	// is a lambda of no arguments and nothing is read off the body.
 	Closure {
-		params: Vec[winnow_grammar::Symbol],
+		params: Vec[parsing::Symbol],
 		/// **The type written for each parameter** (Part I 5.3, #2950):
 		/// `fn(x: i64) { … }`, one entry per parameter, `null` where none is
 		/// written. Empty for a lambda made by the compiler, which names no
@@ -784,7 +785,7 @@ pub enum Expr {
 		/// arrangement `contracts::Signature` uses for the same question:
 		/// almost no parameter is one, and a bare `Ident` is what every reader
 		/// of `params` already has in hand.
-		mutable: Vec[winnow_grammar::Symbol],
+		mutable: Vec[parsing::Symbol],
 		body: Block,
 		id: node_id::NodeId,
 	},
@@ -830,7 +831,7 @@ pub enum Expr {
 	/// analysis has to say what it does with a reach that may not happen.
 	SafeField {
 		base: Expr,
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		id: node_id::NodeId,
 	},
 
@@ -848,7 +849,7 @@ pub enum Expr {
 	/// forget.
 	SafeMethod {
 		receiver: Expr,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		args: Vec[Expr],
 		/// Kap 5.1's deferred parameters, exactly as [`Expr::MethodCall`]
 		/// carries them: a `?.` changes whether the call happens, never what a
@@ -1056,7 +1057,7 @@ pub enum FPart {
 // --- Helper Strukturen ---
 
 pub struct Type {
-	pub name: winnow_grammar::Symbol,
+	pub name: parsing::Symbol,
 	pub generics: Vec[Type], // Recursive: Shared[Locked[T]]
 	// Part II, 10.6 / ADR-tether-v1: `&str` is a view marker, not a lifetime. The
 	// flag records that the source said `&`; what it lowers to is the emitter's
@@ -1153,9 +1154,9 @@ pub enum ExternMember {
 /// outlive what it names unless a C function makes it, which is the one thing
 /// this language cannot check.
 pub struct OpaqueType {
-	pub name: winnow_grammar::Symbol,
+	pub name: parsing::Symbol,
 	/// The function that ends its life, declared in the same block.
-	pub released_by: winnow_grammar::Symbol,
+	pub released_by: parsing::Symbol,
 }
 
 /// What a function type says besides its parameters
@@ -1174,10 +1175,10 @@ pub struct Code {
 	/// `null` where none is written. The names are part of nothing but the
 	/// `from` and documentation: two function types that differ only in them
 	/// are the same type (ADR-views-v5 D14).
-	pub param_names: Vec[winnow_grammar::Symbol?],
+	pub param_names: Vec[parsing::Symbol?],
 	/// `-> String from s`: the parameters the result's views point into
 	/// (D8, D14); a name that is no parameter is `NK1335`.
-	pub result_from: Vec[winnow_grammar::Symbol],
+	pub result_from: Vec[parsing::Symbol],
 	/// `fn(keep r: Row)`: which parameters the code keeps, in `generics'`
 	/// order (Part I §C, ADR-views-v5 D2, #1466). A plain parameter is lent.
 	pub param_keeps: Vec[bool],
@@ -1185,7 +1186,7 @@ pub struct Code {
 
 /// One variant of an enum (Kap 4.4).
 pub struct EnumVariant {
-	pub name: winnow_grammar::Symbol,
+	pub name: parsing::Symbol,
 	pub fields: VariantFields,
 	/// Its `@` lines (ADR-331 D1).
 	pub attributes: Vec[Attribute],
@@ -1216,7 +1217,7 @@ pub struct SelectArm {
 	/// *arrives* here and is ignored, which is that record's own position and
 	/// not what [ADR-patterns-v1](../../../docs/specification/adr/adr-patterns-v1.md) took away
 	/// from it one construct over.
-	pub binding: winnow_grammar::Symbol?,
+	pub binding: parsing::Symbol?,
 	/// What is started. It is an expression and not a statement, because an arm
 	/// races a value rather than an effect.
 	pub value: Expr,
@@ -1251,13 +1252,24 @@ pub struct MatchArm {
 /// One field of a struct pattern and the pattern it is matched against
 /// (ADR-patterns-v1 D25).
 pub struct PatternField {
-	pub name: winnow_grammar::Symbol,
+	pub name: parsing::Symbol,
 	pub pat: MatchPattern,
+}
+
+/// **The type arguments a pattern writes after its type's name**
+/// ([ADR-generic-enums-v1](../../../docs/specification/adr/adr-generic-enums-v1.md)
+/// D9): `[E]` in `Mode[E]::Back(p)`.
+pub struct PatternArguments {
+	/// How many of the path's segments stand before the bracket, the type's
+	/// name the last of them: 1 in `Mode[E]::Back`, 2 in `lib::Mode[E]::Back`.
+	pub after: i64,
+	/// The types between the brackets, in order.
+	pub types: Vec[Type],
 }
 
 /// What an arm matches. Deliberately small: every shape here is one the
 /// language it lowers to spells the same way, so the lowering stays name for
-/// name (ADR-grammar-lowering-v1 D2) and no pattern means something different in the two.
+/// name (ADR-grammar-lowering-v2 D2) and no pattern means something different in the two.
 pub enum MatchPattern {
 	/// `else`: the arm taken when none of the others matched
 	/// ([ADR-patterns-v1](../../../docs/specification/adr/adr-patterns-v1.md) D16).
@@ -1280,7 +1292,7 @@ pub enum MatchPattern {
 	/// `..rest` in a list pattern: the remaining elements, bound as a view
 	/// `ref Array[T]` ([ADR-patterns-v1](../../../docs/specification/adr/adr-patterns-v1.md) D43).
 	/// Only a list pattern has a named rest.
-	RestNamed(winnow_grammar::Symbol),
+	RestNamed(parsing::Symbol),
 	/// `[]`, `[x]`, `[first, .., last]`, `[h, ..rest]` - a list, element by
 	/// element, with at most one rest
 	/// ([ADR-patterns-v1](../../../docs/specification/adr/adr-patterns-v1.md) D42).
@@ -1288,8 +1300,9 @@ pub enum MatchPattern {
 	/// `1`, `"text"`, `true`
 	Literal(Expr),
 	/// `Op::Times`, and a bare name - which *binds*, as it does in the
-	/// language below. One rule, drawn in one place.
-	Path(Vec[winnow_grammar::Symbol]),
+	/// language below. One rule, drawn in one place. The second value is what
+	/// `Mode[E]::Quiet` writes in brackets, `null` where it writes none.
+	Path(Vec[parsing::Symbol], PatternArguments?),
 	/// `Message::Write(text)`, `(0, y)`, `Event::Click(Point { x, .. })`
 	/// ([ADR-patterns-v1](../../../docs/specification/adr/adr-patterns-v1.md) D10).
 	///
@@ -1300,7 +1313,9 @@ pub enum MatchPattern {
 	///
 	/// An empty `path` is the **bare** tuple `(0, 0)`, which names no type.
 	Tuple {
-		path: Vec[winnow_grammar::Symbol],
+		path: Vec[parsing::Symbol],
+		/// `[E]` in `Mode[E]::Back(p)`.
+		args: PatternArguments?,
 		parts: Vec[MatchPattern],
 	},
 	/// `Message::Move { x, y }`, `Move { x: px, .. }`, `Point { x: 0, y }`
@@ -1309,7 +1324,9 @@ pub enum MatchPattern {
 	/// **A field takes a pattern**, as a tuple's part does: `field: pattern`,
 	/// and `field` alone is `field: field`, a binding of the field's own name.
 	Named {
-		path: Vec[winnow_grammar::Symbol],
+		path: Vec[parsing::Symbol],
+		/// `[E]` in `Slow[E] { n }`.
+		args: PatternArguments?,
 		fields: Vec[PatternField],
 		/// `..` for the fields this pattern does not name
 		/// ([ADR-patterns-v1](../../../docs/specification/adr/adr-patterns-v1.md) D10).
@@ -1337,14 +1354,14 @@ pub enum MatchPattern {
 }
 
 pub struct GenericParam {
-	pub name: winnow_grammar::Symbol,
+	pub name: parsing::Symbol,
 	/// Kap 4.7: `[T: Summarize]` - the traits a caller's type has to implement.
 	///
 	/// Several are written `[T: A + B]`, which is why this is a list rather than
 	/// an `Option`. Empty for a parameter with no bound, which says that a body
 	/// may move and pass its value and nothing else
 	/// ([ADR-295](../../../docs/specification/adr/adr-295.md) D5's `NK1126`).
-	pub bounds: Vec[winnow_grammar::Symbol],
+	pub bounds: Vec[parsing::Symbol],
 	/// **The arguments each bound names its trait with**
 	/// (ADR-generic-traits-v1 D2): `[String]` of `[S: Store[String]]`. One
 	/// list per entry of `bounds`, in order, empty where the bound has none;
@@ -1361,7 +1378,7 @@ pub struct GenericParam {
 /// ([ADR-associated-types-v1](../../../docs/specification/adr/adr-associated-types-v1.md)
 /// D2, D4): `type Item = i64` in an `impl`, `Item = i64` in a bound.
 pub struct FixedType {
-	pub name: winnow_grammar::Symbol,
+	pub name: parsing::Symbol,
 	pub ty: Type,
 }
 
@@ -1372,7 +1389,7 @@ pub struct FixedType {
 /// is the whole of what a trait is - and a body that is absent cannot be
 /// accidentally emitted.
 pub struct TraitMethod {
-	pub name: winnow_grammar::Symbol,
+	pub name: parsing::Symbol,
 	pub generics: Vec[GenericParam],
 	pub receiver: Receiver?,
 	pub args: Vec[FnArg],
@@ -1381,7 +1398,7 @@ pub struct TraitMethod {
 	/// `-> String from a`: the parameters the result's views point into
 	/// (ADR-views-v5 D8). A view result with no body to infer it from needs
 	/// one (`NK1336`).
-	pub ret_from: Vec[winnow_grammar::Symbol],
+	pub ret_from: Vec[parsing::Symbol],
 	pub is_sync: bool,
 	pub can_throw: bool,
 	/// **`of stmt`**: the handle parameter whose memory an `extern`
@@ -1390,15 +1407,15 @@ pub struct TraitMethod {
 	/// The result is a view of the argument handed there, which a call that
 	/// takes the handle `mut` ends. Written nowhere but after an `extern`
 	/// declaration's result; checked by `NK1408`.
-	pub ret_of: winnow_grammar::Symbol?,
+	pub ret_of: parsing::Symbol?,
 	/// **`released by sqlite3_free`**: the declaration of the same block that
 	/// gives back the memory an `extern` declaration's `Vec[T]` result hands
 	/// the caller (ADR-c-boundary-v2 D16). The list is in a place of that
 	/// declaration's own. Checked by `NK1408`.
-	pub ret_released: winnow_grammar::Symbol?,
+	pub ret_released: parsing::Symbol?,
 	/// **`grown by sqlite3_realloc64`**: the declaration that grows such a
 	/// list (D18); without it, a growing operation on it is `NK2510`.
-	pub ret_grown: winnow_grammar::Symbol?,
+	pub ret_grown: parsing::Symbol?,
 	/// **`len sqlite3_column_bytes(stmt, column)`**: where the length of an
 	/// `extern` declaration's `ref Array[T]` result comes from (D15). Parsed
 	/// as any expression, so that the checker can say which four sources it
@@ -1407,7 +1424,7 @@ pub struct TraitMethod {
 }
 
 pub struct FnArg {
-	pub name: winnow_grammar::Symbol,
+	pub name: parsing::Symbol,
 	pub ty: Type,
 	/// `mut out: Vec[i64]`: the callee changes this parameter **in place**, and
 	/// the caller's value is what changes
@@ -1435,6 +1452,11 @@ pub struct FnArg {
 	/// check holds it against what the keep inference decides
 	/// (`check_keep_marks.nika`).
 	pub keep: bool,
+	/// `once body: fn() -> R`: every impl of this trait method runs the code
+	/// at most once
+	/// ([ADR-lambdas-v2](../../../docs/specification/adr/adr-lambdas-v2.md) D6).
+	/// Written anywhere else it is `NK2739`: a body says it itself.
+	pub once: bool,
 	/// `comptime n: i64`: the argument is a build-time value, held to what a
 	/// `comptime` binding's initialiser is held to, and the function is
 	/// emitted once per value a call hands it
@@ -1447,7 +1469,7 @@ pub struct FnArg {
 	/// `p: text::Pos from a`: the text parameter a position parameter
 	/// belongs to, written where the body uses it with none of several
 	/// (ADR-text-positions-v3 D10, the spelling of ADR-views-v5 D32).
-	pub from_param: winnow_grammar::Symbol?,
+	pub from_param: parsing::Symbol?,
 	/// Where the parameter is written.
 	///
 	/// **A declaration needs one of its own**, which a statement's span cannot
@@ -1462,7 +1484,7 @@ pub struct FnArg {
 
 /// `timeout: 60` at a call site.
 pub struct ConfigArg {
-	pub name: winnow_grammar::Symbol,
+	pub name: parsing::Symbol,
 	pub value: Expr,
 }
 
@@ -1472,7 +1494,7 @@ pub struct ConfigArg {
 /// name it or leave it out, and leaving it out is never a question about what
 /// the value is. A parameter that must be passed belongs before the `;`.
 pub struct ConfigParam {
-	pub name: winnow_grammar::Symbol,
+	pub name: parsing::Symbol,
 	pub ty: Type,
 	/// Any expression a `comptime` may hold, evaluated once where the function
 	/// is declared (ADR-option-default-v1); the ledger records its value.
@@ -1483,7 +1505,7 @@ pub struct ConfigParam {
 }
 
 pub struct FieldDef {
-	pub name: winnow_grammar::Symbol,
+	pub name: parsing::Symbol,
 	pub ty: Type,
 	/// Kap 9.2: a field is visible outside the file that declares its struct
 	/// only where it says `pub`.
@@ -1508,15 +1530,15 @@ pub struct FieldDefault {
 
 // Part III, Kap 16.1: $dst = out(reg) result
 pub struct AsmBinding {
-	pub alias: winnow_grammar::Symbol, // $dst
+	pub alias: parsing::Symbol, // $dst
 	pub direction: String, // "out", "in", "inout"
 	pub location: String, // "reg", "mem"
-	pub variable: winnow_grammar::Symbol, // result
+	pub variable: parsing::Symbol, // result
 }
 
 /// `Reading { name, temp }` - a field with no value is shorthand for `name: name`.
 pub struct FieldInit {
-	pub name: winnow_grammar::Symbol,
+	pub name: parsing::Symbol,
 	pub value: Expr?,
 }
 
@@ -1571,7 +1593,11 @@ impl BinaryOp {
 
 /// `grammar Measurements { ... }`
 pub struct GrammarDef {
-	pub name: winnow_grammar::Symbol,
+	pub name: parsing::Symbol,
+	/// `output Row`: the type of what `append(item)` writes in an action and
+	/// `output(p)` yields a list of (ADR-grammar-syntax-v1 D23), at its place;
+	/// `null` for a grammar without the line, which has neither.
+	pub output: Spanned[Type]?,
 	pub rules: Vec[GrammarRule],
 	/// `pub grammar`: every entry is offered to other packages (ADR-grammar-syntax-v1 D6).
 	pub public: bool,
@@ -1579,12 +1605,12 @@ pub struct GrammarDef {
 	/// `rules` holds their copies only (`grammar_types.nika`), so a call of
 	/// one is refused by its name from here (ADR-grammar-syntax-v1 D6). Empty
 	/// until the copying, and for a grammar without such a rule.
-	pub closed: Vec[winnow_grammar::Symbol],
+	pub closed: Vec[parsing::Symbol],
 }
 
 /// `@frame(boundary: "\n") rule MEASUREMENT -> Reading = ... -> { ... }`
 pub struct GrammarRule {
-	pub name: winnow_grammar::Symbol,
+	pub name: parsing::Symbol,
 	/// `entry rule file`: the program may call it, `Measurements::file(data)`
 	/// (ADR-grammar-syntax-v1 D6). Every other rule is the grammar's own.
 	pub is_entry: bool,
@@ -1624,7 +1650,7 @@ pub struct GrammarRule {
 	/// an arm of a `match T::kind` another type takes: no value of the
 	/// program is unused there, so the output says nothing of it (#5404).
 	/// Empty for a rule as written.
-	pub unread: Vec[winnow_grammar::Symbol],
+	pub unread: Vec[parsing::Symbol],
 }
 
 /// The keyed attribute of ADR-grammar-parallel-v1 D1: `@frame`, `@frame(boundary: "\n")`,
@@ -1658,7 +1684,7 @@ pub enum Pattern {
 	Choice(Vec[Spanned[Pattern]]),
 	/// `name:pattern` - binds the result for the action block.
 	Bind {
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		pat: Spanned[Pattern],
 	},
 	/// `";"`
@@ -1676,7 +1702,7 @@ pub enum Pattern {
 	/// the `;` (ADR-grammar-until-bound-v1): a field's bound where the field is.
 	/// Empty for every other built-in and every rule.
 	Ref {
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		generics: Vec[Type],
 		args: Vec[Spanned[Pattern]],
 		config: Vec[ConfigArg],
@@ -1698,7 +1724,7 @@ pub enum Pattern {
 	/// takes types gets them in brackets before its values,
 	/// `SubKey[V](open)` (Part II 10.8), in `generics`.
 	Call {
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		generics: Vec[Type],
 		args: Vec[Expr],
 		config: Vec[ConfigArg],
@@ -1748,7 +1774,7 @@ pub enum Pattern {
 		sep: Spanned[Pattern],
 		on_null: Spanned[Pattern]?,
 		on_unknown: Spanned[Pattern]?,
-		on_name: winnow_grammar::Symbol?,
+		on_name: parsing::Symbol?,
 		fields: Vec[GrammarMember],
 	},
 }
@@ -1756,9 +1782,9 @@ pub enum Pattern {
 /// One field a `members[S]` fills: its name, its type, and the copy of the
 /// value rule that reads it (`Value__i64`).
 pub struct GrammarMember {
-	pub name: winnow_grammar::Symbol,
+	pub name: parsing::Symbol,
 	pub ty: Type,
-	pub value: winnow_grammar::Symbol,
+	pub value: parsing::Symbol,
 }
 
 /// One arm of a `match` on a kind in a rule body: the kind it names,
@@ -1787,7 +1813,7 @@ pub enum Repeat {
 /// plus a monoid, and the monoid is exactly this merge.
 pub struct FoldSpec {
 	pub parallel: bool,
-	pub rule: winnow_grammar::Symbol,
+	pub rule: parsing::Symbol,
 	/// The types the rule is given, `fold(Item[T], ..)` (Part II 10.7,
 	/// ADR-grammar-typed-read-v2 D1); empty once its copy is made
 	/// (`grammar_types.nika`).
@@ -1825,7 +1851,7 @@ pub struct FnParams {
 	pub config: Vec[ConfigParam],
 	/// ADR-grammar-build-time-v1 D12: `...args: Self::dsl`, where a config zone holds one instead
 	/// of options.
-	pub spread: winnow_grammar::Symbol?,
+	pub spread: parsing::Symbol?,
 }
 
 impl FnParams {
@@ -1845,7 +1871,7 @@ impl FnParams {
 pub enum ConfigZone {
 	Options(Vec[ConfigParam]),
 	/// The name the parameter struct arrives under.
-	Spread(winnow_grammar::Symbol),
+	Spread(parsing::Symbol),
 }
 
 test "two node ids are equal and their numbers are not" {

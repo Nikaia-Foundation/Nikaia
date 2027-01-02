@@ -7,6 +7,7 @@
 // wrote, and a `??` handed to a position that only reads it is lent.
 
 use std::collections
+use std::parsing
 
 /// How a lent `??` opens its option, as the emitter is told.
 fn check_reference_opened(opened: String) -> String {
@@ -155,6 +156,50 @@ impl CheckState {
 			},
 			else => false,
 		}
+	}
+
+	/// **Whether a name of the type `found` is a reference below**: what a
+	/// function's `mut` parameter made (`&mut T`), and a parameter or a name the function
+	/// was lent (`&T`). A number, a `bool` and a `char` are read as their value;
+	/// text and a list are lent as `&str` and a slice, which a type variable
+	/// does not take.
+	fn a_reference_already(
+		ref self,
+		world: ref CheckWorld,
+		expr: ref Expr,
+		found: ref Ty,
+	) -> bool sync {
+		if a_copy_by_value(found) {
+			return false
+		}
+		if self.a_name_that_changes(world, expr) {
+			return !self.a_changing_lambda_parameter(world, expr)
+		}
+		let as_a_whole = match found {
+			Ty::Named { name, .. } => ![
+				"String",
+				"Vec",
+				"Array",
+				"Bytes",
+			].contains(type_last_segment(name)),
+			else => false,
+		}
+		return as_a_whole
+			&& (self.a_lent_parameter(world, expr) || self.a_name_that_is_lent(world, expr))
+	}
+
+	/// Whether the name is a `mut` parameter of a lambda: the lowering reads
+	/// it through its address, `*t`, where a function's is the `&mut` itself.
+	fn a_changing_lambda_parameter(
+		ref self,
+		world: ref CheckWorld,
+		expr: ref Expr,
+	) -> bool sync {
+		let name = match expr {
+			Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
+			else => return false,
+		}
+		return name != "self" && !self.a_mut_parameter(world, name)
 	}
 
 	/// Whether the name is a `let mut` bound to another name's view
@@ -307,8 +352,8 @@ impl CheckState {
 				|| ((viewed || self.a_part_proved_in_place(world, given_expr))
 						&& check_steps_fits(self, unviewed_type(found), want))
 				|| hands_a_run(found, want)) {
-					return self.a_text_parameter_lacks_mut(world, given_expr, found, want, span)
-				}
+			return self.a_text_parameter_lacks_mut(world, given_expr, found, want, span)
+		}
 		// **A reference that is already there is not written twice**; a
 		// proved read of it is still lent `mut` out of its option
 		// (ADR-382 D5, bit 16).
@@ -721,7 +766,7 @@ fn check_gives_back_returns_into(block: ref Block, mut ways: Vec[ref Expr]) {
 fn check_gives_back(
 	ways: ref Vec[ref Expr],
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for way in ways {
 		if check_gives_back_tail(way, name, words) {
@@ -738,7 +783,7 @@ fn check_gives_back(
 fn check_gives_back_parts(
 	ways: ref Vec[ref Expr],
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[Vec[String]] {
 	let mut found: Vec[Vec[String]] = []
 	for way in ways {
@@ -750,7 +795,7 @@ fn check_gives_back_parts(
 fn check_gives_back_parts_into(
 	expr: ref Expr,
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut found: Vec[Vec[String]],
 ) {
 	match expr {
@@ -794,7 +839,7 @@ fn check_gives_back_parts_into(
 fn check_gives_back_field_path(
 	expr: ref Expr,
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[String]? {
 	return match expr {
 		Expr::Variable(symbol, _) => if words.resolve(symbol) == name { [] } else { null },
@@ -810,7 +855,7 @@ fn check_gives_back_field_path(
 fn check_gives_back_is_name(
 	expr: ref Expr,
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return match expr {
 		Expr::Variable(symbol, _) => words.resolve(symbol) == name,
@@ -821,7 +866,7 @@ fn check_gives_back_is_name(
 fn check_gives_back_tail(
 	expr: ref Expr,
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return match expr {
 		Expr::Block(block, _) => check_gives_back_block_tail(block, name, words),
@@ -854,7 +899,7 @@ fn check_gives_back_tail(
 fn check_gives_back_block_tail(
 	block: ref Block,
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	if block.stmts.len() == 0 {
 		return false
@@ -874,9 +919,10 @@ impl CheckState {
 		return match given {
 			Expr::Coalesce { value: read, fallback, .. } => {
 				let node = id_of(read) as i64
-				let an_end = self.flow.lent_ends.contains(node)
+				// A `get` whose value is copied out (`copied_walks`) hands the
+				// value itself, which is lent as any other is.
+				(self.flow.map_read_sites.contains(node) || self.flow.lent_ends.contains(node))
 					&& !self.facts.copied_walks.contains(node)
-				(self.flow.map_read_sites.contains(node) || an_end)
 					&& !self.facts.copied_reads.contains(node)
 					&& (self.leaves(world, fallback) || self.a_map_read_past_a_jump(
 						world,

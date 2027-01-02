@@ -82,20 +82,10 @@ impl nikaia_std::error::Full for __NikaiaThrows_ProjectMembersRefusal__io_IoErro
     }
 }
 
-impl nikaia_std::error::Members for __NikaiaThrows_ProjectMembersRefusal__io_IoError {
-    fn member(&self) -> &(dyn std::error::Error + 'static) {
-        match self {
-            __NikaiaThrows_ProjectMembersRefusal__io_IoError::ProjectMembersRefusal(e) => e.held() as &(dyn std::error::Error + 'static),
-            __NikaiaThrows_ProjectMembersRefusal__io_IoError::io_IoError(e) => e.held() as &(dyn std::error::Error + 'static),
-        }
-    }
-    fn into_member(self: std::boxed::Box<Self>) -> std::boxed::Box<dyn std::error::Error> {
-        match *self {
-            __NikaiaThrows_ProjectMembersRefusal__io_IoError::ProjectMembersRefusal(e) => std::boxed::Box::<dyn std::error::Error>::from(e),
-            __NikaiaThrows_ProjectMembersRefusal__io_IoError::io_IoError(e) => std::boxed::Box::<dyn std::error::Error>::from(e),
-        }
-    }
-}
+nikaia_std::__nikaia_held_sum! { __NikaiaThrows_ProjectMembersRefusal__io_IoError {
+    ProjectMembersRefusal: nikaia_std::error::Thrown<ProjectMembersRefusal>,
+    io_IoError: nikaia_std::error::Thrown<nikaia_std::io::IoError>,
+} }
 
 // use json
 
@@ -400,7 +390,7 @@ pub(crate) fn project_members_directories_in(manifest: &ProjectMembersManifest, 
     }
 }
 
-pub(crate) fn project_members_reserved() -> Vec<String> { vec![String::from("Self"), String::from("alloc"), String::from("bigint"), String::from("bytes"), String::from("channel"), String::from("cli"), String::from("collections"), String::from("core"), String::from("crate"), String::from("env"), String::from("foreign"), String::from("fs"), String::from("hash"), String::from("hint"), String::from("io"), String::from("lock"), String::from("mem"), String::from("meta"), String::from("net"), String::from("nikaia_std"), String::from("par"), String::from("path"), String::from("process"), String::from("raw"), String::from("regex"), String::from("rt"), String::from("self"), String::from("simd"), String::from("std"), String::from("super"), String::from("supervisor"), String::from("target"), String::from("task"), String::from("text"), String::from("thread"), String::from("time"), String::from("winnow"), String::from("winnow_grammar")] }
+pub(crate) fn project_members_reserved() -> Vec<String> { vec![String::from("Self"), String::from("alloc"), String::from("bigint"), String::from("bytes"), String::from("channel"), String::from("cli"), String::from("collections"), String::from("core"), String::from("crate"), String::from("env"), String::from("foreign"), String::from("fs"), String::from("hash"), String::from("hint"), String::from("io"), String::from("lock"), String::from("mem"), String::from("meta"), String::from("net"), String::from("nikaia_std"), String::from("par"), String::from("parsing"), String::from("parsing"), String::from("path"), String::from("process"), String::from("raw"), String::from("regex"), String::from("rt"), String::from("self"), String::from("simd"), String::from("std"), String::from("super"), String::from("supervisor"), String::from("target"), String::from("task"), String::from("text"), String::from("thread"), String::from("time")] }
 
 pub(crate) fn project_members_prefix(path: &str) -> String { nikaia_std::block::Text::from(nikaia_std::index::or(path.rsplit("::").next(), || std::convert::AsRef::<str>::as_ref(path)).to_string()) }
 
@@ -520,8 +510,8 @@ pub(crate) async fn project_members_inside<H: ProjectMembersHost>(manifest: &Pro
     }
     let mut out: Vec<ProjectMembersDependency> = vec![];
     for cycle in project_members_in_order(&left) {
-        let named: collections::BTreeSet<String> = cycle.iter().filter_map(|__nikaia_tuple30070| {
-            let (path, _) = __nikaia_tuple30070;
+        let named: collections::BTreeSet<String> = cycle.iter().filter_map(|__nikaia_tuple30064| {
+            let (path, _) = __nikaia_tuple30064;
             match called.get(nikaia_std::index::as_text(&path)).map(|__nikaia_it| __nikaia_it.0.as_str()) {
                 Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                 None => None,
@@ -573,17 +563,17 @@ pub(crate) fn project_members_in_order(left: &[(String, fs::Path, collections::B
     let mut placed: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut out: Vec<Vec<(String, fs::Path)>> = vec![];
     while (placed.len() as i64) < left.len() as i64 {
-        let (first, _, _) = &match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match left.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |__nikaia_tuple32297| {
-            let (path, _, _) = __nikaia_tuple32297;
-            !placed.contains(nikaia_std::index::as_text(&path)) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match left.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |__nikaia_tuple32361| {
-                let (other, _, _) = __nikaia_tuple32361;
+        let (first, _, _) = &match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match left.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |__nikaia_tuple32291| {
+            let (path, _, _) = __nikaia_tuple32291;
+            !placed.contains(nikaia_std::index::as_text(&path)) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match left.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |__nikaia_tuple32355| {
+                let (other, _, _) = __nikaia_tuple32355;
                 placed.contains(nikaia_std::index::as_text(&other)) || !to(path, other) || to(other, path)
             }) { __nikaia_found = false; break; } } __nikaia_found } } })
         }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) { Some(__nikaia_value) => __nikaia_value, None => break };
         let mut group: Vec<(String, fs::Path)> = vec![];
         for (path, dir, _) in left.iter() { if ::core::convert::AsRef::<str>::as_ref(&(path)) == ::core::convert::AsRef::<str>::as_ref(&(first)) || to(first, path) && to(path, first) { group.push((nikaia_std::block::Text::from(path.to_string()), nikaia_std::fs::path::clone(&(dir)))); } }
-        placed.extend(group.iter().map(|__nikaia_tuple32692| {
-            let (path, _) = __nikaia_tuple32692;
+        placed.extend(group.iter().map(|__nikaia_tuple32686| {
+            let (path, _) = __nikaia_tuple32686;
             nikaia_std::block::Text::from(path.to_string())
         }));
         out.push(group);
@@ -717,8 +707,8 @@ pub fn project_members_manifest_of_text<H: ProjectMembersHost>(text: &str, host:
 pub(crate) async fn project_members_packages_in<H: ProjectMembersHost>(manifest: &ProjectMembersManifest, root: &std::path::Path, announce: bool, fetched: &collections::BTreeMap<String, fs::Path>, host: &H) -> Result<Vec<ProjectMembersDependency>, __NikaiaThrows_ProjectMembersRefusal__io_IoError> {
     project_members_one_name_each(manifest, root)?;
     project_members_no_cycle(&project_members_around(manifest, root, host)?, host).await?;
-    let mut paths: collections::BTreeMap<String, String> = project_members_crates_reached(manifest, root, host).await?.iter().map(|__nikaia_tuple45532| {
-        let (word, path, _) = __nikaia_tuple45532;
+    let mut paths: collections::BTreeMap<String, String> = project_members_crates_reached(manifest, root, host).await?.iter().map(|__nikaia_tuple45526| {
+        let (word, path, _) = __nikaia_tuple45526;
         (nikaia_std::block::Text::from(word.to_string()), nikaia_std::block::Text::from(path.to_string()))
     }).collect();
     for (word, path, _) in project_members_crates_of_packages(manifest, root, fetched, host).await? { paths.insert(word, path); }
@@ -1098,6 +1088,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { nikaia_std::fs::path:
 
 pub trait ProjectMembersForeignHost {
     fn read_beside(&self, path: &std::path::Path) -> Option<Ledger>;
+    fn text_beside(&self, path: &std::path::Path) -> String;
     fn empty_ledger(&self) -> Ledger;
     fn crate_root(&self, root: &std::path::Path, name: &str) -> Option<fs::Path>;
 }
@@ -1113,11 +1104,25 @@ pub struct ProjectMembersForeign {
     pub over_std: Ledger,
     pub over_std_heads: collections::BTreeSet<String>,
     pub own: ProjectMembersOwnRust,
+    pub silent: Vec<ProjectMembersSilent>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for ProjectMembersForeign {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.declared) + nikaia_std::__nikaia_deep_size!(self.described) + nikaia_std::__nikaia_deep_size!(self.moved) + nikaia_std::__nikaia_deep_size!(self.descriptions) + nikaia_std::__nikaia_deep_size!(self.beneath) + nikaia_std::__nikaia_deep_size!(self.within_std) + nikaia_std::__nikaia_deep_size!(self.over_std) + nikaia_std::__nikaia_deep_size!(self.over_std_heads) + nikaia_std::__nikaia_deep_size!(self.own)
+        nikaia_std::__nikaia_deep_size!(self.declared) + nikaia_std::__nikaia_deep_size!(self.described) + nikaia_std::__nikaia_deep_size!(self.moved) + nikaia_std::__nikaia_deep_size!(self.descriptions) + nikaia_std::__nikaia_deep_size!(self.beneath) + nikaia_std::__nikaia_deep_size!(self.within_std) + nikaia_std::__nikaia_deep_size!(self.over_std) + nikaia_std::__nikaia_deep_size!(self.over_std_heads) + nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.silent)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ProjectMembersSilent {
+    pub file: fs::Path,
+    pub text: String,
+    pub entries: Vec<(String, i64)>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectMembersSilent {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.file) + nikaia_std::__nikaia_deep_size!(self.text) + nikaia_std::__nikaia_deep_size!(self.entries)
     }
 }
 
@@ -1140,7 +1145,7 @@ impl nikaia_std::block::DeepSize for ProjectMembersOwnRust {
 
 pub(crate) fn project_members_no_own_rust() -> ProjectMembersOwnRust { ProjectMembersOwnRust { heads: collections::BTreeSet::new(), described: collections::BTreeSet::new(), published: collections::BTreeMap::new(), narrow: collections::BTreeSet::new(), files: collections::BTreeMap::new(), moved: vec![], entries: String::from("") } }
 
-pub fn project_members_no_foreign() -> ProjectMembersForeign { ProjectMembersForeign { declared: collections::BTreeSet::new(), described: collections::BTreeSet::new(), moved: collections::BTreeMap::new(), descriptions: Ledger::blank(), beneath: collections::BTreeSet::new(), within_std: false, over_std: Ledger::blank(), over_std_heads: collections::BTreeSet::new(), own: project_members_no_own_rust() } }
+pub fn project_members_no_foreign() -> ProjectMembersForeign { ProjectMembersForeign { declared: collections::BTreeSet::new(), described: collections::BTreeSet::new(), moved: collections::BTreeMap::new(), descriptions: Ledger::blank(), beneath: collections::BTreeSet::new(), within_std: false, over_std: Ledger::blank(), over_std_heads: collections::BTreeSet::new(), own: project_members_no_own_rust(), silent: vec![] } }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct ProjectMembersRustRead {
@@ -1148,16 +1153,17 @@ pub(crate) struct ProjectMembersRustRead {
     pub(crate) moved: collections::BTreeMap<String, Vec<String>>,
     pub(crate) beneath: collections::BTreeSet<String>,
     pub(crate) own: ProjectMembersOwnRust,
+    pub(crate) silent: Vec<ProjectMembersSilent>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for ProjectMembersRustRead {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.described) + nikaia_std::__nikaia_deep_size!(self.moved) + nikaia_std::__nikaia_deep_size!(self.beneath) + nikaia_std::__nikaia_deep_size!(self.own)
+        nikaia_std::__nikaia_deep_size!(self.described) + nikaia_std::__nikaia_deep_size!(self.moved) + nikaia_std::__nikaia_deep_size!(self.beneath) + nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.silent)
     }
 }
 
 pub(crate) async fn project_members_rust_read<M: ProjectMembersHost, H: ProjectMembersForeignHost, __S0: nikaia_std::hash::Seed>(root: &std::path::Path, entry: bool, seen: &mut collections::HashSet<fs::Path, __S0>, descriptions: &mut Ledger, manifests: &M, host: &H) -> ProjectMembersRustRead {
-    let mut out = ProjectMembersRustRead { described: collections::BTreeSet::new(), moved: collections::BTreeMap::new(), beneath: collections::BTreeSet::new(), own: project_members_no_own_rust() };
+    let mut out = ProjectMembersRustRead { described: collections::BTreeSet::new(), moved: collections::BTreeMap::new(), beneath: collections::BTreeSet::new(), own: project_members_no_own_rust(), silent: vec![] };
     let manifest = match manifests.manifest_at(&nikaia_std::fs::path::join(&(root), std::path::Path::new(&("nikaia.toml")))) { Some(__nikaia_value) => __nikaia_value, None => return out };
     let mut below = manifest.paths.copy_owned();
     below.extend(project_members_crates(&manifest, root));
@@ -1181,13 +1187,23 @@ pub(crate) async fn project_members_rust_read<M: ProjectMembersHost, H: ProjectM
         if entry {
             let differing = project_members_sources_that_moved(&from, name, &ledger, host).await;
             if !differing.is_empty() { out.moved.insert(nikaia_std::block::Text::from(name.to_string()), differing); }
+            project_members_silent_into(&mut out.silent, nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(from), std::path::Path::new(&("contracts")))), std::path::Path::new(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 10 + nikaia_std::block::room(__nikaia_f0), "{}.contracts", __nikaia_f0)))), &ledger, host);
         }
         absorb_into(descriptions, None, &none, &ledger);
     }
     match manifest.rust_root {
-        None => { ::core::mem::drop(below); },
-        Some(ref hand) => { out.own = project_members_own_rust(root, hand, descriptions, host).await; ::core::mem::drop(below); },
-    }
+        None => { },
+        Some(ref hand) => {
+            out.own = project_members_own_rust(root, hand, descriptions, host).await;
+            if entry {
+                let own = nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(root), std::path::Path::new(&("contracts")))), std::path::Path::new(&("crate.contracts")));
+                match host.read_beside(&own) {
+                    None => { },
+                    Some(ref ledger) => { project_members_silent_into(&mut out.silent, own, ledger, host); },
+                }
+            }
+        },
+    } ::core::mem::drop(below);
     out
 }
 
@@ -1242,7 +1258,12 @@ pub async fn project_members_foreign_of<M: ProjectMembersHost, H: ProjectMembers
         }
     }
     let within_std = nikaia_std::index::or(manifest.as_ref().map(|__nikaia_it| __nikaia_it.within_std), || false);
-    ProjectMembersForeign { declared, described: read.described, descriptions, moved: read.moved, beneath: read.beneath, within_std, over_std, over_std_heads, own: read.own }
+    let mut silent = read.silent.copy_owned();
+    match manifest.as_ref().and_then(|__nikaia_it| __nikaia_it.described.as_ref()) {
+        None => { },
+        Some(path) => { project_members_silent_into(&mut silent, nikaia_std::fs::path::clone(&(path)), &over_std, host); },
+    }
+    ProjectMembersForeign { declared, described: read.described, descriptions, moved: read.moved, beneath: read.beneath, within_std, over_std, over_std_heads, own: read.own, silent }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1294,6 +1315,52 @@ pub(crate) fn project_members_entry_line(text: &str, function: &str) -> i64 {
         if trimmed == quoted || trimmed == bare { return at; }
     }
     0
+}
+
+pub(crate) fn project_members_can_look(ty: &Ty, ledger: &Ledger) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
+    if holds_a_view(ty) { return true; }
+    match ty {
+        Ty::Seq { .. } => true,
+        Ty::Named { name, args, .. } => {
+            std_view_name(name) || nikaia_std::index::or(match (*nikaia_std::index::get(&ledger.types, name)).as_ref().map(|__nikaia_it| &__nikaia_it.tethered) {
+                Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
+                None => None,
+            }, || 0) > 0 || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { project_members_can_look(arg, ledger) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+        },
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { project_members_can_look(part, ledger) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
+    }
+}
+
+pub(crate) fn project_members_silent_into<H: ProjectMembersForeignHost>(silent: &mut Vec<ProjectMembersSilent>, file: fs::Path, ledger: &Ledger, host: &H) {
+    let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for (name, contract) in ledger.functions.iter() {
+        let said = contract.returns_nothing || !contract.borrows.is_empty() || !contract.returns.is_empty();
+        let looks = match contract.signature.as_ref().and_then(|__nikaia_it| __nikaia_it.result.as_ref()) {
+            None => false,
+            Some(ty) => project_members_can_look(ty, ledger),
+        };
+        if looks && !said { names.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); }
+    }
+    if names.is_empty() { return; }
+    let text = host.text_beside(&file);
+    let mut entries: Vec<(String, i64)> = vec![];
+    for name in names {
+        let line = project_members_entry_line(&text, &name);
+        entries.push((name, line));
+    }
+    silent.push(ProjectMembersSilent { file, text, entries });
 }
 
 pub(crate) async fn project_members_own_rust<H: ProjectMembersForeignHost>(root: &std::path::Path, rust_root: &str, descriptions: &mut Ledger, host: &H) -> ProjectMembersOwnRust {

@@ -52,7 +52,7 @@ pub trait EmitHost {
 	/// is called from C.
 	fn crossings_are_possible(ref self) -> bool sync
 
-	/// What the runtime is asked to do, as `winnow_grammar::rt` names it:
+	/// What the runtime is asked to do, as `std::parser_runtime` names it:
 	/// `Parallelism::Off` or `Parallelism::Auto` (`Build::parallelism`).
 	fn parallelism(ref self) -> String sync
 

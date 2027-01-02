@@ -1,0 +1,384 @@
+// crates/nikaia-compiler/src/row_forms.nika
+//
+// **The Rust of each kind of row is a table** (ADR-body-steps-v1 D9,
+// ADR-proven-lowerings-v1 D1). An entry says for which rows it is, by their
+// kind, their form and their cells, and what is written for them: the
+// statements at the row, and the text that stands for its value in the rows
+// above. `rows_emit.nika` goes over the rows and fills the holes; it knows no
+// Rust but what stands here.
+//
+// The order of the rows is the order of running. So a row that does something
+// is a statement of its own with a name for its value, `r7` for row 7, and only
+// a literal or a place is written into the row above.
+//
+// An entry decides nothing: whether a value moves, is copied or looked into
+// stands in its cells. A row whose cells no entry has is refused. That an entry
+// does what the row says (`docs/formal-semantics.md`, *The meaning of a row*)
+// is an obligation, D11 (3).
+//
+// Not here yet, so a row of it is refused: the tests of a pattern, a value that
+// has perhaps ended, a call that pauses, a lambda, a character, and a type the
+// program writes, for a number would silently be of another one.
+
+/// One entry: the Rust for the rows it fits.
+pub struct RowShape {
+	pub kind: RowKind,
+	pub form: RowForm,
+	/// The cells it needs, a word for each: `x` it is filled, `x=-` it is open,
+	/// `own=yes` it says that. `x` is the name, `fn` the callee, `t` the text,
+	/// `p` how many parts, `throws` whether the function can fail; the others are
+	/// written as their column.
+	pub when: String,
+	/// The statements at the row. Its holes are in `row_holes`.
+	pub does: String,
+	/// What stands for its value.
+	pub gives: String,
+	/// What stands for it as an argument, where that is another text.
+	pub lends: String,
+	/// Where Part I says what it means.
+	pub section: String,
+}
+
+/// The holes of the entries, each written with a `$` before it.
+///
+/// * `me` the row's number, `text` its text, `quoted` the text as a literal,
+///   `fn` its callee, `place` the place it names, `spot` the place of a `use`;
+/// * `0`, `1` the value of a part, `s0`, `s1` the statements of a part alone,
+///   `parts` the statements of all of them;
+/// * `values` the values of all parts, `args` the same as arguments, `fields`
+///   the same with the name of each field;
+/// * `pairs` the conditions and blocks of a branch, `rest` what follows a pair;
+/// * `ends`, `out` the ends on the way on and on the way out;
+/// * `loop`, `caught` the row of the loop and of the `catch` it belongs to,
+///   `away` the way of an error, `function` the function's name.
+pub fn row_holes() -> Vec[String] {
+	return [
+		"me", "text", "quoted", "fn", "place", "spot", "0", "1", "s0", "s1", "parts", "values",
+		"args", "fields", "pairs", "rest", "ends", "out", "loop", "caught", "away", "function",
+	]
+}
+
+fn row_shape(
+	kind: RowKind,
+	form: RowForm,
+	when: String,
+	does: String,
+	gives: String,
+	section: String,
+) -> RowShape {
+	return RowShape {
+		kind: kind,
+		form: form,
+		when: when.clone(),
+		does: does.clone(),
+		gives: gives.clone(),
+		lends: "",
+		section: section.clone(),
+	}
+}
+
+/// Every entry. The first one that fits a row is its form, so what is said of
+/// one callee stands before what is said of any.
+pub fn row_shapes() -> Vec[RowShape] {
+	let mut all = row_shapes_values()
+	all.extend(row_shapes_calls())
+	all.extend(row_shapes_ways())
+	return all
+}
+
+/// `make`, `use` and `set`.
+fn row_shapes_values() -> Vec[RowShape] {
+	let make = RowKind::Make
+	let set = RowKind::Set
+	let list = "nikaia_std::block::List::from_array_in([$values], nikaia_std::block::place::Block)"
+	let mut all = [
+		// Without its type the smaller `i32` of Rust would be taken in silence.
+		// Another whole type needs a column for types; until then Rust refuses.
+		row_shape(make, RowForm::Number, "t", "", "$text_i64", "2.2"),
+		row_shape(make, RowForm::Decimal, "t", "", "$text", "2.2"),
+		row_shape(make, RowForm::Truth, "t", "", "$text", "2.2"),
+		row_shape(make, RowForm::Null, "", "", "None", "2.4"),
+		row_shape(make, RowForm::Text, "t own=no", "", "$quoted", "2.3"),
+		row_shape(
+			make,
+			RowForm::Text,
+			"t own=yes",
+			"let r$me = String::from($quoted);",
+			"r$me",
+			"2.3",
+		),
+		row_shape(make, RowForm::Caught, "", "", "error$caught", "8"),
+		row_shape(make, RowForm::Plain, "t=Vec", f"$parts let r$me = {list};", "r$me", "2.5"),
+		row_shape(make, RowForm::Plain, "t=()", "$parts let r$me = ($values,);", "r$me", "2.5"),
+		row_shape(
+			make,
+			RowForm::Plain,
+			"t",
+			"$parts let r$me = $text { $fields };",
+			"r$me",
+			"3",
+		),
+		row_shape(RowKind::Use, RowForm::Plain, "x", "", "$place", "4"),
+		row_shape(RowKind::Use, RowForm::Field, "t p=1", "$parts", "$0.$text", "3"),
+		row_shape(RowKind::Use, RowForm::Index, "p=2", "$parts", "$0[($1) as usize]", "2.5"),
+		row_shape(set, RowForm::Part, "t p=1", "$parts", "$text: $0", "3"),
+		row_shape(set, RowForm::Plain, "x p=1 fn=-", "$parts $place = $0;", "()", "4"),
+		// The value and the index have run: the place is reached last (D14).
+		row_shape(set, RowForm::Plain, "x=- p=2 fn=-", "$parts $0 = $1;", "()", "4"),
+	]
+	// Every place is declared before the first row, so a new one is set as any.
+	for form in [RowForm::New, RowForm::Changing, RowForm::Fixed, RowForm::Gives] {
+		all.push(row_shape(set, form, "x p=1 fn=-", "$parts $place = $0;", "()", "4"))
+	}
+	for op in ["+", "-", "*"] {
+		all.push(row_shape(
+			set,
+			RowForm::Plain,
+			f"x p=1 fn={op}",
+			"$parts $place $fn= $0;",
+			"()",
+			"4",
+		))
+		all.push(row_shape(
+			set,
+			RowForm::Plain,
+			f"x=- p=2 fn={op}",
+			"$parts $0 $fn= $1;",
+			"()",
+			"4",
+		))
+	}
+	return all
+}
+
+/// What a `use` does with its place, by its cell *how*.
+pub fn row_taken(how: RowHow) -> RowShape {
+	let (when, does, gives, lends) = match how {
+		RowHow::Read => ("how=read", "let r$me = &$spot;", "(*r$me)", "r$me")
+		RowHow::Copy => ("how=copy", "let r$me = $spot;", "r$me", "")
+		RowHow::Move => ("how=move", "let r$me = $spot;", "r$me", "")
+		RowHow::Look => ("how=look", "let r$me = &$spot;", "r$me", "")
+		// Reserved here, so an index outside stops here; changed at the call.
+		RowHow::Change => ("how=change", "let _ = &$spot;", "$spot", "&mut $spot")
+	}
+	let mut shape = row_shape(RowKind::Use, RowForm::Plain, when, does, gives, "6")
+	shape.lends = lends.clone()
+	return shape
+}
+
+/// `call`, `start` and `wait`.
+fn row_shapes_calls() -> Vec[RowShape] {
+	let call = RowKind::Call
+	let mut all: Vec[RowShape] = []
+	for op in ["+", "-", "*", "<", "=="] {
+		all.push(row_shape(
+			call,
+			RowForm::Plain,
+			f"fn={op} fails=no pauses=no",
+			"$parts let r$me = $0 $fn $1;",
+			"r$me",
+			"2.2",
+		))
+	}
+	// A call that fails ends what is left on its way, and goes where errors go.
+	let caught = "{ Ok(value) => value, Err(error) => { $out $away } };"
+	all.extend([
+		row_shape(
+			call,
+			RowForm::Plain,
+			"fn=len fails=no pauses=no",
+			"$parts let r$me = $0.len() as i64;",
+			"r$me",
+			"2.5",
+		),
+		row_shape(
+			call,
+			RowForm::Plain,
+			"fn=push fails=no pauses=no",
+			"$parts $0.push_in($1, nikaia_std::block::place::Block);",
+			"()",
+			"2.5",
+		),
+		row_shape(
+			call,
+			RowForm::Plain,
+			"fn fails=no pauses=no",
+			"$parts let r$me = $fn($args);",
+			"r$me",
+			"5",
+		),
+		row_shape(
+			call,
+			RowForm::Plain,
+			"fn fails=yes pauses=no",
+			f"$parts let r$me = match $fn($args) {caught}",
+			"r$me",
+			"8",
+		),
+		// A task may run at its start or at its `wait`: this one runs at its
+		// start, and its error waits. Beside others it runs once a row says
+		// which scope holds it.
+		row_shape(
+			RowKind::Start,
+			RowForm::Plain,
+			"fn pauses=no",
+			"$parts let r$me = $fn($args);",
+			"r$me",
+			"9",
+		),
+		row_shape(
+			RowKind::Wait,
+			RowForm::Plain,
+			"p=1 fails=no pauses=no",
+			"$parts let r$me = $0;",
+			"r$me",
+			"9",
+		),
+		row_shape(
+			RowKind::Wait,
+			RowForm::Plain,
+			"p=1 fails=yes pauses=no",
+			f"$parts let r$me = match $0 {caught}",
+			"r$me",
+			"9",
+		),
+	])
+	return all
+}
+
+/// `branch`, `loop`, `leave` and `block`. Where one has a value, its blocks set
+/// a place and the value is taken out of it.
+fn row_shapes_ways() -> Vec[RowShape] {
+	let leave = RowKind::Leave
+	let failed = "let thrown$me: nikaia_std::error::Thrown<_> = 'c$me: { $s0 break 't$me; };"
+	// The way on leaves the outer block, so Rust sees that the second block ran
+	// only where the first one failed.
+	let tried = f"'t$me: {{ {failed} let (error$me, _) = thrown$me.split(); $s1 }}"
+	let turns = "'l$me: loop { $s0 }"
+	let taken = "let r$me = $place;"
+	let mut all: Vec[RowShape] = []
+	for (kind, form, does) in [
+		(RowKind::Branch, RowForm::Plain, "$pairs"),
+		(RowKind::Branch, RowForm::Failure, tried),
+		(RowKind::Loop, RowForm::Plain, turns),
+	] {
+		all.push(row_shape(kind, form, "x", f"{does} {taken}", "r$me", "7"))
+		all.push(row_shape(kind, form, "x=-", does, "()", "7"))
+	}
+	all.extend([
+		row_shape(leave, RowForm::Break, "p=0", "$out break 'l$loop;", "()", "7"),
+		row_shape(leave, RowForm::Continue, "p=0", "$out continue 'l$loop;", "()", "7"),
+		row_shape(leave, RowForm::Return, "p=0 throws=no", "$out return;", "()", "5"),
+		row_shape(leave, RowForm::Return, "p=0 throws=yes", "$out return Ok(());", "()", "5"),
+		row_shape(leave, RowForm::Return, "p=1 throws=no", "$parts $out return $0;", "()", "5"),
+		row_shape(
+			leave,
+			RowForm::Return,
+			"p=1 throws=yes",
+			"$parts $out return Ok($0);",
+			"()",
+			"5",
+		),
+		row_shape(
+			leave,
+			RowForm::Throw,
+			"p=1",
+			"$parts let error = nikaia_std::error::throwing($0, &\"$function\"); $out $away",
+			"()",
+			"8",
+		),
+		row_shape(
+			RowKind::Block,
+			RowForm::Plain,
+			"x",
+			"let r$me = { $parts let value = $place; $ends value };",
+			"r$me",
+			"7",
+		),
+		row_shape(RowKind::Block, RowForm::Plain, "x=-", "{ $parts $ends }", "()", "7"),
+	])
+	return all
+}
+
+/// A condition with its block, and what follows it where it says no.
+pub fn row_pair() -> String {
+	return "$s0 if $0 { $s1 } else { $rest }"
+}
+
+/// Where an error goes: to the `catch` around it, or out of the function.
+pub fn row_away(caught: bool) -> String {
+	return if caught { "break 'c$caught error;" } else { "return Err(error);" }
+}
+
+/// The value of a row, given to the callee its *conversion* names.
+pub fn row_converted() -> String {
+	return "let r$me = $fn($0);"
+}
+
+/// One value that ends.
+pub fn row_ended() -> String {
+	return "drop($place);"
+}
+
+/// The kinds in their order.
+pub fn row_kinds() -> Vec[RowKind] {
+	return [
+		RowKind::Make,
+		RowKind::Use,
+		RowKind::Set,
+		RowKind::Call,
+		RowKind::Branch,
+		RowKind::Loop,
+		RowKind::Leave,
+		RowKind::Start,
+		RowKind::Wait,
+		RowKind::Block,
+	]
+}
+
+/// What is wrong with the table, a line each.
+pub fn row_shapes_wrong() -> Vec[String] {
+	let mut wrong: Vec[String] = []
+	let all = row_shapes()
+	let holes = row_holes()
+	for kind in row_kinds() {
+		if !all.iter().any(fn(shape) { shape.kind == kind }) {
+			wrong.push(f"no form for `{kind.word()}`")
+		}
+	}
+	for shape in all {
+		let name = f"`{shape.kind.word()}` with `{shape.when}`"
+		if shape.section.is_empty() { wrong.push(f"{name} names no section") }
+		for text in [shape.does.clone(), shape.gives.clone(), shape.lends.clone()] {
+			for hole in row_holes_of(text) {
+				if !holes.contains(hole) { wrong.push(f"{name} has an unknown hole `{hole}`") }
+			}
+		}
+	}
+	return wrong
+}
+
+/// The holes of a text, in order.
+pub fn row_holes_of(text: String) -> Vec[String] {
+	let mut found: Vec[String] = []
+	for (i, piece) in text.split("$").enumerate() {
+		if i == 0 { continue }
+		found.push(row_hole(piece))
+	}
+	return found
+}
+
+/// The name a piece behind a `$` starts with: one digit, or its letters and a
+/// digit behind an `s`.
+pub fn row_hole(piece: String) -> String {
+	let mut name = ""
+	for c in piece.scalars {
+		if c.is_ascii_digit() {
+			if name.is_empty() || name == "s" { name = f"{name}{c}" }
+			break
+		}
+		if c < 'a' || c > 'z' { break }
+		name = f"{name}{c}"
+	}
+	return name
+}

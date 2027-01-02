@@ -2775,25 +2775,32 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
 
     fn check_package(&self) -> Option<project_lower::UnitSaid> {
         let foreign = self.foreign.borrow();
-        let found = nikaia_compiler::foreign::foreign_own_published(&foreign.as_ref()?.own);
+        let foreign = foreign.as_ref()?;
+        let here = std::env::current_dir().unwrap_or_default();
+        // Named as the files of the program are: from where the build runs.
+        let told =
+            |path: &Path, text: &str, found: &[nikaia_compiler::check_state::CheckFinding]| {
+                let shown = path.strip_prefix(&here).unwrap_or(path).display().to_text();
+                let lines: Vec<&str> = text.split('\n').collect();
+                for finding in found {
+                    let rendered = diagnostics::render_finding_in(finding, &shown, &lines);
+                    if !diagnostics::is_collecting() {
+                        say(&format!("{rendered}"));
+                    }
+                }
+            };
+        let mut found = Vec::new();
+        for silent in &foreign.silent {
+            let said = nikaia_compiler::foreign::foreign_silent_said(silent);
+            told(&silent.file, &silent.text, &said);
+            found.extend(said);
+        }
+        let published = nikaia_compiler::foreign::foreign_own_published(&foreign.own);
+        let path = self.layout.root.join(CONTRACTS).join("crate.contracts");
+        told(&path, &foreign.own.entries, &published);
+        found.extend(published);
         if found.is_empty() {
             return None;
-        }
-        // Named as the files of the program are: from where the build runs.
-        let path = self.layout.root.join(CONTRACTS).join("crate.contracts");
-        let here = std::env::current_dir().unwrap_or_default();
-        let shown = path
-            .strip_prefix(&here)
-            .unwrap_or(&path)
-            .display()
-            .to_text();
-        let text = &foreign.as_ref()?.own.entries;
-        let lines: Vec<&str> = text.split('\n').collect();
-        for finding in &found {
-            let rendered = diagnostics::render_finding_in(finding, &shown, &lines);
-            if !diagnostics::is_collecting() {
-                say(&format!("{rendered}"));
-            }
         }
         Some(project_lower::UnitSaid::Refused(
             project_check::project_check_summary(&found, 0),
@@ -3069,6 +3076,10 @@ struct ForeignHost;
 impl ProjectMembersForeignHost for ForeignHost {
     fn read_beside(&self, path: &Path) -> Option<Ledger> {
         crate::contracts::read_beside(path)
+    }
+
+    fn text_beside(&self, path: &Path) -> String {
+        std::fs::read_to_string(path).unwrap_or_default().into()
     }
 
     fn empty_ledger(&self) -> Ledger {
@@ -4292,18 +4303,6 @@ impl Project {
             dependencies.insert(taken.name.as_str().to_string(), toml::Value::Table(table));
         }
 
-        // `project_settings_runtime_trace`: the feature `trace` a program with
-        // a `grammar` declares.
-        let names: Vec<String> = dependencies.keys().map(|name| name.to_text()).collect();
-        let trace = project_settings::project_settings_runtime_trace(&names);
-        let mut features = BTreeMap::new();
-        if !trace.is_empty() {
-            features.insert(
-                "trace".to_string(),
-                trace.iter().map(|on| on.as_str().to_string()).collect(),
-            );
-        }
-
         Ok(CargoProject {
             package: Package {
                 name: member.name.as_str().to_string(),
@@ -4332,7 +4331,6 @@ impl Project {
                 CrateKind::WasmLibrary => self.program_name(&member.name).replace('-', "_"),
             },
             bin_path: member.entry.clone(),
-            features,
             dependencies,
         })
     }
@@ -4503,7 +4501,7 @@ impl Project {
     ///
     /// **The position is translated and the text is not**, which is ADR-300's
     /// own choice and is honest for most of what arrives: the lowering is name
-    /// for name (ADR-grammar-lowering-v1 D2), so "`xs` does not live long enough" is already a
+    /// for name (ADR-grammar-lowering-v2 D2), so "`xs` does not live long enough" is already a
     /// sentence about the Nikaia source and only its place was wrong. It is
     /// *not* honest for a trait-bound error, whose every noun is a Rust type the
     /// author did not write - and rewriting one into Nikaia vocabulary is a
@@ -5851,7 +5849,7 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
 
     /// **The libraries the `extern` blocks of `own` name**, each with the
     /// first file naming it (ADR-324 D2): a read of the parsed tree, which
-    /// stays with the parser (#557); the checks are `libraries.nika`'s.
+    /// the host holds; the checks are `libraries.nika`'s.
     fn extern_libraries(&self, own: &[PathBuf]) -> BTreeMap<String, PathBuf> {
         let mut out = BTreeMap::new();
         for source in own {
@@ -6427,8 +6425,8 @@ pub fn build_time_tree() -> (PathBuf, String) {
 /// grammar run compiles ([`crate::grammar_run`]).
 ///
 /// **The same table a program gets**, rendered: a parser compiled against a
-/// different `winnow` from the one the program links is a type error at every
-/// `Stream`, and the point of compiling the generated parser at all is that it
+/// different `std` from the one the program links is a type error at every
+/// value, and the point of compiling the generated parser at all is that it
 /// *is* the program's parser.
 pub fn runtime_dependencies_for(rust: &str) -> Vec<(String, String)> {
     runtime_dependencies(rust, &crate::emit::Build::default())
@@ -6442,8 +6440,7 @@ pub fn runtime_dependencies_for(rust: &str) -> Vec<(String, String)> {
 }
 
 /// The runtime crates `rust` names (`project_settings_runtime_crates`), each
-/// with its declaration: `std` by path into the sysroot, the other two as
-/// `build.rs` baked them in.
+/// with its declaration: `std` by path into the sysroot.
 fn runtime_dependencies(
     rust: &str,
     build: &crate::emit::Build,
@@ -6486,21 +6483,6 @@ fn runtime_dependencies(
             table.insert("features".to_string(), toml::Value::Array(features));
         }
         out.insert("nikaia-std".to_string(), toml::Value::Table(table));
-    }
-
-    for (crate_name, declaration) in [
-        ("winnow-grammar", env!("NIKAIA_RUNTIME_WINNOW_GRAMMAR")),
-        ("winnow", env!("NIKAIA_RUNTIME_WINNOW")),
-    ] {
-        if !named.iter().any(|name| name == crate_name) {
-            continue;
-        }
-        let value: toml::Value = toml::from_str(&format!("value = {declaration}"))
-            .map(|table: toml::Table| table["value"].clone())
-            .with_context(|| {
-                format!("the `{crate_name}` declaration this compiler was built with")
-            })?;
-        out.insert(crate_name.to_string(), value);
     }
 
     Ok(out)

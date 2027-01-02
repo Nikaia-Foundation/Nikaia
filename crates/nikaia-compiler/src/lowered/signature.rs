@@ -26,7 +26,7 @@ impl nikaia_std::block::DeepSize for Resulted {
 }
 
 pub fn translate(written: &str, crate_word: &str, parameters: &[String], types: &collections::BTreeSet<String>, mentioned: &mut collections::BTreeSet<String>) -> Translated {
-    let text = written.trim();
+    let text = signature_unnamed(written);
     if text.starts_with("&mut ") { return Translated { ty: Ty::Unknown, kept: false }; }
     if text.starts_with('&') {
         let c: Vec<scalar> = nikaia_std::list::scalars(text.chars());
@@ -55,20 +55,20 @@ pub fn translate(written: &str, crate_word: &str, parameters: &[String], types: 
         }
         return Translated { ty: Ty::Tuple(parts), kept };
     }
-    let optional = generic_of(text, "Option");
+    let optional = generic_of(&text, "Option");
     if optional.is_some() {
         let inner = translate(nikaia_std::index::or(optional.as_deref(), || ""), crate_word, parameters, types, mentioned);
         return Translated { ty: Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(inner.ty)), kept: inner.kept };
     }
-    let listed = generic_of(text, "Vec");
+    let listed = generic_of(&text, "Vec");
     if listed.is_some() {
         let inner = translate(nikaia_std::index::or(listed.as_deref(), || ""), crate_word, parameters, types, mentioned);
         return Translated { ty: Ty::Named { name: String::from("Vec"), args: vec![inner.ty], view: false }, kept: true };
     }
-    for parameter in parameters.iter() { if text == parameter { return Translated { ty: Ty::Var { name: nikaia_std::block::Text::from(text.to_string()), view: false }, kept: true }; } }
+    for parameter in parameters.iter() { if text == *parameter { return Translated { ty: Ty::Var { name: nikaia_std::block::Text::from(text.to_string()), view: false }, kept: true }; } }
     let (head, member) = nikaia_std::index::or(text.split_once("::"), || ("", ""));
     if ::core::convert::AsRef::<str>::as_ref(&(head)) == ::core::convert::AsRef::<str>::as_ref(&("Self")) && nikaia_std::list::contains(&parameters, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = member] 5 + nikaia_std::block::room(__nikaia_f0), "Self.{}", __nikaia_f0)) { return Translated { ty: Ty::Var { name: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = member] 5 + nikaia_std::block::room(__nikaia_f0), "Self.{}", __nikaia_f0), view: false }, kept: true }; }
-    if is_plain(text) { return Translated { ty: Ty::Named { name: nikaia_std::block::Text::from(text.to_string()), args: vec![], view: false }, kept: false }; }
+    if is_plain(&text) { return Translated { ty: Ty::Named { name: nikaia_std::block::Text::from(text.to_string()), args: vec![], view: false }, kept: false }; }
     if text == "String" { return Translated { ty: Ty::Named { name: String::from("String"), args: vec![], view: false }, kept: true }; }
     if types.contains(nikaia_std::index::as_text(&text)) {
         mentioned.insert(nikaia_std::block::Text::from(text.to_string()));
@@ -153,11 +153,13 @@ pub struct WrittenFn {
     pub result: String,
     pub pauses: bool,
     pub parameters: Vec<String>,
+    pub receiver: String,
+    pub bounds: String,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for WrittenFn {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.result) + nikaia_std::__nikaia_deep_size!(self.pauses) + nikaia_std::__nikaia_deep_size!(self.parameters)
+        nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.result) + nikaia_std::__nikaia_deep_size!(self.pauses) + nikaia_std::__nikaia_deep_size!(self.parameters) + nikaia_std::__nikaia_deep_size!(self.receiver) + nikaia_std::__nikaia_deep_size!(self.bounds)
     }
 }
 
@@ -196,7 +198,109 @@ pub fn contract(written: &WrittenFn, crate_word: &str, types: &collections::BTre
     entry.keeps = keeps;
     entry.os_text = os_text;
     entry.signature = Some(signature);
+    match signature_sources(written) {
+        None => { },
+        Some(sources) => {
+            entry.returns_nothing = sources.is_empty();
+            entry.borrows = sources;
+        },
+    }
     entry
+}
+
+pub(crate) fn signature_unnamed(written: &str) -> String {
+    let text = written.trim();
+    if !text.starts_with("&'") { return nikaia_std::block::Text::from(text.to_string()); }
+    let (_, rest) = match text.split_once(' ') { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(text.to_string()) };
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rest.trim()] 1 + nikaia_std::block::room(__nikaia_f0), "&{}", __nikaia_f0)
+}
+
+pub(crate) fn signature_holds_another(written: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match vec!["fn(", "Fn", "for<", "impl ", "dyn "].iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |word| { written.contains(::core::convert::AsRef::<str>::as_ref(word)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+
+pub(crate) fn signature_lifetimes(written: &str) -> collections::BTreeSet<String> {
+    let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut name: String = String::from("");
+    let mut naming = false;
+    let mut behind = false;
+    for c in written.chars() {
+        if naming {
+            if c == '_' || c.is_alphanumeric() {
+                name.push(c);
+                continue;
+            }
+            out.insert(nikaia_std::block::Text::from(name.to_string()));
+            naming = false;
+        }
+        if c == '\'' {
+            name = String::from("'");
+            naming = true;
+            behind = false;
+            continue;
+        }
+        if behind && c != ' ' {
+            out.insert(String::from("'_"));
+            behind = false;
+        }
+        if c == '&' { behind = true; }
+    }
+    if naming { out.insert(name); }
+    out
+}
+
+pub(crate) fn signature_outlives(wanted: &collections::BTreeSet<String>, bounds: &str) -> collections::BTreeSet<String> {
+    let __keep_frame = nikaia_std::tether::Keep::new();
+    let mut out = wanted.copy_owned();
+    let written = __keep_frame.put(split_top_level(bounds));
+    let mut grew = true;
+    while grew {
+        grew = false;
+        for one in written.iter() {
+            let (head, shorter) = match one.split_once(':') { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let longer = head.trim();
+            if !longer.starts_with('\'') || out.contains(nikaia_std::index::as_text(&longer)) { continue; }
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature_lifetimes(shorter).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |life| { out.contains(nikaia_std::index::as_text(&life)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+                out.insert(nikaia_std::block::Text::from(longer.to_string()));
+                grew = true;
+            }
+        }
+    }
+    out
+}
+
+pub(crate) fn signature_sources(written: &WrittenFn) -> Option<Vec<String>> {
+    if signature_holds_another(&written.result) { return None; }
+    let mut wanted = signature_lifetimes(&written.result);
+    if wanted.is_empty() { return None; }
+    wanted.remove("'static");
+    #[allow(unused_mut)] let mut out: Vec<String> = vec![];
+    if wanted.is_empty() { return Some(out); }
+    let reaching = signature_outlives(&wanted, &written.bounds); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
+    let lent = written.receiver.contains('&');
+    let mut from_self = wanted.contains("'_") && lent;
+    #[allow(unused_mut)] let mut left_out: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
+    let mut found = signature_lifetimes(&written.receiver); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out; #[allow(unused_mut, clippy::redundant_locals)] let mut left_out = left_out;
+    for at in 0..written.names.len() as i64 {
+        if ((at) as usize) >= written.types.len() { break; }
+        let mut lives = signature_lifetimes(unsafe { nikaia_std::proven::read(&written.types, (at) as usize) });
+        if signature_holds_another(unsafe { nikaia_std::proven::read(&written.types, (at) as usize) }) { lives.remove("'_"); }
+        for life in lives.iter() { found.insert(nikaia_std::block::Text::from(life.to_string())); }
+        if !lives.is_empty() { left_out.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&written.names, (at) as usize) }).to_string()), nikaia_std::block::place::Block); }
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match lives.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |life| { ::core::convert::AsRef::<str>::as_ref(&(life)) != ::core::convert::AsRef::<str>::as_ref(&("'_")) && reaching.contains(nikaia_std::index::as_text(&life)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { out.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&written.names, (at) as usize) }).to_string())); }
+    }
+    for life in signature_lifetimes(&written.receiver) { if life != "'_" && reaching.contains(nikaia_std::index::as_text(&life)) { from_self = true; } }
+    for life in wanted.iter() {
+        if life == "'_" {
+            if lent { continue; }
+            if left_out.len() != 1 { return None; }
+            let only = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&left_out, (0) as usize) }).to_string());
+            if !nikaia_std::list::contains(&out, &only) { out.push(only); }
+        } else if !found.contains(nikaia_std::index::as_text(&life)) {
+            if written.receiver.is_empty() { return None; }
+            from_self = true;
+        }
+    }
+    if from_self { out.insert(0, String::from("self")); }
+    Some(out)
 }
 
 pub(crate) fn takes_os_text(written: &str) -> bool {
@@ -234,7 +338,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let types: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut mentioned: collections::BTreeSet<String> = collections::BTreeSet::new();
-    let written = WrittenFn { names: vec![String::from("a"), String::from("b"), String::from("windows"), String::from("c")], types: vec![String::from("&OsStr"), String::from("&std::ffi::OsStr"), String::from("bool"), String::from("Option<&OsStr>")], result: String::from("bool"), pauses: false, parameters: vec![] };
+    let written = WrittenFn { names: vec![String::from("a"), String::from("b"), String::from("windows"), String::from("c")], types: vec![String::from("&OsStr"), String::from("&std::ffi::OsStr"), String::from("bool"), String::from("Option<&OsStr>")], result: String::from("bool"), pauses: false, parameters: vec![], receiver: String::from(""), bounds: String::from("") };
     let entry = contract(&written, "process", &types, &mut mentioned);
     match (&(vec!["a", "b"]), ) { (__nikaia_right, ) => if !(entry.os_text == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(entry.os_text == [\"a\", \"b\"])", None, &[("entry.os_text", (&&nikaia_std::abort::Operand(&(entry.os_text))).shown()), ("[\"a\", \"b\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     let said = nikaia_std::index::or(match entry.signature.as_ref() {
@@ -246,7 +350,46 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
+pub(crate) fn signature_said(receiver: String, types: Vec<String>, result: String, bounds: String) -> String {
+    let names = vec!["a", "b", "c"];
+    let mut named: Vec<String> = vec![]; #[allow(clippy::redundant_locals)] let names = names;
+    for at in 0..types.len() as i64 {
+        if ((at) as usize) >= names.len() { break; }
+        named.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (at) as usize) }).to_string()));
+    } ::core::mem::drop(names);
+    let written = WrittenFn { names: named, types, result, pauses: false, parameters: vec![], receiver, bounds };
+    let sources = match signature_sources(&written) { Some(__nikaia_value) => __nikaia_value, None => return String::from("silent") };
+    if sources.is_empty() { String::from("nothing") } else { nikaia_std::block::Text::from(sources.join(" | ")) }
+}
+
 pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    match (&(signature_said(String::from(""), vec![String::from("&str")], String::from("&str"), String::from(""))), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "a") { nikaia_std::abort::assertion_failed("assert(signature_said(\"\", [\"&str\"], \"&str\", \"\") == \"a\")", None, &[("signature_said(\"\", [\"&str\"], \"&str\", \"\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(signature_said(String::from(""), vec![String::from("&str"), String::from("u32")], String::from("Option<&str>"), String::from(""))), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "a") { nikaia_std::abort::assertion_failed("assert(signature_said(\"\", [\"&str\", \"u32\"], \"Option<&str>\", \"\") == \"a\")", None, &[("signature_said(\"\", [\"&str\", \"u32\"], \"Option<&str>\", \"\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(signature_said(String::from(""), vec![String::from("&'x str"), String::from("&str")], String::from("Result<&'x str, E>"), String::from("'x"))), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "a") { nikaia_std::abort::assertion_failed("assert(signature_said(\"\", [\"&'x str\", \"&str\"], \"Result<&'x str, E>\", \"'x\") == \"a\")", None, &[("signature_said(\"\", [\"&'x str\", \"&str\"], \"Result<&'x str, E>\", \"'x\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(signature_said(String::from(""), vec![String::from("&'x str"), String::from("&'x [u8]"), String::from("&'y u8")], String::from("&'x str"), String::from("'x, 'y"))), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "a | b") { nikaia_std::abort::assertion_failed("assert(signature_said(\"\", [\"&'x str\", \"&'x [u8]\", \"&'y u8\"], \"&'x str\", \"'x, 'y\") == \"a | b\")", None, &[("signature_said(\"\", [\"&'x str\", \"&'x [u8]\", \"&'y u8\"], \"&'x str\", \"'x, 'y\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(signature_said(String::from(""), vec![String::from("&'x str"), String::from("&'y str")], String::from("&'x str"), String::from("'x, 'y: 'x, "))), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "a | b") { nikaia_std::abort::assertion_failed("assert(signature_said(\"\", [\"&'x str\", \"&'y str\"], \"&'x str\", \"'x, 'y: 'x, \") == \"a | b\")", None, &[("signature_said(\"\", [\"&'x str\", \"&'y str\"], \"&'x str\", \"'x, 'y: 'x, \")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(signature_said(String::from(""), vec![String::from("&str")], String::from("&'static str"), String::from(""))), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "nothing") { nikaia_std::abort::assertion_failed("assert(signature_said(\"\", [\"&str\"], \"&'static str\", \"\") == \"nothing\")", None, &[("signature_said(\"\", [\"&str\"], \"&'static str\", \"\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(signature_said(String::from("&self"), vec![String::from("&str")], String::from("&str"), String::from(""))), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "self") { nikaia_std::abort::assertion_failed("assert(signature_said(\"&self\", [\"&str\"], \"&str\", \"\") == \"self\")", None, &[("signature_said(\"&self\", [\"&str\"], \"&str\", \"\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(signature_said(String::from("&self"), vec![String::from("&'x str")], String::from("&'x str"), String::from("'x"))), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "a") { nikaia_std::abort::assertion_failed("assert(signature_said(\"&self\", [\"&'x str\"], \"&'x str\", \"'x\") == \"a\")", None, &[("signature_said(\"&self\", [\"&'x str\"], \"&'x str\", \"'x\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(signature_said(String::from("&self"), vec![], String::from("&'t str"), String::from(""))), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "self") { nikaia_std::abort::assertion_failed("assert(signature_said(\"&self\", [], \"&'t str\", \"\") == \"self\")", None, &[("signature_said(\"&self\", [], \"&'t str\", \"\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(signature_said(String::from(""), vec![String::from("Token<'_>")], String::from("&str"), String::from(""))), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "a") { nikaia_std::abort::assertion_failed("assert(signature_said(\"\", [\"Token<'_>\"], \"&str\", \"\") == \"a\")", None, &[("signature_said(\"\", [\"Token<'_>\"], \"&str\", \"\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(signature_said(String::from(""), vec![String::from("Token")], String::from("&str"), String::from(""))), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "silent") { nikaia_std::abort::assertion_failed("assert(signature_said(\"\", [\"Token\"], \"&str\", \"\") == \"silent\")", None, &[("signature_said(\"\", [\"Token\"], \"&str\", \"\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(signature_said(String::from(""), vec![String::from("&str")], String::from("Box<dyn Fn(&str) -> &str>"), String::from(""))), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "silent") { nikaia_std::abort::assertion_failed("assert(signature_said(\"\", [\"&str\"], \"Box<dyn Fn(&str) -> &str>\", \"\") == \"silent\")", None, &[("signature_said(\"\", [\"&str\"], \"Box<dyn Fn(&str) -> &str>\", \"\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(signature_said(String::from(""), vec![String::from("&str")], String::from("u32"), String::from(""))), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "silent") { nikaia_std::abort::assertion_failed("assert(signature_said(\"\", [\"&str\"], \"u32\", \"\") == \"silent\")", None, &[("signature_said(\"\", [\"&str\"], \"u32\", \"\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(signature_said(String::from(""), vec![String::from("&str"), String::from("fn(&u8) -> &u8")], String::from("&str"), String::from(""))), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "a") { nikaia_std::abort::assertion_failed("assert(signature_said(\"\", [\"&str\", \"fn(&u8) -> &u8\"], \"&str\", \"\") == \"a\")", None, &[("signature_said(\"\", [\"&str\", \"fn(&u8) -> &u8\"], \"&str\", \"\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let types: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let none: Vec<String> = vec![];
+    let mut mentioned: collections::BTreeSet<String> = collections::BTreeSet::new();
+    match (&(translate("&'a str", "db", &none, &types, &mut mentioned).ty.text()), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "ref String") { nikaia_std::abort::assertion_failed("assert(translate(\"&'a str\", \"db\", none, types, mentioned).ty.text() == \"ref String\")", None, &[("translate(\"&'a str\", \"db\", none, types, mentioned).ty.text()", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(translate("&'a mut u8", "db", &none, &types, &mut mentioned).ty.text()), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "?") { nikaia_std::abort::assertion_failed("assert(translate(\"&'a mut u8\", \"db\", none, types, mentioned).ty.text() == \"?\")", None, &[("translate(\"&'a mut u8\", \"db\", none, types, mentioned).ty.text()", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut types: collections::BTreeSet<String> = collections::BTreeSet::new();
     types.insert(String::from("Error"));
     let none: Vec<String> = vec![];
@@ -260,7 +403,7 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let variables = sends("T: Send + 'static, U: Clone, 'a: 'b");
     match (&(vec!["T"]), ) { (__nikaia_right, ) => if !(variables == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(variables == [\"T\"])", None, &[("variables", (&&nikaia_std::abort::Operand(&(variables))).shown()), ("[\"T\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     let names: Vec<String> = vec![String::from("job"), String::from("name"), String::from("f")];
@@ -276,7 +419,9 @@ pub(crate) fn signature_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), 
     vec![
         ("signature::a_rust_type_reads_as_the_ledgers", __nikaia_test_0),
         ("signature::an_os_str_parameter_reads_as_os_text", __nikaia_test_1),
-        ("signature::a_result_names_what_it_throws", __nikaia_test_2),
-        ("signature::a_send_bound_reaches_its_parameters", __nikaia_test_3),
+        ("signature::a_signature_says_what_its_result_looks_into", __nikaia_test_2),
+        ("signature::a_named_lifetime_is_left_out_of_the_type", __nikaia_test_3),
+        ("signature::a_result_names_what_it_throws", __nikaia_test_4),
+        ("signature::a_send_bound_reaches_its_parameters", __nikaia_test_5),
     ]
 }

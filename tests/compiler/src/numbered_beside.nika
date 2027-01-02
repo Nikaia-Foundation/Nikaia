@@ -1,0 +1,6 @@
+/// A view beside plain numbers, declared in a file of its own.
+pub struct NumberedCut {
+	pub bytes: Bytes,
+	pub dropped: i64,
+	pub lines: i64,
+}

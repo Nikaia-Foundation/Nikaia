@@ -1,0 +1,9 @@
+== open: exit 0
+1 of 8 open.nika
+1 MethodCall
+unknown: 1 of 8
+== called: exit 0
+0 of 12 called.nika
+unknown: 0 of 12
+== missing: exit 1
+check-json: the name leaves the root it was given: walk.index

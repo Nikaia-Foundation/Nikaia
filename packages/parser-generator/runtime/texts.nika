@@ -1,0 +1,71 @@
+// The store of the text a grammar's actions make (`shelve`, ADR 30 of
+// winnow-grammar): what `Shelved` in `reader.nika` puts beside its window, and
+// what a pool's buffers put beside theirs.
+
+use std::mem
+
+/// **The texts shelved while one window is viewed.** Each stays where it was put
+/// while more are, so that a view of one holds as long as the store is lent; they
+/// go all at once (`clear`), which no view outlives.
+pub struct Texts {
+	held: mem::Texts,
+}
+
+impl Texts {
+	/// An empty one.
+	pub fn new() -> Texts sync {
+		return Texts { held: mem::Texts() }
+	}
+
+	/// A view of `text`, which stays here until `clear`. An empty text is no text:
+	/// it views nothing and keeps nothing.
+	pub fn put(self, keep text: String) -> String from self sync {
+		if text.is_empty() {
+			return ""
+		}
+		return self.held.put(text)
+	}
+
+	/// How many are held.
+	pub fn len(self) -> i64 sync {
+		return self.held.len()
+	}
+
+	/// Lets them all go.
+	pub fn clear(mut self) sync {
+		self.held.clear()
+	}
+}
+
+test "a shelved text stays while more is put" {
+	let texts = Texts()
+	let first = texts.put(f"first")
+	let mut rest: Vec[ref String] = []
+	for i in 0..<1000 {
+		rest.push(texts.put(f"text {i}"))
+	}
+	assert(first == "first")
+	for (i, text) in rest.iter().enumerate() {
+		assert(text == f"text {i}")
+	}
+	assert(texts.len() == 1001)
+}
+
+test "an empty text keeps nothing" {
+	let texts = Texts()
+	assert(texts.put(f"") == "")
+	assert(texts.put(f"x") == "x")
+	assert(texts.put(f"") == "")
+	assert(texts.len() == 1)
+}
+
+test "the texts go all at once and the store takes more" {
+	let mut texts = Texts()
+	for i in 0..<1000 {
+		texts.put(f"t{i}")
+	}
+	texts.clear()
+	assert(texts.len() == 0)
+	assert(texts.put(f"after") == "after")
+	assert(texts.len() == 1)
+}

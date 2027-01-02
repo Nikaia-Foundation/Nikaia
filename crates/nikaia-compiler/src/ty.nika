@@ -1938,6 +1938,13 @@ impl Signature {
 		return self.params.len() > 0 && self.params[0].0 == "self"
 	}
 
+	/// Whether a method takes its receiver over whole, `self: Seq[T]`: its
+	/// result then looks into what the receiver looked into, not into the
+	/// receiver (ADR-body-steps-v1 D4).
+	fn takes_its_receiver_whole(ref self) -> bool {
+		return self.params.len() > 0 && self.params[0].0 == "self" && !self.params[0].1.is_a_view()
+	}
+
 	/// The result, and the empty tuple where nothing is handed back.
 	fn result_or_unit(ref self) -> Ty {
 		return self.result?.clone() ?? Ty::Tuple([])
@@ -2168,11 +2175,20 @@ pub struct FnContract {
 	/// body with `keeps`, and written to the ledger for the callers in
 	/// another package.
 	pub copies_whole: Vec[String],
+	/// **The code parameters it runs at most once** (`once`, Part III 13.5,
+	/// ADR-lambdas-v2 D1): a lambda handed to one may give away what it
+	/// captures. Absent, it may run it more than once.
+	pub once: Vec[String],
+	/// **The result looks into nothing the call was given** (`returns = []`,
+	/// ADR-body-steps-v1 D4): a claim, where an entry without `returns` whose
+	/// result can look into something has not said into what.
+	pub returns_nothing: bool,
 	/// **The method's result points only into what its receiver views**
 	/// (ADR-views-v5 D5, #5897), never into the receiver itself: `rest(self)`
 	/// of a struct over a `text::Cursor`. A caller may change the receiver
-	/// while it holds the result. Worked out from the body with `keeps`, and
-	/// written to the ledger for the callers in another package.
+	/// while it holds the result. A function's `mut` parameter is meant the same
+	/// way (#5899), the one `borrows` names. Worked out from the body with
+	/// `keeps`, and written to the ledger for the callers in another package.
 	pub views_through: bool,
 	/// **The parameters its result is a copy of a run of** (ADR-views-v5
 	/// D35, #4059): `t,A,B,K` where the body copies `t[A..<B]` into a list
@@ -2307,6 +2323,14 @@ pub struct FnContract {
 	/// `process::ProcessError` of `throws`. Empty where the Rust around it
 	/// hands out an enum of its own (`io::ReadFailed`).
 	pub throws_sum: Vec[String],
+	/// **The type parameters whose error the function puts into the box**
+	/// (#6290, `boxes = [...]`): its Rust asks `Debug + 'static` of them, and
+	/// a generic caller's of what it binds them to.
+	pub boxes: Vec[String],
+	/// **The type parameters whose values cross threads** in a parallel walk
+	/// (`crosses = [...]`): its Rust asks `Send + Sync` of them, and a generic
+	/// caller's of what it binds them to.
+	pub crosses: Vec[String],
 	/// **The step errors after which the walk goes on**
 	/// (ADR-loop-failure-v2 D8, `resumes = [...]`): `Type::Variant` names of a
 	/// type in `step_throws`, carried into the result's `Ty::Seq`.
@@ -2382,6 +2406,8 @@ impl FnContract {
 			attributes: [],
 			keeps: [],
 			copies_whole: [],
+			once: [],
+			returns_nothing: false,
 			views_through: false,
 			copies_run: [],
 			rebuilds: [],
@@ -2409,6 +2435,8 @@ impl FnContract {
 			streams: false,
 			step_throws: [],
 			throws_sum: [],
+			boxes: [],
+			crosses: [],
 			resumes: [],
 			consumers: [],
 			requires: [],
@@ -3590,7 +3618,7 @@ fn substituted_result(result: ref Ty?, bound: ref collections::BTreeMap[String, 
 }
 
 /// **Every named type `declared` lists, written with `module::` in front**
-/// (ADR-grammar-lowering-v1 D2): a module's own signature says `-> Conn`, and a caller writes
+/// (ADR-grammar-lowering-v2 D2): a module's own signature says `-> Conn`, and a caller writes
 /// `pool::Conn`. Made one where a unit is absorbed, the only place that knows
 /// both the module and what it declares.
 pub fn qualify(ty: ref Ty, module: String, declared: ref collections::BTreeSet[String]) -> Ty {
@@ -3778,14 +3806,25 @@ pub fn method_index(ledger: ref Ledger) -> MethodIndex {
 	return MethodIndex { keys: keys }
 }
 
+/// The keys whose last segment is `method`'s. The last segment of `::{method}`
+/// is the method's own: no text is made for a name no key ends in (#727).
+fn method_bucket(index: ref MethodIndex, method: String) -> ref Vec[String]? {
+	return index.keys[method.rsplit(':').next() ?? ""]
+}
+
+/// Whether `method_keys` finds one: no list is made for the answer.
+fn has_a_method(index: ref MethodIndex, method: String) -> bool {
+	let bucket = method_bucket(index, method) ?? return false
+	return bucket.iter().any fn(key) {
+		key.strip_suffix(method)?.ends_with("::") ?? false
+	}
+}
+
 /// Every key of the indexed ledger that ends in `::{method}`, in key order:
 /// what a scan with `key.ends_with(f"::{method}")` finds. A key ending so has
 /// the same last `::` segment as the suffix, so the bucket holds them all.
 fn method_keys(index: ref MethodIndex, method: String) -> Vec[String] {
-	// The last segment of `::{method}` is the method's own: no text is made
-	// for a name no key ends in (#727).
-	let last = method.rsplit(':').next() ?? ""
-	let bucket = index.keys[last] ?? return []
+	let bucket = method_bucket(index, method) ?? return []
 	let suffix = f"::{method}"
 	let mut out: Vec[String] = []
 	for key in bucket {

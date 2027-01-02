@@ -125,7 +125,7 @@ pub(crate) fn a_string_type() -> Ty { Ty::Named { name: String::from("String"), 
 // this was written - see `contracts::sync`.
 pub(crate) fn method_word(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> String {
     match expr {
-        Expr::MethodCall { method, args, .. } => { let method = *method; if args.is_empty() { nikaia_std::block::Text::from(world.words.resolve(method).to_string()) } else { String::from("") } },
+        Expr::MethodCall { method, args, .. } => { let method = *method; if args.is_empty() { nikaia_std::block::Text::from(world.words.resolve(&method).to_string()) } else { String::from("") } },
         _ => String::from(""),
     }
 }
@@ -221,7 +221,7 @@ impl CheckState {
                     _ => false,
                 };
                 if u8_wanted {
-                    let name = nikaia_std::block::Text::from(world.words.resolve(symbol).to_string());
+                    let name = nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string());
                     let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return None };
                     let found = match *nikaia_std::index::get(&self.flow.open_chars, &local.id) { Some(__nikaia_value) => __nikaia_value, None => return None };
                     let mut open = found.clone();

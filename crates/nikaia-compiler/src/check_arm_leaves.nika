@@ -792,7 +792,8 @@ impl CheckState {
 		}
 		// A literal beside values made there is made one of them by the
 		// rules before (ADR-text-representation-v2 D5): only a name lent here needs this.
-		if (!a_name && owned.len() == 0) || (made.len() == 0 && owned.len() == 0 && changing.len() == 0) {
+		if (!a_name && owned.len() == 0)
+			|| (made.len() == 0 && owned.len() == 0 && changing.len() == 0) {
 			return false
 		}
 		self.facts.lent_heads.extend(changing)
@@ -861,7 +862,10 @@ impl CheckState {
 			// **A place of any type read through a borrowed parameter is a view
 			// of it where the result is declared one** (#1524), as `self.p`
 			// alone is (`hands_back_a_view_of_the_subject`).
+			// So is a part of what a call hands back as a view of a loan
+			// (#5962, #6265).
 			if ((ty == text || view) && self.a_place_of_a_lent_parameter(world, leaf))
+				|| (view && self.a_part_of_a_lent_result(world, leaf))
 				|| world.here.viewed_arms.contains(node_key(check_peeled(leaf)))
 				|| made {
 				lent.push(node_key(leaf))
@@ -1681,10 +1685,10 @@ impl CheckState {
 					}
 				} else if self.a_proved_read_kept(world, read)
 					&& self.changes_what_it_names(self.rooted_at(world, read) ?? "") {
-						proved.push(read)
-					} else {
-						return false
-					}
+					proved.push(read)
+				} else {
+					return false
+				}
 			}
 		}
 		for place in chosen.places {
@@ -2274,14 +2278,21 @@ impl CheckState {
 
 	/// Whether `value` names a binding a `let` bound to a cut of a lent
 	/// `Bytes` (`lent_cut_names`, ADR-views-v5 D23, D35, #4144), or reads a
-	/// struct's field that is a view of a `Bytes` (`lent_bytes_fields`, #3932).
+	/// struct's field that is a view of a `Bytes` (`lent_bytes_fields`, #3932),
+	/// or is a call that hands one back (#6265).
 	fn a_lent_cut_name(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
 		return match value {
 			Expr::Variable(name, _) => {
+				// Noted at its read, for once its block's names are gone.
+				if self.facts.lent_bytes_fields.contains(node_key(value)) {
+					return true
+				}
 				let local = self.binding(world.words.resolve(name)) ?? return false
 				self.facts.lent_cut_names.contains(local.id)
 			},
-			Expr::Field { .. } => self.facts.lent_bytes_fields.contains(node_key(value)),
+			Expr::Field { .. } | Expr::Call { .. } | Expr::MethodCall { .. } => {
+				self.facts.lent_bytes_fields.contains(node_key(value))
+			},
 			else => false,
 		}
 	}
@@ -2307,6 +2318,56 @@ impl CheckState {
 		}
 	}
 
+	/// Whether every value the `if` or `match` `value` comes to is a run of
+	/// `Bytes` lent to this function, whole or cut (ADR-views-v5 D23, D35,
+	/// #6264): each arm is a view of the run, so the choice is one.
+	fn a_lent_bytes_choice(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		if !is_a_choice(value) {
+			return false
+		}
+		let leaves = self.value_leaves(world, value)
+		return leaves.len() > 0
+			&& leaves.iter().all(fn(leaf) {
+				self.a_cut_of_a_lent_bytes(world, leaf)
+					|| self.a_lent_cut_name(world, leaf)
+					|| (self.a_lent_bytes_parameter(world, leaf)
+							&& !self.keeps_the_parameter(world, leaf))
+			})
+	}
+
+	/// Whether this function keeps the parameter `value` names, as its
+	/// contract says: it is handed over to it, so it is no run lent.
+	fn keeps_the_parameter(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		let name = match value {
+			Expr::Variable(name, _) => world.words.resolve(name).clone(),
+			else => return false,
+		}
+		let current: String = self.current?.clone() ?? return false
+		let c = world.own.functions.get(current) ?? return false
+		return c.keeps.contains(name)
+	}
+
+	/// **A choice a `let` binds to `name` stays a view of the runs lent**
+	/// (ADR-views-v5 D23, #6264): the name is only read, or this function's
+	/// result points into a parameter. Kept otherwise, it is a `Bytes` of its
+	/// own.
+	fn a_lent_bytes_choice_bound(
+		ref self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		name: String,
+	) -> bool sync {
+		if !self.a_lent_bytes_choice(world, value) {
+			return false
+		}
+		if !self.flow.kept_names.contains(name) {
+			return true
+		}
+		let current: String = self.current?.clone() ?? return false
+		let c = world.own.functions.get(current) ?? return false
+		return c.borrows.len() > 0
+	}
+
 	/// Whether `value` names a `Bytes` parameter of this function that it
 	/// neither changes nor keeps: lent, a `&[u8]` below, with no owner to
 	/// count (as `emit_cut_has_an_owner` reads the ledger).
@@ -2315,6 +2376,21 @@ impl CheckState {
 			Expr::Variable(name, _) => world.words.resolve(name).clone(),
 			else => return false,
 		}
+		return self.a_lent_bytes_parameter_named(world, name)
+	}
+
+	/// Whether a `let mut` of `name` holds only cuts of runs lent to this
+	/// function, for as long as it lives, and is read only in place
+	/// (ADR-views-v5 D23, #6147).
+	fn a_name_only_cut_on(ref self, world: ref CheckWorld, name: String) -> bool sync {
+		let roots = self.flow.recut_names.get(name) ?? return false
+		return !self.flow.kept_names.contains(name)
+			&& roots.iter().all(fn(root) {
+				root == name || self.a_lent_bytes_parameter_named(world, root)
+			})
+	}
+
+	fn a_lent_bytes_parameter_named(ref self, world: ref CheckWorld, name: String) -> bool sync {
 		let local = self.binding(name) ?? return false
 		let held = local.without_mut ?? return false
 		if held.kind != CheckKind::Parameter {
@@ -2395,6 +2471,35 @@ impl CheckState {
 			}
 			if !writing && !a_literal && names_text(keys) && names_text(found) {
 				self.facts.map_keys.insert((node_key(index), false), FactKeyForm::Viewed)
+			}
+			// **Written, the map keeps what goes in the brackets** as `insert`
+			// keeps its argument (ADR-views-v5 D4, D5): a place read goes in as
+			// a view of its text, and text of its own is refused with
+			// `insert`'s code, because nothing would keep it.
+			if writing
+				&& names_text(keys)
+				&& names_text(found)
+				&& !self.a_key_read_as_it_is(world, found, index) {
+				let a_place = match check_peeled(index) {
+					Expr::Field { .. } => true,
+					Expr::Index { .. } => true,
+					else => false,
+				}
+				if a_place {
+					self.facts.map_keys.insert((node_key(index), true), FactKeyForm::Viewed)
+				} else if !check_core_call_on_a_view_given(self, world, index) {
+					self.findings.push(check_refusal(
+						"NK1102",
+						check_span_at(world, index, span),
+						spoken_in(
+							f"This value is `{found.text()}`, but a map keeps its keys, and this one declares them as `{keys.text()}`.",
+							found,
+							keys,
+						),
+						[],
+						"Declare the keys without `ref`, so that they are values of their own (ADR-views-v5 D4), or use a view of a value that outlives the map.",
+					))
+				}
 			}
 			return
 		}
@@ -3076,8 +3181,8 @@ impl CheckState {
 						|| self.flow.lent_text_bytes.contains(node_key(arm))
 						|| (self.facts.text_bytes.contains(node_key(arm))
 								&& self.a_place_of_a_lent_parameter(world, arm))) {
-									ty = a_view_of_type(ty) ?? ty
-								}
+				ty = a_view_of_type(ty) ?? ty
+			}
 			let here = check_span_at(world, arm, span)
 			// A name of one (`let n = 12`) is #554's refusal.
 			if ty.is_open() {

@@ -714,7 +714,7 @@ impl Codegen {
 		if !self.streaming {
 			return p.clone()
 		}
-		let k = usize_lit(self.edge_k)
+		let k = count_lit(self.edge_k)
 		let quoted = match pattern {
 			pat => match pat {
 				ModelPattern::RuleCall(_, path, _, _) => path_is_ident(path, "string")
@@ -723,15 +723,19 @@ impl Codegen {
 			}
 			null => false
 		}
-		let mut edge = q("::winnow_grammar::rt::edge", [])
+		let mut edge = "edge"
 		if self.reach {
-			edge = q("::winnow_grammar::rt::edge_reach", [])
+			edge = "edge_reach"
 		}
 		if quoted {
-			return q(
-				"::winnow_grammar::rt::edge_quoted(#k, b'\"', #edge(#k, #p))",
-				[("k", k), ("edge", edge), ("p", p.clone())],
-			)
+			let inner = entered(q(
+				"__wg::#edge(input, #k, #p)",
+				[("edge", ident(f"{edge}__sync")), ("k", k.clone()), ("p", called(p))],
+			))
+			return entered(q(
+				"__wg::edge_quoted__sync(input, #k, b'\"', #inner)",
+				[("k", k), ("inner", called(inner))],
+			))
 		}
 		let exact = self.covering || match pattern {
 			pat => !self.inexact
@@ -744,13 +748,12 @@ impl Codegen {
 			null => false
 		}
 		if exact {
-			let mut edge_ex = q("::winnow_grammar::rt::edge_exact", [])
-			if self.reach {
-				edge_ex = q("::winnow_grammar::rt::edge_reach_exact", [])
-			}
-			return q("#edge(#k, #p)", [("edge", edge_ex), ("k", k), ("p", p.clone())])
+			edge = f"{edge}_exact"
 		}
-		return q("#edge(#k, #p)", [("edge", edge), ("k", k), ("p", p.clone())])
+		return entered(q(
+			"__wg::#edge(input, #k, #p)",
+			[("edge", ident(f"{edge}__sync")), ("k", k), ("p", called(p))],
+		))
 	}
 
 	// Whether spans are moved to the whole input's positions: in a
@@ -763,22 +766,15 @@ impl Codegen {
 
 	// Where the parser stands now, as a position: in the whole input where
 	// spans are moved (a stream's steps, past a drop too, ADR 31), else in
-	// the input itself.
+	// the input itself. An `i64`.
 	pub fn here(ref self) -> Vec[Tok] {
-		let at = q(
-			"::winnow::combinator::empty.with_span().parse_next(input).map(|(_, __wgl_s)| __wgl_s.start)?",
-			[],
-		)
+		let at = q("__wg::ParserInput::offset(input)", [])
 		if !self.moves_spans() {
 			return at
 		}
 		if !self.streams.drops {
-			return q("#at + ::winnow_grammar::Ctx::cx(&input.state).origin", [("at", at)])
+			return q("(#at + __wg::Ctx::cx(&input.state).origin)", [("at", at)])
 		}
-		// The parse borrows the input mutably: take its position first.
-		return q(
-			"{ let __wgl_at = #at; ::winnow_grammar::Ctx::cx(&input.state).pos(__wgl_at) }",
-			[("at", at)],
-		)
+		return q("__wg::Ctx::cx(&input.state).pos(#at)", [("at", at)])
 	}
 }

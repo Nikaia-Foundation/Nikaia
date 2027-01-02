@@ -1,0 +1,51 @@
+error[NK1104]: You're returning a view of a `String`, but the function is declared to return a `String` of its own.
+  --> tests/a_view_of_a_text_built_in_place_is_not_handed_back.nika:6:9
+   |
+ 6 | 	return f"{a} ".trim()
+   |         ^^^^^^^^^^^^^^
+   |
+   = note: This is a view: it points into text that something else owns.
+   = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
+   = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+   = help: Write `.clone()` to copy it here.
+error[NK1104]: This function returns a view of a `String`, but it's declared to return a `String` of its own.
+   --> tests/a_view_of_a_text_built_in_place_is_not_handed_back.nika:10:2
+    |
+ 10 | 	(a + " ").trim()
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1102]: `Vec::push` expects `value` to be a `String` of its own here, but you're passing a view of a `String`.
+   --> tests/a_view_of_a_text_built_in_place_is_not_handed_back.nika:15:47
+    |
+ 15 | 	for line in f"{a}\n{b}".lines() { lines.push(line) }
+    |                                               ^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: `Vec::push` keeps its `value` after the call returns, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1104]: You're returning a view of a `String`, but the function is declared to return a `String` of its own.
+   --> tests/a_view_of_a_text_built_in_place_is_not_handed_back.nika:21:9
+    |
+ 21 | 	return short
+    |         ^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1104]: You're returning a view of a `String`, but the function is declared to return a `String` of its own.
+   --> tests/a_view_of_a_text_built_in_place_is_not_handed_back.nika:25:9
+    |
+ 25 | 	return (a ?? f"{b} ").trim()
+    |         ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+5 type errors

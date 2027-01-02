@@ -86,7 +86,7 @@ fn main() throws {
 			}
 			texts.push(rust)
 		}
-		print(parser_generator::replace_spans(text, spans, texts))
+		print(parser_generator::with_input_calls(parser_generator::replace_spans(text, spans, texts)))
 		return
 	}
 	eprintln(f"unknown command `{command}`")

@@ -42,6 +42,7 @@
 
 use std::collections
 use std::hash
+use std::parsing
 use std::text
 use logic
 
@@ -70,7 +71,7 @@ fn rules_last_name(name: String) -> String {
 
 /// A type by the last segment of each name in it: `Vec[u32]` of
 /// `Vec[u32]`, `BTreeMap[u32, i64]` of `collections::BTreeMap[u32, i64]`.
-fn rules_type_key(ty: ref Type, words: ref winnow_grammar::InternerContext) -> String {
+fn rules_type_key(ty: ref Type, words: ref parsing::InternerContext) -> String {
 	let mut parts: Vec[String] = []
 	for inner in ty.generics {
 		parts.push(rules_type_key(inner, words))
@@ -91,7 +92,7 @@ fn rules_type_key(ty: ref Type, words: ref winnow_grammar::InternerContext) -> S
 /// `u32` (an inner list or an element a `mut` parameter may be handed).
 fn rules_type_places(
 	ty: ref Type,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
 	out.insert(rules_type_key(ty, words))
@@ -165,7 +166,7 @@ fn rules_changed_name(
 fn rules_a_program(
 	program: ref Program,
 	beside: ref Vec[ref BoundsBeside],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for other in beside {
 		if other.has_main {
@@ -193,7 +194,7 @@ fn rules_a_program(
 fn rules_may_open(
 	program: ref Program,
 	beside: ref Vec[ref BoundsBeside],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	if rules_a_program(program, beside, words) {
 		return false
@@ -221,7 +222,7 @@ fn rules_may_open(
 fn rules_returns(
 	program: ref Program,
 	beside: ref Vec[ref BoundsBeside],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeMap[String, String] {
 	let mut out = fields_returns(program, words)
 	for other in beside {
@@ -236,7 +237,7 @@ fn rules_returns(
 fn rules_package_types(
 	program: ref Program,
 	beside: ref Vec[ref BoundsBeside],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeMap[String, String] {
 	let mut out = fields_types(program, words)
 	for other in beside {
@@ -295,7 +296,7 @@ fn rules_candidates(
 	beside: ref Vec[ref BoundsBeside],
 	context: ref BoundsContext,
 	opened: bool,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> (
 	Vec[BoundsRule],
 	collections::BTreeSet[String],
@@ -1237,7 +1238,7 @@ fn rules_part_written(
 /// no check, and is not a candidate.
 fn rules_demanded(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let mut reads: collections::BTreeSet[String] = collections::BTreeSet()
 	// What each field, each method's result and each method's parameter
@@ -1339,7 +1340,7 @@ fn rules_demanded_fn(
 	name: String,
 	args: ref Vec[FnArg],
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut reads: collections::BTreeSet[String],
 	mut flows: collections::BTreeMap[String, collections::BTreeSet[String]],
 	mut lent: collections::BTreeMap[String, collections::BTreeSet[String]],
@@ -1416,7 +1417,7 @@ fn rules_demanded_fn(
 fn rules_demanded_handed(
 	called: String,
 	given: ref Vec[Expr],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	locals: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	params: ref collections::BTreeMap[String, String],
 	mut flows: collections::BTreeMap[String, collections::BTreeSet[String]],
@@ -1435,7 +1436,7 @@ fn rules_demanded_handed(
 /// bindings by what it walks, a local set again by what it is set to.
 fn rules_demanded_locals(
 	block: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut locals: collections::BTreeMap[String, collections::BTreeSet[String]],
 ) {
 	for stmt in block.stmts {
@@ -1474,7 +1475,7 @@ fn rules_demanded_locals(
 fn rules_demanded_writes(
 	name: String,
 	block: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	locals: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	mut flows: collections::BTreeMap[String, collections::BTreeSet[String]],
 ) {
@@ -1521,7 +1522,7 @@ fn rules_demanded_writes(
 }
 
 /// The field `x.f` names, else none.
-fn rules_demanded_field(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
+fn rules_demanded_field(expr: ref Expr, words: ref parsing::InternerContext) -> String? {
 	match expr {
 		Expr::Field { name, .. } => return words.resolve(name).clone(),
 		else => return null,
@@ -1532,7 +1533,7 @@ fn rules_demanded_field(expr: ref Expr, words: ref winnow_grammar::InternerConte
 /// cut of one.
 fn rules_demanded_list(
 	expr: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	params: ref collections::BTreeMap[String, String],
 ) -> String? {
 	match expr {
@@ -1549,7 +1550,7 @@ fn rules_demanded_list(
 /// and what each local it names is read off.
 fn rules_demanded_names(
 	expr: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	locals: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 ) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1596,7 +1597,7 @@ fn rules_test_built(
 	lists: ref collections::BTreeMap[String, Vec[String]],
 	defaults: ref collections::BTreeMap[String, String],
 	mut built: collections::BTreeMap[String, Vec[String]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	for e in visited_in_block(body) {
 		match e {
@@ -1659,7 +1660,7 @@ fn rules_grown(
 	values: ref collections::BTreeMap[String, String],
 	held: ref collections::BTreeMap[String, String],
 	mut groups: collections::BTreeMap[String, Vec[collections::BTreeSet[String]]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
 	for (at, stmt) in block.stmts.iter().enumerate() {
@@ -1706,7 +1707,7 @@ fn rules_grown_expr(
 	values: ref collections::BTreeMap[String, String],
 	held: ref collections::BTreeMap[String, String],
 	mut groups: collections::BTreeMap[String, Vec[collections::BTreeSet[String]]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let mut branches: Vec[collections::BTreeSet[String]] = []
 	match expr {
@@ -1993,7 +1994,7 @@ fn rules_built_at_most(values: ref Vec[String], limits: ref Vec[String]) -> bool
 fn rules_paired(
 	program: ref Program,
 	owner: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
 	for item in program.items {
@@ -2017,7 +2018,7 @@ fn rules_paired(
 
 fn rules_paired_block(
 	block: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
 	for stmt in block.stmts {
@@ -2062,7 +2063,7 @@ fn rules_paired_block(
 fn rules_ends(
 	program: ref Program,
 	owner: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeMap[String, Vec[(i64, i64)]] {
 	let mut out: collections::BTreeMap[String, Vec[(i64, i64)]] = collections::BTreeMap()
 	for item in program.items {
@@ -2105,7 +2106,7 @@ fn rules_ends(
 /// d` it writes (`rules_ends`).
 fn rules_ends_block(
 	block: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut named: collections::BTreeSet[String],
 	mut terms: Vec[(String, i64, i64)],
 ) {
@@ -2137,7 +2138,7 @@ fn rules_ends_block(
 /// or `d` left out), the constants whole-number literals.
 fn rules_end_term(
 	expr: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> (String, i64, i64)? {
 	match expr {
 		Expr::Binary { op, lhs, rhs, .. } => {
@@ -2174,7 +2175,7 @@ fn rules_literal_int(expr: ref Expr) -> i64? {
 }
 
 /// `b` of `self.b.len()`.
-fn rules_self_length(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
+fn rules_self_length(expr: ref Expr, words: ref parsing::InternerContext) -> String? {
 	match expr {
 		Expr::MethodCall { receiver, method, args, .. } => {
 			if !args.is_empty() || words.resolve(method) != "len" {
@@ -2193,14 +2194,14 @@ fn rules_self_length(expr: ref Expr, words: ref winnow_grammar::InternerContext)
 	}
 }
 
-fn rules_is_self(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+fn rules_is_self(expr: ref Expr, words: ref parsing::InternerContext) -> bool {
 	return match expr {
 		Expr::Variable(name, _) => words.resolve(name) == "self",
 		else => false,
 	}
 }
 
-fn rules_shape(value: ref Expr?, words: ref winnow_grammar::InternerContext) -> String {
+fn rules_shape(value: ref Expr?, words: ref parsing::InternerContext) -> String {
 	let given = value ?? return "other"
 	return match given {
 		Expr::ListLit { items, .. } => f"n:{items.len()}",
@@ -2285,7 +2286,7 @@ fn rules_open_place(root: String, handed: ref collections::BTreeSet[String]) -> 
 /// The names a body is handed its values by: its parameters, and `self`.
 fn rules_handed_names(
 	args: ref Vec[FnArg],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
 	out.insert("self")
@@ -2423,7 +2424,7 @@ fn rules_builder(
 	body: ref Block,
 	owners: ref collections::BTreeSet[String],
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> (String, String, i64) {
 	let mut found: (String, String, i64) = ("", "", -1)
 	for (at, stmt) in body.stmts.iter().enumerate() {
@@ -2454,7 +2455,7 @@ fn rules_builder(
 fn rules_methods(
 	program: ref Program,
 	owner: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
 	for item in program.items {
@@ -2487,7 +2488,7 @@ fn rules_escapes(
 	name: String,
 	methods: ref collections::BTreeSet[String],
 	top: bool,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for (at, stmt) in block.stmts.iter().enumerate() {
 		let mut allowed = 0
@@ -2581,7 +2582,7 @@ fn rules_escapes(
 fn rules_handed_back(
 	expr: ref Expr?,
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64 {
 	let e = expr ?? return 0
 	return match e {
@@ -2607,7 +2608,7 @@ fn rules_handed_back(
 fn rules_is_name(
 	expr: ref Expr?,
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	let e = expr ?? return false
 	return match e {
@@ -2622,7 +2623,7 @@ fn rules_typed(
 	owner: String,
 	generic: ref collections::BTreeSet[String],
 	context: ref BoundsContext,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeMap[String, String] {
 	let counts = shape_bound_counts(args, body, context.around, words)
 	let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
@@ -2664,7 +2665,7 @@ fn rules_typed_loops(
 	field_types: ref collections::BTreeMap[String, String],
 	counts: ref collections::BTreeMap[String, i64],
 	mut out: collections::BTreeMap[String, String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	for stmt in block.stmts {
 		match stmt.node {
@@ -2726,7 +2727,7 @@ fn rules_typed_lets(
 	counts: ref collections::BTreeMap[String, i64],
 	generic: ref collections::BTreeSet[String],
 	mut out: collections::BTreeMap[String, String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	for stmt in block.stmts {
 		match stmt.node {
@@ -2776,7 +2777,7 @@ fn rules_typed_lets(
 /// `{ assert(…); T { … } }` (#3684). An empty type for any other value.
 fn rules_checked_literal(
 	value: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> (String, String) {
 	match value {
 		Expr::StructLit { name, .. } => return (words.resolve(name).clone(), ""),
@@ -2918,7 +2919,7 @@ fn rules_fills(
 	method: String,
 	lists: ref collections::BTreeMap[String, Vec[String]],
 	mut dropped: collections::BTreeSet[String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	if method != "fill" {
 		return
@@ -2943,7 +2944,7 @@ fn rules_built_block(
 	defaults: ref collections::BTreeMap[String, String],
 	mut built: collections::BTreeMap[String, Vec[String]],
 	mut dropped: collections::BTreeSet[String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	for stmt in block.stmts {
 		rules_built_stmt(stmt, owner, lists, defaults, built, dropped, words)
@@ -2957,7 +2958,7 @@ fn rules_built_stmt(
 	defaults: ref collections::BTreeMap[String, String],
 	mut built: collections::BTreeMap[String, Vec[String]],
 	mut dropped: collections::BTreeSet[String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	match stmt.node {
 		Stmt::Let { value, .. } => rules_built(
@@ -3014,7 +3015,7 @@ fn rules_built_maybe(
 	defaults: ref collections::BTreeMap[String, String],
 	mut built: collections::BTreeMap[String, Vec[String]],
 	mut dropped: collections::BTreeSet[String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	let e = expr ?? return
 	rules_built(e, owner, lists, defaults, built, dropped, words)
@@ -3027,7 +3028,7 @@ fn rules_built_all(
 	defaults: ref collections::BTreeMap[String, String],
 	mut built: collections::BTreeMap[String, Vec[String]],
 	mut dropped: collections::BTreeSet[String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	for e in exprs {
 		rules_built(e, owner, lists, defaults, built, dropped, words)
@@ -3041,7 +3042,7 @@ fn rules_built_fields(
 	defaults: ref collections::BTreeMap[String, String],
 	mut built: collections::BTreeMap[String, Vec[String]],
 	mut dropped: collections::BTreeSet[String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	for field in fields {
 		rules_built_maybe(field.value, owner, lists, defaults, built, dropped, words)
@@ -3063,7 +3064,7 @@ fn rules_literal(
 	mut built: collections::BTreeMap[String, Vec[String]],
 	loose: bool,
 	named: bool,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	let own = lists.get(name) ?? return
 	// What it gives each field it names, for `floor` and `cap` (#1642):
@@ -3124,7 +3125,7 @@ fn rules_literal(
 fn rules_named_list(
 	value: ref Expr?,
 	field: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> String? {
 	let given = value ?? return field.clone()
 	return rules_list_path(given, words)
@@ -3132,7 +3133,7 @@ fn rules_named_list(
 
 /// The written path of a local, a parameter or a field of one, seen
 /// through `.clone()`; null for any other value and for `self`.
-fn rules_list_path(given: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
+fn rules_list_path(given: ref Expr, words: ref parsing::InternerContext) -> String? {
 	match given {
 		Expr::Variable(name, _) => {
 			let written = words.resolve(name)
@@ -3163,7 +3164,7 @@ fn rules_names_lists(
 	owner: String,
 	of_impl: String,
 	held: ref Vec[BoundsRule],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	let mut fields: Vec[String] = []
 	let mut asked: Vec[String] = []
@@ -3217,7 +3218,7 @@ fn rules_literal_holds(
 	facts: ref BoundsFacts,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
 	if !walk.checking || name == "Self" {
@@ -3273,7 +3274,7 @@ fn rules_literal_value(
 	facts: ref BoundsFacts,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64? {
 	for field in fields {
 		if words.resolve(field.name) != f {
@@ -3295,7 +3296,7 @@ fn rules_literal_side(
 	mut walk: BoundsWalk,
 	fields: ref Vec[FieldInit],
 	f: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> (bool, i64) {
 	for field in fields {
 		if words.resolve(field.name) != f {
@@ -3321,7 +3322,7 @@ fn rules_built(
 	defaults: ref collections::BTreeMap[String, String],
 	mut built: collections::BTreeMap[String, Vec[String]],
 	mut dropped: collections::BTreeSet[String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	match expr {
 		Expr::StructLit { name, fields, .. } => {
@@ -3558,7 +3559,7 @@ fn rules_settle(
 	body: ref Block,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 	passes: fn(mut CheckProving) sync,
 	mut checked: collections::BTreeMap[String, RulesChecked],
@@ -3690,7 +3691,7 @@ fn rules_element_locals(
 	body: ref Block,
 	roots: ref collections::BTreeMap[String, String],
 	context: ref BoundsContext,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeMap[String, String] {
 	let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
 	let mut owners: collections::BTreeSet[String] = collections::BTreeSet()
@@ -3723,8 +3724,8 @@ fn rules_element_locals(
 fn rules_local_given(
 	mut walk: BoundsWalk,
 	mut facts: BoundsFacts,
-	names: ref Vec[winnow_grammar::Symbol],
-	words: ref winnow_grammar::InternerContext,
+	names: ref Vec[parsing::Symbol],
+	words: ref parsing::InternerContext,
 ) {
 	if walk.rule_locals.is_empty() {
 		return
@@ -3774,7 +3775,7 @@ fn rules_used(
 fn rules_owner_of(
 	program: ref Program,
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> String {
 	let first = body.stmts.first() ?? return ""
 	for item in program.items {
@@ -3808,7 +3809,7 @@ fn rules_roots(
 	args: ref Vec[FnArg],
 	shape: ref BodyShape,
 	rules: ref Vec[BoundsRule],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeMap[String, String] {
 	let mut roots: collections::BTreeMap[String, String] = collections::BTreeMap()
 	let mut owners: collections::BTreeSet[String] = collections::BTreeSet()
@@ -3840,7 +3841,7 @@ fn rules_holding(
 	owner: String,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 	passes: fn(mut CheckProving) sync,
 	mut checked: collections::BTreeMap[String, RulesChecked],
@@ -3933,7 +3934,7 @@ fn rules_round(
 	ids: ref Vec[i64],
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 	passes: fn(mut CheckProving) sync,
 	mut checked: collections::BTreeMap[String, RulesChecked],
@@ -4122,7 +4123,7 @@ fn rules_holding_why(
 	owner: String,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 	passes: fn(mut CheckProving) sync,
 	mut checked: collections::BTreeMap[String, RulesChecked],
@@ -4348,7 +4349,7 @@ fn rules_holding_why(
 pub fn rules_report(
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 	passes: fn(mut CheckProving) sync,
 ) -> Vec[String] {
@@ -4461,7 +4462,7 @@ fn rules_locals(
 	body: ref Block,
 	self_of: String,
 	context: ref BoundsContext,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeMap[String, String] {
 	let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
 	let typed = rules_typed(args, body, self_of, collections::BTreeSet(), context, words)
@@ -4737,7 +4738,7 @@ fn rules_check_once(
 	locals: ref collections::BTreeMap[String, String],
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 	passes: fn(mut CheckProving) sync,
 	mut failed: collections::BTreeSet[i64],
@@ -4853,7 +4854,7 @@ fn rules_reads_kept(
 fn rules_returns_read(
 	body: ref Block,
 	context: ref BoundsContext,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeMap[String, BoundsReturns] {
 	let mut out: collections::BTreeMap[String, BoundsReturns] = collections::BTreeMap()
 	if context.returns.is_empty() {
@@ -4899,7 +4900,7 @@ fn rules_check(
 	locals: ref collections::BTreeMap[String, String],
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 	passes: fn(mut CheckProving) sync,
 	mut failed: collections::BTreeSet[i64],
@@ -4992,7 +4993,7 @@ fn rules_check(
 
 /// **Whether `body` hands `self` to a call**: what the callee does with
 /// it the names of the body do not show (`rules_check`).
-fn rules_hands_self_on(body: ref Block, words: ref winnow_grammar::InternerContext) -> bool {
+fn rules_hands_self_on(body: ref Block, words: ref parsing::InternerContext) -> bool {
 	for expr in visited_in_block(body) {
 		let given = match expr {
 			Expr::Call { args, .. } => args,
@@ -5041,7 +5042,7 @@ fn rules_built_literal(
 	body: ref Block,
 	built: String,
 	owner: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64 {
 	for stmt in body.stmts {
 		match stmt.node {
@@ -5071,7 +5072,7 @@ fn rules_given(
 	mut walk: BoundsWalk,
 	mut facts: BoundsFacts,
 	args: ref Vec[FnArg],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	if walk.checking
 		&& (walk.pinned.contains("self")
@@ -5557,7 +5558,7 @@ fn rules_values_of(list: String, kind: String) -> String {
 
 /// **The list an element is read out of**, as the facts of every element
 /// name it: `xs` of `xs[i]`, `t.col[]` of `t.col[c][i]` (ADR-prover-found-facts-v1 D7).
-fn rules_list_named(base: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
+fn rules_list_named(base: ref Expr, words: ref parsing::InternerContext) -> String? {
 	let named = path_of(base, words)
 	if named != null {
 		return named
@@ -5567,7 +5568,7 @@ fn rules_list_named(base: ref Expr, words: ref winnow_grammar::InternerContext) 
 }
 
 /// `t.col` of an inner list `t.col[c]`, or of its `.clone()`.
-fn rules_inner_of(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
+fn rules_inner_of(expr: ref Expr, words: ref parsing::InternerContext) -> String? {
 	return match expr {
 		Expr::Index { base, index, .. } => match index {
 			Expr::Range { .. } => null,
@@ -5591,7 +5592,7 @@ fn rules_result_facts(
 	name: String,
 	value: ref Expr,
 	context: ref BoundsContext,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	let (root, owner, method) = rules_called(walk, value, context, words) ?? return
 	for rule in walk.rules {
@@ -5614,7 +5615,7 @@ fn rules_called(
 	walk: ref BoundsWalk,
 	call: ref Expr,
 	context: ref BoundsContext,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> (String, String, String)? {
 	match call {
 		Expr::MethodCall { receiver, method, .. } => {
@@ -5638,7 +5639,7 @@ fn rules_element_facts(
 	mut facts: BoundsFacts,
 	name: String,
 	value: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	// **A bare `m.get(k)` held under a nullable name** (ADR-prover-found-facts-v1
 	// D5, #2833): where it holds a value, the value is one the map holds,
@@ -5688,7 +5689,7 @@ fn rules_element_inside(
 	len: i64,
 	index: ref Expr,
 	facts: ref BoundsFacts,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> bool {
 	let (_, element) = rules_value_read(index, words) ?? return false
@@ -5720,7 +5721,7 @@ fn rules_exit(
 	throwing: bool,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
 	// Control leaves a lambda, not the body.
@@ -5997,7 +5998,7 @@ fn rules_position(
 	plus: i64,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> bool {
 	let called = rules_called(walk, value, context, words)
@@ -6040,7 +6041,7 @@ fn rules_part_position(
 	of: String,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> bool {
 	let mut named: String? = null
@@ -6103,7 +6104,7 @@ fn rules_element_read(
 	mut walk: BoundsWalk,
 	value: ref Expr,
 	facts: ref BoundsFacts,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64? {
 	let (_, element) = rules_value_read(value, words) ?? return null
 	if !facts.facts.iter().any(fn(f) { walk.arena.mentions(f, element) })
@@ -6119,7 +6120,7 @@ fn rules_element_read(
 /// program (Part III A.2).
 fn rules_value_read(
 	value: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> (String, String)? {
 	return match value {
 		Expr::Cast { expr, ty, .. } => {
@@ -6145,7 +6146,7 @@ fn rules_value_read(
 /// `list.get(k) ?? return`, a map's too (ADR-prover-found-facts-v1 D5),
 /// read only where it holds a value. A cut is no element, and a `get` that
 /// goes on without one hands back no element.
-fn rules_read_base(value: ref Expr, words: ref winnow_grammar::InternerContext) -> ref Expr? {
+fn rules_read_base(value: ref Expr, words: ref parsing::InternerContext) -> ref Expr? {
 	return match value {
 		Expr::Index { base, index, .. } => match index {
 			Expr::Range { .. } => null,
@@ -6172,7 +6173,7 @@ fn rules_read_base(value: ref Expr, words: ref winnow_grammar::InternerContext) 
 /// **The map a bare `m.get(k)` reads**, which hands back `null` where `k`
 /// is not in it: only a `let` of a nullable name takes its facts
 /// (`rules_element_facts`), never an index or a comparison.
-fn rules_got_base(value: ref Expr, words: ref winnow_grammar::InternerContext) -> ref Expr? {
+fn rules_got_base(value: ref Expr, words: ref parsing::InternerContext) -> ref Expr? {
 	return match value {
 		Expr::MethodCall { receiver, method, args, .. } => {
 			if args.len() == 1 && words.resolve(method) == "get" {
@@ -6194,7 +6195,7 @@ fn rules_up_to(
 	b: String,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> bool {
 	let v = bounding_lin(walk, value, facts, context, program, words) ?? return false
@@ -6217,7 +6218,7 @@ fn rules_at_least_each(
 	list: String,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> bool {
 	let v = bounding_lin(walk, value, facts, context, program, words) ?? return false
@@ -6241,7 +6242,7 @@ fn rules_ascending_facts(
 	value: ref Expr,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
 	if !walk.rules.iter().any(fn(r) { r.kind == "ascending" }) {
@@ -6341,7 +6342,7 @@ fn rules_truncated(
 	args: ref Vec[Expr],
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> Vec[i64] {
 	let mut out: Vec[i64] = []
@@ -6385,7 +6386,7 @@ fn rules_element_write(
 	value: ref Expr,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
 	if !walk.checking {
@@ -6501,7 +6502,7 @@ fn rules_positions(
 	b: String,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> bool {
 	let items = match value {
@@ -6529,7 +6530,7 @@ fn rules_read_inside(
 	mut facts: BoundsFacts,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	let list = path_of(base, words) ?? return
 	let mut known = walk.shape.roots.contains(list) || walk.lists.contains(list)
@@ -6580,7 +6581,7 @@ fn rules_loop_entry(
 	facts: ref BoundsFacts,
 	changed: ref BoundsChanged,
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> Vec[(String, i64)] {
 	let mut kept = rules_span_entry(walk, facts, changed, ask)
@@ -6746,7 +6747,7 @@ fn rules_at_call(
 	facts: ref BoundsFacts,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
 	if !walk.checking {
@@ -7290,7 +7291,7 @@ fn rules_pair_shape(
 	owner: String,
 	a: String,
 	b: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for item in program.items {
 		match item.node {
@@ -7319,7 +7320,7 @@ fn rules_pair_block(
 	block: ref Block,
 	a: String,
 	b: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	let mut last: Vec[String] = []
 	for stmt in block.stmts {
@@ -7353,7 +7354,7 @@ fn rules_pair_block(
 
 /// `[field, index, value]` of `self.field[index] = value`, each written
 /// without a cast; empty for any other statement.
-fn rules_pair_written(stmt: ref Stmt, words: ref winnow_grammar::InternerContext) -> Vec[String] {
+fn rules_pair_written(stmt: ref Stmt, words: ref parsing::InternerContext) -> Vec[String] {
 	let mut out: Vec[String] = []
 	match stmt {
 		Stmt::Assign { target, op, value } => {
@@ -7397,7 +7398,7 @@ fn rules_pair_free(
 	method: String,
 	a: String,
 	b: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for item in program.items {
 		match item.node {
@@ -7427,7 +7428,7 @@ fn rules_pair_untouched(
 	block: ref Block,
 	a: String,
 	b: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for stmt in block.stmts {
 		for e in check_visit_stmt(stmt.node) {
@@ -7678,7 +7679,7 @@ fn rules_pair_given(
 	mut walk: BoundsWalk,
 	mut facts: BoundsFacts,
 	args: ref Vec[FnArg],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	for (root, owner) in walk.rule_roots.clone() {
 		if walk.pinned.contains(path_root(root)) {
@@ -7702,9 +7703,9 @@ fn rules_pair_given(
 fn rules_pair_built(
 	mut walk: BoundsWalk,
 	mut facts: BoundsFacts,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	value: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	if names.len() != 1 {
 		return
@@ -7737,7 +7738,7 @@ fn rules_pair_read(
 	mut facts: BoundsFacts,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	if walk.collecting {
 		return
@@ -7760,7 +7761,7 @@ fn rules_pair_instances(
 	facts: ref BoundsFacts,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[i64] {
 	let mut found: Vec[i64] = []
 	if walk.rules.is_empty() {
@@ -7829,7 +7830,7 @@ fn rules_pair_write(
 	value: ref Expr,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
 	walk.pair_pending.clear()
@@ -7924,7 +7925,7 @@ fn rules_pair_put(
 	value: ref Expr,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> (i64, i64)? {
 	let xs = f"{root}.{rule.a}"
@@ -7990,7 +7991,7 @@ fn rules_pair_point(
 	value: ref Expr,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> (i64, i64)? {
 	let xs = f"{root}.{rule.a}"
@@ -8087,7 +8088,7 @@ fn rules_pair_call(
 	args: ref Vec[Expr],
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
 	walk.pair_pending.clear()
@@ -8168,7 +8169,7 @@ fn rules_pair_grow(
 	args: ref Vec[Expr],
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> (i64, i64)? {
 	let xs = f"{root}.{rule.a}"
@@ -8229,7 +8230,7 @@ fn rules_pair_entry(
 	facts: ref BoundsFacts,
 	changed: ref BoundsChanged,
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> Vec[(String, i64)] {
 	let mut kept: Vec[(String, i64)] = []
@@ -8275,7 +8276,7 @@ fn rules_pair_loop_writes(
 	block: ref Block,
 	a: String,
 	b: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for stmt in block.stmts {
 		match stmt.node {
@@ -8809,7 +8810,7 @@ fn rules_span_write(
 	value: ref Expr,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
 	walk.span_pending.clear()
@@ -8893,7 +8894,7 @@ fn rules_span_call(
 	args: ref Vec[Expr],
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
 	walk.span_pending.clear()
@@ -9041,7 +9042,7 @@ fn rules_span_join(
 fn rules_span_moves(
 	mut walk: BoundsWalk,
 	block: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	if !walk.rules.iter().any(fn(r) { r.kind == "span" }) {
 		return
@@ -9135,7 +9136,7 @@ fn rules_span_arrive(
 /// claim.
 fn rules_spans(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[(String, String, String)] {
 	let mut out: collections::BTreeSet[(String, String, String)] = collections::BTreeSet()
 	for item in program.items {
@@ -9157,7 +9158,7 @@ fn rules_spans(
 
 fn rules_spans_fn(
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[(String, String, String)],
 ) {
 	let mut locals: collections::BTreeMap[String, collections::BTreeSet[(String, String)]] = collections::BTreeMap()
@@ -9187,7 +9188,7 @@ fn rules_spans_fn(
 /// end at, as `rules_spans_added` writes them.
 fn rules_spans_block(
 	block: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut locals: collections::BTreeMap[String, collections::BTreeSet[(String, String)]],
 	mut ends: collections::BTreeSet[(String, String)],
 ) {
@@ -9239,7 +9240,7 @@ fn rules_spans_block(
 /// it is a field of with the index.
 fn rules_spans_added(
 	expr: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	locals: ref collections::BTreeMap[String, collections::BTreeSet[(String, String)]],
 ) -> collections::BTreeSet[(String, String)] {
 	let mut out: collections::BTreeSet[(String, String)] = collections::BTreeSet()
@@ -9307,7 +9308,7 @@ fn rules_loose_rule(walk: ref BoundsWalk, root: String, rule: ref BoundsRule) ->
 fn rules_loose_find(
 	mut walk: BoundsWalk,
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	walk.loose.clear()
 	walk.loose_pending.clear()
@@ -9368,7 +9369,7 @@ fn rules_loose_find(
 /// depth.
 fn rules_loose_assigned(
 	block: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
 	for stmt in block.stmts {
@@ -9465,7 +9466,7 @@ fn rules_loose_put(
 	value: ref Expr,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> Vec[i64] {
 	let rule = walk.rules.get(at)?.clone() ?? return []
@@ -9540,7 +9541,7 @@ fn rules_loose_write(
 	value: ref Expr,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
 	walk.loose_pending.clear()
@@ -9604,7 +9605,7 @@ fn rules_loose_arrive(
 	value: ref Expr,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[i64] {
 	let mut out: Vec[i64] = []
 	let each = walk.arena.var(bounding_element_of(a))
@@ -9697,7 +9698,7 @@ fn rules_loose_call(
 	args: ref Vec[Expr],
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
 	walk.loose_pending.clear()
@@ -9795,7 +9796,7 @@ fn rules_loose_join(
 fn rules_loose_from_local(
 	walk: ref BoundsWalk,
 	block: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for stmt in block.stmts {
 		match stmt.node {
@@ -9829,7 +9830,7 @@ fn rules_check_passes(
 	body: ref Block,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 	passes: fn(mut CheckProving) sync,
 ) {

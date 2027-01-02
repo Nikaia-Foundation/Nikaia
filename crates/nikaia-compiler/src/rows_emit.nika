@@ -1,0 +1,545 @@
+// crates/nikaia-compiler/src/rows_emit.nika
+//
+// **The emitter that goes over the rows once** (ADR-body-steps-v1 D9). It asks
+// the table of forms (`row_forms.nika`) what is written for a row and fills
+// the holes: names, the places in the source, what stands in what. It decides
+// nothing about a value and writes no Rust of its own but the function around
+// the body.
+//
+// A row whose cells no form has stops it with the row and its cells
+// (`RowsUnwritten`): that is a mistake of the compiler, never a guess.
+//
+// A function is written wholly by this emitter or wholly by the old one, never
+// mixed. Nothing calls it yet: the rows of a program do not reach it (#6194).
+
+use std::text
+
+/// What a row needs to know of the function it is in. The rows are its body
+/// alone, so its header comes from its declaration.
+pub struct RowsFunction {
+	pub name: String,
+	/// The places of the parameters, each with its type in Rust.
+	pub params: Vec[(i64, String)],
+	/// The result's type in Rust, empty where it gives nothing.
+	pub result: String,
+	/// The type of the error it throws, empty where it cannot fail.
+	pub fails_with: String,
+	/// Which of the program's functions it is, for the places in the source.
+	pub unit: i64,
+}
+
+/// A row the emitter has no Rust for.
+pub enum RowsUnwritten {
+	/// No entry of the table has its kind, its form and its cells.
+	NoForm { row: i64, kind: String, form: String, cells: String },
+	/// The entry asks for something the row does not have.
+	NoHole { row: i64, kind: String, hole: String },
+	/// Two values end where only one has ended for sure.
+	PerhapsEnds { row: i64, place: i64 },
+	/// What an arm left of an enum ends, and an arm has no form yet.
+	VariantEnds { row: i64, place: i64 },
+}
+
+impl Error for RowsUnwritten {
+	fn message(self) -> String {
+		return match self {
+			RowsUnwritten::NoForm { row, kind, form, cells } => {
+				f"row {row}, `{kind}`{form}, has no form in Rust for its cells: {cells}"
+			}
+			RowsUnwritten::NoHole { row, kind, hole } => {
+				f"row {row}, `{kind}`: its form in Rust wants `{hole}`, and the row has none"
+			}
+			RowsUnwritten::PerhapsEnds { row, place } => {
+				f"at row {row} place {place} perhaps ends, and there is no form in Rust for that"
+			}
+			RowsUnwritten::VariantEnds { row, place } => {
+				f"at row {row} a part of a variant of place {place} ends, and there is no form in Rust for that"
+			}
+		}
+	}
+}
+
+/// The Rust of one row.
+struct RowRust {
+	/// The statements, with those of the rows it is made from.
+	does: String,
+	gives: String,
+	lends: String,
+	/// It is a part of a struct with its name.
+	named: bool,
+}
+
+/// What stands around a row.
+struct RowAround {
+	/// The loops, the inmost last, each with its label.
+	loops: Vec[(String, i64)],
+	/// The `catch` an error goes to, or -1.
+	away: i64,
+	/// The `catch` whose second block this is in, or -1.
+	caught: i64,
+	/// It is where a `set` writes: only its spot is worked out here.
+	target: bool,
+}
+
+/// What stays the same for a whole function.
+struct RowsWriting {
+	function: RowsFunction,
+	/// The entries of the table.
+	shapes: Vec[RowShape],
+	/// The rows whose own value ends somewhere: a call only borrows it.
+	kept: Vec[i64],
+}
+
+/// The function whose body is the block `root`, with the map of its places.
+pub fn rows_emitted(body: ref RowsBody, root: i64, function: ref RowsFunction) -> EmitOut throws {
+	let writing = RowsWriting {
+		function: function.clone(),
+		shapes: row_shapes(),
+		kept: row_kept(body),
+	}
+	let around = RowAround { loops: [], away: -1, caught: -1, target: false }
+	let whole = row_rust(body, writing, around, root)
+	let mut params: Vec[String] = []
+	let mut given: Vec[i64] = []
+	for (place, type) in function.params {
+		params.push(f"mut {row_place(body, place)}: {type}")
+		given.push(place)
+	}
+	let mut lines: Vec[String] = []
+	for place in row_places(body) {
+		if !given.contains(place) { lines.push(f"let mut {row_place(body, place)};") }
+	}
+	lines.push(whole.does)
+	let mut result = if function.result.is_empty() { "()" } else { function.result.clone() }
+	let falls = whole.gives != "()" || function.result.is_empty()
+	if function.fails_with.is_empty() {
+		if falls { lines.push(whole.gives) }
+	} else {
+		result = f"Result<{result}, nikaia_std::error::Thrown<{function.fails_with}>>"
+		if falls { lines.push(f"Ok({whole.gives})") }
+	}
+	let head = f"fn {function.name}({params.join(", ")}) -> {result} {{"
+	return row_placed(body, f"{head}\n{lines.join("\n")}\n}}\n", function.unit)
+}
+
+/// The Rust of row `n`, with everything it is made from.
+fn row_rust(
+	body: ref RowsBody,
+	writing: ref RowsWriting,
+	around: ref RowAround,
+	n: i64,
+) -> RowRust throws {
+	let mut stands = body.cells.read_as.at(n)
+	if stands == null { stands = body.cells.built.at(n) }
+	let mut rust = match stands {
+		null => row_by_form(body, writing, around, n)
+		stands => {
+			let (block, _) = stands
+			row_rust(body, writing, around, block)
+		}
+	}
+	let mut after: String = ""
+	match body.cells.conversion.at(n) {
+		null => {}
+		conversion => {
+			let (callee, _) = conversion
+			let filled = row_converted().replace("$me", f"{n}")
+			after = filled.replace("$fn", body.texts.text(callee)).replace("$0", rust.gives)
+			rust.gives = f"r{n}"
+			rust.lends = ""
+		}
+	}
+	if body.rows.row(n).kind != RowKind::Block {
+		after = row_joined([after.clone(), row_ends(body, n, body.cells.ends_on)])
+	}
+	rust.does = row_joined([rust.does.clone(), after])
+	if !rust.does.is_empty() { rust.does = f"\u{1}{n}\u{2}{rust.does}\u{3}" }
+	return rust
+}
+
+/// Row `n` by the first entry of the table that has its cells.
+fn row_by_form(
+	body: ref RowsBody,
+	writing: ref RowsWriting,
+	around: ref RowAround,
+	n: i64,
+) -> RowRust throws {
+	let row = body.rows.row(n)
+	let form = row.form
+	for shape in writing.shapes {
+		if shape.kind != row.kind || shape.form != form { continue }
+		let mut fits = true
+		for word in shape.when.split(" ") {
+			if !row_has(body, writing.function, n, word) { fits = false }
+		}
+		if fits { return row_filled(body, writing, around, n, shape) }
+	}
+	throw row_no_form(body, n)
+}
+
+fn row_no_form(body: ref RowsBody, n: i64) -> RowsUnwritten throws {
+	let types = RowsTypes()
+	let mut cells: Vec[String] = []
+	for column in rows_columns() {
+		let (text, _) = rows_cell_text(body.cells, body.texts, types, column, n) ?? continue
+		cells.push(f"{column.word()}: {text}")
+	}
+	if cells.is_empty() { cells.push("none is filled") }
+	let row = body.rows.row(n)
+	let form = rows_form(body, n)
+	let of = if form == RowForm::Plain { "" } else { f" of the form `{form.word()}`" }
+	return RowsUnwritten::NoForm {
+		row: n,
+		kind: row.kind.word(),
+		form: of,
+		cells: cells.join(", "),
+	}
+}
+
+/// Whether row `n` has what the word of an entry asks (`RowShape::when`).
+fn row_has(body: ref RowsBody, function: ref RowsFunction, n: i64, word: String) -> bool throws {
+	if word.is_empty() { return true }
+	let (cell, wants) = word.split_once("=") ?? (word, "")
+	let row = body.rows.row(n)
+	let has: String? = match cell {
+		"t" => row_text(body, n)
+		"p" => f"{row.parts}"
+		"x" => row_named(body, n)
+		"fn" => row_callee(body, n)
+		"own" => row_yes(body.cells.owned.at(n))
+		"fails" => row_yes(body.cells.fails.at(n))
+		"pauses" => row_yes(body.cells.pauses.at(n))
+		"throws" => if function.fails_with.is_empty() { "no" } else { "yes" }
+		else => null
+	}
+	let has = has ?? return wants == "-"
+	return wants.is_empty() || has == wants
+}
+
+fn row_yes(cell: (bool, i64)?) -> String? {
+	let (yes, _) = cell ?? return null
+	return if yes { "yes" } else { "no" }
+}
+
+fn row_text(body: ref RowsBody, n: i64) -> String? throws {
+	let text = body.rows.row(n).text ?? return null
+	return body.texts.text(text as i64).clone()
+}
+
+fn row_named(body: ref RowsBody, n: i64) -> String? throws {
+	let (means, _) = body.cells.name.at(n) ?? return null
+	match means {
+		RowMeans::Place(place) => return row_place(body, place)
+		RowMeans::Declared(_) => return null
+	}
+}
+
+fn row_callee(body: ref RowsBody, n: i64) -> String? throws {
+	let (callee, _) = body.cells.callee.at(n) ?? return null
+	return body.texts.text(callee).clone()
+}
+
+/// The name of a place: its own with its number, so that no two are the same
+/// and none is a word of Rust; `p5` where the program gives it no name; `r7`
+/// for the value of row 7.
+fn row_place(body: ref RowsBody, place: i64) -> String throws {
+	if place < 0 { return f"r{-1 ^ place}" }
+	let name = body.texts.text(place)
+	let first = name.scalars.next() ?? '0'
+	if first.is_ascii_digit() { return f"p{place}" }
+	return f"{name}_{place}"
+}
+
+/// The entry `shape` with the holes of row `n` filled.
+fn row_filled(
+	body: ref RowsBody,
+	writing: ref RowsWriting,
+	around: ref RowAround,
+	n: i64,
+	shape: ref RowShape,
+) -> RowRust throws {
+	let row = body.rows.row(n)
+	let mut parts = body.rows.parts(n)
+	match body.cells.filled_in.at(n) {
+		null => {}
+		filled => {
+			let (block, _) = filled
+			parts.extend(body.rows.parts(block))
+		}
+	}
+	let mut made: Vec[RowRust] = []
+	for (i, part) in parts.iter().enumerate() {
+		made.push(row_rust(body, writing, row_inside(body, around, n, i), part))
+	}
+	let mut fill = RowFill {
+		row: n,
+		kind: row.kind.word(),
+		parts: parts,
+		made: made,
+		spot: "",
+		rest: "",
+	}
+	if row.kind != RowKind::Use {
+		return RowRust {
+			does: row_holes_filled(body, writing, around, fill, shape.does),
+			gives: row_holes_filled(body, writing, around, fill, shape.gives),
+			lends: "",
+			named: shape.form == RowForm::Part,
+		}
+	}
+	// A `use` is its place, and what happens to it at this row.
+	let before = row_holes_filled(body, writing, around, fill, shape.does)
+	fill.spot = row_holes_filled(body, writing, around, fill, shape.gives)
+	let cell = if around.target { null } else { body.cells.how.at(n) }
+	let (how, _) = cell ?? {
+		return RowRust { does: before, gives: fill.spot, lends: "", named: false }
+	}
+	let taken = row_taken(how)
+	let does = row_holes_filled(body, writing, around, fill, taken.does)
+	return RowRust {
+		does: row_joined([before, does]),
+		gives: row_holes_filled(body, writing, around, fill, taken.gives),
+		lends: row_holes_filled(body, writing, around, fill, taken.lends),
+		named: false,
+	}
+}
+
+/// What stands around part `i` of row `n`.
+fn row_inside(body: ref RowsBody, around: ref RowAround, n: i64, i: i64) -> RowAround throws {
+	let mut inside = around.clone()
+	let kind = body.rows.row(n).kind
+	let written = kind == RowKind::Set && body.rows.row(n).parts == 2
+	inside.target = i == 0 && (written || (kind == RowKind::Use && around.target))
+	if kind == RowKind::Loop {
+		inside.loops.push((row_text(body, n) ?? "", n))
+	}
+	if kind == RowKind::Branch && body.rows.row(n).form == RowForm::Failure {
+		if i == 0 { inside.away = n } else { inside.caught = n }
+	}
+	return inside
+}
+
+/// What the holes of a row are filled from.
+struct RowFill {
+	row: i64,
+	kind: String,
+	parts: Vec[i64],
+	made: Vec[RowRust],
+	spot: String,
+	rest: String,
+}
+
+/// `text` with every hole filled.
+fn row_holes_filled(
+	body: ref RowsBody,
+	writing: ref RowsWriting,
+	around: ref RowAround,
+	fill: ref RowFill,
+	text: String,
+) -> String throws {
+	let mut out = ""
+	for (i, piece) in text.split("$").enumerate() {
+		if i == 0 {
+			out = piece.clone()
+			continue
+		}
+		let hole = row_hole(piece)
+		let filled = row_hole_text(body, writing, around, fill, hole)
+		out = f"{out}{filled}{piece.strip_prefix(hole) ?? ""}"
+	}
+	return out.trim().clone()
+}
+
+fn row_hole_text(
+	body: ref RowsBody,
+	writing: ref RowsWriting,
+	around: ref RowAround,
+	fill: ref RowFill,
+	hole: String,
+) -> String throws {
+	let n = fill.row
+	let text: String? = match hole {
+		"me" => f"{n}"
+		"text" => row_text(body, n)
+		"quoted" => row_quoted(row_text(body, n) ?? "")
+		"fn" => row_callee(body, n)
+		"place" => row_named(body, n)
+		"spot" => fill.spot.clone()
+		"rest" => fill.rest.clone()
+		"0" => fill.made.get(0)?.gives?.clone()
+		"1" => fill.made.get(1)?.gives?.clone()
+		"s0" => fill.made.get(0)?.does?.clone()
+		"s1" => fill.made.get(1)?.does?.clone()
+		"parts" => fill.made.iter().map(fn(part) { part.does.clone() }).join("\n")
+		"values" => fill.made.iter().map(fn(part) { part.gives.clone() }).join(", ")
+		"args" => row_args(writing, fill)
+		"fields" => row_fields(fill)
+		"pairs" => row_pairs(body, writing, around, fill)
+		"ends" => row_ends(body, n, body.cells.ends_on)
+		"out" => row_ends(body, n, body.cells.ends_out)
+		"loop" => row_loop(around, row_text(body, n) ?? "")
+		"caught" => if around.caught < 0 { null } else { f"{around.caught}" }
+		"away" => row_away(around.away >= 0).replace("$caught", f"{around.away}")
+		"function" => writing.function.name.clone()
+		else => null
+	}
+	return text
+		?? throw RowsUnwritten::NoHole { row: n, kind: fill.kind.clone(), hole: hole.clone() }
+}
+
+/// The values as arguments. One that ends later is only lent to the callee.
+fn row_args(writing: ref RowsWriting, fill: ref RowFill) -> String {
+	let mut args: Vec[String] = []
+	for (i, part) in fill.made.iter().enumerate() {
+		let row = fill.parts.get(i) ?? -1
+		if !part.lends.is_empty() {
+			args.push(part.lends.clone())
+		} else if writing.kept.contains(row) {
+			args.push(f"&{part.gives}")
+		} else {
+			args.push(part.gives.clone())
+		}
+	}
+	return args.join(", ")
+}
+
+/// The parts of a struct, or of a case with numbers for names.
+fn row_fields(fill: ref RowFill) -> String {
+	let mut fields: Vec[String] = []
+	for (i, part) in fill.made.iter().enumerate() {
+		fields.push(if part.named { part.gives.clone() } else { f"{i}: {part.gives}" })
+	}
+	return fields.join(", ")
+}
+
+/// The conditions of a branch, each with its block, from the last to the first:
+/// a later one runs only where the earlier ones say no.
+fn row_pairs(
+	body: ref RowsBody,
+	writing: ref RowsWriting,
+	around: ref RowAround,
+	fill: ref RowFill,
+) -> String throws {
+	let mut rest: String = ""
+	let mut waits: RowRust? = null
+	let mut pairs: Vec[(RowRust, RowRust)] = []
+	for part in fill.made {
+		match waits {
+			null => waits = part.clone()
+			condition => {
+				pairs.push((condition, part.clone()))
+				waits = null
+			}
+		}
+	}
+	rest = waits?.does?.clone() ?? ""
+	for (condition, block) in pairs.iter().rev() {
+		let pair = RowFill {
+			row: fill.row,
+			kind: fill.kind.clone(),
+			parts: [],
+			made: [condition.clone(), block.clone()],
+			spot: "",
+			rest: rest.clone(),
+		}
+		rest = row_holes_filled(body, writing, around, pair, row_pair())
+	}
+	return rest
+}
+
+/// The row of the loop a `leave` names, or of the inmost one.
+fn row_loop(around: ref RowAround, label: String) -> String? {
+	for (name, row) in around.loops.iter().rev() {
+		if label.is_empty() || name == label { return f"{row}" }
+	}
+	return null
+}
+
+/// The values of a list that end, in its order.
+fn row_ends(
+	body: ref RowsBody,
+	n: i64,
+	column: ref RowsColumn[Vec[RowEnd]],
+) -> String throws {
+	let (list, _) = column.at(n) ?? return ""
+	let mut ends: Vec[String] = []
+	for end in list {
+		if end.perhaps { throw RowsUnwritten::PerhapsEnds { row: n, place: end.place } }
+		let mut spot = row_place(body, end.place)
+		// A part that is left ends as one: the cell lists each of them.
+		for step in end.path {
+			let field = body.texts.text(step)
+			if field.contains("::") { throw RowsUnwritten::VariantEnds { row: n, place: end.place } }
+			spot = f"{spot}.{field}"
+		}
+		ends.push(row_ended().replace("$place", spot))
+	}
+	return ends.join("\n")
+}
+
+/// The rows whose own value stands in a list of ends.
+fn row_kept(body: ref RowsBody) -> Vec[i64] {
+	let mut kept: Vec[i64] = []
+	for n in 0..<body.rows.len() {
+		for cell in [body.cells.ends_on.at(n), body.cells.ends_out.at(n)] {
+			let (list, _) = cell ?? continue
+			for end in list {
+				if end.place < 0 { kept.push(-1 ^ end.place) }
+			}
+		}
+	}
+	return kept
+}
+
+/// The places the rows name, each once, in the order of the rows.
+fn row_places(body: ref RowsBody) -> Vec[i64] {
+	let mut places: Vec[i64] = []
+	for n in 0..<body.rows.len() {
+		let (means, _) = body.cells.name.at(n) ?? continue
+		match means {
+			RowMeans::Place(place) => if !places.contains(place) { places.push(place) }
+			RowMeans::Declared(_) => {}
+		}
+	}
+	return places
+}
+
+/// The texts that are not empty, a line each.
+fn row_joined(texts: Vec[String]) -> String {
+	return texts.iter().filter(fn(text) { !text.is_empty() }).join("\n")
+}
+
+/// A text as a literal of Rust, without the marks of `row_placed`.
+fn row_quoted(text: String) -> String {
+	let quoted = grammar_quoted(text)
+	return quoted.replace("\u{1}", "\\u{1}").replace("\u{2}", "\\u{2}").replace("\u{3}", "\\u{3}")
+}
+
+/// The text without its marks, and what each mark says of the source: row `n`
+/// begins at a 1, its number ends at a 2, and it ends at a 3. A row stands in
+/// the map after those inside it.
+fn row_placed(body: ref RowsBody, marked: String, unit: i64) -> EmitOut throws {
+	let mut out = EmitOut::empty()
+	let mut open: Vec[(i64, i64)] = []
+	for (i, piece) in marked.split("\u{1}").enumerate() {
+		let mut rest = piece
+		if i > 0 {
+			let (row, after) = piece.split_once("\u{2}") ?? (piece, "")
+			open.push((text::parse_i64(row) ?? 0, out.buf.bytes.len()))
+			rest = after
+		}
+		for (j, plain) in rest.split("\u{3}").enumerate() {
+			if j > 0 {
+				let (row, start) = open.pop() ?? continue
+				out.entries.push(EmitMapEntry {
+					start: start,
+					end: out.buf.bytes.len(),
+					source: body.rows.row(row).at,
+					unit: unit,
+				})
+			}
+			out.push(plain)
+		}
+	}
+	return out
+}

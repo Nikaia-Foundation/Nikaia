@@ -1,0 +1,43 @@
+// Known defect: returning an element of a list a `match` arm bound from a `ref` parameter as... (#4191)
+struct Row {
+	name: String,
+}
+
+struct Rows {
+	rows: Vec[Row],
+}
+
+impl Rows {
+	fn one(ref self, n: i64) -> ref Row sync {
+		match self.rows.get(n) {
+			null => panic("no such row")
+			row => return row
+		}
+	}
+}
+
+enum Kept {
+	None,
+	Many(Vec[Row]),
+}
+
+fn pick(kept: ref Kept, at: i64) -> ref Row? {
+	match kept {
+		Kept::Many(rows) => {
+			for k in 0..<rows.len() {
+				if k == at {
+					return rows[k]
+				}
+			}
+		},
+		else => {},
+	}
+	return null
+}
+
+fn main() throws {
+	let rows = Rows { rows: [Row { name: "one" }] }
+	println(rows.one(0).name)
+	let kept = Kept::Many([Row { name: "two" }])
+	println(pick(kept, 0)?.name ?? "none")
+}

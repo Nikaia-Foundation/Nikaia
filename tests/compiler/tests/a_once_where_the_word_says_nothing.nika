@@ -1,0 +1,27 @@
+// `once` is a word for the code a trait's method takes: a function with a
+// body, a value and a kept function are refused (#6316, ADR-lambdas-v2 D6,
+// `NK2739`).
+
+trait Scoped {
+	fn a_value(mut self, once n: i64) -> i64
+	fn a_kept(mut self, once keep body: fn(n: i64) -> i64)
+}
+
+struct Plain {
+	n: i64,
+}
+
+impl Plain {
+	fn with_it(mut self, once body: fn(n: i64) -> i64) -> i64 {
+		return body(self.n)
+	}
+}
+
+fn run(once body: fn() -> i64) -> i64 {
+	return body()
+}
+
+fn main() throws {
+	let mut plain = Plain { n: 1 }
+	println(f"{plain.with_it(fn(n) { n })} {run(fn() { 1 })}")
+}

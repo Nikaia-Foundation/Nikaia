@@ -1799,16 +1799,25 @@ impl Ending for Box<dyn std::error::Error> {
     }
 
     fn fatal_code(&self) -> Option<i32> {
-        let error: &(dyn std::error::Error + 'static) = &**self;
-        let inner = opened(error);
-        if let Some(exit) = inner.downcast_ref::<Exit>() {
-            return exit.exit_code();
-        }
-        if let Some(known) = known(inner) {
-            return known.fatal_code();
-        }
-        registered_fatal(error).or_else(|| registered_fatal(inner))
+        fatal_in(&**self)
     }
+}
+
+fn fatal_in(error: &(dyn std::error::Error + 'static)) -> Option<i32> {
+    let inner = opened(error);
+    if let Some(exit) = inner.downcast_ref::<Exit>() {
+        return exit.exit_code();
+    }
+    if let Some(known) = known(inner) {
+        return known.fatal_code();
+    }
+    registered_fatal(error).or_else(|| registered_fatal(inner))
+}
+
+/// As [`Ending::fatal_code`], for what the code a function is handed failed
+/// with (#6300).
+pub fn fatal_held<S: crate::error::Held>(error: &S) -> Option<i32> {
+    fatal_in(error.error())
 }
 
 /// The error under a [`crate::error::Raised`] envelope, or the error itself.

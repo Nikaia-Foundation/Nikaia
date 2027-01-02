@@ -46,7 +46,7 @@ pub(crate) fn has_rule(grammar_: &GrammarDefinition, name: &str) -> bool {
     false
 }
 
-pub(crate) fn does_nothing(action: &[Tok]) -> bool {
+pub fn does_nothing(action: &[Tok]) -> bool {
     if action.is_empty() { return true; }
     let e = without_outer_attrs(action);
     if e.len() != 1 { return false; }
@@ -90,70 +90,81 @@ pub(crate) fn is_bracket(t: &Tok) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn generate_rust<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed>(g: GrammarDefinition, v: Validated<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7>) -> Result<String, std::boxed::Box<dyn std::error::Error>> {
-    let mut codegen = codegen_new::<_, _, _, _, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast>(g, v.frames, v.streams);
+    let mut codegen = codegen_new::<_, _, _, _, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast, nikaia_std::hash::Fast>(g, v.frames, v.streams);
     Ok(display(&codegen.generate()))
 }
 
 #[derive(Debug, Clone)]
-pub struct Codegen<__S0: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S1: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S2: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S3: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S4: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S5: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S6: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S7: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S8: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S9: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S10: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S11: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S12: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S13: nikaia_std::hash::Seed = nikaia_std::hash::Keyed> {
+pub struct Codegen<__S0: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S1: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S2: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S3: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S4: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S5: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S6: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S7: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S8: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S9: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S10: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S11: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S12: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S13: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S14: nikaia_std::hash::Seed = nikaia_std::hash::Keyed> {
     pub grammar_: GrammarDefinition,
     pub user_rules: collections::HashSet<String, __S0>,
     pub input_ident: String,
     pub(crate) input_type: Vec<Tok>,
     pub(crate) error_bound: Vec<Tok>,
-    pub(crate) bound_of_state: Vec<Tok>,
     pub frames: Frames<__S1, __S2, __S3>,
     pub current_boundary: Option<String>,
     pub literal_rules: collections::HashMap<String, Vec<String>, __S4>,
     pub consuming_rules: collections::HashSet<String, __S5>,
     pub noted_rules: collections::HashSet<String, __S6>,
     pub first_bytes: FirstBytes<__S7, __S8>,
+    pub item_rules: collections::HashSet<String, __S9>,
     pub cut_counter: i64,
-    pub streams: Streams<__S9>,
+    pub streams: Streams<__S10>,
     pub streaming: bool,
     pub inexact: bool,
     pub plain_steps: bool,
     pub plain_calls: bool,
     pub plain_items: bool,
     pub each_body: bool,
-    pub held_body: bool,
     pub shelf_body: bool,
     pub async_body: bool,
     pub current_rule: String,
-    pub emit_bounds: collections::HashMap<String, Vec<Vec<Tok>>, __S10>,
-    pub shelve_rules: collections::HashSet<String, __S11>,
+    pub emit_bounds: collections::HashMap<String, Vec<Vec<Tok>>, __S11>,
+    pub shelve_rules: collections::HashSet<String, __S12>,
     pub dual: bool,
     pub generic_ctx: bool,
-    pub tracked_rules: collections::HashSet<String, __S12>,
+    pub tracked_rules: collections::HashSet<String, __S13>,
     pub edge_k: i64,
     pub reach: bool,
     pub ws_empty: bool,
-    pub covered: collections::HashSet<String, __S13>,
+    pub covered: collections::HashSet<String, __S14>,
     pub covering: bool,
 }
-impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed> ::core::cmp::PartialEq for Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13> {
-    fn eq(&self, other: &Self) -> bool { self.grammar_ == other.grammar_ && self.user_rules == other.user_rules && self.input_ident == other.input_ident && self.input_type == other.input_type && self.error_bound == other.error_bound && self.bound_of_state == other.bound_of_state && self.frames == other.frames && self.current_boundary == other.current_boundary && self.literal_rules == other.literal_rules && self.consuming_rules == other.consuming_rules && self.noted_rules == other.noted_rules && self.first_bytes == other.first_bytes && self.cut_counter == other.cut_counter && self.streams == other.streams && self.streaming == other.streaming && self.inexact == other.inexact && self.plain_steps == other.plain_steps && self.plain_calls == other.plain_calls && self.plain_items == other.plain_items && self.each_body == other.each_body && self.held_body == other.held_body && self.shelf_body == other.shelf_body && self.async_body == other.async_body && self.current_rule == other.current_rule && self.emit_bounds == other.emit_bounds && self.shelve_rules == other.shelve_rules && self.dual == other.dual && self.generic_ctx == other.generic_ctx && self.tracked_rules == other.tracked_rules && self.edge_k == other.edge_k && self.reach == other.reach && self.ws_empty == other.ws_empty && self.covered == other.covered && self.covering == other.covering }
+impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed, __S14: nikaia_std::hash::Seed> ::core::cmp::PartialEq for Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13, __S14> {
+    fn eq(&self, other: &Self) -> bool { self.grammar_ == other.grammar_ && self.user_rules == other.user_rules && self.input_ident == other.input_ident && self.input_type == other.input_type && self.error_bound == other.error_bound && self.frames == other.frames && self.current_boundary == other.current_boundary && self.literal_rules == other.literal_rules && self.consuming_rules == other.consuming_rules && self.noted_rules == other.noted_rules && self.first_bytes == other.first_bytes && self.item_rules == other.item_rules && self.cut_counter == other.cut_counter && self.streams == other.streams && self.streaming == other.streaming && self.inexact == other.inexact && self.plain_steps == other.plain_steps && self.plain_calls == other.plain_calls && self.plain_items == other.plain_items && self.each_body == other.each_body && self.shelf_body == other.shelf_body && self.async_body == other.async_body && self.current_rule == other.current_rule && self.emit_bounds == other.emit_bounds && self.shelve_rules == other.shelve_rules && self.dual == other.dual && self.generic_ctx == other.generic_ctx && self.tracked_rules == other.tracked_rules && self.edge_k == other.edge_k && self.reach == other.reach && self.ws_empty == other.ws_empty && self.covered == other.covered && self.covering == other.covering }
 }
-impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed> ::core::cmp::Eq for Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13> {}
+impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed, __S14: nikaia_std::hash::Seed> ::core::cmp::Eq for Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13, __S14> {}
 #[automatically_derived]
-impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed> nikaia_std::block::DeepSize for Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13> {
+impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed, __S14: nikaia_std::hash::Seed> nikaia_std::block::DeepSize for Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13, __S14> {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.grammar_) + nikaia_std::__nikaia_deep_size!(self.user_rules) + nikaia_std::__nikaia_deep_size!(self.input_ident) + nikaia_std::__nikaia_deep_size!(self.input_type) + nikaia_std::__nikaia_deep_size!(self.error_bound) + nikaia_std::__nikaia_deep_size!(self.bound_of_state) + nikaia_std::__nikaia_deep_size!(self.frames) + nikaia_std::__nikaia_deep_size!(self.current_boundary) + nikaia_std::__nikaia_deep_size!(self.literal_rules) + nikaia_std::__nikaia_deep_size!(self.consuming_rules) + nikaia_std::__nikaia_deep_size!(self.noted_rules) + nikaia_std::__nikaia_deep_size!(self.first_bytes) + nikaia_std::__nikaia_deep_size!(self.cut_counter) + nikaia_std::__nikaia_deep_size!(self.streams) + nikaia_std::__nikaia_deep_size!(self.streaming) + nikaia_std::__nikaia_deep_size!(self.inexact) + nikaia_std::__nikaia_deep_size!(self.plain_steps) + nikaia_std::__nikaia_deep_size!(self.plain_calls) + nikaia_std::__nikaia_deep_size!(self.plain_items) + nikaia_std::__nikaia_deep_size!(self.each_body) + nikaia_std::__nikaia_deep_size!(self.held_body) + nikaia_std::__nikaia_deep_size!(self.shelf_body) + nikaia_std::__nikaia_deep_size!(self.async_body) + nikaia_std::__nikaia_deep_size!(self.current_rule) + nikaia_std::__nikaia_deep_size!(self.emit_bounds) + nikaia_std::__nikaia_deep_size!(self.shelve_rules) + nikaia_std::__nikaia_deep_size!(self.dual) + nikaia_std::__nikaia_deep_size!(self.generic_ctx) + nikaia_std::__nikaia_deep_size!(self.tracked_rules) + nikaia_std::__nikaia_deep_size!(self.edge_k) + nikaia_std::__nikaia_deep_size!(self.reach) + nikaia_std::__nikaia_deep_size!(self.ws_empty) + nikaia_std::__nikaia_deep_size!(self.covered) + nikaia_std::__nikaia_deep_size!(self.covering)
+        nikaia_std::__nikaia_deep_size!(self.grammar_) + nikaia_std::__nikaia_deep_size!(self.user_rules) + nikaia_std::__nikaia_deep_size!(self.input_ident) + nikaia_std::__nikaia_deep_size!(self.input_type) + nikaia_std::__nikaia_deep_size!(self.error_bound) + nikaia_std::__nikaia_deep_size!(self.frames) + nikaia_std::__nikaia_deep_size!(self.current_boundary) + nikaia_std::__nikaia_deep_size!(self.literal_rules) + nikaia_std::__nikaia_deep_size!(self.consuming_rules) + nikaia_std::__nikaia_deep_size!(self.noted_rules) + nikaia_std::__nikaia_deep_size!(self.first_bytes) + nikaia_std::__nikaia_deep_size!(self.item_rules) + nikaia_std::__nikaia_deep_size!(self.cut_counter) + nikaia_std::__nikaia_deep_size!(self.streams) + nikaia_std::__nikaia_deep_size!(self.streaming) + nikaia_std::__nikaia_deep_size!(self.inexact) + nikaia_std::__nikaia_deep_size!(self.plain_steps) + nikaia_std::__nikaia_deep_size!(self.plain_calls) + nikaia_std::__nikaia_deep_size!(self.plain_items) + nikaia_std::__nikaia_deep_size!(self.each_body) + nikaia_std::__nikaia_deep_size!(self.shelf_body) + nikaia_std::__nikaia_deep_size!(self.async_body) + nikaia_std::__nikaia_deep_size!(self.current_rule) + nikaia_std::__nikaia_deep_size!(self.emit_bounds) + nikaia_std::__nikaia_deep_size!(self.shelve_rules) + nikaia_std::__nikaia_deep_size!(self.dual) + nikaia_std::__nikaia_deep_size!(self.generic_ctx) + nikaia_std::__nikaia_deep_size!(self.tracked_rules) + nikaia_std::__nikaia_deep_size!(self.edge_k) + nikaia_std::__nikaia_deep_size!(self.reach) + nikaia_std::__nikaia_deep_size!(self.ws_empty) + nikaia_std::__nikaia_deep_size!(self.covered) + nikaia_std::__nikaia_deep_size!(self.covering)
     }
 }
 
-impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed> Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13> {
-    pub fn state_bound(&self) -> Vec<Tok> { self.bound_of_state.copy_owned() }
-    pub(crate) fn state_bound_written(&self) -> Vec<Tok> {
-        let state = match &self.grammar_.state {
-            Some(ty) => q("+ ::winnow_grammar::StateOf<#ty>", &vec![(String::from("ty"), ty_toks(ty))]),
-            None => q("", &vec![]),
-        };
-        let interner = match &self.grammar_.interner {
-            Some(ty) => q("+ ::winnow_grammar::InternerOf<#ty>", &vec![(String::from("ty"), ty_toks(ty))]),
-            None => q("", &vec![]),
-        };
-        q("#state #interner", &vec![(String::from("state"), state), (String::from("interner"), interner)])
+impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed, __S14: nikaia_std::hash::Seed> Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13, __S14> {
+    pub fn state_param(&self) -> Vec<Tok> {
+        if self.declares_state() { return vec![]; }
+        q("__WgS: ::core::fmt::Debug + ::core::clone::Clone,", &vec![])
+    }
+    pub fn declares_state(&self) -> bool { self.grammar_.state.is_some() || self.grammar_.interner.is_some() }
+    pub(crate) fn declared_state(&self) -> Vec<Tok> {
+        match &self.grammar_.state {
+            Some(ty) => {
+                match &self.grammar_.interner {
+                    Some(names) => { return q("(#ty, #names)", &vec![(String::from("ty"), ty_toks(ty)), (String::from("names"), ty_toks(names))]); },
+                    None => { return ty_toks(ty); },
+                }
+            },
+            None => { },
+        }
+        match &self.grammar_.interner {
+            Some(names) => ty_toks(names),
+            None => vec![],
+        }
+    }
+    pub fn declared_interner(&self, held: &[Tok]) -> Vec<Tok> {
+        if self.grammar_.state.is_some() { return q("&mut #held.1", &vec![(String::from("held"), held.copy_owned())]); }
+        held.copy_owned()
     }
     pub fn collection(&self) -> Vec<Tok> {
         match &self.grammar_.collect {
@@ -171,7 +182,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn with_plain_calls<T>(&mut self, items: bool, f: &mut impl ::core::ops::FnMut(&mut Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13>) -> T) -> T {
+    pub fn with_plain_calls<T>(&mut self, items: bool, f: impl ::core::ops::FnOnce(&mut Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13, __S14>) -> T) -> T {
         let before = (self.plain_calls, self.plain_items);
         self.plain_calls = self.dual;
         self.plain_items = self.dual && items;
@@ -194,27 +205,31 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
     pub fn input_ty(&self) -> Vec<Tok> { self.input_type.copy_owned() }
     pub(crate) fn input_ty_written(&self) -> Vec<Tok> {
         let ctx = self.ctx_ty();
-        if self.is_bytes() { return q("::winnow_grammar::ParseBytesOf<'a, #ctx>", &vec![(String::from("ctx"), ctx)]); }
-        q("::winnow_grammar::ParseInputOf<'a, #ctx>", &vec![(String::from("ctx"), ctx)])
+        if self.is_bytes() { return q("__wg::ParseBytesOf<'a, #ctx>", &vec![(String::from("ctx"), ctx)]); }
+        q("__wg::ParseInputOf<'a, #ctx>", &vec![(String::from("ctx"), ctx)])
     }
     pub fn held_input_ty(&self) -> Vec<Tok> {
-        if self.is_bytes() { return q("::winnow_grammar::ParseBytes<'a, __WgS>", &vec![]); }
-        q("::winnow_grammar::ParseInput<'a, __WgS>", &vec![])
+        if self.is_bytes() { return q("__wg::ParseBytesOf<'_, __wg::ParseContext<__WgS>>", &vec![]); }
+        q("__wg::ParseInputOf<'_, __wg::ParseContext<__WgS>>", &vec![])
     }
     pub fn ctx_ty(&self) -> Vec<Tok> {
         if self.generic_ctx { return q("__WgC", &vec![]); }
-        q("::winnow_grammar::ParseContext<__WgS>", &vec![])
+        q("__wg::ParseContext<__WgS>", &vec![])
     }
-    pub fn ctx_param(&self, bound: &[Tok]) -> Vec<Tok> {
+    pub fn ctx_param(&self) -> Vec<Tok> {
         if self.generic_ctx {
             let emits = self.emits_bound();
             let rule = &self.current_rule;
             let shelves = self.shelves_bound(rule);
-            return q("__WgC: ::winnow_grammar::Ctx<State: ::std::fmt::Debug + Clone #bound> #emits #shelves", &vec![(String::from("bound"), bound.copy_owned()), (String::from("emits"), emits), (String::from("shelves"), shelves)]);
+            return self.ctx_bound(&concat(&emits, &shelves));
         }
-        q("__WgS: ::std::fmt::Debug + Clone #bound", &vec![(String::from("bound"), bound.copy_owned())])
+        self.state_param()
     }
-    pub(crate) fn compute_emit_bounds(&self) -> collections::HashMap<String, Vec<Vec<Tok>>, __S10> {
+    pub fn ctx_bound(&self, more: &[Tok]) -> Vec<Tok> {
+        if self.declares_state() { return q("__WgC: __WgCtx<State = __WgS> #more,", &vec![(String::from("more"), more.copy_owned())]); }
+        q("__WgC: __WgCtx<State: ::core::fmt::Debug + ::core::clone::Clone> #more,", &vec![(String::from("more"), more.copy_owned())])
+    }
+    pub(crate) fn compute_emit_bounds(&self) -> collections::HashMap<String, Vec<Vec<Tok>>, __S11> {
         let mut bounds: collections::HashMap<String, Vec<Vec<Tok>>, _> = collections::HashMap::default();
         let mut keys: collections::TrustedMap<String, Vec<String>> = collections::TrustedMap::default();
         if !self.generic_ctx { return bounds; }
@@ -267,7 +282,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         bounds
     }
     #[inline(always)]
-    pub(crate) fn reaches_emit<__S14: nikaia_std::hash::Seed>(&self, rule: &str, emitting: &collections::HashSet<String, __S14>) -> bool {
+    pub(crate) fn reaches_emit<__S15: nikaia_std::hash::Seed>(&self, rule: &str, emitting: &collections::HashSet<String, __S15>) -> bool {
         if emitting.contains(nikaia_std::index::as_text(&rule)) { return true; }
         for r in reached_rules::<nikaia_std::hash::Fast>(&self.grammar_, &vec![nikaia_std::block::Text::from(rule.to_string())]) { if emitting.contains(nikaia_std::index::as_text(&r)) { return true; } }
         false
@@ -281,17 +296,17 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
     pub fn emits_bound(&self) -> Vec<Tok> {
         let rule = &self.current_rule;
         let mut out: Vec<Tok> = vec![];
-        for item in self.rule_emit_items(rule) { append(&mut out, &q("+ ::winnow_grammar::Emits<#item>", &vec![(String::from("item"), ty_toks(&item))])); }
+        for item in self.rule_emit_items(rule) { append(&mut out, &q("+ __wg::Emits<#item>", &vec![(String::from("item"), ty_toks(&item))])); }
         out
     }
     pub fn path_emits_bound(&self, path: &StreamPath) -> Vec<Tok> {
         let root = &(&path.levels[0]).rule;
         let mut out: Vec<Tok> = vec![];
-        for item in self.rule_emit_items(root) { append(&mut out, &q("+ ::winnow_grammar::Emits<#item>", &vec![(String::from("item"), ty_toks(&item))])); }
+        for item in self.rule_emit_items(root) { append(&mut out, &q("+ __wg::Emits<#item>", &vec![(String::from("item"), ty_toks(&item))])); }
         append(&mut out, &self.shelves_bound(root));
         out
     }
-    pub(crate) fn compute_shelve_rules(&self) -> collections::HashSet<String, __S11> {
+    pub(crate) fn compute_shelve_rules(&self) -> collections::HashSet<String, __S12> {
         let mut out: collections::HashSet<String, _> = collections::HashSet::default();
         if !self.generic_ctx { return out; }
         let mut shelving: collections::HashSet<String, _> = collections::HashSet::default();
@@ -305,27 +320,83 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
     }
     pub fn shelves(&self, rule: &str) -> bool { self.shelve_rules.contains(nikaia_std::index::as_text(&rule)) }
     pub fn shelves_bound(&self, rule: &str) -> Vec<Tok> {
-        if self.shelves(rule) { return q("+ ::winnow_grammar::Shelves<'a>", &vec![]); }
+        if self.shelves(rule) { return q("+ __WgShelves<'a>", &vec![]); }
         vec![]
+    }
+    pub(crate) fn hands_out(&self, rule: Option<&str>) -> bool {
+        for r in self.grammar_.rules.iter() {
+            let asked = match rule {
+                Some(name) => name == r.name,
+                None => true,
+            };
+            if !asked { continue; }
+            for v in r.variants.iter() { if names(&v.action, "emit") || names(&v.action, "shelve") { return true; } }
+        }
+        false
+    }
+    pub fn context_of(&self, input: &[Tok]) -> Vec<Tok> {
+        if self.generic_ctx { return q("__WgCtx::cx_mut(&mut #input.state)", &vec![(String::from("input"), input.copy_owned())]); }
+        q("&mut #input.state", &vec![(String::from("input"), input.copy_owned())])
     }
     pub fn state_binding(&self, input: &[Tok]) -> Vec<Tok> {
         let rule = &self.current_rule;
-        if self.rule_emit_items(rule).is_empty() && !self.shelves(rule) { return q("let _state = ::winnow_grammar::Ctx::cx_mut(&mut #input.state);", &vec![(String::from("input"), input.copy_owned())]); }
-        q("let _state = &mut ::winnow_grammar::Act(&mut #input.state);", &vec![(String::from("input"), input.copy_owned())])
+        let taken = !self.rule_emit_items(rule).is_empty() || self.shelves(rule);
+        if !self.generic_ctx || !taken {
+            let cx = self.context_of(input);
+            if self.hands_out(Some(rule)) { return q("let _state = &mut __WgAct(#cx);", &vec![(String::from("cx"), cx)]); }
+            return q("let _state = #cx;", &vec![(String::from("cx"), cx)]);
+        }
+        q("let _state = &mut __WgAct(&mut #input.state);", &vec![(String::from("input"), input.copy_owned())])
     }
     pub fn rt_error(&self) -> Vec<Tok> { self.error_bound.copy_owned() }
-    pub(crate) fn rt_error_written(&self) -> Vec<Tok> {
-        let ctx = self.ctx_ty();
-        if self.is_bytes() { return q("::winnow_grammar::rt::RtError<'a, #ctx, &'a [u8]>", &vec![(String::from("ctx"), ctx)]); }
-        q("::winnow_grammar::rt::RtError<'a, #ctx>", &vec![(String::from("ctx"), ctx)])
-    }
-    pub fn rts(&self) -> Vec<Tok> {
-        if self.is_bytes() { return q("::winnow_grammar::rt::bytes", &vec![]); }
-        q("::winnow_grammar::rt", &vec![])
+    pub(crate) fn rt_error_written(&self) -> Vec<Tok> { q("__wg::RtError + ::core::fmt::Debug + 'static", &vec![]) }
+    pub fn rtf(&self, name: &str) -> Vec<Tok> {
+        if self.is_bytes() { return ident_path(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 6 + nikaia_std::block::room(__nikaia_f0), "bytes_{}", __nikaia_f0)); }
+        ident_path(name)
     }
 }
 
-pub fn codegen_new<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed>(grammar_: GrammarDefinition, frames: Frames<__S0, __S1, __S2>, streams: Streams<__S3>) -> Codegen<__S4, __S0, __S1, __S2, __S5, __S6, __S7, __S8, __S9, __S3, __S10, __S11, __S12, __S13> {
+pub fn called(body: &[Tok]) -> Vec<Tok> {
+    if !may_name_input(body) { return q("|_: &mut _| -> ::core::result::Result<_, __WgThrown<__wg::ErrMode<__WgEr>>> { #body }", &vec![(String::from("body"), body.copy_owned())]); }
+    q("|input: &mut _| -> ::core::result::Result<_, __WgThrown<__wg::ErrMode<__WgEr>>> { #body }", &vec![(String::from("body"), body.copy_owned())])
+}
+
+pub(crate) fn may_name_input(body: &[Tok]) -> bool {
+    for t in body.iter() {
+        let may = match t {
+            Tok::Ident(id) => id == "input",
+            Tok::Group(_, inner) => may_name_input(inner),
+            Tok::Text(text) => text.contains("input"),
+            _ => false,
+        };
+        if may { return true; }
+    }
+    false
+}
+
+pub fn no_step() -> Vec<Tok> { called(&ok_unit()) }
+
+pub fn ok(value: &[Tok]) -> Vec<Tok> { q("::core::result::Result::<_, __WgThrown<__wg::ErrMode<__WgEr>>>::Ok(#value)", &vec![(String::from("value"), value.copy_owned())]) }
+
+pub fn ok_type(ret: &[Tok]) -> Vec<Tok> { q("::core::result::Result<#ret, __WgThrown<__wg::ErrMode<__WgEr>>>", &vec![(String::from("ret"), ty_toks(ret))]) }
+
+pub fn reported(result: &[Tok]) -> Vec<Tok> { q("#result.map_err(|__wgl_e| ::nikaia_std::error::taken::<__wg::ParseError, _>(__wgl_e).split().0)", &vec![(String::from("result"), result.copy_owned())]) }
+
+pub fn ok_unit() -> Vec<Tok> { ok(&q("()", &vec![])) }
+
+pub fn dropped(p: &[Tok]) -> Vec<Tok> { q("{ let _ = #p?; #done }", &vec![(String::from("p"), p.copy_owned()), (String::from("done"), ok_unit())]) }
+
+pub fn thrown(e: &[Tok]) -> Vec<Tok> { q("::core::result::Result::Err(__WgThrown::<__wg::ErrMode<__WgEr>>::from(#e))", &vec![(String::from("e"), e.copy_owned())]) }
+
+pub fn ident_path(name: &str) -> Vec<Tok> { q("__wg::#name", &vec![(String::from("name"), ident(name))]) }
+
+pub fn entered(call: &[Tok]) -> Vec<Tok> { q("#call.map_err(__WgEntering::held)", &vec![(String::from("call"), call.copy_owned())]) }
+
+pub fn count_lit(n: i64) -> Vec<Tok> { vec![Tok::Lit(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 23, "{}i64", __nikaia_f0))] }
+
+pub fn byte_str(text: &str) -> Vec<Tok> { q("#text.as_bytes()", &vec![(String::from("text"), str_lit(text))]) }
+
+pub fn codegen_new<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed, __S14: nikaia_std::hash::Seed>(grammar_: GrammarDefinition, frames: Frames<__S0, __S1, __S2>, streams: Streams<__S3>) -> Codegen<__S4, __S0, __S1, __S2, __S5, __S6, __S7, __S8, __S9, __S10, __S3, __S11, __S12, __S13, __S14> {
     let mut user_rules: collections::HashSet<String, _> = collections::HashSet::default();
     for r in grammar_.rules.iter() { user_rules.insert(nikaia_std::block::Text::from(r.name.to_string())); }
     let all_edges = env::var("WINNOW_GRAMMAR_EDGES").is_some();
@@ -343,19 +414,19 @@ pub fn codegen_new<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, _
     let literal = literal_rules::<_>(&grammar_);
     let consuming = consuming_rules::<_>(&grammar_);
     let fb = first_bytes_new::<_, _>(&grammar_);
+    let items = fold_items::<_>(&grammar_);
     let ws_empty = empty_ws(&grammar_);
     let noted = noted_rules::<_>(&grammar_);
     let covered = if dual { covered_rules::<_, _, _>(&grammar_, &tracked_rules, &streams) } else if all_edges && streams.any() { covered_rules::<_, _, _>(&grammar_, &user_rules, &streams) } else { collections::HashSet::default() };
-    let mut cg = Codegen { grammar_, user_rules, input_ident: String::from("input"), frames, current_boundary: None, literal_rules: literal, consuming_rules: consuming, noted_rules: noted, first_bytes: fb, cut_counter: 0, streams, streaming: all_edges, inexact: false, plain_steps: false, plain_calls: false, plain_items: false, each_body: false, held_body: false, shelf_body: false, async_body: false, current_rule: String::from(""), input_type: vec![], error_bound: vec![], bound_of_state: vec![], emit_bounds: collections::HashMap::default(), shelve_rules: collections::HashSet::default(), dual, generic_ctx, tracked_rules, edge_k, reach, ws_empty, covered, covering: false };
+    let mut cg = Codegen { grammar_, user_rules, input_ident: String::from("input"), frames, current_boundary: None, literal_rules: literal, consuming_rules: consuming, noted_rules: noted, first_bytes: fb, item_rules: items, cut_counter: 0, streams, streaming: all_edges, inexact: false, plain_steps: false, plain_calls: false, plain_items: false, each_body: false, shelf_body: false, async_body: false, current_rule: String::from(""), input_type: vec![], error_bound: vec![], emit_bounds: collections::HashMap::default(), shelve_rules: collections::HashSet::default(), dual, generic_ctx, tracked_rules, edge_k, reach, ws_empty, covered, covering: false };
     cg.input_type = cg.input_ty_written();
     cg.error_bound = cg.rt_error_written();
-    cg.bound_of_state = cg.state_bound_written();
     cg.emit_bounds = cg.compute_emit_bounds();
     cg.shelve_rules = cg.compute_shelve_rules();
     cg
 }
 
-impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed> Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13> {
+impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed, __S14: nikaia_std::hash::Seed> Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13, __S14> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn generate_rules(&mut self) -> (Vec<Tok>, Vec<Tok>) {
@@ -372,17 +443,16 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
     }
     pub(crate) fn generate_covered(&mut self, rule: &Rule) -> Vec<Tok> {
         let covered = self.covered.contains(nikaia_std::index::as_text(&rule.name));
-        self.with_covering(covered, &mut |c| { (*c).generate_rule(rule) })
+        self.with_covering(covered, |c| { (*c).generate_rule(rule) })
     }
     pub(crate) fn generate_ws(&mut self) -> Vec<Tok> {
         let has_user_ws = self.user_rules.contains("WS");
         let input_ty = self.input_ty();
         let rt_error = self.rt_error();
-        let rts = self.rts();
         let wgc = self.ctx_ty();
         self.current_rule = String::from("WS");
-        let ws_param = self.ctx_param(&vec![]);
-        let class = q("#rts::class::<#wgc, __WgEr>(::winnow_grammar::ascii::AsciiClass::MULTISPACE, 0)", &vec![(String::from("rts"), rts), (String::from("wgc"), wgc)]);
+        let ws_param = self.ctx_param();
+        let class = q("#class::<#wgc, __WgEr>(input, &__wg::ascii::MULTISPACE, 0)", &vec![(String::from("class"), self.rtf("class")), (String::from("wgc"), wgc)]);
         let default_ws = self.edge(&class, None);
         let mut ws_parser: Vec<Tok> = vec![];
         if has_user_ws {
@@ -393,13 +463,10 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         } else {
             ws_parser = q("
 				#[allow(dead_code)]
-				fn WS<'a, #ws_param, __WgEr: #rt_error>(
+				fn WS<'a, #ws_param __WgEr: #rt_error>(
 					input: &mut #input_ty,
-				) -> ::winnow::Result<(), ::winnow::error::ErrMode<__WgEr>> {
-					use ::winnow::Parser;
-					#default_ws
-					.parse_next(input)
-					.map(|_| ())
+				) -> ::core::result::Result<(), __WgThrown<__wg::ErrMode<__WgEr>>> {
+					#default_ws.map(|_| ())
 				}
 			", &vec![(String::from("ws_param"), ws_param.copy_owned()), (String::from("rt_error"), rt_error.copy_owned()), (String::from("input_ty"), input_ty.copy_owned()), (String::from("default_ws"), default_ws)]);
         }
@@ -417,19 +484,94 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
                 self.streaming = false;
                 edge_ws = q("
 					#[allow(dead_code, non_snake_case)]
-					fn __edge_WS<'a, #ws_param, __WgEr: #rt_error>(
+					fn __edge_WS<'a, #ws_param __WgEr: #rt_error>(
 						input: &mut #input_ty,
-					) -> ::winnow::Result<(), ::winnow::error::ErrMode<__WgEr>> {
-						use ::winnow::Parser;
-						#tracked_ws
-						.parse_next(input)
-						.map(|_| ())
+					) -> ::core::result::Result<(), __WgThrown<__wg::ErrMode<__WgEr>>> {
+						#tracked_ws.map(|_| ())
 					}
 				", &vec![(String::from("ws_param"), ws_param), (String::from("rt_error"), rt_error), (String::from("input_ty"), input_ty), (String::from("tracked_ws"), tracked_ws)]);
             }
-            return q("#ws_parser #edge_ws", &vec![(String::from("ws_parser"), ws_parser), (String::from("edge_ws"), edge_ws)]);
+            append(&mut ws_parser, &edge_ws);
+            append(&mut ws_parser, &self.skip_fns());
+            self.streaming = true;
+            append(&mut ws_parser, &self.skip_fns());
+            self.streaming = false;
+            return ws_parser;
         }
+        append(&mut ws_parser, &self.skip_fns());
         ws_parser
+    }
+    pub(crate) fn context_traits(&self) -> Vec<Tok> {
+        if !self.generic_ctx && !self.hands_out(None) { return vec![]; }
+        q("
+			pub trait __WgCtx: __wg::Ctx {
+				fn cx_mut(&mut self) -> &mut __wg::ParseContext<Self::State>;
+			}
+			impl<S> __WgCtx for __wg::ParseContext<S> {
+				#[inline]
+				fn cx_mut(&mut self) -> &mut __wg::ParseContext<S> { self }
+			}
+			pub struct __WgLent<'c, S>(pub &'c mut __wg::ParseContext<S>);
+			impl<S> __wg::Ctx for __WgLent<'_, S> {
+				type State = S;
+				#[inline]
+				fn cx(&self) -> &__wg::ParseContext<S> { self.0 }
+				#[inline]
+				fn with_context<R>(&mut self, body: impl ::core::ops::FnOnce(&mut __wg::ParseContext<S>) -> R) -> R {
+					let out = body(self.0);
+					out
+				}
+			}
+			impl<S> __WgCtx for __WgLent<'_, S> {
+				#[inline]
+				fn cx_mut(&mut self) -> &mut __wg::ParseContext<S> { self.0 }
+			}
+			impl<S, T> __wg::Emits<T> for __WgLent<'_, S> {
+				#[inline]
+				fn emit(&mut self, value: T) -> bool { __wg::Emits::emit(&mut *self.0, value) }
+			}
+			impl<C: __WgCtx, E, H> __WgCtx for __wg::Emitting<C, E, H> {
+				#[inline]
+				fn cx_mut(&mut self) -> &mut __wg::ParseContext<C::State> { self.cx.cx_mut() }
+			}
+			struct __WgAct<'c, C>(&'c mut C);
+			impl<C: __WgCtx> ::core::ops::Deref for __WgAct<'_, C> {
+				type Target = __wg::ParseContext<C::State>;
+				#[inline]
+				fn deref(&self) -> &Self::Target { __wg::Ctx::cx(self.0) }
+			}
+			impl<C: __WgCtx> ::core::ops::DerefMut for __WgAct<'_, C> {
+				#[inline]
+				fn deref_mut(&mut self) -> &mut Self::Target { self.0.cx_mut() }
+			}
+			impl<C> __WgAct<'_, C> {
+				#[inline]
+				fn emit<T>(&mut self, value: T) -> bool where C: __wg::Emits<T> { __wg::Emits::emit(self.0, value) }
+				#[inline]
+				fn shelve<'a>(&mut self, text: ::std::string::String) -> ::core::result::Result<&'a str, ::std::string::String>
+				where
+					C: __WgShelves<'a>,
+				{
+					let kept = self.0.shelve(text);
+					kept
+				}
+			}
+			pub trait __WgShelves<'a> {
+				#[inline]
+				fn shelve(&mut self, text: ::std::string::String) -> ::core::result::Result<&'a str, ::std::string::String> {
+					::core::result::Result::Err(text)
+				}
+			}
+			impl<S> __WgShelves<'_> for __wg::ParseContext<S> {}
+			impl<S> __WgShelves<'_> for __WgLent<'_, S> {}
+			impl<C, E> __WgShelves<'_> for __wg::Emitting<C, E, __wg::NoShelf> {}
+			impl<'a, C, E> __WgShelves<'a> for __wg::Emitting<C, E, &'a __wg::Texts> {
+				#[inline]
+				fn shelve(&mut self, text: ::std::string::String) -> ::core::result::Result<&'a str, ::std::string::String> {
+					::core::result::Result::Ok(self.shelf.put(text.into()))
+				}
+			}
+		", &vec![])
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -438,34 +580,22 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let mut use_statements: Vec<Tok> = vec![];
         for u in self.grammar_.uses.iter() { append(&mut use_statements, &ty_toks(u)); }
         let (rules, tracked) = self.generate_rules();
-        let interner_accessor = match self.grammar_.interner {
-            Some(ref ty) => q("
-				trait __DeclaredInterner { fn declared_interner(&mut self) -> &mut #ty; }
-				impl<__WgS: ::winnow_grammar::InternerOf<#ty>> __DeclaredInterner
-					for ::winnow_grammar::ParseContext<__WgS>
-				{
-					#[inline]
-					fn declared_interner(&mut self) -> &mut #ty {
-						::winnow_grammar::InternerOf::<#ty>::interner(&mut self.user_state)
+        let mut state: Vec<Tok> = vec![];
+        if self.declares_state() { state = q("type __WgS = #declared;", &vec![(String::from("declared"), self.declared_state())]); }
+        match self.grammar_.state {
+            Some(ref ty) => {
+                let part = if self.grammar_.interner.is_some() { q("&mut self.user_state.0", &vec![]) } else { q("&mut self.user_state", &vec![]) };
+                append(&mut state, &q("
+					trait __UserState { fn user(&mut self) -> &mut #ty; }
+					impl __UserState for __wg::ParseContext<__WgS> {
+						#[inline]
+						fn user(&mut self) -> &mut #ty { #part }
 					}
-				}
-			", &vec![(String::from("ty"), ty_toks(ty))]),
-            None => vec![],
-        };
-        let state_accessor = match self.grammar_.state {
-            Some(ref ty) => q("
-				trait __UserState { fn user(&mut self) -> &mut #ty; }
-				impl<__WgS: ::winnow_grammar::StateOf<#ty>> __UserState
-					for ::winnow_grammar::ParseContext<__WgS>
-				{
-					#[inline]
-					fn user(&mut self) -> &mut #ty {
-						::winnow_grammar::StateOf::state(&mut self.user_state)
-					}
-				}
-			", &vec![(String::from("ty"), ty_toks(ty))]),
-            None => vec![],
-        };
+				", &vec![(String::from("ty"), ty_toks(ty)), (String::from("part"), part)]));
+            },
+            None => { },
+        }
+        let contexts = self.context_traits();
         let ws_parser = self.generate_ws();
         q("
 			#[allow(non_snake_case)]
@@ -477,19 +607,20 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
 
 				#use_statements
 
-				#state_accessor
-				#interner_accessor
+				use ::nikaia_std::parser_runtime as __wg;
+				use ::nikaia_std::error::{Entering as __WgEntering, Thrown as __WgThrown};
+				#[allow(unused_imports)]
+				use ::nikaia_std::rt::exec::settled as __wg_settled;
 
-				use ::winnow::prelude::*;
-				use ::winnow::token::literal;
-				use ::winnow::combinator::{alt, repeat, opt, delimited, preceded};
+				#state
+				#contexts
 
 				#ws_parser
 
 				#rules
 				#tracked
 			}
-		", &vec![(String::from("grammar_name"), grammar_name), (String::from("use_statements"), use_statements), (String::from("state_accessor"), state_accessor), (String::from("interner_accessor"), interner_accessor), (String::from("ws_parser"), ws_parser), (String::from("rules"), rules), (String::from("tracked"), tracked)])
+		", &vec![(String::from("grammar_name"), grammar_name), (String::from("use_statements"), use_statements), (String::from("state"), state), (String::from("contexts"), contexts), (String::from("ws_parser"), ws_parser), (String::from("rules"), rules), (String::from("tracked"), tracked)])
     }
 }
 
@@ -593,6 +724,8 @@ pub fn ty_toks(ts: &[Tok]) -> Vec<Tok> { spaced(ts, 1) }
 pub fn expr_toks(ts: &[Tok]) -> Vec<Tok> { spaced(ts, 2) }
 
 pub fn usize_lit(n: i64) -> Vec<Tok> { vec![Tok::Lit(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 25, "{}usize", __nikaia_f0))] }
+
+pub fn i64_lit(n: i64) -> Vec<Tok> { vec![Tok::Lit(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 23, "{}i64", __nikaia_f0))] }
 
 pub fn u8_lit(n: i64) -> Vec<Tok> { vec![Tok::Lit(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 22, "{}u8", __nikaia_f0))] }
 
@@ -880,6 +1013,27 @@ pub fn path_get_ident(path: &[Tok]) -> Option<String> {
 }
 
 pub fn path_is_ident(path: &[Tok], name: &str) -> bool { path.len() == 1 && is_ident(unsafe { nikaia_std::proven::read(&path, (0) as usize) }, name) }
+
+pub(crate) fn fold_items<__S0: nikaia_std::hash::Seed>(g: &GrammarDefinition) -> collections::HashSet<String, __S0> {
+    let mut items: collections::HashSet<String, _> = collections::HashSet::default();
+    let mut inside: Vec<ModelPattern> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for r in g.rules.iter() { for v in r.variants.iter() { inside.reserve_in(v.pattern.iter().size_hint().0, nikaia_std::block::place::Block); for p in v.pattern.iter() { inside.push_in(p.clone(), nikaia_std::block::place::Block); } } }
+    while !inside.is_empty() {
+        let p = nikaia_std::index::or(inside.pop(), || ModelPattern::Cut);
+        match p {
+            ModelPattern::Fold(ref f) => { let f = nikaia_std::boxed::open(f); match *f.pattern {
+                ModelPattern::RuleCall(_, ref path, _, _) => { match path_ident(path) {
+                    Some(name) => { items.insert(name); },
+                    None => { },
+                }; },
+                _ => { },
+            }; },
+            _ => { },
+        }
+        for q in children(&p) { inside.push_in(q, nikaia_std::block::place::Block); }
+    }
+    items
+}
 
 pub fn path_segments(path: &[Tok]) -> i64 {
     let mut n: i64 = 0;
