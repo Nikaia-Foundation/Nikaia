@@ -5,20 +5,20 @@ main.nika:32: D `Walk::inner`: it runs the code of `Walk::through_two`: linear: 
 main.nika:36: D `Walk::through_two`: linear: each way round goes into a part of `e`, a `Expr`
 main.nika:45: E `Walk::beside`: it runs the code of `Walk::whole`: no measure found
 main.nika:49: E `Walk::whole`: no measure found
-main.nika:58: E `Walk::keeps`: unknown call: the function value `Kept.run`: it calls `f`, which nothing describes; without it E, no measure found: the cycle runs through the function value `Kept.run`, with `Walk::kept`
-main.nika:63: E `Walk::kept`: unknown call: the function value `Kept.run`: it calls `f`, which nothing describes; without it E, no measure found: the cycle runs through the function value `Kept.run`, with `Walk::keeps`
+main.nika:58: E `Walk::keeps`: unknown call: the function value `Walk::keeps::f`: `Walk::keeps` does more with it than call it; without it E, no measure found: the cycle runs through the function value `Kept.run`, with `Walk::kept`, `later`, `lasting`
+main.nika:63: E `Walk::kept`: unknown call: the function value `Walk::keeps::f`: `Walk::keeps` does more with it than call it; without it E, no measure found: the cycle runs through the function value `Kept.run`, with `Walk::keeps`, `later`, `lasting`
 main.nika:72: E `Walk::calls_back`: no measure found, with `Walk::called_back`
 main.nika:76: E `Walk::called_back`: no measure found, with `Walk::calls_back`
 main.nika:85: E `Walk::runs`: unknown call: the function value `Walk::runs::f`: `Walk::named` hands it code this report does not follow; without it A, not recursive
-main.nika:89: E `Walk::named`: unknown call: the function value `Kept.run`: it calls `f`, which nothing describes; without it D, linear: each way round goes into a part of `e`, a `Expr`
+main.nika:89: E `Walk::named`: unknown call: the function value `Walk::keeps::f`: `Walk::keeps` does more with it than call it; without it D, linear: each way round goes into a part of `e`, a `Expr`
 main.nika:99: D `within`: it runs the code of `sum`: linear: each way round goes into a part of `e`, a `Expr`
 main.nika:104: D `sum`: linear: each way round goes into a part of `e`, a `Expr`
 main.nika:112: E `beside`: it runs the code of `whole`: no measure found
 main.nika:116: E `whole`: no measure found
 main.nika:125: E `again`: no measure found: the cycle runs through the function value `again::f`, with `many`
 main.nika:130: E `many`: no measure found: the cycle runs through the function value `again::f`, with `again`
-main.nika:139: E `later`: unknown call: the function value `Kept.run`: it calls `f`, which nothing describes; without it E, no measure found: the cycle runs through the function value `later::f`, with `lasting`
-main.nika:144: E `lasting`: unknown call: the function value `Kept.run`: it calls `f`, which nothing describes; without it E, no measure found: the cycle runs through the function value `later::f`, with `later`
+main.nika:139: E `later`: unknown call: the function value `Walk::keeps::f`: `Walk::keeps` does more with it than call it; without it E, no measure found: the cycle runs through the function value `Kept.run`, with `Walk::keeps`, `Walk::kept`, `lasting`
+main.nika:144: E `lasting`: unknown call: the function value `Walk::keeps::f`: `Walk::keeps` does more with it than call it; without it E, no measure found: the cycle runs through the function value `Kept.run`, with `Walk::keeps`, `Walk::kept`, `later`
 main.nika:153: E `one`: no measure found: the cycle runs through the function value `one::f`, with `by_name`
 main.nika:157: E `by_name`: no measure found: the cycle runs through the function value `one::f`, with `one`
 main.nika:166: D `first`: linear: each way round goes into a part of `e`, a `Expr`, with `second`

@@ -1,6 +1,6 @@
 exit 0: hello
 a key: true
-files: 4
+files: 2
 exit 0: hello
 exit 0: hello
 new times keep the key: true

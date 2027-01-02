@@ -8,6 +8,13 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1868] — 2027-01-02
+
+**Builders' changes**
+- A `match` may bind one name at two types in two arms and drain a field of it in either arm; before, such a program was refused with NK1343.
+- A pattern can write its type's arguments, `Mode[E]::Back(p)`, and over errors from code handed in a type with parameters has to be named that way (`NK2737`).
+- The compiler now proves more bounds after `f(x) ?? return`, where `f` is a function whose ledger entry promises something about its optional result.
+
 ## [0.0.1867] — 2026-12-30
 
 **Builders' changes (#6244)**
