@@ -9,8 +9,8 @@
 //   row, and the width for each filled row.
 // * `Full[T]` (`full.nika`): a cell nearly every row has, and every cell of
 //   a few states. A byte or 32 bits a row, one value of which says "open".
-// * `Runs` (`runs.nika`): a cell that is a list of numbers. A marked column
-//   of where each list begins in the one list of them all.
+// * `Runs` (`runs.nika`): a cell that is a list of numbers. A full or a
+//   marked column of where each list begins in the one list of them all.
 // * `Bits` (`bits.nika`): a row of bits, which says which rows of a column are
 //   filled and is also a set of places (D5).
 //

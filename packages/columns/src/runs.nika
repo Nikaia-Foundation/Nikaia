@@ -1,183 +1,168 @@
 // packages/columns/src/runs.nika
 //
 // **A column of lists of numbers** (ADR-body-table-v1 D1, D3): no cell owns a
-// list. The lists of all rows are one list of numbers, and the cell of a row
-// holds where its stretch of it begins, in a marked column. The stretch ends
-// where that of the next filled row begins. `read` gives that part of the one
-// list and makes no list.
+// list. The lists of all rows are one list of numbers, each with its length in
+// front, and the cell of a row holds the place of that length. `read` gives
+// that part of the one list and makes no list.
 //
-// A fill in rising order of rows appends its items. One out of order is kept
-// in a second list until `settle` rewrites the one list in the order of the
-// rows; it is read from there meanwhile.
+// Where the lists begin is a column of its own, in the store that is said
+// where the column is made:
+//
+//     let mut looks = Runs::full(0)       // 32 bits a row: read at any place
+//     let mut waits = Runs::marked(0)     // few rows have one: a bit and a half
+//     looks.fill(3, [0, 2], 0)
+//     looks.read(3)        // [0, 2]
+//
+// Of a full one a read is one index and the length. A marked one is read as a
+// `Marked[T]` is, and has its reader that goes along.
+//
+// Since a list says its own length, it stands where its fill put it, in
+// whatever order the fills came: `settle` moves the places of a marked column,
+// never the lists.
 
-use std::collections
-
-/// A fill that came out of order: its stretch of the list kept for such, and
-/// its rule.
-struct LateRun {
-	start: i64,
-	end: i64,
-	rule: i64,
-}
+/// How many numbers the one list holds, the lengths included: each place in
+/// it is below the highest number a cell of 32 bits keeps.
+comptime RUNS_END: i64 = 4294967294
 
 /// A column of lists of numbers, each a part of one list.
 pub struct Runs {
-	/// Where the stretch of a row begins in `items`.
-	starts: Marked[u32],
-	/// The lists of the rows filled in order, one behind the other. It holds
-	/// at most what 32 bits count.
+	/// Whether the places stand in `starts`, and otherwise in `marked_starts`.
+	/// The other one is empty.
+	by_row: bool,
+	/// Where the list of a row begins in `items`, for a column that is read by
+	/// its row at any place.
+	starts: Full[u32],
+	/// The same for a column few rows fill.
+	marked_starts: Marked[u32],
+	/// The lists, one behind the other in the order they were filled: the
+	/// length of each and then its numbers.
 	items: Vec[u32],
-	/// The fills out of order, by row, until `settle`.
-	late: collections::BTreeMap[i64, LateRun],
-	late_items: Vec[u32],
 }
 
 impl Runs {
-	/// A column whose cells follow from `rule`.
-	pub fn new(rule: i64) -> Runs sync {
+	/// A column nearly every pass reads by the row, whose cells follow from
+	/// `rule`: 32 bits a row, and 4 bytes for each list beside its items.
+	pub fn full(rule: i64) -> Runs sync {
 		return Runs {
-			starts: Marked(32, rule),
+			by_row: true,
+			starts: Full(32, rule),
+			marked_starts: Marked(32, rule),
 			items: [],
-			late: collections::BTreeMap(),
-			late_items: [],
+		}
+	}
+
+	/// A column few rows fill, whose cells follow from `rule`: a bit and a
+	/// half a row, and 8 bytes for each list beside its items.
+	pub fn marked(rule: i64) -> Runs sync {
+		return Runs {
+			by_row: false,
+			starts: Full(32, rule),
+			marked_starts: Marked(32, rule),
+			items: [],
 		}
 	}
 
 	/// Fills the cell of `row` with `items`, once; a list of no items fills
-	/// it too. A row of no column is refused as `Marked[T]` refuses it.
+	/// it too. A row of no column is refused as `Marked[T]` refuses it, and a
+	/// list beyond what 32 bits count as `Full[T]` refuses a value.
 	@inline
 	pub fn fill(mut self, row: i64, items: ref Array[u32], rule: i64) sync throws {
-		if row > self.starts.cells.last || row < 0 {
-			self.starts.fill(row, self.items.len() as u32, rule)
-			for item in items {
-				self.items.push(item)
-			}
-			return
+		let start = self.items.len()
+		if start + items.len() >= RUNS_END { throw ColumnFault::TooWide { row: row } }
+		// The place first: a fill that is refused leaves no items behind.
+		if self.by_row {
+			self.starts.fill(row, start as u32, rule)
+		} else {
+			self.marked_starts.fill(row, start as u32, rule)
 		}
-		if !self.open(row) { throw ColumnFault::FilledTwice { row: row } }
-		let start = self.late_items.len()
+		self.items.push(items.len() as u32)
 		for item in items {
-			self.late_items.push(item)
+			self.items.push(item)
 		}
-		self.late.insert(row, LateRun { start: start, end: self.late_items.len(), rule: rule })
 	}
 
-	/// The list of `row`, `null` where its cell is open.
+	/// The list of `row`, `null` where its cell is open. The places of a full
+	/// column are asked first, and there are none in a marked one. A place is
+	/// taken as the number it is and not made a `u32` by `Coded::of`: a read
+	/// that calls a trait's method may not stand in an `assert`.
 	@inline(always)
 	pub fn read(self, row: i64) -> Array[u32]? from self sync {
-		let at = self.starts.cells.place(row)
-		if at == null {
-			if self.late.is_empty() { return null }
-			return self.waiting(row)
+		if row >= 0 && row < self.starts.words.len() {
+			let kept = self.starts.words[row]
+			if kept == 0 { return null }
+			return self.listed(kept as i64)
 		}
-		return self.stretch(at)
+		let start = self.marked_starts.cells.code(row)
+		if start == null { return null }
+		return self.listed((start.truncating_u32() as i64) + 1)
 	}
 
 	/// A reader that goes along this column, before its first row.
 	pub fn along(self) -> Along sync {
-		return self.starts.along()
+		return self.marked_starts.along()
 	}
 
 	/// The list of `row`, as `read` gives it, through a reader this column
-	/// handed out. Rows asked in rising order cost no count of bits; a row
-	/// before the one last asked for is read by the row.
+	/// handed out. Rows of a marked column asked in rising order cost no count
+	/// of bits; a row before the one last asked for is read by the row, and so
+	/// is every row of a full column.
 	@inline(always)
 	pub fn read_along(self, mut along: Along, row: i64) -> Array[u32]? from self sync {
-		let at = self.starts.cells.place_along(along, row)
-		if at == null {
-			if self.late.is_empty() { return null }
-			return self.waiting(row)
+		if row >= 0 && row < self.starts.words.len() {
+			let kept = self.starts.words[row]
+			if kept == 0 { return null }
+			return self.listed(kept as i64)
 		}
-		return self.stretch(at)
+		let start = self.marked_starts.cells.code_along(along, row)
+		if start == null { return null }
+		return self.listed((start.truncating_u32() as i64) + 1)
 	}
 
-	/// The list of the row whose start stands at place `at`: its stretch ends
-	/// where that of the next filled row begins.
+	/// The list whose first number stands at place `first` of `items`, behind
+	/// its length. That place is what a full cell keeps: one more than the
+	/// place of the length.
 	@inline(always)
-	fn stretch(self, at: i64) -> Array[u32] from self sync {
-		// A start is a number of 32 bits.
-		let start = self.starts.cells.values.get(at).bits_as_i64()
-		if at + 1 == self.starts.cells.count { return self.items[start..<self.items.len()] }
-		return self.items[start..<self.starts.cells.values.get(at + 1).bits_as_i64()]
-	}
-
-	/// The list of `row` where it was filled out of order and waits for
-	/// `settle`, `null` where its cell is open. Asked only while a fill
-	/// waits, and not copied into a read.
-	@cold
-	fn waiting(self, row: i64) -> Array[u32]? from self sync {
-		let late = self.late.get(row)
-		if late == null { return null }
-		return self.late_items[late.start..<late.end]
+	fn listed(self, first: i64) -> Array[u32] from self sync {
+		return self.items[first..<first + (self.items[first - 1] as i64)]
 	}
 
 	@inline
 	pub fn open(self, row: i64) -> bool sync {
-		if !self.starts.open(row) { return false }
-		return self.late.is_empty() || !self.late.contains_key(row)
+		if self.by_row { return self.starts.open(row) }
+		return self.marked_starts.open(row)
 	}
 
 	/// The rule the cell of `row` follows from, `null` where it is open.
 	pub fn rule(self, row: i64) -> i64? sync {
-		if !self.late.is_empty() {
-			let late = self.late.get(row)
-			if late != null { return late.rule }
-		}
-		return self.starts.rule(row)
+		if self.by_row { return self.starts.rule(row) }
+		return self.marked_starts.rule(row)
 	}
 
 	/// The first row of `must` whose cell is open.
 	pub fn first_open(self, must: ref Bits) -> i64? sync {
-		if self.late.is_empty() { return self.starts.first_open(must) }
-		let mut row = must.first(0)
-		while row != null {
-			if self.open(row) { return row }
-			row = must.first(row + 1)
-		}
-		return null
+		if self.by_row { return self.starts.first_open(must) }
+		return self.marked_starts.first_open(must)
 	}
 
-	/// Puts the fills that came out of order in their places: the one list is
-	/// then in the order of the rows. At the end of a pass.
+	/// Puts the places that came out of order in theirs; the lists stay where
+	/// they are. At the end of a pass.
 	pub fn settle(mut self) sync {
-		if self.late.is_empty() { return }
-		let mut next = Runs(self.starts.rule)
-		let mut in_place = self.starts.cells.filled.first(0)
-		for (row, late) in self.late {
-			while in_place != null && in_place < row {
-				next.take(in_place, self.read(in_place), self.starts.rule(in_place))
-				in_place = self.starts.cells.filled.first(in_place + 1)
-			}
-			next.take(row, self.late_items[late.start..<late.end], late.rule)
-		}
-		while in_place != null {
-			next.take(in_place, self.read(in_place), self.starts.rule(in_place))
-			in_place = self.starts.cells.filled.first(in_place + 1)
-		}
-		self = next
+		self.starts.settle()
+		self.marked_starts.settle()
 	}
 
-	/// Appends the list of `row`, which is above every row here and was
-	/// filled once in the column this one is made from.
-	fn take(mut self, row: i64, items: ref Array[u32]?, rule: i64?) sync {
-		self.starts.cells.append(row, (self.items.len() as u32) as u64)
-		let other = rule ?? self.starts.rule
-		if other != self.starts.rule { self.starts.rules.append(row, other.bits_as_u64()) }
-		if items != null {
-			for item in items {
-				self.items.push(item)
-			}
-		}
-	}
-
-	/// The bytes the column takes: the starts, and 4 for each item. A fill
-	/// that waits out of order takes 32 more.
+	/// The bytes the column takes: the places, 4 for the length of each list
+	/// and 4 for each item. A fill that waits out of order in a marked column
+	/// takes 16 more.
 	pub fn bytes(self) -> i64 sync {
-		return self.starts.bytes()
-			+ self.items.len() * 4
-			+ self.late_items.len() * 4
-			+ self.late.len() * 32
+		return self.starts.bytes() + self.marked_starts.bytes() + self.items.len() * 4
 	}
+}
+
+/// A column of lists, full or marked: what the tests run for both.
+fn runs_made(by_row: bool) -> Runs sync {
+	if by_row { return Runs::full(0) }
+	return Runs::marked(0)
 }
 
 /// The list `column` reads for `row`, `[-1]` where its cell is open.
@@ -201,139 +186,152 @@ fn runs_refusal(mut column: Runs, row: i64) -> String {
 	return ""
 }
 
-test "rows with 0, 1 and 5 items, and the rows between them open" {
-	let mut column = Runs(0)
-	let five: Vec[u32] = [10, 20, 30, 40, 4294967295]
-	column.fill(2, [], 0)
-	column.fill(4, [7], 0)
-	column.fill(64, five, 0)
-	assert(runs_list(column, 2) == [])
-	assert(runs_list(column, 4) == [7])
-	assert(runs_list(column, 64) == [10, 20, 30, 40, 4294967295])
-	// A list of no items is filled; the rows between are open.
-	assert(!column.open(2) && !column.open(4) && !column.open(64))
-	for row in [0, 1, 3, 5, 63, 65, 1000, -1] {
-		assert(column.open(row) && runs_list(column, row) == [-1])
+test "rows with 0, 1 and 5 items, and the rows between them open, in a full and in a marked column" {
+	for by_row in [true, false] {
+		let mut column = runs_made(by_row)
+		let five: Vec[u32] = [10, 20, 30, 40, 4294967295]
+		column.fill(2, [], 0)
+		column.fill(4, [7], 0)
+		column.fill(64, five, 0)
+		assert(runs_list(column, 2) == [])
+		assert(runs_list(column, 4) == [7])
+		assert(runs_list(column, 64) == [10, 20, 30, 40, 4294967295])
+		// A list of no items is filled; the rows between are open.
+		assert(!column.open(2) && !column.open(4) && !column.open(64))
+		for row in [0, 1, 3, 5, 63, 65, 1000, -1] {
+			assert(column.open(row) && runs_list(column, row) == [-1])
+		}
+		// Three lengths and six items, 36 bytes. The places of a full column:
+		// 65 cells of 32 bits. Those of a marked one: two words of bits, two
+		// counts, and two words for three places of 32 bits.
+		if by_row {
+			assert(column.bytes() == 65 * 4 + 36)
+		} else {
+			assert(column.bytes() == 2 * 8 + 2 * 4 + 2 * 8 + 36)
+		}
+
+		// A list of no items behind one of some, and as the last.
+		column.fill(65, [], 0)
+		column.fill(70, [1, 2], 0)
+		column.fill(71, [], 0)
+		assert(runs_list(column, 64) == [10, 20, 30, 40, 4294967295])
+		assert(runs_list(column, 65) == [] && runs_list(column, 70) == [1, 2])
+		assert(runs_list(column, 71) == [] && runs_list(column, 72) == [-1])
 	}
-	// Two words of bits, two counts, three starts of 32 bits, six items.
-	assert(column.bytes() == 2 * 8 + 2 * 4 + 2 * 8 + 6 * 4)
-
-	// A list of no items behind one of some, and as the last.
-	column.fill(65, [], 0)
-	column.fill(70, [1, 2], 0)
-	column.fill(71, [], 0)
-	assert(runs_list(column, 64) == [10, 20, 30, 40, 4294967295])
-	assert(runs_list(column, 65) == [] && runs_list(column, 70) == [1, 2] && runs_list(
-		column,
-		71,
-	) == [])
 }
 
-test "a column of lists refuses a second fill and a row of no column" {
-	let mut column = Runs(0)
-	column.fill(7, [70, 71], 0)
-	column.fill(3, [30], 0)
-	let twice = runs_refusal(column, 7)
-	let late_twice = runs_refusal(column, 3)
-	let below = runs_refusal(column, -1)
-	let beyond = runs_refusal(column, 4294967296)
-	assert(twice == "the cell of row 7 is filled already")
-	assert(late_twice == "the cell of row 3 is filled already")
-	assert(below == "a column has no row -1")
-	assert(beyond == "a column has no row 4294967296")
-	// A refused fill leaves no items behind.
-	assert(runs_list(column, 7) == [70, 71] && runs_list(column, 3) == [30])
-	column.settle()
-	let settled_twice = runs_refusal(column, 3)
-	assert(settled_twice == "the cell of row 3 is filled already")
-	assert(runs_list(column, 7) == [70, 71] && runs_list(column, 3) == [30])
+test "a column of lists refuses a second fill and a row of no column, full and marked" {
+	for by_row in [true, false] {
+		let mut column = runs_made(by_row)
+		column.fill(7, [70, 71], 0)
+		column.fill(3, [30], 0)
+		let taken = column.bytes()
+		let twice = runs_refusal(column, 7)
+		let late_twice = runs_refusal(column, 3)
+		let below = runs_refusal(column, -1)
+		let beyond = runs_refusal(column, 4294967296)
+		assert(twice == "the cell of row 7 is filled already")
+		assert(late_twice == "the cell of row 3 is filled already")
+		assert(below == "a column has no row -1")
+		assert(beyond == "a column has no row 4294967296")
+		// A refused fill leaves no items behind.
+		assert(column.bytes() == taken)
+		assert(runs_list(column, 7) == [70, 71] && runs_list(column, 3) == [30])
+		column.settle()
+		let settled_twice = runs_refusal(column, 3)
+		assert(settled_twice == "the cell of row 3 is filled already")
+		assert(runs_list(column, 7) == [70, 71] && runs_list(column, 3) == [30])
+	}
 }
 
-test "a list filled out of order is read at once, and settle puts it in its place" {
-	let mut column = Runs(0)
-	let mut in_order = Runs(0)
-	column.fill(5, [50, 51], 0)
-	column.fill(200, [], 0)
-	column.fill(3, [30], 0)
-	column.fill(64, [640, 641, 642], 9)
-	column.fill(4, [], 0)
-	in_order.fill(3, [30], 0)
-	in_order.fill(4, [], 0)
-	in_order.fill(5, [50, 51], 0)
-	in_order.fill(64, [640, 641, 642], 9)
-	in_order.fill(200, [], 0)
+/// Whether a full or a marked column whose fills came out of order reads as
+/// it should, before and after `settle`.
+fn runs_out_of_order_reads(column: ref Runs) -> bool sync {
+	let filled = runs_list(column, 3) == [30]
+		&& runs_list(column, 4) == []
+		&& runs_list(column, 5) == [50, 51]
+		&& runs_list(column, 64) == [640, 641, 642]
+		&& runs_list(column, 200) == []
+	let open = runs_list(column, 6) == [-1]
+		&& runs_list(column, 63) == [-1]
+		&& runs_list(column, 199) == [-1]
+	return filled && open
+}
 
-	assert(runs_list(column, 3) == [30] && runs_list(column, 4) == [] && runs_list(column, 5) == [
-		50,
-		51,
-	])
-	assert(runs_list(column, 64) == [640, 641, 642] && runs_list(column, 200) == [])
-	assert(runs_list(column, 6) == [-1] && runs_list(column, 63) == [-1] && runs_list(
-		column,
-		199,
-	) == [-1])
-	assert(!column.open(3) && !column.open(4) && !column.open(64) && column.open(6))
-	let rules_before = [column.rule(3), column.rule(5), column.rule(64), column.rule(6)]
-	let open_before = column.first_open(bits_of([3, 4, 5, 64, 100, 200]))
-	assert((open_before ?? -1) == 100)
-	assert(column.bytes() > in_order.bytes())
+test "a list filled out of order is read at once, and settle puts its place where it belongs" {
+	for by_row in [true, false] {
+		let mut column = runs_made(by_row)
+		let mut in_order = runs_made(by_row)
+		column.fill(5, [50, 51], 0)
+		column.fill(200, [], 0)
+		column.fill(3, [30], 0)
+		column.fill(64, [640, 641, 642], 9)
+		column.fill(4, [], 0)
+		in_order.fill(3, [30], 0)
+		in_order.fill(4, [], 0)
+		in_order.fill(5, [50, 51], 0)
+		in_order.fill(64, [640, 641, 642], 9)
+		in_order.fill(200, [], 0)
 
-	column.settle()
-	assert(runs_list(column, 3) == [30] && runs_list(column, 4) == [] && runs_list(column, 5) == [
-		50,
-		51,
-	])
-	assert(runs_list(column, 64) == [640, 641, 642] && runs_list(column, 200) == [])
-	assert(runs_list(column, 6) == [-1] && runs_list(column, 63) == [-1] && runs_list(
-		column,
-		199,
-	) == [-1])
-	assert(column.bytes() == in_order.bytes())
-	let rules_after = [column.rule(3), column.rule(5), column.rule(64), column.rule(6)]
-	let rules: Vec[i64?] = [0, 0, 9, null]
-	assert(rules_before == rules && rules_after == rules)
-	let open_after = column.first_open(bits_of([3, 4, 5, 64, 100, 200]))
-	assert((open_after ?? -1) == 100)
+		assert(runs_out_of_order_reads(column))
+		assert(!column.open(3) && !column.open(4) && !column.open(64) && column.open(6))
+		let rules_before = [column.rule(3), column.rule(5), column.rule(64), column.rule(6)]
+		let open_before = column.first_open(bits_of([3, 4, 5, 64, 100, 200]))
+		assert((open_before ?? -1) == 100)
+		// A place that waits costs more; of a full column none waits.
+		if by_row {
+			assert(column.bytes() == in_order.bytes())
+		} else {
+			assert(column.bytes() > in_order.bytes())
+		}
 
-	// After it the column goes on as before.
-	column.fill(300, [3], 0)
-	column.fill(6, [60], 0)
-	assert(runs_list(column, 300) == [3] && runs_list(column, 6) == [60] && runs_list(
-		column,
-		200,
-	) == [])
-	column.settle()
-	assert(runs_list(column, 300) == [3] && runs_list(column, 6) == [60] && runs_list(
-		column,
-		5,
-	) == [
-		50,
-		51,
-	])
+		column.settle()
+		assert(runs_out_of_order_reads(column))
+		assert(!column.open(3) && !column.open(4) && !column.open(64) && column.open(6))
+		assert(column.bytes() == in_order.bytes())
+		let rules_after = [column.rule(3), column.rule(5), column.rule(64), column.rule(6)]
+		let rules: Vec[i64?] = [0, 0, 9, null]
+		assert(rules_before == rules && rules_after == rules)
+		let open_after = column.first_open(bits_of([3, 4, 5, 64, 100, 200]))
+		assert((open_after ?? -1) == 100)
+
+		// After it the column goes on as before.
+		column.fill(300, [3], 0)
+		column.fill(6, [60], 0)
+		assert(runs_list(column, 300) == [3] && runs_list(column, 6) == [60])
+		assert(runs_list(column, 200) == [])
+		column.settle()
+		assert(runs_list(column, 300) == [3] && runs_list(column, 6) == [60])
+		assert(runs_list(column, 5) == [50, 51])
+	}
 }
 
 test "a reader that goes along a column of lists reads what read gives, and a row before the last" {
-	let mut column = Runs(0)
-	let five: Vec[u32] = [10, 20, 30, 40, 4294967295]
-	column.fill(2, [], 0)
-	column.fill(4, [7], 0)
-	column.fill(64, five, 0)
-	column.fill(65, [], 0)
-	column.fill(70, [1, 2], 0)
-	column.fill(100000, [9], 0)
-	// Out of order: it waits for `settle`, and is read all the same.
-	column.fill(66, [660, 661], 0)
-	let mut along = column.along()
-	for row in 0..<100100 {
-		assert(runs_list_along(column, along, row) == runs_list(column, row))
+	for by_row in [true, false] {
+		let mut column = runs_made(by_row)
+		let five: Vec[u32] = [10, 20, 30, 40, 4294967295]
+		column.fill(2, [], 0)
+		column.fill(4, [7], 0)
+		column.fill(64, five, 0)
+		column.fill(65, [], 0)
+		column.fill(70, [1, 2], 0)
+		column.fill(100000, [9], 0)
+		// Out of order: in a marked column it waits for `settle`, and is read
+		// all the same.
+		column.fill(66, [660, 661], 0)
+		let mut along = column.along()
+		for row in 0..<100100 {
+			assert(runs_list_along(column, along, row) == runs_list(column, row))
+		}
+		for row in [100000, 66, 64, 3, -1, 100100] {
+			assert(runs_list_along(column, along, row) == runs_list(column, row))
+		}
+		column.settle()
+		let mut settled = column.along()
+		for row in [2, 4, 5, 64, 65, 66, 67, 70, 71, 100000, 100001] {
+			assert(runs_list_along(column, settled, row) == runs_list(column, row))
+		}
+		assert(runs_list_along(column, settled, 66) == [660, 661])
+		assert(runs_list_along(column, settled, 100000) == [9])
 	}
-	for row in [100000, 66, 64, 3, -1, 100100] {
-		assert(runs_list_along(column, along, row) == runs_list(column, row))
-	}
-	column.settle()
-	let mut settled = column.along()
-	for row in [2, 4, 5, 64, 65, 66, 67, 70, 71, 100000, 100001] {
-		assert(runs_list_along(column, settled, row) == runs_list(column, row))
-	}
-	assert(runs_list_along(column, settled, 66) == [660, 661])
 }

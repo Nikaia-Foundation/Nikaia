@@ -471,7 +471,21 @@ touches = []
 views = ["must: borrowed"]
 signature = "(ref self, must: ref Bits) -> i64?"
 
-[fn."Runs::new"]
+[fn."Runs::full"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "(rule: i64) -> Runs"
+
+[fn."Runs::listed"]
+sync = true
+panics = true
+touches = []
+views = ["<result>: borrowed"]
+signature = "(ref self, first: i64) -> Array[u32] from self"
+
+[fn."Runs::marked"]
 pub = true
 sync = true
 panics = false
@@ -514,27 +528,6 @@ sync = true
 panics = true
 touches = []
 signature = "(ref mut self)"
-
-[fn."Runs::stretch"]
-sync = true
-panics = true
-touches = []
-views = ["<result>: borrowed"]
-signature = "(ref self, at: i64) -> Array[u32] from self"
-
-[fn."Runs::take"]
-sync = true
-panics = true
-touches = []
-views = ["items: borrowed"]
-signature = "(ref mut self, row: i64, items: ref Array[u32]?, rule: i64?)"
-
-[fn."Runs::waiting"]
-sync = true
-panics = true
-touches = []
-views = ["<result>: borrowed"]
-signature = "(ref self, row: i64) -> Array[u32]? from self"
 
 [fn."bits_of"]
 sync = true
@@ -699,6 +692,19 @@ touches = []
 views = ["column: borrowed"]
 signature = "(column: ref Runs, mut along: Along, row: i64) -> Vec[i64]"
 
+[fn."runs_made"]
+sync = true
+panics = false
+touches = []
+signature = "(by_row: bool) -> Runs"
+
+[fn."runs_out_of_order_reads"]
+sync = true
+panics = true
+touches = []
+views = ["column: borrowed"]
+signature = "(column: ref Runs) -> bool"
+
 [fn."runs_refusal"]
 sync = "inferred"
 locks = "?"
@@ -810,13 +816,6 @@ equates = true
 hashes = true
 copies = true
 
-[type."LateRun"]
-fields = ["start: i64", "end: i64", "rule: i64"]
-compares = true
-equates = true
-hashes = true
-copies = true
-
 [type."Marked"]
 pub = true
 params = ["T"]
@@ -834,7 +833,7 @@ hashes = true
 
 [type."Runs"]
 pub = true
-fields = ["starts: Marked[u32]", "items: Vec[u32]", "late: collections::BTreeMap[i64, LateRun]", "late_items: Vec[u32]"]
+fields = ["by_row: bool", "starts: Full[u32]", "marked_starts: Marked[u32]", "items: Vec[u32]"]
 compares = true
 equates = true
 hashes = true

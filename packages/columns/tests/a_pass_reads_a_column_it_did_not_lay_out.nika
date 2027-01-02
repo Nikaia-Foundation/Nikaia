@@ -84,7 +84,7 @@ fn main() throws {
 	// follow from rule 1 where a fill names no other, those of `looks` from
 	// rule 2.
 	let mut how: columns::Marked[How] = columns::Marked(3, 1)
-	let mut looks = columns::Runs(2)
+	let mut looks = columns::Runs::marked(2)
 	let mut owned: columns::Full[bool] = columns::Full(1, 1)
 
 	// A pass fills what it works out, mostly in the order of the rows.
@@ -132,6 +132,6 @@ fn main() throws {
 	// `how`: two words of bits and two counts up to row 70, a word for six
 	// values of three bits, and 20 bytes more for the rule of row 3, which
 	// has a marked column of its own. `looks`: the same bits and counts, two
-	// words for three starts, and three items. `owned`: 71 cells of a byte.
+	// words for the places of three lists, and three lengths and three items. `owned`: 71 cells of a byte.
 	println(f"bytes: how {how.bytes()}, looks {looks.bytes()}, owned {owned.bytes()}")
 }

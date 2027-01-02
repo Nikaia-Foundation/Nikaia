@@ -11,4 +11,4 @@ row 71: how is open
 must be filled and is open, with row 4 filled: none
 a second fill: the cell of row 4 is filled already
 a row below 0: a column has no row -1
-bytes: how 52, looks 52, owned 71
+bytes: how 52, looks 64, owned 71

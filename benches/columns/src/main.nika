@@ -17,13 +17,14 @@
 //   to the last filled one, and a cell that is a list owns a `Vec[i64]`.
 // * **The stores**, each column in the store the record names for it: the
 //   three numbers (32 bits a row), the state and the three `bool` (a byte a
-//   row) in a `Full`, the two lists in a `Runs`, and the number that 2 of
-//   100 rows have in a `Marked`.
+//   row) in a `Full`, the list of 21 in 100 rows in a full `Runs`, that of 8
+//   in 100 in a marked one, and the number that 2 of 100 rows have in a
+//   `Marked`.
 //
 // **It reads in two ways.** By the row: every cell of a column by
 // `read(row)`, a column at a time. In order: the rows as a pass goes through
 // them, every cell of a row and then the next row, where the stores read the
-// marked column and the two of lists through a reader that goes along
+// marked column and those of lists through a reader that goes along
 // (`read_along`). Both forms read the same cells and the same sum in both
 // ways, which `sizes` prints.
 //
@@ -37,14 +38,14 @@
 //
 // |                               | plain form | stores, a dependency | stores, own crate |
 // | :---------------------------- | ---------: | -------------------: | ----------------: |
-// | bytes a row                   |     302.88 |                19.54 |             19.54 |
-// | instructions to fill it       | 22,090,650 |           17,893,264 |        17,703,324 |
-// | to read every cell by its row | 10,367,585 |           14,886,166 |        14,886,166 |
-// | to read the rows in order     |  9,380,973 |           12,659,639 |        12,659,639 |
+// | bytes a row                   |     302.88 |                23.68 |             23.68 |
+// | instructions to fill it       | 22,090,646 |           17,046,327 |        16,908,373 |
+// | to read every cell by its row | 10,367,585 |           12,930,222 |        12,930,222 |
+// | to read the rows in order     |  9,380,973 |           11,231,722 |        11,231,722 |
 //
 // * The bytes of the plain form are what the allocator holds for it
 //   (`mem::usage`), 30,288,128; those of the stores what `bytes()` says,
-//   1,954,485. The allocator holds 2,539,520 for the stores, 25.40 a row: a
+//   2,367,725. The allocator holds 3,104,768 for the stores, 31.05 a row: a
 //   list that grows keeps room beyond its end, in both forms.
 // * Filling is 274,000 cells, and the count includes handing the table back
 //   at the end of the run. Reading is 1,000,000 cells, 274,000 of them
@@ -72,6 +73,13 @@
 //   stores takes one off the number it kept and makes the value from it; for
 //   a state that is the `match` of `State::of`, which the plain form, holding
 //   the state itself, does not run.
+// * **Before a list said its own length** (items 1 to 6), with the places of
+//   both columns of lists in a marked column and a list ending where the next
+//   one begins, the stores filled in 17,893,264 as a dependency and
+//   17,703,324 in the own crate, read by the row in 14,886,166 and in order
+//   in 12,659,639, and took 19.54 bytes a row. Now a list is read with one
+//   index and its length; the full column of places takes 399,996 bytes where
+//   the marked one took 102,756, and the lengths 116,000.
 // * **Before a cell was one element of a list** (items 1 to 5), with cells of
 //   2, 4 and 32 bits side by side in words of 64, the stores filled in
 //   17,534,719 as a dependency and 17,344,799 in the own crate, read by the
@@ -115,10 +123,10 @@
 // `plain-read` or `plain-pass` less that of `plain-fill`, and the same for
 // the stores. The seven counts, in the order `inputs`, `plain-fill`,
 // `plain-read`, `plain-pass`, `stores-fill`, `stores-read`, `stores-pass`,
-// were 25,834,208, 47,924,854, 58,292,439, 57,305,827,
-// 43,727,472, 58,613,638 and 56,387,111 as a dependency, and 25,833,472,
-// 47,924,122, 58,291,707, 57,305,095, 43,536,796, 58,422,962 and
-// 56,196,435 in the own crate. A count moves by a few hundred with the
+// were 25,833,722, 47,924,364, 58,291,949, 57,305,337,
+// 42,880,049, 55,810,271 and 54,111,771 as a dependency, and 25,833,253,
+// 47,923,899, 58,291,484, 57,304,872, 42,741,626, 55,671,848 and
+// 53,973,348 in the own crate. A count moves by a few hundred with the
 // length of the program's path; the differences move by a few.
 
 use columns
@@ -508,9 +516,10 @@ fn stores_marked[T: columns::Coded + Clone](
 	return column
 }
 
-/// A list is handed over as a part of the list the pass has it in.
-fn stores_lists(fills: ref ListFills) -> columns::Runs sync throws {
-	let mut column = columns::Runs(0)
+/// A column of lists, full where it is `read_by_row` at any place and marked
+/// otherwise. A list is handed over as a part of the list the pass has it in.
+fn stores_lists(read_by_row: bool, fills: ref ListFills) -> columns::Runs sync throws {
+	let mut column = if read_by_row { columns::Runs::full(0) } else { columns::Runs::marked(0) }
 	for at in 0..<fills.rows.len() {
 		column.fill(fills.rows[at], fills.items[fills.starts[at]..<fills.starts[at + 1]], 0)
 	}
@@ -527,8 +536,8 @@ fn stores_filled(made: ref Made) -> StoresTable sync throws {
 		flag54: stores_full(1, made.flag54),
 		pair13_a: stores_full(1, made.pair13_a),
 		pair13_b: stores_full(1, made.pair13_b),
-		list21: stores_lists(made.list21),
-		list8: stores_lists(made.list8),
+		list21: stores_lists(true, made.list21),
+		list8: stores_lists(false, made.list8),
 		number2: stores_marked(32, made.number2),
 	}
 }
