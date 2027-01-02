@@ -1,0 +1,10 @@
+issue-6401: Found: a copy of `examples/fortunes` outside the repository, with the path to `packages/http` made absolute, does not build; whether the original does is unchecked: "`root` is a parameter of the `pub` function `this function`: a caller the compiler cannot see chooses the value, so nothing here says what it holds." and "2 type errors"
+issue-6401: filed #6410
+issue-6398: Found: a labelled span inside a repeat or a choice does not compile, even without a guard: `entry rule one -> String = (s:span(digit) ",")+ -> { "ok" }` gives `error[NK1343]: Internal compiler error.` with `Rustc output: cannot find value `s` in this scope.`; since this fix, `(s:span("<" d:i64 ">") if(d < 5))+` gives `NK1343` too, for `d` and `s`, where a guard on `d` was refused with `NK1117` before
+issue-6398: Found: a guard on a name inside `text(..)` within a repeat or a choice does not compile: with `rule N -> i64 = d:digit+ -> { 3 }`, `entry rule one -> String = (s:text("<" d:N ">") if(d < 5))+ -> { "ok" }` gives `error[NK1343]: Internal compiler error.`
+issue-6398: Found: a guard that reads the span's own text does not compile: `entry rule one -> String = s:span(d:digit) if(s.text() == "1") -> { "ok" }` gives `error[NK1343]: Internal compiler error.`, while `if(s.start < s.end)` works
+issue-6398: filed #6414
+issue-6398: filed #6415
+issue-6398: filed #6416
+issue-6399: Found: a label on a group around one labelled element fails without a useful message, which my closing summary left out: with `rule WS = "" -> { }` and `rule N -> i64 = d:i64 -> { d }`, `entry rule one -> String = s:(d:N) -> { f"{d} {s}" }` gives `error: Expected ident.` at `1:1`, on `grammar G {`; cause not looked for, not compared with open issues
+issue-6399: filed #6417
