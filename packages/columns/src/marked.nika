@@ -1,0 +1,504 @@
+// packages/columns/src/marked.nika
+//
+// **A column some rows fill** (ADR-body-table-v1 D3, D4): one bit a row, set
+// where the cell is filled, and the values of the filled rows side by side.
+// The value of a row is found by counting the bits before it: a count kept for
+// every 64 rows, and the bits of one word. An open cell costs a bit and a
+// half, a filled one the width of the column more.
+//
+//     let mut how: Marked[How] = Marked(3, 0)
+//     how.fill(3, How::Move, 0)
+//     how.read(3)          // How::Move
+//     how.read(4)          // null: the cell of row 4 is open
+//
+// **A fill in rising order of rows is appended.** One out of order is kept
+// aside, where it is read from too, and `settle` puts it in its place: a pass
+// calls that at its end. A value that does not fit the width stands aside
+// for good (`aside.nika`).
+//
+// The width is handed to `new`: a function that takes a type cannot yet be
+// called with the type parameter of an `impl` (#6402).
+
+use std::collections
+
+/// The highest number of a row: what 32 bits hold.
+comptime LAST_ROW: i64 = 4294967295
+
+/// The numbers of a marked column, before they are values of a type.
+struct Cells {
+	/// One bit a row, set where the cell is filled in place.
+	filled: Bits,
+	/// For every 64 rows, how many rows before them are filled in place.
+	before: Vec[u32],
+	/// The numbers of the rows filled in place, in the order of the rows.
+	values: Packed,
+	/// The width's highest number: what a cell holds whose value stands aside.
+	mark: u64,
+	wide: Aside,
+	/// How many rows are filled in place.
+	count: i64,
+	/// The highest row filled in place, -1 before the first.
+	last: i64,
+	/// The fills that came out of order, by row, until `settle`.
+	late: collections::BTreeMap[i64, u64],
+}
+
+impl Cells {
+	fn new(width: i64) -> Cells sync {
+		return Cells {
+			filled: Bits(),
+			before: [],
+			values: Packed(width),
+			mark: packed_highest(width),
+			wide: Aside(),
+			count: 0,
+			last: -1,
+			late: collections::BTreeMap(),
+		}
+	}
+
+	/// Whether the cell of `row` is filled, in place or out of order.
+	fn has(self, row: i64) -> bool sync {
+		if self.filled.has(row) { return true }
+		return !self.late.is_empty() && self.late.contains_key(row)
+	}
+
+	/// Where the number of `row` stands among those filled in place, `null`
+	/// where its cell is not: the count before its 64 rows, and the bits
+	/// before it in their word.
+	fn place(self, row: i64) -> i64? sync {
+		let word = row >> 6
+		if row < 0 || word >= self.before.len() { return null }
+		let bits = self.filled.words[word]
+		let shift = row & 63
+		if ((bits >> shift) & 1) == 0 { return null }
+		return (self.before[word] as i64) + bits.low_bits(shift).count_ones()
+	}
+
+	/// The number of `row`, which stands at place `at`.
+	fn at(self, at: i64, row: i64) -> u64 sync {
+		let kept = self.values.get(at)
+		if kept == self.mark && !self.wide.is_empty() { return self.wide.get(row) ?? kept }
+		return kept
+	}
+
+	/// The number of `row`, `null` where its cell is open.
+	fn code(self, row: i64) -> u64? sync {
+		let at = self.place(row)
+		if at == null {
+			if self.late.is_empty() { return null }
+			return self.late.get(row)
+		}
+		return self.at(at, row)
+	}
+
+	/// Appends the number of `row`, which is above every row filled in place.
+	fn append(mut self, row: i64, code: u64) sync {
+		let word = row >> 6
+		while self.before.len() <= word {
+			self.before.push(self.count as u32)
+		}
+		self.filled.set(row)
+		if code > self.mark {
+			self.values.put(self.count, self.mark)
+			self.wide.put(row, code)
+		} else {
+			self.values.put(self.count, code)
+		}
+		self.count = self.count + 1
+		self.last = row
+	}
+
+	fn fill(mut self, row: i64, code: u64) sync throws {
+		if row < 0 || row > LAST_ROW { throw ColumnFault::NoSuchRow { row: row } }
+		if row > self.last {
+			self.append(row, code)
+			return
+		}
+		if self.has(row) { throw ColumnFault::FilledTwice { row: row } }
+		self.late.insert(row, code)
+	}
+
+	/// Puts the fills that came out of order in their places: the column is
+	/// then what the same fills in rising order of rows make.
+	fn settle(mut self) sync {
+		if self.late.is_empty() { return }
+		let mut next = Cells(self.values.width)
+		let mut at = 0
+		let mut in_place = self.filled.first(0)
+		for (row, code) in self.late {
+			while in_place != null && in_place < row {
+				next.append(in_place, self.at(at, in_place))
+				at = at + 1
+				in_place = self.filled.first(in_place + 1)
+			}
+			next.append(row, code)
+		}
+		while in_place != null {
+			next.append(in_place, self.at(at, in_place))
+			at = at + 1
+			in_place = self.filled.first(in_place + 1)
+		}
+		self = next
+	}
+
+	/// The first row of `must` whose cell is open. Where no fill waits out of
+	/// order, that is asked a word of 64 rows at a time.
+	fn first_open(self, must: ref Bits) -> i64? sync {
+		if self.late.is_empty() { return must.first_not_in(self.filled) }
+		let mut row = must.first(0)
+		while row != null {
+			if !self.has(row) { return row }
+			row = must.first(row + 1)
+		}
+		return null
+	}
+
+	/// The bytes the column takes: 16 for each fill that waits out of order.
+	fn bytes(self) -> i64 sync {
+		return self.filled.bytes()
+			+ self.before.len() * 4
+			+ self.values.bytes()
+			+ self.wide.bytes()
+			+ self.late.len() * 16
+	}
+}
+
+/// The bits a rule takes in the column of the rules that differ.
+comptime RULE_WIDTH: i64 = 16
+
+/// A column some rows fill: a bit a row, and the values of the filled rows
+/// side by side, `width` bits each.
+pub struct Marked[T] {
+	/// The rule a cell follows from where its fill names no other.
+	rule: i64,
+	cells: Cells,
+	/// The rules of the cells that follow from another: a marked column of
+	/// its own beside the values, empty where no fill named one.
+	rules: Cells,
+}
+
+impl[T: Coded] Marked[T] {
+	/// A column whose values take `width` bits each, 1 to 64, and whose cells
+	/// follow from `rule`. A value whose number needs more bits is kept all
+	/// the same, and costs 12 bytes more.
+	pub fn new(width: i64, rule: i64) -> Marked[T] sync {
+		assert(width >= 1 && width <= 64)
+		return Marked { rule: rule, cells: Cells(width), rules: Cells(RULE_WIDTH) }
+	}
+
+	/// Fills the cell of `row`, once. A row of no column, one below 0 or one
+	/// 32 bits do not hold, is refused too. A `rule` that is the column's
+	/// stores nothing more.
+	pub fn fill(mut self, row: i64, value: T, rule: i64) sync throws {
+		self.cells.fill(row, value.code())
+		if rule != self.rule { self.rules.fill(row, rule.bits_as_u64()) }
+	}
+
+	/// The value of `row`, `null` where its cell is open.
+	pub fn read(self, row: i64) -> T? sync {
+		let code = self.cells.code(row)
+		if code == null { return null }
+		return T::of(code)
+	}
+
+	pub fn open(self, row: i64) -> bool sync {
+		return !self.cells.has(row)
+	}
+
+	/// The rule the cell of `row` follows from, `null` where it is open.
+	pub fn rule(self, row: i64) -> i64? sync {
+		if !self.cells.has(row) { return null }
+		let other = self.rules.code(row)
+		if other == null { return self.rule }
+		return other.bits_as_i64()
+	}
+
+	/// The first row of `must` whose cell is open.
+	pub fn first_open(self, must: ref Bits) -> i64? sync {
+		return self.cells.first_open(must)
+	}
+
+	/// Puts the fills that came out of order in their places: at the end of a pass.
+	pub fn settle(mut self) sync {
+		self.cells.settle()
+		self.rules.settle()
+	}
+
+	/// The bytes the column takes, the values that stand aside and the rules
+	/// that differ included.
+	pub fn bytes(self) -> i64 sync {
+		return self.cells.bytes() + self.rules.bytes()
+	}
+}
+
+/// The rows the tests fill: both sides of a word's border, and one far off.
+fn marked_rows() -> Vec[i64] sync {
+	return [0, 63, 64, 65, 100000]
+}
+
+/// Fills the rows of `marked_rows` of a column `width` bits wide with
+/// `values` and reads rows 0 to 100,099. The first row that reads wrongly, a
+/// filled one that does not give its value or another that is not open, or -1.
+fn marked_first_wrong[T: Coded](width: i64, values: Vec[T]) -> i64 throws {
+	assert(width >= 1 && width <= 64)
+	let rows = marked_rows()
+	let codes: Vec[u64] = values.iter().map(fn(value) { value.code() }).collect()
+	let mut column: Marked[T] = Marked(width, 0)
+	let mut filled = 0
+	for value in values {
+		column.fill(rows[filled], value, 0)
+		filled = filled + 1
+	}
+	let mut next = 0
+	for row in 0..<100100 {
+		let got = column.read(row)
+		if next < rows.len() && rows[next] == row {
+			if got == null || column.open(row) { return row }
+			if (got?.code() ?? 0) != codes[next] { return row }
+			next = next + 1
+		} else if got != null || !column.open(row) {
+			return row
+		}
+	}
+	return -1
+}
+
+/// What a fill of `row` is refused with, "" where it is taken.
+fn marked_refusal(mut column: Marked[u32], row: i64) -> String {
+	column.fill(row, 1, 0) catch { return f"{error}" }
+	return ""
+}
+
+/// The numbers `column` reads for `rows`, -1 for an open cell.
+fn marked_reads(column: ref Marked[u64], rows: Vec[i64]) -> Vec[i64] {
+	let mut read: Vec[i64] = []
+	for row in rows {
+		let got = column.read(row)
+		if got == null { read.push(-1) } else { read.push((got ?? 0) as i64) }
+	}
+	return read
+}
+
+test "a column a bit wide reads back rows 0, 63, 64, 65 and 100,000, and every other row is open" {
+	let values: Vec[bool] = [true, false, true, true, false]
+	let wrong = marked_first_wrong(1, values)
+	assert(wrong == -1)
+}
+
+test "a column 3 bits wide reads back the same rows" {
+	// 7 is the highest number 3 bits hold.
+	let values: Vec[u8] = [5, 0, 7, 1, 6]
+	let wrong = marked_first_wrong(3, values)
+	assert(wrong == -1)
+}
+
+test "a column 32 bits wide reads back the same rows" {
+	let values: Vec[u32] = [4294967295, 0, 1, 65536, 4294967294]
+	let wrong = marked_first_wrong(32, values)
+	assert(wrong == -1)
+}
+
+test "a column 64 bits wide reads back the same rows" {
+	let all: u64 = !0
+	let values: Vec[u64] = [all, 0, 1, all - 1, 9223372036854775808]
+	let wrong = marked_first_wrong(64, values)
+	assert(wrong == -1)
+	let signed: Vec[i64] = [-1, 0, 1, -9223372036854775807, 9223372036854775807]
+	let wrong_signed = marked_first_wrong(64, signed)
+	assert(wrong_signed == -1)
+}
+
+test "the count kept for every 64 rows finds a value behind many" {
+	// Two rows of three, so that no word of 64 rows holds as many as another
+	// place in it would say.
+	let mut column: Marked[u64] = Marked(7, 0)
+	for row in 0..<1000 {
+		if row % 3 != 1 { column.fill(row, (row % 127) as u64, 0) }
+	}
+	for row in 0..<1000 {
+		let got = column.read(row)
+		if row % 3 == 1 {
+			assert(got == null)
+		} else {
+			assert(got != null && ((got ?? 0) as i64) == row % 127)
+		}
+	}
+	// 1000 rows are 16 words of bits and 16 counts; 667 values of 7 bits are
+	// 73 words.
+	assert(column.bytes() == 16 * 8 + 16 * 4 + 73 * 8)
+}
+
+test "a second fill of a row and a row of no column are refused" {
+	let mut column: Marked[u32] = Marked(32, 0)
+	column.fill(7, 70, 0)
+	column.fill(64, 640, 0)
+	let twice = marked_refusal(column, 7)
+	let again = marked_refusal(column, 64)
+	let below = marked_refusal(column, -1)
+	let beyond = marked_refusal(column, 4294967296)
+	assert(twice == "the cell of row 7 is filled already")
+	assert(again == "the cell of row 64 is filled already")
+	assert(below == "a column has no row -1")
+	assert(beyond == "a column has no row 4294967296")
+	// A refused fill changes nothing.
+	let seven = column.read(7)
+	let last = column.read(64)
+	assert((seven ?? 0) == 70 && (last ?? 0) == 640)
+	let taken = marked_refusal(column, 65)
+	assert(taken == "")
+}
+
+test "the first open row of those that must be filled" {
+	let mut column: Marked[bool] = Marked(1, 0)
+	for row in [3, 63, 64, 130] {
+		column.fill(row, row == 64, 0)
+	}
+	let none = column.first_open(bits_of([3, 63, 64, 130]))
+	let far = column.first_open(bits_of([3, 63, 64, 130, 5000]))
+	let near = column.first_open(bits_of([3, 62, 64, 129]))
+	assert(none == null)
+	assert((far ?? -1) == 5000)
+	assert((near ?? -1) == 62)
+	assert(column.open(62) && !column.open(63) && column.open(-1) && column.open(5000))
+}
+
+test "a value that does not fit 16 bits stands aside and is read back" {
+	let mut column: Marked[u64] = Marked(16, 0)
+	let mut narrow: Marked[u64] = Marked(16, 0)
+	let values: Vec[u64] = [7, 65534, 65535, 1000000]
+	for at in 0..<4 {
+		column.fill(at * 40, values[at], 0)
+		// The same rows with values that all fit.
+		narrow.fill(at * 40, 7, 0)
+	}
+	let filled = marked_reads(column, [0, 40, 80, 120])
+	let open = marked_reads(column, [1, 39, 79, 121])
+	assert(filled == [7, 65534, 65535, 1000000])
+	assert(open == [-1, -1, -1, -1])
+	// 65,535 is the mark and fits; 1,000,000 alone stands aside, with its
+	// row: 12 bytes.
+	assert(column.bytes() == narrow.bytes() + 12)
+
+	// The mark is read as itself behind a value aside, and before one.
+	column.fill(121, 65535, 0)
+	column.fill(122, 18446744073709551615, 0)
+	narrow.fill(121, 7, 0)
+	narrow.fill(122, 7, 0)
+	let beside = marked_reads(column, [80, 120, 121])
+	assert(beside == [65535, 1000000, 65535])
+	let widest = column.read(122)
+	assert((widest ?? 0) == 18446744073709551615)
+	assert(column.bytes() == narrow.bytes() + 24)
+}
+
+test "a fill that names another rule than the column's keeps it beside the values" {
+	let mut column: Marked[u32] = Marked(32, 4)
+	let mut plain: Marked[u32] = Marked(32, 4)
+	for row in [2, 70, 71] {
+		column.fill(row, 1, 4)
+		plain.fill(row, 1, 4)
+	}
+	// Three rows with the column's rule store nothing but their values: five
+	// words of bits and five counts up to row 300, and four values of 32 bits.
+	plain.fill(300, 1, 4)
+	assert(plain.bytes() == 5 * 8 + 5 * 4 + 2 * 8)
+	// The one with another rule has a marked column of rules beside them:
+	// bits and counts up to its row again, and a word for the rule.
+	column.fill(300, 1, 9)
+	assert(column.bytes() == plain.bytes() + 5 * 8 + 5 * 4 + 8)
+
+	let same = column.rule(2)
+	let other = column.rule(300)
+	assert((same ?? -1) == 4 && (other ?? -1) == 9)
+	assert(column.rule(3) == null && column.rule(301) == null && column.rule(-1) == null)
+	let all_same = plain.rule(300)
+	assert((all_same ?? -1) == 4)
+}
+
+test "a rule is kept whatever its number, and out of order too" {
+	let mut column: Marked[bool] = Marked(1, 0)
+	column.fill(10, true, 100000)
+	column.fill(20, false, -1)
+	column.fill(5, true, 7)
+	column.fill(6, true, 0)
+	column.fill(30, false, 0)
+	let before = [column.rule(5), column.rule(6), column.rule(10), column.rule(20), column.rule(30)]
+	column.settle()
+	let after = [column.rule(5), column.rule(6), column.rule(10), column.rule(20), column.rule(30)]
+	let rules: Vec[i64?] = [7, 0, 100000, -1, 0]
+	assert(before == rules && after == rules)
+	assert(column.rule(7) == null)
+	let kept = column.read(5)
+	assert(kept ?? false)
+}
+
+test "a fill out of order is read at once, and settle puts it in its place" {
+	let mut column: Marked[u64] = Marked(16, 0)
+	column.fill(5, 50, 0)
+	column.fill(200, 2000, 0)
+	column.fill(3, 30, 0)
+	// 64 needs more than its 16 bits, and comes out of order too.
+	column.fill(64, 640000, 0)
+	let filled = marked_reads(column, [3, 5, 64, 200])
+	let open = marked_reads(column, [0, 4, 6, 63, 65, 199, 201])
+	assert(filled == [30, 50, 640000, 2000])
+	assert(open == [-1, -1, -1, -1, -1, -1, -1])
+	assert(!column.open(3) && !column.open(64) && column.open(4))
+	// A row that waits out of order is filled: a second fill is refused, and
+	// it is not the first open one.
+	let mut thirty_two: Marked[u32] = Marked(32, 0)
+	thirty_two.fill(9, 90, 0)
+	thirty_two.fill(2, 20, 0)
+	let twice = marked_refusal(thirty_two, 2)
+	assert(twice == "the cell of row 2 is filled already")
+	let open_before = column.first_open(bits_of([3, 5, 64, 100, 200]))
+	assert((open_before ?? -1) == 100)
+
+	let mut in_order: Marked[u64] = Marked(16, 0)
+	in_order.fill(3, 30, 0)
+	in_order.fill(5, 50, 0)
+	in_order.fill(64, 640000, 0)
+	in_order.fill(200, 2000, 0)
+	assert(column.bytes() > in_order.bytes())
+
+	column.settle()
+	let settled = marked_reads(column, [3, 5, 64, 200])
+	let still_open = marked_reads(column, [0, 4, 6, 63, 65, 199, 201])
+	assert(settled == [30, 50, 640000, 2000])
+	assert(still_open == [-1, -1, -1, -1, -1, -1, -1])
+	assert(column.bytes() == in_order.bytes())
+	let open_after = column.first_open(bits_of([3, 5, 64, 100, 200]))
+	assert((open_after ?? -1) == 100)
+	thirty_two.settle()
+	let settled_twice = marked_refusal(thirty_two, 2)
+	assert(settled_twice == "the cell of row 2 is filled already")
+	// After it the column goes on as before, in order and out of it.
+	column.fill(300, 3, 0)
+	column.fill(4, 40, 0)
+	let more = marked_reads(column, [3, 4, 5, 64, 200, 300])
+	column.settle()
+	let more_settled = marked_reads(column, [3, 4, 5, 64, 200, 300])
+	assert(more == [30, 40, 50, 640000, 2000, 3])
+	assert(more_settled == [30, 40, 50, 640000, 2000, 3])
+}
+
+test "a column filled from the last row down is settled into the same" {
+	let mut down: Marked[u64] = Marked(5, 0)
+	let mut up: Marked[u64] = Marked(5, 0)
+	for step in 0..<300 {
+		let row = 299 - step
+		if row % 4 != 0 { down.fill(row, (row % 31) as u64, 0) }
+		if step % 4 != 0 { up.fill(step, (step % 31) as u64, 0) }
+	}
+	down.settle()
+	assert(down.bytes() == up.bytes())
+	for row in 0..<300 {
+		let got = down.read(row)
+		if row % 4 == 0 {
+			assert(got == null)
+		} else {
+			assert(((got ?? 99) as i64) == row % 31)
+		}
+	}
+}

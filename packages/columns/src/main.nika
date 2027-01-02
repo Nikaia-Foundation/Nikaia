@@ -5,8 +5,14 @@
 // answers the same calls, so a reader asks by the row and does not see how the
 // column is stored. The package knows nothing of rows.
 //
+// * `Marked[T]` (`marked.nika`): a cell some rows have. A bit and a half a
+//   row, and the width for each filled row.
 // * `Bits` (`bits.nika`): a row of bits, which says which rows of a column are
 //   filled and is also a set of places (D5).
+//
+// Two parts the stores share are the package's own: the numbers side by side,
+// a few bits each (`packed.nika`), and the list of the values that do not fit
+// their column (`aside.nika`).
 //
 // A value that stands in a column says its number and is made from one
 // (`Coded`). For an enum both are a `match` written by hand: no rule gives a

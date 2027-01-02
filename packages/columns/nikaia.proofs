@@ -4,10 +4,25 @@
 # question in normal form in Base85N, and `proved` with its certificate,
 # `refuted` with its model, or `unknown` with the solver that gave up.
 # Every entry is checked when it is read; a wrong one is searched again.
+2IK4P)r[4e4KI(6Bow0z9Y]~TKOpaD_}S@)sP6Jn invariant src/aside.nika:Aside/rules/proven/d2154dbe8aa73b30e3c42657c8be4c6266f0f0fa4dee98dca6ef715d133a19fa length|rows|values|1|0
+5QfsnI^E5HA-A:X!!z?R*.j#Jmx}%S!Fvy#h[l-@ invariant src/aside.nika:Aside/rules/found/d2154dbe8aa73b30e3c42657c8be4c6266f0f0fa4dee98dca6ef715d133a19fa capped|rows|values|1|0;index|rows|values|1|0;index|rows|values|8|0;length|rows|values|1|0;length|values|rows|2|0
+trace 7#F=AB_*VCJee7!ZYR/:w2NQ@.#/XA^AgFy=NMgg
 E$UR-e=lcG{@SSN0v3=Y_VAHLA0m*aR1ySBopvST invariant src/bits.nika:Bits/rules/proven/167bd3e807137de002914a4e95898ac416ef86683bafd8d2d3ea12e1fead4d46 -
+J8%2%HIAcwJ54846s2AY1=^kj?K4-exavM@9sD:c invariant src/packed.nika:Packed/rules/found/8c7661d6f2c6579ab72ea50eb2fef07c037e1e03bbfeff53d295f8338ff3f052 -
+KNfR]]}~?n]KpeuuF[Y+dr?Lz(Uhzu@w3*M51NaX unknown fourier-motzkin-3+sv-1
+PfbzG1dG_z/Kf79HE2=?d)M^[rmy!PF^[^ubBEMY proved st:cl4.l172/1.1,f5.14.173/e107.l15/1.1/1,l/2.7.106.108
+trace Su0HI`BExLOi2IzGO``T:swJ1]-WA{QXHvU1{eql
+trace TkU!eMXZR2fdwW[4Mjql4^sE+hmrkwYHQvGbH@}Y
 V5pJLH9rmuvvxN%d_=PhGdu4kFpX}#[RO_JPhoPm unknown fourier-motzkin-3+sv-1
+XhaiVA}drgjMT=ZE7QB(b+vf1?oxnal2B)EJbor9 proved st:f1.70/l0.l71/1.1/1,l70/0.108,f1.42.46.127.175/l0.l43.l47.l174.l126/1.2.2.2.1/1,l127/0.21.23.107.110,l136/109.76,l130/111.73,l/112.113.79
 trace [Jv+}z@ziCda@i:yy#Zs..V!EC]:O.Zo8+Q!L4Xo
+bW_b0A`K4JbMh*%B-eDcdjE0e5P=DlliHfv`tI{1 invariant src/packed.nika:Packed/rules/proven/8c7661d6f2c6579ab72ea50eb2fef07c037e1e03bbfeff53d295f8338ff3f052 -
 ef=tPy4rJyJnYHT{SHji7Yn6{}!rrK{3WI.S]lWW invariant src/bits.nika:Bits/rules/found/167bd3e807137de002914a4e95898ac416ef86683bafd8d2d3ea12e1fead4d46 -
+g1GL_gB*qFh{siDILzV%)GU!=w~#?KupPss0$YtV unknown fourier-motzkin-3+sv-1
 trace ieH1o7=(]=o@m@6Rrx4Y:PsOF.5._qX(pbKbh9S)
+j6~6N~`8Hhu!tEUFqIB4sQ}%mnZVr=uA^AL:v_?R proved st:f1.42/l0.l43/1.1/1,l42/0.193,l240/194.161,l235/195.164,l230/196.158,f1.22.26.231.279/l0.l23.l27.l230.l278/1.2.2.1.2/1,l/0.11.13.197.192.198
+ofX)jsd2eL?6oCI{lBn+xt3Z^r-St}~2#P6mE`_2 proved st:f1.42/l0.l43/1.1/1,l42/0.31,l54/32.26,l49/33.29,l44/34.23,l47/34.24,F1.13.19.45.58/l0.l12.l18.l44.l59/1.2.2.1.2/1,l58/0.6.9.35.37,l56/38.30,F6.8.46.57/l7.l9.l47.l56/1.1.1.2/1,l/3.4.36.39.40
+trace pl7nUR$.DaVD!K}yJ?4V7IElY0Po`U.j2X4E_$O?
+w4V?HWqC#`Kwswlemob[c*w!TSI?jipNh-E4tbKz proved st:f1.26.28.69/l0.l27.l29.l68/1.1.1.1/1,l69/0.13.14.201,f1.23.26.28.267.288/l0.l22.l27.l29.l289.l266/1.2.1.1.2.1/1,l267/0.11.13.14.200.203,l274/202.187,l268/204.185,l/205.206.190
 zG?E0J!+xh4Rp+9cuPrkn(%88iB(tx!`j*TXk0OG unknown fourier-motzkin-3+sv-1
 trace zm]eUpQJ]do($)-^.ZU`Jm~6u.WJW=OVP?P.$n#Z

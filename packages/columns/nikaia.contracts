@@ -9,6 +9,42 @@
 # something this compiler cannot name.
 version = 4
 
+[fn."Aside::bytes"]
+sync = true
+panics = true
+touches = []
+signature = "(ref self) -> i64"
+
+[fn."Aside::get"]
+sync = true
+panics = true
+touches = []
+signature = "(ref self, row: i64) -> u64?"
+
+[fn."Aside::is_empty"]
+sync = true
+panics = false
+touches = []
+signature = "(ref self) -> bool"
+
+[fn."Aside::new"]
+sync = true
+panics = false
+touches = []
+signature = "() -> Aside"
+
+[fn."Aside::place"]
+sync = true
+panics = false
+touches = []
+signature = "(ref self, row: i64) -> i64"
+
+[fn."Aside::put"]
+sync = true
+panics = true
+touches = []
+signature = "(ref mut self, row: i64, value: u64)"
+
 [fn."Bits::bytes"]
 pub = true
 sync = true
@@ -82,6 +118,68 @@ panics = true
 touches = []
 signature = "(ref mut self, at: i64)"
 
+[fn."Cells::append"]
+sync = true
+panics = true
+touches = []
+signature = "(ref mut self, row: i64, code: u64)"
+
+[fn."Cells::at"]
+sync = true
+panics = true
+touches = []
+signature = "(ref self, at: i64, row: i64) -> u64"
+
+[fn."Cells::bytes"]
+sync = true
+panics = true
+touches = []
+signature = "(ref self) -> i64"
+
+[fn."Cells::code"]
+sync = true
+panics = true
+touches = []
+signature = "(ref self, row: i64) -> u64?"
+
+[fn."Cells::fill"]
+sync = true
+throws = ["ColumnFault"]
+panics = true
+touches = []
+signature = "(ref mut self, row: i64, code: u64)"
+
+[fn."Cells::first_open"]
+sync = true
+panics = true
+touches = []
+views = ["must: borrowed"]
+signature = "(ref self, must: ref Bits) -> i64?"
+
+[fn."Cells::has"]
+sync = true
+panics = false
+touches = []
+signature = "(ref self, row: i64) -> bool"
+
+[fn."Cells::new"]
+sync = true
+panics = false
+touches = []
+signature = "(width: i64) -> Cells"
+
+[fn."Cells::place"]
+sync = true
+panics = true
+touches = []
+signature = "(ref self, row: i64) -> i64?"
+
+[fn."Cells::settle"]
+sync = true
+panics = true
+touches = []
+signature = "(ref mut self)"
+
 [fn."Coded::code"]
 pub = true
 sync = true
@@ -97,6 +195,92 @@ sync = "inferred"
 panics = false
 touches = []
 signature = "(ref self) -> String"
+
+[fn."Marked::bytes"]
+pub = true
+sync = true
+panics = true
+touches = []
+signature = "[T](self: ref Marked[T]) -> i64"
+
+[fn."Marked::fill"]
+pub = true
+sync = true
+throws = ["ColumnFault"]
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "[T](mut self: ref Marked[T], row: i64, value: T, rule: i64)"
+
+[fn."Marked::first_open"]
+pub = true
+sync = true
+panics = true
+touches = []
+views = ["must: borrowed"]
+signature = "[T](self: ref Marked[T], must: ref Bits) -> i64?"
+
+[fn."Marked::new"]
+pub = true
+sync = true
+panics = false
+touches = []
+requires = ["width >= 1 && width <= 64"]
+from = ["assert(width >= 1 && width <= 64)"]
+signature = "[T](width: i64, rule: i64) -> Marked[T]"
+
+[fn."Marked::open"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "[T](self: ref Marked[T], row: i64) -> bool"
+
+[fn."Marked::read"]
+pub = true
+sync = true
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "[T](self: ref Marked[T], row: i64) -> T?"
+
+[fn."Marked::rule"]
+pub = true
+sync = true
+panics = true
+touches = []
+signature = "[T](self: ref Marked[T], row: i64) -> i64?"
+
+[fn."Marked::settle"]
+pub = true
+sync = true
+panics = true
+touches = []
+signature = "[T](mut self: ref Marked[T])"
+
+[fn."Packed::bytes"]
+sync = true
+panics = true
+touches = []
+signature = "(ref self) -> i64"
+
+[fn."Packed::get"]
+sync = true
+panics = true
+touches = []
+signature = "(ref self, at: i64) -> u64"
+
+[fn."Packed::new"]
+sync = true
+panics = false
+touches = []
+signature = "(width: i64) -> Packed"
+
+[fn."Packed::put"]
+sync = true
+panics = true
+touches = []
+signature = "(ref mut self, at: i64, code: u64)"
 
 [fn."bits_of"]
 sync = true
@@ -140,6 +324,50 @@ sync = true
 panics = false
 touches = []
 signature = "(code: u64) -> i64"
+
+[fn."marked_first_wrong"]
+sync = "inferred"
+throws = ["ColumnFault"]
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+requires = ["width >= 1 && width <= 64"]
+from = ["assert(width >= 1 && width <= 64)"]
+signature = "[T: Coded](width: i64, values: Vec[T]) -> i64"
+
+[fn."marked_reads"]
+sync = "inferred"
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+views = ["column: borrowed"]
+signature = "(column: ref Marked[u64], rows: Vec[i64]) -> Vec[i64]"
+
+[fn."marked_refusal"]
+sync = "inferred"
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "(mut column: Marked[u32], row: i64) -> String"
+
+[fn."marked_rows"]
+sync = true
+panics = false
+touches = []
+signature = "() -> Vec[i64]"
+
+[fn."packed_highest"]
+sync = true
+panics = false
+touches = []
+signature = "(width: i64) -> u64"
+
+[fn."packed_keeps"]
+sync = true
+panics = true
+touches = []
+views = ["places: borrowed", "codes: borrowed"]
+signature = "(width: i64, places: ref Vec[i64], codes: ref Vec[u64]) -> bool"
 
 [fn."u32::code"]
 sync = true
@@ -191,6 +419,12 @@ signature = "(code: u64) -> u8"
 
 [impl."Error for ColumnFault"]
 
+[type."Aside"]
+fields = ["rows: Vec[u32]", "values: Vec[u64]"]
+compares = true
+equates = true
+hashes = true
+
 [type."Bits"]
 pub = true
 fields = ["words: Vec[u64]"]
@@ -199,6 +433,12 @@ equates = true
 hashes = true
 functions = ["has", "set", "clear", "count", "first", "join", "meet", "first_not_in", "bytes"]
 
+[type."Cells"]
+fields = ["filled: Bits", "before: Vec[u32]", "values: Packed", "mark: u64", "wide: Aside", "count: i64", "last: i64", "late: collections::BTreeMap[i64, u64]"]
+compares = true
+equates = true
+hashes = true
+
 [type."ColumnFault"]
 pub = true
 variants = ["FilledTwice { row: i64 }", "NoSuchRow { row: i64 }"]
@@ -206,3 +446,18 @@ compares = true
 equates = true
 hashes = true
 copies = true
+
+[type."Marked"]
+pub = true
+params = ["T"]
+fields = ["rule: i64", "cells: Cells", "rules: Cells"]
+compares = true
+equates = true
+hashes = true
+functions = ["fill", "read", "open", "rule", "first_open", "settle", "bytes"]
+
+[type."Packed"]
+fields = ["width: i64", "words: Vec[u64]"]
+compares = true
+equates = true
+hashes = true
