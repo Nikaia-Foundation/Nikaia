@@ -1,6 +1,7 @@
 // The fast gates CI runs first; seconds, no build, but for `expectations`
 // (minutes, with the compiler built, only when compiler sources are staged).
-// Run before each commit and before a push.
+// Run before a push, not before each commit; for commits already made, with
+// `-- --since BASE`.
 //
 //     nikaia run scripts/pre-push.nika
 //
