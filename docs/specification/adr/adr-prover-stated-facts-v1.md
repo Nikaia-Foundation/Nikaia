@@ -7,7 +7,7 @@
 from the walk, for every parser of a number and every call into `std`
 **Related:** [ADR-prover-walk-v1](adr-prover-walk-v1.md) D1 (the walk and what it reads), §6 (facts
 across a call); [ADR-prover-found-facts-v1](adr-prover-found-facts-v1.md) D1 (a bound on a list's values), D10
-(an unchecked operation names its type); [ADR-269](adr-269.md) D9 (what the
+(an unchecked operation names its type); [ADR-contracts-v1](adr-contracts-v1.md) D8 (what the
 prover reads), D14 (a promise crosses a package, an observation does not),
 D16 (a call or a loop stops the calculus), D17-D18 (postconditions and the
 ledger's `ensures`); [ADR-grammar-parallel-v1](adr-grammar-parallel-v1.md) (frames and `par_fold`);
@@ -89,7 +89,7 @@ a postcondition, a short counted loop is unrolled - and LLVM's evidence that
 Fourier-Motzkin over inlined code is how a production compiler drops these
 checks. What does not: EVA's whole-program re-analysis, which costs every
 call site a walk of the callee and reads across a package boundary a body
-that ADR-269 D14 says is the callee's to change.
+that ADR-contracts-v1 D10 says is the callee's to change.
 
 ## 3. What it brings, and what else blocks proofs
 
@@ -166,11 +166,11 @@ EVA's and GNATprove's contextual analysis for every callee, across packages.
 | | D1 the special case pays | D2 the compiler works | D3 no cost for the common case | D4 consistent | If it is wrong |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **A** | yes | no | yes | yes | slow, never wrong |
-| **B** | yes: a fact is read only where a check needs it | **yes** | yes: nothing is written, and a claim decided without the facts never reads them | yes: each rule is ADR-269's (D9, D17, D18) widened by one kind of fact | a wrong fact, caught by the certificate's checker before a check is removed |
+| **B** | yes: a fact is read only where a check needs it | **yes** | yes: nothing is written, and a claim decided without the facts never reads them | yes: each rule is ADR-contracts-v1's (D9, D17, D18) widened by one kind of fact | a wrong fact, caught by the certificate's checker before a check is removed |
 | **C** | yes | no: the author proves what the grammar already says | yes | no: Nikaia has no loop invariants or refinements | a wrong invariant stops the program, a new place to stop |
-| **D** | no: every call pays a walk of its callee | yes | no | **no**: a body is read across a package where ADR-269 D14 lets only promises cross | a callee's change silently changes a caller's proof |
+| **D** | no: every call pays a walk of its callee | yes | no | **no**: a body is read across a package where ADR-contracts-v1 D10 lets only promises cross | a callee's change silently changes a caller's proof |
 
-**B is decided**, without the loop of its third fact (§7). It keeps ADR-269's line between a promise and an
+**B is decided**, without the loop of its third fact (§7). It keeps ADR-contracts-v1's line between a promise and an
 observation: the facts B adds are all *stated* - by the grammar, which is a
 declaration; by an `ensures` in the ledger; by a body that is nothing but an
 expression, which SPARK too reads as a postcondition. D loses on D4: it would
@@ -223,13 +223,13 @@ number, as ADR-prover-walk-v1 D1 reads every conversion.
 
 ### D3 - At a call, the callee's published `ensures` is a fact about the result.
 
-Where the callee's ledger entry has `ensures` (ADR-269 D17-D18), the walk
+Where the callee's ledger entry has `ensures` (ADR-contracts-v1 D13-D14), the walk
 assumes it of the call's value, with the arguments for the parameters - in
-the same package also what is `inferred`, across one only promises (ADR-269
-D14). And **a `sync` function whose body is a single `return e`, with `e` a
+the same package also what is `inferred`, across one only promises (ADR-contracts-v1
+D10). And **a `sync` function whose body is a single `return e`, with `e` a
 value the prover reads, publishes `ensures result == e`**: the expression is
 the function, as SPARK reads an expression function. It is a contract like
-any other: ADR-269 D19 warns its author when it changes in the breaking
+any other: ADR-contracts-v1 D15 warns its author when it changes in the breaking
 direction. `text::digit_value` publishes `result == c as i32 - 48` this way,
 and with D1 and D2 a digit gives 0 to 9.
 
@@ -241,7 +241,7 @@ as the checks `checks` removes. Every bound D1 to D3 adds is a fact the solver
 uses, and a check is removed only on a certificate its checker accepts
 (ADR-prover-checks-v2 D2). A grammar's class and a callee's `ensures` are
 statements of the program; a wrong one would be the program's, and an
-`ensures` is checked where its function returns (ADR-269 D17).
+`ensures` is checked where its function returns (ADR-contracts-v1 D13).
 
 ### D5 - The criterion it is built against.
 

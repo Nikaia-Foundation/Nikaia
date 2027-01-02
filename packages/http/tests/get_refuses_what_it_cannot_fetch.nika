@@ -1,0 +1,64 @@
+// What `http::get` throws (#668), each with the address first: an address
+// that does not answer (a listener that accepts and stays silent, so the
+// `within:` runs out; and a port nobody listens on), a scheme other than
+// `http` and `https`, an address with no scheme, a server whose certificate
+// only the system's roots would have to vouch for, and a header that would
+// start a line of its own.
+use http
+use std::net
+use std::process
+
+// What `get` said about `url`, with the port the test was given taken out.
+fn said(url: String, port: String, within: i64) -> String {
+	let answer = http::get(url; within: within.millis()) catch {
+		return f"{error}".replace(port, "PORT")
+	}
+	return f"answered {answer.status}"
+}
+
+// A port nobody listens on: one a listener had and gave back.
+fn closed_port() -> String throws {
+	let listener = net::listen("127.0.0.1:0")
+	let bound = listener.address()
+	let (_, port) = bound.rsplit_once(":") ?? ("", "0")
+	return port.clone()
+}
+
+fn main() throws {
+	let quiet = net::listen("127.0.0.1:0")
+	let bound = quiet.address()
+	let (_, port) = bound.rsplit_once(":") ?? ("", "0")
+	println(said(f"http://127.0.0.1:{port}/quiet", port, 300))
+
+	let closed = closed_port()
+	let nobody = said(f"http://127.0.0.1:{closed}/", closed, 5000)
+	println(f"a closed port is refused with its address: {nobody.starts_with("http://127.0.0.1:PORT/: 127.0.0.1:PORT: ")}")
+
+	println(said("ftp://example.org/file", "-", 5000))
+	println(said("example.org/file", "-", 5000))
+	println(said("https:///file", "-", 5000))
+	println(said("http://example.org/a b", "-", 5000))
+
+	let repo = process::command("git", ["rev-parse", "--show-toplevel"]).run().stdout.trim().clone()
+	let certificate = f"{repo}/tests/compiler/tls/localhost.cert.pem"
+	let key = f"{repo}/tests/compiler/tls/localhost.key.pem"
+	let secure = net::listen("127.0.0.1:0"; tls: net::Tls::files(certificate, key))
+	let secure_bound = secure.address()
+	let (_, secure_port) = secure_bound.rsplit_once(":") ?? ("", "0")
+	let server = async(detached) fn {
+		let mut connection = secure.accept()
+		// The client ends the handshake, which is this read's failure.
+		let _ = connection.read() catch { Bytes([]) }
+	}
+	println(said(f"https://localhost:{secure_port}/", secure_port, 5000))
+	server.join()
+
+	let split = http::get(
+		"http://example.org/";
+		headers: [http::Header { name: "x-one", value: "1\r\nx-two: 2" }],
+	) catch {
+		println(f"{error}")
+		return
+	}
+	println(f"answered {split.status}")
+}

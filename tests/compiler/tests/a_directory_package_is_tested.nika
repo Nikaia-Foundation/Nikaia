@@ -1,0 +1,41 @@
+// #6134: `nikaia test` runs the tests written in a directory package, names
+// the file and the line of one that fails, and `nikaia fmt` reads its files.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = f"{tmp.path().to_text()}/tested"
+	process::command(
+		"cp",
+		["-r", f"{root()}/tests/compiler/directory_packages/tested", dir.clone()],
+	).run()
+	process::command("rm", ["-rf", f"{dir}/target"]).run()
+	let tested = process::command(toolchain(), ["test"]).dir(dir).env(
+		"NIKAIA_TEST_BUILD_TIME_LIMIT",
+		"0",
+	).run()
+	println(f"test ok: {tested.ok}")
+	for line in f"{tested.stdout}{tested.stderr}".lines() {
+		if line.starts_with("test ") || line.contains("twice.nika") { println(line.replace(dir, "DIR")) }
+	}
+	fs::write(
+		"tested/src/model/twice.nika",
+		tmp,
+		"pub fn twice(n: i64) -> i64 {\nreturn n + n\n}\n",
+	)
+	let unformatted = process::command(toolchain(), ["fmt", "--check"]).dir(dir).run()
+	println(f"fmt ok: {unformatted.ok}")
+	print(unformatted.stdout.replace(dir, "DIR"))
+}

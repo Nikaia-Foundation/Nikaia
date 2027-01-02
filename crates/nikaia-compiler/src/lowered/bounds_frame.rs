@@ -27,16 +27,23 @@ pub(crate) fn bounds_around(program: &Program, beside: &[&BoundsBeside], shared:
     let shadowed = frame_shadowed(program, &around, words);
     around.shadowed = shadowed.copy_owned();
     let mut context = frame_context(around, std_receivers, simd_loads);
-    for (key, _) in frames_round(program, &context, words) { context.around.frames.insert(nikaia_std::block::Text::from(key.to_string()), nothing_changed()); }
+    let mut keys: Vec<String> = vec![];
+    let bodies = frame_bodies(program, words, &mut keys);
+    for key in keys.iter() { context.around.frames.insert(nikaia_std::block::Text::from(key.to_string()), nothing_changed()); }
     let settled = if fast { collections::BTreeMap::new() } else { frames_settled(&context.around, beside) };
     frames_beside(&mut context.around.frames, &settled);
+    let mut moved: Option<collections::BTreeSet<String>> = None;
     loop {
-        let mut next = frames_round(program, &context, words);
-        frames_beside(&mut next, &settled);
-        for (key, before) in context.around.frames.iter() { frame_join(&mut next, nikaia_std::block::Text::from(key.to_string()), &before.clone()); }
-        if next == context.around.frames { break; }
-        context.around.frames = next;
-    }
+        let mut next: collections::BTreeMap<String, BoundsChanged> = collections::BTreeMap::new();
+        for one in bodies.iter() {
+            if frame_stands(one, (moved).as_ref()) { continue; }
+            let changed = bounding_changed(one.body, &context, words);
+            frame_join(&mut next, nikaia_std::block::Text::from(one.key.to_string()), &frame_mapped(&changed, &one.roots, &one.aliases));
+        }
+        let grown = frames_grown(&mut context.around.frames, &next);
+        if grown.is_empty() { break; }
+        moved = Some(grown);
+    } ::core::mem::drop(bodies);
     let rules = rules_candidates(program, beside, &context, opened, words);
     context.around.rules = rules.0;
     context.around.rules_unread = rules.1;
@@ -332,25 +339,27 @@ pub(crate) fn shared_answers(shared: &BoundsShared, at: i64, beside: &[&BoundsBe
     true
 }
 
-pub(crate) fn frame_context(around: Around, std_receivers: &collections::BTreeMap<i64, String>, simd_loads: &collections::BTreeMap<i64, i64>) -> BoundsContext { BoundsContext { alone: None, lengths: collections::BTreeSet::new(), sized: collections::BTreeSet::new(), arithmetic: collections::BTreeMap::new(), nonnegative: collections::BTreeSet::new(), handed: None, char_codes: collections::BTreeSet::new(), ensured: collections::BTreeMap::new(), required: collections::BTreeMap::new(), each: collections::BTreeMap::new(), collected: collections::BTreeMap::new(), std_receivers: std_receivers.copy_owned(), wide_calls: collections::BTreeMap::new(), simd_loads: simd_loads.copy_owned(), simd_lanes: collections::BTreeMap::new(), shifts: collections::BTreeMap::new(), divisions: collections::BTreeMap::new(), given: collections::BTreeMap::new(), negations: collections::BTreeMap::new(), conversions: collections::BTreeMap::new(), classes: collections::BTreeMap::new(), text_lengths: collections::BTreeMap::new(), text_classes: collections::BTreeMap::new(), around, whole_fields: collections::BTreeSet::new(), whole_types: collections::BTreeMap::new(), whole_loops: collections::BTreeMap::new(), whole_parts: collections::BTreeMap::new(), whole_arms: collections::BTreeMap::new(), null_calls: collections::BTreeSet::new(), failure_leaves: collections::BTreeSet::new(), failing_loops: collections::BTreeSet::new(), failing_lets: collections::BTreeSet::new(), array_lengths: collections::BTreeMap::new(), through_loops: false, kani: false, measures: MeasuresAsked::none(), measuring: String::from(""), trace: vec![], decided: collections::BTreeMap::new(), computed: collections::BTreeMap::new(), list_indices: collections::BTreeSet::new(), text_bytes: collections::BTreeSet::new(), text_scalars: collections::BTreeSet::new(), returns: collections::BTreeMap::new(), tall: no_tall_types(), owner: String::from(""), questions: vec![] } }
+pub(crate) fn frame_context(around: Around, std_receivers: &collections::BTreeMap<i64, String>, simd_loads: &collections::BTreeMap<i64, i64>) -> BoundsContext { BoundsContext { alone: None, lengths: collections::BTreeSet::new(), sized: collections::BTreeSet::new(), arithmetic: collections::BTreeMap::new(), nonnegative: collections::BTreeSet::new(), handed: None, char_codes: collections::BTreeSet::new(), ensured: collections::BTreeMap::new(), required: collections::BTreeMap::new(), each: collections::BTreeMap::new(), collected: collections::BTreeMap::new(), std_receivers: std_receivers.copy_owned(), wide_calls: collections::BTreeMap::new(), simd_loads: simd_loads.copy_owned(), simd_lanes: collections::BTreeMap::new(), shifts: collections::BTreeMap::new(), divisions: collections::BTreeMap::new(), given: collections::BTreeMap::new(), negations: collections::BTreeMap::new(), conversions: collections::BTreeMap::new(), classes: collections::BTreeMap::new(), text_lengths: collections::BTreeMap::new(), text_classes: collections::BTreeMap::new(), around, whole_fields: collections::BTreeSet::new(), whole_types: collections::BTreeMap::new(), whole_loops: collections::BTreeMap::new(), whole_parts: collections::BTreeMap::new(), whole_arms: collections::BTreeMap::new(), null_calls: collections::BTreeSet::new(), jump_calls: collections::BTreeSet::new(), failure_leaves: collections::BTreeSet::new(), failing_loops: collections::BTreeSet::new(), failing_lets: collections::BTreeSet::new(), array_lengths: collections::BTreeMap::new(), through_loops: false, kani: false, measures: MeasuresAsked::none(), measuring: String::from(""), trace: vec![], decided: collections::BTreeMap::new(), computed: collections::BTreeMap::new(), list_indices: collections::BTreeSet::new(), text_bytes: collections::BTreeSet::new(), text_scalars: collections::BTreeSet::new(), returns: collections::BTreeMap::new(), tall: no_tall_types(), owner: String::from(""), questions: vec![] } }
 
-pub(crate) fn frames_round(program: &Program, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, BoundsChanged> {
-    let mut out: collections::BTreeMap<String, BoundsChanged> = collections::BTreeMap::new();
+pub(crate) fn frame_bodies<'r>(program: &'r Program, words: &winnow_grammar::InternerContext, keys: &mut Vec<String>) -> Vec<FrameBody<'r>> {
+    let mut bodies: Vec<FrameBody<'_>> = vec![];
     for item in program.items.iter() {
         match &item.node {
             Item::Fn { name, receiver, args, body, .. } => {
                 let name = *name;
-                let written = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                frame_join(&mut out, nikaia_std::block::Text::from(words.resolve(written).to_string()), &frame_of_body((receiver).as_ref(), args, body, context, words));
+                let named = nikaia_std::block::Text::from(words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
+                keys.push(nikaia_std::block::Text::from(named.to_string()));
+                frame_body_add(&mut bodies, "", &named, (receiver).as_ref(), args, body, words);
             },
             Item::Impl { target, methods, .. } => {
-                let owner = nikaia_std::block::Text::from(words.resolve(target.name).to_string());
+                let owner = words.resolve(target.name);
                 for method in methods.iter() {
                     match &method.node {
                         Item::Fn { name, receiver, args, body, .. } => {
                             let name = *name;
-                            let written = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            frame_join(&mut out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = words.resolve(written)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), &frame_of_body((receiver).as_ref(), args, body, context, words));
+                            let named = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue })] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+                            keys.push(nikaia_std::block::Text::from(named.to_string()));
+                            frame_body_add(&mut bodies, owner, &named, (receiver).as_ref(), args, body, words);
                         },
                         _ => { },
                     }
@@ -359,7 +368,31 @@ pub(crate) fn frames_round(program: &Program, context: &BoundsContext, words: &w
             _ => { },
         }
     }
-    out
+    bodies
+}
+
+pub(crate) fn frame_stands(one: &FrameBody<'_>, moved: Option<&collections::BTreeSet<String>>) -> bool {
+    let names = match moved { Some(__nikaia_value) => __nikaia_value, None => return false };
+    !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match one.calls.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { names.contains(nikaia_std::index::as_text(&name)) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+}
+
+#[inline(always)]
+pub(crate) fn frames_grown(frames: &mut collections::BTreeMap<String, BoundsChanged>, next: &collections::BTreeMap<String, BoundsChanged>) -> collections::BTreeSet<String> {
+    let mut grown: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for (key, frame) in next.iter() {
+        let before = nikaia_std::index::or(match frames.get(nikaia_std::index::as_text(&key)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || nothing_changed().into());
+        let mut joined = before.clone();
+        bounding_extend(&mut joined, frame);
+        if joined != before {
+            let (_, method) = nikaia_std::index::or(key.split_once("::"), || ("", key));
+            grown.insert(nikaia_std::block::Text::from(method.to_string()));
+            frames.insert(nikaia_std::block::Text::from(key.to_string()), joined);
+        }
+    }
+    grown
 }
 
 pub(crate) fn frame_join(frames: &mut collections::BTreeMap<String, BoundsChanged>, key: String, frame: &BoundsChanged) {
@@ -369,13 +402,6 @@ pub(crate) fn frame_join(frames: &mut collections::BTreeMap<String, BoundsChange
     }, || nothing_changed().into());
     bounding_extend(&mut joined, &frame);
     frames.insert(key, joined);
-}
-
-pub(crate) fn frame_of_body(receiver: Option<&Receiver>, args: &[FnArg], body: &Block, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> BoundsChanged {
-    let roots = frame_roots(receiver, args, words);
-    if roots.is_empty() { return nothing_changed(); }
-    let changed = bounding_changed(body, context, words);
-    frame_mapped(&changed, &roots, &frame_aliases(body, &roots, words))
 }
 
 #[inline(always)]
@@ -758,46 +784,34 @@ pub(crate) fn frames_alone(program: &Program, functions: &collections::BTreeMap<
     for (name, params) in functions.iter() { around.functions.insert(nikaia_std::block::Text::from(name.to_string()), params.copy_owned()); }
     let shadowed = frame_shadowed(program, &around, words);
     for name in shadowed.iter() { around.functions.remove(nikaia_std::index::as_text(&name)); }
-    let mut bodies: Vec<FrameBody<'_>> = vec![];
-    for item in program.items.iter() {
-        match &item.node {
-            Item::Fn { name, receiver, args, body, .. } => {
-                let name = *name;
-                let named = nikaia_std::block::Text::from(words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
-                frame_body_add(&mut bodies, "", &named, (receiver).as_ref(), args, body, words);
-            },
-            Item::Impl { target, methods, .. } => {
-                let owner = words.resolve(target.name);
-                for method in methods.iter() {
-                    match &method.node {
-                        Item::Fn { name, receiver, args, body, .. } => {
-                            let name = *name;
-                            let named = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue })] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
-                            frame_body_add(&mut bodies, owner, &named, (receiver).as_ref(), args, body, words);
-                        },
-                        _ => { },
-                    }
-                }
-            },
-            _ => { },
-        }
-    }
+    let mut keys: Vec<String> = vec![];
+    let bodies = frame_bodies(program, words, &mut keys);
     let none: collections::BTreeMap<i64, String> = collections::BTreeMap::new();
     let loads: collections::BTreeMap<i64, i64> = collections::BTreeMap::new();
     let mut context = frame_context(around, &none, &loads);
     for one in bodies.iter() { if !shadowed.contains(nikaia_std::index::as_text(&one.key)) { context.around.frames.insert(nikaia_std::block::Text::from(one.key.to_string()), nothing_changed()); } }
     let mut out: collections::BTreeMap<String, BoundsChanged> = collections::BTreeMap::new();
+    let mut moved: Option<collections::BTreeSet<String>> = None;
     loop {
-        let mut next = out.copy_owned();
+        let mut next: collections::BTreeMap<String, BoundsChanged> = collections::BTreeMap::new();
         for one in bodies.iter() {
+            if frame_stands(one, (moved).as_ref()) { continue; }
             context.owner = nikaia_std::block::Text::from(one.owner.to_string());
             context.alone = Some(one.names.copy_owned());
             let changed = bounding_changed(one.body, &context, words);
             frame_join(&mut next, nikaia_std::block::Text::from(one.key.to_string()), &frame_mapped(&changed, &one.roots, &one.aliases));
         }
-        if next == out { break; }
-        out = next;
-        for (key, frame) in out.iter() { if !shadowed.contains(nikaia_std::index::as_text(&key)) { context.around.frames.insert(nikaia_std::block::Text::from(key.to_string()), frame.clone()); } }
+        let grown = frames_grown(&mut out, &next);
+        for (key, _) in next.iter() {
+            if !shadowed.contains(nikaia_std::index::as_text(&key)) {
+                context.around.frames.insert(nikaia_std::block::Text::from(key.to_string()), nikaia_std::index::or(match out.get(nikaia_std::index::as_text(&key)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || nothing_changed().into()));
+            }
+        }
+        if grown.is_empty() { break; }
+        moved = Some(grown);
     }
     out
 }
@@ -810,6 +824,7 @@ pub(crate) struct FrameBody<'a> {
     pub(crate) roots: collections::BTreeMap<String, String>,
     pub(crate) aliases: collections::BTreeMap<String, String>,
     pub(crate) names: collections::BTreeMap<String, String>,
+    pub(crate) calls: collections::BTreeSet<String>,
 }
 impl<'a> FrameBody<'a> {
     #[allow(dead_code)]
@@ -818,7 +833,7 @@ impl<'a> FrameBody<'a> {
 #[automatically_derived]
 impl<'a> nikaia_std::block::DeepSize for FrameBody<'a> {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.body) + nikaia_std::__nikaia_deep_size!(self.roots) + nikaia_std::__nikaia_deep_size!(self.aliases) + nikaia_std::__nikaia_deep_size!(self.names)
+        nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.body) + nikaia_std::__nikaia_deep_size!(self.roots) + nikaia_std::__nikaia_deep_size!(self.aliases) + nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.calls)
     }
 }
 
@@ -829,7 +844,27 @@ pub(crate) fn frame_body_add<'a>(bodies: &mut Vec<FrameBody<'a>>, owner: &str, k
     let aliases = frame_aliases(body, &roots, words);
     let mut names = aliases.copy_owned();
     for (name, root) in roots.iter() { names.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(root.to_string())); }
-    bodies.push(FrameBody { owner: nikaia_std::block::Text::from(owner.to_string()), key: nikaia_std::block::Text::from(key.to_string()), body, roots, aliases, names });
+    let mut calls: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for expr in visited_in_block(body) {
+        match expr {
+            Expr::Call { func, .. } => {
+                let func = nikaia_std::boxed::open(func);
+                let name = match bounding_variable(func, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let (_, last) = nikaia_std::index::or(name.split_once("::"), || ("".into(), std::convert::AsRef::<str>::as_ref(&*name)));
+                calls.insert(nikaia_std::block::Text::from(last.to_string()));
+            },
+            Expr::MethodCall { method, .. } => {
+                let method = *method;
+                calls.insert(nikaia_std::block::Text::from(words.resolve(method).to_string()));
+            },
+            Expr::SafeMethod { method, .. } => {
+                let method = *method;
+                calls.insert(nikaia_std::block::Text::from(words.resolve(method).to_string()));
+            },
+            _ => { },
+        }
+    }
+    bodies.push(FrameBody { owner: nikaia_std::block::Text::from(owner.to_string()), key: nikaia_std::block::Text::from(key.to_string()), body, roots, aliases, names, calls });
 }
 
 pub(crate) fn bounds_constructors(program: &Program, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeMap<String, Vec<bool>>) {

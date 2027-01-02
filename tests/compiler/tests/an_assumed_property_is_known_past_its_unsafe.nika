@@ -1,5 +1,5 @@
 // **A named property an `assume` vouches for is known past its `unsafe`**
-// (ADR-376 D1, ADR-381 D2): the `assert` after each is proved - the walk
+// (ADR-contracts-v1 D25, ADR-381 D2): the `assert` after each is proved - the walk
 // pushed the vouched fact without making the property a name of the
 // proof, so the fact read nothing.
 

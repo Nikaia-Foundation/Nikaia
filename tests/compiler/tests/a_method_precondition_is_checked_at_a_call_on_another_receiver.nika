@@ -1,5 +1,5 @@
 /// A program method's precondition is held at a call on any receiver, not
-/// only `self` (ADR-269 D20, #2225): `b.take(n)` is called through `Box`'s
+/// only `self` (ADR-contracts-v1 D16, #2225): `b.take(n)` is called through `Box`'s
 /// ledger entry the way a free function is, and nothing before it shows
 /// `n >= 0`.
 use std::text

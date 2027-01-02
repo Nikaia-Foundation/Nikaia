@@ -1,0 +1,10 @@
+use model
+use view
+
+fn main() throws {
+	let stored = model::Row { id: 7 }
+	let shown = view::Row { text: "seven" }
+	println(f"{stored.id} {shown.text}")
+	println(f"{model::describe(stored)} {view::describe(shown)}")
+	println(view::of_model(model::Row { id: 8 }).text)
+}

@@ -1,0 +1,38 @@
+== run --allow-read-from-list=build-reads.txt
+ok: true
+<hello from a file>
+== published
+main.nika
+pages/img/dot.bin
+pages/index.txt
+pages/sample.nika
+include = ["Cargo.toml", "lib.rs", "nikaia.toml", "nikaia.contracts", "src/**/*.nika", "src/pages/**"]
+names `src/old`: false
+names `src/pages`: true
+== check src/main.nika
+ok: false
+error[NK1341]: `old` is no package: `src/old/` is called `ignore` in `[directories]`, so nothing in it is read.
+  --> src/main.nika:1:1
+   |
+ 1 | use old
+   | ^^^^^^^
+   |
+   = help: Remove the row `"src/old" = "ignore"` from `nikaia.toml` to use it as a package.
+== check src/main.nika
+ok: false
+error[NK1341]: `pages` is no package: `src/pages/` is called `resources` in `[directories]`, so it holds files and no code.
+  --> src/main.nika:1:1
+   |
+ 1 | use pages
+   | ^^^^^^^^^
+   |
+   = help: Read a file of it with `asset("src/pages/…")`, or remove the row from `nikaia.toml` to use it as a package.
+== check src/main.nika
+ok: false
+error[NK1341]: `old::deep` is no package: `src/old/` is called `ignore` in `[directories]`, so nothing in it is read.
+  --> src/main.nika:1:1
+   |
+ 1 | use old::deep
+   | ^^^^^^^^^^^^^
+   |
+   = help: Remove the row `"src/old" = "ignore"` from `nikaia.toml` to use it as a package.

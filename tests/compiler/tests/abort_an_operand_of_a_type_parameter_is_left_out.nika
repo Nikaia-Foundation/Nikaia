@@ -2,7 +2,7 @@
 // D8) whose operands have a type parameter's type stops with the claim as it
 // was written and no operand line: such an operand is not `Debug` in the
 // generated Rust, so it is left out of the message rather than refused
-// (ADR-269 D2). Moved from the `nikaia-std` unit test
+// (ADR-contracts-v1 D1). Moved from the `nikaia-std` unit test
 // `abort::tests::an_operand_prints_where_it_can` (#2167).
 use std::env
 use std::fs

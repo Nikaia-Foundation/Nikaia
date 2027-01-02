@@ -1,6 +1,6 @@
 // A method on a whole number read out of a list changes nothing of the list:
 // `self.row.ks[i].checked_add(x)` in another type's method leaves the found
-// rule of `Row`, that its two lists are as long as each other (ADR-369 D4).
+// rule of `Row`, that its two lists are as long as each other (ADR-contracts-v1 D21).
 
 struct Row {
 	cols: Vec[i64],

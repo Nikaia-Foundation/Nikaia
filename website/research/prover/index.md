@@ -4,7 +4,7 @@ The compiler proves claims about a program while it builds it. An index it
 proves to stay inside its list, or an arithmetic step it proves not to
 overflow, needs no check at run time. An `assert` it proves costs nothing when
 the program runs, and by default an `assert` it cannot prove refuses the
-program ([ADR-380](/docs/specification/adr/adr-380.html)). The solver behind this is not taken on
+program ([ADR-contracts-v1](/docs/specification/adr/adr-contracts-v1.html)). The solver behind this is not taken on
 trust, because a small checker replays a certificate for every proof before a
 check is dropped ([ADR-270](/docs/specification/adr/adr-270.html) D5).
 
@@ -211,8 +211,8 @@ where that one gives up, and checks the proof of either before it uses it. How t
 
 The prover reads what the code already says, such as comparisons and guards,
 the lengths of lists, loop bounds, what a called function promises, and the
-rule a type states about its fields ([ADR-269](/docs/specification/adr/adr-269.html) D9,
-[ADR-prover-stated-facts-v1](/docs/specification/adr/adr-prover-stated-facts-v1.html), [ADR-369](/docs/specification/adr/adr-369.html)). It reads loops
+rule a type states about its fields ([ADR-contracts-v1](/docs/specification/adr/adr-contracts-v1.html) D8, D18-D24,
+[ADR-prover-stated-facts-v1](/docs/specification/adr/adr-prover-stated-facts-v1.html)). It reads loops
 through invariants it finds itself, so for the loops it covers nobody has to
 write one ([ADR-prover-loops-v1](/docs/specification/adr/adr-prover-loops-v1.html) D3).
 
@@ -274,9 +274,9 @@ how much from the solver.
 
 A proof that holds today and fails after an unrelated edit turns a
 refactoring into a puzzle. Several decisions aim at this. A refutation names
-the values that break the claim ([ADR-269](/docs/specification/adr/adr-269.html) D8). The message
+the values that break the claim ([ADR-contracts-v1](/docs/specification/adr/adr-contracts-v1.html) D7). The message
 for an unproved claim says that not proved is not false
-([ADR-380](/docs/specification/adr/adr-380.html)). The solver's search may differ between
+([ADR-contracts-v1](/docs/specification/adr/adr-contracts-v1.html)). The solver's search may differ between
 machines, but what one machine proved is recorded in the committed
 `nikaia.proofs` and is not rejected by another ([ADR-270](/docs/specification/adr/adr-270.html)
 D4, D19-D22). The question is how often a proof is lost through an edit that
@@ -474,10 +474,10 @@ programs above it.
 
 | Idea | Recorded in |
 | :--- | :--- |
-| An `assert` is a contract, proved where possible and a refused program where not | [ADR-269](/docs/specification/adr/adr-269.html), [ADR-380](/docs/specification/adr/adr-380.html) |
+| An `assert` is a contract, proved where possible and a refused program where not | [ADR-contracts-v1](/docs/specification/adr/adr-contracts-v1.html) D3, D29 |
 | A check is dropped only where a proof shows it cannot fail | [ADR-prover-checks-v2](/docs/specification/adr/adr-prover-checks-v2.html) |
 | What a grammar matched and what a callee promises are facts | [ADR-prover-stated-facts-v1](/docs/specification/adr/adr-prover-stated-facts-v1.html), [ADR-359](/docs/specification/adr/adr-359.html) |
-| A type's rule about its fields is proved where values are built and known where they are read | [ADR-369](/docs/specification/adr/adr-369.html) |
+| A type's rule about its fields is proved where values are built and known where they are read | [ADR-contracts-v1](/docs/specification/adr/adr-contracts-v1.html) |
 | A pure `bool` call is a property the prover knows by name | [ADR-381](/docs/specification/adr/adr-381.html) |
 | A loop is a problem in Horn clauses, and invariants are found, checked, and may be proposed from outside | [ADR-prover-loops-v1](/docs/specification/adr/adr-prover-loops-v1.html) |
 | A function says what it keeps and changes, and a view of a value forbids changing it | [ADR-views-v5](/docs/specification/adr/adr-views-v5.html) |

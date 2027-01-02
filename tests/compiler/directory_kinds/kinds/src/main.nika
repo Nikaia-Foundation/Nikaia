@@ -1,0 +1,9 @@
+comptime PAGE = greeting(asset("src/pages/index.txt"))
+
+fn greeting(text: String) -> String {
+	return f"<{text.trim()}>"
+}
+
+fn main() throws {
+	println(PAGE)
+}

@@ -8,7 +8,7 @@ bounds in tests/a_row_that_may_leave_its_flat_list_is_checked.nika: 67 indexes, 
     57  self.size[k]         proved
     58  self.lits[from + j]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
     58  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
-    81  self.size[k] += 1    checked: a parameter no precondition bounds, of a function no body of the package calls: an `assert` at the top of the function makes it one (ADR-269 D5)
+    81  self.size[k] += 1    checked: a parameter no precondition bounds, of a function no body of the package calls: an `assert` at the top of the function makes it one (ADR-contracts-v1 D4)
     81  self.size[k]         proved
     88  self.start[k]        proved
     90  self.size[k]         proved
@@ -19,7 +19,7 @@ bounds in tests/a_row_that_may_leave_its_flat_list_is_checked.nika: 67 indexes, 
    122  self.lits[from + j]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
    122  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
    151  self.start[k]        proved
-   153  self.size[k]         checked: a parameter no precondition bounds, of a name defined more than once in the file: an `assert` at the top of the function makes it one (ADR-269 D5)
+   153  self.size[k]         checked: a parameter no precondition bounds, of a name defined more than once in the file: an `assert` at the top of the function makes it one (ADR-contracts-v1 D4)
    154  self.lits[from + j]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
    154  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
    178  self.start[k]        proved
@@ -28,7 +28,7 @@ bounds in tests/a_row_that_may_leave_its_flat_list_is_checked.nika: 67 indexes, 
    189  self.lits[from + j]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
    189  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
    217  self.start[k]        proved
-   219  self.size[k]         checked: a parameter no precondition bounds, of a name defined more than once in the file: an `assert` at the top of the function makes it one (ADR-269 D5)
+   219  self.size[k]         checked: a parameter no precondition bounds, of a name defined more than once in the file: an `assert` at the top of the function makes it one (ADR-contracts-v1 D4)
    220  self.lits[from + j]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
    220  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
    246  self.start[k]        proved

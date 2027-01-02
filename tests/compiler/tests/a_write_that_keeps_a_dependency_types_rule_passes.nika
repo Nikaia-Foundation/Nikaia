@@ -1,5 +1,5 @@
 // A write to a `pub` field of a type of a dependency keeps the rule the
-// type publishes (ADR-369 D2, #2766): `l.v = x` under the guard
+// type publishes (ADR-contracts-v1 D19, #2766): `l.v = x` under the guard
 // `0 <= x && x <= 10` proves `level::Level`'s rule, a write in `put` is a
 // precondition of `put` its caller proves, and `l.v = 3` proves it as
 // written.

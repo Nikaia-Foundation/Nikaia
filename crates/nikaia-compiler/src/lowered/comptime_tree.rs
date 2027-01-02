@@ -299,22 +299,22 @@ pub fn comptime_drop_readers(items: &mut Vec<Spanned<Item>>, words: &winnow_gram
         match item.node {
             Item::Impl { trait_name, target, ref methods, words: said, bounds, trait_args, generics, types } => {
                 let mut left: Vec<Spanned<Item>> = vec![];
-                for method in methods.iter() { if comptime_reads_any(words, &method.node, gone) { comptime_note_own(words, &method.node, &mut dropped); } else { left.push(method.clone()); } }
+                for method in methods.iter() { if comptime_reads_any(words, &method.node, gone) { comptime_note_own(words, &method.node, ".", &mut dropped); } else { left.push(method.clone()); } }
                 let node = Item::Impl { trait_name, target, methods: left, words: said, bounds, trait_args, generics, types };
                 kept.push(Spanned { node, span: item.span, doc: item.doc, attributes: item.attributes });
             },
-            other => { if comptime_reads_any(words, &other, gone) { comptime_note_own(words, &other, &mut dropped); } else { kept.push(Spanned { node: other, span: item.span, doc: item.doc, attributes: item.attributes }); } },
+            other => { if comptime_reads_any(words, &other, gone) { comptime_note_own(words, &other, "", &mut dropped); } else { kept.push(Spanned { node: other, span: item.span, doc: item.doc, attributes: item.attributes }); } },
         }
     }
     items.extend(kept);
     dropped
 }
 
-pub(crate) fn comptime_note_own(words: &winnow_grammar::InternerContext, item: &Item, dropped: &mut Vec<String>) {
+pub(crate) fn comptime_note_own(words: &winnow_grammar::InternerContext, item: &Item, mark: &str, dropped: &mut Vec<String>) {
     match item {
         Item::Fn { name, .. } => {
             let name = *name;
-            if name.is_some() { dropped.push(a_symbols_text(words, std::convert::identity(name))); }
+            if name.is_some() { dropped.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = mark, __nikaia_f1 = a_symbols_text(words, std::convert::identity(name))] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1)); }
         },
         _ => { },
     }
@@ -346,6 +346,14 @@ pub(crate) fn comptime_names_read(body: &Block, args: &[FnArg], words: &winnow_g
     let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in_block(body, words, &mut named);
     for name in named.iter() { if called.contains(nikaia_std::index::as_text(&name)) || !bound.contains(nikaia_std::index::as_text(&name)) { out.insert(nikaia_std::block::Text::from(name.to_string())); } }
+    for each in visited_in_block(body) {
+        match each {
+            Expr::MethodCall { method, .. } => { let method = *method; out.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(method)] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0)); },
+            Expr::SafeMethod { method, .. } => { let method = *method; out.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(method)] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0)); },
+            Expr::Path(path, _) => { if path.len() == 2 { out.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }), __nikaia_f1 = words.resolve(*unsafe { nikaia_std::proven::read(&path, (1) as usize) })] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)); } },
+            _ => { },
+        }
+    }
 }
 
 pub(crate) fn comptime_names_bound(body: &Block, args: &[FnArg], words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
@@ -608,9 +616,10 @@ pub(crate) fn comptime_piece(item: &Spanned<Item>, words: &winnow_grammar::Inter
             comptime_reach_fn_surely(words, &item.node, &mut certain, &mut called);
             sure = Some(certain);
         },
-        Item::Enum { name, variants, .. } => {
+        Item::Enum { name, generics, variants, .. } => {
             let name = *name;
             names.push(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+            comptime_reach_generics(words, generics, &mut reads);
             for variant in variants.iter() {
                 comptime_reach_attributes(words, &variant.attributes, &mut reads);
                 match &variant.fields {
@@ -656,17 +665,25 @@ pub(crate) fn comptime_piece(item: &Spanned<Item>, words: &winnow_grammar::Inter
             }
             sure = Some(certain);
         },
-        Item::Trait { name, methods, .. } => {
+        Item::Trait { name, methods, requires, .. } => {
             let name = *name;
             names.push(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+            comptime_reach_generics(words, requires, &mut reads);
             for method in methods.iter() {
                 comptime_reach_attributes(words, &method.attributes, &mut reads);
                 comptime_reach_declared(words, &method.node, &mut reads);
             }
         },
         Item::Extern { declarations, opaque, .. } => {
-            for declared in declarations.iter() { comptime_reach_declared(words, &declared.node, &mut reads); }
-            for kind in opaque.iter() { comptime_reach_symbol(words, kind.node.released_by, &mut reads); }
+            names.push(String::from("extern"));
+            names.reserve(declarations.iter().size_hint().0); for declared in declarations.iter() {
+                names.push(nikaia_std::block::Text::from(words.resolve(declared.node.name).to_string()));
+                comptime_reach_declared(words, &declared.node, &mut reads);
+            }
+            names.reserve(opaque.iter().size_hint().0); for kind in opaque.iter() {
+                names.push(nikaia_std::block::Text::from(words.resolve(kind.node.name).to_string()));
+                comptime_reach_symbol(words, kind.node.released_by, &mut reads);
+            }
         },
         Item::Test { name, body } => {
             names.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "test {}", __nikaia_f0));
@@ -1503,16 +1520,42 @@ pub fn comptime_lowered_units<H: ComptimeLowerHost>(host: &H, entry: i64, contra
     rust.push_str(&host.preamble());
     rust.push('\n');
     let mut known = contracts.clone();
-    for (name, own) in packages.iter() { absorb_into(&mut known, Some(name), &collections::BTreeMap::new(), own); }
+    comptime_absorbed(&mut known, (home).as_deref(), packages);
     for at in beside.iter() {
         let at = *at;
         let body = match host.emit_unit(at, &beside, &known, at == entry, Some(rust.as_bytes().len() as i64)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         rust.push_str(&body);
         rust.push('\n');
     }
-    rust.push_str(&match comptime_dependency_modules(host, packages) { Some(__nikaia_value) => __nikaia_value, None => return None });
+    let mut all = packages.copy_owned();
+    if home.is_some() {
+        let name = nikaia_std::index::or(match home.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into());
+        { use ::core::fmt::Write as _; let _ = rust.write_fmt(format_args!("pub mod {} {{\n#[allow(unused_imports)]\npub use crate::*;\n}}\n", name)); };
+        all.insert(name, contracts.clone());
+    }
+    rust.push_str(&match comptime_package_modules(host, packages, &all) { Some(__nikaia_value) => __nikaia_value, None => return None });
     rust.push_str("\nconst __NIKAIA_SITES: &[nikaia_std::abort::Site] = &[];\n");
     Some(rust)
+}
+
+pub fn comptime_absorbed(ledger: &mut Ledger, reader: Option<&str>, packages: &collections::BTreeMap<String, Ledger>) {
+    let mut renames: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    if reader.is_some() {
+        renames.insert(nikaia_std::index::or(match reader {
+            Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+            None => None,
+        }, || "".into()), String::from(""));
+    }
+    for (name, own) in packages.iter() {
+        if nikaia_std::index::or(match reader {
+            Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+            None => None,
+        }, || "".into()) == *name { continue; }
+        absorb_into(ledger, Some(name), &renames, own);
+    }
 }
 
 pub fn comptime_without_foreign(items: &mut Vec<Spanned<Item>>, words: &winnow_grammar::InternerContext, runs: &mut impl ::core::ops::FnMut(&str) -> bool) {
@@ -1550,16 +1593,21 @@ pub(crate) fn comptime_runs(item: &Item, words: &winnow_grammar::InternerContext
     }
 }
 
-pub fn comptime_dependency_modules<H: ComptimeLowerHost>(host: &H, packages: &collections::BTreeMap<String, Ledger>) -> Option<String> {
+pub fn comptime_dependency_modules<H: ComptimeLowerHost>(host: &H, packages: &collections::BTreeMap<String, Ledger>) -> Option<String> { comptime_package_modules(host, packages, packages) }
+
+pub(crate) fn comptime_package_modules<H: ComptimeLowerHost>(host: &H, packages: &collections::BTreeMap<String, Ledger>, all: &collections::BTreeMap<String, Ledger>) -> Option<String> {
     let mut rust: String = String::from("");
     for (name, own) in packages.iter() {
         let wanted: Option<String> = Some(nikaia_std::block::Text::from(name.to_string()));
+        let mut known = own.clone();
+        comptime_absorbed(&mut known, (wanted).as_deref(), all);
         let theirs: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match 0..host.unit_count() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&u| { host.package_of(u) == wanted }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         { use ::core::fmt::Write as _; let _ = rust.write_fmt(format_args!("pub mod {} {{\n#[allow(unused_imports)]\nuse nikaia_std::prelude::*;\n", name)); };
+        for other in all.keys() { if ::core::convert::AsRef::<str>::as_ref(&(other)) != ::core::convert::AsRef::<str>::as_ref(&(name)) { { use ::core::fmt::Write as _; let _ = rust.write_fmt(format_args!("#[allow(unused_imports)]\nuse crate::{};\n", other)); }; } }
         rust.push_str(COMPTIME_BLOCK_TYPES);
         for at in theirs.iter() {
             let at = *at;
-            let body = match host.emit_unit(at, &theirs, own, false, None) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let body = match host.emit_unit(at, &theirs, &known, false, None) { Some(__nikaia_value) => __nikaia_value, None => return None };
             rust.push_str(&body);
             rust.push('\n');
         }
@@ -1723,7 +1771,8 @@ pub trait ComptimeComputeHost {
     fn file_words(&self, at: i64) -> &winnow_grammar::InternerContext;
     fn file_items(&self, at: i64) -> &[Spanned<Item>];
     fn library(&self) -> &Ledger;
-    fn constants_of_files(&self) -> collections::BTreeSet<String>;
+    fn file_package(&self, at: i64) -> Option<String>;
+    fn unit_project(&self, unit: i64) -> String;
     fn constants_of_units(&self, units: &[i64]) -> collections::BTreeSet<String>;
     fn drop_readers(&self, unit: i64, gone: &collections::BTreeSet<String>) -> Vec<String>;
     fn value_fn_names(&self, unit: i64) -> collections::BTreeSet<String>;
@@ -1797,6 +1846,111 @@ pub const COMPTIME_VALUE_DIR: &str = "comptime-value";
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn comptime_name_seen_from(name: &str, from: Option<&str>, to: Option<&str>) -> String {
+    if from == to || name.starts_with('.') { return nikaia_std::block::Text::from(name.to_string()); }
+    let of = nikaia_std::index::or(match from {
+        Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+        None => None,
+    }, || "".into());
+    let (package, own) = match name.split_once("::") { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1) };
+    if ::core::convert::AsRef::<str>::as_ref(&(package)) == ::core::convert::AsRef::<str>::as_ref(&(nikaia_std::index::or(match to {
+        Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+        None => None,
+    }, || "".into()))) { return nikaia_std::block::Text::from(own.to_string()); }
+    nikaia_std::block::Text::from(name.to_string())
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn comptime_value_seen_from<H: ComptimeComputeHost>(host: &H, value: &BuildValue, from: Option<&str>, to: Option<&str>) -> BuildValue {
+    if from == to { return value.clone(); }
+    let mut declared: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for at in 0..host.file_count() { if (match (&(host.file_package(at)), &(from)) { (__left, __right) => (match (__left, __right) { (Some(__x0), Some(__y0)) => ::core::convert::AsRef::<str>::as_ref(__x0) == ::core::convert::AsRef::<str>::as_ref(__y0), (None, None) => true, _ => false }) }) { declared.extend(host.file_items(at).iter().map(move |item| { comptime_declared_as(&item.node, host.file_words(at)) })); } }
+    bt_seen_from(value, &nikaia_std::index::or(match from {
+        Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+        None => None,
+    }, || "".into()), &nikaia_std::index::or(match to {
+        Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+        None => None,
+    }, || "".into()), &declared)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn comptime_known_there<H: ComptimeComputeHost>(host: &H, home: Option<&str>, there: Option<&str>, name: &str, known: &mut impl ::core::ops::FnMut(&str) -> Option<BuildValue>) -> Option<BuildValue> {
+    let held = match known(&comptime_name_seen_from(name, there, home)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    Some(comptime_value_seen_from(host, &held, home, there))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn comptime_gone_there<H: ComptimeComputeHost>(host: &H, at: i64, home: Option<&str>, gone: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
+    let there = host.file_package(at);
+    let aliases = aliases_of(host.file_items(at), host.file_words(at));
+    let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for name in gone.iter() {
+        let theirs = comptime_name_seen_from(name, home, (there).as_deref());
+        let (package, own) = match theirs.split_once("::") { Some(__nikaia_value) => __nikaia_value, None => {
+            out.insert(theirs);
+            continue;
+        } };
+        for (alias, of) in aliases.iter() { if ::core::convert::AsRef::<str>::as_ref(&(of)) == ::core::convert::AsRef::<str>::as_ref(&(package)) { out.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = alias, __nikaia_f1 = own] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)); } }
+        out.insert(theirs);
+    }
+    out
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn comptime_derived_together<H: ComptimeComputeHost>(host: &H, units: &[i64], home: Option<&str>, packages: &mut collections::BTreeMap<String, Ledger>) {
+    let projects: collections::BTreeSet<String> = units.iter().copied().map(move |u| { host.unit_project(u) }).collect();
+    for project in projects.iter() {
+        let mut members: collections::BTreeMap<String, Vec<i64>> = collections::BTreeMap::new();
+        for unit in units.iter() {
+            let unit = *unit;
+            let name = match host.unit_package(unit) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if host.unit_project(unit) == *project {
+                let mut theirs = nikaia_std::index::or(members.remove(nikaia_std::index::as_text(&name)), || vec![].into());
+                theirs.push(unit);
+                members.insert(name, theirs);
+            }
+        }
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match members.keys() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |name| {
+            ::core::convert::AsRef::<str>::as_ref(&(name)) == ::core::convert::AsRef::<str>::as_ref(&(nikaia_std::index::or(match home {
+                Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+                None => None,
+            }, || "".into())))
+        }) { __nikaia_found = false; break; } } __nikaia_found } } }) { continue; }
+        let mut all = packages.copy_owned();
+        for (name, theirs) in members.iter() {
+            let mut start = host.derived(theirs, &collections::BTreeMap::new());
+            ledger_before_its_calls(&mut start);
+            all.insert(nikaia_std::block::Text::from(name.to_string()), start);
+        }
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for (name, theirs) in members.iter() {
+                let before = match all.remove(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let after = host.derived(theirs, &all);
+                changed = changed || before != after;
+                all.insert(nikaia_std::block::Text::from(name.to_string()), after);
+            }
+        }
+        for (name, _) in members.iter() {
+            if nikaia_std::index::or(match home {
+                Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+                None => None,
+            }, || "".into()) != *name { packages.insert(nikaia_std::block::Text::from(name.to_string()), match all.remove(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue }); }
+        }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bound: &str, value: &Expr, ty: &Ty, known: &mut dyn ::core::ops::FnMut(&str) -> Option<BuildValue>, typed: &mut dyn ::core::ops::FnMut(&str) -> Option<Ty>, answered: &mut String) -> CheckComputed {
     #[allow(unused_mut)] let mut not_here = |why: &str| -> CheckComputed { CheckComputed::NotHere(nikaia_std::block::Text::from(why.to_string())) };
@@ -1818,25 +1972,40 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
         },
         Some(sub) => sub,
     };
+    let home = host.file_package(here);
     let mut units: Vec<i64> = vec![];
+    let mut carried: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut declared: collections::BTreeSet<String> = collections::BTreeSet::new();
     for at in 0..host.file_count() {
+        let there = host.file_package(at);
+        let own = there == home;
         let unit: Option<i64> = match at == here {
             true => Some(sub),
-            false => host.unit_without_its_constants(at, bound, &mut &mut *known, &mut &mut *typed),
+            false => host.unit_without_its_constants(at, &if own { nikaia_std::block::Text::from(bound.to_string()) } else { String::from("") }, &mut |name| { comptime_known_there(host, (home).as_deref(), (there).as_deref(), name, &mut &mut *known) }, &mut |name| { if own { typed(name) } else { None } }),
         };
-        match unit {
-            None => { return not_here(COMPTIME_NOT_CARRIED); },
-            Some(unit) => { units.push(unit); },
-        }
+        let made = match unit { Some(__nikaia_value) => __nikaia_value, None => return not_here(COMPTIME_NOT_CARRIED) };
+        units.push(made);
+        carried.extend(host.constants_of_units(&vec![made]).iter().map(|name| { comptime_name_seen_from(name, (there).as_deref(), (home).as_deref()) }));
+        let mut theirs: collections::BTreeSet<String> = collections::BTreeSet::new();
+        comptime_constants_of(host.file_items(at), host.file_words(at), &mut theirs);
+        declared.extend(theirs.iter().map(|name| { comptime_name_seen_from(name, (there).as_deref(), (home).as_deref()) }));
     }
-    let carried = host.constants_of_units(&units);
-    let declared = host.constants_of_files();
     let absent: collections::BTreeSet<String> = declared.difference(&carried).map(|s| { nikaia_std::block::Text::from(s.to_string()) }).collect();
-    let gone = comptime_readers_dropped(units.len() as i64, absent.copy_owned(), &mut |at, gone| { host.drop_readers(*(&units[nikaia_std::index::at(at)]), gone) });
+    let project = host.unit_project(*(&units[nikaia_std::index::at(here)]));
+    let others: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(&__nikaia_item, |&u| { host.unit_package(u).is_some() && host.unit_package(u) != home && host.unit_project(u) != project }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let whole: Vec<Vec<ComptimePiece>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, move |u| { host.unit_pieces(u) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let within = comptime_reach_kept(&whole);
+    for (unit, kept) in units.iter().copied().zip(within.iter()) { if !others.contains(&unit) { host.keep_items(unit, kept); } }
+    let gone = comptime_readers_dropped(units.len() as i64, absent.copy_owned(), &mut |at, gone| {
+        let there = host.file_package(at);
+        let dropped = host.drop_readers(*(&units[nikaia_std::index::at(at)]), &comptime_gone_there(host, at, (home).as_deref(), gone));
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match dropped.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { comptime_name_seen_from(name, (there).as_deref(), (home).as_deref()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
+    });
     let left_out: collections::BTreeSet<String> = gone.difference(&absent).map(|s| { nikaia_std::block::Text::from(s.to_string()) }).collect();
-    let named = host.value_fn_names(*(&units[nikaia_std::index::at(here)]));
+    let aliases = aliases_of(host.file_items(here), host.file_words(here));
+    let named: collections::BTreeSet<String> = host.value_fn_names(*unsafe { nikaia_std::proven::read(&units, (here) as usize) }).iter().map(|name| { unaliased_in(&aliases, name) }).collect();
     if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match named.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { left_out.contains(nikaia_std::index::as_text(&name)) || absent.contains(nikaia_std::index::as_text(&name)) && known(name).is_none() }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
-        let ahead = comptime_worked_out_ahead(host, bound, &absent, &mut &mut *known, &mut &mut *typed);
+        let ahead = comptime_worked_out_ahead(host, (home).as_deref(), bound, &absent, &mut &mut *known, &mut &mut *typed);
         if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ahead.keys() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |name| { known(name).is_some() }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return not_here("It reads a `comptime` that can't be computed before it: one that reads it in turn"); }
         #[allow(unused_mut)] let mut known = |name: &str| {
             nikaia_std::index::or_maybe(known(name), || match ahead.get(nikaia_std::index::as_text(&name)) {
@@ -1846,8 +2015,6 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
         };
         return comptime_computed(host, here, bound, value, ty, &mut known, &mut &mut *typed, answered);
     }
-    let home = host.unit_package(*unsafe { nikaia_std::proven::read(&units, (here) as usize) });
-    let others: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(&__nikaia_item, |&u| { host.unit_package(u).is_some() && host.unit_package(u) != home }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let mut packages = host.by_package(&others);
     for name in packages.keys() { host.trace(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 29 + nikaia_std::block::room(__nikaia_f0), "{} derived for a build-time run", __nikaia_f0)); }
     match comptime_shipped_disagreement(host, &packages) {
@@ -1865,6 +2032,9 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
             reached.push(*unsafe { nikaia_std::proven::read(&units, (at) as usize) });
         } else if ((at) as usize) < pieces.len() && comptime_unit_carries(unsafe { nikaia_std::proven::read(&pieces, (at) as usize) }, unsafe { nikaia_std::proven::read(&kept, (at) as usize) }) { reached.push(*unsafe { nikaia_std::proven::read(&units, (at) as usize) }); }
     }
+    let met: collections::BTreeSet<String> = reached.iter().copied().filter_map(move |u| { host.unit_package(u) }).collect();
+    packages.retain(|name, _| { met.contains(nikaia_std::index::as_text(&name)) });
+    comptime_derived_together(host, &reached, (home).as_deref(), &mut packages);
     let unit_refs: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match reached.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(&__nikaia_item, |&u| { host.unit_package(u) == home }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let derived = host.derived(&unit_refs, &packages);
     match comptime_forbidden_because(&derived) {
@@ -2007,22 +2177,24 @@ pub(crate) fn comptime_driven<H: ComptimeComputeHost>(host: &H, units: &[i64], h
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn comptime_worked_out_ahead<H: ComptimeComputeHost>(host: &H, bound: &str, absent: &collections::BTreeSet<String>, known: &mut dyn ::core::ops::FnMut(&str) -> Option<BuildValue>, typed: &mut dyn ::core::ops::FnMut(&str) -> Option<Ty>) -> collections::BTreeMap<String, BuildValue> {
+pub(crate) fn comptime_worked_out_ahead<H: ComptimeComputeHost>(host: &H, home: Option<&str>, bound: &str, absent: &collections::BTreeSet<String>, known: &mut dyn ::core::ops::FnMut(&str) -> Option<BuildValue>, typed: &mut dyn ::core::ops::FnMut(&str) -> Option<Ty>) -> collections::BTreeMap<String, BuildValue> {
     let mut ahead: collections::BTreeMap<String, BuildValue> = collections::BTreeMap::new();
-    let entered = host.enter_ahead(bound);
+    let own = comptime_name_seen_from(bound, home, None);
+    let entered = host.enter_ahead(&own);
     if !entered { return ahead; }
     for at in 0..host.file_count() {
+        let there = host.file_package(at);
         for item in host.comptimes_of(at) {
             let named = &item.name;
-            if !absent.contains(nikaia_std::index::as_text(&named)) || host.is_ahead(named) { continue; }
-            let folded = host.folded(at, &item.value, &mut &mut *known);
+            if !absent.contains(nikaia_std::index::as_text(&(comptime_name_seen_from(named, (there).as_deref(), home)))) || host.is_ahead(&comptime_name_seen_from(named, (there).as_deref(), None)) { continue; }
+            let folded = host.folded(at, &item.value, &mut |name| { comptime_known_there(host, home, (there).as_deref(), name, &mut &mut *known) });
             let worked: Option<BuildValue> = match folded {
                 None => match item.ty {
                     None => None,
                     Some(ref written) => {
                         let ty = host.ty_of(at, written);
                         let mut answered: String = String::from("");
-                        match comptime_computed(host, at, named, &item.value, &ty, &mut &mut *known, &mut &mut *typed, &mut answered) {
+                        match comptime_computed(host, at, named, &item.value, &ty, &mut |name| { comptime_known_there(host, home, (there).as_deref(), name, &mut &mut *known) }, &mut |name| { if (match (&(there), &(home)) { (__left, __right) => (match (__left, __right) { (Some(__x0), Some(__y0)) => ::core::convert::AsRef::<str>::as_ref(__x0) == ::core::convert::AsRef::<str>::as_ref(__y0), (None, None) => true, _ => false }) }) { typed(name) } else { None } }, &mut answered) {
                             CheckComputed::Value(value) => Some(value),
                             _ => None,
                         }
@@ -2031,10 +2203,10 @@ pub(crate) fn comptime_worked_out_ahead<H: ComptimeComputeHost>(host: &H, bound:
                 Some(value) => Some(value),
             };
             let value = match worked { Some(__nikaia_value) => __nikaia_value, None => continue };
-            ahead.insert(nikaia_std::block::Text::from(named.to_string()), value);
+            ahead.insert(comptime_name_seen_from(named, (there).as_deref(), home), comptime_value_seen_from(host, &value, (there).as_deref(), home));
         }
     }
-    host.leave_ahead(bound);
+    host.leave_ahead(&own);
     ahead
 }
 

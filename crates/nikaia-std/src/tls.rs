@@ -3,8 +3,9 @@
 //! D7).
 //!
 //! `net::Tls` is what `tls:` takes: a server's certificate and key read from
-//! PEM files (`Tls::files`), or a client's trust in one certificate besides
-//! the system's roots (`Tls::trusting`). A [`Session`] is one connection's
+//! PEM files (`Tls::files`), or a client's trust: in the system's roots alone
+//! (`Tls::system`) or in one certificate besides them (`Tls::trusting`). A
+//! [`Session`] is one connection's
 //! `rustls` state, driven here by the same readiness waits a plain socket uses
 //! ([`crate::rt::io`]), so a handshake, a read and a write give the thread up
 //! where the kernel says *not yet* at every `user-pool`.
@@ -85,6 +86,18 @@ fn certificates(file: &str) -> Result<Vec<CertificateDer<'static>>, IoError> {
     Ok(chain)
 }
 
+/// A client's config that trusts `roots`.
+fn client_of(roots: rustls::RootCertStore) -> Result<Tls, IoError> {
+    let config = rustls::ClientConfig::builder_with_provider(provider())
+        .with_safe_default_protocol_versions()
+        .map_err(|error| IoError::Other(format!("TLS: {error}")))?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    Ok(Tls {
+        side: Side::Client(Arc::new(config)),
+    })
+}
+
 impl Tls {
     /// **A server's TLS**: the certificate chain and the private key, each read
     /// from a PEM file. The errors name the file and what is wrong with it.
@@ -118,14 +131,28 @@ impl Tls {
                 about(certificate, format!("not a usable certificate ({error})"))
             })?;
         }
-        let config = rustls::ClientConfig::builder_with_provider(provider())
-            .with_safe_default_protocol_versions()
-            .map_err(|error| IoError::Other(format!("TLS: {error}")))?
-            .with_root_certificates(roots)
-            .with_no_client_auth();
-        Ok(Tls {
-            side: Side::Client(Arc::new(config)),
-        })
+        client_of(roots)
+    }
+
+    /// **A client's TLS for a public host**: it trusts the system's roots and
+    /// nothing else (D7). A system whose root store gives no certificate is
+    /// the error, with what the store said: a client that trusts nobody
+    /// would refuse every server for a reason that is not the server's.
+    pub async fn system() -> Result<Tls, IoError> {
+        let found = rustls_native_certs::load_native_certs();
+        let mut roots = rustls::RootCertStore::empty();
+        for root in found.certs {
+            let _ = roots.add(root);
+        }
+        if roots.is_empty() {
+            let said: Vec<String> = found.errors.iter().map(ToString::to_string).collect();
+            let mut why = String::from("TLS: the system has no root certificates");
+            if !said.is_empty() {
+                why.push_str(&format!(" ({})", said.join("; ")));
+            }
+            return Err(IoError::Other(why));
+        }
+        client_of(roots)
     }
 
     /// The server half, for `net::listen`.
@@ -133,7 +160,7 @@ impl Tls {
         match self.side {
             Side::Server(config) => Ok(config),
             Side::Client(_) => Err(IoError::Other(
-                "a listener takes `net::Tls::files`, not `net::Tls::trusting`".into(),
+                "a listener takes `net::Tls::files`, not a client's `net::Tls`".into(),
             )),
         }
     }
@@ -143,7 +170,8 @@ impl Tls {
     pub(crate) fn client(self, address: &str) -> Result<Session, IoError> {
         let Side::Client(config) = self.side else {
             return Err(IoError::Other(
-                "`net::connect` takes `net::Tls::trusting`, not `net::Tls::files`".into(),
+                "`net::connect` takes `net::Tls::trusting` or `net::Tls::system`, not `net::Tls::files`"
+                    .into(),
             ));
         };
         let host = address.rsplit_once(':').map_or(address, |(host, _)| host);

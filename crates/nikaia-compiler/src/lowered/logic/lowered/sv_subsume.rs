@@ -216,6 +216,7 @@ impl SvSat {
     }
     #[inline(always)]
     pub(crate) fn inproc_retry(&mut self, c: i64) {
+        self.inproc.changed_given += 1;
         for k in 0..*(&self.arena[nikaia_std::index::at(c)]) as i64 {
             let __nikaia_held_1 = sv_sat_var(*(&self.arena[nikaia_std::index::at(c + 3 + k)]));
             { let __nikaia_stored = false; (self.inproc.tried)[nikaia_std::index::at(__nikaia_held_1)] = __nikaia_stored; }

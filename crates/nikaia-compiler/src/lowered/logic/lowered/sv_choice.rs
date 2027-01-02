@@ -14,6 +14,11 @@ pub(crate) struct SvChoice<'a> {
     pub(crate) breaks: Vec<SvBreak>,
     pub(crate) sought: bool,
     pub(crate) miter: SvMiterRun<'a>,
+    pub(crate) branch: String,
+    pub(crate) twins: SvTwinPlan,
+    pub(crate) read: i64,
+    pub(crate) asked: bool,
+    pub(crate) rewritten: bool,
     pub(crate) text: String,
 }
 impl<'a> SvChoice<'a> {
@@ -23,7 +28,7 @@ impl<'a> SvChoice<'a> {
 #[automatically_derived]
 impl<'a> nikaia_std::block::DeepSize for SvChoice<'a> {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.breaks) + nikaia_std::__nikaia_deep_size!(self.sought) + nikaia_std::__nikaia_deep_size!(self.miter) + nikaia_std::__nikaia_deep_size!(self.text)
+        nikaia_std::__nikaia_deep_size!(self.breaks) + nikaia_std::__nikaia_deep_size!(self.sought) + nikaia_std::__nikaia_deep_size!(self.miter) + nikaia_std::__nikaia_deep_size!(self.branch) + nikaia_std::__nikaia_deep_size!(self.twins) + nikaia_std::__nikaia_deep_size!(self.read) + nikaia_std::__nikaia_deep_size!(self.asked) + nikaia_std::__nikaia_deep_size!(self.rewritten) + nikaia_std::__nikaia_deep_size!(self.text)
     }
 }
 
@@ -34,9 +39,22 @@ impl SvProfile {
         if self.colours == self.occurring { return String::from("each literal has a colour of its own"); }
         String::from("")
     }
+    pub(crate) fn is_of_gates(&self) -> bool { self.clauses > 0 && 100 * self.in_gates >= SV_GATES_SHARE * self.clauses }
+    pub(crate) fn in_groups(&self) -> i64 { self.group_twos + self.exactly_ones }
+    pub(crate) fn is_of_domains(&self) -> bool { self.clauses > 0 && 100 * self.in_groups() >= SV_DOMAINS_SHARE * self.clauses }
+    pub(crate) fn is_of_covered_domains(&self) -> bool { self.exact_vars > 0 && 100 * self.exact_vars >= SV_DOMAINS_VARS * self.vars && 100 * self.two >= SV_DOMAINS_TWOS * (self.clauses - self.exactly_ones) }
+    pub(crate) fn is_uniform(&self) -> bool { self.clauses > 0 && self.longest - self.shortest <= 1 && self.shortest >= SV_UNIFORM_LEAST && self.in_gates == 0 }
+    pub(crate) fn is_of_implications(&self) -> bool { self.two > 0 && 100 * self.two >= SV_IMPLICATIONS_SHARE * self.clauses && 100 * self.group_twos < SV_IMPLICATIONS_GROUPED * self.two }
+    pub(crate) fn lengths(&self) -> String {
+        if self.shortest == self.longest { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.longest] 44, "all clauses of {} literals", __nikaia_f0); }
+        nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.shortest, __nikaia_f1 = self.longest] 64, "clauses of {} to {} literals", __nikaia_f0, __nikaia_f1)
+    }
     pub(crate) fn text(&self) -> String {
         let colours = if self.literals > SV_CHOICE_EDGES { String::from("") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.colours, __nikaia_f1 = self.occurring, __nikaia_f2 = self.rounds] 97, ", {} colours of {} literals after {} rounds", __nikaia_f0, __nikaia_f1, __nikaia_f2) };
-        nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.vars, __nikaia_f1 = self.clauses, __nikaia_f2 = self.literals, __nikaia_f3 = self.two, __nikaia_f4 = self.three, __nikaia_f5 = self.longest, __nikaia_f6 = self.xors, __nikaia_f7 = self.ands, __nikaia_f8 = self.ites, __nikaia_f9 = self.in_gates, __nikaia_f10 = colours] 319 + nikaia_std::block::room(__nikaia_f10), "{} variables, {} clauses of {} literals, {} of two, {} of three, {} in the longest, {} XORs, {} ANDs, {} if-then-elses, {} clauses in gates{}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6, __nikaia_f7, __nikaia_f8, __nikaia_f9, __nikaia_f10)
+        let cut = if self.groups_cut { ", cut off at the work limit" } else { "" };
+        let groups = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.groups, __nikaia_f1 = self.group_vars, __nikaia_f2 = self.group_twos, __nikaia_f3 = self.group_largest, __nikaia_f4 = self.exactly_ones, __nikaia_f5 = self.exact_vars, __nikaia_f6 = cut] 222 + nikaia_std::block::room(__nikaia_f6), "{} at-most-one groups of {} variables in {} clauses of two, {} in the largest, {} of exactly one over {} variables{}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6);
+        let spread = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.lengths(), __nikaia_f1 = self.fewest_of, __nikaia_f2 = self.most_of] 59 + nikaia_std::block::room(__nikaia_f0), "{}, a literal in {} to {}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+        nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.vars, __nikaia_f1 = self.clauses, __nikaia_f2 = self.literals, __nikaia_f3 = self.two, __nikaia_f4 = self.three, __nikaia_f5 = self.longest, __nikaia_f6 = self.xors, __nikaia_f7 = self.ands, __nikaia_f8 = self.ites, __nikaia_f9 = self.in_gates, __nikaia_f10 = groups, __nikaia_f11 = spread, __nikaia_f12 = colours, __nikaia_f13 = self.parts.text(), __nikaia_f14 = self.owned.text(), __nikaia_f15 = self.chains.text(), __nikaia_f16 = self.twins.text()] 331 + nikaia_std::block::room(__nikaia_f10) + nikaia_std::block::room(__nikaia_f11) + nikaia_std::block::room(__nikaia_f12) + nikaia_std::block::room(__nikaia_f13) + nikaia_std::block::room(__nikaia_f14) + nikaia_std::block::room(__nikaia_f15) + nikaia_std::block::room(__nikaia_f16), "{} variables, {} clauses of {} literals, {} of two, {} of three, {} in the longest, {} XORs, {} ANDs, {} if-then-elses, {} clauses in gates, {}, {}{}, {}, {}, {}, {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6, __nikaia_f7, __nikaia_f8, __nikaia_f9, __nikaia_f10, __nikaia_f11, __nikaia_f12, __nikaia_f13, __nikaia_f14, __nikaia_f15, __nikaia_f16)
     }
 }
 
@@ -54,23 +72,141 @@ pub(crate) fn sv_choose_breaks(cnf: &SvDimacsFile, p: &SvProfile, text: &mut Str
     breaks
 }
 
-pub(crate) fn sv_choose<'k>(cnf: &'k SvDimacsFile, sym: i64, alg: i64, __keep: &'k nikaia_std::tether::Keep) -> SvChoice<'k> {
-    let mut out = SvChoice { breaks: vec![], sought: sym > 0, miter: sv_miter_none(""), text: String::from("") };
-    if sym < 0 || alg != 0 {
-        let p = sv_profile(&cnf.inputs.clauses, cnf.vars, SV_CHOICE_EDGES);
-        let mut text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = p.text()] 21 + nikaia_std::block::room(__nikaia_f0), "; profile: {}; choice: ", __nikaia_f0);
-        if alg == 0 { text += ::core::convert::AsRef::<str>::as_ref(&"multiplier as set, "); } else if !cnf.inputs.xors.is_empty() || !p.is_miter() { text += ::core::convert::AsRef::<str>::as_ref(&"multiplier off (the gates are no miter), "); } else {
-            let most = if alg < 0 { SV_ALG_MONOS } else { alg };
-            out.miter = sv_miter_run((__keep).put(sv_dimacs_query(cnf)), &cnf.inputs.clauses, most, __keep);
-            if out.miter.answer == "" { nikaia_std::block::append(&mut (text), format_args!("multiplier off ({}), ", out.miter.why)); } else { nikaia_std::block::append(&mut (text), format_args!("multiplier on ({} bits), ", out.miter.width)); }
-        }
-        if out.miter.answer != "" { text += ::core::convert::AsRef::<str>::as_ref(&"symmetry off (answered)"); } else if sym >= 0 { text += ::core::convert::AsRef::<str>::as_ref(&"symmetry as set"); } else {
-            out.breaks = sv_choose_breaks(cnf, &p, &mut text);
-            out.sought = !out.breaks.is_empty();
-        }
-        out.text = if sym < 0 || alg < 0 { text } else { String::from("") };
+pub(crate) fn sv_choose_miter<'k>(cnf: &'k SvDimacsFile, p: &SvProfile, alg: i64, text: &mut String, __keep: &'k nikaia_std::tether::Keep) -> SvMiterRun<'k> {
+    if alg == 0 {
+        *text += ::core::convert::AsRef::<str>::as_ref(&"multiplier as set, ");
+        return sv_miter_none("");
     }
-    if sym > 0 && out.miter.answer == "" { out.breaks = sv_sym_breaks(&sv_dimacs_query(cnf), sym, 4 * cnf.vars + 16); }
+    if !cnf.inputs.xors.is_empty() || !p.is_miter() {
+        *text += ::core::convert::AsRef::<str>::as_ref(&"multiplier off (the gates are no miter), ");
+        return sv_miter_none("");
+    }
+    let most = if alg < 0 { SV_ALG_MONOS } else { alg };
+    let run = sv_miter_run((__keep).put(sv_dimacs_query(cnf)), &cnf.inputs.clauses, most, __keep);
+    if run.answer == "" { nikaia_std::block::append(&mut (*text), format_args!("multiplier off ({}), ", run.why)); } else { nikaia_std::block::append(&mut (*text), format_args!("multiplier on ({} bits), ", run.width)); }
+    run
+}
+
+pub(crate) fn sv_choose_branch(p: &SvProfile, gates: bool, after: bool, out: &mut SvChoice<'_>) -> String {
+    out.branch = String::from("general");
+    if out.miter.answer != "" {
+        out.branch = String::from("multiplier");
+        return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = p.ands, __nikaia_f1 = p.xors] 105, "multiplier ({} ANDs and {} XORs of two inputs in all clauses but one)", __nikaia_f0, __nikaia_f1);
+    }
+    if !out.breaks.is_empty() {
+        out.branch = String::from("symmetry");
+        return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = p.colours, __nikaia_f1 = p.occurring, __nikaia_f2 = out.breaks.len() as i64] 101, "symmetry ({} colours of {} literals, {} breaks)", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+    }
+    if !after && out.read > 0 && 100 * out.read >= SV_TWINS_SHARE * p.vars {
+        out.branch = String::from("twins");
+        return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = out.read, __nikaia_f1 = p.vars, __nikaia_f2 = SV_TWINS_SHARE] 136, "twins ({} of {} variables in pairs and groups read as one function, at least {} %)", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+    }
+    let share = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = p.in_gates, __nikaia_f1 = p.clauses] 61, "{} of {} clauses in gates", __nikaia_f0, __nikaia_f1);
+    if p.is_of_gates() {
+        if !gates { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = share] 34 + nikaia_std::block::room(__nikaia_f0), "general ({}, simplifications as set)", __nikaia_f0); }
+        out.branch = String::from("gates");
+        return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = share, __nikaia_f1 = SV_GATES_SHARE] 41 + nikaia_std::block::room(__nikaia_f0), "gates ({}, at least {} %)", __nikaia_f0, __nikaia_f1);
+    }
+    if p.is_of_domains() {
+        out.branch = String::from("domains");
+        return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = p.in_groups(), __nikaia_f1 = p.clauses, __nikaia_f2 = SV_DOMAINS_SHARE] 117, "domains ({} of {} clauses in at-most-one groups, at least {} %)", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+    }
+    if p.is_of_covered_domains() {
+        out.branch = String::from("domains");
+        return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = p.exact_vars, __nikaia_f1 = p.vars, __nikaia_f2 = SV_DOMAINS_VARS, __nikaia_f3 = p.two, __nikaia_f4 = p.clauses - p.exactly_ones, __nikaia_f5 = SV_DOMAINS_TWOS] 230, "domains ({} of {} variables under a group of exactly one, at least {} %, {} of the {} other clauses of two, at least {} %)", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5);
+    }
+    if p.is_uniform() {
+        out.branch = String::from("uniform");
+        return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = p.lengths()] 20 + nikaia_std::block::room(__nikaia_f0), "uniform ({}, no gates)", __nikaia_f0);
+    }
+    if p.is_of_implications() {
+        out.branch = String::from("implications");
+        return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = p.two, __nikaia_f1 = p.clauses, __nikaia_f2 = SV_IMPLICATIONS_SHARE, __nikaia_f3 = p.group_twos, __nikaia_f4 = SV_IMPLICATIONS_GROUPED, __nikaia_f5 = p.chains.text()] 191 + nikaia_std::block::room(__nikaia_f5), "implications ({} of {} clauses of two, at least {} %, {} of them in at-most-one groups, under {} %, {})", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5);
+    }
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = share, __nikaia_f1 = SV_GATES_SHARE, __nikaia_f2 = p.in_groups(), __nikaia_f3 = SV_DOMAINS_SHARE, __nikaia_f4 = p.lengths()] 116 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f4), "general ({}, under {} %, {} in at-most-one groups, under {} %, {})", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4)
+}
+
+pub(crate) fn sv_choose_sym(cnf: &SvDimacsFile, p: &SvProfile, sym: i64, out: &mut SvChoice<'_>, text: &mut String) {
+    if sym >= 0 {
+        *text += ::core::convert::AsRef::<str>::as_ref(&"symmetry as set");
+        if sym > 0 { out.breaks = sv_sym_breaks(&sv_dimacs_query(cnf), sym, 4 * cnf.vars + 16); }
+        return;
+    }
+    out.breaks = sv_choose_breaks(cnf, p, text);
+    out.sought = !out.breaks.is_empty();
+}
+
+pub(crate) fn sv_choose_poly<'k>(cnf: &'k SvDimacsFile, p: &SvProfile, alg: i64, after: &str, text: &mut String, __keep: &'k nikaia_std::tether::Keep) -> SvMiterRun<'k> {
+    if after != "" && alg != 0 {
+        *text += ::core::convert::AsRef::<str>::as_ref(&"multiplier off (not asked of rewritten clauses), ");
+        return sv_miter_none("");
+    }
+    sv_choose_miter(cnf, p, alg, text, __keep)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn sv_choose_engines<'a, 'k: 'a>(cnf: &'a SvDimacsFile, p: &SvProfile, sym: i64, alg: i64, gates: bool, forced: &str, after: &str, how: &str, out: &mut SvChoice<'a>, text: &mut String, __keep: &'k nikaia_std::tether::Keep) {
+    let mut refused = "";
+    if forced == "symmetry" {
+        let mut found: String = String::from("");
+        sv_choose_sym(cnf, p, sym, out, &mut found);
+        if !out.breaks.is_empty() { *text += ::core::convert::AsRef::<str>::as_ref(&nikaia_std::block::Text::from(nikaia_std::concat::plus("multiplier off (branch symmetry forced), ", found))); } else {
+            refused = "no symmetry gives a break";
+            out.miter = sv_choose_poly(cnf, p, alg, after, text, __keep);
+            if out.miter.answer != "" { *text += ::core::convert::AsRef::<str>::as_ref(&"symmetry off (answered)"); } else { *text += ::core::convert::AsRef::<str>::as_ref(&found); }
+        }
+    } else {
+        let own = forced == "" || forced == "multiplier";
+        if own || alg >= 0 { out.miter = sv_choose_poly(cnf, p, alg, after, text, __keep); } else { nikaia_std::block::append(&mut (*text), format_args!("multiplier off (branch {} forced), ", forced)); }
+        if out.miter.answer != "" { *text += ::core::convert::AsRef::<str>::as_ref(&"symmetry off (answered)"); } else if own || sym >= 0 { sv_choose_sym(cnf, p, sym, out, text); } else { nikaia_std::block::append(&mut (*text), format_args!("symmetry off (branch {} forced)", forced)); }
+        if forced == "multiplier" && out.miter.answer == "" { refused = "the polynomials do not answer"; }
+    }
+    let mut branch = sv_choose_branch(p, gates, after != "", out);
+    if after != "" { nikaia_std::block::append(&mut (branch), format_args!(" after {} (the file's was {})", how, after)); }
+    if refused != "" { nikaia_std::block::append(&mut (branch), format_args!("; branch {} refused: {}", forced, refused)); } else if forced != "" && forced != out.branch {
+        branch = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = forced, __nikaia_f1 = branch] 28 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} (forced; the profile's is {})", __nikaia_f0, __nikaia_f1);
+        out.branch = nikaia_std::block::Text::from(forced.to_string());
+    }
+    nikaia_std::block::append(&mut (*text), format_args!("; branch: {}", branch));
+}
+
+pub(crate) fn sv_choose<'k>(cnf: &'k SvDimacsFile, sym: i64, alg: i64, gates: bool, forced: &str, table: &SvBranches, __keep: &'k nikaia_std::tether::Keep) -> SvChoice<'k> {
+    let mut out = SvChoice { breaks: vec![], sought: sym > 0, miter: sv_miter_none(""), branch: String::from("general"), twins: sv_twin_none(), read: 0, asked: false, rewritten: false, text: String::from("") };
+    let left = sym < 0 || alg < 0 || gates || forced != "";
+    if !left && alg == 0 {
+        if sym > 0 { out.breaks = sv_sym_breaks(&sv_dimacs_query(cnf), sym, 4 * cnf.vars + 16); }
+        return out;
+    }
+    let p = sv_profile(&cnf.inputs.clauses, cnf.vars, SV_CHOICE_EDGES);
+    let mut text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = p.text()] 11 + nikaia_std::block::room(__nikaia_f0), "; profile: {}", __nikaia_f0);
+    out.asked = true;
+    let listed = !p.twins.list.is_empty() && cnf.inputs.xors.is_empty();
+    let none: Vec<u32> = vec![];
+    let mut run = if listed { sv_twin_start(&cnf.inputs.clauses, cnf.vars, &p.twins.list, true) } else { sv_twin_start(&cnf.inputs.clauses, cnf.vars, &none, true) };
+    out.read = run.plan.read_vars();
+    let _ = sv_choose_branch(&p, gates, false, &mut out);
+    let was = nikaia_std::block::Text::from(out.branch.to_string());
+    let own = if forced != "" { nikaia_std::block::Text::from(forced.to_string()) } else { nikaia_std::block::Text::from(was.to_string()) };
+    out.branch = String::from("general");
+    let miter = alg != 0 && p.is_miter();
+    let twin = table.of(&own).twin > 0;
+    let resolve = table.of(&own).resolve > 0;
+    if listed && twin {
+        if resolve { run.resolve(&cnf.inputs.clauses); }
+        out.twins = sv_twin_finish(run);
+    } else if listed && resolve { out.twins = sv_twin_plan(&cnf.inputs.clauses, cnf.vars, &p.twins.list, false, true); }
+    if out.twins.changed() && !miter {
+        out.rewritten = true;
+        let after = __keep.put(SvDimacsFile { vars: cnf.vars + out.twins.defs.len() as i64, inputs: SvInputs { clauses: out.twins.left_clauses(), xors: vec![] } });
+        let how: String = if out.twins.merged == 0 { String::from("twins") } else if out.twins.defs.is_empty() { String::from("resolving") } else { String::from("twins and resolving") };
+        let q = sv_profile(&after.inputs.clauses, after.vars, SV_CHOICE_EDGES);
+        nikaia_std::block::append(&mut (text), format_args!("; after {}: {}; choice: ", how, q.text()));
+        sv_choose_engines(after, &q, sym, alg, gates, forced, &was, &how, &mut out, &mut text, __keep);
+    } else {
+        text += ::core::convert::AsRef::<str>::as_ref(&"; choice: ");
+        sv_choose_engines(cnf, &p, sym, alg, gates, forced, "", "", &mut out, &mut text, __keep);
+    }
+    out.text = if left { text } else { String::from("") };
     out
 }
 

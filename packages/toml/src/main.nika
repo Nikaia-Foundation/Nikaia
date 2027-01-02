@@ -1,4 +1,5 @@
 use std::collections
+use std::meta
 
 // The official `toml` package (ADR-338 D2, D5): TOML text read into a struct
 // the caller declares, and a struct written as TOML.
@@ -28,7 +29,9 @@ use std::collections
 // stand between them). **Dotted headers nest** (`[build.wasm]` inside
 // `[build]`, two levels down too): the key rule of `members` takes the open
 // table's path as a value (Part II 10.8), so a header is a key of the table it
-// names the parent of.
+// names the parent of. **A key that is no field's name** (`pkg-config`, `fn`)
+// is given by `@toml::Name("pkg-config")` on the field
+// (ADR-grammar-typed-read-v2 D4), for reading and for writing.
 // **What it refuses rather than misreads**: an escape TOML does not have, a
 // dotted header whose parent is not the open table (`[build.wasm]` before
 // `[build]`), a key given twice in a map, and, with the line and column of the
@@ -64,6 +67,20 @@ pub fn read_known[T: Struct](text: String) -> T sync throws {
 	return Toml::read_known[T](text)
 }
 
+/// **A field's key in the text, where it is not the field's name**
+/// (ADR-grammar-typed-read-v2 D4): `@toml::Name("pkg-config") pkg_config:
+/// String` reads and writes the key `pkg-config`. It is how a struct names a
+/// key that is no name of a field: one with a `-`, or a reserved word (`fn`).
+@meta::Attribute(field)
+pub struct Name {
+	pub value: String,
+}
+
+/// The key a field is read from and written under.
+fn wire_name(f: meta::Field) -> String? {
+	return f.attribute(Name)?.value ?? f.name
+}
+
 /// **A struct written as TOML** (ADR-338 D5), one spelling per value:
 /// `toml::read[File](toml::write(file))` gives `file` back.
 ///
@@ -85,7 +102,8 @@ fn write_fields[T](T, value: T, tables: bool, mut out: String) sync {
 	match T::kind {
 		Struct(s) => {
 			for f in s::fields {
-				write_field(f.ty, f.name, f.of(value), tables, out)
+				comptime key: String = wire_name(f) ?? f.name
+				write_field(f.ty, key, f.of(value), tables, out)
 			}
 		},
 		else => {},
@@ -158,7 +176,8 @@ fn entries[T](T, value: T) -> Vec[String] sync {
 	match T::kind {
 		Struct(s) => {
 			for f in s::fields {
-				write_entry(f.ty, f.name, f.of(value), out)
+				comptime key: String = wire_name(f) ?? f.name
+				write_entry(f.ty, key, f.of(value), out)
 			}
 		},
 		Map(K, V) => {
@@ -326,8 +345,8 @@ pub grammar Toml {
 		AS k:KeyName SP "=" SP -> { k }
 		| not(if(!lax)) AS k:KeyName SP peek(".") -> { k }
 	rule Table[S: Struct](open: String, lax: bool) -> S =
-		not(if(lax)) m:members[S](SubKey(open, lax), Line[_](lax), empty) -> { m }
-		| not(if(!lax)) m:members[S](SubKey(open, lax), Line[_](lax), empty; unknown: SKIP) -> {
+		not(if(lax)) m:members[S](SubKey(open, lax), Line[_](lax), empty; name: wire_name) -> { m }
+		| not(if(!lax)) m:members[S](SubKey(open, lax), Line[_](lax), empty; name: wire_name, unknown: SKIP) -> {
 			m
 		}
 	rule Line[T](lax: bool) -> T = match T::kind {
@@ -383,8 +402,10 @@ pub grammar Toml {
 	rule TableItem[S: Struct](at: String, lax: bool) -> S =
 		SP h:Tables if(path(h) == at) END m:Element[S](at, lax) -> { m }
 	rule Element[S: Struct](at: String, lax: bool) -> S =
-		not(if(lax)) m:members[S](ElementKey(at, lax), Line[_](lax), empty) -> { m }
-		| not(if(!lax)) m:members[S](ElementKey(at, lax), Line[_](lax), empty; unknown: SKIP) -> {
+		not(if(lax)) m:members[S](ElementKey(at, lax), Line[_](lax), empty; name: wire_name) -> {
+			m
+		}
+		| not(if(!lax)) m:members[S](ElementKey(at, lax), Line[_](lax), empty; name: wire_name, unknown: SKIP) -> {
 			m
 		}
 	rule MapLine[V](open: String, lax: bool) -> (String, V) =
@@ -425,11 +446,14 @@ pub grammar Toml {
 		(k.clone(), v.clone())
 	}
 	rule Inline[S: Struct](lax: bool) -> S =
-		not(if(lax)) "{" m:members[S](InlineKey(lax), Value[_](lax), AS ",") AS "}" -> { m }
+		not(if(lax)) "{" m:members[S](InlineKey(lax), Value[_](lax), AS ","; name: wire_name) AS "}" -> {
+			m
+		}
 		| not(if(!lax)) "{" m:members[S](
 			InlineKey(lax),
 			Value[_](lax),
 			AS ",";
+			name: wire_name,
 			unknown: SKIP_INLINE,
 		) AS "}" -> { m }
 

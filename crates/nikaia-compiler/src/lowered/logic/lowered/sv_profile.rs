@@ -3,11 +3,13 @@
 
 pub(crate) const SV_PROFILE_VISITS: i64 = 16;
 
+pub(crate) const SV_PROFILE_GROUP_VISITS: i64 = 16;
+
 pub(crate) const SV_PROFILE_ROUNDS: i64 = 16;
 
 pub(crate) const SV_PROFILE_XOR: i64 = 5;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct SvProfile {
     pub(crate) vars: i64,
     pub(crate) clauses: i64,
@@ -15,19 +17,33 @@ pub(crate) struct SvProfile {
     pub(crate) two: i64,
     pub(crate) three: i64,
     pub(crate) longest: i64,
+    pub(crate) shortest: i64,
+    pub(crate) most_of: i64,
+    pub(crate) fewest_of: i64,
     pub(crate) xors: i64,
     pub(crate) ands: i64,
     pub(crate) ites: i64,
     pub(crate) in_gates: i64,
+    pub(crate) groups: i64,
+    pub(crate) group_vars: i64,
+    pub(crate) group_twos: i64,
+    pub(crate) group_largest: i64,
+    pub(crate) exactly_ones: i64,
+    pub(crate) exact_vars: i64,
+    pub(crate) groups_cut: bool,
     pub(crate) occurring: i64,
     pub(crate) colours: i64,
     pub(crate) rounds: i64,
     pub(crate) settled: bool,
+    pub(crate) parts: SvComponents,
+    pub(crate) owned: SvOwned,
+    pub(crate) chains: SvChains,
+    pub(crate) twins: SvTwins,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for SvProfile {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.vars) + nikaia_std::__nikaia_deep_size!(self.clauses) + nikaia_std::__nikaia_deep_size!(self.literals) + nikaia_std::__nikaia_deep_size!(self.two) + nikaia_std::__nikaia_deep_size!(self.three) + nikaia_std::__nikaia_deep_size!(self.longest) + nikaia_std::__nikaia_deep_size!(self.xors) + nikaia_std::__nikaia_deep_size!(self.ands) + nikaia_std::__nikaia_deep_size!(self.ites) + nikaia_std::__nikaia_deep_size!(self.in_gates) + nikaia_std::__nikaia_deep_size!(self.occurring) + nikaia_std::__nikaia_deep_size!(self.colours) + nikaia_std::__nikaia_deep_size!(self.rounds) + nikaia_std::__nikaia_deep_size!(self.settled)
+        nikaia_std::__nikaia_deep_size!(self.vars) + nikaia_std::__nikaia_deep_size!(self.clauses) + nikaia_std::__nikaia_deep_size!(self.literals) + nikaia_std::__nikaia_deep_size!(self.two) + nikaia_std::__nikaia_deep_size!(self.three) + nikaia_std::__nikaia_deep_size!(self.longest) + nikaia_std::__nikaia_deep_size!(self.shortest) + nikaia_std::__nikaia_deep_size!(self.most_of) + nikaia_std::__nikaia_deep_size!(self.fewest_of) + nikaia_std::__nikaia_deep_size!(self.xors) + nikaia_std::__nikaia_deep_size!(self.ands) + nikaia_std::__nikaia_deep_size!(self.ites) + nikaia_std::__nikaia_deep_size!(self.in_gates) + nikaia_std::__nikaia_deep_size!(self.groups) + nikaia_std::__nikaia_deep_size!(self.group_vars) + nikaia_std::__nikaia_deep_size!(self.group_twos) + nikaia_std::__nikaia_deep_size!(self.group_largest) + nikaia_std::__nikaia_deep_size!(self.exactly_ones) + nikaia_std::__nikaia_deep_size!(self.exact_vars) + nikaia_std::__nikaia_deep_size!(self.groups_cut) + nikaia_std::__nikaia_deep_size!(self.occurring) + nikaia_std::__nikaia_deep_size!(self.colours) + nikaia_std::__nikaia_deep_size!(self.rounds) + nikaia_std::__nikaia_deep_size!(self.settled) + nikaia_std::__nikaia_deep_size!(self.parts) + nikaia_std::__nikaia_deep_size!(self.owned) + nikaia_std::__nikaia_deep_size!(self.chains) + nikaia_std::__nikaia_deep_size!(self.twins)
     }
 }
 
@@ -155,10 +171,210 @@ impl SvGateReader {
         }
         true
     }
-    pub(crate) fn read_ands(&mut self, clauses: &SvClauses) {
+    pub(crate) fn read_ands(&mut self, clauses: &SvClauses, skip: &[bool]) {
+        let all = skip.is_empty();
         for c in 0..clauses.len() as i64 {
             if self.visits > self.most { return; }
-            if clauses.size(c) >= 3 { self.read_and(clauses, c); }
+            if clauses.size(c) >= 3 && (all || !*(&skip[(c) as usize])) { self.read_and(clauses, c); }
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct SvGroupReader {
+    pub(crate) member: Vec<i64>,
+    pub(crate) beside: Vec<i64>,
+    pub(crate) counted: Vec<i64>,
+    pub(crate) stamp: i64,
+    pub(crate) explained: Vec<bool>,
+    pub(crate) tried: Vec<bool>,
+    pub(crate) covers: Vec<bool>,
+    pub(crate) grouped: Vec<bool>,
+    pub(crate) within: Vec<bool>,
+    pub(crate) visits: i64,
+    pub(crate) most: i64,
+    pub(crate) cut: bool,
+    pub(crate) groups: i64,
+    pub(crate) vars: i64,
+    pub(crate) twos: i64,
+    pub(crate) largest: i64,
+    pub(crate) covered: i64,
+    pub(crate) covered_vars: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvGroupReader {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.member) + nikaia_std::__nikaia_deep_size!(self.beside) + nikaia_std::__nikaia_deep_size!(self.counted) + nikaia_std::__nikaia_deep_size!(self.stamp) + nikaia_std::__nikaia_deep_size!(self.explained) + nikaia_std::__nikaia_deep_size!(self.tried) + nikaia_std::__nikaia_deep_size!(self.covers) + nikaia_std::__nikaia_deep_size!(self.grouped) + nikaia_std::__nikaia_deep_size!(self.within) + nikaia_std::__nikaia_deep_size!(self.visits) + nikaia_std::__nikaia_deep_size!(self.most) + nikaia_std::__nikaia_deep_size!(self.cut) + nikaia_std::__nikaia_deep_size!(self.groups) + nikaia_std::__nikaia_deep_size!(self.vars) + nikaia_std::__nikaia_deep_size!(self.twos) + nikaia_std::__nikaia_deep_size!(self.largest) + nikaia_std::__nikaia_deep_size!(self.covered) + nikaia_std::__nikaia_deep_size!(self.covered_vars)
+    }
+}
+
+pub(crate) fn sv_group_reader(clauses: &SvClauses, vars: i64) -> SvGroupReader {
+    let mut r = SvGroupReader { member: vec![], beside: vec![], counted: vec![], stamp: 0, explained: vec![], tried: vec![], covers: vec![], grouped: vec![], within: vec![], visits: 0, most: SV_PROFILE_GROUP_VISITS * clauses.words.len() as i64, cut: false, groups: 0, vars: 0, twos: 0, largest: 0, covered: 0, covered_vars: 0 };
+    for _ in 0..2 * vars {
+        r.member.push(0);
+        r.beside.push(0);
+        r.counted.push(0);
+    }
+    for _ in 0..vars {
+        r.grouped.push(false);
+        r.within.push(false);
+    }
+    for _ in 0..clauses.len() as i64 {
+        r.explained.push(false);
+        r.tried.push(false);
+        r.covers.push(false);
+    }
+    r
+}
+
+impl SvGroupReader {
+    pub(crate) fn joined(&mut self, twos: &SvLists<(u32, u32)>, x: u32, set: i64, need: i64) -> bool {
+        let n = twos.len(x as i64);
+        if n < need { return false; }
+        self.stamp += 1;
+        self.visits += n;
+        let mut found: i64 = 0;
+        for i in 0..n {
+            let (y, _) = twos.at(x as i64, i);
+            if y != x && *(&self.member[nikaia_std::index::at(y as i64)]) == set && *(&self.counted[nikaia_std::index::at(y as i64)]) != self.stamp {
+                { let __nikaia_stored = self.stamp; (self.counted)[nikaia_std::index::at(y as i64)] = __nikaia_stored; }
+                found += 1;
+            }
+        }
+        found >= need
+    }
+    #[inline(always)]
+    pub(crate) fn note(&mut self, twos: &SvLists<(u32, u32)>, members: &[u32], set: i64) -> i64 {
+        let mut new: i64 = 0;
+        for x in members.iter() {
+            let x = *x;
+            let n = twos.len(x as i64);
+            self.visits += n;
+            for i in 0..n {
+                let (y, by) = twos.at(x as i64, i);
+                if y != x && *(&self.member[nikaia_std::index::at(y as i64)]) == set && !*(&self.explained[nikaia_std::index::at(by as i64)]) {
+                    { let __nikaia_stored = true; (self.explained)[nikaia_std::index::at(by as i64)] = __nikaia_stored; }
+                    new += 1;
+                }
+            }
+        }
+        if new == 0 { return 0; }
+        self.groups += 1;
+        self.twos += new;
+        if (members.len() as i64) > self.largest { self.largest = members.len() as i64; }
+        for x in members.iter() {
+            let x = *x;
+            if !*(&self.grouped[nikaia_std::index::at((x >> 1) as i64)]) {
+                { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut self.grouped, ((x >> 1) as i64) as usize, __nikaia_stored) }; }
+                self.vars += 1;
+            }
+        }
+        new
+    }
+    #[inline(always)]
+    pub(crate) fn read_cover(&mut self, clauses: &SvClauses, twos: &SvLists<(u32, u32)>, c: i64) {
+        let size = clauses.size(c);
+        let mut few: i64 = 0;
+        let mut fewest: i64 = -1;
+        for k in 0..size {
+            let n = twos.len((clauses.lit(c, k) ^ 1u32) as i64);
+            if n < unsafe { nikaia_std::proven::sub::<i64>(size, 1) } { return; }
+            if fewest < 0 || n < fewest {
+                few = k;
+                fewest = n;
+            }
+        }
+        self.stamp += 1;
+        let set = self.stamp;
+        let mut members: Vec<u32> = vec![];
+        for k in 0..size {
+            let x = clauses.lit(c, k) ^ 1u32;
+            { let __nikaia_stored = set; (self.member)[nikaia_std::index::at(x as i64)] = __nikaia_stored; }
+            members.push(x);
+        }
+        if !self.joined(twos, *(&members[nikaia_std::index::at(few)]), set, size - 1) { return; }
+        for k in 0..size { if k != few && !self.joined(twos, *unsafe { nikaia_std::proven::read(&members, (k) as usize) }, set, unsafe { nikaia_std::proven::sub::<i64>(size, 1) }) { return; } }
+        { let __nikaia_stored = true; (self.covers)[(c) as usize] = __nikaia_stored; }
+        if self.note(twos, &members, set) > 0 {
+            self.covered += 1;
+            for x in members.iter() {
+                let x = *x;
+                if !*(&self.within[nikaia_std::index::at((x >> 1) as i64)]) {
+                    { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut self.within, ((x >> 1) as i64) as usize, __nikaia_stored) }; }
+                    self.covered_vars += 1;
+                }
+            }
+        }
+    }
+    pub(crate) fn read_covers(&mut self, clauses: &SvClauses, twos: &SvLists<(u32, u32)>) {
+        for c in 0..clauses.len() as i64 {
+            if self.visits > self.most {
+                self.cut = true;
+                return;
+            }
+            if clauses.size(c) >= 3 { self.read_cover(clauses, twos, c); }
+        }
+    }
+    #[inline(always)]
+    pub(crate) fn read_group(&mut self, twos: &SvLists<(u32, u32)>, l: u32, x: u32, hood: i64) -> bool {
+        let n = twos.len(x as i64);
+        self.stamp += 1;
+        let once = self.stamp;
+        self.visits += n;
+        let mut both: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        for i in 0..n {
+            let (y, _) = twos.at(x as i64, i);
+            let at = y as i64;
+            if y != x && y != l && *(&self.beside[nikaia_std::index::at(at)]) == hood && *(&self.counted[nikaia_std::index::at(at)]) != once {
+                { let __nikaia_stored = once; (self.counted)[nikaia_std::index::at(at)] = __nikaia_stored; }
+                both.push_in(y, nikaia_std::block::place::Block);
+            }
+        }
+        if both.is_empty() { return true; }
+        self.stamp += 1;
+        let set = self.stamp;
+        { let __nikaia_stored = set; (self.member)[nikaia_std::index::at(l as i64)] = __nikaia_stored; }
+        { let __nikaia_stored = set; (self.member)[nikaia_std::index::at(x as i64)] = __nikaia_stored; }
+        let mut members: Vec<u32> = vec![l, x];
+        for y in both.iter() {
+            let y = *y;
+            if self.visits > self.most { return false; }
+            if members.len() == 2 || self.joined(twos, y, set, members.len() as i64) {
+                { let __nikaia_stored = set; (self.member)[nikaia_std::index::at(y as i64)] = __nikaia_stored; }
+                members.push(y);
+            }
+        }
+        let _ = self.note(twos, &members, set);
+        true
+    }
+    pub(crate) fn read_groups(&mut self, twos: &SvLists<(u32, u32)>) {
+        for l in 0..twos.count() {
+            let n = twos.len(l);
+            if n < 2 { continue; }
+            let mut hood: i64 = 0;
+            for i in 0..n {
+                let (x, by) = twos.at(l, i);
+                if *(&self.explained[nikaia_std::index::at(by as i64)]) || *(&self.tried[nikaia_std::index::at(by as i64)]) { continue; }
+                { let __nikaia_stored = true; (self.tried)[nikaia_std::index::at(by as i64)] = __nikaia_stored; }
+                if (x as i64) == l || twos.len(x as i64) < 2 { continue; }
+                if self.visits > self.most {
+                    self.cut = true;
+                    return;
+                }
+                if hood == 0 {
+                    self.stamp += 1;
+                    hood = self.stamp;
+                    self.visits += n;
+                    for k in 0..n {
+                        let (y, _) = twos.at(l, k);
+                        { let __nikaia_stored = hood; (self.beside)[nikaia_std::index::at(y as i64)] = __nikaia_stored; }
+                    }
+                }
+                if !self.read_group(twos, u32::try_from(l).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), x, hood) {
+                    self.cut = true;
+                    return;
+                }
+            }
         }
     }
 }
@@ -278,6 +494,32 @@ impl SvProfile {
         }
         if refine { self.refine(clauses, vars, &there); }
     }
+    pub(crate) fn spread(&mut self, clauses: &SvClauses, vars: i64) {
+        let mut times: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        for _ in 0..2 * vars { times.push_in(0, nikaia_std::block::place::Block); }
+        for l in clauses.words.iter() {
+            let l = *l;
+            times[nikaia_std::index::at(l as i64)] += 1;
+        }
+        let mut any = false;
+        for v in 0..vars {
+            if *unsafe { nikaia_std::proven::read(&times, (2 * v) as usize) } == 0 && *unsafe { nikaia_std::proven::read(&times, (2 * v + 1) as usize) } == 0 { continue; }
+            for n in [*unsafe { nikaia_std::proven::read(&times, (2 * v) as usize) }, *unsafe { nikaia_std::proven::read(&times, (2 * v + 1) as usize) }] {
+                if n > self.most_of { self.most_of = n; }
+                if !any || n < self.fewest_of { self.fewest_of = n; }
+                any = true;
+            }
+        }
+    }
+    pub(crate) fn group(&mut self, groups: &SvGroupReader) {
+        self.groups = groups.groups;
+        self.group_vars = groups.vars;
+        self.group_twos = groups.twos;
+        self.group_largest = groups.largest;
+        self.exactly_ones = groups.covered;
+        self.exact_vars = groups.covered_vars;
+        self.groups_cut = groups.cut;
+    }
     pub(crate) fn refine(&mut self, clauses: &SvClauses, vars: i64, there: &[bool]) {
         let mut colour: Vec<u64> = vec![];
         let mut next: Vec<u64> = vec![];
@@ -304,7 +546,7 @@ impl SvProfile {
 }
 
 pub(crate) fn sv_profile_round(clauses: &SvClauses, colour: &[u64], next: &mut Vec<u64>) {
-    for l in 0..colour.len() as i64 { { let __nikaia_stored = sv_congr_mix(*unsafe { nikaia_std::proven::read(&colour, (l) as usize) }).wrapping_mul(3u64).wrapping_add(sv_congr_mix((*(&colour[nikaia_std::index::at(l ^ 1)])).wrapping_add(7u64))); (next)[nikaia_std::index::at(l)] = __nikaia_stored; } }
+    for l in 0..colour.len() as i64 { { let __nikaia_stored = sv_congr_mix(*unsafe { nikaia_std::proven::read(&colour, (l) as usize) }).wrapping_mul(3u64).wrapping_add(sv_congr_mix((*(&colour[nikaia_std::index::at(l ^ 1)])).wrapping_add(7u64))); unsafe { nikaia_std::proven::write(&mut *next, (l) as usize, __nikaia_stored) }; } }
     let mut from: i64 = 0;
     for end in clauses.ends.iter() {
         let end = *end;
@@ -326,28 +568,44 @@ pub(crate) fn sv_profile_round(clauses: &SvClauses, colour: &[u64], next: &mut V
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn sv_profile(clauses: &SvClauses, vars: i64, most: i64) -> SvProfile {
-    let mut p = SvProfile { vars: 0, clauses: clauses.len() as i64, literals: clauses.words.len() as i64, two: 0, three: 0, longest: 0, xors: 0, ands: 0, ites: 0, in_gates: 0, occurring: 0, colours: 0, rounds: 0, settled: false };
+    let mut p = SvProfile { vars: 0, clauses: clauses.len() as i64, literals: clauses.words.len() as i64, two: 0, three: 0, longest: 0, shortest: 0, most_of: 0, fewest_of: 0, xors: 0, ands: 0, ites: 0, in_gates: 0, groups: 0, group_vars: 0, group_twos: 0, group_largest: 0, exactly_ones: 0, exact_vars: 0, groups_cut: false, occurring: 0, colours: 0, rounds: 0, settled: false, parts: sv_components(clauses, vars), owned: sv_owned_none(), chains: SvChains { cycles: 0, cycle_lits: 0, chain: 0 }, twins: sv_twins(clauses, vars) };
     for c in 0..clauses.len() as i64 {
         let size = clauses.size(c);
         if size == 2 { p.two += 1; } else if size == 3 { p.three += 1; }
         if size > p.longest { p.longest = size; }
+        if c == 0 || size < p.shortest { p.shortest = size; }
     }
     let mut reader = sv_gate_reader(clauses, vars, false);
-    reader.read_ands(clauses);
+    let mut groups = sv_group_reader(clauses, vars);
+    groups.read_covers(clauses, &reader.twos);
+    reader.read_ands(clauses, &groups.covers);
     p.ands = reader.ands;
     let threes = sv_profile_threes(clauses, p.three);
     p.ites = sv_profile_ites(&sv_profile_equals(clauses, &threes), &mut reader.used);
+    let mut owner: Vec<u32> = vec![];
+    owner.reserve(nikaia_std::count::of(clauses.len() as i64));
+    owner.reserve(reader.used.iter().size_hint().0); for is in reader.used.iter() {
+        let is = *is;
+        owner.push(if is { 1 } else { 3 });
+    }
     for g in sv_xor_gather(clauses, SV_PROFILE_XOR) {
         p.xors += 1;
         for c in g.clauses.iter() {
             let c = *c;
             { let __nikaia_stored = true; (reader.used)[nikaia_std::index::at(c as i64)] = __nikaia_stored; }
+            { let __nikaia_stored = 0u32; (owner)[nikaia_std::index::at(c as i64)] = __nikaia_stored; }
         }
     }
     for is in reader.used.iter() {
         let is = *is;
         if is { p.in_gates = unsafe { nikaia_std::proven::add::<i64>(p.in_gates, 1) }; }
     }
+    if !groups.cut { groups.read_groups(&reader.twos); }
+    p.group(&groups);
+    for c in 0..clauses.len() as i64 { if *(&owner[nikaia_std::index::at(c)]) == 3u32 && (*(&groups.explained[nikaia_std::index::at(c)]) || *(&groups.covers[nikaia_std::index::at(c)])) { { let __nikaia_stored = 2u32; unsafe { nikaia_std::proven::write(&mut owner, (c) as usize, __nikaia_stored) }; } } }
+    p.owned = sv_owned(clauses, vars, &owner);
+    p.chains = sv_chains(&reader.twos);
+    p.spread(clauses, vars);
     p.occur(clauses, vars, p.literals <= most);
     p
 }
@@ -368,12 +626,82 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     if !(p.two == 3 && p.three == 9 && p.longest == 3) { nikaia_std::abort::assertion_failed("assert(p.two == 3 && p.three == 9 && p.longest == 3)", None, &[]) };
     if !(p.ands == 1 && p.ites == 1 && p.xors == 1 && p.in_gates == 11) { nikaia_std::abort::assertion_failed("assert(p.ands == 1 && p.ites == 1 && p.xors == 1 && p.in_gates == 11)", None, &[]) };
     if !(p.settled && p.colours == p.occurring) { nikaia_std::abort::assertion_failed("assert(p.settled && p.colours == p.occurring)", None, &[]) };
+    if !(*(&p.owned.clauses[0]) == 4 && *(&p.owned.clauses[1]) == 7 && *(&p.owned.clauses[2]) == 0) { nikaia_std::abort::assertion_failed("assert(p.owned.clauses[0] == 4 && p.owned.clauses[1] == 7 && p.owned.clauses[2] == 0)", None, &[]) };
+    if !(*(&p.owned.clauses[3]) == 1 && *(&p.owned.vars[0]) == 3 && *(&p.owned.vars[1]) == 6) { nikaia_std::abort::assertion_failed("assert(p.owned.clauses[3] == 1 && p.owned.vars[0] == 3 && p.owned.vars[1] == 6)", None, &[]) };
+    if !(p.owned.between == 4 && *(&p.owned.shared[0]) == 3 && *(&p.owned.shared[3]) == 2) { nikaia_std::abort::assertion_failed("assert(p.owned.between == 4 && p.owned.shared[0] == 3 && p.owned.shared[3] == 2)", None, &[]) };
+    if !(p.parts.count == 1 && p.parts.vars == 7 && p.parts.clauses == 12) { nikaia_std::abort::assertion_failed("assert(p.parts.count == 1 && p.parts.vars == 7 && p.parts.clauses == 12)", None, &[]) };
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let one = "1 2 3 0\n-1 -2 0\n-1 -3 0\n-2 -3 0\n";
+    let and = "-4 5 0\n-4 6 0\n4 -5 -6 0\n";
+    let p = match sv_profile_test(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus("p cnf 6 7\n", one)), and)))) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+    if !(p.ands == 1 && p.in_gates == 3 && p.exactly_ones == 1) { nikaia_std::abort::assertion_failed("assert(p.ands == 1 && p.in_gates == 3 && p.exactly_ones == 1)", None, &[]) };
+    if !(*(&p.owned.clauses[1]) == 3 && *(&p.owned.clauses[2]) == 4 && *(&p.owned.clauses[3]) == 0) { nikaia_std::abort::assertion_failed("assert(p.owned.clauses[1] == 3 && p.owned.clauses[2] == 4 && p.owned.clauses[3] == 0)", None, &[]) };
+    if !(*(&p.owned.vars[1]) == 3 && *(&p.owned.vars[2]) == 3 && p.owned.between == 0) { nikaia_std::abort::assertion_failed("assert(p.owned.vars[1] == 3 && p.owned.vars[2] == 3 && p.owned.between == 0)", None, &[]) };
+    if !(p.parts.count == 2 && p.parts.vars == 3 && p.parts.clauses == 4) { nikaia_std::abort::assertion_failed("assert(p.parts.count == 2 && p.parts.vars == 3 && p.parts.clauses == 4)", None, &[]) };
+    if !(p.parts.second_vars == 3 && p.parts.second_clauses == 3) { nikaia_std::abort::assertion_failed("assert(p.parts.second_vars == 3 && p.parts.second_clauses == 3)", None, &[]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let p = match sv_profile_test("p cnf 4 4\n1 2 3 0\n-1 -3 0\n-2 -3 0\n3 4 0\n") { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
     if !(p.occurring == 7 && p.colours == 5 && p.settled) { nikaia_std::abort::assertion_failed("assert(p.occurring == 7 && p.colours == 5 && p.settled)", None, &[]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let one = "1 2 3 0\n-1 -2 0\n-1 -3 0\n-2 -3 0\n";
+    let most = "-4 -5 0\n-4 -6 0\n-4 -7 0\n-5 -6 0\n-5 -7 0\n-6 -7 0\n";
+    let p = match sv_profile_test(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus("p cnf 9 12\n", one)), most)), "-8 -9 0\n4 8 9 0\n")))) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+    if !(p.groups == 2 && p.exactly_ones == 1 && p.exact_vars == 3 && !p.groups_cut) { nikaia_std::abort::assertion_failed("assert(p.groups == 2 && p.exactly_ones == 1 && p.exact_vars == 3 && !p.groups_cut)", None, &[]) };
+    if !(p.group_vars == 7 && p.group_twos == 9 && p.group_largest == 4) { nikaia_std::abort::assertion_failed("assert(p.group_vars == 7 && p.group_twos == 9 && p.group_largest == 4)", None, &[]) };
+    if !(p.shortest == 2 && p.longest == 3) { nikaia_std::abort::assertion_failed("assert(p.shortest == 2 && p.longest == 3)", None, &[]) };
+    if !(p.most_of == 3 && p.fewest_of == 0) { nikaia_std::abort::assertion_failed("assert(p.most_of == 3 && p.fewest_of == 0)", None, &[]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let open = "1 2 3 0\n-1 -2 0\n-1 -3 0\n";
+    let ring = "-4 -5 0\n-5 -6 0\n-6 -7 0\n-7 -4 0\n";
+    let p = match sv_profile_test(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus("p cnf 7 7\n", open)), ring)))) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+    if !(p.groups == 0 && p.group_twos == 0 && p.exactly_ones == 0 && p.group_vars == 0) { nikaia_std::abort::assertion_failed("assert(p.groups == 0 && p.group_twos == 0 && p.exactly_ones == 0 && p.group_vars == 0)", None, &[]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let first = "-1 -2 0\n-1 -3 0\n-2 -3 0\n";
+    let second = "-1 -4 0\n-1 -5 0\n-4 -5 0\n";
+    let two = match sv_profile_test(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus("p cnf 6 7\n", first)), second)), "-6 -2 0\n")))) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+    if !(two.groups == 2 && two.group_twos == 6 && two.group_vars == 5) { nikaia_std::abort::assertion_failed("assert(two.groups == 2 && two.group_twos == 6 && two.group_vars == 5)", None, &[]) };
+    let p = match sv_profile_test(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus("p cnf 5 7\n", first)), second)), "-2 -4 0\n")))) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+    if !(p.groups == 3 && p.group_twos == 7 && p.group_vars == 5 && p.group_largest == 3) { nikaia_std::abort::assertion_failed("assert(p.groups == 3 && p.group_twos == 7 && p.group_vars == 5 && p.group_largest == 3)", None, &[]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let p = match sv_profile_test("p cnf 4 4\n1 2 3 0\n-1 -2 4 0\n1 -3 -4 0\n-1 2 -4 0\n") { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+    if !(p.shortest == 3 && p.longest == 3 && p.groups == 0) { nikaia_std::abort::assertion_failed("assert(p.shortest == 3 && p.longest == 3 && p.groups == 0)", None, &[]) };
+    if !(p.most_of == 2 && p.fewest_of == 1) { nikaia_std::abort::assertion_failed("assert(p.most_of == 2 && p.fewest_of == 1)", None, &[]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut most = String::from("");
+    for a in 1..6 { for b in a + 1..6 { most = nikaia_std::block::Text::from(nikaia_std::concat::plus(most, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a, __nikaia_f1 = b] 47, "-{} -{} 0\n", __nikaia_f0, __nikaia_f1))); } }
+    let one = "6 7 8 0\n-6 -7 0\n-6 -8 0\n-7 -8 0\n8 7 6 0\n";
+    let p = match sv_profile_test(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus("p cnf 8 15\n", most)), one)))) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+    if !(p.groups == 2 && p.exactly_ones == 1 && p.group_largest == 5) { nikaia_std::abort::assertion_failed("assert(p.groups == 2 && p.exactly_ones == 1 && p.group_largest == 5)", None, &[]) };
+    if !(p.group_twos == 13 && p.group_vars == 8 && p.exact_vars == 3 && !p.groups_cut) { nikaia_std::abort::assertion_failed("assert(p.group_twos == 13 && p.group_vars == 8 && p.exact_vars == 3 && !p.groups_cut)", None, &[]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut pairs = String::from("");
+    for a in 1..49 { for b in 49..97 { pairs = nikaia_std::block::Text::from(nikaia_std::concat::plus(pairs, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a, __nikaia_f1 = b] 47, "-{} -{} 0\n", __nikaia_f0, __nikaia_f1))); } }
+    let p = match sv_profile_test(&(nikaia_std::block::Text::from(nikaia_std::concat::plus("p cnf 96 2304\n", pairs)))) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+    if !(p.groups_cut && p.groups == 0 && p.group_twos == 0) { nikaia_std::abort::assertion_failed("assert(p.groups_cut && p.groups == 0 && p.group_twos == 0)", None, &[]) };
     Ok(())
 }
 
@@ -382,6 +710,13 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn sv_profile_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     vec![
         ("sv_profile::the_profile_counts_gates_of_each_kind_and_the_clauses_that_say_them", __nikaia_test_0),
-        ("sv_profile::literals_a_renaming_exchanges_keep_one_colour", __nikaia_test_1),
+        ("sv_profile::a_clause_that_covers_a_group_is_no_and_s_and_the_group_owns_its_clauses", __nikaia_test_1),
+        ("sv_profile::literals_a_renaming_exchanges_keep_one_colour", __nikaia_test_2),
+        ("sv_profile::a_clause_over_literals_of_which_each_two_are_excluded_covers_a_group", __nikaia_test_3),
+        ("sv_profile::two_literals_a_path_and_a_clause_with_a_pair_missing_are_no_group", __nikaia_test_4),
+        ("sv_profile::groups_that_share_a_literal_are_each_counted_by_the_clauses_they_add", __nikaia_test_5),
+        ("sv_profile::a_file_of_clauses_of_one_length_says_so_and_how_often_a_literal_is_there", __nikaia_test_6),
+        ("sv_profile::a_group_no_clause_covers_is_found_whole_and_a_clause_given_twice_once", __nikaia_test_7),
+        ("sv_profile::the_search_for_groups_ends_at_its_work_limit_and_says_so", __nikaia_test_8),
     ]
 }

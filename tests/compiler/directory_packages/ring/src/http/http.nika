@@ -1,0 +1,3 @@
+use model as m
+
+pub comptime B: i64 = m::A + 1

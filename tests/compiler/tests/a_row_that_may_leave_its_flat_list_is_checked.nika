@@ -1,4 +1,4 @@
-// What does not keep the rows of a flat list inside it (ADR-369 D4, #4803):
+// What does not keep the rows of a flat list inside it (ADR-contracts-v1 D21, #4803):
 // each type has one method that may leave a row outside `lits`, so reading a
 // row keeps its check. A rule taken as found here would read outside the list.
 

@@ -1074,7 +1074,7 @@ pub(crate) fn check_core_ops_a_mixed_chain(state: &mut CheckState, expr: &Expr) 
         }
     }
     let (_, first) = match kinds.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match kinds.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |each| { each.1 == first }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return false; }
+    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match kinds.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |each| { each.1 == first }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return false; }
     for (node, kind) in kinds.iter() {
         let node = *node;let kind = *kind;
         state.facts.jump_lefts.insert(node, kind == LEFT_MADE);
@@ -1709,7 +1709,7 @@ pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world
     for name in names.iter() { state.nameable(name, span, "a lambda's argument"); }
     check_core_lambda_wholes(state, id, &frame);
     let depth = state.scope.len() as i64;
-    state.repeats.push(CheckRepeats::a_lambda(depth));
+    state.repeats.push(CheckRepeats::a_lambda(depth, id));
     state.scope.push(frame);
     let saved = state.enter_boundary("lambda");
     let outer_handed: Option<CheckHanded> = match state.handed_over.as_ref() {
@@ -1774,6 +1774,7 @@ pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world
     state.flow.lambda_tail = Some(tail.clone());
     state.leave_boundary(&saved);
     state.scope.pop();
+    state.a_turn_event(CheckTurn::Over(a_lambda_token(id)));
     state.repeats.pop();
     if check_core_ops_a_fn((declared).as_ref()) && (!given.is_empty() || params.is_empty()) { return check_core_ops_use_closed(nikaia_std::index::or(declared.as_ref(), || &Ty::Unknown), &taken, &tail); } ::core::mem::drop(declared);
     let mut own: Vec<Ty> = vec![];
@@ -1834,6 +1835,7 @@ pub(crate) fn check_core_ops_task<H: CheckHost>(state: &mut CheckState, world: &
     }
     state.scope.push(vec![]);
     state.task_bindings.push(vec![]);
+    state.flow.passed_by.push(a_lambda_token(task));
     let outer_inside = state.inside_a_door;
     state.inside_a_door = false;
     let saved = state.enter_boundary("task");
@@ -1841,6 +1843,8 @@ pub(crate) fn check_core_ops_task<H: CheckHost>(state: &mut CheckState, world: &
     let walked = check_core_block(state, world, host, body);
     let value = check_core_lambda_leave(state, (outer).as_ref(), &walked, body);
     state.leave_boundary(&saved);
+    state.a_turn_event(CheckTurn::Over(a_lambda_token(task)));
+    state.flow.passed_by.pop();
     state.scope.pop();
     state.inside_a_door = outer_inside;
     let bound: Vec<(String, Ty, i64)> = nikaia_std::index::or(state.task_bindings.pop(), || vec![].into());

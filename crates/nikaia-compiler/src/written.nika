@@ -1,7 +1,7 @@
 // crates/nikaia-compiler/src/written.nika
 //
 // **An expression written back the way the source wrote it** - the parser
-// keeps no text, and an `assert`'s failure names its condition (ADR-269 D2),
+// keeps no text, and an `assert`'s failure names its condition (ADR-contracts-v1 D1),
 // a refusal quotes the call it is about - moved from the compiler's checker
 // (ADR-294, #125). What this does not spell out it writes as `…`, which a
 // reader recognises and nothing parses.

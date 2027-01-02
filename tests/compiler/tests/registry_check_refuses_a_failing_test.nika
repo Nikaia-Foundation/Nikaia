@@ -1,5 +1,5 @@
 // #4610: `tools/registry -- check` builds the fetched package and runs its
-// tests with `--locked` (ADR-registry-1 D3); a test that fails there refuses
+// tests with `--locked` (ADR-registry-v3 D3); a test that fails there refuses
 // the version. The test here passes where a file is there, which is taken away
 // between `publish` and `check`.
 use std::env
@@ -24,7 +24,7 @@ fn copy_tool(repo: String, tmp: ref fs::Root) throws {
 	fs::create_dir("tool/src", tmp; recursive: true)
 	let manifest = fs::read_to_string("nikaia.toml", tool)
 	fs::write("tool/nikaia.toml", tmp, manifest.replace("\"../../packages/", f"\"{repo}/packages/"))
-	for name in ["src/main.nika", "src/index.nika", "src/publish.nika", "src/check.nika", "src/workflows.nika", "src/pages.nika", "src/search.nika"] {
+	for name in ["src/main.nika", "src/index.nika", "src/publish.nika", "src/check.nika", "src/workflows.nika", "src/pages.nika", "src/search.nika", "src/facts.nika"] {
 		fs::write(f"tool/{name}", tmp, fs::read_to_string(name, tool))
 	}
 }

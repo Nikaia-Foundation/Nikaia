@@ -170,11 +170,21 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn lent_walk_params(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, entry: &str, receiver: &Expr, args: &[Expr]) -> collections::BTreeSet<String> {
+    pub(crate) fn lent_walk_params(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, entry: &str, receiver: &Expr, on: &Ty, args: &[Expr]) -> collections::BTreeSet<String> {
         let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return out };
         let held = match open_walk_variable(signature) { Some(__nikaia_value) => __nikaia_value, None => return out };
-        let lends = self.flow.lent_walks.contains(&self.walk_node(world, receiver)) || binds_hands_a_view(entry);
+        let lent_walk = self.flow.lent_walks.contains(&self.walk_node(world, receiver));
+        if binds_hands_a_view(entry) && !lent_walk {
+            match on {
+                Ty::Seq { item, .. } => {
+                    let item = nikaia_std::boxed::open(item);
+                    if self.a_tuple_of_copies(world, item) { return out; }
+                },
+                _ => { },
+            }
+        }
+        let lends = lent_walk || binds_hands_a_view(entry);
         let arguments = call_arguments(signature);
         let mut at: i64 = 0;
         for arg in args.iter() {
@@ -197,6 +207,22 @@ impl CheckState {
         let held = match open_walk_variable(signature) { Some(__nikaia_value) => __nikaia_value, None => return false };
         if name != held { return false; }
         open_walk_a_view(&made) || self.flow.lent_walks.contains(&self.walk_node(world, receiver))
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_lent_walk_that_hands(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, receiver: &Expr) -> bool {
+        let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let result: Ty = match match signature.result.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let item: Ty = match result {
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner },
+            _ => return false,
+        };
+        let held = match open_walk_variable(signature) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let handed = match open_walk_named(&item) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        handed == held && self.flow.lent_walks.contains(&self.walk_node(world, receiver))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

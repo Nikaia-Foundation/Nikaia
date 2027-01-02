@@ -8,6 +8,37 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1867] — 2026-12-30
+
+**Builders' changes (#6244)**
+- A value computed while the program is built no longer brings in a directory only because it holds an `extern` block, so its build-time program has no empty module for it.
+- A call that takes a value as its own while another argument is a view into that value is refused with `NK2305`, and the warning about a needless `.clone()` no longer advises removing one such a call needs.
+- `use lib::model::rows` uses a directory of a dependency by its path, then `rows::load(1)`; `as` names it where two last names are equal.
+
+## [0.0.1866] — 2026-12-30
+
+**Builders' changes (#6241)**
+- `nikaia build` now removes entries of files that no longer exist from `nikaia.lock`, and `--locked` refuses a lock that still names one.
+- A clean build of a program with several packages or directories no longer proves the same file again for each step, so it does less work; a few list accesses that rest on `pub` fields of a directory's types may now stay checked and be warned of (`NK1316`), and a type named without its directory is reported as `NK1135`.
+
+## [0.0.1865] — 2026-12-29
+
+**Builders' changes (#5591, #5681, #5682)**
+- A read-only call keeps what is proved of a `let mut` name | `is_operand` and other named properties of a `let mut` name survive a call of `std` or of a dependency that takes it without `mut` (`fs::exists(dir, root)`, `println(dir)`), also in a condition: no false NK1308 and no throw at run time. A local name bound to code no longer counts as the function it hides.
+- The bounds prover drops the index check in a function that reads one list by the elements of another, where the type that owns both never does so itself
+- The bounds prover drops the index check on a list's elements also where the list is lent `mut`, and where the program only moves the list's own values (`items[j] = w`, `swap`)
+
+## [0.0.1864] — 2026-12-29
+
+**Builders' changes (#6134, #6135, #6138, #538)**
+- A directory under `src/` that holds `.nika` files is now a package of the project: `use model` reaches the public items of `src/model/`, and `nikaia check`, `run`, `test`, `fmt` and the editor read its files.
+- A directory below another under `src/` is a package too, reached with `use model::rows` and written `rows::Row`, and a dependency with the same name as a directory package is refused (NK1442).
+- Two directories of a project may use one another, in their functions, types and build-time values, and only a cycle of the build-time values themselves is refused, with `NK1168`.
+- `[directories]` in `nikaia.toml` now reads `ignore`, `resources`, `tests` and `crate`, where `crate` builds a directory as a crate of its own, an unknown kind is refused (`NK1443`) and so is a cycle through a `crate` (`NK1444`), and a path dependency with its own Rust now builds.
+- Directories of a package now work with errors that cross a task, with names that `std` also uses and with grammars run at build time, which no longer prove the project's tests again.
+- A program that uses a package whose nested directory declares an error type now builds when that error reaches it, instead of stopping with an internal compiler error (NK1343).
+- Renaming an error in a package two levels down now updates the program's `nikaia.contracts` on the next build, without a change in the program or its direct dependency.
+
 ## [0.0.1863] — 2026-12-29
 
 **Builders' changes (#5493, #5494)**

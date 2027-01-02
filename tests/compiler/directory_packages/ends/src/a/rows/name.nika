@@ -1,0 +1,7 @@
+pub struct Row {
+	pub id: i64,
+}
+
+pub fn name() -> String {
+	return "rows of a"
+}

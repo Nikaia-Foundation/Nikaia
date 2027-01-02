@@ -195,7 +195,7 @@ bodies of Nikaia's functions cost.
 | A check is removed only where a proof shows it cannot fail, by default, unless the build says `keep` | [ADR-prover-checks-v2](/docs/specification/adr/adr-prover-checks-v2.html) |
 | Every proof is checked by a certificate, and Alethe lets a checker from outside check it too | [ADR-270](/docs/specification/adr/adr-270.html) D5, D6 |
 | Kani checks the proved facts as contracts on the emitted Rust, beside the CI, and a failure is a prover defect | [ADR-proof-kani-v1](/docs/specification/adr/adr-proof-kani-v1.html) |
-| A claim about the input may be believed with `assume`, visibly, and is checked in the default build | [ADR-376](/docs/specification/adr/adr-376.html) |
+| A claim about the input may be believed with `assume`, visibly, and is checked in the default build | [ADR-contracts-v1](/docs/specification/adr/adr-contracts-v1.html) |
 | A function declares what it keeps and changes, and a value does not change under a view | [ADR-views-v5](/docs/specification/adr/adr-views-v5.html) |
 | Performance is counted in instructions against tuned Rust and not timed | [measuring](/docs/measuring.html) |
 | Our own optimiser from the facts we have, and a fast backend behind it | [#1235](https://github.com/Nikaia-Foundation/Nikaia/issues/1235) |

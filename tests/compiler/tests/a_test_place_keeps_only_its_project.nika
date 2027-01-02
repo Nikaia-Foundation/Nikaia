@@ -1,4 +1,4 @@
-// #3238, ADR-247 D5: what `fs::scratch` makes under `nikaia test` is in the
+// #3238, ADR-testing-v1 D10: what `fs::scratch` makes under `nikaia test` is in the
 // test's own directory, which the runner removes when the test ends. A test
 // program's place is kept from one run to the next (`project_tests_places`,
 // #1750) for its `project/`, the build's record; a scratch directory a test

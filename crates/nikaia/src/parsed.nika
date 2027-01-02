@@ -69,6 +69,10 @@ pub struct Parsed {
 	bounds_beside: lock::Once[compiler::BoundsBeside],
 	/// What this file's proofs were handed and hold (`bounds_run.nika`).
 	pub bounds: BoundsHeld,
+	/// **This file's proof for its package's ledger**, whole, with what it was
+	/// asked with (`handed_proof.nika`, #5143): the check of the file takes it
+	/// where it would ask the same. Beside the parse, whose nodes it names.
+	proof_handed: lock::Once[compiler::HandedProof],
 	/// **The next id this file has not given** (ADR-340 D1): where a hole
 	/// parsed later goes on, so no two nodes of the file share one; a lock,
 	/// because a hole's nodes take a run of numbers together.
@@ -159,6 +163,16 @@ impl Parsed {
 		}
 	}
 
+	/// **How many names of this file's table a kept walk is keyed by**
+	/// (#2154): those it held when a pass first asked. A walk that reads a
+	/// text's hole adds the hole's names, so the number a later pass finds
+	/// says whether the pass before it proved the file or took it, and nothing
+	/// about the file. The names a hole adds stand in the file's text, which
+	/// `walk_own` reads beside them.
+	pub fn walk_words(ref self) -> u32 sync {
+		return self.bounds.words.get(fn() { self.interner.len() as u32 })
+	}
+
 	/// **What a bounds walk reads of this file, hashed** (ADR-prover-loops-v1
 	/// D19, #4715): its items with every node's number, its `words` (how many
 	/// names its table holds), and what the passes before the walk left
@@ -192,6 +206,7 @@ impl Parsed {
 				holes: _,
 				kept_calls: _,
 				bounds_beside: _,
+				proof_handed: _,
 				bounds: _,
 				next_id: _,
 				typed_rules: _,
@@ -222,6 +237,19 @@ impl Parsed {
 		}
 	}
 
+	/// **What a build-time run reads of this file, hashed** (#2154): what a
+	/// bounds walk reads, and beside it where the file lies in its package
+	/// (`source::here`), its written spreads and whether typed rules completed
+	/// it. Not what is kept beside the tree on the way: a proof's ledger
+	/// (`proof_handed`) said nothing of a value and was printed whole once per
+	/// file of a package.
+	pub fn run_read(ref self) -> String sync {
+		let walked = self.walk_read(self.interner.len() as u32)
+		return walk_read_hash(
+			f"{walked}{self.origin.stamp()}{self.program.bare_ranges:?}{self.spreads:?}{self.spread_left}{self.typed_rules != null}",
+		)
+	}
+
 	/// The type a declaration of this file names (`declared.nika`'s
 	/// `written_ty`), with the file's aliases.
 	pub fn written_ty(ref self, ty: ref compiler::Type) -> compiler::Ty sync {
@@ -240,6 +268,44 @@ pub fn parses(source: String) -> bool sync {
 
 fn parsed_or_null(source: String) -> parser::Parsed? sync {
 	return parser::parse_to_ast(source) catch { null }
+}
+
+// #2154: what is kept beside the tree on the way is no part of what a
+// build-time constant is remembered under; the text is.
+test "a build-time run's key does not name what is kept beside the tree" {
+	let one = parsed_or_null("fn a() -> i64 { return 1 }\n") ?? panic("it parses")
+	let before = one.run_read()
+	let _ = one.bounds_beside()
+	assert(one.run_read() == before)
+	let two = parsed_or_null("fn a() -> i64 { return 2 }\n") ?? panic("it parses")
+	assert(two.run_read() != before)
+}
+
+// #2154: a walk that reads a hole adds names to the file's table; a walk
+// kept behind it is asked for by the names the file came with, so that it is
+// found too where the walk before it was taken and read no hole.
+test "a kept walk's words are those of the first pass, whatever is read since" {
+	let one = parsed_or_null("fn a() -> i64 { return 1 }\n") ?? panic("it parses")
+	let words = one.walk_words()
+	let before = one.run_read()
+	one.parsed_hole(1, "a_name_of_a_hole") catch { panic("the hole parses") }
+	// The table holds the name now, which a build-time run's key says.
+	assert(one.run_read() != before)
+	let again = one.walk_words()
+	assert(again == words)
+}
+
+// #2154: a file lowered with its tests takes the package's map seeds, and
+// adds only the fields that its own bodies write.
+test "a tested file adds its fields to the package's seeds" {
+	let mut tables = compiler::emit_seeds_tables()
+	tables.method_fields.insert("made", "kept")
+	let tested = parsed_or_null(
+		"fn t() {\n\tlet mut b = held()\n\tb.other = b.made()\n\tb.found = b.find()\n}\n",
+	) ?? panic("it parses")
+	compiler::emit_seeds_with_tests(tables, tested.view())
+	assert((tables.method_fields.get("made") ?? "") == "kept")
+	assert((tables.method_fields.get("find") ?? "") == "found")
 }
 
 // **A method of the compiler package lends what its package lends** (#4564):

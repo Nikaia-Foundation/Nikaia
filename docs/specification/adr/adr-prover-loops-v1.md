@@ -3,12 +3,12 @@
 **Status:** Accepted
 **Date:** December 13, 2026
 **Answers:** what the prover knows after a loop that changes a name a claim
-reads, left open by [ADR-269](adr-269.md) §6 (*Loop invariants*) and D16;
+reads, left open by [ADR-contracts-v1](adr-contracts-v1.md) §6 (*Loop invariants*) and D12;
 whether an invariant must be written; how invariants are found; and how a
 tool outside the compiler, an LLM among them, may help find them (issue
 [#640](https://github.com/Nikaia-Foundation/Nikaia/issues/640))
 **Related:**
-[ADR-269](adr-269.md) D9, D15, D16 (what the prover reads; a claim carried back
+[ADR-contracts-v1](adr-contracts-v1.md) D8, D11, D12 (what the prover reads; a claim carried back
 through code; where the calculus stops); [ADR-270](adr-270.md) D1, D3-D7, D14,
 D21, D22, D24, D25 (the three layers, self-contained queries, the committed
 proof file, certificates, SMT-LIB at the edge, the strategy layer, `--locked`,
@@ -39,7 +39,7 @@ fn main(a: int) {
 ```
 
 After the loop `i == a` and `total == 10 * a`, so `b` lies between 54 and 180.
-The prover reads only names that do not change (ADR-269 D9), and ADR-269 D16
+The prover reads only names that do not change (ADR-contracts-v1 D8), and ADR-contracts-v1 D12
 stops at a loop that changes a name a claim reads, so both claims are checks at
 run time. Carrying a claim through a loop needs an invariant. Who supplies it -
 the author, the compiler, or a tool beside it - and how, is the question.
@@ -105,7 +105,7 @@ The compiler finds the invariant itself (D5). An `assert` in a loop that reads
 names the loop changes is a claim where it stands in the program's flow: it is
 proved through the loop, and once proved it is a fact the search may use. What
 makes it relate to the loop is which names it reads and how the flow reaches
-it, carried back as ADR-269 D15 carries any claim, not whether it stands at the
+it, carried back as ADR-contracts-v1 D11 carries any claim, not whether it stands at the
 top of the body.
 
 ### D4 — Every invariant used is checked, whoever found it.
@@ -188,7 +188,7 @@ value. An assignment gives it a new value the prover reads as a new name
 form of Dafny, SPARK, CBMC and Kani); after a branch that changes it on one side
 or both, it is one side's value or the other's, as the branch it took says;
 what a loop changes is read through the loop's invariant (D2). Before its first
-assignment it is a binding that does not change, as ADR-269 D9 reads one. A
+assignment it is a binding that does not change, as ADR-contracts-v1 D8 reads one. A
 binding handed to a call or changed from a lambda stays outside: another piece
 of code could change it while the prover believes a value. A claim decided
 without these names never pays for them (D2, ADR-258 D2).
@@ -417,7 +417,7 @@ lowers, and it proves the whole file again (`emit sv_simplex.nika` 45.9 s,
 0.085 s with its 13 `test` blocks removed). So the ledger proves such a file as
 the lowering lowers it, its tests included, and keeps that proof under the key the
 lowering asks with; the emit reuses it as D16 says. The tests stay in the one
-proof because they can change it: a test can write a field (ADR-369) and call
+proof because they can change it: a test can write a field (ADR-contracts-v1) and call
 a private function, whose derived preconditions are what all its callers prove
 (ADR-prover-found-facts-v1 D11). A ledger entry of a private function may then
 carry fewer facts, which is what the lowered code needs. Criterion: the second
@@ -425,7 +425,7 @@ proof is gone from the callgrind of `nikaia lower-std` on `packages/logic`, and
 the emit of `sv_simplex.nika` needs at most a third of the instructions of a
 second proof.
 Rejected: taking the no-tests proof for the file's functions, which D11 and
-ADR-369 make unsound once a test calls or writes; proving the test functions as
+ADR-contracts-v1 make unsound once a test calls or writes; proving the test functions as
 a unit of their own beside the file, which leaves the same question for the
 callees they reach.
 
@@ -440,15 +440,15 @@ in `lower-std` went from 43 s to 94 s with one test in `sv_simplex.nika`.
 
 So a file is proved with its `test` blocks left in, not compiled, by every
 command. `nikaia build` and `nikaia check` still neither check nor emit a test
-(ADR-269 D1): they set it aside (`Program.set_aside`), where only the walks
+(ADR-testing-v1 D1): they set it aside (`Program.set_aside`), where only the walks
 read it. The walks read a test as code that may change what the file's
 functions rely on, and give up each fact it could break:
 
-* a list field's bound, where a test writes or hands on the field (ADR-369
-  D2, `fields_item`);
+* a list field's bound, where a test writes or hands on the field (ADR-contracts-v1
+  D19, `fields_item`);
 * a rule found between private list fields, where a test of the file writes,
   grows, empties or reorders one of them, or hands it on, as a file beside
-  does (ADR-369 D4, `bounds_tests_changed`);
+  does (ADR-contracts-v1 D21, `bounds_tests_changed`);
 * a derived precondition of a function a test names (ADR-prover-found-facts-v1
   D11, `derived_item_names`).
 
@@ -566,6 +566,29 @@ of walking again. `--locked`, `CI`, `--kani`, `--search-unproved`,
 `NIKAIA_FRESH_WALKS` and the counted runs walk afresh as before, and so do
 `lower-std --bounds`, `--asserts` and `--findings`. `WALK_VERSION` stays what
 every other build goes by.
+
+*Amended 2026-12-29 (integration speed, #2154):* **the Rust of `nikaia/src`
+counts by what a walk reaches, as the lowered compiler does.** Counted whole, a
+comment in `main.rs` made `lower-std` walk every file again, 180 s, and so did
+a merge that moved any file there. Now the digest holds the text of each
+declaration reached from the walking functions and from the rest of
+`bounds_run.nika`, which keeps a walk and reads it back, with the `use` lines
+of each file that holds one and the lines that say which file a module is.
+What a run hands a walk from elsewhere is in the key or in the recorded reads,
+by content. In 29 merges of `develop` replayed, the reach did not differ once
+between the merge as git made it and as it was lowered. The ledgers, the crates
+below `crates/unsafe`, `build.rs` and `nikaia-std` still count whole, but for
+the line of an index that names its lowered set: each lowered file counts
+itself.
+
+The compiler is named by its `rustc` and by the packages `Cargo.lock` takes from
+elsewhere, not by the compiler's own identity, which hashes every source and
+moved with that comment too. **A walk is keyed by the names the file's table
+held when the run first asked**, not by those it holds when the walk's turn
+comes: a walk that reads a text's hole adds the hole's names, so a pass that
+was taken left fewer than one that was proved, and every walk behind it was
+lost. A hole's names stand in the file's text, which the key's words are read
+from as well.
 
 Criterion: a second `lower-std` after a change the walker does not reach takes
 every walk it kept, and the files it writes are byte for byte those of a run

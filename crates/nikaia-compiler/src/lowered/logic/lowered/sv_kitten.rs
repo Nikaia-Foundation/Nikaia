@@ -23,6 +23,8 @@ pub struct SvKitten {
     pub(crate) head: i64,
     pub(crate) depth: i64,
     pub(crate) open: i64,
+    pub(crate) wanted: Vec<u32>,
+    pub(crate) aimed: u32,
     pub(crate) assumed: Vec<u32>,
     pub(crate) made: Vec<u32>,
     pub(crate) from: Vec<u32>,
@@ -32,6 +34,8 @@ pub struct SvKitten {
     pub(crate) status: i64,
     pub ticks: i64,
     pub(crate) limit: i64,
+    pub(crate) conflicts: i64,
+    pub(crate) stop: i64,
     pub solved: i64,
     pub(crate) cleared: i64,
     pub(crate) random: SvRandom,
@@ -39,7 +43,7 @@ pub struct SvKitten {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for SvKitten {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.words) + nikaia_std::__nikaia_deep_size!(self.watches) + nikaia_std::__nikaia_deep_size!(self.units) + nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.phase) + nikaia_std::__nikaia_deep_size!(self.level) + nikaia_std::__nikaia_deep_size!(self.reason) + nikaia_std::__nikaia_deep_size!(self.marked) + nikaia_std::__nikaia_deep_size!(self.before) + nikaia_std::__nikaia_deep_size!(self.after) + nikaia_std::__nikaia_deep_size!(self.stamp) + nikaia_std::__nikaia_deep_size!(self.last) + nikaia_std::__nikaia_deep_size!(self.search) + nikaia_std::__nikaia_deep_size!(self.clock) + nikaia_std::__nikaia_deep_size!(self.outer) + nikaia_std::__nikaia_deep_size!(self.inner) + nikaia_std::__nikaia_deep_size!(self.trail) + nikaia_std::__nikaia_deep_size!(self.head) + nikaia_std::__nikaia_deep_size!(self.depth) + nikaia_std::__nikaia_deep_size!(self.open) + nikaia_std::__nikaia_deep_size!(self.assumed) + nikaia_std::__nikaia_deep_size!(self.made) + nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.met) + nikaia_std::__nikaia_deep_size!(self.empty) + nikaia_std::__nikaia_deep_size!(self.failing) + nikaia_std::__nikaia_deep_size!(self.status) + nikaia_std::__nikaia_deep_size!(self.ticks) + nikaia_std::__nikaia_deep_size!(self.limit) + nikaia_std::__nikaia_deep_size!(self.solved) + nikaia_std::__nikaia_deep_size!(self.cleared) + nikaia_std::__nikaia_deep_size!(self.random)
+        nikaia_std::__nikaia_deep_size!(self.words) + nikaia_std::__nikaia_deep_size!(self.watches) + nikaia_std::__nikaia_deep_size!(self.units) + nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.phase) + nikaia_std::__nikaia_deep_size!(self.level) + nikaia_std::__nikaia_deep_size!(self.reason) + nikaia_std::__nikaia_deep_size!(self.marked) + nikaia_std::__nikaia_deep_size!(self.before) + nikaia_std::__nikaia_deep_size!(self.after) + nikaia_std::__nikaia_deep_size!(self.stamp) + nikaia_std::__nikaia_deep_size!(self.last) + nikaia_std::__nikaia_deep_size!(self.search) + nikaia_std::__nikaia_deep_size!(self.clock) + nikaia_std::__nikaia_deep_size!(self.outer) + nikaia_std::__nikaia_deep_size!(self.inner) + nikaia_std::__nikaia_deep_size!(self.trail) + nikaia_std::__nikaia_deep_size!(self.head) + nikaia_std::__nikaia_deep_size!(self.depth) + nikaia_std::__nikaia_deep_size!(self.open) + nikaia_std::__nikaia_deep_size!(self.wanted) + nikaia_std::__nikaia_deep_size!(self.aimed) + nikaia_std::__nikaia_deep_size!(self.assumed) + nikaia_std::__nikaia_deep_size!(self.made) + nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.met) + nikaia_std::__nikaia_deep_size!(self.empty) + nikaia_std::__nikaia_deep_size!(self.failing) + nikaia_std::__nikaia_deep_size!(self.status) + nikaia_std::__nikaia_deep_size!(self.ticks) + nikaia_std::__nikaia_deep_size!(self.limit) + nikaia_std::__nikaia_deep_size!(self.conflicts) + nikaia_std::__nikaia_deep_size!(self.stop) + nikaia_std::__nikaia_deep_size!(self.solved) + nikaia_std::__nikaia_deep_size!(self.cleared) + nikaia_std::__nikaia_deep_size!(self.random)
     }
 }
 
@@ -49,7 +53,7 @@ pub(crate) const SV_KIT_HEAD: i64 = 4;
 
 pub(crate) const SV_KIT_ROOM: i64 = 1048576;
 
-pub(crate) fn sv_kitten() -> SvKitten { SvKitten { words: vec![], watches: SvLists { items: vec![], spans: vec![] }, units: vec![], value: vec![], phase: vec![], level: vec![], reason: vec![], marked: vec![], before: vec![], after: vec![], stamp: vec![], last: SV_KIT_NONE, search: SV_KIT_NONE, clock: 0, outer: vec![], inner: vec![], trail: vec![], head: 0, depth: 0, open: 0, assumed: vec![], made: vec![], from: vec![], met: vec![], empty: SV_KIT_NONE, failing: SV_KIT_NONE, status: 0, ticks: 0, limit: 0, solved: 0, cleared: 0, random: sv_random(0) } }
+pub(crate) fn sv_kitten() -> SvKitten { SvKitten { words: vec![], watches: SvLists { items: vec![], spans: vec![] }, units: vec![], value: vec![], phase: vec![], level: vec![], reason: vec![], marked: vec![], before: vec![], after: vec![], stamp: vec![], last: SV_KIT_NONE, search: SV_KIT_NONE, clock: 0, outer: vec![], inner: vec![], trail: vec![], head: 0, depth: 0, open: 0, wanted: vec![], aimed: 0u32, assumed: vec![], made: vec![], from: vec![], met: vec![], empty: SV_KIT_NONE, failing: SV_KIT_NONE, status: 0, ticks: 0, limit: 0, conflicts: 0, stop: 0, solved: 0, cleared: 0, random: sv_random(0) } }
 
 impl SvKitten {
     pub(crate) fn clear(&mut self) {
@@ -61,6 +65,7 @@ impl SvKitten {
             { let __nikaia_stored = 1; (self.value)[(unsafe { nikaia_std::proven::mul::<i64>(2, x) }) as usize] = __nikaia_stored; }
             { let __nikaia_stored = 1; (self.value)[(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(2, x), 1) }) as usize] = __nikaia_stored; }
             { let __nikaia_stored = 0u32; (self.phase)[(x) as usize] = __nikaia_stored; }
+            { let __nikaia_stored = 0u32; (self.wanted)[(x) as usize] = __nikaia_stored; }
             self.watches.truncate(unsafe { nikaia_std::proven::mul::<i64>(2, x) }, 0);
             self.watches.truncate(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(2, x), 1) }, 0);
         }
@@ -75,13 +80,13 @@ impl SvKitten {
         self.head = 0;
         self.depth = 0;
         self.open = 0;
+        self.aimed = 0u32;
         self.empty = SV_KIT_NONE;
         self.failing = SV_KIT_NONE;
         self.status = 0;
         self.cleared += 1;
         self.random = sv_random(self.cleared);
     }
-    #[inline(always)]
     pub(crate) fn literal(&mut self, l: u32) -> u32 {
         let v = (l >> 1) as i64;
         while (self.inner.len() as i64) <= v { self.inner.push(0u32); }
@@ -96,13 +101,14 @@ impl SvKitten {
                 self.level.push(0);
                 self.reason.push(SV_KIT_NONE);
                 self.marked.push(false);
+                self.wanted.push(0u32);
                 self.before.push(SV_KIT_NONE);
                 self.after.push(SV_KIT_NONE);
                 self.stamp.push(0);
                 self.watches.add();
                 self.watches.add();
             }
-            self.open += 1;
+            if self.aimed == 0u32 { self.open += 1; }
             self.enqueue(x as u32);
             self.search = x as u32;
         }
@@ -191,14 +197,32 @@ impl SvKitten {
         let own = self.literal(l);
         self.assumed.push(own);
     }
+    pub(crate) fn aim(&mut self) {
+        self.again();
+        self.undo_all();
+        self.aimed += 1;
+        self.open = 0;
+    }
+    pub(crate) fn aim_at(&mut self, l: u32, sign: u32) {
+        let own = self.literal(l) >> 1;
+        let x = own as i64;
+        { let __nikaia_stored = sign; (self.phase)[nikaia_std::index::at(x)] = __nikaia_stored; }
+        if *(&self.wanted[nikaia_std::index::at(x)]) != self.aimed {
+            { let __nikaia_stored = self.aimed; unsafe { nikaia_std::proven::write(&mut self.wanted, (x) as usize, __nikaia_stored) }; }
+            self.open += 1;
+        }
+        self.renew(own);
+        self.search = own;
+    }
     pub(crate) fn solve(&mut self) -> i64 {
         self.again();
         self.undo_all();
         self.solved += 1;
-        self.draw_phases();
+        if self.aimed == 0u32 { self.draw_phases(); }
         let mut result = self.start();
         while result == 0 {
             let conflict = self.propagate();
+            if conflict != SV_KIT_NONE { self.conflicts += 1; }
             if conflict == SV_KIT_NONE { result = self.decide(); } else if self.depth > 0 { self.analyze(conflict); } else {
                 self.contradict(conflict);
                 result = 20;
@@ -226,7 +250,7 @@ impl SvKitten {
         { let __nikaia_stored = l & 1u32; (self.phase)[nikaia_std::index::at(x)] = __nikaia_stored; }
         self.trail.push(l);
         { let __nikaia_stored = self.depth; (self.level)[nikaia_std::index::at(x)] = __nikaia_stored; }
-        self.open -= 1;
+        if *(&self.wanted[nikaia_std::index::at(x)]) == self.aimed { self.open -= 1; }
         let mut why = reason;
         if self.depth == 0 && self.size(reason) > 1 {
             self.from.push(reason);
@@ -243,9 +267,11 @@ impl SvKitten {
     pub(crate) fn unassign(&mut self, l: u32) {
         { let __nikaia_stored = 1; (self.value)[nikaia_std::index::at(l as i64)] = __nikaia_stored; }
         { let __nikaia_stored = 1; (self.value)[nikaia_std::index::at((l ^ 1u32) as i64)] = __nikaia_stored; }
-        self.open += 1;
         let x = l >> 1;
-        if *(&self.stamp[nikaia_std::index::at(x as i64)]) > *(&self.stamp[nikaia_std::index::at(self.search as i64)]) { self.search = x; }
+        if *(&self.wanted[nikaia_std::index::at(x as i64)]) == self.aimed {
+            self.open += 1;
+            if *(&self.stamp[nikaia_std::index::at(x as i64)]) > *(&self.stamp[nikaia_std::index::at(self.search as i64)]) { self.search = x; }
+        }
     }
     #[inline(always)]
     pub(crate) fn backtrack(&mut self, target: i64) {
@@ -451,10 +477,10 @@ impl SvKitten {
             self.depth = unsafe { nikaia_std::proven::add::<i64>(self.depth, 1) };
         }
         if self.open == 0 { return 10; }
-        if self.ticks >= self.limit { return -1; }
+        if self.ticks >= self.limit || self.stop > 0 && self.conflicts >= self.stop { return -1; }
         if decision == SV_KIT_NONE {
             let mut x = self.search;
-            while *(&self.value[nikaia_std::index::at(2 * x as i64)]) != 1 { x = *(&self.before[nikaia_std::index::at(x as i64)]); }
+            while *(&self.value[nikaia_std::index::at(2 * x as i64)]) != 1 || *(&self.wanted[nikaia_std::index::at(x as i64)]) != self.aimed { x = *(&self.before[nikaia_std::index::at(x as i64)]); }
             self.search = x;
             decision = 2u32 * x + *(&self.phase[nikaia_std::index::at(x as i64)]);
         }

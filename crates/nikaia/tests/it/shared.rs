@@ -8,7 +8,7 @@
 //! in nothing a program can observe except speed and `Send`-ness
 //! (ADR-037 D7), so a test that compared text would pass on a lowering that does
 //! not run. **What the programs compute** is therefore in
-//! `tests/language/src/shared.nika`, run at both settings of `user-pool`,
+//! `tests/language/src/shared/shared.nika`, run at both settings of `user-pool`,
 //! because [ADR-037](../../../docs/specification/adr/adr-037.md) D6 is the claim
 //! that one count serves both. The tests here hold the same programs' lowerings.
 
@@ -76,7 +76,7 @@ fn lowered(purpose: &str, source: &str, flags: &[&str]) -> String {
 }
 
 /// Part I 6.2's worked example, lowered (what it computes is in
-/// `tests/language/src/shared.nika`).
+/// `tests/language/src/shared/shared.nika`).
 #[test]
 fn a_shared_value_is_made_by_calling_the_type_and_lent_out_by_a_view() {
     let rust = lowered("shared-borrowed", BORROWED, &[]);
@@ -424,7 +424,7 @@ fn main() throws {
 ";
 
 /// **It lowers to a matching pair of hulls at both settings** (and runs, in
-/// `tests/language/src/shared.nika`).
+/// `tests/language/src/shared/shared.nika`).
 ///
 /// Three things had to be true at once and none of them was
 /// ([ADR-281](../../../docs/specification/adr/adr-281.md)): `SharedMut` had to be

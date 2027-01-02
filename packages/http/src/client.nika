@@ -1,0 +1,461 @@
+// The client of the `http` package: `http::get(url)` fetches one address and
+// hands back what the server answered (#668).
+//
+//     let page = http::get("https://example.org/")
+//     println(f"{page.status} {page.text()}")
+//
+// **`https://` speaks TLS, `http://` does not**, and any other scheme is
+// refused. TLS trusts the system's roots (`net::Tls::system()`) unless `tls:`
+// names another trust, which is how a test talks to its own server
+// (ADR-net-serve-v1 D7).
+//
+// **HTTP/1.1, one request per connection**: the request says `connection:
+// close`. The body ends where `content-length` says, after the last chunk of
+// a chunked answer, or with the connection. **A redirect is not followed**: a
+// `3xx` comes back as it is, and so does every other status, since a `404` is
+// an answer and not a failure. What is thrown is what kept an answer from
+// arriving, and its message starts with the address.
+//
+// **`within:` bounds the whole call**: the connect, the TLS handshake, the
+// request and every read of the answer share one deadline, so a server that
+// sends a byte now and then cannot hold the caller past it.
+
+use std::net
+use std::io
+use std::time
+use std::task
+use std::text
+
+// One header: of the request `get` sends, or of the answer it read. An
+// answer's name is in lower case and its value has its blanks taken off.
+pub struct Header {
+	pub name: String,
+	pub value: String,
+}
+
+// What a server answered: the status, the headers in the order they came, and
+// the body with its transfer coding taken off. The body is bytes; `text()`
+// reads it as text.
+pub struct Answer {
+	pub status: i32,
+	pub headers: Vec[Header],
+	pub body: Bytes,
+}
+
+impl Answer {
+	// What the server sent under this name, whatever case either side wrote,
+	// or nothing. The first, where it sent the same name twice.
+	pub fn header(self, name: String) -> String? sync {
+		let asked = name.to_lowercase()
+		let found = self.headers.iter().find(fn(h) { h.name == asked }) ?? return null
+		return found.value
+	}
+
+	// The body as text; it throws where the bytes are not UTF-8.
+	pub fn text(self) -> String sync throws {
+		return self.body.text()
+	}
+}
+
+// Fetches `url` with a `GET` and returns the answer, whatever its status.
+//
+// `headers:` are sent as they are written, after `host` and `connection`,
+// which are the client's. `within:` is the time the whole call may take.
+// `tls:` is the trust an `https://` address is checked against; without it,
+// the system's roots.
+//
+// It throws where no answer arrived: an address that is not `http://` or
+// `https://`, a host nobody listens on, a certificate that is not trusted, an
+// answer that is not HTTP or was cut short, or the time running out. Every
+// message starts with the address.
+pub fn get(
+	url: String;
+	headers: Vec[Header]? = null,
+	within: time::Duration = 30.seconds(),
+	tls: net::Tls? = null,
+) -> Answer throws {
+	let place = place_of(url)
+	let asked = request_text(url, place, headers ?? [])
+	let started = time::now()
+	let mut trust = tls
+	if !place.secure {
+		trust = null
+	} else if trust == null {
+		trust = net::Tls::system() catch {
+			throw refused(url, f"{error}")
+		}
+	}
+	let mut connection = net::connect(place.address; within: within, tls: trust) catch {
+		match error {
+			task::TimedOut => throw late(url, within),
+			else => throw refused(url, f"{error}"),
+		}
+	}
+	connection.write(asked; within: left(url, started, within)) catch {
+		match error {
+			task::TimedOut => throw late(url, within),
+			else => throw refused(url, f"{error}"),
+		}
+	}
+	let mut incoming = Incoming { url: url.clone(), bytes: [], started, within }
+	let mut head = AnswerHead { status: 100, headers: [] }
+	let mut at = 0
+	// An interim answer (`100 Continue`, `103 Early Hints`) is a head alone,
+	// and the answer follows it.
+	while head.status < 200 {
+		let end = incoming.head_end(connection, at)
+		head = read_head(url, incoming.text(at, end))
+		at = end
+	}
+	let body = read_body(url, connection, incoming, head, at)
+	return Answer { status: head.status, headers: head.headers, body }
+}
+
+// Where an address leads: whether it speaks TLS, what `net::connect` takes,
+// the host as the request names it, and what is asked of it.
+struct Place {
+	secure: bool,
+	address: String,
+	host: String,
+	target: String,
+}
+
+// What `get` throws: the address, then what kept an answer from arriving.
+fn refused(url: String, why: String) -> io::IoError {
+	return io::IoError::Other(f"{url}: {why}")
+}
+
+fn late(url: String, within: time::Duration) -> io::IoError {
+	return refused(url, f"no answer within {within.in_millis()} ms")
+}
+
+// How long the call may still wait, or the refusal once its time has run out.
+fn left(url: String, started: time::Instant, within: time::Duration) -> time::Duration throws {
+	let millis = within.in_millis() - started.elapsed().in_millis()
+	if millis <= 0 {
+		throw late(url, within)
+	}
+	return millis.millis()
+}
+
+// Whether `text` holds a blank or a control character. Neither belongs in a
+// request line or a header's name: a blank ends the target there, and a line
+// break starts a header the program never wrote.
+fn has_blank(text: String) -> bool {
+	return text.bytes.iter().any(fn(b) { b <= 32 || b == 127 })
+}
+
+fn has_line_break(text: String) -> bool {
+	return text.bytes.iter().any(fn(b) { b == 13 || b == 10 || b == 0 })
+}
+
+// An address taken apart: `scheme://host[:port][/path][?query][#fragment]`.
+// The port is the scheme's where none is written (`80`, `443`). The fragment
+// is the reader's and is not sent. An address with a user name in it is
+// refused: this client sends no credentials it was not handed as a header.
+fn place_of(url: String) -> Place throws {
+	let (scheme, rest) = url.split_once("://")
+		?? throw refused(url, "an address starts with `http://` or `https://`")
+	let named = scheme.to_lowercase()
+	if named != "http" && named != "https" {
+		throw refused(url, f"`{scheme}` is not a scheme this speaks, `http` and `https` are")
+	}
+	if has_blank(rest) {
+		throw refused(url, "a blank or a control character in the address")
+	}
+	let secure = named == "https"
+	let (before, _) = rest.split_once("#") ?? (rest, "")
+	let (front, query) = before.split_once("?") ?? (before, "")
+	let (host, path) = front.split_once("/") ?? (front, "")
+	let mut target = f"/{path}"
+	if before.contains("?") {
+		target = f"/{path}?{query}"
+	}
+	if host.is_empty() {
+		throw refused(url, "no host in the address")
+	}
+	if host.contains("@") {
+		throw refused(url, "a user name in the address")
+	}
+	// A colon inside the brackets of an IPv6 host is no port.
+	let mut address = host.clone()
+	let (_, last) = host.rsplit_once(":") ?? ("", "]")
+	if last.contains("]") {
+		if secure {
+			address = f"{host}:443"
+		} else {
+			address = f"{host}:80"
+		}
+	}
+	return Place { secure, address, host: host.clone(), target }
+}
+
+// The request, as the text that goes on the wire.
+fn request_text(url: String, place: Place, headers: Vec[Header]) -> String throws {
+	let mut text = f"GET {place.target} HTTP/1.1\r\nhost: {place.host}\r\nconnection: close\r\n"
+	for header in headers {
+		if header.name.is_empty() || header.name.contains(":") || has_blank(header.name) {
+			throw refused(url, f"`{header.name}` is not a header's name")
+		}
+		if has_line_break(header.value) {
+			throw refused(url, f"the header `{header.name}` holds a line break")
+		}
+		text.push_str(f"{header.name}: {header.value}\r\n")
+	}
+	text.push_str("\r\n")
+	return text
+}
+
+// A head longer than this is no answer's.
+fn head_cap() -> i64 {
+	return 65536
+}
+
+// What the server has sent so far, and the deadline more of it is read under.
+struct Incoming {
+	url: String,
+	bytes: Vec[u8],
+	started: time::Instant,
+	within: time::Duration,
+}
+
+impl Incoming {
+	// Reads once more; `false` where the server closed.
+	fn more(mut self, mut connection: net::Connection) -> bool throws {
+		let wait = left(self.url, self.started, self.within)
+		let read = connection.read(within: wait) catch {
+			match error {
+				task::TimedOut => throw late(self.url, self.within),
+				else => throw refused(self.url, f"{error}"),
+			}
+		}
+		if read.is_empty() {
+			return false
+		}
+		self.bytes.extend(read.iter())
+		return true
+	}
+
+	// Where the line that starts at `at` ends, before its CR LF, reading on
+	// until it has.
+	fn line_end(mut self, mut connection: net::Connection, at: i64) -> i64 throws {
+		while true {
+			let found = line_break(self.bytes[at..])
+			if found != null {
+				return at + (found ?? 0)
+			}
+			if !self.more(connection) {
+				throw refused(self.url, "the server closed in the middle of its answer")
+			}
+		}
+	}
+
+	// Where the head that starts at `at` ends, after its empty line, reading
+	// on until it has.
+	fn head_end(mut self, mut connection: net::Connection, at: i64) -> i64 throws {
+		let mut line = at
+		while true {
+			let end = self.line_end(connection, line)
+			if end - at > head_cap() {
+				throw refused(self.url, "an answer's head over 64 KiB")
+			}
+			if end == line {
+				return end + 2
+			}
+			line = end + 2
+		}
+	}
+
+	// Reads on until `end` bytes are there.
+	fn until(mut self, mut connection: net::Connection, end: i64) throws {
+		while self.bytes.len() < end {
+			if !self.more(connection) {
+				throw refused(
+					self.url,
+					f"the server closed after {self.bytes.len()} of {end} bytes",
+				)
+			}
+		}
+	}
+
+	// The bytes from `at` up to `end`, as text of its own.
+	fn text(self, at: i64, end: i64) -> String throws {
+		let text = text_of(self.bytes[at..<end]) catch {
+			throw refused(self.url, "an answer whose head is not text")
+		}
+		return text.clone()
+	}
+
+	// The bytes from `at` up to `end`, as bytes of their own.
+	fn piece(self, at: i64, end: i64) -> Bytes {
+		return copy_of(self.bytes[at..<end])
+	}
+}
+
+// Where the first CR LF is, or nothing.
+fn line_break(bytes: Bytes) -> i64? {
+	let mut from = 0
+	while from < bytes.len() {
+		let at = bytes.find(13; from: from) ?? return null
+		if at + 1 < bytes.len() && bytes[at + 1] == 10 {
+			return at
+		}
+		from = at + 1
+	}
+	return null
+}
+
+fn text_of(bytes: Bytes) -> String throws {
+	return bytes.text()
+}
+
+fn copy_of(bytes: Bytes) -> Bytes {
+	return bytes.clone()
+}
+
+// What an answer's head says.
+struct AnswerHead {
+	status: i32,
+	headers: Vec[Header],
+}
+
+// The status line and the headers. The status is three digits from 100 to
+// 599; the reason phrase after it says nothing a program reads.
+fn read_head(url: String, text: String) -> AnswerHead throws {
+	let (first, lines) = text.split_once("\r\n") ?? (text, "")
+	let (version, rest) = first.split_once(" ")
+		?? throw refused(url, "an answer that does not start with a status line")
+	if !version.starts_with("HTTP/1.") {
+		throw refused(url, "an answer that does not start with a status line")
+	}
+	let (code, _) = rest.split_once(" ") ?? (rest, "")
+	let status = text::parse_i32(code) ?? 0
+	if status < 100 || status > 599 || code.bytes.len() != 3 {
+		throw refused(url, f"`{code}` is not a status")
+	}
+	let mut headers: Vec[Header] = []
+	for line in lines.split("\r\n") {
+		if line.is_empty() {
+			continue
+		}
+		let (name, value) = line.split_once(":")
+			?? throw refused(url, "a header line without a colon in the answer")
+		headers.push(Header { name: name.trim().to_lowercase(), value: value.trim().clone() })
+	}
+	return AnswerHead { status, headers }
+}
+
+fn value_of(headers: Vec[Header], name: String) -> String? {
+	let found = headers.iter().find(fn(h) { h.name == name }) ?? return null
+	return found.value.clone()
+}
+
+// The body, which starts at `start`: none for a `204` and a `304`, the chunks
+// of a chunked answer put together, the bytes `content-length` counts, or
+// everything up to the server's close. An answer that says both a transfer
+// coding and a length is read by its coding (RFC 9112, 6.3).
+fn read_body(
+	url: String,
+	mut connection: net::Connection,
+	mut incoming: Incoming,
+	head: AnswerHead,
+	start: i64,
+) -> Bytes throws {
+	if head.status == 204 || head.status == 304 {
+		return Bytes([])
+	}
+	let coding = value_of(head.headers, "transfer-encoding") ?? ""
+	if !coding.is_empty() {
+		if coding.to_lowercase() != "chunked" {
+			throw refused(url, f"the transfer-encoding `{coding}` is not one this reads")
+		}
+		return read_chunks(url, connection, incoming, start)
+	}
+	let said = value_of(head.headers, "content-length") ?? ""
+	if !said.is_empty() {
+		let length = count(said)
+		if length < 0 {
+			throw refused(url, f"`{said}` is not a content-length")
+		}
+		incoming.until(connection, start + length)
+		return incoming.piece(start, start + length)
+	}
+	while incoming.more(connection) {
+	}
+	return incoming.piece(start, incoming.bytes.len())
+}
+
+// The count a `content-length` says, or `-1` where it says none: digits and
+// nothing else, so no sign.
+fn count(value: String) -> i64 {
+	if !value.bytes.iter().all(fn(b) { b >= 48 && b <= 57 }) {
+		return -1
+	}
+	return text::parse_i64(value) ?? -1
+}
+
+// A chunked body: each chunk is a line with its size in hexadecimal, that
+// many bytes and a CR LF; a chunk of size zero is the last, and the lines
+// after it up to an empty one (the trailer) say nothing `get` hands on. What
+// follows a `;` on a size line is an extension, and is skipped.
+fn read_chunks(
+	url: String,
+	mut connection: net::Connection,
+	mut incoming: Incoming,
+	start: i64,
+) -> Bytes throws {
+	let mut body: Vec[u8] = []
+	let mut at = start
+	while true {
+		let end = incoming.line_end(connection, at)
+		let line = incoming.text(at, end)
+		let (digits, _) = line.split_once(";") ?? (line, "")
+		let size = hex(url, digits.trim())
+		at = end + 2
+		if size == 0 {
+			break
+		}
+		incoming.until(connection, at + size + 2)
+		if incoming.line_end(connection, at + size) != at + size {
+			throw refused(url, "a chunk that is longer than its size says")
+		}
+		body.extend(incoming.piece(at, at + size).iter())
+		at = at + size + 2
+	}
+	while true {
+		let end = incoming.line_end(connection, at)
+		if end == at {
+			break
+		}
+		at = end + 2
+	}
+	return Bytes(body)
+}
+
+// The count a chunk's size line says.
+fn hex(url: String, digits: String) -> i64 throws {
+	// Fifteen digits stay below what an `i64` holds.
+	if digits.is_empty() || digits.bytes.len() > 15 {
+		throw refused(url, f"`{digits}` is not a chunk's size")
+	}
+	let mut value = 0
+	for b in digits.bytes.iter() {
+		let digit = hex_digit(b) ?? throw refused(url, f"`{digits}` is not a chunk's size")
+		value = value * 16 + digit
+	}
+	return value
+}
+
+// What a hexadecimal digit counts, or nothing where the byte is none.
+fn hex_digit(b: u8) -> i64? {
+	if b >= 48 && b <= 57 {
+		return b as i64 - 48
+	}
+	if b >= 97 && b <= 102 {
+		return b as i64 - 87
+	}
+	if b >= 65 && b <= 70 {
+		return b as i64 - 55
+	}
+	return null
+}

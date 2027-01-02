@@ -1,0 +1,23 @@
+error[NK1435]: `impl RtError for ParseError` needs `impl Diagnostics for ParseError`, which is missing.
+   --> tests/an_impl_without_the_required_one.nika:25:1
+    |
+ 13 | trait RtError: Diagnostics {
+    |                ----------- `RtError` requires `Diagnostics` here
+    ...
+ 25 | impl RtError for ParseError {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `RtError` requires `Diagnostics`.
+    = help: Add `impl Diagnostics for ParseError { fn note(mut self, keep said: String) sync; fn recording(self) -> bool sync }`.
+error[NK1435]: `impl Cache[String] for Kept` needs `impl Store[String] for Kept`, which is missing.
+   --> tests/an_impl_without_the_required_one.nika:59:1
+    |
+ 51 | trait Cache[K]: Store[K] {
+    |                 ----- `Cache` requires `Store` here
+    ...
+ 59 | impl Cache[String] for Kept {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `Cache` requires `Store`.
+    = help: Add `impl Store[String] for Kept { type Item = …; fn stored(self, key: String) -> i64 sync }`.
+2 type errors

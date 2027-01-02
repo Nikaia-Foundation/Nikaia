@@ -201,7 +201,7 @@ fn check_arguments_text_inside(
 		}
 	}
 	let mut read = told.clone()
-	bindings_read_off_impls(world, key, read)
+	bindings_read_off_impls(state, world, key, read)
 	for (var, ty) in read {
 		if ty == text && !told.contains_key(var) {
 			out.insert(var.clone(), text.clone())
@@ -1209,6 +1209,12 @@ fn check_arguments[H: CheckHost](
 		if given_here != null && check_core_places_a_handle(declared) {
 			let value = given_here ?? continue
 			state.a_handle_handed_on(world, value, found_here, span)
+		} else if kept && given_here != null {
+			// **So is one a type variable keeps** (`handles.push(h)`,
+			// `by_name.insert(name, h)`), marked by itself, since the callee's
+			// signature names no handle.
+			let value = given_here ?? continue
+			check_core_places_give_handle(state, world, value, found_here, span)
 		}
 		// **A type variable only this argument decides takes the argument's
 		// own type** (0.0.230, #155): a text literal is a `String`.
@@ -1408,7 +1414,9 @@ fn check_arguments[H: CheckHost](
 				&& check_arguments_a_choice(given[at])
 				&& given_here != null {
 				state.note_mixed(world, given[at], check_arguments_nullable(want))
-			} else if given_here != null && check_arguments_nullable(want) && !check_arguments_nullable(found_here) {
+			} else if given_here != null
+				&& check_arguments_nullable(want)
+				&& !check_arguments_nullable(found_here) {
 				// A plain view into a `String?` goes inside its option
 				// (#598): `Some(either(s))`, as text of its own does.
 				let value = given_here ?? continue
@@ -1438,12 +1446,12 @@ fn check_arguments[H: CheckHost](
 			&& (hands_a_run(found_here, want)
 					|| hands_a_run_view(found_here, want)
 					|| hands_bytes(found_here, want)) {
-						if given_here != null && !found_here.is_a_view() {
-							let value = given_here ?? continue
-							state.facts.lent_args.insert(id_of(value) as i64)
-						}
-						continue
-					}
+			if given_here != null && !found_here.is_a_view() {
+				let value = given_here ?? continue
+				state.facts.lent_args.insert(id_of(value) as i64)
+			}
+			continue
+		}
 		// **The compiler writes the `&` at the call** (ADR-views-v5 D1), where the
 		// callee lends this position and the value is not already a view.
 		state.a_clone_handed_to_a_loan(
@@ -1570,8 +1578,11 @@ fn check_arguments[H: CheckHost](
 		// hull of an open number holds the integer the parameter asks for; one
 		// handed to any other type is refused below, not seen through to a
 		// type nothing knows. A field path is a place as a name is (#3521):
-		// `*s.c` reads the number inside the field's hull.
-		let through: Ty? = if given_here != null { state.seen_through(world, found_here) } else {
+		// `*s.c` reads the number inside the field's hull. A parameter of any
+		// type takes the hull itself: `handles.push(h)` keeps a handle.
+		let through: Ty? = if given_here != null && !check_arguments_a_var(want) {
+			state.seen_through(world, found_here)
+		} else {
 			null
 		}
 		let mut open = false

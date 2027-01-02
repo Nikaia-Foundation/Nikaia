@@ -202,7 +202,7 @@ impl SvSat {
         self.inproc_reserve(nvars);
         self.inproc.merge.begin(nvars);
         self.subst_reserve(nvars);
-        let most = self.inproc_budget() * self.inproc.subst.effort / 1000;
+        let most = self.inproc_share(self.inproc.subst.effort, self.inproc.subst.ticks);
         for _ in 0..SV_SUBST_ROUNDS {
             let before = self.inproc.subst.ticks;
             self.inproc.subst.rounds += 1;
@@ -219,8 +219,7 @@ impl SvSat {
             self.inproc_settle();
             return 0;
         }
-        for (l, id) in found.units.iter().rev() {
-            let l = *l;let id = *id;
+        for (l, id) in found.units.iter().copied().rev() {
             if self.refuted { return 0; }
             if self.lit_value(l) <= 0 {
                 self.assign_unit(l, id);

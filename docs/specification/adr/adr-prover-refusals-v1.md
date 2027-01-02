@@ -9,7 +9,7 @@
 the build: where the compiler shows it fails (an index, an overflow, a
 shift, a divisor), where data from outside the program reaches it unproved,
 and where a package asks for every check proved
-**Changes:** [ADR-380](adr-380.md) D1 (an index the compiler does not prove
+**Changes:** [ADR-contracts-v1](adr-contracts-v1.md) D29 (an index the compiler does not prove
 keeps its check) and [ADR-prover-found-facts-v1](adr-prover-found-facts-v1.md)
 D11 (a derived precondition is never a refusal), both for data from outside
 the program only (D6)
@@ -18,10 +18,10 @@ records now in the history, with new numbers;
 [ADR-prover-walk-v1](adr-prover-walk-v1.md) (the walk that shows a check
 fails or holds), [ADR-prover-checks-v2](adr-prover-checks-v2.md) (what is
 done with a proof) ·
-[ADR-269](adr-269.md) D6 (`NK1202`, a guard where outside data arrives), D8
+[ADR-contracts-v1](adr-contracts-v1.md) D5 (`NK1202`, a guard where outside data arrives), D8
 (a refutation is a model checked by evaluation);
 [ADR-359](adr-359.md) D9 (`refuted-claims`);
-[ADR-380](adr-380.md) D2 (`unproved-claims`);
+[ADR-contracts-v1](adr-contracts-v1.md) D30 (`unproved-claims`);
 [ADR-010](adr-010.md) D2, [ADR-365](adr-365.md) D1 (which sources are outside
 the program);
 Part I 1.4 and Part III 13.3, C.1 (`NK1118`);
@@ -59,7 +59,7 @@ fn handle(req: Request) -> String {
 ```
 
 The guard is wrong by one, and a request with `month=12` stops the program at
-`names[month]`. This built: the index kept a check (ADR-380 D1), the derived
+`names[month]`. This built: the index kept a check (ADR-contracts-v1 D29), the derived
 precondition `month < 12` was dropped because the caller does not prove it
 ([ADR-prover-found-facts-v1](adr-prover-found-facts-v1.md) D11), and the
 compiler said nothing. NK1207 does not apply either: no value the program
@@ -69,7 +69,7 @@ The derived preconditions were written to remove run time checks; a check
 that stays was counted as cost, not as a fault. The owner's direction
 (2026-11-11) puts preventing faults first and performance second. Indexing a
 12-element list is an implicit claim that the index is below 12. When someone
-outside the program chooses the index, that claim is exactly what ADR-269 D6
+outside the program chooses the index, that claim is exactly what ADR-contracts-v1 D5
 says no program can make about outside data without a guard (D6-D13).
 
 ## 2. How others do it
@@ -91,11 +91,11 @@ proves indexes. This record joins the two.
 ### D1 — A check nobody writes that the compiler shows fails is an error.
 
 `let third = xs[5]` over a list the walk knows holds three is refused, with
-the value that fails, as a claim a program writes is (ADR-269 D8, `NK1207`);
+the value that fails, as a claim a program writes is (ADR-contracts-v1 D7, `NK1207`);
 `refuted-claims = "warn"` builds it with the check. **Why an error.** The
 check would stop the program where the line runs; it would not rescue it. A
 program the compiler has shown wrong does not build, whichever kind of check
-showed it. **Only on a refutation**, never on *unknown*, and on ADR-269 D8's
+showed it. **Only on a refutation**, never on *unknown*, and on ADR-contracts-v1 D7's
 terms: a model checked by evaluation, for values the program reaches. The walk
 runs at every build for this, whatever `proven-*-checks` says.
 
@@ -104,7 +104,7 @@ runs at every build for this, whatever `proven-*-checks` says.
 A `/` or `%` on whole numbers whose divisor the walk shows is zero for a value
 the program reaches is refused with `NK1207`, naming the value, as an index
 past the end is (D1). **Only on a refutation**, never on *unknown*: a
-model checked by evaluation (ADR-269 D8). `refuted-claims = "warn"` builds it
+model checked by evaluation (ADR-contracts-v1 D7). `refuted-claims = "warn"` builds it
 with the check, a warning where it is reached.
 
 ### D3 — Its goal is asked where an index's is.
@@ -124,10 +124,10 @@ of this decision; it is a question of speed and is asked with a measurement.
 
 The owner asked (2026-11-09) whether a value from outside should not need a
 guard anyway, since otherwise nobody can be sure the program does not stop
-at run time. For a written `assert` that is already so (ADR-269 D6, ADR-380).
+at run time. For a written `assert` that is already so (ADR-contracts-v1 D5, D29).
 For the checks nobody writes it is not: [ADR-prover-checks-v2](adr-prover-checks-v2.md) §5 keeps Nikaia on the "check what is
-not proved" side, and ADR-269 §6 left SPARK's *all checks proved* open until
-a package wants it. A package that wants it is now the case.
+not proved" side, and ADR-contracts-v1 §6 leaves SPARK's *all checks proved* for them to the
+record of a package that wants it. A package that wants it is now the case.
 
 * `[build] unproved-checks` is `allow`, `warn`, the default (owner,
   2026-12-19), or `error`
@@ -137,7 +137,7 @@ a package wants it. A package that wants it is now the case.
   [ADR-prover-found-facts-v1](adr-prover-found-facts-v1.md) D3; the other
   unproved checks are not reported at `warn`);
   `--unproved-checks` overrides it for a single build, as
-  `unproved-claims` (ADR-380 D2). At `error` each index, overflow and
+  `unproved-claims` (ADR-contracts-v1 D30). At `error` each index, overflow and
   division the walk does not prove is refused (a new code beside `NK1300`, reserved with the build)
   with the walk's reason, and the help names the guard where the value
   arrives (`return … if i >= xs.len()`, `throw BadInput(n) if n > 100`),
@@ -164,7 +164,7 @@ a package wants it. A package that wants it is now the case.
   division of `std` and the toolchain (or guards them), and the line [ADR-prover-checks-v2](adr-prover-checks-v2.md) §5 draws moves
   with it.
 
-Decided by the supervisor as the opt-in that ADR-269 §6 and ADR-380 D2
+Decided by the supervisor as the opt-in that ADR-contracts-v1 §6 and D30
 prepare (`docs/supervisor.md`, *Language decisions*); the goal of the
 default is the owner's.
 
@@ -185,7 +185,7 @@ message names the call, the index, and the case the walk could not exclude
 ("Here `month` can be 12; `names` has 12 elements").
 
 An index that no outside data reaches is not asked. It is proved or checked
-as before (ADR-380 D1).
+as before (ADR-contracts-v1 D29).
 
 ### D7 — The way out is a guard where the data arrives.
 
@@ -202,7 +202,7 @@ A guard the compiler should read and does not is a defect of the walk
 ### D8 — `unproved-claims` decides the severity, as for `NK1300`.
 
 `NK1302` is a claim the build did not prove, so it follows
-`[build] unproved-claims` (ADR-380 D2): at `error`, the default, the program
+`[build] unproved-claims` (ADR-contracts-v1 D30): at `error`, the default, the program
 is refused. At `warn` it builds, each site a warning and a check where it is
 reached. The switch exists for the day a better or a different prover
 disagrees with an older one, not as a stage on the way in.
@@ -232,7 +232,7 @@ A `pub` function cannot see who calls it, so every call into it may carry data
 from outside. An index, a divisor or an overflow on a parameter that its body
 does not prove from its own guards needs one of two things: a written
 precondition on that parameter (an `assert`, published as `requires`,
-ADR-269 D18, D20) or a guard in the body that handles the case. Otherwise it is
+ADR-contracts-v1 D14, D16) or a guard in the body that handles the case. Otherwise it is
 refused, `NK1302` for an index and `NK1303` for a divisor or an overflow (D12),
 under `unproved-claims` (D8). Postconditions stay optional: a caller that needs
 a fact about a result gets the hint `NK1263` (ADR-359 D4). A derived
@@ -286,11 +286,11 @@ stop, and the sites in our own code are repaired before the rule is merged
 
 **Refusing every index the compiler does not prove.** That is SPARK's
 silver level. Most unproved indexes in our code are reached by no outside
-data, and the prover is incomplete (ADR-269 D10). Outside data is where a
+data, and the prover is incomplete (ADR-contracts-v1 D9). Outside data is where a
 stranger chooses the value.
 
 **Accepting an `assert` as the way out.** An `assert` about outside data would
-claim what the program cannot know (ADR-269 D6). Only a guard handles the
+claim what the program cannot know (ADR-contracts-v1 D5). Only a guard handles the
 case.
 
 ## 6. Consequences

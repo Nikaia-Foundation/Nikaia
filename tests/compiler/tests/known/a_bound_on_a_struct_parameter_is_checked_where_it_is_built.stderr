@@ -1,0 +1,9 @@
+error[NK1164]: `Hold` needs a `Shown` here, but `bool` isn't one.
+   --> tests/a_bound_on_a_struct_parameter_is_checked_where_it_is_built.nika:15:2
+    |
+ 15 | 	let held = Hold { v: true }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `Hold` declares `[T: Shown]`, so the type passed has to have `Shown`'s methods, and `bool` doesn't implement it.
+    = help: Write `impl Shown for bool { … }`, or pass a type that already has one.
+1 type error

@@ -1,0 +1,18 @@
+/// Hands lists and tuples of literals to functions another file declares:
+/// each is built as the text of its own the parameter holds (#5408).
+pub fn literals_beside() -> String throws {
+	let mut changed = ["ab"]
+	literals_change(changed)
+	let mut pair = ("cd", 1)
+	literals_pair(pair)
+	let lent = ["ef"]
+	let count = literals_lent(lent)
+	let kept = literals_kept(lent)
+	let seen = ["gh", "ij"]
+	let both = literals_seen(seen)
+	let pot = LiteralsPot { n: 3 }
+	let mut grown = ["kl"]
+	pot.literals_grow(grown)
+	let more = pot.literals_count(seen)
+	return f"{changed[0]} {pair.0} {count} {kept[0]} {both} {grown[0]} {more}"
+}

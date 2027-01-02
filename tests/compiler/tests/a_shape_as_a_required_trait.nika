@@ -1,0 +1,15 @@
+// `NK1436`: `Struct`, `Enum` and `Fn` say what a type is and not what it
+// does, so no trait can require them (ADR-required-traits-v1 D1; #6223). The
+// language's `Hash` is a trait and stands there.
+
+trait Row: Struct {
+	fn columns(self) -> i64 sync
+}
+
+trait Key: Hash + Enum {
+	fn key(self) -> i64 sync
+}
+
+fn main() throws {
+	println(1)
+}

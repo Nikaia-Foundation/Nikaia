@@ -403,7 +403,7 @@ impl Parsed {
     /// **An expression read into this file's tree**, with words of its
     /// interner and ids after its own: a type's rule another file of the
     /// package states, read again where a literal of the type is checked
-    /// (ADR-369 D2).
+    /// (ADR-contracts-v1 D19).
     pub fn read_expression(&self, text: &str) -> Result<ast::Expr> {
         let mut parsed = None;
         self.next_id.update_copied(|next| {
@@ -462,12 +462,18 @@ impl Parsed {
     /// to keep the same one. Written for the sub-project a grammar run compiles
     /// ([`crate::grammar_run`]), which wants the types and the grammar and not
     /// the program's `fn main`.
+    ///
+    /// **The `test` blocks a build set aside do not travel**: such a program is
+    /// a build-time run's, which compiles none (ADR-testing-v1 D1), and each run
+    /// proved every test of the project again (#6138).
     pub fn keeping(&self, keep: impl Fn(&ast::Item) -> bool) -> Parsed {
         // The choosing is `tools/parsed_tree.nika`'s.
-        self.with_items(nikaia_compiler::parsed_tree::parsed_kept_items(
+        let mut kept = self.with_items(nikaia_compiler::parsed_tree::parsed_kept_items(
             &self.program.items,
             &mut &keep,
-        ))
+        ));
+        kept.program.set_aside.clear();
+        kept
     }
 
     /// The same file with `items` in place of its own: the interner, the
@@ -494,6 +500,7 @@ impl Parsed {
             holes: Default::default(),
             kept_calls: Default::default(),
             bounds_beside: nikaia_std::lock::Once::new(),
+            proof_handed: nikaia_std::lock::Once::new(),
             bounds: crate::BoundsHeld::none(),
             next_id: nikaia_std::lock::Crossing::new(self.next_id.get()),
             expr_spans: self.expr_spans.clone(),
@@ -905,6 +912,7 @@ pub fn parse_spread(input: &str, spreads: &Spreads) -> Result<Parsed> {
         holes: Default::default(),
         kept_calls: Default::default(),
         bounds_beside: nikaia_std::lock::Once::new(),
+        proof_handed: nikaia_std::lock::Once::new(),
         bounds: crate::BoundsHeld::none(),
         next_id: nikaia_std::lock::Crossing::new(after_ids),
         expr_spans,
@@ -1146,7 +1154,7 @@ fn beside(
 /// One package of a build: its files, and what it calls each package of the
 /// build, by its place, `None` for itself and for the program; `unnamed` marks
 /// each that its own files do not name, only a copy it takes (#5085), and
-/// `tests` each whose own test program it is (ADR-403 D1).
+/// `tests` each whose own test program it is (ADR-testing-v1 D14).
 pub struct PackageFiles<'a> {
     pub files: Vec<&'a mut Parsed>,
     pub called: Vec<Option<String>>,
@@ -1508,7 +1516,7 @@ fn written_out(parsed: &mut Parsed) -> anyhow::Result<()> {
     // ADR-patterns-v1: a one-variant enum written by its type's name becomes the long
     // form here, before any reader sees the tree.
     crate::one_variant::expand(parsed)?;
-    // ADR-369: a struct's rules, written out as the `assert`s they mean at
+    // ADR-contracts-v1: a struct's rules, written out as the `assert`s they mean at
     // each construction, each exit of a method that changes the value, and
     // each entry that reads one.
     crate::type_rules::expand(parsed)
@@ -1737,7 +1745,7 @@ grammar! {
           | e:expr -> { e }
 
         // **`test "name" { … }`**
-        // ([ADR-269](../../../../docs/specification/adr/adr-269.md) D1): where a
+        // ([ADR-testing-v1](../../../../docs/specification/adr/adr-testing-v1.md) D1): where a
         // `fn` may stand, seeing what the package sees. Compiled only by
         // `nikaia test` - `modules` leaves it out of every other build.
         rule test_item -> Item =
@@ -1941,13 +1949,24 @@ grammar! {
             KW_TRAIT
             name:NAME
             generics:generic_list?
+            requires:generic_bound?
             "{" entries:trait_entry* "}"
             -> {
                 // `trait Store[T]` (ADR-generic-traits-v1 D1): its parameters
                 // read as a function's, bounds included.
                 let generics = generics.unwrap_or_default();
                 let (methods, types) = body_entries(entries);
-                Item::Trait { name, methods, is_public: vis.is_some(), generics, types }
+                // `trait RtError: Diagnostics` (ADR-required-traits-v1 D1).
+                let requires = requires
+                    .map(|(bounds, bound_args, fixes)| GenericParam {
+                        name,
+                        bounds,
+                        bound_args,
+                        fixes,
+                    })
+                    .into_iter()
+                    .collect();
+                Item::Trait { name, methods, is_public: vis.is_some(), generics, requires, types }
             }
 
         // **A trait declares an associated type** (ADR-associated-types-v1
@@ -2408,7 +2427,7 @@ grammar! {
             }
 
         // **The type's rule: an `assert` after the fields**
-        // ([ADR-369](../../docs/specification/adr/adr-369.md) D1). Any
+        // ([ADR-contracts-v1](../../docs/specification/adr/adr-contracts-v1.md) D18). Any
         // expression parses here; the checker refuses one that is not an
         // `assert(claim)` (`NK1288`), as it says why rather than where the
         // parse stopped. What reads as a field - a name before `:`, `ref` or a
@@ -2427,9 +2446,16 @@ grammar! {
             vis:kw_pub?
             laid_out:kw_extern?
             KW_ENUM name:NAME
+            generics:generic_list?
             "{" variants:enum_variants "}"
             -> {
-                Item::Enum { name, variants, is_public: vis.is_some(), is_extern: laid_out.is_some() }
+                Item::Enum {
+                    name,
+                    generics: generics.unwrap_or_default(),
+                    variants,
+                    is_public: vis.is_some(),
+                    is_extern: laid_out.is_some(),
+                }
             }
 
         rule enum_variants -> Vec<EnumVariant> =
@@ -5763,7 +5789,7 @@ grammar! {
           // `tests/` or in the three pages writes it as a name.
           | KW_SELECT -> { 0 }
           // **`test`, with its construct**
-          // ([ADR-269](../../../../docs/specification/adr/adr-269.md) D1).
+          // ([ADR-testing-v1](../../../../docs/specification/adr/adr-testing-v1.md) D1).
           // Measured when the record was written: no name in the tree's
           // `.nika` files is `test`.
           | KW_TEST -> { 0 }

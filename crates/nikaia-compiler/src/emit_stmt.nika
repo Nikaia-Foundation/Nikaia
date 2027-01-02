@@ -1091,7 +1091,7 @@ impl EmitState {
 		self.emit_stmt_written(world, walk, out, host, node, span, depth, tail, flow, scope)
 		// **A `pub` list of another package's type a method may have grown
 		// or shrunk is checked against the type's rule after the statement**
-		// (ADR-369 D2, #714).
+		// (ADR-contracts-v1 D19, #714).
 		self.emit_stmt_landed(world, out, span)
 		let after = emit_rule_checks_after(self.facts, span.start as i64)
 		if after != null && !tail.is_value() {
@@ -1484,7 +1484,7 @@ impl EmitState {
 					scope,
 				)
 				// **A write to another package's type it does not prove
-				// keeps the type's rule is checked after it** (ADR-369 D2,
+				// keeps the type's rule is checked after it** (ADR-contracts-v1 D19,
 				// #714): the value is read again through its path.
 				match target {
 					Expr::Field { base, .. } => {
@@ -1529,7 +1529,7 @@ impl EmitState {
 					host,
 					body,
 					depth,
-					here.inside_a_loop(),
+					here.inside_a_loop(node_key(cond)),
 					scope,
 					EmitTail::Statement,
 					emit_counted_turn(
@@ -1537,6 +1537,7 @@ impl EmitState {
 						self.turn_opened(span.start as i64, null),
 					),
 				)
+				out.label_loop(kani_mark, node_key(cond))
 				self.kani_loop(walk, out, node_key(cond), kani_mark, span, !forever, kani_lets)
 			},
 			Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught, armed } => {
@@ -1694,7 +1695,7 @@ impl EmitState {
 				at: flow.refused_at(),
 			}
 		}
-		out.push(f"{word};")
+		out.push(f"{flow.jump(word)};")
 	}
 
 	/// The local a name is written as (#703).
@@ -4308,7 +4309,7 @@ impl EmitState {
 				host,
 				block,
 				deeper + 1,
-				flow.inside_a_loop().handling(enveloped),
+				flow.inside_a_loop(at).handling(enveloped),
 				inside,
 				EmitTail::Statement,
 				opening,
@@ -4490,7 +4491,9 @@ impl EmitState {
 					out.push(inner)
 					out.append(lets)
 					let opening = f"{heads.buf}let __nikaia_item = match __nikaia_sequence.next_line(){emit_async_pause(walk)} {{ None => break, Some(Ok(__nikaia_line)) => Ok(__nikaia_line.parts().0), Some(Err(__nikaia_error)) => Err(__nikaia_error) }}; {checks.buf}{handled}let {bound} = {emit_stmt_stepped("__nikaia_item", stepped_by)};"
-					out.push(f"{allowed}loop ")
+					out.push(allowed)
+					let head_at = out.mark()
+					out.push("loop ")
 					self.emit_stmt_block_opening_with(
 						world,
 						walk,
@@ -4498,11 +4501,12 @@ impl EmitState {
 						host,
 						body,
 						deeper,
-						flow.inside_a_loop(),
+						flow.inside_a_loop(at),
 						scope,
 						EmitTail::Statement,
 						emit_counted_turn(host.counts_steps(), self.turn_opened(at, opening)),
 					)
+					out.label_loop(head_at, at)
 					out.push("\n")
 					out.push(pad)
 					out.push("}")
@@ -4572,7 +4576,9 @@ impl EmitState {
 					out.push(inner)
 					out.append(lets)
 					let opening = f"{heads.buf}let __nikaia_item = match __nikaia_sequence.next() {{ None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }}; {checks.buf}let {bound} = match __nikaia_item {{ Ok(__nikaia_view) => __nikaia_view, Err(__nikaia_error) => match __nikaia_error {{}} }};"
-					out.push(f"{allowed}loop ")
+					out.push(allowed)
+					let head_at = out.mark()
+					out.push("loop ")
 					self.emit_stmt_block_opening_with(
 						world,
 						walk,
@@ -4580,11 +4586,12 @@ impl EmitState {
 						host,
 						body,
 						deeper,
-						flow.inside_a_loop(),
+						flow.inside_a_loop(at),
 						scope,
 						EmitTail::Statement,
 						emit_counted_turn(host.counts_steps(), self.turn_opened(at, opening)),
 					)
+					out.label_loop(head_at, at)
 					out.push(emit_stream_steps_close(world, paused))
 					out.push(" } };\n")
 					out.push(pad)
@@ -4631,7 +4638,9 @@ impl EmitState {
 					"__nikaia_parts"
 				}
 				let opening = f"{heads.buf}let Some(__nikaia_line) = __nikaia_sequence.next_line(){emit_async_pause(walk)} else {{ break; }}; let __nikaia_parts = __nikaia_line.map(|__nikaia_line| __nikaia_line.parts()); let __nikaia_text = __nikaia_parts.as_ref().map(|__nikaia_parts| __nikaia_parts.0); {checks.buf}{handled}let ({bound}, __keep_{at}, __place_{at}) = {step};"
-				out.push(f"{allowed}loop ")
+				out.push(allowed)
+				let head_at = out.mark()
+				out.push("loop ")
 				self.emit_stmt_block_opening_with(
 					world,
 					walk,
@@ -4639,11 +4648,12 @@ impl EmitState {
 					host,
 					body,
 					deeper,
-					flow.inside_a_loop(),
+					flow.inside_a_loop(at),
 					scope,
 					EmitTail::Statement,
 					emit_counted_turn(host.counts_steps(), self.turn_opened(at, opening)),
 				)
+				out.label_loop(head_at, at)
 				out.push("\n")
 				out.push(pad)
 				out.push("}")
@@ -4651,7 +4661,9 @@ impl EmitState {
 			}
 			// **Each step is a pause of the main line** (ADR-async-v7 D37):
 			// under a gate, the waiting tasks start meanwhile.
-			out.push(f"{allowed}while let Some({stepped_bound}) = __nikaia_sequence.{stepped}(){emit_async_pause(walk)} ")
+			out.push(allowed)
+			let head_at = out.mark()
+			out.push(f"while let Some({stepped_bound}) = __nikaia_sequence.{stepped}(){emit_async_pause(walk)} ")
 			self.emit_stmt_block_opening_with(
 				world,
 				walk,
@@ -4659,11 +4671,12 @@ impl EmitState {
 				host,
 				body,
 				deeper,
-				flow.inside_a_loop(),
+				flow.inside_a_loop(at),
 				scope,
 				EmitTail::Statement,
 				emit_counted_turn(host.counts_steps(), self.turn_opened(at, unwrap)),
 			)
+			out.label_loop(head_at, at)
 			out.push(if matched { " } };\n" } else { "\n" })
 			out.push(pad)
 			out.push("}")
@@ -4737,13 +4750,16 @@ impl EmitState {
 		} else {
 			self.emit_stmt_short_copy_width(world, bindings[0], iter, body)
 		}
+		let mut begun = 0
 		let mut skipped: String? = null
 		if width != null {
 			match iter {
 				Expr::Range { start, end, inclusive, .. } => {
 					out.push(f"{{ let __nikaia_end_{at} = ")
 					self.emit_expr(world, walk, out, host, end, depth, flow, scope)
-					out.push(f"; {allowed}for {bound} in ")
+					out.push(f"; {allowed}")
+					begun = out.mark()
+					out.push(f"for {bound} in ")
 					self.emit_expr(world, walk, out, host, start, depth, flow, scope)
 					out.push(f"..{width ?? 0} ")
 					let below = if inclusive { "<=" } else { "<" }
@@ -4768,11 +4784,12 @@ impl EmitState {
 				host,
 				body,
 				depth,
-				flow.inside_a_loop(),
+				flow.inside_a_loop(at),
 				scope,
 				EmitTail::Statement,
 				emit_counted_turn(host.counts_steps(), self.turn_opened(at, skipped)),
 			)
+			out.label_loop(begun, at)
 			out.push(" }")
 			return
 		}
@@ -4792,7 +4809,9 @@ impl EmitState {
 		) {
 			return
 		}
-		out.push(f"{allowed}for {if taken_apart { held.clone() } else { bound.clone() }} in ")
+		out.push(allowed)
+		begun = out.mark()
+		out.push(f"for {if taken_apart { held.clone() } else { bound.clone() }} in ")
 		// **A `for` over a walk with `within:` lists it first** (ADR-async-v7
 		// D27), and throws `task::TimedOut` there where its deadline ran out.
 		let timed = self.facts.timed_loops.contains(at)
@@ -4887,11 +4906,12 @@ impl EmitState {
 			host,
 			body,
 			depth,
-			flow.inside_a_loop(),
+			flow.inside_a_loop(at),
 			inside,
 			EmitTail::Statement,
 			emit_counted_turn(host.counts_steps(), self.turn_opened(at, opening)),
 		)
+		out.label_loop(begun, at)
 	}
 
 	/// **A `for` that only adds up a list's `i64`s adds them a block at a
@@ -4981,7 +5001,7 @@ impl EmitState {
 			host,
 			body,
 			depth,
-			flow.inside_a_loop(),
+			flow.inside_a_loop(at),
 			scope,
 			EmitTail::Statement,
 			opening.clone(),
@@ -4994,7 +5014,7 @@ impl EmitState {
 			host,
 			body,
 			depth,
-			flow.inside_a_loop(),
+			flow.inside_a_loop(at),
 			scope,
 			EmitTail::Statement,
 			opening,
@@ -5127,8 +5147,10 @@ impl EmitState {
 		let one = if lent { "__wg_one" } else { "__wg_one.clone()" }
 		let mut inner = EmitOut::empty()
 		inner.push(f"let mut __nikaia_went_on = false; let __nikaia_ran: ::core::result::Result<::std::option::Option<_>, {scope.channel}> = (|| {{ ")
-		inner.push(f"{allowed}for {bound} in ::std::iter::once({one}).chain(::std::iter::from_fn(|| {{ __nikaia_went_on = true; ::std::option::Option::None }})) ")
-		let inside = flow.inside_a_loop() with { returns_out: true }
+		inner.push(allowed)
+		let head_at = inner.mark()
+		inner.push(f"for {bound} in ::std::iter::once({one}).chain(::std::iter::from_fn(|| {{ __nikaia_went_on = true; ::std::option::Option::None }})) ")
+		let inside = flow.inside_a_loop(at) with { returns_out: true }
 		let copied = self.emit_stmt_loop_copies(world, walk, scope.function, iter, bindings, key)
 		let opening: String? = if copied == "" { null } else { copied }
 		self.emit_stmt_block_opening_with(
@@ -5143,6 +5165,7 @@ impl EmitState {
 			EmitTail::Statement,
 			emit_counted_turn(host.counts_steps(), self.turn_opened(at, opening)),
 		)
+		inner.label_loop(head_at, at)
 		if inner.buf.contains(".await") {
 			return false
 		}

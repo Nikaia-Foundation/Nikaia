@@ -4,7 +4,7 @@
 /// every pair, 30 list fields gave 435 facts, past the cap of 256 a point
 /// keeps (ADR-prover-walk-v1 D7): they evicted what the walk knew before,
 /// the empty `trail` and `limits` of the literal, and `S`'s found rule
-/// `every element of limits is in 0..=trail.len()` (ADR-369 D4) was lost
+/// `every element of limits is in 0..=trail.len()` (ADR-contracts-v1 D21) was lost
 /// in `made`, so `self.trail[l - 1]` stayed checked; with 23 fields (253
 /// facts) it was proved. `pick` reads one list under another's length:
 /// with every pair stated, `f1 == f22` was not among the 48 facts nearest

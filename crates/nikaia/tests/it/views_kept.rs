@@ -2,7 +2,7 @@
 //! the buffer a view parameter points into, the program is lowered.
 //!
 //! The programs that are lowered, and what they compute, are
-//! `tests/language/src/views_kept.nika`; this file keeps what is refused.
+//! `tests/language/src/views/kept.nika`; this file keeps what is refused.
 
 use crate::common;
 use nikaia::testing::parser::parse_to_ast;

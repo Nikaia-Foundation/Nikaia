@@ -44,7 +44,35 @@ pub(crate) fn reach_index_of(keys: collections::BTreeSet<String>) -> ReachIndex 
     ReachIndex { keys, by_last }
 }
 
-pub(crate) fn pausing_edges(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, items: &[Spanned<Item>], index: &ReachIndex) -> collections::BTreeMap<String, collections::BTreeSet<String>> {
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ReachPlace {
+    pub package: String,
+    pub home: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ReachPlace {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.package) + nikaia_std::__nikaia_deep_size!(self.home)
+    }
+}
+
+impl ReachPlace {
+    pub fn home() -> ReachPlace { ReachPlace { package: String::from(""), home: String::from("") } }
+    pub(crate) fn key(&self, name: String) -> String {
+        if self.package.is_empty() { return name; }
+        nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.package, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)
+    }
+    pub(crate) fn called(&self, name: String, keys: &collections::BTreeSet<String>) -> String {
+        if self.package.is_empty() { return name; }
+        let own = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.package, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+        if keys.contains(nikaia_std::index::as_text(&own)) { return own; }
+        let (package, rest) = match name.split_once("::") { Some(__nikaia_value) => __nikaia_value, None => return name };
+        if ::core::convert::AsRef::<str>::as_ref(&(package)) == ::core::convert::AsRef::<str>::as_ref(&(self.home)) { return nikaia_std::block::Text::from(rest.to_string()); }
+        name
+    }
+}
+
+pub(crate) fn pausing_edges(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, items: &[Spanned<Item>], index: &ReachIndex, place: &ReachPlace) -> collections::BTreeMap<String, collections::BTreeSet<String>> {
     let empty: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
     if index.keys.is_empty() { return empty; }
     let mut graph: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
@@ -53,7 +81,7 @@ pub(crate) fn pausing_edges(words: &winnow_grammar::InternerContext, aliases: &c
             Item::Fn { name, generics, body, .. } => {
                 let name = *name;
                 let held = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                graph.insert(nikaia_std::block::Text::from(words.resolve(held).to_string()), reach_edges_of(words, aliases, &index.keys, &index.by_last, &reach_parameters(words, &vec![&(generics)[..]]), body));
+                graph.insert(place.key(nikaia_std::block::Text::from(words.resolve(held).to_string())), reach_edges_of(words, aliases, &index.keys, &index.by_last, place, &reach_parameters(words, &vec![&(generics)[..]]), body));
             },
             Item::Impl { target, methods, generics: outer, bounds, .. } => {
                 let owner = nikaia_std::block::Text::from(words.resolve(target.name).to_string());
@@ -62,7 +90,7 @@ pub(crate) fn pausing_edges(words: &winnow_grammar::InternerContext, aliases: &c
                         Item::Fn { name, generics, body, .. } => {
                             let name = *name;
                             let own = reach_method_name(words, name);
-                            graph.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = own] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), reach_edges_of(words, aliases, &index.keys, &index.by_last, &reach_parameters(words, &vec![&(outer)[..], &(bounds)[..], &(generics)[..]]), body));
+                            graph.insert(place.key(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = own] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)), reach_edges_of(words, aliases, &index.keys, &index.by_last, place, &reach_parameters(words, &vec![&(outer)[..], &(bounds)[..], &(generics)[..]]), body));
                         },
                         _ => { },
                     }
@@ -74,8 +102,7 @@ pub(crate) fn pausing_edges(words: &winnow_grammar::InternerContext, aliases: &c
     graph
 }
 
-pub(crate) fn pausing_reach(graph: &collections::BTreeMap<String, collections::BTreeSet<String>>, contracts: &Ledger) -> collections::BTreeMap<String, collections::BTreeSet<String>> {
-    let pausing = reach_pausing_keys(contracts);
+pub(crate) fn reach_closed(graph: &collections::BTreeMap<String, collections::BTreeSet<String>>) -> collections::BTreeMap<String, collections::BTreeSet<String>> {
     let mut reaches = graph.copy_owned();
     loop {
         let mut changed = false;
@@ -91,6 +118,39 @@ pub(crate) fn pausing_reach(graph: &collections::BTreeMap<String, collections::B
         }
         if !changed { break; }
     }
+    reaches
+}
+
+pub fn reach_across(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], ledgers: &collections::BTreeMap<String, Ledger>) -> collections::BTreeSet<String> {
+    let mut keys: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for (package, ledger) in ledgers.iter() { keys.extend(ledger.functions.keys().map(move |key| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = package, __nikaia_f1 = key] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1) })); }
+    let index = reach_index_of(keys);
+    let mut graph: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
+    for unit in units.iter() {
+        let place = ReachPlace { package: match match unit.package.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => continue }, home: String::from("") };
+        for (key, reached) in pausing_edges(unit.words, unit.aliases, unit.items, &index, &place).into_iter() { graph.entry(String::from(key)).or_default().extend(reached); }
+    }
+    let reaches = reach_closed(&graph);
+    let mut across: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for (key, reached) in reaches.iter() {
+        let (package, _) = match key.split_once("::") { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let there_and_back = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match reached.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |other| {
+            !::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(other)), ::core::convert::AsRef::<str>::as_ref(&(package)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).is_some() }) && nikaia_std::index::or(match reaches.get(nikaia_std::index::as_text(&other)) {
+                Some(__nikaia_it) => Some(__nikaia_it.contains(nikaia_std::index::as_text(&key))),
+                None => None,
+            }, || false)
+        }) { __nikaia_found = true; break; } } __nikaia_found } } });
+        if there_and_back { across.insert(nikaia_std::block::Text::from(key.to_string())); }
+    }
+    across
+}
+
+pub(crate) fn pausing_reach(graph: &collections::BTreeMap<String, collections::BTreeSet<String>>, contracts: &Ledger) -> collections::BTreeMap<String, collections::BTreeSet<String>> {
+    let pausing = reach_pausing_keys(contracts);
+    let reaches = reach_closed(graph);
     let mut kept: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
     for key in reaches.keys() {
         if !pausing.contains(nikaia_std::index::as_text(&key)) { continue; }
@@ -122,7 +182,7 @@ pub(crate) fn reach_parameters(words: &winnow_grammar::InternerContext, lists: &
     found
 }
 
-pub(crate) fn reach_edges_of(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, pausing: &collections::BTreeSet<String>, by_last: &collections::BTreeMap<String, Vec<String>>, parameters: &collections::BTreeSet<String>, body: &Block) -> collections::BTreeSet<String> {
+pub(crate) fn reach_edges_of(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, pausing: &collections::BTreeSet<String>, by_last: &collections::BTreeMap<String, Vec<String>>, place: &ReachPlace, parameters: &collections::BTreeSet<String>, body: &Block) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for expr in visited_in_block(body) {
         let _nikaia_turn = nikaia_std::block::Turn::start();
@@ -130,7 +190,7 @@ pub(crate) fn reach_edges_of(words: &winnow_grammar::InternerContext, aliases: &
             Expr::Call { func, .. } => {
                 let func = nikaia_std::boxed::open(func);
                 match func {
-                    Expr::Variable(name, _) => { let name = *name; reach_note(aliases, pausing, by_last, &nikaia_std::block::Text::from(words.resolve(name).to_string()), &mut out); },
+                    Expr::Variable(name, _) => { let name = *name; reach_note(aliases, pausing, by_last, place, &nikaia_std::block::Text::from(words.resolve(name).to_string()), &mut out); },
                     Expr::Path(segments, _) => {
                         let mut joined: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                         joined.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() {
@@ -139,21 +199,21 @@ pub(crate) fn reach_edges_of(words: &winnow_grammar::InternerContext, aliases: &
                         }
                         let of_a_parameter = joined.len() == 2 && parameters.contains(nikaia_std::index::as_text(&(nikaia_std::index::or(joined.first(), || ""))));
                         let called = if of_a_parameter { nikaia_std::block::Text::from(nikaia_std::index::or(joined.last(), || "").to_string()) } else { nikaia_std::block::Text::from(joined.join("::")) };
-                        reach_note(aliases, pausing, by_last, &called, &mut out);
+                        reach_note(aliases, pausing, by_last, place, &called, &mut out);
                     },
                     _ => { },
                 }
             },
-            Expr::MethodCall { method, .. } => { let method = *method; reach_note(aliases, pausing, by_last, &nikaia_std::block::Text::from(words.resolve(method).to_string()), &mut out); },
-            Expr::SafeMethod { method, .. } => { let method = *method; reach_note(aliases, pausing, by_last, &nikaia_std::block::Text::from(words.resolve(method).to_string()), &mut out); },
+            Expr::MethodCall { method, .. } => { let method = *method; reach_note(aliases, pausing, by_last, place, &nikaia_std::block::Text::from(words.resolve(method).to_string()), &mut out); },
+            Expr::SafeMethod { method, .. } => { let method = *method; reach_note(aliases, pausing, by_last, place, &nikaia_std::block::Text::from(words.resolve(method).to_string()), &mut out); },
             _ => { },
         }
     }
     out
 }
 
-pub(crate) fn reach_note(aliases: &collections::BTreeMap<String, String>, pausing: &collections::BTreeSet<String>, by_last: &collections::BTreeMap<String, Vec<String>>, written: &str, out: &mut collections::BTreeSet<String>) {
-    let name = unaliased_in(aliases, written);
+pub(crate) fn reach_note(aliases: &collections::BTreeMap<String, String>, pausing: &collections::BTreeSet<String>, by_last: &collections::BTreeMap<String, Vec<String>>, place: &ReachPlace, written: &str, out: &mut collections::BTreeSet<String>) {
+    let name = place.called(unaliased_in(aliases, written), pausing);
     if pausing.contains(nikaia_std::index::as_text(&name)) {
         out.insert(name);
         return;
@@ -172,15 +232,15 @@ pub(crate) fn reach_set_for(reaches: &collections::BTreeMap<String, collections:
     found.copy_owned()
 }
 
-pub(crate) fn code_cycle_edges(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, items: &[Spanned<Item>], index: &ReachIndex) -> collections::BTreeMap<String, collections::BTreeSet<String>> {
+pub(crate) fn code_cycle_edges(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, items: &[Spanned<Item>], index: &ReachIndex, place: &ReachPlace) -> collections::BTreeMap<String, collections::BTreeSet<String>> {
     let mut graph: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
     for item in items.iter() {
         match &item.node {
             Item::Fn { name, generics, body, .. } => {
                 let name = *name;
                 let held = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let fn_name = nikaia_std::block::Text::from(words.resolve(held).to_string());
-                if index.keys.contains(nikaia_std::index::as_text(&fn_name)) { graph.insert(fn_name, reach_edges_of(words, aliases, &index.keys, &index.by_last, &reach_parameters(words, &vec![&(generics)[..]]), body)); }
+                let fn_name = place.key(nikaia_std::block::Text::from(words.resolve(held).to_string()));
+                if index.keys.contains(nikaia_std::index::as_text(&fn_name)) { graph.insert(fn_name, reach_edges_of(words, aliases, &index.keys, &index.by_last, place, &reach_parameters(words, &vec![&(generics)[..]]), body)); }
             },
             Item::Impl { trait_name, target, methods, generics: outer, bounds, .. } => {
                 let trait_name = *trait_name;
@@ -190,8 +250,8 @@ pub(crate) fn code_cycle_edges(words: &winnow_grammar::InternerContext, aliases:
                     match &method.node {
                         Item::Fn { name, generics, body, .. } => {
                             let name = *name;
-                            let method_key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = reach_method_name(words, name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
-                            if index.keys.contains(nikaia_std::index::as_text(&method_key)) { graph.insert(method_key, reach_edges_of(words, aliases, &index.keys, &index.by_last, &reach_parameters(words, &vec![&(outer)[..], &(bounds)[..], &(generics)[..]]), body)); }
+                            let method_key = place.key(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = reach_method_name(words, name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
+                            if index.keys.contains(nikaia_std::index::as_text(&method_key)) { graph.insert(method_key, reach_edges_of(words, aliases, &index.keys, &index.by_last, place, &reach_parameters(words, &vec![&(outer)[..], &(bounds)[..], &(generics)[..]]), body)); }
                         },
                         _ => { },
                     }

@@ -1,0 +1,21 @@
+enum LoadError { Missing(String), Broken(String) }
+
+impl Error for LoadError {
+	fn message(self) -> String { return "load" }
+}
+
+fn load(keep which: String) -> String throws {
+	if which == "a" { throw LoadError::Missing(which) }
+	if which == "b" { throw LoadError::Broken(which) }
+	return which
+}
+
+pub fn go() -> String {
+	let pair = async { (async load("a"), async load("b")) } catch {
+		match error {
+			LoadError::Missing(w) => { return f"its dependency: missing {w}" }
+			LoadError::Broken(w) => { return f"its dependency: broken {w}" }
+		}
+	}
+	return f"{pair.0} {pair.1}"
+}

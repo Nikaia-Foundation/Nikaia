@@ -1,6 +1,6 @@
 // crates/nikaia-compiler/src/prover_scope.nika
 //
-// **What a body may know at one point** (ADR-269), moved from the compiler's
+// **What a body may know at one point** (ADR-contracts-v1), moved from the compiler's
 // `prove` (ADR-294, #436 step 4): the names that are variables of the proof,
 // the facts about them as terms of the walk's arena (`prover_arena.nika`),
 // and what holds of the parameters on the way here.
@@ -61,7 +61,7 @@ pub struct ProverScope {
 	pub locals: collections::BTreeSet[String],
 	pub facts: Vec[i64],
 	/// **Each whole number's value at the function's entry**, as a term over
-	/// its parameters (ADR-269 D15): after `let y = x - 1`, `y` is `x - 1`,
+	/// its parameters (ADR-contracts-v1 D11): after `let y = x - 1`, `y` is `x - 1`,
 	/// and after `let x = x + 1`, `x` is the parameter plus one.
 	pub entry: collections::BTreeMap[String, i64],
 	/// **What holds of the parameters on the way here**: the branches taken
@@ -74,7 +74,7 @@ pub struct ProverScope {
 	/// cannot read, a fact dropped with a name bound again, a loop that may
 	/// end early each narrow what reaches a point without a fact saying how.
 	/// Only where nothing did can a value the facts allow be shown to reach
-	/// a claim that is false for it (ADR-269 D8).
+	/// a claim that is false for it (ADR-contracts-v1 D7).
 	pub exact: bool,
 	/// The whole numbers the facts do not pin to what the program computes:
 	/// a parameter, whatever its callers pass; a call's result, of which
@@ -224,6 +224,11 @@ impl ProverScope {
 		// D2): `s =` with `s`, and with `r` its field's `r.why =`.
 		let marked = value_key(name)
 		for n in self.ints {
+			// Every name taken below starts with this one or closes with one of
+			// these: most do neither, and are passed over by a byte or two.
+			if !n.starts_with(name) && !n.ends_with("]") && !n.ends_with(")") && !n.ends_with(" =") {
+				continue
+			}
 			let named = n.strip_suffix(" =") ?? ""
 			if !named.is_empty() {
 				if named.starts_with(under)
@@ -235,7 +240,7 @@ impl ProverScope {
 			}
 			if (n.starts_with(under) || n.starts_with(element) || n.ends_with(index)) && n != own {
 				parts.insert((n.strip_suffix(".len()") ?? n).clone())
-			} else if n.ends_with(")") && property_reads(n, name) {
+			} else if n.ends_with(")") && n.contains(name) && property_reads(n, name) {
 				// **A named property goes with any argument** (ADR-381
 				// D1): `xs.prop@p(n)` with `n`.
 				parts.insert(n.clone())
@@ -280,7 +285,7 @@ impl ProverScope {
 		self.summed.remove(name)
 		self.leaned.remove(name)
 		self.bits.remove(name)
-		if !self.loops.is_empty() {
+		if self.loops.iter().any(fn(record) { record.problem.state.contains(name) }) {
 			let mut standing: Vec[LoopRecord] = []
 			for record in self.loops {
 				if !record.problem.state.contains(name) {
@@ -522,7 +527,7 @@ impl ProverScope {
 		self.path = pushed(copied_path(self.path), c)
 	}
 
-	/// **The precondition a claim makes** (ADR-269 D15, D16): `path → claim`
+	/// **The precondition a claim makes** (ADR-contracts-v1 D11, D12): `path → claim`
 	/// at the entry, where both read only the function's parameters and the
 	/// lengths of its lists, and the result is no larger than a fixed number
 	/// of terms - counted, so that whether a claim is a precondition does not
@@ -620,7 +625,7 @@ impl ProverScope {
 		return term
 	}
 
-	/// **The names a state that breaks `claim` is made of** (ADR-269 D8): the
+	/// **The names a state that breaks `claim` is made of** (ADR-contracts-v1 D7): the
 	/// claim's, and every name a fact ties them to - where the facts are
 	/// exactly what reaches here and pin each of them, no parameter, no
 	/// call's result, nothing they lean on. Nothing anywhere else.
@@ -727,7 +732,7 @@ fn result_name() -> String {
 }
 
 /// How many terms a precondition carried back to the entry may have
-/// (ADR-269 D16).
+/// (ADR-contracts-v1 D12).
 fn precondition_terms() -> i64 {
 	return 64
 }

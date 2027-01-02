@@ -1,0 +1,11 @@
+-- the application's own key, raw-sinks = "error"
+exit 1, NK1309: true
+-- the application's own key, raw-sinks = "warn"
+Outside
+exit 0, NK1309: true
+-- and the key for the library
+false
+exit 0, NK1309: false
+-- and the key for the library, raw-sinks = "error"
+false
+exit 0, NK1309: false

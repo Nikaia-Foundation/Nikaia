@@ -11,8 +11,8 @@
 //
 // **No stream is named here.** What Rust's functions read off winnow's stream
 // is two parameters: the offset of the current position, and the bytes left
-// from there. What hands an error to a parse's context (`record`,
-// `record_if_begun`, `keep`) comes with the context (#5897).
+// from there. A hand-written parser, which holds the grammar's input, takes
+// both from it (`from_input`).
 //
 // **`Diagnostics` has no constant and no default body**: `recording()` is a
 // function, and each `impl` writes every method.
@@ -174,6 +174,18 @@ impl ParseError {
 		core.found = next_word(rest)
 		core.undiagnosed = false
 		return ParseError { core: core }
+	}
+
+	/// **An error at the current position of a grammar's input**, for a
+	/// hand-written parser: in full where it will be diagnosed, and without
+	/// content in the fast pass, which drops it. What is added to one without
+	/// content (`add_expected`, `with_message`, `with_priority`) is dropped
+	/// with it.
+	pub fn from_input[I: ParserInput + Ctx](input: I) -> ParseError sync {
+		if input.cx().diagnosing {
+			return ParseError::from_stream(input.offset(), input.rest_bytes())
+		}
+		return ParseError { core: null }
 	}
 
 	/// What a step of a deferring stream returns where its caller must read
@@ -733,6 +745,20 @@ pub trait Diagnostics {
 	/// `byte`, at the current position, is not UTF-8 where text is made. It
 	/// outranks everything at its position.
 	fn invalid_utf8(offset: i64, rest: Bytes, byte: u8) -> Self sync
+
+	/// Remembers an error that a successful backtrack (`x?`, `x*`) is about to
+	/// discard. `start` is where the discarded attempt began, which decides
+	/// whether it was an optional continuation or an element that had already
+	/// committed.
+	fn record[S](self, mut cx: ParseContext[S], start: i64) sync
+
+	/// `record`, only where the attempt got past its start: an alternative
+	/// that failed where it started already told the `alt` above everything it
+	/// knows.
+	fn record_if_begun[S](self, mut cx: ParseContext[S], start: i64) sync
+
+	/// `record` of an error nobody needs afterwards, so it is not copied.
+	fn keep[S](keep self, mut cx: ParseContext[S], start: i64) sync
 }
 
 impl Diagnostics for ParseError {
@@ -816,6 +842,20 @@ impl Diagnostics for ParseError {
 		core.invalid_utf8 = byte
 		return ParseError { core: core }
 	}
+
+	fn record[S](self, mut cx: ParseContext[S], start: i64) {
+		cx.record(self, start)
+	}
+
+	fn record_if_begun[S](self, mut cx: ParseContext[S], start: i64) {
+		if cx.began(start, self.core?.offset ?? 0) {
+			cx.record(self, start)
+		}
+	}
+
+	fn keep[S](keep self, mut cx: ParseContext[S], start: i64) {
+		cx.keep(self, start)
+	}
 }
 
 /// **The error of the fast pass**: it says that the parse failed and nothing
@@ -869,6 +909,15 @@ impl Diagnostics for EmptyError {
 
 	fn invalid_utf8(_offset: i64, _rest: Bytes, _byte: u8) -> Self {
 		return EmptyError {}
+	}
+
+	fn record[S](self, mut _cx: ParseContext[S], _start: i64) {
+	}
+
+	fn record_if_begun[S](self, mut _cx: ParseContext[S], _start: i64) {
+	}
+
+	fn keep[S](keep self, mut _cx: ParseContext[S], _start: i64) {
 	}
 }
 
@@ -1277,4 +1326,42 @@ test "the line at an offset of a stream" {
 	assert(excerpt_shown("cd".bytes, 100, 103) == "none")
 	assert(excerpt_shown("cd".bytes, 100, 102) == "8 3 cd 2 false")
 	assert(excerpt_shown("cd\r\n".bytes, 100, 103) == "8 3 cd 2 false")
+}
+
+test "an error handed to the context is the best one there" {
+	let mut cx = ParseContext(0)
+	wants(2, "`x`").record(cx, 1)
+	assert((cx.furthest?.core?.offset ?? -1) == 2; message: "recorded")
+	wants(1, "`y`").keep(cx, 0)
+	assert((cx.furthest?.core?.offset ?? -1) == 2; message: "one that got less far does not replace it")
+	wants(3, "`z`").keep(cx, 0)
+	assert((cx.furthest?.core?.offset ?? -1) == 3; message: "one that got further does")
+}
+
+test "an attempt that failed where it began is not recorded again" {
+	let mut cx = ParseContext(0)
+	wants(1, "`x`").record_if_begun(cx, 1)
+	assert(cx.furthest == null; message: "nothing was read")
+	wants(2, "`x`").record_if_begun(cx, 1)
+	assert((cx.furthest?.core?.offset ?? -1) == 2; message: "it had begun")
+}
+
+test "the fast pass's error leaves the context as it is" {
+	let mut cx = ParseContext(0)
+	EmptyError {}.record(cx, 0)
+	EmptyError {}.record_if_begun(cx, 0)
+	EmptyError {}.keep(cx, 0)
+	assert(cx.furthest == null; message: "nothing kept")
+}
+
+test "a hand-written parser's error has content only where it is diagnosed" {
+	let mut input = ParseInputOf("a b", ParseContext(0))
+	input.advance(2)
+	input.state.diagnosing = false
+	let fast = ParseError::from_input(input)
+	assert(fast.core == null; message: "none in the fast pass")
+	input.state.diagnosing = true
+	let e = ParseError::from_input(input)
+	assert((e.core?.offset ?? -1) == 2; message: "where the input stands")
+	assert((e.core?.found ?? "") == "b"; message: "what stands there")
 }

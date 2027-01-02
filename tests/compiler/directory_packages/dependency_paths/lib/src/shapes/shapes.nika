@@ -1,0 +1,5 @@
+pub struct Square { pub side: i64 }
+
+pub fn area(of: ref Square) -> i64 { return of.side * of.side }
+
+pub fn square(side: i64) -> Square { return Square { side: side } }

@@ -1,6 +1,6 @@
 // crates/nikaia-compiler/src/project_git.nika
 //
-// **A Nikaia package by `git`, fetched by Nikaia** (ADR-registry-1 D10,
+// **A Nikaia package by `git`, fetched by Nikaia** (ADR-registry-v3 D10,
 // decided ahead of the rest of that record by the owner 2026-11-29, #2958).
 //
 // `base85n = { git = "https://…", rev = "<40 hex digits>", subdir = "nikaia" }`
@@ -10,7 +10,7 @@
 // cache is not fetched again, so a build without network works once it is
 // there.
 //
-// **What is checked is the content, not Git's SHA-1** (ADR-registry-1 D4):
+// **What is checked is the content, not Git's SHA-1** (ADR-registry-v3 D4):
 // the files Git tracks at that commit under `subdir`, as Git holds them, are
 // put into the byte stream of the `nkpkg` archive, version 1, and hashed
 // with SHA-256, by the package `nkpkg`, which the registry's tools read too,
@@ -35,7 +35,7 @@ pub struct ProjectGitPin {
 	pub rev: String,
 	/// The package's directory in the repository; empty for its root.
 	pub subdir: String,
-	/// `sha256:nkpkg1:<64 hex digits>` (ADR-registry-1 D4).
+	/// `sha256:nkpkg1:<64 hex digits>` (ADR-registry-v3 D4).
 	pub hash: String,
 }
 

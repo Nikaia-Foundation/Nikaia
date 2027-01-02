@@ -8,7 +8,7 @@
 //! `&[T]` stayed unspellable. Which was fine until the length was not one
 //! number: a **field** whose run differs per value has no `Array` to be.
 //!
-//! **What the programs read is `tests/build-time/src/slices.nika`**, because
+//! **What the programs read is `tests/language/src/views/slices.nika`**, because
 //! what a view points at is not a question a string comparison answers. A
 //! `const` compared against text would pass for a lowering that wrote the right
 //! characters and pointed them at a temporary; this file keeps what the

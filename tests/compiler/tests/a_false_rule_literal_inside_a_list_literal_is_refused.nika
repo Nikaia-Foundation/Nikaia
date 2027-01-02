@@ -1,5 +1,5 @@
 // A rule literal inside a list literal is checked where it is built
-// (ADR-369 D2, #3064): one that breaks the rule is refused there.
+// (ADR-contracts-v1 D19, #3064): one that breaks the rule is refused there.
 struct Slot {
 	len: i64,
 	name: Vec[i64],

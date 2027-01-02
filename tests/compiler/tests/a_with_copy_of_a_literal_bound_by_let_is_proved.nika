@@ -1,4 +1,4 @@
-// A `with` copy is checked against its type's rule (ADR-369 D2, #4054), and
+// A `with` copy is checked against its type's rule (ADR-contracts-v1 D19, #4054), and
 // a plain `let` of a ruled literal is read through its fields as a `let mut`
 // is, so this copy is proved and runs without a check.
 struct T {

@@ -1,11 +1,11 @@
 //! **A path of fields is a name of the bounds walk** ([ADR-prover-walk-v1] D3, #711):
 //! `t.slots`, `p.end`, `self.at` carry the facts a guard gives them while
-//! nothing can change them, a precondition may read them ([ADR-269] D5, D9),
+//! nothing can change them, a precondition may read them ([ADR-contracts-v1] D5, D9),
 //! a counter that only grows keeps its lower bound, and an `Array[T, N]` is
 //! `N` long.
 //!
 //! [ADR-prover-walk-v1]: ../../../../docs/specification/adr/adr-prover-walk-v1.md
-//! [ADR-269]: ../../../docs/specification/adr/adr-269.md
+//! [ADR-contracts-v1]: ../../../docs/specification/adr/adr-contracts-v1.md
 
 use crate::common;
 #[allow(unused_imports)]

@@ -602,7 +602,13 @@ impl EmitState {
 					}
 					first = false
 					if shorthand {
-						out.push(self.emit_match_bound(world, field.name, wild, lent_key, flow.looks))
+						out.push(self.emit_match_bound(
+							world,
+							field.name,
+							wild,
+							lent_key,
+							flow.looks,
+						))
 					} else if collect && self.boxed_field(world,
 						path,
 						field.name) && !binds_a_part(field.pat) {
@@ -864,7 +870,13 @@ impl EmitState {
 					}
 					first = false
 					if shorthand && !some {
-						out.push(self.emit_match_bound(world, field.name, wild, lent_key, flow.looks))
+						out.push(self.emit_match_bound(
+							world,
+							field.name,
+							wild,
+							lent_key,
+							flow.looks,
+						))
 						continue
 					}
 					if !some
@@ -2585,7 +2597,71 @@ impl EmitState {
 			)
 			out.push(",\n")
 		}
+		// **The variant that holds a parameter no variant names** is never
+		// built (ADR-generic-enums-v1 D6), and Rust asks for it by name.
+		if self.emit_match_leaves_a_hidden_variant(world, arms, else_unreachable) {
+			out.push(f"{pad}#[allow(unreachable_patterns)] _ => unreachable!(),\n")
+		}
 		out.push(f"{close}}}")
+	}
+
+	/// Whether the arms take apart an enum with a hidden variant
+	/// (ADR-generic-enums-v1 D6) and no written `else` takes the rest.
+	fn emit_match_leaves_a_hidden_variant(
+		ref self,
+		world: ref EmitWorld,
+		arms: ref Vec[MatchArm],
+		else_unreachable: bool,
+	) -> bool {
+		if self.phantoms.is_empty() {
+			return false
+		}
+		let mut found = false
+		for arm in arms {
+			if emit_match_is_otherwise(arm.pattern) && arm.guard == null && !else_unreachable {
+				return false
+			}
+			found = found || self.emit_match_names_a_hiding_enum(world, arm.pattern)
+		}
+		return found
+	}
+
+	/// Whether `pattern` names a variant of an enum with a hidden variant, at
+	/// any depth.
+	fn emit_match_names_a_hiding_enum(
+		ref self,
+		world: ref EmitWorld,
+		pattern: ref MatchPattern,
+	) -> bool {
+		return match pattern {
+			MatchPattern::Path(path) => self.emit_match_hides(world, path),
+			MatchPattern::Tuple { path, parts } => {
+				self.emit_match_hides(world, path)
+					|| parts.iter().any(fn(p) { self.emit_match_names_a_hiding_enum(world, p) })
+			},
+			MatchPattern::Named { path, fields, .. } => {
+				self.emit_match_hides(world, path)
+					|| fields.iter().any(fn(f) {
+						self.emit_match_names_a_hiding_enum(world, f.pat)
+					})
+			},
+			MatchPattern::Or(parts) => {
+				parts.iter().any(fn(p) { self.emit_match_names_a_hiding_enum(world, p) })
+			},
+			MatchPattern::List(parts) => {
+				parts.iter().any(fn(p) { self.emit_match_names_a_hiding_enum(world, p) })
+			},
+			else => false,
+		}
+	}
+
+	/// Whether `path` is `Enum::Variant` of an enum with a hidden variant.
+	fn emit_match_hides(
+		ref self,
+		world: ref EmitWorld,
+		path: ref Vec[winnow_grammar::Symbol],
+	) -> bool {
+		return path.len() == 2 && self.phantoms.contains_key(emit_text(world, path[0]))
 	}
 
 	/// **The box of a matched field, opened and taken apart** (#4875), in the

@@ -261,6 +261,12 @@ pub(crate) fn emit_seeds_method_fields_in(tables: &mut EmitSeedsTables, unit: &P
     }
 }
 
+pub fn emit_seeds_with_tests(tables: &mut EmitSeedsTables, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) {
+    let mut own = emit_seeds_tables();
+    emit_seeds_method_fields(&mut own, &vec![unit.clone()]);
+    for (method, field) in own.method_fields.iter() { if !tables.method_fields.contains_key(nikaia_std::index::as_text(&method)) { tables.method_fields.insert(nikaia_std::block::Text::from(method.to_string()), nikaia_std::block::Text::from(field.to_string())); } }
+}
+
 pub fn emit_seeds_fill_calls(tables: &mut EmitSeedsTables, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], analysed: &[(String, bool, i64, i64)]) {
     let mut owns: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     let mut fixes: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
@@ -313,7 +319,7 @@ pub(crate) fn emit_seeds_fill_makers(tables: &mut EmitSeedsTables, unit: &Parsed
                 let name = *name;
                 let handed = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |a| { tables.count(unit.words, &a.ty) > 0 }) { __nikaia_found = true; break; } } __nikaia_found } } });
                 if !handed {
-                    let called = unit.text(match name { Some(__nikaia_value) => __nikaia_value, None => continue });
+                    let called = if name.is_none() { String::from("new") } else { unit.text(match name { Some(__nikaia_value) => __nikaia_value, None => continue }) };
                     tables.makers.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = called] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), target.generics.len() as i64);
                 }
             },

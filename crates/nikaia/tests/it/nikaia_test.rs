@@ -1,5 +1,4 @@
-//! **`nikaia test`** ([ADR-269](../../../docs/specification/adr/adr-269.md) D1,
-//! D12): `test "name" { … }` blocks in any file of a package, compiled only by
+//! **`nikaia test`** ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md) D1, D3): `test "name" { … }` blocks in any file of a package, compiled only by
 //! this command, each run in a process of its own - at the project's setting,
 //! or at both with `--both-settings`. Driven through the real binary, because
 //! the command, the build and the runner are the thing under test.
@@ -221,7 +220,7 @@ fn an_output_test_is_what_the_program_prints() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// **A program whose result is a file** ([ADR-247](../../../docs/specification/adr/adr-247.md)):
+/// **A program whose result is a file** ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md)):
 /// it runs in a fresh directory of its own (D1) with `NAME.in/` copied in and
 /// `NAME.out/` compared after (D2); nothing reaches the package; `--bless`
 /// writes the expectations from what it did (D3); a failure is a difference
@@ -318,7 +317,7 @@ fn a_package_without_tests_says_so() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// **Both settings, run again, build nothing again** (ADR-269 D12): the test
+/// **Both settings, run again, build nothing again** (ADR-testing-v1 D3): the test
 /// build at `no` and at `yes` each keep a directory and a name of their own, so
 /// neither makes the other stale. While they shared one, every run lowered and
 /// compiled both again.
@@ -361,7 +360,7 @@ fn both_settings_run_again_build_nothing_again() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// ADR-269 D22: `tests/NAME.nika` is a program of its own that may `use` the
+/// ADR-testing-v1 D5: `tests/NAME.nika` is a program of its own that may `use` the
 /// package; `NAME.stdout` is what it prints, `NAME.stderr` the compiler's whole
 /// message where it is refused, and `--bless` writes them.
 #[test]

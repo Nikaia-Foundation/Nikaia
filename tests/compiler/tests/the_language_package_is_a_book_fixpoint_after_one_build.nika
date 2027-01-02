@@ -4,7 +4,7 @@
 // is in the book: `--no-cache --locked` passes, and a rebuild from the book
 // writes the same book. Found after the fix for #2991, where the second build
 // added one trace and `--locked` failed on one question in
-// `tether_keep_pick` (`tests/language/src/tether_keep.nika`).
+// `tether_keep_pick` (`tests/language/src/views/tether_keep.nika`).
 use std::env
 use std::fs
 use std::process

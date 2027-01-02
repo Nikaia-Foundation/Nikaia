@@ -1,7 +1,7 @@
 // The common case of a failure allocates nothing (`error.rs`, ADR-280): an
 // error that carries only its site keeps the site in the envelope's one word,
 // so throwing and catching it requests no memory, which `mem::allocations()`
-// counts (ADR-400 D1). The control joins a second error beside it in an
+// counts (ADR-testing-v1 D11). The control joins a second error beside it in an
 // `overlap`: that moves the tail into a box, and requests more than the same
 // `overlap` where both halves succeed. Both halves pause first and read the
 // caller's `row`, so they share something and the group polls them on its

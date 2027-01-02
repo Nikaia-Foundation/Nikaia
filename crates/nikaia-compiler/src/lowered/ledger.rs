@@ -222,7 +222,7 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
                         fixed.push((nikaia_std::block::Text::from(name.trim().to_string()), nikaia_std::block::Text::from(ty.trim().to_string())));
                     }
                     ledger.impl_types.insert(nikaia_std::block::Text::from(impl_key.to_string()), fixed);
-                } else if section == Section::Trait && key == "supertraits" {
+                } else if section == Section::Impl && key == "holds_for" { ledger.impl_heads.insert(nikaia_std::block::Text::from(impl_key.to_string()), entries(value, n)?); } else if section == Section::Trait && key == "supertraits" {
                     let supers = entries(value, n)?;
                     if !supers.is_empty() { ledger.trait_supers.insert(nikaia_std::block::Text::from(current.to_string()), supers); }
                 } else { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = key] 84 + nikaia_std::block::room(__nikaia_f1), "line {}: a `trait` or an `impl` table has no keys, and this has `{}`", __nikaia_f0, __nikaia_f1)), &"read")); }
@@ -351,7 +351,7 @@ pub(crate) fn function_key(entry: &mut FnContract, name: &str, key: &str, value:
         if !spelled.borrows.is_empty() { entry.borrows = spelled.borrows.copy_owned(); }
         for kept in spelled.keeps.iter() { if !nikaia_std::list::contains(&entry.keeps, &kept) { entry.keeps.push(nikaia_std::block::Text::from(kept.to_string())); } }
         entry.signature = Some(spelled.signature);
-    } else if key == "keeps" { entry.keeps = entries(value, n)?; } else if key == "at_once" { entry.at_once = entries(value, n)?; } else if key == "parameter_attributes" { entry.parameter_attributes = entries(value, n)?; } else if key == "attributes" { entry.attributes = entries(value, n)?; } else if key == "par_iter" { entry.par_iter = entries(value, n)?; } else if key == "os_text" { entry.os_text = entries(value, n)?; } else if key == "mixed" { entry.mixed = entries(value, n)?; } else if key == "lends" { entry.lends = entries(value, n)?; } else if key == "copies_whole" { entry.copies_whole = entries(value, n)?; } else if key == "copies_run" { entry.copies_run = entries(value, n)?; } else if key == "mutates" { entry.mutates = value == "true"; } else if key == "locks" {
+    } else if key == "keeps" { entry.keeps = entries(value, n)?; } else if key == "at_once" { entry.at_once = entries(value, n)?; } else if key == "parameter_attributes" { entry.parameter_attributes = entries(value, n)?; } else if key == "attributes" { entry.attributes = entries(value, n)?; } else if key == "par_iter" { entry.par_iter = entries(value, n)?; } else if key == "os_text" { entry.os_text = entries(value, n)?; } else if key == "mixed" { entry.mixed = entries(value, n)?; } else if key == "lends" { entry.lends = entries(value, n)?; } else if key == "copies_whole" { entry.copies_whole = entries(value, n)?; } else if key == "views_through" { entry.views_through = value == "true"; } else if key == "copies_run" { entry.copies_run = entries(value, n)?; } else if key == "mutates" { entry.mutates = value == "true"; } else if key == "locks" {
         let said = value.trim();
         if said == "true" { entry.touches_a_lock = Lock::Holds; } else if said == "\"?\"" { entry.touches_a_lock = Lock::Undecided; } else { entry.touches_a_lock = Lock::No; }
     } else if key == "panics" {

@@ -1,6 +1,6 @@
 // A `with` copy of a ruled type is checked against its rule in its own package (#4054)
 //
-// ADR-369 D2: every construction establishes the type's rule, a `with` copy
+// ADR-contracts-v1 D19: every construction establishes the type's rule, a `with` copy
 // as a literal does. The copy's `items` breaks it for any `mask` the base
 // may hold, and nothing shows the base's `mask`, so the claim is not proved.
 struct T {

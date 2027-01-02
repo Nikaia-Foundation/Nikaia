@@ -1,4 +1,4 @@
-// #714, ADR-369 D2 and ADR-269 D18-D19: a `pub` struct's written rule is part
+// #714, ADR-contracts-v1 D14, D15, D19: a `pub` struct's written rule is part
 // of its contract, published in the package's `nikaia.contracts` as written; a
 // private struct's is not. A rule changed in the breaking direction warns
 // (`NK1208`): a narrower one asks more of a consumer that builds a value of

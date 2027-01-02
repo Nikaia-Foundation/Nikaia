@@ -1,0 +1,237 @@
+== no lane ready
+PACKAGE-WAITS: 0 marked, not enough for a package yet: 
+exit 3, ci/integrator: nothing, develop: base, stage: base
+== a workflow changed
+PACKAGE-COLLECT DAY: one@checked
+PACKAGE DAY <Merge checked/one into develop>: the whole check
+PACKAGE <Merge checked/one into develop> green, the whole check
+PACKAGE-PUSHED DAY <Merge checked/one into develop>: queue/DAY, checked/DAY and checked-at/DAY
+PACKAGE-LOOK DAY: .github/w changed
+PACKAGE-LOOK DAY: docs/warnings.baseline rose: b.nika NK1 2
+WAKE LOOK read=- do=look at it and change it where it is not meant, then start the integrator again: DAY: .github/w changed; docs/warnings.baseline rose: b.nika NK1 2
+exit 1, ci/integrator: nothing, develop: base, stage: base
+== looked at
+PACKAGE DAY <0.0.8: one>: the short check
+PACKAGE <0.0.8: one> green, the short check
+PACKAGE-PUSHED DAY <0.0.8: one>: ci/integrator
+INTEGRATOR follows DAY <0.0.8: one>
+INTEGRATOR-LANDED DAY <0.0.8: one>
+INTEGRATOR-DONE landed DAY <0.0.8: one>
+exit 0, ci/integrator: 0.0.8: one, develop: 0.0.8: one, stage: 0.0.8: one
+== a flaky test
+PACKAGE-COLLECT DAY-2: two@checked
+PACKAGE DAY-2 <Merge checked/two into develop>: the whole check
+PACKAGE <Merge checked/two into develop> green, the whole check
+PACKAGE-PUSHED DAY-2 <Merge checked/two into develop>: queue/DAY-2, checked/DAY-2 and checked-at/DAY-2
+PACKAGE DAY-2 <0.0.9: two>: the short check
+PACKAGE <0.0.9: two> green, the short check
+PACKAGE-PUSHED DAY-2 <0.0.9: two>: ci/integrator
+INTEGRATOR follows DAY-2 <0.0.9: two>
+INTEGRATOR-FLAKY DAY-2 <0.0.9: two>: suite (alpha), not red here: the failed jobs run again, the repair in target/package/repair/<0.0.9: two> goes into the next package
+INTEGRATOR-LANDED DAY-2 <0.0.9: two>
+INTEGRATOR-DONE landed DAY-2 <0.0.9: two>; the repair of alpha in target/package/repair/<0.0.9: two> is done, for the next package
+exit 0, ci/integrator: 0.0.9: two, develop: 0.0.9: two, stage: 0.0.9: two
+The CI run of the package DAY-2 on `ci/integrator`, commit <0.0.9: two>, is
+Open issues that name it: #4711. Read them first: the cause may stand there, or somebody may be at it. File none.
+== its repair in the next package
+PACKAGE-COLLECT DAY-3: three@checked
+PACKAGE-REPAIR DAY-3: 1 commits of target/package/repair/<0.0.9: two>
+PACKAGE DAY-3 <the repair>: the whole check
+PACKAGE <the repair> green, the whole check
+PACKAGE-PUSHED DAY-3 <the repair>: queue/DAY-3, checked/DAY-3 and checked-at/DAY-3
+PACKAGE DAY-3 <0.0.10: three>: the short check
+PACKAGE <0.0.10: three> green, the short check
+PACKAGE-PUSHED DAY-3 <0.0.10: three>: ci/integrator
+INTEGRATOR follows DAY-3 <0.0.10: three>
+INTEGRATOR-LANDED DAY-3 <0.0.10: three>
+INTEGRATOR-DONE landed DAY-3 <0.0.10: three>
+exit 0, ci/integrator: 0.0.10: three, develop: 0.0.10: three, stage: 0.0.10: three
+repairs left: 0, fixed: fixed, made by: repair
+== a repair in time
+PACKAGE-COLLECT DAY: one@checked two@checked
+PACKAGE DAY <Merge checked/two into develop>: the whole check
+PACKAGE <Merge checked/two into develop> green, the whole check
+PACKAGE-PUSHED DAY <Merge checked/two into develop>: queue/DAY, checked/DAY and checked-at/DAY
+PACKAGE DAY <0.0.8: Builders' changes>: the short check
+PACKAGE <0.0.8: Builders' changes> green, the short check
+PACKAGE-PUSHED DAY <0.0.8: Builders' changes>: ci/integrator
+INTEGRATOR follows DAY <0.0.8: Builders' changes>
+INTEGRATOR-RED DAY <0.0.8: Builders' changes>: suite (alpha); the cause is two; the repair in target/package/repair/<0.0.8: Builders' changes> has 1 minutes
+INTEGRATOR DAY: the repair goes on top of the package
+PACKAGE DAY <the repair>: the whole check
+PACKAGE <the repair> green, the whole check
+PACKAGE-PUSHED DAY <the repair>: ci/integrator
+INTEGRATOR follows DAY <the repair>
+INTEGRATOR-LANDED DAY <the repair>
+INTEGRATOR-DONE landed DAY <the repair>
+exit 0, ci/integrator: the repair, develop: the repair, stage: the repair
+== the cause taken out
+PACKAGE-COLLECT DAY-2: three@checked four@checked
+PACKAGE DAY-2 <Merge checked/four into develop>: the whole check
+PACKAGE <Merge checked/four into develop> green, the whole check
+PACKAGE-PUSHED DAY-2 <Merge checked/four into develop>: queue/DAY-2, checked/DAY-2 and checked-at/DAY-2
+PACKAGE DAY-2 <0.0.9: Builders' changes>: the short check
+PACKAGE <0.0.9: Builders' changes> green, the short check
+PACKAGE-PUSHED DAY-2 <0.0.9: Builders' changes>: ci/integrator
+INTEGRATOR follows DAY-2 <0.0.9: Builders' changes>
+INTEGRATOR-RED DAY-2 <0.0.9: Builders' changes>: suite (alpha); the cause is four; the repair in target/package/repair/<0.0.9: Builders' changes> has 0 minutes
+INTEGRATOR DAY-2 <0.0.9: Builders' changes>: the repair not done in time: four is taken out
+INTEGRATOR-OUT four <four>: DAY-3 takes the place of DAY-2 with three@checked
+PACKAGE DAY-3 <Merge checked/three into develop>: the scripts check
+PACKAGE <Merge checked/three into develop> green, the scripts check
+PACKAGE-PUSHED DAY-3 <Merge checked/three into develop>: queue/DAY-3, checked/DAY-3 and checked-at/DAY-3
+PACKAGE DAY-3 <0.0.9: three>: the short check
+PACKAGE <0.0.9: three> green, the short check
+PACKAGE-PUSHED DAY-3 <0.0.9: three>: ci/integrator, in the place of the red <0.0.9: Builders' changes>, which queue/DAY-2 keeps
+INTEGRATOR follows DAY-3 <0.0.9: three>
+INTEGRATOR-LANDED DAY-3 <0.0.9: three>
+INTEGRATOR-DONE landed DAY-3 <0.0.9: three>; the repair of alpha in target/package/repair/<0.0.9: Builders' changes> runs, for it four was taken out
+exit 0, ci/integrator: 0.0.9: three, develop: 0.0.9: three, stage: 0.0.9: three
+== the lane waits for its repair
+PACKAGE-WAITS: 0 marked, not enough for a package yet: ; left out last time, not marked anew: four
+exit 3, ci/integrator: 0.0.9: three, develop: 0.0.9: three, stage: 0.0.9: three
+== the lane comes back with it
+PACKAGE-COLLECT DAY-4: four@checked
+PACKAGE-REPAIR DAY-4: 1 commits of target/package/repair/<0.0.9: Builders' changes>
+PACKAGE DAY-4 <the repair>: the whole check
+PACKAGE <the repair> green, the whole check
+PACKAGE-PUSHED DAY-4 <the repair>: queue/DAY-4, checked/DAY-4 and checked-at/DAY-4
+PACKAGE DAY-4 <0.0.10: four>: the short check
+PACKAGE <0.0.10: four> green, the short check
+PACKAGE-PUSHED DAY-4 <0.0.10: four>: ci/integrator
+INTEGRATOR follows DAY-4 <0.0.10: four>
+INTEGRATOR-LANDED DAY-4 <0.0.10: four>
+INTEGRATOR-DONE landed DAY-4 <0.0.10: four>
+exit 0, ci/integrator: 0.0.10: four, develop: 0.0.10: four, stage: 0.0.10: four
+== no clear cause
+PACKAGE-COLLECT DAY-5: five@checked six@checked
+PACKAGE DAY-5 <Merge checked/six into develop>: the scripts check
+PACKAGE <Merge checked/six into develop> green, the scripts check
+PACKAGE-PUSHED DAY-5 <Merge checked/six into develop>: queue/DAY-5, checked/DAY-5 and checked-at/DAY-5
+PACKAGE DAY-5 <0.0.11: Builders' changes>: the short check
+PACKAGE <0.0.11: Builders' changes> green, the short check
+PACKAGE-PUSHED DAY-5 <0.0.11: Builders' changes>: ci/integrator
+INTEGRATOR follows DAY-5 <0.0.11: Builders' changes>
+INTEGRATOR-RED DAY-5 <0.0.11: Builders' changes>: suite (beta); no clear cause: no lane reaches beta; the repair in target/package/repair/<0.0.11: Builders' changes> has 1 minutes
+WAKE RED read=target/package/red-<0.0.11: Builders' changes>.txt do=repair it on top of HEAD (the attempt is in target/package/repair/<0.0.11: Builders' changes>/tree), then start the integrator again: DAY-5 <0.0.11: Builders' changes>: suite (beta); no clear cause: no lane reaches beta; the repair ended without a commit
+exit 1, ci/integrator: 0.0.11: Builders' changes, develop: 0.0.10: four, stage: 0.0.10: four
+== --integrate-package never writes over
+PACKAGE-PARKED 24.12: ci/integrator stands at <red>, which HEAD does not hold; nothing is forced, the integrator decides
+exit 4, ci/integrator: red, develop: base, stage: base
+== the run has not ended
+PACKAGE 24.12 <0.0.8: small>: the short check
+PACKAGE <0.0.8: small> green, the short check
+PACKAGE-WAITS 24.12: ci/integrator is not written over: the run 5 has not ended
+WAKE PACKAGE read=- do=repair what the lines above name and commit it on top, then start the integrator again: the package 24.12 did not go to ci/integrator (exit 3)
+exit 1, ci/integrator: red, develop: base, stage: base
+== GitHub does not answer
+PACKAGE <0.0.8: small> was found green before: not checked again
+PACKAGE-WAITS 24.12: ci/integrator is not written over: GitHub does not say how the run 5 ended
+WAKE PACKAGE read=- do=repair what the lines above name and commit it on top, then start the integrator again: the package 24.12 did not go to ci/integrator (exit 3)
+exit 1, ci/integrator: red, develop: base, stage: base
+== the run is not red
+PACKAGE <0.0.8: small> was found green before: not checked again
+PACKAGE-REFUSED 24.12: ci/integrator is not written over: the run 5 is not a red one of <red>: success <red>
+WAKE PACKAGE read=- do=repair what the lines above name and commit it on top, then start the integrator again: the package 24.12 did not go to ci/integrator (exit 2)
+exit 1, ci/integrator: red, develop: base, stage: base
+== the branch moved on
+PACKAGE <0.0.8: small> was found green before: not checked again
+PACKAGE-REFUSED 24.12: ci/integrator is not written over: it does not stand on <red> any more
+WAKE PACKAGE read=- do=repair what the lines above name and commit it on top, then start the integrator again: the package 24.12 did not go to ci/integrator (exit 2)
+exit 1, ci/integrator: newer, develop: base, stage: base
+== develop holds it
+PACKAGE <0.0.8: small> was found green before: not checked again
+PACKAGE-REFUSED 24.12: ci/integrator is not written over: develop holds <red>
+WAKE PACKAGE read=- do=repair what the lines above name and commit it on top, then start the integrator again: the package 24.12 did not go to ci/integrator (exit 2)
+exit 1, ci/integrator: red, develop: red, stage: base
+== no other branch keeps it
+PACKAGE <0.0.8: small> was found green before: not checked again
+PACKAGE-REFUSED 24.12: ci/integrator is not written over: no other branch holds <red>
+WAKE PACKAGE read=- do=repair what the lines above name and commit it on top, then start the integrator again: the package 24.12 did not go to ci/integrator (exit 2)
+exit 1, ci/integrator: red, develop: base, stage: base
+== all of them hold
+PACKAGE <0.0.8: small> was found green before: not checked again
+PACKAGE-PUSHED 24.12 <0.0.8: small>: ci/integrator, in the place of the red <red>, which queue/old keeps
+INTEGRATOR follows 24.12 <0.0.8: small>
+INTEGRATOR-LANDED 24.12 <0.0.8: small>
+INTEGRATOR-DONE landed 24.12 <0.0.8: small>
+exit 0, ci/integrator: 0.0.8: small, develop: 0.0.8: small, stage: 0.0.8: small
+== nothing left of the smaller package
+PACKAGE-EMPTY 24.12: every lane was left out
+PACKAGE-WAITS: 0 marked, not enough for a package yet: 
+exit 3, ci/integrator: red, develop: one, stage: one
+== the next lane in its place
+PACKAGE-COLLECT DAY: two@checked
+PACKAGE DAY <Merge checked/two into develop>: the whole check
+PACKAGE <Merge checked/two into develop> green, the whole check
+PACKAGE-PUSHED DAY <Merge checked/two into develop>: queue/DAY, checked/DAY and checked-at/DAY
+PACKAGE DAY <0.0.8: two>: the short check
+PACKAGE <0.0.8: two> green, the short check
+PACKAGE-PUSHED DAY <0.0.8: two>: ci/integrator, in the place of the red <red>, which queue/old keeps
+INTEGRATOR follows DAY <0.0.8: two>
+INTEGRATOR-LANDED DAY <0.0.8: two>
+INTEGRATOR-DONE landed DAY <0.0.8: two>
+exit 0, ci/integrator: 0.0.8: two, develop: 0.0.8: two, stage: 0.0.8: two
+== stage is red beside a package
+INTEGRATOR-CI stage <base> is red: its failed jobs run again URL/901
+PACKAGE-COLLECT DAY: one@checked
+INTEGRATOR-CI stage <base> is red (suite): the repair in target/package/repair/<base> goes in before every lane URL/901
+PACKAGE DAY <Merge checked/one into develop>: the whole check
+PACKAGE <Merge checked/one into develop> green, the whole check
+PACKAGE-PUSHED DAY <Merge checked/one into develop>: queue/DAY, checked/DAY and checked-at/DAY
+PACKAGE DAY <0.0.8: one>: the short check
+PACKAGE <0.0.8: one> green, the short check
+PACKAGE-PUSHED DAY <0.0.8: one>: ci/integrator
+INTEGRATOR follows DAY <0.0.8: one>
+INTEGRATOR-LANDED DAY <0.0.8: one>
+INTEGRATOR-DONE landed DAY <0.0.8: one>; the repair of beta in target/package/repair/<base> runs
+exit 0, ci/integrator: 0.0.8: one, develop: 0.0.8: one, stage: 0.0.8: one
+The CI run of `.github/workflows/stage.yml` on `stage`, commit
+<base>, is red, its failed jobs twice: the test `beta`. This is
+yours, although it is a red CI run: the integrator started you for it, in a
+worktree of your own on the newest `develop`. There are no unpushed commits and
+no reports to read.
+== its repair goes first
+INTEGRATOR-CI the repair of beta in target/package/repair/<base> is done, for the next package: DAY.priority.stage goes first
+PACKAGE-REPAIR DAY.priority.stage: 1 commits of target/package/repair/<base>
+PACKAGE DAY.priority.stage <the repair>: the whole check
+PACKAGE <the repair> green, the whole check
+PACKAGE-PUSHED DAY.priority.stage <the repair>: queue/DAY.priority.stage, checked/DAY.priority.stage and checked-at/DAY.priority.stage
+PACKAGE <the repair> was found green before: not checked again
+PACKAGE-PUSHED DAY.priority.stage <the repair>: ci/integrator
+INTEGRATOR follows DAY.priority.stage <the repair>
+INTEGRATOR-LANDED DAY.priority.stage <the repair>
+INTEGRATOR-CI stage: develop holds the repair
+INTEGRATOR-DONE landed DAY.priority.stage <the repair>
+exit 0, ci/integrator: the repair, develop: the repair, stage: the repair
+== then the lane
+PACKAGE-COLLECT DAY-2: two@checked
+PACKAGE DAY-2 <Merge checked/two into develop>: the whole check
+PACKAGE <Merge checked/two into develop> green, the whole check
+PACKAGE-PUSHED DAY-2 <Merge checked/two into develop>: queue/DAY-2, checked/DAY-2 and checked-at/DAY-2
+PACKAGE DAY-2 <0.0.9: two>: the short check
+PACKAGE <0.0.9: two> green, the short check
+PACKAGE-PUSHED DAY-2 <0.0.9: two>: ci/integrator
+INTEGRATOR follows DAY-2 <0.0.9: two>
+INTEGRATOR-LANDED DAY-2 <0.0.9: two>
+INTEGRATOR-DONE landed DAY-2 <0.0.9: two>
+exit 0, ci/integrator: 0.0.9: two, develop: 0.0.9: two, stage: 0.0.9: two
+== a nightly run that cannot run again
+INTEGRATOR-CI z3 <0.0.9: two> is red (suite): the repair in target/package/repair/<0.0.9: two> goes in before every lane URL/902
+PACKAGE-WAITS: 0 marked, not enough for a package yet: 
+exit 3, ci/integrator: 0.0.9: two, develop: 0.0.9: two, stage: 0.0.9: two
+== its repair found no cause
+WAKE RED read=target/package/repair/<0.0.9: two>/agent.out do=commit the repair in target/package/repair/<0.0.9: two>/tree or leave it, then start the integrator again: the watched run z3: the repair of beta in target/package/repair/<0.0.9: two> ended without a commit
+exit 1, ci/integrator: 0.0.9: two, develop: 0.0.9: two, stage: 0.0.9: two
+== it is asked once
+PACKAGE-WAITS: 0 marked, not enough for a package yet: 
+exit 3, ci/integrator: 0.0.9: two, develop: 0.0.9: two, stage: 0.0.9: two
+== another one
+INTEGRATOR-CI kani <0.0.9: two> is red (suite): the repair in target/package/repair/<0.0.9: two> goes in before every lane URL/903
+PACKAGE-WAITS: 0 marked, not enough for a package yet: 
+exit 3, ci/integrator: 0.0.9: two, develop: 0.0.9: two, stage: 0.0.9: two
+== develop held its repair
+INTEGRATOR-CI kani: develop holds the repair already
+PACKAGE-WAITS: 0 marked, not enough for a package yet: 
+exit 3, ci/integrator: 0.0.9: two, develop: 0.0.9: two, stage: 0.0.9: two
+repairs left: 0

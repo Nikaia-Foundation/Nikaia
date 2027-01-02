@@ -1,0 +1,42 @@
+// What is written into a list at a call of `std` that keeps its text
+// (`process::command`'s `Vec[String]`, `List<Text>` below) goes into text of
+// its own, so the place it was read out of never holds both kinds
+// (ADR-text-representation-v2 D25): a view handed to such a parameter is
+// refused with NK1102 where it is handed over, not lowered as `EitherText`
+// and refused by rustc (NK1343). So with a list the parameter goes into first.
+use std::process
+
+fn shown(commit: String) throws {
+	println(process::command("echo", [f"{commit}^1", commit]).run().stdout.trim())
+}
+
+fn alone(commit: String) throws {
+	println(process::command("echo", [commit]).run().stdout.trim())
+}
+
+fn listed(commit: String) throws {
+	let mut args: Vec[String] = [f"{1}"]
+	args.push(commit)
+	println(process::command("echo", args).run().stdout.trim())
+}
+
+fn lent(commit: String) throws {
+	let mut args: Vec[String] = [f"{1}"]
+	args.push(commit)
+	println(joined(args))
+}
+
+fn joined(args: ref Vec[String]) -> String {
+	return args.join("+")
+}
+
+fn main() throws {
+	let line = f" ab{1} "
+	shown(line.trim())
+	alone(line.to_uppercase())
+	alone(line.trim())
+	listed(line.to_uppercase())
+	listed(line.trim())
+	lent(line.to_uppercase())
+	lent(line.trim())
+}

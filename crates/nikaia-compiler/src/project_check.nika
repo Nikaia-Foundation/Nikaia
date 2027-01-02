@@ -24,7 +24,7 @@ pub fn project_check_summary(findings: ref Vec[CheckFinding], violations: i64) -
 	// that can fail, written or not, in a function that does not declare
 	// `throws`.
 
-	// **`NK1207` is counted apart from the types** (ADR-269 D8): it is a
+	// **`NK1207` is counted apart from the types** (ADR-contracts-v1 D7): it is a
 	// claim the compiler showed false with values, and the way out is the
 	// program or the claim, never a type.
 	let refuted = project_check_count(findings, "NK1207")
@@ -226,7 +226,10 @@ pub fn project_check_summary(findings: ref Vec[CheckFinding], violations: i64) -
 	// nothing else: this line used to be the remainder, which named every rule
 	// the tally had no line for - a lock taken twice, a direct write to shared
 	// state - as a failure nobody declared.
-	let rules = project_check_count(findings, "NK2605").saturating_add(project_check_count(findings, "NK2701"))
+	let rules = project_check_count(findings, "NK2605").saturating_add(project_check_count(
+		findings,
+		"NK2701",
+	))
 	if rules > 0 {
 		refused.push(f"{rules} place{project_check_plural(rules)} that can fail without saying so")
 	}
@@ -290,7 +293,7 @@ fn project_check_plural(n: i64) -> String {
 }
 
 /// **`refuted-claims = "warn"`: a claim shown false with values builds**
-/// ([ADR-269](../../docs/specification/adr/adr-269.md) D8), as a warning, and
+/// ([ADR-contracts-v1](../../docs/specification/adr/adr-contracts-v1.md) D7), as a warning, and
 /// is checked where it is reached. The bypass for the day a better prover
 /// refutes what an older one let through; without it the build stops.
 fn project_check_let_refuted_claims_through(
@@ -310,7 +313,7 @@ fn project_check_let_refuted_claims_through(
 }
 
 /// **`unproved-claims = "warn"`: a claim the compiler did not prove builds**
-/// ([ADR-380](../../docs/specification/adr/adr-380.md) D2), as a warning, and
+/// ([ADR-contracts-v1](../../docs/specification/adr/adr-contracts-v1.md) D30), as a warning, and
 /// is checked where it is reached, as every claim was before the switch. An
 /// index that data from outside reaches and the build does not prove
 /// (`NK1302`) is such a claim too ([ADR-prover-refusals-v1](../../docs/specification/adr/adr-prover-refusals-v1.md) D8).
@@ -505,11 +508,11 @@ pub fn project_check_raw_sinks_in_std(findings: ref Vec[CheckFinding]) -> Vec[Ch
 
 /// **What a unit's walk lets through, by where the unit is**: a package
 /// within `std` is checked as `std` is (#1976), its `assume`s refused
-/// (`NK1295`, ADR-376 D3), a `pub` generic no shape walk (`NK1389`,
+/// (`NK1295`, ADR-contracts-v1 D27), a `pub` generic no shape walk (`NK1389`,
 /// ADR-type-kinds-v1 D11), `std`'s own helpers reached (`NK1110`, #1606) and
 /// its `NK1308` warnings at the default `raw-sinks` (ADR-raw-sinks-1 D3);
 /// and a package's own test programs, whose packages are `tested`, see its
-/// private names (`NK1110`, ADR-403 D1). `findings` and `facts` are the walk's.
+/// private names (`NK1110`, ADR-testing-v1 D14). `findings` and `facts` are the walk's.
 pub fn project_check_adjusted(
 	findings: Vec[CheckFinding],
 	facts: ref CheckFacts,
@@ -664,7 +667,7 @@ pub trait ProjectCheckFinishing {
 }
 
 /// **The steps after the walk, in their order** (#4161): a claim the compiler
-/// did not prove is refused (`NK1300`, ADR-380 D1), then the written `keep`
+/// did not prove is refused (`NK1300`, ADR-contracts-v1 D29), then the written `keep`
 /// marks are checked and the `NK1102`s told what keeps their parameter, then
 /// each written `from`. A `keep` site is named on the findings the claims
 /// added too, and the `from` check sees none of them.
@@ -720,7 +723,7 @@ pub trait ProjectCheckHost {
 	fn check_against(ref self) -> Vec[CheckFinding] sync
 	/// `walked` with the unit's adjustments (`project_check_adjusted`), over the
 	/// facts `check_against` kept, whether the package is within `std` (#1976)
-	/// and the packages whose own `tests/` the unit is a program of (ADR-403 D1).
+	/// and the packages whose own `tests/` the unit is a program of (ADR-testing-v1 D14).
 	fn adjusted(ref self, walked: Vec[CheckFinding]) -> Vec[CheckFinding] sync
 	/// The findings at the boundary of the build (`foreign::check`): it needs
 	/// the manifest rather than a ledger.
@@ -766,6 +769,88 @@ pub struct ProjectCheckSaid {
 	pub refused: String?,
 }
 
+/// The build's word for each directory a `use` writes as a path, and what this
+/// file writes for it (ADR-286 D42): the name its `use` gives, and without
+/// one the path. `paths` maps the path to the word, `aliases` a name to it.
+/// The longest word is first, since one may begin another.
+fn project_check_words(
+	paths: ref collections::BTreeMap[String, String],
+	aliases: ref collections::BTreeMap[String, String],
+) -> Vec[(String, String)] {
+	let mut out: Vec[(String, String)] = []
+	for (path, word) in paths {
+		// A word that is the last name of its path is what a `use` of a
+		// directory of this project writes in front of a name.
+		if word.is_empty() || word == project_members_prefix(path) {
+			continue
+		}
+		let called = aliases.iter().find(fn((_, whole)) { whole == word })?.0?.clone()
+			?? path.clone()
+		if called != word {
+			out.push((f"{word}::", f"{called}::"))
+			// The directory alone, as `NK1171` names what a path looks in.
+			out.push((f"`{word}`", f"`{called}`"))
+		}
+	}
+	out.sort_by_key(fn(one) { -one.0.bytes.len() })
+	return out
+}
+
+/// `finding` with each directory of a dependency named as the file writes it.
+fn project_check_worded(
+	finding: ref CheckFinding,
+	words: ref Vec[(String, String)],
+) -> CheckFinding {
+	let mut out = finding.clone()
+	out.message = project_check_said(finding.message, words)
+	out.notes = finding.notes.iter().map(fn(note) { project_check_said(note, words) }).collect()
+	out.help = match finding.help {
+		null => null,
+		help => project_check_said(help, words),
+	}
+	for mut label in out.labels {
+		label.text = project_check_said(label.text, words)
+	}
+	out.edit = match finding.edit {
+		null => null,
+		edit => CheckEdit {
+			span: edit.span.clone(),
+			text: project_check_said(edit.text, words),
+			also: edit.also.iter().map(fn(part) {
+				CheckEditPart {
+					span: part.span.clone(),
+					text: project_check_said(part.text, words),
+					line: part.line,
+				}
+			}).collect(),
+		},
+	}
+	return out
+}
+
+/// `text` with each word of `words` that begins a name replaced by what stands
+/// beside it.
+fn project_check_said(text: String, words: ref Vec[(String, String)]) -> String {
+	let mut out = text.clone()
+	for (word, called) in words {
+		if !out.contains(word) {
+			continue
+		}
+		let mut said: String = ""
+		for (at, part) in out.split(word).enumerate() {
+			if at > 0 {
+				// At the start of the text nothing stands before it, like a space.
+				let before = said.scalars.last() ?? ' '
+				let within = before.is_alphanumeric() || before == '_' || before == ':'
+				said.push_str(if within { word } else { called })
+			}
+			said.push_str(part)
+		}
+		out = said
+	}
+	return out
+}
+
 /// **Check one unit and say what was found**: the checker's findings and the
 /// build's boundary, in source order, through the switches that turn some
 /// into warnings, printed; a program with an error or a `sync` violation is
@@ -792,6 +877,8 @@ pub fn project_check_check[H: ProjectCheckHost](
 	package: String,
 	building_a_library: bool,
 	memory_only: String?,
+	paths: ref collections::BTreeMap[String, String],
+	aliases: ref collections::BTreeMap[String, String],
 ) -> ProjectCheckSaid {
 	let walked = host.check_against()
 	let mut all = host.adjusted(walked)
@@ -825,6 +912,10 @@ pub fn project_check_check[H: ProjectCheckHost](
 	project_check_let_unproved_claims_through(all, unproved_claims)
 	all = project_check_let_raw_sinks_through(all, raw_sinks, allow, package)
 	project_check_denied(all)
+	let words = project_check_words(paths, aliases)
+	if !words.is_empty() {
+		all = all.iter().map(fn(finding) { project_check_worded(finding, words) }).collect()
+	}
 	let violations = host.sync_violations()
 	if all.is_empty() && violations == 0 {
 		return ProjectCheckSaid { warnings: "", refused: null }

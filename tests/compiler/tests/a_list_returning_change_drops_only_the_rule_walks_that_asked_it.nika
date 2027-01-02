@@ -1,4 +1,4 @@
-// ADR-369 D4, ADR-prover-found-facts-v1 D5 (#3351): a rule walk kept for
+// ADR-contracts-v1 D21, ADR-prover-found-facts-v1 D5 (#3351): a rule walk kept for
 // the bodies after records which free functions it asked whether they
 // return a list, with the answer. When the returns rounds find `digits`
 // list-returning, only the walks that asked about it are dropped: `Pool`'s

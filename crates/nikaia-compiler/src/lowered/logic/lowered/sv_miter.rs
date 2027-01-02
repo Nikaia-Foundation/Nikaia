@@ -64,7 +64,7 @@ pub(crate) fn sv_miter_not(why: &'static str) -> SvMiter { SvMiter { why, circui
 pub(crate) fn sv_miter_gates(clauses: &SvClauses, vars: i64) -> (Vec<SvMiterGate>, u32) {
     let mut gates: Vec<SvMiterGate> = vec![];
     let mut reader = sv_gate_reader(clauses, vars, true);
-    reader.read_ands(clauses);
+    reader.read_ands(clauses, &vec![]);
     gates.reserve(reader.pairs.iter().size_hint().0); for p in reader.pairs.iter() {
         let p = *p;
         let turn = p.out & 1u32;

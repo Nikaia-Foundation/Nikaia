@@ -1,6 +1,6 @@
 // #5404: `tools/registry -- publish` reads of a manifest what the entry needs
 // and skips the rest, so a package with `[build]`, `[rust-library]`,
-// `[features]` and `[allow]` is published as any other (ADR-registry-1 D2,
+// `[features]` and `[allow]` is published as any other (ADR-registry-v3 D2,
 // ADR-grammar-typed-read-v2 D18).
 use std::env
 use std::fs
@@ -24,7 +24,7 @@ fn copy_tool(repo: String, tmp: ref fs::Root) throws {
 	fs::create_dir("tool/src", tmp; recursive: true)
 	let manifest = fs::read_to_string("nikaia.toml", tool)
 	fs::write("tool/nikaia.toml", tmp, manifest.replace("\"../../packages/", f"\"{repo}/packages/"))
-	for name in ["src/main.nika", "src/index.nika", "src/publish.nika", "src/check.nika", "src/workflows.nika", "src/pages.nika", "src/search.nika"] {
+	for name in ["src/main.nika", "src/index.nika", "src/publish.nika", "src/check.nika", "src/workflows.nika", "src/pages.nika", "src/search.nika", "src/facts.nika"] {
 		fs::write(f"tool/{name}", tmp, fs::read_to_string(name, tool))
 	}
 }

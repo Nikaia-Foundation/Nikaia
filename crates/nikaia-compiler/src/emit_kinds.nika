@@ -290,6 +290,11 @@ pub struct EmitFlow {
 	pub widen: bool,
 	pub inferred: bool,
 	pub in_loop: bool,
+	/// **The loop a `break` or `continue` is about**, by its label's number,
+	/// and whether a labelled block stands between the two: the language
+	/// below takes no jump without a label out of one (`jump`).
+	pub loop_at: i64,
+	pub in_block: bool,
 	/// **The `catch` a failing call breaks out to** (#721): the node of the
 	/// expression it guards, whose labelled block the call leaves with its
 	/// error; `-1` where no such block is around. A `catch` sets it for the
@@ -314,6 +319,11 @@ pub struct EmitFlow {
 	pub value_to: i64,
 }
 
+/// The label of the loop `at`.
+fn emit_loop_label(at: i64) -> String {
+	return f"'__nikaia_{at}_loop"
+}
+
 impl EmitFlow {
 	/// Nothing around: no statement, no flag.
 	pub fn plain() -> EmitFlow {
@@ -329,6 +339,8 @@ impl EmitFlow {
 			widen: false,
 			inferred: false,
 			in_loop: false,
+			loop_at: -1,
+			in_block: false,
 			breaks_to: -1,
 			subject_copies: false,
 			returns_out: false,
@@ -337,8 +349,17 @@ impl EmitFlow {
 		}
 	}
 
-	fn inside_a_loop(keep self) -> EmitFlow {
-		return self with { in_loop: true }
+	fn inside_a_loop(keep self, at: i64) -> EmitFlow {
+		return self with { in_loop: true, loop_at: at, in_block: false }
+	}
+
+	/// `break` or `continue`, which names its loop out of a labelled block;
+	/// the loop then opens with that label (`EmitOut.label_loop`).
+	fn jump(ref self, word: String) -> String {
+		if !self.in_block {
+			return word.clone()
+		}
+		return f"{word} {emit_loop_label(self.loop_at)}"
 	}
 
 	pub fn guarded(keep self) -> EmitFlow {

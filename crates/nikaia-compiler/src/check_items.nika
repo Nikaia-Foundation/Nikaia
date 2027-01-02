@@ -485,7 +485,8 @@ impl CheckState {
 		if segments.len() < 2 {
 			return false
 		}
-		let head = view.unaliased(view.text(segments[0]))
+		let written = view.text(segments[0])
+		let head = view.aliases[written]?.clone() ?? written
 		let used = imports_exactly(view, head)
 		if !(used || self.modules.contains(head)) || self.std_modules.contains(head) {
 			return false
@@ -673,7 +674,8 @@ fn item_placeholder_of_enum(
 fn item_enum_placeholder_in(view: ref ParsedView, name: String) -> String? {
 	for item in view.items {
 		let found: String? = match item.node {
-			Item::Enum { name: declared, variants, .. } => if view.text(declared) == name {
+			Item::Enum { name: declared, generics, variants, .. } => if generics.len() == 0
+				&& view.text(declared) == name {
 				item_placeholder_of_enum(view, name, variants)
 			} else {
 				null
@@ -691,6 +693,9 @@ fn item_enum_placeholder_in(view: ref ParsedView, name: String) -> String? {
 /// `std` declares: its variant that holds the fewest parts, all with an empty
 /// value.
 fn item_placeholder_of_contract(name: String, contract: ref TypeContract) -> String? {
+	if contract.params.len() > 0 {
+		return null
+	}
 	let mut best: String? = null
 	let mut best_size = -1
 	for variant in contract.variants {
@@ -947,11 +952,7 @@ impl CheckState {
 			|| declares_a_type(view, written)
 			|| imports_a_package(view, written)
 			|| self.foreign_names.contains(written)
-		for other in world.beside {
-			if declares_a_type(other, written) {
-				declared = true
-			}
-		}
+			|| world.beside.iter().any(fn(other) { declares_a_type(other, written) })
 		if declared {
 			return
 		}
@@ -985,11 +986,6 @@ impl CheckState {
 		let head = view.unaliased(head)
 		let prefix = f"{head}::"
 		let mut declared = self.structs.contains_key(head) || self.enums.contains_key(head)
-		for other in world.beside {
-			if declares_a_type(other, head) {
-				declared = true
-			}
-		}
 		declared = declared
 			|| self.grammars.contains_key(head)
 			|| self.variant_owner.contains_key(head)
@@ -1004,6 +1000,8 @@ impl CheckState {
 			|| item_ledger_has(world.own, prefix)
 			|| item_ledger_has(world.library, prefix)
 			|| imports_a_package(view, head)
+			// Last: it reads every item of the package.
+			|| world.beside.iter().any(fn(other) { declares_a_type(other, head) })
 		if declared {
 			return
 		}
@@ -1249,8 +1247,9 @@ fn item_leafed_enums(files: ref Vec[ParsedView]) -> collections::BTreeSet[String
 	for file in files {
 		for item in file.items {
 			match item.node {
-				Item::Enum { name, variants, .. } => {
-					if item_has_a_leaf(variants) {
+				Item::Enum { name, generics, variants, .. } => {
+					// A constant names one type, a generic enum is many.
+					if generics.len() == 0 && item_has_a_leaf(variants) {
 						leafed.insert(file.text(name))
 					} else {
 						others.insert(file.text(name))
@@ -1315,6 +1314,22 @@ fn item_contain_themselves(
 						)
 					}
 				},
+				Item::Enum { name, generics: params, .. } => {
+					if params.len() > 0 {
+						let mut names: Vec[String] = []
+						for p in params {
+							names.push(file.text(p.name))
+						}
+						let mut members: Vec[Type] = []
+						for held in item_members_of(file, item.node) {
+							members.push(held.ty.clone())
+						}
+						generics.insert(
+							file.text(name),
+							ItemGeneric { file: file.clone(), params: names, members: members },
+						)
+					}
+				},
 				else => {},
 			}
 		}
@@ -1328,7 +1343,9 @@ fn item_contain_themselves(
 			for held in item_members_of(file, item.node) {
 				let mut inline: collections::BTreeSet[String] = collections::BTreeSet()
 				item_held_inline(file, held.ty, generics, inline)
-				let plain = if rebuild_plain_written(held.ty) { file.text(held.ty.name) } else { "" }
+				let plain = if rebuild_plain_written(held.ty) { file.text(held.ty.name) } else {
+					""
+				}
 				entry.push(ItemInline { member: held.member.clone(), plain: plain, inline: inline })
 			}
 			members.insert(name.clone(), entry)
@@ -1345,7 +1362,10 @@ fn item_box_what_reaches(
 	leafed: ref collections::BTreeSet[String],
 	mut boxed: collections::BTreeMap[String, collections::BTreeSet[String]],
 ) -> ConstantBoxes {
-	let mut constant = ConstantBoxes { members: collections::BTreeMap(), types: collections::BTreeSet() }
+	let mut constant = ConstantBoxes {
+		members: collections::BTreeMap(),
+		types: collections::BTreeSet(),
+	}
 	let mut holds: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
 	for (name, fields) in members {
 		let mut all: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1448,7 +1468,8 @@ fn item_contain_themselves_elsewhere(
 fn item_leafed_elsewhere(ledger: ref Ledger) -> collections::BTreeSet[String] {
 	let mut leafed: collections::BTreeSet[String] = collections::BTreeSet()
 	for (name, contract) in ledger.types {
-		if name.contains("::") && contract.variants.iter().any(fn(variant) { variant.holds.is_empty() }) {
+		if name.contains("::")
+			&& contract.variants.iter().any(fn(variant) { variant.holds.is_empty() }) {
 			leafed.insert(name.clone())
 		}
 	}
@@ -1526,7 +1547,12 @@ impl CheckState {
 				for other in world.beside {
 					files.push(other.clone())
 				}
-				self.facts.constant_boxes = item_boxed_of(files, world.own, world.library, self.facts.boxed_members)
+				self.facts.constant_boxes = item_boxed_of(
+					files,
+					world.own,
+					world.library,
+					self.facts.boxed_members,
+				)
 			},
 			given => {
 				for (name, members) in given.boxed_members {

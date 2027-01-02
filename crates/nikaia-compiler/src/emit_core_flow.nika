@@ -1419,11 +1419,16 @@ impl EmitState {
 			out.push("((")
 			self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)
 			out.push(f") as {twin} {binary_op(op)} ")
-			self.emit_expr(world, walk, out, host, rhs, depth, wide, scope)
+			// The literal is written without a type and takes the twin's: one
+			// above 32 bits would be written `4294967296i64` here.
+			match rhs {
+				Expr::LitInt { value, .. } => out.push(f"{value}"),
+				else => self.emit_expr(world, walk, out, host, rhs, depth, wide, scope),
+			}
 			out.push(").cast_signed()")
 			return
 		}
-		// **The arithmetic of a believed `assume` is exact** (ADR-376 D2): a
+		// **The arithmetic of a believed `assume` is exact** (ADR-contracts-v1 D26): a
 		// claim whose arithmetic overflows is false, and a false believed
 		// claim is undefined behaviour, so `+`, `-` and `*` in it are written
 		// as operations that do not overflow, without their check.
@@ -2295,11 +2300,7 @@ impl EmitState {
 		let an_else = unread && hold == "" && (boxed_here || self.block_pauses(world, handler))
 		let ends_here = boxed_here && !an_else && hold == ""
 		let begun = out.mark()
-		if an_else && dropped {
-			out.push("if let Ok(_) = ")
-		} else if an_else {
-			out.push("if let Ok(value) = ")
-		} else {
+		if !an_else {
 			out.push("match ")
 		}
 		// **A joining block is told the handler is right here** (ADR-292 D18), and
@@ -2441,7 +2442,7 @@ impl EmitState {
 				out.push("; Ok(__nikaia_value) })")
 			}
 		} else if nested {
-			guarded = guarded with { breaks_to: at }
+			guarded = guarded with { breaks_to: at, in_block: true }
 			// **A dropped value is a statement** (#2608): wrapped in `Ok(…)`,
 			// a call that hands `()` is reported as `clippy::unit_arg`.
 			if a_block {
@@ -2453,6 +2454,24 @@ impl EmitState {
 			}
 		} else {
 			guarded = guarded with { breaks_to: -1 }
+		}
+		// **A guarded block that did not fail leaves the whole `catch`**
+		// (#6035): what the block took is gone in the handler alone, which
+		// gives it back or leaves. Beside an `Ok` both ways end in, the
+		// language below asks for it on the way that did not fail too.
+		let settles = nested
+			&& a_block
+			&& !wrapped
+			&& hold == ""
+			&& (emit_catch_assigns_in(guarded_expr)
+				|| emit_catch_assigns(handler)
+				|| block_never_a_value(handler))
+		if settles && an_else {
+			out.insert_at(begun, f"if let {emit_catch_never()} = ")
+		} else if an_else && dropped {
+			out.insert_at(begun, "if let Ok(_) = ")
+		} else if an_else {
+			out.insert_at(begun, "if let Ok(value) = ")
 		}
 		let bracketed = emit_flow_a_struct_literal(guarded_expr)
 		if bracketed && !wrapped {
@@ -2467,6 +2486,13 @@ impl EmitState {
 		let gated = hold != "" && a_block && (nested || wrapped)
 		if gated && !wrapped {
 			out.push(f"; Ok::<_, {scope.channel}>(__nikaia_value) }}")
+		} else if settles {
+			let (held, given) = self.emit_catch_value(world, guarded_expr, handler)
+			if held == "value" && given == "value" {
+				out.push(f"; break '__nikaia_done_{at} __nikaia_value; }}")
+			} else {
+				out.push(f"; let {held} = __nikaia_value; break '__nikaia_done_{at} {given}; }}")
+			}
 		} else if nested && a_block && !wrapped {
 			out.push("; Ok::<_, std::boxed::Box<dyn std::error::Error>>(__nikaia_value) }")
 		} else if nested && dropped && !wrapped {
@@ -2650,7 +2676,10 @@ impl EmitState {
 			opened_as = ""
 			read_into = ""
 		}
-		let inside = flow.handling(named)
+		let mut inside = flow.handling(named)
+		if settles {
+			inside = inside with { in_block: true }
+		}
 		let mut boxed_names: Vec[String] = []
 		if boxed {
 			boxed_names.push("error")
@@ -2696,7 +2725,9 @@ impl EmitState {
 			opening = f"{asked} {then}"
 		}
 		let (held, given) = self.emit_catch_value(world, guarded_expr, handler)
-		if an_else && dropped {
+		if an_else && settles {
+			out.push(" { match never {} } else ")
+		} else if an_else && dropped {
 			out.push(" {} else ")
 		} else if an_else && held != "value" {
 			out.push(f" {{ let {held} = value; {given} }} else ")
@@ -2710,10 +2741,14 @@ impl EmitState {
 				out.insert_at(guarded_to, " { __nikaia_result => match __nikaia_result")
 			}
 			out.insert_at(begun, "match ")
-			let arm = if dropped { "Ok(_) => (Some(()), None)" } else {
-				f"Ok({held}) => (Some({given}), None)"
-			}
+			let arm = if settles {
+				f"{emit_catch_never()} => (Some(never), None)"
+			} else if dropped {
+				"Ok(_) => (Some(()), None)"
+			} else { f"Ok({held}) => (Some({given}), None)" }
 			out.push(f" {{\n{pad}{arm},\n")
+		} else if settles {
+			out.push(f" {{\n{pad}{emit_catch_never()} => match never {{}},\n")
 		} else if dropped {
 			out.push(f" {{\n{pad}Ok(_) => {{}},\n")
 		} else {
@@ -2768,7 +2803,9 @@ impl EmitState {
 			} else {
 				"error.into()"
 			}
-			let value = if dropped {
+			let value = if settles {
+				"if let Some(never) = __nikaia_value { match never {} }"
+			} else if dropped {
 				"if let Some(_) = __nikaia_value { }"
 			} else {
 				"if let Some(value) = __nikaia_value { value }"
@@ -2806,12 +2843,16 @@ impl EmitState {
 		)
 		if leaves {
 			out.push(" } }")
-			return
+		} else {
+			if !an_else {
+				out.push(f",\n{close}}}")
+			}
+			if ends_here {
+				out.push(" }")
+			}
 		}
-		if !an_else {
-			out.push(f",\n{close}}}")
-		}
-		if ends_here {
+		if settles {
+			out.insert_at(begun, f"'__nikaia_done_{at}: {{ ")
 			out.push(" }")
 		}
 	}
@@ -2974,7 +3015,7 @@ impl EmitState {
 				at: flow.refused_at(),
 			}
 		}
-		out.push(word)
+		out.push(flow.jump(word))
 	}
 
 	/// `throw error` inside a handler passes the error on (ADR-280 D11), with the
@@ -3820,4 +3861,33 @@ fn kept_code_part(ty: ref Ty) -> String {
 		},
 		else => plain_rust_spelling(ty),
 	}
+}
+
+/// The arm of a guarded block that never comes out of its `match`: where it
+/// did not fail it has left the whole `catch`.
+fn emit_catch_never() -> String {
+	return "Ok::<::core::convert::Infallible, std::boxed::Box<dyn std::error::Error>>(never)"
+}
+
+/// Whether a guarded block assigns anything.
+fn emit_catch_assigns_in(guarded: ref Expr) -> bool {
+	return match guarded {
+		Expr::Block(block, _) => emit_catch_assigns(block),
+		else => false,
+	}
+}
+
+/// Whether a block, or one it holds, assigns anything.
+fn emit_catch_assigns(block: ref Block) -> bool {
+	for held in check_visit_blocks_within(block) {
+		for stmt in held.stmts {
+			match stmt.node {
+				Stmt::Assign { .. } => {
+					return true
+				},
+				else => {},
+			}
+		}
+	}
+	return false
 }

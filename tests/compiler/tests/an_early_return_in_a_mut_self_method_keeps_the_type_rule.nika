@@ -1,6 +1,6 @@
 // An early `return` in a `mut self` method of a struct with a rule: the rule
 // is claimed before each return and proved from the field's entry value
-// (ADR-369 D2; #3403, which the fix for #3652 made pass).
+// (ADR-contracts-v1 D19; #3403, which the fix for #3652 made pass).
 struct Countdown { left: i64, assert(left >= 0) }
 
 impl Countdown {

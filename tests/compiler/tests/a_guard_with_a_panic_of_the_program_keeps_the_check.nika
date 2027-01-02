@@ -1,0 +1,27 @@
+// **A function the program names `panic` is no jump** (#6378,
+// ADR-prover-checks-v2 D2): it comes back, so the index behind its guard
+// keeps its check, and the program stops there.
+fn panic(what: String) -> i64 {
+	return what.bytes.len()
+}
+
+fn pick(xs: Vec[i64], i: i64) -> i64 {
+	if i < 0 || i >= xs.len() {
+		panic("out")
+	}
+	return xs[i]
+}
+
+fn collatz(from: i64) -> i64 {
+	let mut n = from
+	let mut steps = 0
+	while n != 1 && steps < 1000 {
+		n = if n % 2 == 0 { n / 2 } else { 3 * n + 1 }
+		steps += 1
+	}
+	return steps
+}
+
+fn main() throws {
+	println(pick([1, 2, 3], collatz(27)))
+}

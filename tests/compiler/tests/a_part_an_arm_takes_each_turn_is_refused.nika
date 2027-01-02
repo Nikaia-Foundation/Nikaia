@@ -1,0 +1,33 @@
+// The arm takes `s` out of `p` in every turn, and only the end of the function
+// gives it back: the second turn matches the empty stand-in (#6015).
+
+struct P {
+	s: String,
+	n: i64,
+}
+
+fn store(keep x: String, mut all: Vec[String]) {
+	all.push(x)
+}
+
+fn make(k: i64) -> String {
+	return f"k{k}"
+}
+
+fn run(mut p: P, mut all: Vec[String]) {
+	for k in 0..<3 {
+		match p {
+			P { s, n } => {
+				store(s, all)
+			},
+		}
+	}
+	p = P { s: "z", n: 2 }
+}
+
+fn main() throws {
+	let mut all: Vec[String] = []
+	let mut p = P { s: "a", n: 1 }
+	run(p, all)
+	println(all.join(","))
+}

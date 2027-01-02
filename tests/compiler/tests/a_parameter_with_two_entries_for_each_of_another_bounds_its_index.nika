@@ -1,0 +1,62 @@
+/// **A list with two entries for each element of another** (D6's multiple
+/// across a call, ADR-prover-found-facts-v1 D11, #5221): every call of
+/// `pairs` proves `2 * items.len() <= lits.len()`, which bounds `2 * k` and
+/// `2 * k + 1`. One call of `uneven` hands a list only as long, and `third`
+/// reads past the second entry: both stay checked.
+fn pairs(items: ref Vec[i64], lits: ref Vec[bool]) -> i64 {
+	let mut sum = 0
+	for k in 0..<items.len() {
+		if lits[2 * k] {
+			sum += 1
+		}
+		if lits[k * 2 + 1] {
+			sum += 10
+		}
+	}
+	return sum
+}
+
+fn uneven(items: ref Vec[i64], lits: ref Vec[bool], most: i64) -> i64 {
+	let mut sum = 0
+	for k in 0..<items.len() {
+		if k == most {
+			break
+		}
+		if lits[2 * k + 1] {
+			sum += 1
+		}
+	}
+	return sum
+}
+
+fn third(items: ref Vec[i64], lits: ref Vec[bool]) -> i64 {
+	let mut sum = 0
+	for k in 0..<items.len() {
+		if k + 1 == items.len() {
+			break
+		}
+		if lits[2 * k + 2] {
+			sum += 1
+		}
+	}
+	return sum
+}
+
+fn run(items: ref Vec[i64]) -> (i64, i64, i64) {
+	let mut lits: Vec[bool] = []
+	for item in items {
+		lits.push(item > 1)
+		lits.push(item > 2)
+	}
+	let mut ones: Vec[bool] = []
+	for item in items {
+		ones.push(item > 0)
+	}
+	let some = uneven(items, lits, 9) + uneven(items, ones, 2)
+	return (pairs(items, lits), some, third(items, lits))
+}
+
+fn main() throws {
+	let (a, b, c) = run([1, 2, 3, 4])
+	println(f"{a} {b} {c}")
+}

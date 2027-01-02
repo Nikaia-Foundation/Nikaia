@@ -1,0 +1,16 @@
+use lib
+
+fn main() throws {
+	println(lib::go(1))
+	println(lib::two(2))
+	println(lib::back(3))
+	let low = lib::go(0) catch { return println(tail(f"{error}")) }
+	println(low)
+}
+
+fn tail(said: String) -> String throws {
+	let two = lib::two(0) catch {
+		return f"{said}, {error}"
+	}
+	return f"{said}, {two}"
+}

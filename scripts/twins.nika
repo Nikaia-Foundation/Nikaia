@@ -2,7 +2,7 @@
 // function with a precondition is emitted as its body `f__unchecked` and a
 // checked entry `f` that checks the precondition and calls the body
 // (`emit_function.nika`, "A function with a precondition has two entries",
-// ADR-269 D20). Before #3205 removes the twins, this gives their cost in
+// ADR-contracts-v1 D16). Before #3205 removes the twins, this gives their cost in
 // lines.
 //
 //     nikaia run scripts/twins.nika -- PATH...

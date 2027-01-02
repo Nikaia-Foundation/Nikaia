@@ -1,0 +1,28 @@
+// `NK1436`: a trait that requires itself, directly or through others
+// (ADR-required-traits-v1 D4; #6223). The message shows the whole circle, and
+// one circle is one message, at the first of its traits. `Outside` leads into
+// the circle and is not on it.
+
+trait First: Second {
+	fn first(self) -> i64 sync
+}
+
+trait Second: Third {
+	fn second(self) -> i64 sync
+}
+
+trait Third: First {
+	fn third(self) -> i64 sync
+}
+
+trait Alone: Alone {
+	fn alone(self) -> i64 sync
+}
+
+trait Outside: First {
+	fn outside(self) -> i64 sync
+}
+
+fn main() throws {
+	println(1)
+}

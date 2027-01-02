@@ -1,0 +1,59 @@
+// The inner arm that takes the part empties `c`, also where the outer arm has a
+// guard, binds two parts or the inner one binds the same name again: `c` is
+// neither read nor handed back after it, and is whole in every other arm (#6035).
+
+struct Cell {
+	value: i64,
+	next: Cell?,
+}
+
+fn under_a_guard(mut c: Cell, stop: i64, mut all: Vec[Cell]) -> bool {
+	match c {
+		Cell { value, next } if value < stop => {
+			match next {
+				null => {},
+				rest => { all.push(rest) },
+			}
+		},
+		else => {},
+	}
+	return c.next == null
+}
+
+fn the_same_name_again(mut all: Vec[Cell]) -> bool {
+	let mut c = Cell { value: 1, next: null }
+	match c {
+		Cell { next, .. } => {
+			match next {
+				null => {},
+				Cell { value, next } => {
+					match next {
+						null => { println(f"short {value}") catch { } },
+						rest => { all.push(rest) },
+					}
+				},
+			}
+		},
+	}
+	return c.next == null
+}
+
+fn read_where_nothing_took_it(mut c: Cell, stop: i64, mut all: Vec[Cell]) -> bool {
+	match c {
+		Cell { value, next } if value < stop => {
+			match next {
+				null => { println(f"{c.next == null}") catch { } },
+				rest => { all.push(rest) },
+			}
+		},
+		else => { println(f"{c.next == null}") catch { } },
+	}
+	return true
+}
+
+fn main() {
+	let mut all: Vec[Cell] = []
+	println(f"{under_a_guard(Cell { value: 1, next: null }, 2, all)}") catch { }
+	println(f"{the_same_name_again(all)}") catch { }
+	println(f"{read_where_nothing_took_it(Cell { value: 1, next: null }, 2, all)}") catch { }
+}

@@ -1,0 +1,9 @@
+use model::rows
+use left::cells as left_cells
+use right::cells as right_cells
+
+pub fn go(n: i64) -> i64 throws { return rows::load(n) }
+
+pub fn two(n: i64) -> i64 throws { return rows::load(n + 1) + left_cells::load(n) }
+
+pub fn back(n: i64) -> i64 throws { return right_cells::load(n) }

@@ -1,13 +1,13 @@
 # The soundness claims of the `st:` checker's rules (ADR-270 D30): one
 # `sv_sound_<kind>` per rule of `logic`'s `sv_check.nika`, a contract
-# (ADR-269) whose top asserts are the rule's acceptance and its premises'
+# (ADR-contracts-v1) whose top asserts are the rule's acceptance and its premises'
 # truth under an assignment, and whose last is the truth of what the rule
 # derives.
 #
 #     nikaia check --asserts --project packages/logic-sound
 #     nikaia test --project packages/logic-sound
 #
-# `unproved-claims = "warn"` (ADR-380 D2, ADR-270 D30 point 2): the prover
+# `unproved-claims = "warn"` (ADR-contracts-v1 D30, ADR-270 D30 point 2): the prover
 # proves none of these claims yet (it reads only comparisons of whole
 # numbers, not structs, `String` or `bool` functions over lists), so at the
 # default `error` the package would not build. At `warn` it builds, each

@@ -1,7 +1,7 @@
 // packages/logic/src/term_text.nika
 //
-// **How a term is written for a reader and for the ledger** (ADR-269 D7,
-// D18), split from the compiler's `prove_text.nika` when the logic layer
+// **How a term is written for a reader and for the ledger** (ADR-contracts-v1
+// D6, D14), split from the compiler's `prove_text.nika` when the logic layer
 // became the package `logic` (ADR-270 D26, #2020): a term in the language's
 // operators, with `→` for the implication a branch makes of a precondition,
 // or in the language's own syntax, as `nikaia.proofs` writes it and reads it

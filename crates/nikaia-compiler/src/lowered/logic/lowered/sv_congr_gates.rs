@@ -117,13 +117,8 @@ impl SvSat {
         self.congr_threes(&mut w);
         self.congr_binaries(&mut w);
         self.congr_ands(&mut w);
-        self.inproc.congr.ands += w.gates.len() as i64;
-        let ands = w.gates.len() as i64;
         self.congr_xors(&mut w);
-        self.inproc.congr.xors += unsafe { nikaia_std::proven::sub::<i64>(w.gates.len() as i64, ands) };
-        let xors = w.gates.len() as i64;
         self.congr_ites(&mut w);
-        self.inproc.congr.ites += unsafe { nikaia_std::proven::sub::<i64>(w.gates.len() as i64, xors) };
         w
     }
     pub(crate) fn congr_takes(&self, c: i64) -> bool { *(&self.arena[(unsafe { nikaia_std::proven::add::<i64>(c, 1) }) as usize]) & 3u32 == 0u32 }

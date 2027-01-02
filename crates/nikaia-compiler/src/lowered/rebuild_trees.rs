@@ -627,7 +627,7 @@ pub(crate) fn rebuild_plan_arm(state: &mut CheckState, world: &CheckWorld<'_, '_
         rebuild_fill(world, tree, exit, &parts, &takes, &state.facts.boxes_kept, &mut slots);
     }
     let mut used: Vec<i64> = vec![];
-    for part in parts.iter() { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match takes.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |take| { take.1 == part.at }) { __nikaia_found = true; break; } } __nikaia_found } } }) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match slots.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |slot| { slot.1 == part.at }) { __nikaia_found = true; break; } } __nikaia_found } } }) { used.push(part.at); } }
+    for part in parts.iter() { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match takes.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |take| { take.1 == part.at }) { __nikaia_found = true; break; } } __nikaia_found } } }) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match slots.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |slot| { slot.1 == part.at }) { __nikaia_found = true; break; } } __nikaia_found } } }) { used.push(part.at); } }
     if used.is_empty() { return; }
     state.facts.tree_arms.insert(body, used.copy_owned());
     let constant = state.facts.constant_boxes.types.contains(nikaia_std::index::as_text(&tree));
@@ -693,7 +693,7 @@ pub(crate) fn rebuild_filled_after(exits: &[&Expr], slots: &[(i64, i64)], at: i6
         let whole = visited_in_expr(exit);
         if !rebuild_holds(&whole, read) { continue; }
         inside = true;
-        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match slots.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |slot| { slot.1 == at && rebuild_holds(&whole, slot.0) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return true; }
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match slots.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |slot| { slot.1 == at && rebuild_holds(&whole, slot.0) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return true; }
     }
     !inside
 }

@@ -1,0 +1,29 @@
+// #6138: a function in a directory that fails in two ways names an error sum,
+// which is written in the `mod` of its directory (ADR-280 D15, ADR-286 D38),
+// and a `main` in a directory stays a function like any other.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = f"{tmp.path().to_text()}/sums"
+	process::command(
+		"cp",
+		["-r", f"{root()}/tests/compiler/directory_packages/sums", dir.clone()],
+	).run()
+	process::command("rm", ["-rf", f"{dir}/target"]).run()
+	let ran = process::command(toolchain(), ["run"]).dir(dir).run()
+	print(ran.stdout)
+	if !ran.ok { print(ran.stderr) }
+}

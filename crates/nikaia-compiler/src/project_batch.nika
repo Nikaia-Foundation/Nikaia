@@ -6,7 +6,7 @@
 // programs of one setting are lowered by one wrapper process, each as a module
 // of one crate, and built by one `rustc`; a dispatcher `main` runs the program
 // its first argument names. Each test still runs in a process of its own
-// (ADR-269 D1, D22); only the build is shared.
+// (ADR-testing-v1 D1, D5); only the build is shared.
 //
 // **The batch only speeds a test up, it never decides one**: a program the
 // batch leaves out (it does not lower alone, it has a `.bounds` or `.asserts`
@@ -223,7 +223,8 @@ fn project_batch_keyed[H: ProjectDriveWrapperHost](
 /// `list` that lower ([`project_batch_lower`]) as modules
 /// of one crate, their names written to
 /// `LIST.included` and where each module is to `LIST.modules`. The Rust,
-/// and every source the programs read.
+/// and every source it is made from: those the programs read, and `list`
+/// itself, or Cargo keeps the crate of a list that has grown since (#4006).
 fn project_batch_lowered[H: ProjectDriveWrapperHost](
 	host: ref H,
 	list: ref fs::Path,
@@ -231,7 +232,7 @@ fn project_batch_lowered[H: ProjectDriveWrapperHost](
 ) -> (String, Vec[fs::Path]) throws {
 	let mut names: Vec[String] = []
 	let mut modules: Vec[String] = []
-	let mut sources: Vec[fs::Path] = []
+	let mut sources: Vec[fs::Path] = [list.clone()]
 	for program in project_batch_lower(host, list, no_cache) {
 		let module = project_batch_module(
 			project_batch_module_name(program.name),

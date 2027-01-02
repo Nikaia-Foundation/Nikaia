@@ -9,7 +9,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // An author could see what `proven-bounds-checks` and `proven-overflow-checks`
 // proved only by reading the lowered Rust for `proven::read` and
 // `<T>::wrapping_*`. `--asserts` already answers the same question for written
-// claims (ADR-269 D7); this is that report for the checks the compiler writes
+// claims (ADR-contracts-v1 D6); this is that report for the checks the compiler writes
 // itself. It explains a decision and changes none, as `--trust` and `--tethers`
 // do.
 //
@@ -287,7 +287,7 @@ pub fn report_checked(
 /// `--asserts`: the walk `--bounds` runs, over a check the caller ran, gives
 /// them; `bounds_report_derived` writes each with the lines of its calls.
 /// Beside them, each type's rules the walk looked for, found or not, with
-/// why (`rules_report`, ADR-369 D5).
+/// why (`rules_report`, ADR-contracts-v1 D22).
 pub fn derived(
     parsed: &Parsed,
     beside: &[&Parsed],

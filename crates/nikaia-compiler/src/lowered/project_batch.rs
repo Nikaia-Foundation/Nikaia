@@ -94,7 +94,7 @@ pub(crate) async fn project_batch_lower<H: ProjectDriveWrapperHost>(host: &H, li
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, made) = __nikaia_item; 
         if k >= listed.len() as i64 || k >= entries.len() as i64 { continue; }
         let (rust, read, warnings) = match made { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let entry = (&entries[nikaia_std::index::at(k)]);
+        let entry = unsafe { nikaia_std::proven::read(&entries, (k) as usize) };
         (match host.write_if_changed(&project_batch_warned(entry), &warnings) { __nikaia_result => __nikaia_result? });
         programs.push(ProjectBatchProgram { name: nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&listed, (k) as usize) }).to_string()), rust: nikaia_std::block::Text::from(rust.to_string()), sources: read.copy_owned() });
     } } } }
@@ -120,7 +120,7 @@ pub(crate) async fn project_batch_keyed<H: ProjectDriveWrapperHost>(host: &H, li
 pub(crate) async fn project_batch_lowered<H: ProjectDriveWrapperHost>(host: &H, list: &std::path::Path, no_cache: bool) -> Result<(String, Vec<fs::Path>), std::boxed::Box<dyn std::error::Error>> {
     #[allow(unused_mut)] let mut names: Vec<String> = vec![];
     let mut modules: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
-    let mut sources: Vec<fs::Path> = vec![];
+    let mut sources: Vec<fs::Path> = vec![nikaia_std::fs::path::clone(&(list))];
     for program in (match project_batch_lower(host, list, no_cache).await { __nikaia_result => __nikaia_result? }) {
         let module = match project_batch_module(&project_batch_module_name(&program.name), &program.rust) { Some(__nikaia_value) => __nikaia_value, None => continue };
         names.push(nikaia_std::block::Text::from(program.name.to_string()));

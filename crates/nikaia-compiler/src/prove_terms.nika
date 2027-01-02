@@ -1,6 +1,6 @@
 // crates/nikaia-compiler/src/prove_terms.nika
 //
-// **An expression as a term of the proof** (ADR-269 D7, ADR-270), moved from
+// **An expression as a term of the proof** (ADR-contracts-v1 D6, ADR-270), moved from
 // the compiler's `prove` (ADR-294, #436 step 4): a whole number as a linear
 // term, and a claim as a formula over them, where they are ones the prover
 // reads.
@@ -119,7 +119,7 @@ fn lin_term_in(
 			calls.push(result)
 			result
 		},
-		// **A path of fields from a name** (ADR-prover-walk-v1 D3, ADR-269 D9): `p.end`
+		// **A path of fields from a name** (ADR-prover-walk-v1 D3, ADR-contracts-v1 D8): `p.end`
 		// is a name of its own where the walk made it one.
 		Expr::Field { .. } => {
 			let path = path_of(expr, words) ?? return null

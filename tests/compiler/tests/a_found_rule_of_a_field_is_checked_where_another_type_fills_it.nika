@@ -1,7 +1,7 @@
 // A list of positions another type's methods fill through a field
 // (`self.held.at`): the rule that each lies in `held.vals` is found of the
 // field's type, checked at each write through the field and given where it is
-// read (ADR-369 D4, #4737). Each type below but the first breaks it in a way
+// read (ADR-contracts-v1 D21, #4737). Each type below but the first breaks it in a way
 // of its own, and its read stays checked.
 
 // Kept: each write keeps the rule.

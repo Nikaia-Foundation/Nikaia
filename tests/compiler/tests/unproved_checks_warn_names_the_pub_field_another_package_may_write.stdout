@@ -26,7 +26,7 @@ error[NK1313]: `a + b` is not proved inside its type, and this package refuses a
  20 | 		return a + b
     |            ^^^
     |
-    = note: The walk does not prove it: a parameter no precondition bounds, of a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14): an `assert` at the top of the function makes it one (ADR-269 D5).
+    = note: The walk does not prove it: a parameter no precondition bounds, of a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14): an `assert` at the top of the function makes it one (ADR-contracts-v1 D4).
     = note: `unproved-checks = "error"` refuses every index, overflow and division the compiler does not prove; `nikaia check --bounds` lists each with its reason.
     = help: Bound the operands where they arrive, with a guard the program handles: `return if a > LIMIT || a < -LIMIT`, and the same for `b`, or a `throw` there. After that, the operation is proved.
 2 type errors

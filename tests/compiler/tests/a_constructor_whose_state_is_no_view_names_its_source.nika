@@ -1,0 +1,25 @@
+// `B::new(source, state: i64)` lent its text for no named time, and rustc refused the lowered file (#5897)
+//
+// The result is a struct of views written in an `impl` of the same struct, so
+// its lifetime is the one the `impl` names. The parameter the result points
+// into has to be lent for that time (ADR-views-v5 D8); it was written as a
+// plain `&str`, and the program failed with `NK1343`.
+pub struct B {
+	text: ref String,
+	pub state: i64,
+}
+
+impl B {
+	pub fn new(source: String, state: i64) -> B sync {
+		return B { text: source, state: state, }
+	}
+
+	pub fn text(self) -> String sync {
+		return self.text
+	}
+}
+
+fn main() throws {
+	let b = B("x", 3)
+	println(f"{b.text()} {b.state}")
+}

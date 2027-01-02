@@ -12,7 +12,7 @@ classes of ADR-270 D30 item 2)
 language's own prover; what it cannot yet prove is the language's work list),
 D5 (every proof has a certificate a small checker reads), D6 (the
 certificates exported as Alethe);
-[ADR-269](adr-269.md) D9 (what the prover reads), §7 ("claims over text,
+[ADR-contracts-v1](adr-contracts-v1.md) D8 (what the prover reads), §7 ("claims over text,
 lists, fields and calls beyond `len()`: the prover grows a theory at a
 time, each by its own record");
 [ADR-prover-walk-v1](adr-prover-walk-v1.md) D4 (a field path is a name of the

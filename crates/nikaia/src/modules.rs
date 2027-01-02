@@ -52,6 +52,14 @@ pub struct Unit {
     /// field stays because a package that arrives by path will fill it in
     /// (ADR-286 D15), and that is the same qualification one level up.
     pub package: Option<String>,
+    /// Whether that package is a directory of the project (ADR-286 D37), so
+    /// its files are the project's to emit, prove and test.
+    pub inside: bool,
+    /// The path of that directory's `mod` below the crate's root (ADR-286
+    /// D38), empty where there is none.
+    pub module: String,
+    /// The word the build has for each package a `use` writes as a path.
+    pub paths: BTreeMap<String, String>,
     /// The package names **inside this file** that are another word for a
     /// package this build already has a word for - see
     /// [`Dependency::renames`]. Empty for every file of the program itself,
@@ -76,6 +84,26 @@ impl Unit {
         // In Nikaia (`tools/modules.nika`, M3a).
         collecting::modules_qualify(self.package.as_deref(), name)
     }
+
+    /// Whether the file belongs to a package built somewhere else: one of a
+    /// dependency, and none of a directory of the project (ADR-286 D38).
+    pub fn foreign(&self) -> bool {
+        self.package.is_some() && !self.inside
+    }
+}
+
+/// The `use` lines of `parsed` in the build's words for the project's
+/// directories (`modules_paths_as_words`): the first thing done after every
+/// parse of a unit's file, whose `paths` they are.
+fn worded(parsed: &mut Parsed, paths: &BTreeMap<String, String>) {
+    if paths.is_empty() {
+        return;
+    }
+    let interner = &parsed.interner;
+    collecting::modules_paths_as_words(&mut parsed.program.items, interner, paths, &mut |text| {
+        interner.intern_string(text)
+    });
+    parsed.aliases = nikaia_compiler::parsed_tree::aliases_of(&parsed.program.items, interner);
 }
 
 /// A package this program depends on: the name a `use` writes, and where it is
@@ -111,7 +139,7 @@ pub fn collect_with(entry: &Path, dependencies: &[Dependency], open: &Open) -> R
 }
 
 /// A test program alone and the packages it depends on
-/// (`modules_collect_program_test`, ADR-269 D22, #972).
+/// (`modules_collect_file`, ADR-testing-v1 D5, #972).
 pub fn collect_program_test(
     entry: &Path,
     dependencies: &[Dependency],
@@ -119,9 +147,10 @@ pub fn collect_program_test(
 ) -> Result<Vec<Unit>> {
     let host = Parsing::default();
     host.units(
-        block_on(collecting::modules_collect_program_test(
+        block_on(collecting::modules_collect_file(
             entry,
             dependencies,
+            false,
             open,
             &host,
         )),
@@ -130,15 +159,22 @@ pub fn collect_program_test(
 }
 
 /// The entry and nothing beside it - a `.nika` file compiled on its own
-/// (`modules_collect_one`): outside a project a directory is not a package.
-pub fn collect_one(entry: &Path, open: &Open) -> Result<Vec<Unit>> {
+/// (`modules_collect_file`): outside a project a directory is not a package.
+/// `dependencies` are the official packages it takes in (ADR-338 D3).
+pub fn collect_one(entry: &Path, dependencies: &[Dependency], open: &Open) -> Result<Vec<Unit>> {
     let host = Parsing {
         alone: true,
         ..Parsing::default()
     };
     host.units(
-        block_on(collecting::modules_collect_one(entry, open, &host)),
-        &[],
+        block_on(collecting::modules_collect_file(
+            entry,
+            dependencies,
+            true,
+            open,
+            &host,
+        )),
+        dependencies,
     )
 }
 
@@ -150,7 +186,8 @@ pub fn collect_one(entry: &Path, open: &Open) -> Result<Vec<Unit>> {
 struct Parsing {
     parsed: RefCell<Vec<Option<Parsed>>>,
     failed: RefCell<Option<anyhow::Error>>,
-    /// Whether the file is compiled on its own, in no package.
+    /// Whether the entry is compiled on its own, in no package; what it
+    /// depends on is a package all the same.
     alone: bool,
 }
 
@@ -260,24 +297,31 @@ impl ModulesHost for Parsing {
         declared_at(self.kept(unit).as_ref().expect(KEPT))
     }
 
-    fn use_refused(
+    fn uses(
         &self,
         unit: i64,
         at: &Path,
-        reachable: &BTreeSet<String>,
+        source: &str,
+        usable: &nikaia_compiler::modules::ModulesUsable,
         alone: bool,
-    ) -> Option<nikaia_compiler::findings::Finding> {
+    ) -> nikaia_compiler::modules::ModulesUses {
         let parsed = self.kept(unit);
         let parsed = parsed.as_ref().expect(KEPT);
-        nikaia_compiler::modules::a_use_refused(
+        nikaia_compiler::modules::modules_uses(
             &parsed.interner,
             &parsed.program.items,
-            reachable,
+            usable,
             alone,
+            source,
             &mut |package: &str| {
                 at.parent()
                     .map(|dir| dir.join(format!("{package}.nika")))
                     .is_some_and(|path| path.is_file())
+            },
+            &mut || {
+                nikaia_compiler::directories::directories_around(at, &mut |root: &Path| {
+                    crate::manifest::directories_of(root)
+                })
             },
         )
     }
@@ -289,6 +333,34 @@ impl ModulesHost for Parsing {
     }
 }
 
+thread_local! {
+    /// What [`inferred`] has under way or answered since its outermost call:
+    /// `None` while a package is being inferred, so one that depends on itself
+    /// ends. Emptied with that call, so a file changed since is read again.
+    static INFERRED: RefCell<BTreeMap<PathBuf, Option<nikaia_compiler::ty::Ledger>>> =
+        const { RefCell::new(BTreeMap::new()) };
+}
+
+/// The ledger the package of `entry` infers for itself, from its own proofs.
+fn inferred(entry: &Path) -> Option<nikaia_compiler::ty::Ledger> {
+    let at = entry.canonicalize().ok()?;
+    if let Some(known) = INFERRED.with(|all| all.borrow().get(&at).cloned()) {
+        return known;
+    }
+    let outermost = INFERRED.with(|all| {
+        let mut all = all.borrow_mut();
+        all.insert(at.clone(), None);
+        all.len() == 1
+    });
+    let read = crate::proofs::for_package(entry, || crate::project::read_file(entry));
+    let ledger = read.ok().map(|(program, _)| (*program.contracts).clone());
+    INFERRED.with(|all| match outermost {
+        true => all.borrow_mut().clear(),
+        false => drop(all.borrow_mut().insert(at, ledger.clone())),
+    });
+    ledger
+}
+
 impl ModulesLedgerHost for Parsing {
     fn read_beside(&self, path: &Path) -> Option<nikaia_compiler::ty::Ledger> {
         crate::contracts::read_beside(path)
@@ -296,6 +368,10 @@ impl ModulesLedgerHost for Parsing {
 
     fn this_compiler(&self) -> nikaia_compiler::ty::Ledger {
         crate::ledger_columns::ledger_empty()
+    }
+
+    fn inferred(&self, entry: &Path) -> Option<nikaia_compiler::ty::Ledger> {
+        inferred(entry)
     }
 }
 
@@ -333,6 +409,9 @@ impl Parsing {
             .into_iter()
             .map(|unit| Unit {
                 package: unit.package,
+                inside: unit.inside,
+                module: unit.module,
+                paths: unit.paths,
                 renames: unit.renames,
                 path: unit.path,
                 source: unit.source,
@@ -341,9 +420,13 @@ impl Parsing {
                 spreads: parser::Spreads::new(),
             })
             .collect();
+        for unit in &mut units {
+            worded(&mut unit.parsed, &unit.paths);
+        }
         let mut origins = Origins::default();
         complete(&mut units, dependencies, self, |at, unit| {
-            origins.place(&mut unit.parsed, &unit.path, &unit.source, self.alone);
+            let alone = self.alone && unit.package.is_none();
+            origins.place(&mut unit.parsed, &unit.path, &unit.source, alone);
             // **The copy a build lowers stands where its file does** (#510): a
             // test program and a loose file are built in a project of their own.
             if let (0, Some(shown)) = (at, crate::project::shown_as()) {
@@ -499,6 +582,9 @@ fn complete_grammars(units: &mut Vec<Unit>, dependencies: &[Dependency]) -> Resu
         let of = &units[ranges[copy.package].start];
         let mut unit = Unit {
             package: of.package.clone(),
+            inside: of.inside,
+            module: of.module.clone(),
+            paths: of.paths.clone(),
             renames: of.renames.clone(),
             path,
             source,
@@ -522,8 +608,10 @@ fn refine_groups(units: &mut [Unit], dependencies: &[Dependency], host: &Parsing
         .partition(|range| units[range.start].package.is_some());
     for range in theirs.into_iter().chain(own) {
         let beneath = match &units[range.start].package {
-            Some(package) => collecting::modules_views_beneath(package, dependencies, host),
-            None => beneath_of(units),
+            Some(package) if !units[range.start].inside => {
+                collecting::modules_views_beneath(package, dependencies, host)
+            }
+            own => beneath_of(units, own.as_ref()),
         };
         let mut files: Vec<&mut Parsed> = units[range]
             .iter_mut()
@@ -561,6 +649,7 @@ fn read_spread(
         }
         let mut again = parser::parse_spread(&unit.source, &unit.spreads)
             .with_context(|| format!("{} with its spreads", unit.path.display()))?;
+        worded(&mut again, &unit.paths);
         again.package = unit.parsed.package.take();
         again.package_root = unit.parsed.package_root.take();
         unit.parsed = again;
@@ -588,9 +677,12 @@ fn read_spread(
 }
 
 /// What the methods of the packages among `units` hand back
-/// (`tier_beneath_views`), for the program's own files.
-fn beneath_of(units: &[Unit]) -> BTreeMap<String, bool> {
-    let theirs = units.iter().filter(|unit| unit.package.is_some());
+/// (`tier_beneath_views`), for the files of `own`: the program's own, or one
+/// directory of the project.
+fn beneath_of(units: &[Unit], own: Option<&String>) -> BTreeMap<String, bool> {
+    let theirs = units
+        .iter()
+        .filter(|unit| unit.package.is_some() && unit.package.as_ref() != own);
     crate::text_tiers::beneath_views(theirs.map(|unit| &unit.parsed))
 }
 
@@ -609,7 +701,7 @@ fn called_by(unit: &Unit, package: &String) -> Option<String> {
 }
 
 /// Whether `unit` is the program's and that program is one of the test programs
-/// of the package `theirs` is a file of (`project_tests_tests_of`, ADR-403 D1).
+/// of the package `theirs` is a file of (`project_tests_tests_of`, ADR-testing-v1 D14).
 fn tests_of(unit: &Unit, theirs: &Unit) -> bool {
     unit.package.is_none()
         && theirs.parsed.package_root.as_ref().is_some_and(|root| {
@@ -621,10 +713,15 @@ fn tests_of(unit: &Unit, theirs: &Unit) -> bool {
 /// a grammar's rule that takes types, a function that hands its types on to
 /// one, or a function that exists only as copies (#5012). A program that calls it holds the copy (ADR-specialization-1
 /// D9), which reaches what the original reaches, so the package is lowered for
-/// it with every item `pub`, as for the package's own tests (ADR-403 D4). The
+/// it with every item `pub`, as for the package's own tests (ADR-testing-v1 D17). The
 /// refusal of a private name stays the checker's.
 pub fn offers_typed_rules(root: &Path) -> bool {
-    let Ok(paths) = nikaia_compiler::sysroot_cache::sysroot_nika_in(&root.join("src")) else {
+    // A `crate` directory of a project holds its files itself (ADR-286 D40).
+    let src = match crate::manifest::crate_of(root) {
+        Some((dir, _)) => dir,
+        None => root.join("src"),
+    };
+    let Ok(paths) = nikaia_compiler::sysroot_cache::sysroot_nika_in(&src) else {
         return false;
     };
     let files: Vec<Parsed> = paths
@@ -758,6 +855,9 @@ pub struct Program {
     /// worse than none: this is the very ledger the package was inferred with, so
     /// there is nothing to get wrong.
     pub as_its_own: std::collections::BTreeMap<String, nikaia_compiler::ty::Ledger>,
+    /// **What each directory of the project is lowered against** (ADR-286
+    /// D38): its own names bare, and what it reaches as it is.
+    pub lowered: BTreeMap<String, std::sync::Arc<nikaia_compiler::ty::Ledger>>,
     /// **The packages already lowered into a crate**
     /// ([ADR-toolchain-package-reach-v1](../../../docs/specification/adr/adr-toolchain-package-reach-v1.md)
     /// D2): no unit of theirs is read, their ledger is in `contracts`, and
@@ -768,7 +868,7 @@ pub struct Program {
     /// ([ADR-286](../../../docs/specification/adr/adr-286.md) D21).
     pub beneath: BTreeSet<String>,
     /// **The program's `test` blocks**, in the order `nikaia test` numbers
-    /// them ([ADR-269](../../../docs/specification/adr/adr-269.md) D1). Empty
+    /// them ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md) D1). Empty
     /// in every build but a test build, which is the only one that keeps them.
     pub tests: Vec<TestCase>,
     /// **The program's own functions that pause only where their lambdas do**
@@ -842,9 +942,9 @@ impl Gathered {
     }
 
     /// The file of [`Program::read_one_open`].
-    pub fn one_open(entry: &Path, open: &Open) -> Result<Gathered> {
+    pub fn one_open(entry: &Path, dependencies: &[Dependency], open: &Open) -> Result<Gathered> {
         Ok(Gathered {
-            units: collect_one(entry, open)?,
+            units: collect_one(entry, dependencies, open)?,
             foreign: no_foreign(),
             tests: Vec::new(),
         })
@@ -858,7 +958,7 @@ impl Gathered {
     ) -> Result<Gathered> {
         Ok(Gathered {
             units: collect_program_test(entry, dependencies, open)?,
-            // The package's Rust crates and their descriptions (ADR-269 D22, #2955).
+            // The package's Rust crates and their descriptions (ADR-testing-v1 D5, #2955).
             foreign: foreign_beside(entry),
             tests: Vec::new(),
         })
@@ -877,7 +977,7 @@ impl Gathered {
                 collect_with(entry, dependencies, open)?,
                 foreign_beside(entry),
             ),
-            false => (collect_one(entry, open)?, no_foreign()),
+            false => (collect_one(entry, dependencies, open)?, no_foreign()),
         };
         let (units, tests) = with_tests_as_functions(units)?;
         Ok(Gathered {
@@ -900,6 +1000,23 @@ impl Gathered {
     /// [`Program::sources`], of the files as read.
     pub fn sources(&self) -> Vec<&str> {
         self.units.iter().map(|u| u.source.as_str()).collect()
+    }
+
+    /// The files in two: what every build reads, and the ones only `nikaia
+    /// test` does (`[directories]`, ADR-286 D40).
+    pub fn sources_by_tests(&self, dependencies: &[Dependency]) -> (Vec<&str>, Vec<&str>) {
+        let tests = |unit: &Unit| {
+            unit.package.as_ref().is_some_and(|package| {
+                let mut theirs = dependencies.iter().filter(|one| one.for_tests);
+                theirs.any(|one| one.name == *package)
+            })
+        };
+        let (theirs, every): (Vec<&Unit>, Vec<&Unit>) =
+            self.units.iter().partition(|unit| tests(unit));
+        (
+            every.into_iter().map(|u| u.source.as_str()).collect(),
+            theirs.into_iter().map(|u| u.source.as_str()).collect(),
+        )
     }
 
     /// The package and the version each file is a part of, a line each, as
@@ -966,16 +1083,21 @@ impl Program {
     /// The entry compiled on its own - what `nikaia lower` outside a project is
     /// (see [`collect_one`]).
     pub fn read_one(entry: &Path) -> Result<Program> {
-        Self::read_one_open(entry, &Open::new())
+        Self::read_one_open(entry, &[], &Open::new())
     }
 
-    /// [`Program::read_one`] over [`Open`].
-    pub fn read_one_open(entry: &Path, open: &Open) -> Result<Program> {
-        Gathered::one_open(entry, open)?.infer(&[])
+    /// [`Program::read_one`] over [`Open`], with the official packages the
+    /// file takes in (ADR-338 D3).
+    pub fn read_one_open(
+        entry: &Path,
+        dependencies: &[Dependency],
+        open: &Open,
+    ) -> Result<Program> {
+        Gathered::one_open(entry, dependencies, open)?.infer(dependencies)
     }
 
     /// **A test program as `nikaia test` builds it**
-    /// ([ADR-269](../../../docs/specification/adr/adr-269.md) D22, #972):
+    /// ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md) D5, #972):
     /// the file alone, with the packages it depends on, and no ledger
     /// described beside it, as in the project of its own the test builds.
     pub fn read_program_test(entry: &Path, dependencies: &[Dependency]) -> Result<Program> {
@@ -992,7 +1114,7 @@ impl Program {
     }
 
     /// **The program as `nikaia test` builds it**
-    /// ([ADR-269](../../../docs/specification/adr/adr-269.md) D1): every
+    /// ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md) D1): every
     /// `test` block of the program's own files is a function, and the entry's
     /// `main` is replaced by one that runs the test whose number it is given
     /// as its first argument - so the program is compiled once and each test
@@ -1057,7 +1179,7 @@ impl Program {
             elsewhere.push((name.clone(), ledger));
         }
         let over_std = !foreign.over_std.functions.is_empty() || !foreign.over_std.types.is_empty();
-        // **A `test` block is compiled only by `nikaia test`** (ADR-269 D1),
+        // **A `test` block is compiled only by `nikaia test`** (ADR-testing-v1 D1),
         // which has turned every one it runs into a function by now: what is
         // left is left out, set aside for the walks, which read it as code that
         // may break a fact (ADR-prover-loops-v1 D18), so the program is proved
@@ -1073,7 +1195,7 @@ impl Program {
             }
         }
         // **A type's rule is a fact only where no file of its package, and
-        // no package using it, can break it** (ADR-369 D3).
+        // no package using it, can break it** (ADR-contracts-v1 D20).
         for range in groups(&units) {
             let mut files: Vec<(&mut crate::parser::Parsed, &str)> = units[range.clone()]
                 .iter_mut()
@@ -1097,10 +1219,8 @@ impl Program {
         }
         // **The dependencies first, and the program's own package last**
         // (ADR-100 D5): in Nikaia (`modules_program_of`, ADR-294, #125).
-        let mut reaches = BTreeMap::new();
         let mut their_renames = BTreeMap::new();
         for dependency in dependencies.iter().rev() {
-            reaches.insert(dependency.name.clone(), dependency.reachable.clone());
             their_renames.insert(dependency.name.clone(), dependency.renames.clone());
         }
         let host = ProgramHost {
@@ -1111,11 +1231,11 @@ impl Program {
         };
         let parts = collecting::modules_program_of(
             &host,
+            &units.iter().map(|u| u.parsed.view()).collect::<Vec<_>>(),
             described,
             dependencies,
             &packages_of(&units),
             &units.iter().map(|u| u.renames.clone()).collect::<Vec<_>>(),
-            &reaches,
             &their_renames,
             over_std,
         );
@@ -1158,6 +1278,11 @@ impl Program {
             described: std::sync::Arc::new(nikaia_compiler::ty::Ledger::blank()),
             contracts: std::sync::Arc::new(contracts),
             as_its_own: parts.as_its_own,
+            lowered: parts
+                .lowered
+                .into_iter()
+                .map(|(name, ledger)| (name, std::sync::Arc::new(ledger)))
+                .collect(),
             elsewhere: elsewhere.into_iter().map(|(name, _)| name).collect(),
             beneath: dependencies
                 .iter()
@@ -1172,6 +1297,16 @@ impl Program {
             raw_path_checks: BTreeMap::new(),
             keepers: parts.keepers,
         })
+    }
+
+    /// The ledger the files of `package` are lowered against.
+    pub fn lowered_against(
+        &self,
+        package: Option<&String>,
+    ) -> &std::sync::Arc<nikaia_compiler::ty::Ledger> {
+        package
+            .and_then(|name| self.lowered.get(name))
+            .unwrap_or(&self.contracts)
     }
 
     /// Each unit's path as a message says it: the entry under
@@ -1290,13 +1425,18 @@ impl Program {
             build,
             reads,
             beside: self.units.iter().map(|unit| &unit.parsed).collect(),
-            tables: OnceTables::default(),
+            tables: OnceTables::of(self),
             errors: RefCell::new(BTreeMap::new()),
             failed: RefCell::new(None),
         };
         let emitted = collecting::modules_emit_reading(
             &host,
             &packages_of(&self.units),
+            &self
+                .units
+                .iter()
+                .map(|unit| unit.module.clone())
+                .collect::<Vec<_>>(),
             &self.shown_paths(),
             &self.sources(),
         );
@@ -1340,6 +1480,10 @@ impl ModulesLedgerHost for ProgramHost<'_> {
 
     fn this_compiler(&self) -> nikaia_compiler::ty::Ledger {
         crate::ledger_columns::ledger_empty()
+    }
+
+    fn inferred(&self, entry: &Path) -> Option<nikaia_compiler::ty::Ledger> {
+        inferred(entry)
     }
 }
 
@@ -1509,13 +1653,20 @@ struct EmitHost<'a> {
 
 /// The program's emitter tables (`crate::emit::PackageTables`), each made by
 /// the first who asks: a unit on any core, or `barrier_names` for the seeds.
-#[derive(Default)]
-struct OnceTables {
+pub(crate) struct OnceTables {
     seeds: std::sync::OnceLock<crate::emit::seeds::Seeds>,
+    sharing: std::sync::OnceLock<PackageSharing>,
+    /// Those read off a ledger, for each ledger units are lowered against
+    /// ([`Program::lowered_against`]): the program's under `None`.
+    by_ledger: BTreeMap<Option<String>, LedgerTables>,
+}
+
+/// The tables read off one ledger.
+#[derive(Default)]
+struct LedgerTables {
     graphs: std::sync::OnceLock<nikaia_compiler::emit_contracts::EmitReachGraphs>,
     own_methods: std::sync::OnceLock<nikaia_compiler::ty::MethodIndex>,
     results: std::sync::OnceLock<nikaia_compiler::views::ResultPackage>,
-    sharing: std::sync::OnceLock<PackageSharing>,
 }
 
 /// **The `Shared` slots each package's files agree on** (ADR-037 D7, #5602),
@@ -1534,12 +1685,11 @@ impl PackageSharing {
         program: &Program,
         beside: &[&Parsed],
         reads: &crate::assets::Reads,
-        own_methods: &nikaia_compiler::ty::MethodIndex,
+        tables: &OnceTables,
         crossings_are_possible: bool,
     ) -> Self {
-        let own = &program.contracts;
         let mut made = Self::default();
-        if !nikaia_compiler::sharing::a_slot_can_be_shared(own) {
+        if !nikaia_compiler::sharing::a_slot_can_be_shared(&program.contracts) {
             return made;
         }
         let mut packages: BTreeMap<Option<String>, Vec<usize>> = BTreeMap::new();
@@ -1547,8 +1697,14 @@ impl PackageSharing {
             packages.entry(unit.package.clone()).or_default().push(at);
         }
         packages.retain(|_, files| files.len() > 1);
-        let keeps = crate::ledger_columns::keep_beside(beside, own, std_ledger());
+        let mut keeps = BTreeMap::new();
         for at in packages.values().flatten() {
+            let package = program.units[*at].package.as_ref();
+            let own = program.lowered_against(package);
+            let own_methods = tables.own_methods(program, package);
+            let keeps = keeps
+                .entry(package.filter(|name| program.lowered.contains_key(*name)))
+                .or_insert_with(|| crate::ledger_columns::keep_beside(beside, own, std_ledger()));
             if program
                 .checked_facts
                 .get(at)
@@ -1569,7 +1725,7 @@ impl PackageSharing {
             });
             facts.keep_plans = Some(crate::ledger_columns::keep_buffer_plans_indexed(
                 beside[*at],
-                Some(&keeps),
+                Some(&*keeps),
                 own,
                 std_ledger(),
                 own_methods,
@@ -1585,7 +1741,7 @@ impl PackageSharing {
                 .collect();
             let outside = crate::ledger_columns::sharing_outside_of(
                 &units,
-                own,
+                program.lowered_against(package.as_ref()),
                 std_ledger(),
                 crossings_are_possible,
                 &facts,
@@ -1602,6 +1758,34 @@ impl PackageSharing {
 }
 
 impl OnceTables {
+    pub(crate) fn of(program: &Program) -> OnceTables {
+        OnceTables {
+            seeds: Default::default(),
+            sharing: Default::default(),
+            by_ledger: std::iter::once(None)
+                .chain(program.lowered.keys().cloned().map(Some))
+                .map(|name| (name, LedgerTables::default()))
+                .collect(),
+        }
+    }
+
+    /// The tables of the ledger the files of `package` are lowered against.
+    fn of_ledger(&self, package: Option<&String>) -> &LedgerTables {
+        self.by_ledger
+            .get(&package.cloned())
+            .unwrap_or_else(|| &self.by_ledger[&None])
+    }
+
+    fn own_methods(
+        &self,
+        program: &Program,
+        package: Option<&String>,
+    ) -> &nikaia_compiler::ty::MethodIndex {
+        self.of_ledger(package)
+            .own_methods
+            .get_or_init(|| nikaia_compiler::ty::method_index(program.lowered_against(package)))
+    }
+
     fn seeds(&self, beside: &[&Parsed], program: &Program) -> &crate::emit::seeds::Seeds {
         self.seeds
             .get_or_init(|| crate::emit::seeds_of(beside, &program.described))
@@ -1616,36 +1800,67 @@ impl OnceTables {
         reads: &crate::assets::Reads,
         at: usize,
     ) -> crate::emit::PackageTables<'_> {
-        let own = &program.contracts;
-        let own_methods = self
-            .own_methods
-            .get_or_init(|| nikaia_compiler::ty::method_index(own));
+        let unit = &program.units[at];
+        let package = unit.package.as_ref();
+        let own = program.lowered_against(package);
+        let tables = self.of_ledger(package);
+        let own_methods = self.own_methods(program, package);
+        // A package's own first file, for what its results hand back.
+        let first = match unit.inside {
+            true => program.units.iter().position(|u| u.package == unit.package),
+            false => Some(0),
+        };
         let sharing = self.sharing.get_or_init(|| {
-            PackageSharing::of(
-                program,
-                beside,
-                reads,
-                own_methods,
-                build.crossings_are_possible(),
-            )
+            PackageSharing::of(program, beside, reads, self, build.crossings_are_possible())
         });
         crate::emit::PackageTables {
-            graphs: Some(self.graphs.get_or_init(|| {
+            graphs: Some(tables.graphs.get_or_init(|| {
                 let views: Vec<_> = beside.iter().map(|file| file.view()).collect();
-                nikaia_compiler::emit_contracts::emit_contracts_package_graphs(&views, own)
+                nikaia_compiler::emit_contracts::emit_contracts_package_graphs(
+                    &views,
+                    own,
+                    package.filter(|_| unit.inside).map(|name| &**name),
+                )
             })),
             seeds: Some(self.seeds(beside, program)),
             own_methods: Some(own_methods),
-            results: beside.first().map(|first| {
-                self.results
+            results: first.and_then(|at| beside.get(at)).map(|first| {
+                tables
+                    .results
                     .get_or_init(|| crate::views::result_package(first, own, std_ledger()))
             }),
-            sharing: sharing.outside(&program.units[at].package),
+            sharing: sharing.outside(&unit.package),
         }
     }
 }
 
 impl EmitHost<'_> {
+    /// What the units `of` picks need of the file they are written into.
+    fn needs(&self, of: impl Fn(&Unit) -> bool) -> crate::emit::Needs {
+        self.program.units.iter().filter(|unit| of(unit)).fold(
+            crate::emit::Needs::none(),
+            |acc, u| {
+                acc.join(&crate::proofs::for_unit(
+                    &u.path,
+                    &u.source,
+                    u.foreign(),
+                    || crate::emit::needs_of(&u.parsed),
+                ))
+            },
+        )
+    }
+
+    /// The files this crate is written from: the program's own and its
+    /// directories'.
+    fn here(&self) -> Vec<&Parsed> {
+        self.program
+            .units
+            .iter()
+            .filter(|unit| !unit.foreign())
+            .map(|unit| &unit.parsed)
+            .collect()
+    }
+
     fn own(&self) -> Vec<&Parsed> {
         self.program
             .units
@@ -1709,13 +1924,22 @@ fn unit_body(
     program: &Program,
     beside: &[&Parsed],
     tables: &OnceTables,
-    build: crate::emit::Build,
+    mut build: crate::emit::Build,
     reads: &crate::assets::Reads,
     provenance: nikaia_compiler::ty::Provenance,
     at: usize,
     entry: bool,
 ) -> Result<crate::emit::Lowered> {
     let unit = &program.units[at];
+    // **A directory's items lie in its `mod`** (ADR-286 D38), private ones
+    // `pub` for the project's tests and the copies its other packages hold;
+    // that nobody else names one is the checker's to say.
+    if unit.inside {
+        let root = collecting::modules_directory_root(build.crate_root, &unit.module);
+        build.crate_root = crate::project::kept_root(&root);
+        build.every_item_public = true;
+        build.in_directory = true;
+    }
     crate::proofs::for_unit(&unit.path, &unit.source, false, || {
         let package = tables.all(beside, program, &build, reads, at);
         let walked = tables.sharing.get().and_then(|made| made.facts.get(&at));
@@ -1724,7 +1948,7 @@ fn unit_body(
             beside,
             build,
             provenance,
-            &program.contracts,
+            program.lowered_against(unit.package.as_ref()),
             &program.described,
             entry,
             reads,
@@ -1779,7 +2003,7 @@ impl collecting::ModulesEmitHost for EmitHost<'_> {
     }
 
     fn own_names(&self) -> BTreeSet<String> {
-        names_in(&self.own())
+        names_in(&self.here())
     }
 
     fn barrier_names(&self, all: bool) -> BTreeSet<String> {
@@ -1788,23 +2012,21 @@ impl collecting::ModulesEmitHost for EmitHost<'_> {
                 .tables
                 .seeds(&self.beside, self.program)
                 .barrier_names(),
-            false => crate::emit::barrier_names(&self.own(), &self.program.described),
+            false => crate::emit::barrier_names(&self.here(), &self.program.described),
         }
     }
 
+    fn package_preamble(&self, package: &str) -> String {
+        self.needs(|unit| unit.package.as_deref() == Some(package))
+            .preamble(false, self.build.kani)
+    }
+
+    fn crate_root(&self) -> String {
+        self.build.crate_root.to_text()
+    }
+
     fn preamble(&self) -> String {
-        let needs = self
-            .program
-            .units
-            .iter()
-            .fold(crate::emit::Needs::none(), |acc, u| {
-                acc.join(&crate::proofs::for_unit(
-                    &u.path,
-                    &u.source,
-                    u.package.is_some(),
-                    || crate::emit::needs_of(&u.parsed),
-                ))
-            });
+        let needs = self.needs(|unit| !unit.inside);
         // A package spliced under a hand-written root is no crate root (#2714).
         needs.preamble(self.build.crate_root == "crate", self.build.kani)
     }
@@ -1886,7 +2108,7 @@ impl collecting::ModulesEmitHost for EmitHost<'_> {
 
 /// **Every `test` block of the program's own files, as a function**, and the
 /// entry's `main` replaced by the one that runs them by number
-/// ([ADR-269](../../../docs/specification/adr/adr-269.md) D1).
+/// ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md) D1).
 ///
 /// The dispatcher is Nikaia, appended to the entry's text and parsed with it,
 /// so it goes through every check and the one lowering a program does: a test
@@ -1896,60 +2118,79 @@ impl collecting::ModulesEmitHost for EmitHost<'_> {
 fn with_tests_as_functions(mut units: Vec<Unit>) -> Result<(Vec<Unit>, Vec<TestCase>)> {
     use nikaia_compiler::modules;
     let own: Vec<usize> = (0..units.len())
-        .filter(|&at| units[at].package.is_none())
+        .filter(|&at| !units[at].foreign())
         .collect();
-    let count: i64 = own
+    // The package of each test, in their order.
+    let packages: Vec<Option<String>> = own
         .iter()
-        .map(|&at| modules::modules_test_count(&units[at].parsed.program.items))
-        .sum();
-    if count == 0 || units.is_empty() || units[0].package.is_some() {
+        .flat_map(|&at| {
+            let count = modules::modules_test_count(&units[at].parsed.program.items);
+            std::iter::repeat_n(units[at].package.clone(), count as usize)
+        })
+        .collect();
+    if packages.is_empty() || units.is_empty() || units[0].package.is_some() {
         return Ok((units, Vec::new()));
     }
 
     // **Each file with tests parsed again for them** (ADR-prover-loops-v1
     // D18): the parse the build proves stays beside, with its `test` blocks,
     // and the walks prove it rather than the functions made of them.
-    let beside_all = {
-        let read: Vec<&Parsed> = own.iter().map(|&at| &units[at].parsed).collect();
-        crate::text_tiers::beside_fields(&read, beneath_of(&units))
-    };
+    let mut beside_all = BTreeMap::new();
+    for &at in &own {
+        let package = &units[at].package;
+        beside_all.entry(package.clone()).or_insert_with(|| {
+            let read: Vec<&Parsed> = units
+                .iter()
+                .filter(|unit| unit.package == *package)
+                .map(|unit| &unit.parsed)
+                .collect();
+            crate::text_tiers::beside_fields(&read, beneath_of(&units, package.as_ref()))
+        });
+    }
     for &at in &own[1..] {
         if modules::modules_test_count(&units[at].parsed.program.items) == 0 {
             continue;
         }
         let mut again = parser::parse_spread(&units[at].source, &units[at].spreads)
             .with_context(|| format!("{} with its tests", units[at].path.display()))?;
+        worded(&mut again, &units[at].paths);
         parser::complete_again(&mut again, &units[at].parsed)
             .with_context(|| format!("{} with its tests", units[at].path.display()))?;
         placed_again(&mut again, &units[at].parsed);
-        crate::text_tiers::refine_with(&mut again, &beside_all);
+        again.package = units[at].parsed.package.clone();
+        again.package_root = units[at].parsed.package_root.clone();
+        crate::text_tiers::refine_with(&mut again, &beside_all[&units[at].package]);
         let proved = std::mem::replace(&mut units[at].parsed, again);
         units[at].proved = Some(proved);
     }
 
     // The entry first, because it is parsed again with the dispatcher in it.
     let entry = &units[0];
-    let cli = modules::modules_cli_word(&entry.parsed.interner, &entry.parsed.program.items);
     let mut text = entry.source.clone();
     text.push('\n');
     // The dispatcher's own text is Nikaia's (`tools/modules.nika`).
     text.push_str(&modules::test_dispatcher(
-        cli.as_deref().unwrap_or("cli"),
-        cli.is_none(),
-        count,
+        &entry.parsed.interner,
+        &entry.parsed.program.items,
+        &packages,
         DISPATCH,
     ));
     let mut parsed = parser::parse_spread(&text, &entry.spreads)
         .with_context(|| format!("{} with its tests", entry.path.display()))?;
+    worded(&mut parsed, &entry.paths);
     parser::complete_again(&mut parsed, &entry.parsed)
         .with_context(|| format!("{} with its tests", entry.path.display()))?;
     placed_again(&mut parsed, &entry.parsed);
     // Against the published fields of the program's own files, as the entry
     // was without its tests (ADR-text-representation-v2 D17, #956).
     {
-        let mut read: Vec<&Parsed> = own[1..].iter().map(|&at| &units[at].parsed).collect();
+        let mut read: Vec<&Parsed> = units[1..]
+            .iter()
+            .filter(|unit| unit.package.is_none())
+            .map(|unit| &unit.parsed)
+            .collect();
         read.push(&parsed);
-        let beside = crate::text_tiers::beside_fields(&read, beneath_of(&units));
+        let beside = crate::text_tiers::beside_fields(&read, beneath_of(&units, None));
         drop(read);
         crate::text_tiers::refine_with(&mut parsed, &beside);
     }
@@ -1971,6 +2212,8 @@ fn with_tests_as_functions(mut units: Vec<Unit>) -> Result<(Vec<Unit>, Vec<TestC
             &mut unit.parsed.program.items,
             &unit.source,
             tests.len() as i64,
+            // The dispatcher in the entry calls it.
+            unit.package.is_some(),
             &mut |text| interner.intern_string(text),
         );
         for (title, line) in found {

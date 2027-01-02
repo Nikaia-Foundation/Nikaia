@@ -1,4 +1,4 @@
-// ADR-369 D3 across the files of a package: another file that hands a field
+// ADR-contracts-v1 D20 across the files of a package: another file that hands a field
 // of the same name as one of a type's to a call takes the type's rule out of
 // the facts only where the rule reads a field of that name. `Table`'s rule
 // reads `mask`; `other.nika` hands a found match's `end` to a method, and

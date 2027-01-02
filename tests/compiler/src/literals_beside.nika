@@ -1,0 +1,35 @@
+/// Functions of another file that take a list or a tuple of text whole
+/// (#5408): changed, lent, kept, by a `ref`, by a method.
+pub struct LiteralsPot {
+	pub n: i64,
+}
+
+impl LiteralsPot {
+	pub fn literals_grow(ref self, mut t: Vec[String]) {
+		t[0].push_str("m")
+	}
+
+	pub fn literals_count(ref self, t: Vec[String]) -> i64 {
+		t.len() + self.n
+	}
+}
+
+fn literals_change(mut t: Vec[String]) {
+	t[0].push_str("x")
+}
+
+fn literals_pair(mut t: (String, i64)) {
+	t.0.push_str("y")
+}
+
+fn literals_lent(t: Vec[String]) -> i64 {
+	t.len()
+}
+
+fn literals_kept(keep t: Vec[String]) -> Vec[String] {
+	t
+}
+
+fn literals_seen(t: ref Vec[String]) -> i64 {
+	t.len()
+}

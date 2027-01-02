@@ -358,7 +358,7 @@ pub fn in_file<R>(path: &Path, source: &str, run: impl FnOnce() -> R) -> R {
 /// and what it asks kept out of this build's book (D23): a dependency's
 /// ledger is inferred from its own answers.
 pub fn for_package<R>(path: &Path, run: impl FnOnce() -> R) -> R {
-    let theirs = orchestrator::cache::Layout::resolve(path);
+    let theirs = crate::manifest::layout_of(path);
     let book = match theirs.in_project {
         true => Book::read(&theirs.root),
         false => Book::default(),
@@ -373,7 +373,7 @@ pub fn for_unit<R>(path: &Path, source: &str, dependency: bool, run: impl FnOnce
     if !dependency {
         return in_file(path, source, run);
     }
-    let theirs = orchestrator::cache::Layout::resolve(path);
+    let theirs = crate::manifest::layout_of(path);
     let book = match theirs.in_project {
         true => Book::read(&theirs.root),
         false => Book::default(),
@@ -511,7 +511,7 @@ pub fn record_invariants(used: &BTreeMap<i64, String>) {
 }
 
 /// The rules the book holds of the file's types (`proofs_rules_here`,
-/// ADR-369 D4 as amended on 2026-12-16).
+/// ADR-contracts-v1 D21 as amended on 2026-12-16).
 pub fn rules_here() -> BTreeMap<String, String> {
     THREAD.with(|t| answers::proofs_rules_here(&t.borrow()))
 }

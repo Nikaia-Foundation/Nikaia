@@ -22,8 +22,9 @@ pub(crate) fn copies_parts_of(other: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_,
             held.reserve(fields.iter().size_hint().0); for field in fields.iter() { held.push(written_ty(other.words, other.aliases, &field.ty)); }
             parts.insert(named, held);
         },
-        Item::Enum { name, variants, .. } => {
+        Item::Enum { name, generics, variants, .. } => {
             let name = *name;
+            if !generics.is_empty() { return; }
             let named = other.text(name);
             if parts.contains_key(nikaia_std::index::as_text(&named)) { return; }
             let mut held: Vec<Ty> = vec![];

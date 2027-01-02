@@ -1072,7 +1072,7 @@ alone:
   each one a decision leaves: `lit_value`'s index (a parameter,
   ADR-prover-found-facts-v1 D11; a literal read out of the mixed arena), the trail's
   `self.trail[self.head]` (no found floor of `head`, which `backjump` sets
-  from `limits`, ADR-369 D4), the arena's header and literal reads (a value
+  from `limits`, ADR-contracts-v1 D21), the arena's header and literal reads (a value
   read out of a list, #797, #798; the search's counter, ADR-prover-loops-v1
   D13) and the watch lists' inner lengths (#385).
 

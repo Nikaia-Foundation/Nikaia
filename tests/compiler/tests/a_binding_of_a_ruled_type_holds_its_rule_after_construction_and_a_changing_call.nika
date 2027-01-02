@@ -1,6 +1,6 @@
 // Known defect: A binding of a type with a rule loses the rule as a fact after a `mut self`... (#3651)
 //
-// A binding of a type with a rule holds the rule as a fact (ADR-369 D3): after
+// A binding of a type with a rule holds the rule as a fact (ADR-contracts-v1 D20): after
 // its construction, after a call of a method that changes it, throwing or not
 // (D2: the method's exits hold the rule), and after a new value is assigned to
 // it. So each fixed index below is proved, as it is through a parameter.

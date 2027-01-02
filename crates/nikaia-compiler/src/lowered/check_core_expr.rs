@@ -404,6 +404,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             let bound_id = state.binding_view(world.words.resolve(name)).as_ref().map(|__nikaia_it| __nikaia_it.id);
             if bound_id.is_some() && state.text_bytes_lets.contains(&match bound_id { Some(__nikaia_value) => __nikaia_value, None => return read }) {
                 state.flow.text_bytes_reads.insert(node_key(expr));
+                if state.flow.lent_text_bytes_lets.contains(&match bound_id { Some(__nikaia_value) => __nikaia_value, None => return read }) { state.flow.lent_text_bytes.insert(node_key(expr)); }
                 if check_function_is_nullable(&read) { state.facts.optional_text_bytes.insert(node_key(expr)); }
             }
             if bound_id.is_some() && state.flow.made_elements.contains(&match bound_id { Some(__nikaia_value) => __nikaia_value, None => return read }) { state.flow.made_element_reads.insert(node_key(expr)); }
@@ -444,6 +445,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             state.a_raw_sink_checked(world, host, func, args);
             let called = check_core_call(state, world, host, func, args, config, span);
             let never = state.a_panic(world, expr) || called.is_never();
+            if never { state.facts.jump_calls.insert(id_of(expr) as i64); }
             if never && !check_core_call_the_prelude_claim(&state, world, func, "panic") { state.facts.never_values.insert(id_of(expr) as i64); }
             check_core_expr_sent(state, args, id_of(func) as i64, &called);
             if never { Ty::Never } else { called }
@@ -459,7 +461,10 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
                 state.a_length_read(receiver, span);
             }
             if world.here.given_pushes.contains(&node_key(expr)) && read.is_a_view() && check_core_expr_pushed_cut(state, world, expr, span) { return a_string_type(); }
-            if read.is_never() && check_core_expr_a_never_method(&state, world, receiver) { state.facts.never_values.insert(id_of(expr) as i64); }
+            if read.is_never() && check_core_expr_a_never_method(&state, world, receiver) {
+                state.facts.jump_calls.insert(id_of(expr) as i64);
+                state.facts.never_values.insert(id_of(expr) as i64);
+            }
             state.collect_of_an_arm(world, read, expr)
         },
         Expr::SafeMethod { receiver, method, args, config, .. } => {
@@ -892,6 +897,14 @@ pub(crate) fn check_core_expr_function_value(state: &mut CheckState, world: &Che
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_expr_a_bare_variant(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, owner: String) -> Ty {
+    let mut open: Vec<Ty> = vec![];
+    for _ in state.parameters_of(world, &owner) { open.push(Ty::Unknown); }
+    Ty::Named { name: owner, args: open, view: false }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_expr_path(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, segments: &[winnow_grammar::Symbol], span: &Span) -> Ty {
     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     names.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() {
@@ -902,7 +915,7 @@ pub(crate) fn check_core_expr_path(state: &mut CheckState, world: &CheckWorld<'_
     if names.len() == 2 {
         let ty = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
         let member = unsafe { nikaia_std::proven::read(&names, (1) as usize) };
-        if state.is_variant(&ty, member) { return check_core_expr_named(&ty); }
+        if state.is_variant(&ty, member) { return check_core_expr_a_bare_variant(&state, world, ty); }
         let constant_key = world.here.unaliased(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = member] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
         let constant: Option<Ty> = nikaia_std::index::or_maybe(match *nikaia_std::index::get(&world.library.constants, &constant_key) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -930,7 +943,7 @@ pub(crate) fn check_core_expr_path(state: &mut CheckState, world: &CheckWorld<'_
     }
     if names.len() == 3 {
         let owner = world.here.unaliased(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&names, (0) as usize) }, __nikaia_f1 = *unsafe { nikaia_std::proven::read(&names, (1) as usize) }] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
-        if check_core_expr_a_bare_case(world.library, &owner, unsafe { nikaia_std::proven::read(&names, (2) as usize) }) || check_core_expr_a_bare_case(world.own, &owner, unsafe { nikaia_std::proven::read(&names, (2) as usize) }) { return check_core_expr_named(&owner); }
+        if check_core_expr_a_bare_case(world.library, &owner, unsafe { nikaia_std::proven::read(&names, (2) as usize) }) || check_core_expr_a_bare_case(world.own, &owner, unsafe { nikaia_std::proven::read(&names, (2) as usize) }) { return check_core_expr_a_bare_variant(&state, world, owner); }
         let key = world.here.unaliased(&nikaia_std::block::Text::from(names.join("::")));
         return nikaia_std::index::or(check_core_expr_function_value(state, world, expr, &key, span), || Ty::Unknown);
     }
@@ -1047,8 +1060,8 @@ pub(crate) fn check_core_expr_dsl<H: CheckHost>(state: &mut CheckState, world: &
     let plain = bare && context.is_none();
     let deferred = is_deferred(&name, content);
     if context.is_none() && !deferred && name != "html" {
-        let __keep_61626 = nikaia_std::tether::Keep::new();
-        let named = check_core_dsl_named(world, target, package, entry, &__keep_61626);
+        let __keep_62441 = nikaia_std::tether::Keep::new();
+        let named = check_core_dsl_named(world, target, package, entry, &__keep_62441);
         if named.is_some() {
             let over = match named { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
             return check_core_a_block_over_a_grammar(state, world, host, expr, &over, content, span);

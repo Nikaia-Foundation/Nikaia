@@ -1,4 +1,4 @@
-// #1385 (ADR-269 D9, D17): a callee that may push to the list, or hands it
+// #1385 (ADR-contracts-v1 D8, D13): a callee that may push to the list, or hands it
 // on to one that may (here through recursion), does not keep its length:
 // `first`'s `a.len()` is not a name the prover reads, before the call or
 // after it. `mut_list_length_kept_across_call` holds the callees that keep it.

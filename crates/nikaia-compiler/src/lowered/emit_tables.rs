@@ -221,9 +221,31 @@ pub(crate) fn emit_tables_phantoms_of(words: &winnow_grammar::InternerContext, i
                 }
                 if !hidden.is_empty() { out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()), hidden); }
             },
+            Item::Enum { name, generics, variants, .. } => {
+                let name = *name;
+                let mut hidden: Vec<(String, String)> = vec![];
+                let mut at = 0;
+                for g in generics.iter() {
+                    let parameter = words.resolve(g.name);
+                    if !emit_tables_a_variant_names(words, variants, parameter) { hidden.push((nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 35, "__NikaiaPhantom{}", __nikaia_f0), nikaia_std::block::Text::from(parameter.to_string()))); }
+                    at += 1;
+                }
+                if !hidden.is_empty() { out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()), hidden); }
+            },
             _ => { },
         }
     }
+}
+
+pub(crate) fn emit_tables_a_variant_names(words: &winnow_grammar::InternerContext, variants: &[EnumVariant], parameter: &str) -> bool {
+    for variant in variants.iter() {
+        match &variant.fields {
+            VariantFields::Unit => { },
+            VariantFields::Tuple(types) => { for ty in types.iter() { if emit_tables_type_names(words, ty, parameter) { return true; } } },
+            VariantFields::Named(fields) => { for field in fields.iter() { if emit_tables_type_names(words, &field.ty, parameter) { return true; } } },
+        }
+    }
+    false
 }
 
 pub(crate) fn emit_tables_type_names(words: &winnow_grammar::InternerContext, ty: &Type, parameter: &str) -> bool {
@@ -283,18 +305,19 @@ pub(crate) fn emit_tables_declared_errors(units: &[ParsedView<'_, '_, '_, '_, '_
 }
 
 pub(crate) fn emit_tables_crossing_candidates(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+    let own = units.first().and_then(|__nikaia_it| __nikaia_it.package.as_deref());
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for unit in units.iter() {
-        if unit.package.is_some() { continue; }
+        if !(match (&(unit.package), &(own)) { (__left, __right) => (match (__left, __right) { (Some(__x0), Some(__y0)) => ::core::convert::AsRef::<str>::as_ref(__x0) == ::core::convert::AsRef::<str>::as_ref(__y0), (None, None) => true, _ => false }) }) { continue; }
         for item in unit.items.iter() {
             match &item.node {
                 Item::Struct { name, generics, .. } => {
                     let name = *name;
                     if generics.is_empty() { out.insert(nikaia_std::block::Text::from(unit.words.resolve(name).to_string())); }
                 },
-                Item::Enum { name, .. } => {
+                Item::Enum { name, generics, .. } => {
                     let name = *name;
-                    out.insert(nikaia_std::block::Text::from(unit.words.resolve(name).to_string()));
+                    if generics.is_empty() { out.insert(nikaia_std::block::Text::from(unit.words.resolve(name).to_string())); }
                 },
                 _ => { },
             }
@@ -321,9 +344,9 @@ pub(crate) fn emit_tables_keeping_traits(units: &[ParsedView<'_, '_, '_, '_, '_,
         for unit in units.iter() {
             for item in unit.items.iter() {
                 match &item.node {
-                    Item::Trait { name, generics, types, .. } => {
+                    Item::Trait { name, generics, requires, types, .. } => {
                         let name = *name;
-                        if generics.iter().chain(types.iter()).any(|param| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match param.bounds.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { found.contains(nikaia_std::index::as_text(&(unit.text(*one)))) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { found.insert(unit.text(name)); }
+                        if generics.iter().chain(requires.iter()).chain(types.iter()).any(|param| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match param.bounds.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { found.contains(nikaia_std::index::as_text(&(unit.text(*one)))) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { found.insert(unit.text(name)); }
                     },
                     _ => { },
                 }
@@ -380,11 +403,11 @@ pub fn emit_tables_described_maps(described: &Ledger) -> Vec<String> {
 }
 
 pub fn emit_tables_lent_elsewhere(ledger: &Ledger) -> collections::BTreeSet<String> {
-    ledger.types.iter().filter(|&__nikaia_tuple17947| {
-        let (name, contract) = __nikaia_tuple17947;
+    ledger.types.iter().filter(|&__nikaia_tuple19270| {
+        let (name, contract) = __nikaia_tuple19270;
         name.contains("::") && !contract.tethered.is_empty()
-    }).map(|__nikaia_tuple18033| {
-        let (name, _) = __nikaia_tuple18033;
+    }).map(|__nikaia_tuple19356| {
+        let (name, _) = __nikaia_tuple19356;
         nikaia_std::block::Text::from(name.to_string())
     }).collect()
 }

@@ -16,7 +16,7 @@
 // Safe is a program with no `unsafe` in its own source: Nikaia's default build
 // keeps every check it does not prove and drops those it proves
 // (ADR-prover-checks-v2 D11). Unsafe is one that may use `unsafe`: a Nikaia
-// `speed-unsafe.nika` where an `assume` (ADR-376) pays, each block with a
+// `speed-unsafe.nika` where an `assume` (ADR-contracts-v1) pays, each block with a
 // comment on what it claims, else the safe program serves both rows.
 //
 // `--tsv` prints, instead of the table, the rows of the daily history

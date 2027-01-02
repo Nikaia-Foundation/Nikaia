@@ -1,7 +1,7 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1863 (Draft)
-**Date:** 2026-12-29
+**Version:** 0.0.1867 (Draft)
+**Date:** 2026-12-30
 
 ---
 
@@ -1768,7 +1768,7 @@ without a default is refused with `NK1234`. The default is evaluated once,
 while the package that declares the struct is built.
 
 **A struct states its rule with an `assert` after its fields**
-([ADR-369](adr/adr-369.md)):
+([ADR-contracts-v1](adr/adr-contracts-v1.md)):
 
 ```nika
 pub struct Piece {
@@ -1790,7 +1790,7 @@ type is read, the rule is a fact the compiler proves from. Where a struct with
 private fields writes no rule, the compiler may find one its package's code
 always keeps, and uses it only as a fact. A generic struct (`struct Table[K, V]`)
 states its rule the same way; the rule is proved or checked once, in the
-generic code, and holds for every type it is given (ADR-369 D6).
+generic code, and holds for every type it is given (ADR-contracts-v1 D23).
 
 ### 4.2. Constructors and Instantiation
 A struct literal `Type { field: value }` names fields, and a private field
@@ -2031,6 +2031,21 @@ let d = Done                   // Done::Only
 
 The long form stays valid. An enum with more than one variant takes the long
 form (`NK1252`).
+
+**An enum takes type parameters as a struct does** (4.6,
+[ADR-generic-enums-v1](adr/adr-generic-enums-v1.md)): in brackets after its
+name. The arguments of the variant that is built say what they are, and a
+parameter that variant does not name comes from the type the place declares.
+
+```nika
+enum Either[A, B] { First(A), Second(B) }
+
+let e: Either[i64, String] = Either::First(3)
+match e {
+    Either::First(n) => println(f"a number, {n}"),
+    Either::Second(s) => println(f"a text, {s}"),
+}
+```
 
 ### 4.5. Collections
 The standard library provides types for groups of values.
@@ -2411,9 +2426,49 @@ with `NK1130`. A method whose implementation **pauses** where the declaration
 says `sync` is refused with `NK1129`. A trait method has no **default body**,
 and a trait is not a type: there is no `dyn` and no `fn f(x: Summarize)`.
 
+**A trait may require other traits.** They stand after a colon, several joined
+with `+`:
+
+```nika
+trait Named {
+    fn name(self) -> String sync
+}
+
+trait Greeter: Named {
+    fn greeting(self) -> String sync
+}
+
+struct Host { id: i64 }
+
+impl Named for Host {
+    fn name(self) -> String sync { return f"host {self.id}" }
+}
+
+impl Greeter for Host {
+    fn greeting(self) -> String sync { return "welcome" }
+}
+
+fn welcome[G: Greeter](g: G) -> String sync {
+    return f"{g.greeting()}, says {g.name()}"
+}
+```
+
+What a type parameter's bound may name may stand there, with its arguments
+(`trait Cache[K]: Store[K]`), except `Struct`, `Enum` and `Fn`. A bound on the
+trait gives the body everything the required traits give, through any number of
+steps, and meets a bound of each of them. A type implements each trait in an
+`impl` of its own. An `impl` for a type that lacks a required trait is refused
+with `NK1435`, which lists every missing trait with the way to it and the
+methods to write; where the `impl` has type parameters, the required trait has
+to hold for every type the `impl` holds for. A trait that requires itself,
+directly or through others, and one that requires `Struct`, `Enum` or `Fn`, is
+refused with `NK1436`. A method name stands once in a trait and everything it
+requires: a second declaration of it is refused with `NK1437`. A trait reached
+on two ways is one trait.
+
 **`Eq` and `Ord` are traits of the language**, in scope everywhere (a program that declares a trait or an enum of the same name keeps its own): `Eq` has `eq(self, other: Self) -> bool sync`, `Ord` has `compare(self, other: Self) -> Ordering sync`, and `Ordering` is the enum `Less | Equal | Greater`, with Rust's methods: `x.then(y)` is `y` only where `x` is `Equal`, `x.then_with(f)` runs `f` only there, `x.reverse()` swaps `Less` and `Greater`, and `is_eq`, `is_ne`, `is_lt`, `is_gt`, `is_le` and `is_ge` test it ([ADR-traits-order-v1](adr/adr-traits-order-v1.md) D7-D9); they are the standard library's `Eq`, `Ord` and `std::cmp::Ordering` in the Rust a program lowers to, so a type with an `impl Ord` is an `Ord` type to Rust code. A bound `[T: Eq]` gives the body `==` and `!=` on two `T`; `[T: Ord]` gives `<`, `<=`, `>`, `>=`, `compare`, and also `==` and `!=`, because an ordered type is an `Eq` one. An operator on a type parameter that no bound allows is refused with `NK1248`. A bound is answered by an `impl`, and where there is none by the language: the numbers except the floats, `bool`, `scalar`, `String` and `Bytes` are `Eq` and `Ord`, a float is neither, and a container is when what it holds is, and so is a view of a run: two views of `u8` runs are equal where their bytes are. A `struct` or an `enum` the program declares is `Eq` where its parts are, and `Ord` only where the program writes `impl Ord` for it. `impl Eq` and `impl Ord` are written for a type the program declares, and `impl Ord` only for a type that is `Eq`; any other is `NK1249`. An `impl Eq` replaces the equality the type would have had, and a body of either that can pause is `NK1129`. The laws are the program's: equality is reflexive, symmetric and transitive, the order is total, and `compare` is `Equal` exactly where `eq` is `true`. The compiler does not check them. **`Hash` is a trait of the language too**: `hash(self, mut into: Hasher) sync`, where the body hands the parts that make a value what it is to `into.add(x)`, each of a type that hashes; it is Rust's `Hash`. `impl Hash` is written for a type the program declares and that is `Eq`, any other is `NK1249`; it replaces the hash the type would have had, and a type with an `impl Eq` is a hash map's key only through one. Its law is the program's as well: two values `eq` calls equal feed `add` the same values. **`Hash` is a standard bound** beside `Eq` and `Ord` ([ADR-010](adr/adr-010.md) D13): `[T: Hash]` gives the body `==` and `!=`, as `[T: Eq]` does, and lowers to Rust's `Hash + Eq`; until a program's own type can hash, the language answers it for the types it hashes itself (the numbers except the floats, `bool`, `scalar`, `String`, `Bytes`, and a tuple, list or option of those). A type parameter in a hashed position (a hash map's key, a set's element, or an argument to a parameter bounded by `Hash`) needs `[T: Hash]`, and `[T: Eq]` alone is `NK1248`, whose help writes `[T: Hash]`. **`Clone` is a trait of the language too**: `clone(self) -> Self sync`, Rust's `Clone`. A bound `[T: Clone]` gives the body `.clone()` on a `T`. The language answers it, and an `impl Clone` is not written: a clone is always the copy of the parts. The numbers, `bool`, `scalar`, `String`, `Bytes` and a view copy; a container, a tuple and an option copy where what they hold does, and a `struct` or an `enum` the program declares where its parts do. A task's handle and a lock do not copy, and a call that passes one where `[T: Clone]` is wanted is `NK1164`.
 
-**`Iterator` is a trait of the language too**: `next(mut self) -> T?`, where each call hands the next element and `null` says the sequence is over; `T` is read off the return type ([ADR-iterator-v2](adr/adr-iterator-v2.md) D1). A type with an `impl Iterator` is walked by `for`, by the chains (`map`, `filter`, `take`, …) and by the consumers (`collect`, `count`, `sum`, …) like a sequence `std` produces, as one loop; whether its walk is `sync`, pauses or throws is read off the body of `next`, and a `next` that throws makes the `for` a place that throws (D2). `impl Iterator` is written for a `struct` or an `enum` the program declares, any other is `NK1249`; a missing `next`, or one of another shape, is `NK1130`. What else holds for the sequence the `impl` says with words after the type, which the compiler checks and then relies on (D3): `impl Iterator for Lines replays ends sized { … }`. Without **`replays`** a walk uses the value up and a second walk is `NK2702`; with it each walk walks a copy, so the type has to be `Clone`, otherwise `NK1249` (D4). **`ends`** says the sequence has a back end: the `impl` then also writes `next_back(mut self) -> T?`, `rev()` is allowed, and `rev()` on a type without `ends` is `NK2703`; `next_back` without `ends`, or `ends` without it, is `NK1130` (D5). **`sized`** says the length is known before the walk: the `impl` writes `len(self) -> i64`, which may neither pause nor throw, and the word is three claims the prover checks like asserts: `len` is never negative, a `next` (or `next_back`) that hands an element leaves `len` one less, and `next` hands `null` exactly where `len` was `0`. A claim it cannot prove is `NK1300`, as an assert is (ADR-380 D1), and the help names the `assert` on the type (ADR-369) that would carry it; a proved `len` is what the prover knows about the turns of a `for`, the length of a collected list and `count()` (D6). After an error, `next` is asked again only where the `impl` names that error in **`resumes(…)`**: `impl Iterator for Lines resumes(io::IoError::NotText) { … }` lists variants of the error enum `next` throws, or a whole error type, and says the sequence is past the element that failed; the prover proves it, with `sized` as a resumable throw leaves `len` one less, without it as `next` changes a field of `self` before it throws (`NK1300` where it cannot). A name `next` cannot throw is `NK1130`. Only a `catch` at a loop's end reads the word (6.3); a chain and a consumer stop at the first error of any kind (D9). The standard library writes its own sequences the same way (D7), and each lowers to Rust's `Iterator`, with `DoubleEndedIterator` for `ends` and `ExactSizeIterator` for `sized` (D8).
+**`Iterator` is a trait of the language too**: `next(mut self) -> T?`, where each call hands the next element and `null` says the sequence is over; `T` is read off the return type ([ADR-iterator-v2](adr/adr-iterator-v2.md) D1). A type with an `impl Iterator` is walked by `for`, by the chains (`map`, `filter`, `take`, …) and by the consumers (`collect`, `count`, `sum`, …) like a sequence `std` produces, as one loop; whether its walk is `sync`, pauses or throws is read off the body of `next`, and a `next` that throws makes the `for` a place that throws (D2). `impl Iterator` is written for a `struct` or an `enum` the program declares, any other is `NK1249`; a missing `next`, or one of another shape, is `NK1130`. What else holds for the sequence the `impl` says with words after the type, which the compiler checks and then relies on (D3): `impl Iterator for Lines replays ends sized { … }`. Without **`replays`** a walk uses the value up and a second walk is `NK2702`; with it each walk walks a copy, so the type has to be `Clone`, otherwise `NK1249` (D4). **`ends`** says the sequence has a back end: the `impl` then also writes `next_back(mut self) -> T?`, `rev()` is allowed, and `rev()` on a type without `ends` is `NK2703`; `next_back` without `ends`, or `ends` without it, is `NK1130` (D5). **`sized`** says the length is known before the walk: the `impl` writes `len(self) -> i64`, which may neither pause nor throw, and the word is three claims the prover checks like asserts: `len` is never negative, a `next` (or `next_back`) that hands an element leaves `len` one less, and `next` hands `null` exactly where `len` was `0`. A claim it cannot prove is `NK1300`, as an assert is (ADR-contracts-v1 D29), and the help names the `assert` on the type (ADR-contracts-v1) that would carry it; a proved `len` is what the prover knows about the turns of a `for`, the length of a collected list and `count()` (D6). After an error, `next` is asked again only where the `impl` names that error in **`resumes(…)`**: `impl Iterator for Lines resumes(io::IoError::NotText) { … }` lists variants of the error enum `next` throws, or a whole error type, and says the sequence is past the element that failed; the prover proves it, with `sized` as a resumable throw leaves `len` one less, without it as `next` changes a field of `self` before it throws (`NK1300` where it cannot). A name `next` cannot throw is `NK1130`. Only a `catch` at a loop's end reads the word (6.3); a chain and a consumer stop at the first error of any kind (D9). The standard library writes its own sequences the same way (D7), and each lowers to Rust's `Iterator`, with `DoubleEndedIterator` for `ends` and `ExactSizeIterator` for `sized` (D8).
 
 ---
 
@@ -3451,7 +3506,8 @@ for p in people {
 Read `people` after the loop and the loop lends again; `enrol(team, p)` is then
 `NK1102`, whose help names that read. Taking the elements out of a place - a
 field, a `mut` parameter, an entry - is written `for x in xs.drain()`, which
-leaves the place empty. A
+leaves the place empty; a list keeps its room, so filling it again to the same
+length asks for no memory. A
 `for mut` over a list or an array the function may change is a
 `let mut` view of each element in turn ([ADR-views-v5](adr/adr-views-v5.md) D25, D28),
 lowered as `iter_mut()`, and the rule above holds for each turn: a part taken
@@ -3525,7 +3581,13 @@ over each turn where every path from one hand-over to the next gives it a new
 value: one given under an `if` without an `else`, past a `continue`, or in an
 inner loop that may not run is not enough. Where that is missing for a part
 taken out of a `mut` place, the turn leaves the place without it, which is
-`NK2108` (6.5) instead. A second use in the **same**
+`NK2108` (6.5) instead. **What is gone stays gone until it is given a new
+value**, over the turn's end and past the loop: a read of it, or a change of a
+part of it, that some path reaches before that is refused, also where the
+hand-over was in an earlier turn. `p.s = make(k)`, `store(p.s, all)` in this
+order each turn is allowed; with a read of `p.s` before them it is not. A
+`while`'s condition is part of each turn, and what it hands over is gone where
+the loop is left. A second use in the **same**
 statement is refused too. **A use of a name that keeps a lambda is a use of what
 the lambda borrows** (6.6): `held` may not be handed over by `let u = held`
 between `let f = fn(x: i64) { held.len() + x }` and a later `f(1)`, and the
@@ -3843,7 +3905,7 @@ names it.
 ### 6.9. Measuring Memory: `std::mem`
 
 Whether an operation keeps a buffer or copies it is the compiler's choice, and
-a program reads no address of a value ([ADR-400](adr/adr-400.md) D3). What a
+a program reads no address of a value ([ADR-testing-v1](adr/adr-testing-v1.md) D13). What a
 program, and above all a test, can read is what the calling thread asked of
 the allocator:
 
@@ -3997,7 +4059,9 @@ impl Error for ConfigError {
 
 An error **carries what belongs to it**: "not found" carries the path. A
 `match` over an `enum` (4.4) is checked for completeness. What is thrown
-implements `Error`, and the `impl` line says so. Its `message` never pauses:
+implements `Error`, and the `impl` line says so; a type with parameters may,
+`impl[E] Error for Mode[E]`, and the error set names it with its arguments
+([ADR-generic-enums-v1](adr/adr-generic-enums-v1.md) D8). Its `message` never pauses:
 one that does is refused with `NK1129`. A number, a `bool`, a
 character and text are not errors, and a `throw` of one is refused with
 `NK1161`.
@@ -4818,6 +4882,11 @@ project**, named by its path: `src/model/` is `model`, `src/model/rows/` is
 prefix, `rows::Row`. Packages of one project may use one another, in a cycle
 too. Part III 13.3's `[directories]` treats a directory otherwise.
 
+**A directory of a dependency** is reached the same way, with the dependency's
+name in front: `use lib::model::rows`, then `rows::Row`. `use lib` alone reaches
+the package `lib` and none of its directories. Two packages with the same last
+segment are told apart with `as`: `use lib::model::rows as lib_rows`.
+
 `use std::fs` names the standard library rather than a package. **It brings no name in either**: it names a
 module and the module's items are reached through it, as a package's prefix
 works. A `use` whose last segment is a **type** is refused with `NK1156`. What
@@ -4849,7 +4918,7 @@ The boundary is the package and not the file. Moving a declaration from one
 file of a package to another changes no visibility.
 
 **A package's own test programs see what the package sees**
-([ADR-403](adr/adr-403.md) D1, D2): `tests/NAME.nika` of a package that `use`s
+([ADR-testing-v1](adr/adr-testing-v1.md) D14, D15): `tests/NAME.nika` of a package that `use`s
 the package reaches its names that are not `pub`, by the same paths as its
 public ones. Nothing else does: another package, a program outside the
 package's `tests/`, and a `tests/` program of a package that depends on this

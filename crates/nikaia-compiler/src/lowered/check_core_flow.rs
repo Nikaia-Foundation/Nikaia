@@ -393,7 +393,7 @@ pub(crate) fn check_core_flow_else<H: CheckHost>(state: &mut CheckState, world: 
     let met = check_core_flow_branches_meet(state, world, expr, then_branch, then, then_leaves, otherwise, &other, other_leaves, span);
     if state.facts.walk.on {
         let never = Ty::Never;
-        let types = vec![if then_leaves { never.shown() } else { then.shown() }, if other_leaves { never.shown() } else { other.shown() }];
+        let types: Vec<String> = vec![if then_leaves { never.shown() } else { then.shown() }, if other_leaves { never.shown() } else { other.shown() }];
         check_steps_joined(state, types, &met);
     }
     met
@@ -815,11 +815,13 @@ pub(crate) fn check_core_flow_variant_set(state: &CheckState, world: &CheckWorld
     let mut set: Vec<i64> = vec![];
     let parts: Vec<MatchPattern> = match check_core_flow_variant_values(pattern) { Some(__nikaia_value) => __nikaia_value, None => return set };
     let key = check_core_flow_variant_key(state, world, pattern, typed);
-    let types: Vec<Ty> = match match *nikaia_std::index::get(&state.variant_parts, &key) {
+    let declared: Vec<Ty> = match match *nikaia_std::index::get(&state.variant_parts, &key) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => { ::core::mem::drop(parts); return set } };
-    if (types.len() as i64) != parts.len() as i64 { ::core::mem::drop(parts); ::core::mem::drop(types); return set; }
+    let bound = state.arguments_of(world, typed);
+    let types: Vec<Ty> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match declared.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |ty| { substitute(ty, &bound) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    if (types.len() as i64) != parts.len() as i64 { ::core::mem::drop(parts); ::core::mem::drop(declared); ::core::mem::drop(types); return set; }
     for i in 0..types.len() as i64 {
         let nullable = matches!(*unsafe { nikaia_std::proven::read(&types, (i) as usize) }, Ty::Nullable(_));
         let mut covered = false;
@@ -834,7 +836,7 @@ pub(crate) fn check_core_flow_variant_set(state: &CheckState, world: &CheckWorld
             }
         } else if nullable && check_core_flow_a_value_part(state, world, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, unsafe { nikaia_std::proven::read(&types, (i) as usize) }) { covered = true; }
         if covered { set.push(i); }
-    }
+    } ::core::mem::drop(declared);
     set
 }
 
@@ -1151,6 +1153,20 @@ pub(crate) fn check_core_flow_types_nothing(pattern: &MatchPattern) -> bool {
         MatchPattern::Otherwise => true,
         MatchPattern::Path(segments) => segments.len() == 1,
         _ => check_core_flow_a_null_pattern(pattern),
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_binds_nothing(pattern: &MatchPattern) -> bool {
+    match pattern {
+        MatchPattern::RestNamed(_) => false,
+        MatchPattern::Path(segments) => segments.len() > 1,
+        MatchPattern::List(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { check_core_flow_binds_nothing(part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        MatchPattern::Or(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { check_core_flow_binds_nothing(part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        MatchPattern::Tuple { parts, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { check_core_flow_binds_nothing(part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        MatchPattern::Named { fields, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |field| { check_core_flow_binds_nothing(&field.pat) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        _ => true,
     }
 }
 
@@ -1627,6 +1643,7 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
     }
     let reads_from = state.reads_on_paths.len() as i64;
     let gives_from = state.gives.len() as i64;
+    let seq_from = state.read_seq;
     state.scope.push(frame);
     state.branch.push((choice, taken));
     state.an_arm_opens(id_of(&arm.body) as i64);
@@ -1659,7 +1676,7 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
             Ty::Nullable(_) => on.clone(),
             _ => typed.clone(),
         };
-        state.parts_taken_out_of_a_mut_parameter(world, &nikaia_std::index::or(whole, || "".into()), &arm.body, &held, &parts, handed_from, gives_from, span.start as i64, if leaves { Some(span.end as i64) } else { None });
+        state.parts_taken_out_of_a_mut_parameter(world, &nikaia_std::index::or(whole, || "".into()), &arm.body, &held, &parts, handed_from, gives_from, seq_from, span.start as i64, if leaves { Some(span.end as i64) } else { None });
     }
     if outer >= 0 && !state.facts.taking_arms.contains_key(&(id_of(&arm.body) as i64)) { state.parts_taken_through_the_outer_arm(&nikaia_std::index::or(dotted_path(world, value), || "".into()), outer, handed_from); }
     if mut_subject.is_some() || state.facts.taking_arms.contains_key(&(id_of(&arm.body) as i64)) { check_core_flow_parts_handed_on_in_place(state, world, &arm.body, &in_place); }
@@ -1691,8 +1708,10 @@ pub(crate) fn check_core_flow_subject_taken(state: &mut CheckState, world: &Chec
     if state.facts.arm_subjects.contains_key(&read) { state.flow.part_takers.push((read, key, moved.copy_owned())); }
     let retaken = check_core_flow_retaken(state, world, arm, subject, &moved, changed_from);
     let boxed = state.facts.boxed_reads.contains(&read) && !state.facts.boxed_moves.contains(&read);
+    let opened = check_core_flow_taking_arms(&state, key, &moved);
     if boxed && !retaken { state.facts.opened_arms.insert(key, moved); }
-    state.flow.taking_in = check_core_flow_taking_arms(&state, key);
+    state.flow.arm_takings.insert(key, opened.copy_owned());
+    state.flow.taking_in = opened;
     if subject.contains('.') {
         let seq = state.read_seq;
         state.hands_over_path(world, &nikaia_std::block::Text::from(subject.to_string()), typed, seq, "taken apart by `match`", span);
@@ -1700,21 +1719,57 @@ pub(crate) fn check_core_flow_subject_taken(state: &mut CheckState, world: &Chec
     state.flow.taking_in = vec![];
 }
 
-pub(crate) fn check_core_flow_taking_arms(state: &CheckState, key: i64) -> Vec<i64> {
-    let mut out: Vec<i64> = vec![];
-    let mut pending: Vec<i64> = nikaia_std::block::List::from_array_in([key], nikaia_std::block::place::Block);
-    while !pending.is_empty() {
-        let arm = match pending.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
-        if !state.facts.retaken_names.contains_key(&arm) {
-            out.push(arm);
-            continue;
-        }
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_taking_arms(state: &CheckState, key: i64, moved: &collections::BTreeSet<String>) -> Vec<(i64, Vec<(i64, i64)>)> {
+    let mut out: Vec<(i64, Vec<(i64, i64)>)> = vec![];
+    let own = match match state.flow.arm_opens.get(&key) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return out };
+    if state.facts.retaken_names.contains_key(&key) {
         for (inner, around) in state.facts.retaken_arms.iter() {
             let inner = *inner;let around = *around;
-            if around == arm && inner != arm { pending.push_in(inner, nikaia_std::block::place::Block); }
+            if around == key && inner != key {
+                out.extend(match match state.flow.arm_takings.get(&inner) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                } { Some(__nikaia_value) => __nikaia_value, None => continue });
+            }
         }
+        return out;
+    }
+    for name in moved.iter() {
+        let inside = match check_core_flow_taken_inside(&state, key, name) { Some(__nikaia_value) => __nikaia_value, None => return vec![own] };
+        for (_, under) in inside { out.push((own.0, under)); }
     }
     out
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_taken_inside(state: &CheckState, key: i64, name: &str) -> Option<Vec<(i64, Vec<(i64, i64)>)>> {
+    let frame = match state.scope.last() { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let mut part: i64 = -1;
+    for local in frame.iter() { if local.name == name { part = local.id; } }
+    let mut reads = 0;
+    for read in state.reads_on_paths.iter() { if nikaia_std::index::or(read.binding, || -1) == part { reads += 1; } }
+    if part < 0 || reads != 1 { return None; }
+    for inner in state.flow.part_matches.iter() {
+        if inner.arm != key || inner.name != name || inner.repeats != state.repeats.len() as i64 { continue; }
+        let mut out: Vec<(i64, Vec<(i64, i64)>)> = vec![];
+        for (value, body, _) in state.flow.part_takers.iter() {
+            let value = *value;let body = *body;
+            if value == inner.value {
+                out.extend(match match state.flow.arm_takings.get(&body) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                } { Some(__nikaia_value) => __nikaia_value, None => return None });
+            }
+        }
+        return if out.is_empty() { None } else { Some(out) };
+    }
+    None
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1829,9 +1884,11 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     let outer_read = state.flow.read_a_map;
     state.flow.read_a_map = false;
     let untyped_null = if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match arms.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arm| { check_core_flow_types_nothing(&arm.pattern) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { check_core_stmt_an_untyped_null(&state, world, value) } else { (-1, (String::new(), Span { start: 0u32, end: 0u32 })) };
+    let open_argument = if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match arms.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arm| { check_core_flow_binds_nothing(&arm.pattern) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { check_core_stmt_an_open_argument(&state, world, value) } else { (-1, (String::new(), Span { start: 0u32, end: 0u32 })) };
     let mut on = check_core_expr(state, world, host, value, span);
     if is_a_choice(value) { on = nikaia_std::index::or(state.lent_choice_read(world, value, false), || on.into()); }
     if untyped_null.0 >= 0 { state.flow.empty_lists.insert(untyped_null.0, untyped_null.1.clone()); }
+    if open_argument.0 >= 0 { state.flow.empty_lists.insert(open_argument.0, open_argument.1.clone()); }
     state.flow.read_a_map = outer_read || state.flow.read_a_map;
     let subject = check_core_flow_variable(world, value);
     if subject != "" {
@@ -2298,11 +2355,9 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
     state.flow.escaped = None;
     let task_held = state.flow.task_held;
     state.flow.task_held = false;
-    let ways_from = state.ways_out.len() as i64;
-    state.may_be_passed_by();
+    let guard = state.a_guard_opens();
     let answers = check_core_expr(state, world, host, guarded_expr, span);
-    state.flow.passed_by.pop();
-    state.failures_reach_the_handler(ways_from);
+    let handler_under = state.a_guard_ends(guard);
     state.flow.task_held = task_held;
     state.flow.task_probe = probing;
     for task in past.iter() {
@@ -2408,7 +2463,7 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
     let dropped = state.discarded.contains(&(id_of(whole) as i64));
     if dropped { check_core_stmt_body_discarded(state, handler); }
     let fallback_held: Option<CheckHeldTask> = if task_set.is_some() { Some(check_core_expr_hold_a_task(state)) } else { None };
-    state.may_be_passed_by();
+    state.flow.passed_by.push(handler_under);
     let handled = check_core_block(state, world, host, handler);
     state.flow.passed_by.pop();
     let mut fallback_set: collections::BTreeSet<String> = collections::BTreeSet::new();

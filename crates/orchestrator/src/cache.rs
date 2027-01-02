@@ -40,7 +40,11 @@ const KEY_DOMAIN: &str = "nikaia-cache-key-v1";
 /// module under one [`KeyBuilder`] so that D7's "every dimension is named in one
 /// place" still holds, and the domain is what makes a unit key and a sysroot key
 /// unable to collide even if their dimensions ever lined up.
-const SYSROOT_DOMAIN: &str = "nikaia-sysroot-key-v1";
+///
+/// `v2`: a library built before (#2154) does not say what it was lowered with,
+/// so Cargo takes it for fresh after any change of the compiler; those trees
+/// are left behind.
+const SYSROOT_DOMAIN: &str = "nikaia-sysroot-key-v2";
 
 /// The lockfile format version, so a future reader can refuse rather than
 /// misread.
@@ -191,7 +195,7 @@ pub struct Lockfile {
     pub pins: String,
     /// The Nikaia packages by `git`, per dependency name: where each was
     /// fetched from and the content hash of what was there
-    /// ([ADR-registry-1](../../../docs/specification/adr/adr-registry-1.md)
+    /// ([ADR-registry-v3](../../../docs/specification/adr/adr-registry-v3.md)
     /// D4, D10; #2958). Written and checked by the compiler's
     /// `project_git_resolve`; held here only so that a save keeps it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -390,7 +394,7 @@ impl Key {
     ///   started a fresh directory and compiled `std` and everything under it
     ///   again. The program's own crates in the directory are the ones the
     ///   compiler does write, and they go stale through the switches file
-    ///   instead (ADR-002 D4).
+    ///   and the digest in their dependency file instead (ADR-002 D4).
     pub fn sysroot(
         toolchain: &str,
         target: &str,
@@ -625,6 +629,13 @@ impl Cache {
         changed
     }
 
+    /// The lock without the records of `units`, whose files are gone (#6241).
+    pub fn forget<S: AsRef<str>>(&mut self, units: &[S]) {
+        for unit in units {
+            self.lock.units.remove(unit.as_ref());
+        }
+    }
+
     /// Records a freshly built unit: its inputs into the lockfile, everything
     /// it produced into the store. `assets` is what the build actually read -
     /// an empty map is correct for a unit that read nothing.
@@ -780,7 +791,7 @@ impl Layout {
     }
 
     /// **The file as one outside every project**, whatever is above it: a
-    /// test program (ADR-269 D22, #972) is a program of its own, built by
+    /// test program (ADR-testing-v1 D5, #972) is a program of its own, built by
     /// `nikaia test` in a project of its own, so the project around it keeps
     /// no record of it and lends it no committed ledger.
     pub fn alone(input: &Path) -> Layout {

@@ -1,0 +1,73 @@
+// #2154, ADR-002 D4: two programs that depend on one library share what
+// `rustc` wrote for it, in one cache. The library built for a program that
+// drops the proved checks is not the one a program that keeps them links: it
+// is lowered again under that program's switches. What a second program with
+// the same switches finds is reused, and `rustc` does not run for it.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn app(tmp: ref fs::Root, name: String) throws {
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/{name}/src"]).run()
+	fs::write(
+		f"{name}/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
+	)
+	fs::write(
+		f"{name}/src/main.nika",
+		tmp,
+		"use lib\n\nfn main() throws {\n\tprintln(lib::total([1, 2]))\n}\n",
+	)
+}
+
+// Builds `name` with the proved checks as `checks` says, and tells what the
+// build did to the library and what the program prints.
+fn build(nikaia: String, tmp: ref fs::Root, name: String, checks: String) -> String throws {
+	let at = tmp.path().to_text()
+	let built = process::command(
+		nikaia,
+		["build", f"--checks=proven-bounds-checks:{checks}"],
+	).dir(f"{at}/{name}").env("RUST_BACKTRACE", "0").env("NIKAIA_CACHE_DIR", f"{at}/cache").env("NIKAIA_WRAPPER_TRACE", f"{at}/trace").run()
+	if built.code != 0 {
+		eprintln(built.stderr)
+	}
+	let said = process::command(
+		"sh",
+		["-c", f"grep -E '^lib (lowered|rustc)' {at}/trace; rm -f {at}/trace"],
+	).run().stdout.trim().clone()
+	let library = if said == "" { "library reused" } else { said.replace("\n", ", ") }
+	let says = process::command(f"{at}/{name}/target/nikaia/bin/app", []).run().stdout.trim().clone()
+	return f"built {built.code}; {library}; says {says}"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src"]).run()
+	fs::write(
+		"lib/nikaia.toml",
+		tmp,
+		"[package]\nname = \"lib\"\nversion = \"0.1.0\"\n",
+	)
+	fs::write(
+		"lib/src/main.nika",
+		tmp,
+		"pub fn total(xs: ref Vec[i64]) -> i64 {\n\tlet mut sum = 0\n\tfor i in 0..<xs.len() {\n\t\tsum += xs[i]\n\t}\n\treturn sum\n}\n",
+	)
+	for name in ["dropped", "kept", "kept_too"] {
+		app(tmp, name)
+	}
+	println(f"checks dropped: {build(nikaia, tmp, "dropped", "remove")}")
+	println(f"checks kept: {build(nikaia, tmp, "kept", "keep")}")
+	println(f"checks kept, another program: {build(nikaia, tmp, "kept_too", "keep")}")
+}

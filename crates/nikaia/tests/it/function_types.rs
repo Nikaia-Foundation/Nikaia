@@ -13,7 +13,7 @@
 //! type — which is why it needs no words of its own.
 //!
 //! What the programs compute when they run is
-//! `tests/language/src/function_types.nika`; this file keeps how the types
+//! `tests/language/src/functions/types.nika`; this file keeps how the types
 //! parse, read back, fit, lower and are refused.
 
 use nikaia::testing::ast::Item;

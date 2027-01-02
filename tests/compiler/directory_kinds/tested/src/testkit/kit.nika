@@ -1,0 +1,7 @@
+pub fn three() -> i64 sync {
+	return 3
+}
+
+test "a test of the kit itself" {
+	assert(three() == 3)
+}

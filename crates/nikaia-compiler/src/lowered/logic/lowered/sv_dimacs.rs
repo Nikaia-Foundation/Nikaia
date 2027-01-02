@@ -130,92 +130,86 @@ pub fn sv_dimacs_line_set(source: &str, budget: i64, max_rows: i64, gather: i64,
         SvDimacsParsed::File(c) => c,
         SvDimacsParsed::Failed(ref why) => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = why] 12 + nikaia_std::block::room(__nikaia_f0), "malformed ({})", __nikaia_f0),
     };
-    sv_dimacs_file_line(&cnf, budget, max_rows, gather, concat, steps, minimize, sym, bva, elim, walk, subsume, keep, 75, SV_VIVIFY_LEARNED, SV_VIVIFY_GIVEN, SV_SWEEP_EFFORT, SV_SUBST_EFFORT, SV_BACKBONE_EFFORT, SV_CONGR_EFFORT, 0, stats)
+    let mut set = sv_search_settings();
+    set.rows = max_rows;
+    set.gather = gather;
+    set.concat = concat;
+    set.steps = steps;
+    set.minimize = minimize;
+    set.bva = bva;
+    set.elim = elim;
+    set.walk = walk;
+    set.subsume = subsume;
+    set.keep = keep;
+    let __keep_7361 = nikaia_std::tether::Keep::new();
+    sv_dimacs_file_line(&cnf, budget, &set, &sv_choose(&cnf, sym, 0, false, "", (&__keep_7361).put(sv_branches_all(&set)), &__keep_7361), stats)
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn sv_dimacs_file_line(cnf: &SvDimacsFile, budget: i64, max_rows: i64, gather: i64, concat: i64, steps: i64, minimize: bool, sym: i64, bva: i64, elim: i64, walk: i64, subsume: bool, keep: i64, cut: i64, vivify: i64, vivify_irr: i64, sweep: i64, subst: i64, backbone: i64, congr: i64, alg: i64, stats: bool) -> String {
-    let __keep_7955 = nikaia_std::tether::Keep::new();
-    let choice = sv_choose(cnf, sym, alg, &__keep_7955);
+pub(crate) fn sv_dimacs_file_line(cnf: &SvDimacsFile, budget: i64, set: &SvSearch, choice: &SvChoice<'_>, stats: bool) -> String {
     if choice.miter.answer != "" {
         let told = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = choice.miter.width, __nikaia_f1 = choice.miter.steps.len() as i64] 91, "\nstats: by polynomials, {} bits a factor; log steps {}", __nikaia_f0, __nikaia_f1);
         return nikaia_std::block::Text::from(nikaia_std::concat::plus(::core::convert::AsRef::<str>::as_ref(&choice.miter.answer), if stats { nikaia_std::block::Text::from(nikaia_std::concat::plus(told, ::core::convert::AsRef::<str>::as_ref(&choice.text))) } else { String::from("") }));
     }
-    let mut query = sv_stream_query(vec![], vec![]);
-    let mut plan = sv_bva_none();
-    if bva > 0 && cnf.vars < SV_BVA_ATOMS {
-        query = sv_dimacs_query(cnf);
-        plan = sv_bva(&query.clauses, cnf.vars, bva);
-    }
-    let rich = choice.sought || !plan.defs.is_empty();
-    let whole = rich || keep == 0;
-    query = if whole { sv_dimacs_query(cnf) } else { sv_stream_query(vec![], vec![]) };
-    let mut s = if whole { match sv_sat_xor_broken(&query, max_rows, gather, concat, &choice.breaks, &plan) { Some(__nikaia_value) => __nikaia_value, None => return String::from("unknown (overflow)") } } else { match sv_sat_xor_stream(&cnf.inputs, cnf.vars, max_rows, gather, concat, keep) { Some(__nikaia_value) => __nikaia_value, None => return String::from("unknown (overflow)") } };
-    s.book.log.limit = steps;
-    s.minimize = minimize;
-    s.inproc.elim = elim;
-    s.inproc.subsume = subsume;
-    s.walk.effort = walk;
-    s.reduce_cut = cut;
-    s.inproc.vivify.learned = vivify;
-    s.inproc.vivify.given = vivify_irr;
-    s.inproc.sweep.effort = sweep;
-    s.inproc.backbone.effort = backbone;
-    s.inproc.congr.effort = congr;
-    s.inproc.subst.effort = subst;
-    if keep > 0 && rich {
-        s.book.log.stream_rich(query, keep);
-        query = sv_stream_query(vec![], vec![]);
-    }
-    let answer = s.solve(budget);
-    let mut out = match answer {
-        SvSatAnswer::Sat => { if sv_dimacs_model_holds(&cnf.inputs, &s) { String::from("sat") } else { String::from("wrong (the model breaks a clause or an XOR)") } },
+    let mut done = match sv_search(cnf, set, choice, budget) { Some(__nikaia_value) => __nikaia_value, None => return String::from("unknown (overflow)") };
+    let out = match done.answer {
+        SvSatAnswer::Sat => { if sv_dimacs_model_holds(&cnf.inputs, &done.s) { String::from("sat") } else { String::from("wrong (the model breaks a clause or an XOR)") } },
         SvSatAnswer::Unsat => {
-            let v = if keep > 0 { s.book.log.stream_verdict() } else { sv_check(&query, &s.book.log.steps) };
+            let v = done.verdict(cnf, set.keep);
             if v.ok { String::from("unsat") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v.step, __nikaia_f1 = v.reason] 58 + nikaia_std::block::room(__nikaia_f1), "wrong (the log is rejected at step {}: {})", __nikaia_f0, __nikaia_f1) }
         },
-        SvSatAnswer::Unknown => if s.book.log.over() { String::from("unknown (steps)") } else { String::from("unknown") },
+        SvSatAnswer::Unknown => if done.s.book.log.over() { String::from("unknown (steps)") } else { String::from("unknown") },
     };
-    if stats {
-        let a = s.stats;
-        let g = s.gauss.stats;
-        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a.decisions, __nikaia_f1 = a.propagations, __nikaia_f2 = a.conflicts, __nikaia_f3 = a.restarts, __nikaia_f4 = a.mode_switches, __nikaia_f5 = a.stable_restarts, __nikaia_f6 = a.rephases, __nikaia_f7 = a.reductions, __nikaia_f8 = g.gathered, __nikaia_f9 = g.eliminated, __nikaia_f10 = g.dense, __nikaia_f11 = g.plain, __nikaia_f12 = g.pivots, __nikaia_f13 = g.row_ops, __nikaia_f14 = g.propagations, __nikaia_f15 = g.conflicts, __nikaia_f16 = s.book.log.step_count(), __nikaia_f17 = a.learned, __nikaia_f18 = a.learned_lits, __nikaia_f19 = a.minimized, __nikaia_f20 = a.shrinkable, __nikaia_f21 = a.shrunk] 761, "\nstats: decisions {}, propagations {}, conflicts {}, restarts {}, mode switches {}, stable restarts {}, rephases {}, reductions {}; xor: gathered {}, eliminated {}, dense rows {}, plain rows {}, pivots {}, row additions {}, implied {}, conflicts {}; log steps {}; learned {}, learned literals {}, minimized literals {}, shrinkable literals {}, shrunken literals {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6, __nikaia_f7, __nikaia_f8, __nikaia_f9, __nikaia_f10, __nikaia_f11, __nikaia_f12, __nikaia_f13, __nikaia_f14, __nikaia_f15, __nikaia_f16, __nikaia_f17, __nikaia_f18, __nikaia_f19, __nikaia_f20, __nikaia_f21)));
-        if a.promoted > 0 || a.in_use > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a.promoted, __nikaia_f1 = a.in_use, __nikaia_f2 = a.deleted] 100, "; glues lowered {}, kept in use {}, deleted {}", __nikaia_f0, __nikaia_f1, __nikaia_f2))); }
-        if a.breaks > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a.breaks] 38, "; symmetry breaks {}", __nikaia_f0))); }
-        if a.defined > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a.defined, __nikaia_f1 = a.replaced, __nikaia_f2 = a.added] 113, "; bva definitions {}, clauses replaced {}, clauses added {}", __nikaia_f0, __nikaia_f1, __nikaia_f2))); }
-        if s.inproc.rounds > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = s.inproc.rounds, __nikaia_f1 = s.inproc.satisfied] 90, "; inprocessing rounds {}, satisfied clauses dropped {}", __nikaia_f0, __nikaia_f1))); }
-        if s.inproc.subsumed + s.inproc.strengthened > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = s.inproc.subsumed, __nikaia_f1 = s.inproc.strengthened, __nikaia_f2 = s.inproc.promoted] 105, "; clauses subsumed {}, strengthened {}, promoted {}", __nikaia_f0, __nikaia_f1, __nikaia_f2))); }
-        let viv = &s.inproc.vivify;
-        if (&viv.did[1]).tried > 0 {
-            let d = unsafe { nikaia_std::proven::read(&viv.did, (1) as usize) };
-            out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = d.tried, __nikaia_f1 = d.shortened, __nikaia_f2 = d.literals, __nikaia_f3 = d.subsumed, __nikaia_f4 = d.implied] 219, "; learned clauses tried by vivification {}, learned clauses vivified {}, literals removed {}, found subsumed {}, found implied {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4)));
-        }
-        if unsafe { nikaia_std::proven::read(&viv.did, (0) as usize) }.tried > 0 {
-            let d = unsafe { nikaia_std::proven::read(&viv.did, (0) as usize) };
-            out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = d.tried, __nikaia_f1 = d.shortened, __nikaia_f2 = d.literals, __nikaia_f3 = d.subsumed, __nikaia_f4 = d.implied] 215, "; query clauses tried by vivification {}, query clauses vivified {}, literals removed {}, found subsumed {}, found implied {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4)));
-        }
-        if viv.probes > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = viv.probes, __nikaia_f1 = viv.reused, __nikaia_f2 = viv.propagations] 112, "; vivification probes {}, reused {}, probe propagations {}", __nikaia_f0, __nikaia_f1, __nikaia_f2))); }
-        if s.inproc.sweep.swept > 0 {
-            let w = &s.inproc.sweep;
-            out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = w.swept, __nikaia_f1 = w.equal, __nikaia_f2 = w.units, __nikaia_f3 = w.small.solved, __nikaia_f4 = w.small.ticks, __nikaia_f5 = w.completed] 234, "; variables swept {}, equivalences {}, units by sweeping {}, small solver calls {}, small solver ticks {}, sweeps completed {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5)));
-        }
-        if s.inproc.subst.rounds > 0 {
-            let b = &s.inproc.subst;
-            out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = b.rounds, __nikaia_f1 = b.merged, __nikaia_f2 = b.failed, __nikaia_f3 = b.units, __nikaia_f4 = b.ticks] 205, "; substitution rounds {}, literals substituted {}, failed roots {}, units by substitution {}, substitution ticks {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4)));
-        }
-        if s.inproc.congr.calls > 0 {
-            let g = &s.inproc.congr;
-            out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = g.calls, __nikaia_f1 = g.ands + g.xors + g.ites, __nikaia_f2 = g.ands, __nikaia_f3 = g.xors, __nikaia_f4 = g.ites, __nikaia_f5 = g.binaries, __nikaia_f6 = g.merges, __nikaia_f7 = g.matched, __nikaia_f8 = g.left, __nikaia_f9 = g.units, __nikaia_f10 = g.missed, __nikaia_f11 = g.subsumed, __nikaia_f12 = g.ticks] 478, "; congruence closures {}, gates {}, ANDs {}, XORs {}, if-then-elses {}, binaries added {}, literals merged {}, by equal gates {}, variables merged {}, units by gates {}, steps not proved {}, clauses subsumed after merges {}, congruence ticks {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6, __nikaia_f7, __nikaia_f8, __nikaia_f9, __nikaia_f10, __nikaia_f11, __nikaia_f12)));
-        }
-        if s.inproc.backbone.calls > 0 {
-            let b = &s.inproc.backbone;
-            out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = b.rounds, __nikaia_f1 = b.probes, __nikaia_f2 = b.failed, __nikaia_f3 = b.implied, __nikaia_f4 = b.ticks] 189, "; backbone rounds {}, literals probed {}, failed literals {}, implied by them {}, backbone ticks {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4)));
-        }
-        if s.inproc.eliminated > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = s.inproc.eliminated, __nikaia_f1 = s.inproc.gates, __nikaia_f2 = s.inproc.removed, __nikaia_f3 = s.inproc.resolvents] 146, "; variables eliminated {}, by a gate {}, clauses removed {}, resolvents {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3))); }
-        if s.walk.walks > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = s.walk.walks, __nikaia_f1 = s.walk.improved, __nikaia_f2 = s.walk.flips, __nikaia_f3 = s.walk.steps, __nikaia_f4 = s.walk.least] 156, "; walks {}, improved {}, flips {}, steps {}, false clauses left {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4))); }
-        if g.switched_off > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = g.switched_off, __nikaia_f1 = s.xor_dense_components(), __nikaia_f2 = g.checks, __nikaia_f3 = g.hits] 157, "; xor switched off: {} of {} dense components, {} checks, {} propagated or conflicted", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3))); }
-        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, ::core::convert::AsRef::<str>::as_ref(&choice.text)));
+    if !stats { return out; }
+    nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_dimacs_stats(&done.s))), done.s.just_text())), ::core::convert::AsRef::<str>::as_ref(&choice.text))), ::core::convert::AsRef::<str>::as_ref(&done.twins))), ::core::convert::AsRef::<str>::as_ref(&done.attempt))), done.walked()))
+}
+
+pub(crate) fn sv_dimacs_stats(s: &SvSat) -> String {
+    let mut out = String::from("");
+    let a = s.stats;
+    let g = s.gauss.stats;
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a.decisions, __nikaia_f1 = a.propagations, __nikaia_f2 = a.conflicts, __nikaia_f3 = a.restarts, __nikaia_f4 = a.mode_switches, __nikaia_f5 = a.stable_restarts, __nikaia_f6 = a.rephases, __nikaia_f7 = a.reductions, __nikaia_f8 = g.gathered, __nikaia_f9 = g.eliminated, __nikaia_f10 = g.dense, __nikaia_f11 = g.plain, __nikaia_f12 = g.pivots, __nikaia_f13 = g.row_ops, __nikaia_f14 = g.propagations, __nikaia_f15 = g.conflicts, __nikaia_f16 = s.book.log.step_count(), __nikaia_f17 = a.learned, __nikaia_f18 = a.learned_lits, __nikaia_f19 = a.minimized, __nikaia_f20 = a.shrinkable, __nikaia_f21 = a.shrunk] 761, "\nstats: decisions {}, propagations {}, conflicts {}, restarts {}, mode switches {}, stable restarts {}, rephases {}, reductions {}; xor: gathered {}, eliminated {}, dense rows {}, plain rows {}, pivots {}, row additions {}, implied {}, conflicts {}; log steps {}; learned {}, learned literals {}, minimized literals {}, shrinkable literals {}, shrunken literals {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6, __nikaia_f7, __nikaia_f8, __nikaia_f9, __nikaia_f10, __nikaia_f11, __nikaia_f12, __nikaia_f13, __nikaia_f14, __nikaia_f15, __nikaia_f16, __nikaia_f17, __nikaia_f18, __nikaia_f19, __nikaia_f20, __nikaia_f21)));
+    if a.promoted > 0 || a.in_use > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a.promoted, __nikaia_f1 = a.in_use, __nikaia_f2 = a.deleted] 100, "; glues lowered {}, kept in use {}, deleted {}", __nikaia_f0, __nikaia_f1, __nikaia_f2))); }
+    if a.breaks > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a.breaks] 38, "; symmetry breaks {}", __nikaia_f0))); }
+    if a.defined > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a.defined, __nikaia_f1 = a.replaced, __nikaia_f2 = a.added] 113, "; bva definitions {}, clauses replaced {}, clauses added {}", __nikaia_f0, __nikaia_f1, __nikaia_f2))); }
+    if s.inproc.rounds > 0 {
+        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = s.inproc.rounds, __nikaia_f1 = s.inproc.satisfied] 90, "; inprocessing rounds {}, satisfied clauses dropped {}", __nikaia_f0, __nikaia_f1)));
+        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, s.left_text()));
     }
+    if s.inproc.subsumed + s.inproc.strengthened > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = s.inproc.subsumed, __nikaia_f1 = s.inproc.strengthened, __nikaia_f2 = s.inproc.promoted] 105, "; clauses subsumed {}, strengthened {}, promoted {}", __nikaia_f0, __nikaia_f1, __nikaia_f2))); }
+    let viv = &s.inproc.vivify;
+    if (&viv.did[1]).tried > 0 {
+        let d = unsafe { nikaia_std::proven::read(&viv.did, (1) as usize) };
+        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = d.tried, __nikaia_f1 = d.shortened, __nikaia_f2 = d.literals, __nikaia_f3 = d.subsumed, __nikaia_f4 = d.implied] 219, "; learned clauses tried by vivification {}, learned clauses vivified {}, literals removed {}, found subsumed {}, found implied {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4)));
+    }
+    if unsafe { nikaia_std::proven::read(&viv.did, (0) as usize) }.tried > 0 {
+        let d = unsafe { nikaia_std::proven::read(&viv.did, (0) as usize) };
+        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = d.tried, __nikaia_f1 = d.shortened, __nikaia_f2 = d.literals, __nikaia_f3 = d.subsumed, __nikaia_f4 = d.implied] 215, "; query clauses tried by vivification {}, query clauses vivified {}, literals removed {}, found subsumed {}, found implied {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4)));
+    }
+    if viv.probes > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = viv.probes, __nikaia_f1 = viv.reused, __nikaia_f2 = viv.propagations] 112, "; vivification probes {}, reused {}, probe propagations {}", __nikaia_f0, __nikaia_f1, __nikaia_f2))); }
+    if s.inproc.sweep.swept > 0 {
+        let w = &s.inproc.sweep;
+        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = w.swept, __nikaia_f1 = w.equal, __nikaia_f2 = w.units, __nikaia_f3 = w.small.solved, __nikaia_f4 = w.small.ticks, __nikaia_f5 = w.completed] 234, "; variables swept {}, equivalences {}, units by sweeping {}, small solver calls {}, small solver ticks {}, sweeps completed {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5)));
+    }
+    if s.inproc.subst.rounds > 0 {
+        let b = &s.inproc.subst;
+        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = b.rounds, __nikaia_f1 = b.merged, __nikaia_f2 = b.failed, __nikaia_f3 = b.units, __nikaia_f4 = b.ticks] 205, "; substitution rounds {}, literals substituted {}, failed roots {}, units by substitution {}, substitution ticks {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4)));
+    }
+    if s.inproc.fraig.calls > 0 {
+        let f = &s.inproc.fraig;
+        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = f.calls, __nikaia_f1 = f.gates, __nikaia_f2 = f.candidates, __nikaia_f3 = f.matched, __nikaia_f4 = f.proved, __nikaia_f5 = f.denied, __nikaia_f6 = f.given_up, __nikaia_f7 = f.missed, __nikaia_f8 = f.units, __nikaia_f9 = f.merged, __nikaia_f10 = f.solved, __nikaia_f11 = f.conflicts, __nikaia_f12 = f.ticks] 460, "; circuits {}, gates in order {}, candidates {}, merged by equal inputs {}, proved {}, denied {}, given up {}, not told apart {}, constant or fixed {}, variables replaced {}, small solves {}, small conflicts {}, fraig ticks {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6, __nikaia_f7, __nikaia_f8, __nikaia_f9, __nikaia_f10, __nikaia_f11, __nikaia_f12)));
+    }
+    if s.inproc.congr.calls > 0 {
+        let g = &s.inproc.congr;
+        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = g.calls, __nikaia_f1 = g.ands + g.xors + g.ites, __nikaia_f2 = g.ands, __nikaia_f3 = g.xors, __nikaia_f4 = g.ites, __nikaia_f5 = g.binaries, __nikaia_f6 = g.merges, __nikaia_f7 = g.matched, __nikaia_f8 = g.left, __nikaia_f9 = g.units, __nikaia_f10 = g.missed, __nikaia_f11 = g.subsumed, __nikaia_f12 = g.ticks] 478, "; congruence closures {}, gates {}, ANDs {}, XORs {}, if-then-elses {}, binaries added {}, literals merged {}, by equal gates {}, variables merged {}, units by gates {}, steps not proved {}, clauses subsumed after merges {}, congruence ticks {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6, __nikaia_f7, __nikaia_f8, __nikaia_f9, __nikaia_f10, __nikaia_f11, __nikaia_f12)));
+    }
+    if s.inproc.backbone.calls > 0 {
+        let b = &s.inproc.backbone;
+        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = b.rounds, __nikaia_f1 = b.probes, __nikaia_f2 = b.failed, __nikaia_f3 = b.implied, __nikaia_f4 = b.ticks] 189, "; backbone rounds {}, literals probed {}, failed literals {}, implied by them {}, backbone ticks {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4)));
+    }
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, s.inproc.yields.text()));
+    if s.inproc.eliminated > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = s.inproc.eliminated, __nikaia_f1 = s.inproc.gates, __nikaia_f2 = s.inproc.removed, __nikaia_f3 = s.inproc.resolvents] 146, "; variables eliminated {}, by a gate {}, clauses removed {}, resolvents {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3))); }
+    if s.walk.walks > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = s.walk.walks, __nikaia_f1 = s.walk.improved, __nikaia_f2 = s.walk.flips, __nikaia_f3 = s.walk.steps, __nikaia_f4 = s.walk.least] 156, "; walks {}, improved {}, flips {}, steps {}, false clauses left {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4))); }
+    if g.switched_off > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = g.switched_off, __nikaia_f1 = s.xor_dense_components(), __nikaia_f2 = g.checks, __nikaia_f3 = g.hits] 157, "; xor switched off: {} of {} dense components, {} checks, {} propagated or conflicted", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3))); }
     out
 }
 

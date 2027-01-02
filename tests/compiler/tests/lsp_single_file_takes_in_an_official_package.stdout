@@ -1,0 +1,4 @@
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"untitled:Reads","diagnostics":[]}}
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"untitled:Other","diagnostics":[{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":9}},"severity":1,"code":"NK1339","source":"nikaia","message":"A single file outside a project has no dependencies, so there's no `other` to use.\nnote: Dependencies are declared in a project's `nikaia.toml`.\nhelp: Put this file in a project whose `nikaia.toml` declares it:\n    [dependencies]\n    other = { path = \"../other\" }"}]}}
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://TMP/disk.nika","diagnostics":[]}}
+exit 0

@@ -28,7 +28,7 @@ use std::text
 /// path of the file it is about, warnings too. `alone` checks `entry` as a
 /// single file, in no package: a document with no `file://` path (#1365).
 /// `tests` reads the program as `nikaia test` builds it, its `test` blocks
-/// checked too (ADR-269 D1): what `nikaia fix` asks (#1974); the server does
+/// checked too (ADR-testing-v1 D1): what `nikaia fix` asks (#1974); the server does
 /// not.
 ///
 /// `definition` checks the same program and gives where the name at byte

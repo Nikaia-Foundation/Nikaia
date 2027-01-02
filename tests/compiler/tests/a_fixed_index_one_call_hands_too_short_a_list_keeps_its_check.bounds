@@ -1,4 +1,4 @@
 bounds in tests/a_fixed_index_one_call_hands_too_short_a_list_keeps_its_check.nika: 2 indexes, 1 proved; 0 operations, 0 proved
      8  marks[0]  proved
-     8  marks[1]  checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+     8  marks[1]  checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-contracts-v1 D4) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
   derived  second: 0 < marks.len(), proved at the calls on lines 12, 18

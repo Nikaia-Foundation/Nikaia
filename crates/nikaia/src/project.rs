@@ -150,6 +150,21 @@ pub fn optimizations(words: &str) -> Result<()> {
 
 pub use project_settings::{prove_through_loops, skip_free_at_exit};
 
+/// `root` kept for the life of the process, once per distinct text: `Build`
+/// is `Copy`, and a build names few of them ([`Settings::rooted_at`]).
+pub(crate) fn kept_root(root: &str) -> &'static str {
+    static ROOTS: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
+    let mut roots = ROOTS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(known) = roots.iter().find(|known| **known == root) {
+        return known;
+    }
+    let kept: &'static str = Box::leak(Box::<str>::from(root));
+    roots.push(kept);
+    kept
+}
+
 impl Settings {
     /// **The word `std`'s compiled cache keys on**: the re-entrancy check's,
     /// and `+task-view` where the program keeps a view of its tasks
@@ -229,11 +244,11 @@ impl Settings {
     /// program means depends on it, so a single build may say it, as it may
     /// say `--target`.
     /// **The command line's `--refuted-claims` over the manifest's**
-    /// ([ADR-269](../../docs/specification/adr/adr-269.md) D8): a single build
+    /// ([ADR-contracts-v1](../../docs/specification/adr/adr-contracts-v1.md) D7): a single build
     /// may let through a claim a newer prover refutes, as it may name another
     /// target.
     /// **The command line's `--unproved-claims` over the manifest's**
-    /// ([ADR-380](../../docs/specification/adr/adr-380.md) D2), the same way.
+    /// ([ADR-contracts-v1](../../docs/specification/adr/adr-contracts-v1.md) D30), the same way.
     pub fn refutations(&mut self, refuted: Option<&str>, unproved: Option<&str>) -> Result<()> {
         (self.words.refuted_claims, self.words.unproved_claims) =
             project_settings::project_settings_refutations(&self.words, refuted, unproved)
@@ -407,20 +422,8 @@ impl Settings {
     /// distinct text for the life of the process: `Build` is `Copy`, and a
     /// build names one or two roots.
     pub fn rooted_at(&self, crate_root: &str) -> Settings {
-        static ROOTS: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
-        let mut roots = ROOTS
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let kept = match roots.iter().find(|root| **root == crate_root) {
-            Some(root) => *root,
-            None => {
-                let root: &'static str = Box::leak(Box::<str>::from(crate_root));
-                roots.push(root);
-                root
-            }
-        };
         let mut settings = self.clone();
-        settings.build.crate_root = kept;
+        settings.build.crate_root = kept_root(crate_root);
         settings
     }
 
@@ -465,9 +468,9 @@ pub struct Lowered {
     /// has written the file its key names** (#2446): `None` where the
     /// entry was recorded at once, or the cache answered.
     pub pending: Option<PendingRecord>,
-    /// **The unit `nikaia.lock` holds an old record of** (#5833), where the
+    /// **The lock and the unit it holds an old record of** (#5833), where the
     /// build is `--locked`: the drive refuses it once the ledgers held.
-    pub stale_unit: Option<String>,
+    pub stale_unit: Option<(PathBuf, String)>,
     /// **`<package>.h`**, where this build makes a library and the package
     /// exports entry points (ADR-284 D12).
     pub header: Option<String>,
@@ -498,13 +501,15 @@ pub struct Lowered {
 /// **The packages a project depends on by path**
 /// ([ADR-286](../../docs/specification/adr/adr-286.md) D15): the walk is
 /// `project_members_packages_of` in `tools/project_members.nika` (P4a); this
-/// hands it the manifest and turns a refusal back into its error.
+/// hands it the manifest and turns a refusal back into its error. `tests`
+/// reads its directories called `tests` too (ADR-286 D40).
 pub fn packages_of(
     manifest: &Manifest,
     root: &Path,
     announce: bool,
+    tests: bool,
 ) -> Result<Vec<modules::Dependency>> {
-    packages_of_view(&manifest_view(manifest), root, announce)
+    packages_of_view(&manifest_view(manifest, tests), root, announce)
 }
 
 /// **The Cargo entry of a package lowered into crate `named`**
@@ -552,7 +557,7 @@ fn packages_of_view(
 
 /// What `tools/project_members.nika` reads of a manifest (P4a): `Manifest`
 /// and `toml` stay Rust.
-fn manifest_view(manifest: &Manifest) -> ProjectMembersManifest {
+fn manifest_view(manifest: &Manifest, tests: bool) -> ProjectMembersManifest {
     ProjectMembersManifest {
         name: manifest.package_name().map(str::to_text),
         keys: manifest.dependencies().keys().cloned().collect(),
@@ -586,6 +591,9 @@ fn manifest_view(manifest: &Manifest) -> ProjectMembersManifest {
             .iter()
             .filter_map(|(name, declared)| Some((name.clone(), declared.lowered.clone()?)))
             .collect(),
+        directories: manifest.file().directories.clone(),
+        crate_of: manifest.file().crate_of.clone(),
+        tests,
     }
 }
 
@@ -602,7 +610,7 @@ impl ProjectMembersHost for Manifests {
     fn manifest_at(&self, path: &Path) -> Option<ProjectMembersManifest> {
         match Manifest::read(path) {
             Ok(manifest) => {
-                let view = manifest_view(&manifest);
+                let view = manifest_view(&manifest, false);
                 self.read.borrow_mut().insert(path.to_path_buf(), manifest);
                 Some(view)
             }
@@ -663,10 +671,14 @@ pub struct Member {
 /// Every package of this build, the entry first
 /// ([ADR-286](../../docs/specification/adr/adr-286.md) D19): the walk is
 /// `project_members_members_of`; each member gets the manifest it read.
-pub fn members_of(entry_manifest: &Manifest, entry_root: &Path) -> Result<Vec<Member>> {
+pub fn members_of(
+    entry_manifest: &Manifest,
+    entry_root: &Path,
+    tests: bool,
+) -> Result<Vec<Member>> {
     let host = Manifests::default();
     let members = nikaia_std::rt::exec::block_on(project_members::project_members_members_of(
-        &manifest_view(entry_manifest),
+        &manifest_view(entry_manifest, tests),
         entry_root,
         &host,
     ))
@@ -706,7 +718,7 @@ pub fn members_of(entry_manifest: &Manifest, entry_root: &Path) -> Result<Vec<Me
 ///
 /// A table with no `path` is handed back unchanged, which is every `version`
 /// and `git` dependency there is.
-fn rooted(value: &toml::Value, root: &Path) -> toml::Value {
+pub(crate) fn rooted(value: &toml::Value, root: &Path) -> toml::Value {
     let Some(table) = value.as_table() else {
         return value.clone();
     };
@@ -773,13 +785,14 @@ fn reads_for(layout: &Layout, allowlist: Option<&Path>) -> Result<assets::Reads>
 /// Inside a project the file is a file of that project: its package is the
 /// directory it sits in and its dependencies are the ones the manifest
 /// declares, resolved by [`packages_of`] exactly as a build resolves them.
-/// Outside one it is standalone and has none - which is what its `use` lines
-/// are then told (`modules::collect_one`).
+/// Outside one it is standalone and has none but the official packages it
+/// takes in (ADR-338 D3) - which is what its `use` lines are then told
+/// (`modules::collect_one`).
 /// **What a build of one file may read and where it compiles build-time
 /// code**: the same [`reads_for`] its lowering uses, for a report that has to
 /// answer as the lowering did.
 pub fn reads_for_file(input: &Path, allowlist: Option<&Path>) -> Result<assets::Reads> {
-    reads_for(&Layout::resolve(input), allowlist)
+    reads_for(&crate::manifest::layout_of(input), allowlist)
 }
 
 /// `run` with the project's `nikaia.proofs` open to read
@@ -787,7 +800,7 @@ pub fn reads_for_file(input: &Path, allowlist: Option<&Path>) -> Result<assets::
 /// infers the ledger and asks the prover as a build does, and answers from
 /// the same book; it writes none.
 pub fn with_recorded_proofs<R>(input: &Path, run: impl FnOnce() -> R) -> R {
-    let layout = Layout::resolve(input);
+    let layout = crate::manifest::layout_of(input);
     match layout.in_project {
         true => crate::proofs::with_book(crate::proofs::Book::read(&layout.root), run).0,
         false => run(),
@@ -795,14 +808,17 @@ pub fn with_recorded_proofs<R>(input: &Path, run: impl FnOnce() -> R) -> R {
 }
 
 pub fn read_file(input: &Path) -> Result<(modules::Program, Vec<modules::Dependency>)> {
-    let packages = packages_of_file(input)?;
-    let layout = Layout::resolve(input);
+    let packages = packages_of_file(input, false)?;
+    let layout = crate::manifest::layout_of(input);
     match layout.in_project {
         _ if is_program_test(input, &layout) => Ok((
             modules::Program::read_program_test(input, &packages)?,
             packages,
         )),
-        false => Ok((modules::Program::read_one(input)?, packages)),
+        false => Ok((
+            modules::Program::read_one_open(input, &packages, &modules::Open::new())?,
+            packages,
+        )),
         true => Ok((modules::Program::read_with(input, &packages)?, packages)),
     }
 }
@@ -810,23 +826,47 @@ pub fn read_file(input: &Path) -> Result<(modules::Program, Vec<modules::Depende
 /// [`read_file`]'s dependencies without the program: for a caller that hands
 /// them to [`lower_reading`], which reads the program itself, so the files
 /// are not parsed and their ledger inferred twice.
-pub fn packages_of_file(input: &Path) -> Result<Vec<modules::Dependency>> {
-    let layout = Layout::resolve(input);
-    if !layout.in_project {
+pub fn packages_of_file(input: &Path, tests: bool) -> Result<Vec<modules::Dependency>> {
+    packages_of_open(input, tests, &modules::Open::new())
+}
+
+/// **The official packages a file of no project takes in** (ADR-338 D3): the
+/// ones its `use` lines name, in the text `open` holds of it where an editor
+/// has it open. A file that cannot be read is refused where it is collected.
+fn packages_alone(input: &Path, open: &modules::Open) -> Result<Vec<modules::Dependency>> {
+    let text = match open.get(input.display().to_text().as_str()) {
+        Some(text) => text.clone(),
+        None => std::fs::read_to_string(input).unwrap_or_default().into(),
+    };
+    let view = project_members::project_members_manifest_of_text(&text, &Manifests::default());
+    if view.keys.is_empty() {
         return Ok(Vec::new());
+    }
+    packages_of_view(&view, input, false)
+}
+
+/// [`packages_of_file`], with the files an editor has open.
+fn packages_of_open(
+    input: &Path,
+    tests: bool,
+    open: &modules::Open,
+) -> Result<Vec<modules::Dependency>> {
+    let layout = crate::manifest::layout_of(input);
+    if !layout.in_project {
+        return packages_alone(input, open);
     }
     let manifest = Manifest::read(&layout.root.join("nikaia.toml"))?;
     // Not announced: `Manifest::find` already read this manifest for the
     // settings, and a note said twice is noise.
     match is_program_test(input, &layout) {
-        // **A test program depends on the package** (ADR-269 D22, #972),
+        // **A test program depends on the package** (ADR-testing-v1 D5, #972),
         // under the manifest `nikaia test` builds it with.
         true => packages_of_view(
             &project_tests::project_tests_program_manifest(&layout.root, manifest.file()),
             &layout.root,
             false,
         ),
-        false => packages_of(&manifest, &layout.root, false),
+        false => packages_of(&manifest, &layout.root, false, tests),
     }
 }
 
@@ -850,7 +890,7 @@ impl project_check::ProjectCheckProjectHost for CheckProject<'_> {
             accepted: false,
             said: diagnostics::error_text(error).into(),
         };
-        let shared = (self.settings)(first).and_then(|s| Ok((s, packages_of_file(first)?)));
+        let shared = (self.settings)(first).and_then(|s| Ok((s, packages_of_file(first, false)?)));
         let (settings, packages) = match shared {
             Ok(shared) => shared,
             Err(error) => return vec![refused(&error)],
@@ -882,7 +922,7 @@ impl project_check::ProjectCheckProjectHost for CheckProject<'_> {
 }
 
 /// **Whether `input` is a test program** of the project `layout` found,
-/// `tests/NAME.nika` (ADR-269 D22, #972): a program of its own, not a file
+/// `tests/NAME.nika` (ADR-testing-v1 D5, #972): a program of its own, not a file
 /// of a package `tests/` (`project_tests_is_program`).
 fn is_program_test(input: &Path, layout: &Layout) -> bool {
     layout.in_project && project_tests::project_tests_is_program(input, &layout.root)
@@ -934,7 +974,8 @@ pub fn project_for_file(
 
     let mut settings = Settings::resolve(&Manifest::find(file)?, target)?;
     command_line(&mut settings)?;
-    let lowered = lower_reading(file, &settings, no_cache, &[], allowlist)?;
+    let packages = packages_of_file(file, false)?;
+    let lowered = lower_reading(file, &settings, no_cache, &packages, allowlist)?;
     ran_made_from(lowered.pending.is_none().then_some(lowered.inputs));
     let warned = true;
 
@@ -1249,7 +1290,7 @@ pub fn lower_explaining(
 /// read) is one on `input`, with no code, at its first byte. `alone` reads
 /// `input` as a file of no project, whatever directory it names: an editor's
 /// document with no `file://` path (#1365). `tests` reads the program as
-/// `nikaia test` builds it, so its `test` blocks are checked too (ADR-269 D1;
+/// `nikaia test` builds it, so its `test` blocks are checked too (ADR-testing-v1 D1;
 /// `nikaia fix`, #1974).
 pub fn diagnose(
     input: &Path,
@@ -1259,8 +1300,11 @@ pub fn diagnose(
 ) -> Vec<(String, nikaia_compiler::render::Shown)> {
     let (checked, mut found) = diagnostics::collecting(|| -> Result<()> {
         let (manifest, packages) = match alone {
-            true => (Manifest::default(), Vec::new()),
-            false => (Manifest::find(input)?, packages_of_file(input)?),
+            true => (Manifest::default(), packages_alone(input, open)?),
+            false => (
+                Manifest::find(input)?,
+                packages_of_open(input, tests, open)?,
+            ),
         };
         let mut settings = Settings::resolve(&manifest, None)?;
         settings.words.tests = tests;
@@ -1342,8 +1386,11 @@ fn checked_unit<R>(
 ) -> Option<R> {
     let (found, _) = diagnostics::collecting(|| -> Result<Option<R>> {
         let (manifest, packages) = match alone {
-            true => (Manifest::default(), Vec::new()),
-            false => (Manifest::find(input)?, packages_of_file(input)?),
+            true => (Manifest::default(), packages_alone(input, open)?),
+            false => (
+                Manifest::find(input)?,
+                packages_of_open(input, false, open)?,
+            ),
         };
         let settings = Settings::resolve(&manifest, None)?;
         with_lower_host(
@@ -1422,12 +1469,16 @@ fn with_lower_host<R>(
     want: Explain,
     run: impl FnOnce(&LowerHost<'_>, bool) -> R,
 ) -> Result<R> {
+    let entry = project_members::project_members_program_of(input, &mut |root: &Path| {
+        crate::manifest::directories_of(root)
+    });
+    let input = entry.as_path();
     // `Layout` decides where the lock and the store go, and guarantees that
     // outside a `nikaia.toml` project nothing is written into the source tree.
     // It also names the unit relative to its root: an absolute path is D7's
     // first failure direction, a key that moves with the checkout.
-    let layout = Layout::resolve(input);
-    // **A test program is read as `nikaia test` builds it** (ADR-269 D22,
+    let layout = crate::manifest::layout_of(input);
+    // **A test program is read as `nikaia test` builds it** (ADR-testing-v1 D5,
     // #972): alone, with the package as its dependency, in no project.
     let program_test = !alone && is_program_test(input, &layout);
     let layout = match program_test || alone {
@@ -1451,7 +1502,13 @@ fn with_lower_host<R>(
     // ([ADR-rust-boundary-1](../../docs/specification/adr/adr-rust-boundary-1.md) D5). A description is
     // a file a person edits, so an edit has to reach the next build - which it
     // did not, and failed open while it did not.
-    let choices = choices.describing(crate::describe::descriptions_digest(&layout.root));
+    // A package's own are read where its files are checked, so those of
+    // `packages` are in it, and those of the project a `crate` directory is in.
+    let described: Vec<PathBuf> = std::iter::once(layout.root.clone())
+        .chain(crate::manifest::crate_of(&layout.root).map(|(_, project)| project))
+        .chain(packages.iter().map(|package| package.root.clone()))
+        .collect();
+    let choices = choices.describing(crate::describe::descriptions_beside(&described));
     // **The committed proofs are an input** (#448): a recorded answer is what
     // the lowering uses, so the file belongs in the key once it exists.
     let choices = match layout.in_project {
@@ -1516,7 +1573,7 @@ struct LowerHost<'a> {
     packages: &'a [modules::Dependency],
     unit: String,
     layout: &'a Layout,
-    /// Whether the input is a test program (ADR-269 D22, #972).
+    /// Whether the input is a test program (ADR-testing-v1 D5, #972).
     program_test: bool,
     /// The files an editor has open, read as it holds them (#1347): empty
     /// for every build but `nikaia lsp`'s.
@@ -1580,12 +1637,13 @@ struct LowerHost<'a> {
 /// `nikaia.lock` alone as its drive does (#5833).
 const LOCKED_VAR: &str = "NIKAIA_LOCKED";
 
-/// The lock written after a lowering, which a `--locked` build never does
-/// (#5833).
-fn save_lock(cache: &Cache) -> Result<()> {
+/// The lock written after a lowering of `unit`, without the units whose files
+/// are gone (#6241); a `--locked` build never writes it (#5833).
+fn save_lock(cache: &mut Cache, layout: &Layout, unit: &str) -> Result<()> {
     if crate::proofs::locked() || std::env::var_os(LOCKED_VAR).is_some() {
         return Ok(());
     }
+    cache.forget(&crate::manifest::units_gone(layout, cache, unit));
     cache.save()
 }
 
@@ -1596,29 +1654,36 @@ impl LowerHost<'_> {
         let Some(cache) = cache.as_mut() else {
             return;
         };
-        if cache.refresh(&self.unit, &self.key_source.borrow(), &self.layout.root)
-            && let Err(error) = save_lock(cache)
-        {
+        let changed = cache.refresh(&self.unit, &self.key_source.borrow(), &self.layout.root)
+            || !crate::manifest::units_gone(self.layout, cache, &self.unit).is_empty();
+        if changed && let Err(error) = save_lock(cache, self.layout, &self.unit) {
             eprintln!("warning: the build cache could not be updated: {error:#}");
         }
     }
 
-    /// This unit where the build is `--locked` and the committed lock holds
-    /// an old record of it (#5833). Read from the file, not from the cache at
+    /// This unit and its lock (a `crate` directory's is its project's, #6241)
+    /// where the build is `--locked` and the committed lock holds
+    /// an old record of it (#5833), or else a unit it names whose file is
+    /// gone (#6241). Read from the file, not from the cache at
     /// hand: a miss has recorded this build there, and `--no-cache` has none.
-    fn stale_unit(&self) -> Option<String> {
+    fn stale_unit(&self) -> Option<(PathBuf, String)> {
         if !crate::proofs::locked() || !self.layout.in_project {
             return None;
         }
-        Cache::open(
+        let cache = Cache::open(
             &self.layout.lock,
             &self.layout.store,
             env!("NIKAIA_RUSTC_VERSION"),
             crate::compiler_identity(),
         )
-        .ok()?
-        .stale(&self.unit, &self.key_source.borrow(), &self.layout.root)
-        .then(|| self.unit.clone())
+        .ok()?;
+        if cache.stale(&self.unit, &self.key_source.borrow(), &self.layout.root) {
+            return Some((self.layout.lock.clone(), self.unit.clone()));
+        }
+        crate::manifest::units_gone(self.layout, &cache, &self.unit)
+            .into_iter()
+            .next()
+            .map(|unit| (self.layout.lock.clone(), unit))
     }
 }
 
@@ -1641,9 +1706,7 @@ type OwnAhead = BTreeMap<
 /// under that file's digest, and only where the file then holds exactly what
 /// the lowering asked.
 pub struct PendingRecord {
-    lock: PathBuf,
-    store: PathBuf,
-    root: PathBuf,
+    layout: Layout,
     unit: String,
     source: String,
     reads: BTreeMap<std::string::String, std::string::String>,
@@ -1667,23 +1730,25 @@ impl PendingRecord {
     /// a failure is a warning, as [`project_lower::ProjectLowerHost::record`]'s.
     fn record(self, book: &crate::proofs::Book, dependency: bool) {
         if !block_on(project_write::project_write_settled(
-            book, &self.root, dependency,
+            book,
+            &self.layout.root,
+            dependency,
         )) {
             return;
         }
-        let now = std::fs::read_to_string(self.root.join("nikaia.contracts")).ok();
+        let now = std::fs::read_to_string(self.layout.root.join("nikaia.contracts")).ok();
         if self.warned && now != self.committed {
             return;
         }
         let choices =
             self.choices
                 .proving(block_on(project_members::project_members_proofs_digest(
-                    &self.root,
+                    &self.layout.root,
                     &ForeignHost,
                 )));
         let stored = Cache::open(
-            &self.lock,
-            &self.store,
+            &self.layout.lock,
+            &self.layout.store,
             env!("NIKAIA_RUSTC_VERSION"),
             crate::compiler_identity(),
         )
@@ -1695,7 +1760,7 @@ impl PendingRecord {
                 &choices,
                 &self.artifacts,
             )?;
-            save_lock(&cache)
+            save_lock(&mut cache, &self.layout, &self.unit)
         });
         if let Err(error) = stored {
             eprintln!("warning: the build cache could not be updated: {error:#}");
@@ -1708,8 +1773,8 @@ impl PendingRecord {
 /// dependencies' promises and whether the facts are the emitter's.
 struct Checking {
     modules: BTreeSet<String>,
-    /// The packages whose own `tests/` the input is a program of (ADR-403
-    /// D1): their non-`pub` names are reachable from it.
+    /// The packages whose own `tests/` the input is a program of (ADR-testing-v1
+    /// D14): their non-`pub` names are reachable from it.
     tested: BTreeSet<String>,
     newly: check::Newly,
     promised: Ledger,
@@ -1742,8 +1807,17 @@ fn raw_path_checks_of(
         &facts.raw_paths,
         &settings.words.raw_sinks,
         &settings.words.allow,
-        unit.package.as_deref().unwrap_or(""),
+        said_of(unit),
     )
+}
+
+/// The package a finding in `unit` is said of, as `allow` names one: the
+/// program's own `""`, for a directory of the project too (ADR-286 D37).
+fn said_of(unit: &modules::Unit) -> &str {
+    match unit.inside {
+        true => "",
+        false => unit.package.as_deref().unwrap_or(""),
+    }
 }
 
 fn check_unit_of(
@@ -1771,13 +1845,19 @@ fn check_unit_of(
     };
     // A unit `taken` is checked against a ledger of its own.
     let around = Around {
+        package: around.package.filter(|_| !unit.inside),
         alike: match taken || around.beside.len() < 2 {
             true => None,
             false => checking
                 .alike
                 .get_or_init(|| {
                     let library = foreign_library(around.foreign).ok()?;
-                    Some(crate::bounds_alike(promised, &library, around.beside))
+                    Some(crate::bounds_alike(
+                        &unit.parsed,
+                        promised,
+                        &library,
+                        around.beside,
+                    ))
                 })
                 .as_ref(),
         },
@@ -1796,7 +1876,7 @@ fn check_unit_of(
         .is_some()
         .then(|| nikaia_compiler::modules::contracts_of_today(contracts));
     let contracts = today.as_ref().unwrap_or(contracts);
-    crate::proofs::for_unit(&unit.path, &unit.source, unit.package.is_some(), || {
+    crate::proofs::for_unit(&unit.path, &unit.source, unit.foreign(), || {
         check(
             &unit.parsed,
             contracts,
@@ -1811,8 +1891,9 @@ fn check_unit_of(
             &settings.words.unproved_checks,
             &settings.words.raw_sinks,
             &settings.words.allow,
-            unit.package.as_deref().unwrap_or(""),
+            said_of(unit),
             settings.library(),
+            &unit.paths,
             settings.memory_only(),
             facts,
             before,
@@ -2066,7 +2147,8 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
         // **Outside a project it is the one file.** A package is a directory *of a
         // project*, which is what a `nikaia.toml` declares; a directory of loose
         // examples is a directory of programs, and compiling one of them must not
-        // pull in the other ten (ADR-286 D1, `modules::collect_one`).
+        // pull in the other ten (ADR-286 D1, `modules::collect_one`). It takes in
+        // the official packages it names (ADR-338 D3).
         //
         // **Only the files** (#2395): they are all the key is made of, and a
         // hit needs no more; `infer_program` infers the ledger on a miss.
@@ -2079,13 +2161,20 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
                 modules::Gathered::for_tests_open(input, packages, in_project, self.open)
             }
             (false, true) => modules::Gathered::with_open(input, packages, self.open),
-            (false, false) => modules::Gathered::one_open(input, self.open),
+            (false, false) => modules::Gathered::one_open(input, packages, self.open),
         };
         let (gathered, trees) = modules::with_trees(self.want.tree, read);
         *self.trees.borrow_mut() = trees;
         let gathered = self.held(gathered)?;
-        *self.key_source.borrow_mut() =
-            String::from(gathered.sources().join("\n// --- unit ---\n"));
+        // **The files only `nikaia test` reads are no part of it** (ADR-286
+        // D40): the source is the lockfile's, one for every build; they are a
+        // choice of this one.
+        let (every, for_tests) = {
+            let (every, for_tests) = gathered.sources_by_tests(packages);
+            let between = "\n// --- unit ---\n";
+            (every.join(between), for_tests.join(between))
+        };
+        *self.key_source.borrow_mut() = String::from(every);
         // **What the output names is part of the key** (0.0.239): the abort table
         // names each file as it was handed to the compiler (ADR-300 D9), so a
         // lowering cached for `/abs/one.nika` and reused for `one.nika` named the
@@ -2099,10 +2188,14 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             .expect("the choices are set");
         // **And what each file was read as** (ADR-source-place-v1): the
         // package's name and version stand in its manifest, not in a source.
+        // **And what its packages' ledgers say** (#6240): they are written
+        // before this one is lowered, and move with packages beneath them.
         *self.choices.borrow_mut() = Some(choices.naming(format!(
-            "{}\n{}",
+            "{}\n{}{for_tests}{}{}",
             gathered.shown_paths(shown_as.as_deref()).join("\n"),
             gathered.packages_read(),
+            project_members::project_members_directories_key(packages),
+            crate::contracts::shipped_key(packages),
         )));
         *self.gathered.borrow_mut() = Some(gathered);
         Ok(())
@@ -2190,7 +2283,13 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
     }
 
     fn theirs(&self) -> Vec<String> {
-        self.program().as_its_own.keys().cloned().collect()
+        let program = self.program();
+        program
+            .as_its_own
+            .keys()
+            .filter(|name| !program.lowered.contains_key(*name))
+            .cloned()
+            .collect()
     }
 
     fn export(&self) -> HostResult<()> {
@@ -2297,7 +2396,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
                 &self.choices(),
                 &artifacts,
             )
-            .and_then(|()| save_lock(cache));
+            .and_then(|()| save_lock(cache, self.layout, &self.unit));
         if let Err(error) = stored {
             // The outputs are in hand; only the next build is slower.
             eprintln!("warning: the build cache could not be updated: {error:#}");
@@ -2310,9 +2409,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             return;
         }
         *self.pending.borrow_mut() = Some(PendingRecord {
-            lock: self.layout.lock.clone(),
-            store: self.layout.store.clone(),
-            root: self.layout.root.clone(),
+            layout: self.layout.clone(),
             unit: self.unit.clone(),
             source: self.key_source.borrow().clone(),
             reads: self.reads_taken(),
@@ -2394,7 +2491,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             .iter()
             .map(|unit| project_lower::CheckUnit {
                 path: unit.path.display().to_text(),
-                dependency: unit.package.is_some(),
+                dependency: unit.foreign(),
             })
             .collect();
         let tested = self
@@ -2573,12 +2670,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
         let own: Vec<usize> = ats
             .iter()
             .map(|at| *at as usize)
-            .filter(|at| {
-                program
-                    .units
-                    .get(*at)
-                    .is_some_and(|unit| unit.package.is_none())
-            })
+            .filter(|at| program.units.get(*at).is_some_and(|unit| !unit.foreign()))
             .collect();
         if !own.is_empty() {
             // **What the units read, made once for all of them** (#2685,
@@ -2595,7 +2687,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             let befores: Vec<std::sync::Mutex<Option<check::Checked>>> = own
                 .iter()
                 .map(|at| {
-                    let keep = checking.facts_reusable;
+                    let keep = checking.facts_reusable && program.units[*at].package.is_none();
                     std::sync::Mutex::new(self.before_of(*at, keep, foreign))
                 })
                 .collect();
@@ -2642,12 +2734,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
         let ats: Vec<usize> = ats
             .iter()
             .map(|at| *at as usize)
-            .filter(|at| {
-                program
-                    .units
-                    .get(*at)
-                    .is_some_and(|unit| unit.package.is_some())
-            })
+            .filter(|at| program.units.get(*at).is_some_and(|unit| unit.foreign()))
             .collect();
         // The largest first, so no core is left with a long file at the end.
         let mut order: Vec<i64> = (0..ats.len() as i64).collect();
@@ -3069,7 +3156,7 @@ pub struct Around<'a> {
     /// about a function it cannot see the body of. Each file owns the interner
     /// its symbols resolve in, so the AST travels rather than the items.
     pub beside: &'a [&'a crate::parser::Parsed],
-    /// **The packages whose own `tests/` this program is in** (ADR-403 D1):
+    /// **The packages whose own `tests/` this program is in** (ADR-testing-v1 D14):
     /// a name of theirs that is not `pub` is reachable from it.
     pub tested: &'a BTreeSet<String>,
     /// **What the program's own units read alike, made once for all of
@@ -3096,6 +3183,8 @@ pub fn check(
     allow: &[String],
     package: &str,
     building_a_library: bool,
+    // The build's word for each path a `use` of the file writes (`Unit::paths`).
+    paths: &BTreeMap<String, String>,
     // The target whose library exports only what touches memory (ADR-284 D36).
     memory_only: Option<String>,
     // Where the walk's facts go, for an emitter that would ask the same.
@@ -3145,6 +3234,8 @@ pub fn check(
         package,
         building_a_library,
         memory_only.as_deref(),
+        paths,
+        &parsed.aliases,
     );
     let facts = host.facts.into_inner();
     if let (Some(out), Some(facts)) = (facts_out, facts) {
@@ -3170,7 +3261,7 @@ struct CheckHost<'a> {
     newly: &'a check::Newly,
     reads: &'a assets::Reads,
     foreign: &'a Foreign,
-    /// The packages whose own `tests/` the unit is a program of (ADR-403 D1).
+    /// The packages whose own `tests/` the unit is a program of (ADR-testing-v1 D14).
     tested: &'a BTreeSet<String>,
     /// The package's facts made once for its own units (#2685, #3110).
     package_facts: Option<&'a check::PackageFacts<'a>>,
@@ -3455,7 +3546,7 @@ pub struct Explain {
     /// [ADR-304](../../docs/specification/adr/adr-304.md) D9's report: what a
     /// `T::fields` loop was unrolled to, for the types actually used.
     pub comptime: bool,
-    /// [ADR-269](../../docs/specification/adr/adr-269.md) D7's report: every
+    /// [ADR-contracts-v1](../../docs/specification/adr/adr-contracts-v1.md) D6's report: every
     /// `assert`, and whether it was proved, refuted or left to run time.
     pub asserts: bool,
     /// #389's report: every index and operation whose check the optimizations
@@ -3602,7 +3693,7 @@ pub fn explain_keeping(
                 program,
                 &units,
                 reads,
-                &nikaia_compiler::ty::method_index(&program.contracts),
+                &modules::OnceTables::of(program),
                 settings.build.crossings_are_possible(),
             )
         }
@@ -3892,7 +3983,7 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
                 };
                 // An own unit's questions are placed in its file, as the
                 // build's check places them (`proofs::for_unit`).
-                if unit.package.is_some() {
+                if unit.foreign() {
                     return report().0;
                 }
                 let (said, checked) = crate::proofs::in_file(&unit.path, &unit.source, report);
@@ -3954,7 +4045,7 @@ pub struct Project {
     /// copy in the cache, and a message the language below raised about it is
     /// said against the file the author wrote, not the copy's path.
     pub written: Option<PathBuf>,
-    /// **Which of `nikaia test`'s builds this is** (ADR-269 D12): the test
+    /// **Which of `nikaia test`'s builds this is** (ADR-testing-v1 D3): the test
     /// build and the program, each at each setting asked for. They differ in
     /// what is lowered and in the switches, so in one place each would make
     /// the others stale and Cargo would build all of them again every run;
@@ -4090,7 +4181,7 @@ impl Project {
 
     /// The packages this project depends on by path - see [`packages_of`].
     pub fn packages(&self) -> Result<Vec<modules::Dependency>> {
-        packages_of(&self.manifest, &self.root, true)
+        packages_of(&self.manifest, &self.root, true, self.settings.words.tests)
     }
 
     /// The same packages, read again without the note about an ignored
@@ -4098,12 +4189,12 @@ impl Project {
     /// list, the translation of the backend's messages, `--explain`) would
     /// say it once more per pass.
     pub fn packages_quiet(&self) -> Result<Vec<modules::Dependency>> {
-        packages_of(&self.manifest, &self.root, false)
+        packages_of(&self.manifest, &self.root, false, self.settings.words.tests)
     }
 
     /// Every package of this build, the entry first - see [`members_of`].
     pub fn members(&self) -> Result<Vec<Member>> {
-        members_of(&self.manifest, &self.root)
+        members_of(&self.manifest, &self.root, self.settings.words.tests)
     }
 
     /// One member's `nikaia.toml` translated (ADR-002 D1).
@@ -4183,7 +4274,8 @@ impl Project {
         // **An official package a `use` took in** (ADR-338 D3): resolved by
         // the walk and named by no `[dependencies]` entry, so the same
         // renaming form names it here.
-        for taken in &member.dependencies {
+        // A directory of the project is no crate (ADR-286 D38).
+        for taken in member.dependencies.iter().filter(|taken| !taken.inside) {
             if member.manifest.dependencies().contains_key(&taken.name) {
                 continue;
             }
@@ -4468,7 +4560,7 @@ impl Project {
                     // against an empty set and the translation of somebody
                     // else's error would be a refusal of a program that is
                     // fine. **The program the build lowered**, test build
-                    // included (ADR-269 D1): a test build's entry has its
+                    // included (ADR-testing-v1 D1): a test build's entry has its
                     // dispatcher, and a map rebuilt from the other program
                     // places a warning in the wrong file.
                     let mut program = match self.settings.words.tests {
@@ -4604,7 +4696,7 @@ pub fn output_tests(root: &Path) -> Result<Vec<OutputTest>> {
 }
 
 /// **A directory of a test's own, removed when it goes**
-/// ([ADR-247](../../docs/specification/adr/adr-247.md) D1), or **kept for
+/// ([ADR-testing-v1](../../docs/specification/adr/adr-testing-v1.md) D6), or **kept for
 /// the next run** where it holds the lock of a place in the user cache
 /// ([`Sandbox::kept`]).
 struct Sandbox(PathBuf, Option<std::fs::File>);
@@ -4653,10 +4745,12 @@ impl Sandbox {
 /// ([ADR-program-path-1](../../docs/specification/adr/adr-program-path-1.md)
 /// D3): this `nikaia` as `env::current_exe`, and `main` - the test's own
 /// file, or the package's entry point for a `test` block and an output test -
-/// as `env::current_main`.
+/// as `env::current_main`; and the package's runtime configuration
+/// ([`runtime_file_var`]).
 fn test_launch_vars(main: &Path, setting: &str) -> Vec<(&'static str, std::ffi::OsString)> {
     let mut vars = vec![
         (nikaia_std::env::MAIN_VAR, main.as_os_str().to_os_string()),
+        runtime_file_var(main),
         seed_var(),
     ];
     if let Ok(exe) = std::env::current_exe() {
@@ -4669,6 +4763,20 @@ fn test_launch_vars(main: &Path, setting: &str) -> Vec<(&'static str, std::ffi::
         ));
     }
     vars
+}
+
+/// **The runtime configuration of a program that stands in as `main`**
+/// ([ADR-303](../../docs/specification/adr/adr-303.md) D5): the file beside
+/// the `nikaia.toml` of the package `main` is in, else beside `main`. Its
+/// executable lies in the build cache, where nobody puts one.
+fn runtime_file_var(main: &Path) -> (&'static str, std::ffi::OsString) {
+    (
+        nikaia_std::env::RUNTIME_FILE_VAR,
+        Layout::resolve(main)
+            .root
+            .join(nikaia_std::rt::config::FILE)
+            .into_os_string(),
+    )
 }
 
 /// **The seed a test's own builds read `std` from** (`sysroot_seed_var`,
@@ -4708,7 +4816,7 @@ impl Drop for Sandbox {
 
 /// Run a built program with its arguments and its standard input, in `dir`,
 /// with `own` as the directory `fs::scratch` makes its directories in
-/// ([ADR-247](../../docs/specification/adr/adr-247.md) D5), and `main` as the
+/// ([ADR-testing-v1](../../docs/specification/adr/adr-testing-v1.md) D10), and `main` as the
 /// file it stands in as (`env::current_main`, ADR-program-path-1 D3).
 fn outcome_of(
     binary: &Path,
@@ -4751,11 +4859,11 @@ pub struct Suite<'a> {
     /// The program, beside each setting, where there are output tests.
     pub programs: &'a [(String, PathBuf)],
     pub root: &'a Path,
-    /// The test programs, `tests/NAME.nika` (ADR-269 D22).
+    /// The test programs, `tests/NAME.nika` (ADR-testing-v1 D5).
     pub programs_of_their_own: &'a [ProgramTest],
     /// The `user-pool` settings each runs at: `1`, `default` (ADR-threads-v3 D2).
     pub settings: &'a [String],
-    /// `--bless` ([ADR-247](../../docs/specification/adr/adr-247.md) D3).
+    /// `--bless` ([ADR-testing-v1](../../docs/specification/adr/adr-testing-v1.md) D8).
     pub bless: bool,
     /// `--bless-stderr`: a missing `NAME.stderr` is made too.
     pub bless_stderr: bool,
@@ -4778,8 +4886,8 @@ impl Suite<'_> {
 }
 
 /// **Run each test in a process and a directory of its own, and say how each
-/// went** ([ADR-269](../../docs/specification/adr/adr-269.md) D1, D12, D13;
-/// [ADR-247](../../docs/specification/adr/adr-247.md)): the loop over the
+/// went** ([ADR-testing-v1](../../docs/specification/adr/adr-testing-v1.md) D1, D3, D4;
+/// [ADR-testing-v1](../../docs/specification/adr/adr-testing-v1.md)): the loop over the
 /// tests and settings is `project_tests_run` (`tools/project_tests.nika`),
 /// the runs stay here behind [`TestsHost`]. A failing test does not stop the
 /// others; the failures are reported by `project_tests_report_failures`.
@@ -5689,9 +5797,10 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
             changed.build.counts_heap = false;
             // **A dependency is built at `allow`** (Part III,
             // `unproved-checks`): the level is the package built's.
-            changed.words = project_settings::project_settings_of_a_dependency(&changed.words);
+            changed.words =
+                project_settings::project_settings_of_a_dependency(&changed.words, &member.name);
             // **A package's own test program reaches its private names**
-            // ([ADR-403](../../docs/specification/adr/adr-403.md) D4): the
+            // ([ADR-testing-v1](../../docs/specification/adr/adr-testing-v1.md) D17): the
             // package is lowered for it with every item `pub`, under a key of
             // its own, and linked by that program alone.
             changed.build.every_item_public =
@@ -5786,8 +5895,8 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
             write_proofs(root, lowered.proofs.as_ref(), locked, at != 0)?;
             write_ledger(&root.join("nikaia.contracts"), &lowered.ledger, locked)?;
             write_ledger(&root.join("nikaia.derived"), &lowered.derived, locked)?;
-            if let Some(unit) = lowered.stale_unit.take() {
-                refuse_stale_unit(&root.join("nikaia.lock"), &unit)?;
+            if let Some((lock, unit)) = lowered.stale_unit.take() {
+                refuse_stale_unit(&lock, &unit)?;
             }
             // **Now the entry its key names exists** (#2446).
             if let (Some(pending), Some(book)) = (lowered.pending.take(), lowered.proofs.as_ref()) {
@@ -5817,10 +5926,12 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
         self.held(written.map_err(|thrown| anyhow!("{thrown}")))
     }
 
-    fn hand_modules(&self) -> String {
+    fn hand_modules(&self, at: i64) -> String {
+        let members = self.members.borrow();
+        let member = &members[at as usize];
         nikaia_std::rt::exec::block_on(project_drive::project_drive_hand_modules(
-            &self.project.root,
-            self.project.manifest.file(),
+            &member.root,
+            member.manifest.file(),
         ))
     }
 
@@ -5959,7 +6070,7 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
             .into_iter()
             .map(|(name, value)| (name, value.to_string_lossy().to_text()))
             .collect();
-        // **The package whose own test program this is** (ADR-403 D1, D4):
+        // **The package whose own test program this is** (ADR-testing-v1 D14, D17):
         // the wrapper lowers it with every item `pub`, as `lower_member` does,
         // and lets the program reach its private names.
         let entry = self.project.entry();
@@ -6197,6 +6308,8 @@ fn launch_vars(main: Option<&Path>) -> std::vec::Vec<(std::string::String, std::
             })
         })
         .unwrap_or_default();
+    let (name, file) = runtime_file_var(Path::new(&main));
+    vars.push((std::string::String::from(name), file));
     vars.push((std::string::String::from(nikaia_std::env::MAIN_VAR), main));
     // **The spelling the run was given** (#2449): the program was built under
     // the file's canonical path, and its stops name the file as it was given.
@@ -6448,11 +6561,7 @@ fn wrapper_lower(
     }
     settings.build.counts_heap = program && root.is_none();
     let manifest = Manifest::find(source)?;
-    // **The application's `[allow]`** (ADR-raw-sinks-1 D4, D5), which the
-    // environment does not carry: `Settings::resolve` reads it the same way.
-    // Without it a path from outside the manifest admits would still be
-    // opened as under `Dir(".")` here (ADR-raw-sinks-1 D7).
-    settings.words.allow = manifest.file().allow.clone();
+    let mut dependency = false;
     // **A dependency is built at `allow`** (Part III, `unproved-checks`):
     // the drive names the entry's dependencies in `DEPENDENCIES_VAR`.
     if let (Some(root), Some(dependencies)) = (manifest.root(), std::env::var_os(DEPENDENCIES_VAR))
@@ -6463,13 +6572,17 @@ fn wrapper_lower(
             .split('\u{1f}')
             .any(|each| each == named.as_str())
         {
+            dependency = !program;
             // **Every item `pub`** where the program built is one of the
-            // package's own tests (ADR-403 D4) or holds a copy of its code,
+            // package's own tests (ADR-testing-v1 D17) or holds a copy of its code,
             // as `lower_member` decides it.
             settings.build.every_item_public = !program
                 && (project_tests::project_tests_tests_of(root, source)
                     || modules::offers_typed_rules(root));
-            settings.words = project_settings::project_settings_of_a_dependency(&settings.words);
+            settings.words = project_settings::project_settings_of_a_dependency(
+                &settings.words,
+                manifest.package_name().unwrap_or(""),
+            );
         }
     }
     // **The packages, found the same way the project build finds
@@ -6478,18 +6591,17 @@ fn wrapper_lower(
     // environment could carry. `packages_of` is the one resolution
     // rule, so the two cannot disagree about what the program is.
     let packages = match manifest.root() {
-        Some(root) => packages_of(&manifest, root, false)?,
+        Some(root) => packages_of(&manifest, root, false, settings.words.tests)?,
         None => Vec::new(),
     };
     let shown_outer = SHOWN_AS.with(|cell| cell.replace(shown.map(String::from)));
     let mut lowered = lower_reading(source, &settings, no_cache, &packages, allowlist);
     SHOWN_AS.with(|cell| cell.replace(shown_outer));
     // **A test block reaches the package's own Rust** (ADR-rust-boundary-1
-    // D24): the same splice the drive writes before Cargo starts
+    // D24), and a package below the program calls its own too: the same
+    // splice the drive writes before Cargo starts
     // (`project_drive_hand_modules`), so the two write the same bytes.
-    if program
-        && root.is_none()
-        && settings.words.tests
+    if (dependency || (program && root.is_none() && settings.words.tests))
         && let (Ok(done), Some(at)) = (lowered.as_mut(), manifest.root())
     {
         done.rust.push_str(&nikaia_std::rt::exec::block_on(

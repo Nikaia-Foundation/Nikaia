@@ -1,6 +1,6 @@
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
-// crates/nikaia/tests/process_exit.rs
+// crates/nikaia/tests/it/process_exit.rs
 //
 // `process::exit(code)` throws the fatal error `process::Exit`
 // ([ADR-345](../../../docs/specification/adr/adr-345.md)): it travels with

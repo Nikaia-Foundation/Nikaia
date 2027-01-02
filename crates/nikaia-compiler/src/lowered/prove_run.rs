@@ -72,9 +72,36 @@ impl nikaia_std::block::DeepSize for ProveWalked {
     }
 }
 
+pub(crate) fn prove_text_lets(lets: &collections::BTreeMap<i64, String>) -> collections::BTreeMap<i64, String> {
+    lets.iter().map(|__nikaia_tuple5713| {
+        let (at, ty) = __nikaia_tuple5713; let at = nikaia_std::num::value(at);
+        (at, if ::core::convert::AsRef::<str>::as_ref(&(ty)) == ::core::convert::AsRef::<str>::as_ref(&("str")) { String::from("String") } else { nikaia_std::block::Text::from(ty.to_string()) })
+    }).collect()
+}
+
+pub(crate) fn prove_text_callees(callees: &collections::BTreeMap<i64, String>, library: &Ledger) -> collections::BTreeMap<i64, String> {
+    callees.iter().map(move |__nikaia_tuple6115| {
+        let (at, callee) = __nikaia_tuple6115; let at = nikaia_std::num::value(at);
+        (at, prove_text_callee(callee, library))
+    }).collect()
+}
+
+pub(crate) fn prove_text_callee(callee: &str, library: &Ledger) -> String {
+    let method = match callee.strip_prefix("str::") { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(callee.to_string()) };
+    let owned = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method] 8 + nikaia_std::block::room(__nikaia_f0), "String::{}", __nikaia_f0);
+    let view = match library.functions.get(nikaia_std::index::as_text(&callee)) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(callee.to_string()) };
+    let whole = match library.functions.get(nikaia_std::index::as_text(&owned)) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(callee.to_string()) };
+    if !whole.requires.is_empty() || !whole.ensures.is_empty() { return nikaia_std::block::Text::from(callee.to_string()); }
+    let mut lent = view.clone();
+    let mut held = whole.clone();
+    lent.signature = None;
+    held.signature = None;
+    if lent == held { owned } else { nikaia_std::block::Text::from(callee.to_string()) }
+}
+
 #[allow(clippy::too_many_arguments)]
-pub fn prove_comptimes_of(program: &Program, words: &winnow_grammar::InternerContext, values: &collections::BTreeMap<i64, (String, String)>, whole_lets: &collections::BTreeMap<i64, String>, method_callees: &collections::BTreeMap<i64, String>, field_owners: &collections::BTreeMap<i64, String>, outside: &ProverOutside, zero_divisors: &collections::BTreeSet<i64>, arithmetic: &collections::BTreeMap<i64, String>, divisions: &collections::BTreeMap<i64, String>, unfit_numbers: &collections::BTreeSet<i64>, map_indices: &collections::BTreeSet<i64>, failures: ProveFailures) -> ProveComptimes {
-    let mut found = ProveComptimes { by_name: collections::BTreeMap::new(), at: collections::BTreeMap::new(), whole_lets: whole_lets.copy_owned(), method_callees: method_callees.copy_owned(), field_owners: field_owners.copy_owned(), outside: outside.clone(), zero_divisors: zero_divisors.copy_owned(), arithmetic: arithmetic.copy_owned(), divisions: divisions.copy_owned(), unfit_numbers: unfit_numbers.copy_owned(), map_indices: map_indices.copy_owned(), failures };
+pub fn prove_comptimes_of(program: &Program, words: &winnow_grammar::InternerContext, values: &collections::BTreeMap<i64, (String, String)>, whole_lets: &collections::BTreeMap<i64, String>, method_callees: &collections::BTreeMap<i64, String>, field_owners: &collections::BTreeMap<i64, String>, outside: &ProverOutside, zero_divisors: &collections::BTreeSet<i64>, arithmetic: &collections::BTreeMap<i64, String>, divisions: &collections::BTreeMap<i64, String>, unfit_numbers: &collections::BTreeSet<i64>, map_indices: &collections::BTreeSet<i64>, failures: ProveFailures, library: &Ledger) -> ProveComptimes {
+    let mut found = ProveComptimes { by_name: collections::BTreeMap::new(), at: collections::BTreeMap::new(), whole_lets: prove_text_lets(whole_lets), method_callees: prove_text_callees(method_callees, library), field_owners: field_owners.copy_owned(), outside: outside.clone(), zero_divisors: zero_divisors.copy_owned(), arithmetic: arithmetic.copy_owned(), divisions: divisions.copy_owned(), unfit_numbers: unfit_numbers.copy_owned(), map_indices: map_indices.copy_owned(), failures };
     for (at, (below, written)) in values.iter() {
         let at = *at;
         if !prove_whole(below) { continue; }
@@ -193,8 +220,8 @@ pub(crate) fn prove_walked(program: &Program, words: &winnow_grammar::InternerCo
 }
 
 pub fn prove_left_open(walk: &ProverWalk) -> bool {
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walk.held.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple16037| {
-        let (_, how) = __nikaia_tuple16037;
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walk.held.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple17752| {
+        let (_, how) = __nikaia_tuple17752;
         matches!(how, ClaimHeld::AtRunTime(_))
     }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
@@ -393,3 +420,33 @@ pub fn prove_outside(program: &Program, words: &winnow_grammar::InternerContext,
     state.outside
 }
 
+pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut library = Ledger::blank();
+    let mut plain = FnContract::empty();
+    plain.signature = Some(match signature_of("(ref self) -> String") {
+        Ok(value) => value,
+        Err(_error) => { panic("it reads") },
+    });
+    library.functions.insert(String::from("String::clone"), plain.clone());
+    plain.signature = Some(match signature_of("(self: ref String) -> String") {
+        Ok(value) => value,
+        Err(_error) => { panic("it reads") },
+    });
+    library.functions.insert(String::from("str::clone"), plain.clone());
+    match (&(prove_text_callee("str::clone", &library)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "String::clone") { nikaia_std::abort::assertion_failed("assert(prove_text_callee(\"str::clone\", library) == \"String::clone\")", None, &[("prove_text_callee(\"str::clone\", library)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(prove_text_callee("String::clone", &library)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "String::clone") { nikaia_std::abort::assertion_failed("assert(prove_text_callee(\"String::clone\", library) == \"String::clone\")", None, &[("prove_text_callee(\"String::clone\", library)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(prove_text_callee("str::other", &library)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "str::other") { nikaia_std::abort::assertion_failed("assert(prove_text_callee(\"str::other\", library) == \"str::other\")", None, &[("prove_text_callee(\"str::other\", library)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(prove_text_callee("Vec::clone", &library)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "Vec::clone") { nikaia_std::abort::assertion_failed("assert(prove_text_callee(\"Vec::clone\", library) == \"Vec::clone\")", None, &[("prove_text_callee(\"Vec::clone\", library)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    plain.ensures = vec![String::from("result.len() == self.len()")];
+    library.functions.insert(String::from("str::clone"), plain);
+    match (&(prove_text_callee("str::clone", &library)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "str::clone") { nikaia_std::abort::assertion_failed("assert(prove_text_callee(\"str::clone\", library) == \"str::clone\")", None, &[("prove_text_callee(\"str::clone\", library)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    Ok(())
+}
+
+
+/// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
+pub(crate) fn prove_run_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
+    vec![
+        ("prove_run::a_method_of_a_text_and_of_its_view_are_one_to_the_prover", __nikaia_test_0),
+    ]
+}

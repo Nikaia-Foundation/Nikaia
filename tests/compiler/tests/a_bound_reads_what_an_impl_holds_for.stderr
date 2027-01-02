@@ -1,0 +1,33 @@
+error[NK1164]: `say` needs a `Show` here, but `Shelf[T]` isn't one.
+   --> tests/a_bound_reads_what_an_impl_holds_for.nika:48:2
+    |
+ 48 | 	return say(Shelf { item })
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `Show` is implemented for `Shelf[T: Show]`, and `T` isn't declared to be a `Show`.
+    = help: Declare it to be one: `T: Show`.
+error[NK1164]: `say` needs a `Show` here, but `Shelf[Plain]` isn't one.
+   --> tests/a_bound_reads_what_an_impl_holds_for.nika:56:2
+    |
+ 56 | 	println(say(Shelf { item: Plain { n: 1 } }))
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `Show` is implemented for `Shelf[T: Show]`, and `Plain` doesn't implement `Show`.
+    = help: Write `impl Show for Plain { … }`, or pass a type that already has one.
+error[NK1164]: `say` needs a `Show` here, but `Shelf[Shelf[Plain]]` isn't one.
+   --> tests/a_bound_reads_what_an_impl_holds_for.nika:57:2
+    |
+ 57 | 	println(say(Shelf { item: Shelf { item: Plain { n: 1 } } }))
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `Show` is implemented for `Shelf[T: Show]`, and `Plain` doesn't implement `Show`.
+    = help: Write `impl Show for Plain { … }`, or pass a type that already has one.
+error[NK1164]: `say` needs a `Show` here, but `Crate[String]` isn't one.
+   --> tests/a_bound_reads_what_an_impl_holds_for.nika:58:2
+    |
+ 58 | 	println(say(Crate { item: "a" }))
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `Show` is implemented only for `Crate[i64]`.
+    = help: Pass a value of a type `Show` is implemented for, or write the `impl` for every argument.
+4 type errors

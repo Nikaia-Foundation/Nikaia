@@ -200,6 +200,8 @@ pub fn choices_key(words: &ProjectWords, bounds: &BoundsChecks, overflow: &Overf
     let trust = if trusted.is_empty() { String::from("") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trusted] 7 + nikaia_std::block::room(__nikaia_f0), "/trust:{}", __nikaia_f0) };
     let levels = nikaia_std::block::Text::from(words.races.join(","));
     let races = if levels.is_empty() { String::from("") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = levels] 7 + nikaia_std::block::room(__nikaia_f0), "/races:{}", __nikaia_f0) };
+    let allowed = nikaia_std::block::Text::from(words.allow.join(","));
+    let allow = if allowed.is_empty() { String::from("") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = allowed] 7 + nikaia_std::block::room(__nikaia_f0), "/allow:{}", __nikaia_f0) };
     let removed_bounds = match bounds {
         BoundsChecks::Kept => String::from(""),
         _ => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bounds.name()] 22 + nikaia_std::block::room(__nikaia_f0), "/proven-bounds-checks:{}", __nikaia_f0),
@@ -217,7 +219,7 @@ pub fn choices_key(words: &ProjectWords, bounds: &BoundsChecks, overflow: &Overf
     let weakened = nikaia_std::index::or(env::var("NIKAIA_KANI_WEAKEN"), || "".into());
     let kani = if !words.kani { String::from("") } else if weakened.is_empty() { String::from("/kani") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = weakened] 13 + nikaia_std::block::room(__nikaia_f0), "/kani:weaken={}", __nikaia_f0) };
     let view = if words.task_view == "yes" { "/task-view" } else { "" };
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.target, __nikaia_f1 = words.reentrancy_check, __nikaia_f2 = view, __nikaia_f3 = tests, __nikaia_f4 = refuted, __nikaia_f5 = unproved, __nikaia_f6 = checks, __nikaia_f7 = sinks, __nikaia_f8 = environment, __nikaia_f9 = trust, __nikaia_f10 = races, __nikaia_f11 = removed_bounds, __nikaia_f12 = removed_overflow, __nikaia_f13 = skip_free, __nikaia_f14 = library, __nikaia_f15 = cpu, __nikaia_f16 = root, __nikaia_f17 = heap, __nikaia_f18 = open, __nikaia_f19 = kani] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5) + nikaia_std::block::room(__nikaia_f6) + nikaia_std::block::room(__nikaia_f7) + nikaia_std::block::room(__nikaia_f8) + nikaia_std::block::room(__nikaia_f9) + nikaia_std::block::room(__nikaia_f10) + nikaia_std::block::room(__nikaia_f11) + nikaia_std::block::room(__nikaia_f12) + nikaia_std::block::room(__nikaia_f13) + nikaia_std::block::room(__nikaia_f14) + nikaia_std::block::room(__nikaia_f15) + nikaia_std::block::room(__nikaia_f16) + nikaia_std::block::room(__nikaia_f17) + nikaia_std::block::room(__nikaia_f18) + nikaia_std::block::room(__nikaia_f19), "{}/{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6, __nikaia_f7, __nikaia_f8, __nikaia_f9, __nikaia_f10, __nikaia_f11, __nikaia_f12, __nikaia_f13, __nikaia_f14, __nikaia_f15, __nikaia_f16, __nikaia_f17, __nikaia_f18, __nikaia_f19)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.target, __nikaia_f1 = words.reentrancy_check, __nikaia_f2 = view, __nikaia_f3 = tests, __nikaia_f4 = refuted, __nikaia_f5 = unproved, __nikaia_f6 = checks, __nikaia_f7 = sinks, __nikaia_f8 = environment, __nikaia_f9 = trust, __nikaia_f10 = races, __nikaia_f11 = allow, __nikaia_f12 = removed_bounds, __nikaia_f13 = removed_overflow, __nikaia_f14 = skip_free, __nikaia_f15 = library, __nikaia_f16 = cpu, __nikaia_f17 = root, __nikaia_f18 = heap, __nikaia_f19 = open, __nikaia_f20 = kani] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5) + nikaia_std::block::room(__nikaia_f6) + nikaia_std::block::room(__nikaia_f7) + nikaia_std::block::room(__nikaia_f8) + nikaia_std::block::room(__nikaia_f9) + nikaia_std::block::room(__nikaia_f10) + nikaia_std::block::room(__nikaia_f11) + nikaia_std::block::room(__nikaia_f12) + nikaia_std::block::room(__nikaia_f13) + nikaia_std::block::room(__nikaia_f14) + nikaia_std::block::room(__nikaia_f15) + nikaia_std::block::room(__nikaia_f16) + nikaia_std::block::room(__nikaia_f17) + nikaia_std::block::room(__nikaia_f18) + nikaia_std::block::room(__nikaia_f19) + nikaia_std::block::room(__nikaia_f20), "{}/{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6, __nikaia_f7, __nikaia_f8, __nikaia_f9, __nikaia_f10, __nikaia_f11, __nikaia_f12, __nikaia_f13, __nikaia_f14, __nikaia_f15, __nikaia_f16, __nikaia_f17, __nikaia_f18, __nikaia_f19, __nikaia_f20)
 }
 
 pub fn panic_strategy(target: &Target) -> String {
@@ -271,6 +273,8 @@ pub(crate) const PROJECT_SETTINGS_ENVIRONMENT_VAR: &str = "NIKAIA_ENVIRONMENT";
 pub(crate) const PROJECT_SETTINGS_LINK_VAR: &str = "NIKAIA_LINK";
 
 pub(crate) const PROJECT_SETTINGS_TRUST_VAR: &str = "NIKAIA_TRUST";
+
+pub(crate) const PROJECT_SETTINGS_ALLOW_VAR: &str = "NIKAIA_ALLOW";
 
 pub(crate) const PROJECT_SETTINGS_RACES_VAR: &str = "NIKAIA_RACES";
 
@@ -348,6 +352,8 @@ pub fn project_settings_from_env<H: ProjectSettingsHost>(default_target: &str, h
     if !trusted.is_empty() { words.trust = trusted.split("\u{1f}").map(|f| { nikaia_std::block::Text::from(f.to_string()) }).collect::<Vec<_>>(); }
     let levels = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_RACES_VAR), || "".into()); #[allow(unused_mut, clippy::redundant_locals)] let mut words = words;
     if !levels.is_empty() { words.races = levels.split("\u{1f}").map(|f| { nikaia_std::block::Text::from(f.to_string()) }).collect::<Vec<_>>(); }
+    let allowed = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_ALLOW_VAR), || "".into()); #[allow(unused_mut, clippy::redundant_locals)] let mut words = words;
+    if !allowed.is_empty() { words.allow = allowed.split("\u{1f}").map(|f| { nikaia_std::block::Text::from(f.to_string()) }).collect::<Vec<_>>(); }
     Ok(words)
 }
 
@@ -379,10 +385,17 @@ pub fn project_settings_unproved_checks(words: &ProjectWords, flag: Option<&str>
     })
 }
 
-pub fn project_settings_of_a_dependency(words: &ProjectWords) -> ProjectWords {
-    let mut changed = words.clone();
+pub fn project_settings_of_a_dependency(words: &ProjectWords, package: &str) -> ProjectWords {
+    #[allow(unused_mut)] let mut changed = words.clone();
     changed.unproved_checks = String::from("allow");
     changed.tests = false;
+    changed.allow = vec![];
+    if package.is_empty() { return changed; }
+    let theirs = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = package] 1 + nikaia_std::block::room(__nikaia_f0), "{}:", __nikaia_f0); #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed;
+    for word in words.allow.iter() {
+        let key = match word.strip_prefix(&*theirs) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match changed.allow.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |given| { ::core::convert::AsRef::<str>::as_ref(&(given)) == ::core::convert::AsRef::<str>::as_ref(&(key)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { changed.allow.push(nikaia_std::block::Text::from(key.to_string())); }
+    }
     changed
 }
 
@@ -473,6 +486,7 @@ pub fn project_settings_as_env(words: &ProjectWords) -> Vec<(String, String)> {
     let mut env: Vec<(String, String)> = vec![(nikaia_std::block::Text::from(PROJECT_SETTINGS_TARGET_VAR.to_string()), nikaia_std::block::Text::from(words.target.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_REENTRANCY_VAR.to_string()), nikaia_std::block::Text::from(words.reentrancy_check.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_TASK_VIEW_VAR.to_string()), nikaia_std::block::Text::from(words.task_view.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_OPTIMIZATION_VAR.to_string()), nikaia_std::block::Text::from(words.optimization.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_CHECKS_VAR.to_string()), nikaia_std::block::Text::from(words.proven_checks.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_REFUTED_VAR.to_string()), nikaia_std::block::Text::from(words.refuted_claims.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_UNPROVED_VAR.to_string()), nikaia_std::block::Text::from(words.unproved_claims.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_UNPROVED_CHECKS_VAR.to_string()), nikaia_std::block::Text::from(words.unproved_checks.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_RAW_SINKS_VAR.to_string()), nikaia_std::block::Text::from(words.raw_sinks.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_ENVIRONMENT_VAR.to_string()), nikaia_std::block::Text::from(words.environment.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_LINK_VAR.to_string()), nikaia_std::block::Text::from(words.link.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_ARTIFACT_VAR.to_string()), nikaia_std::block::Text::from(words.artifact.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_PREFIX_VAR.to_string()), nikaia_std::block::Text::from(words.symbol_prefix.to_string()))];
     if !words.trust.is_empty() { env.push((nikaia_std::block::Text::from(PROJECT_SETTINGS_TRUST_VAR.to_string()), nikaia_std::block::Text::from(words.trust.join("\u{1f}")))); }
     if !words.races.is_empty() { env.push((nikaia_std::block::Text::from(PROJECT_SETTINGS_RACES_VAR.to_string()), nikaia_std::block::Text::from(words.races.join("\u{1f}")))); }
+    env.push((nikaia_std::block::Text::from(PROJECT_SETTINGS_ALLOW_VAR.to_string()), nikaia_std::block::Text::from(words.allow.join("\u{1f}"))));
     if words.tests { env.push((nikaia_std::block::Text::from(PROJECT_SETTINGS_TESTS_VAR.to_string()), String::from("1"))); }
     match match words.cpu.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),

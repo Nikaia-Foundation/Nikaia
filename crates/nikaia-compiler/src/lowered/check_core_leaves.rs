@@ -1275,7 +1275,7 @@ pub(crate) fn check_core_holes_an_empty_element(state: &CheckState, world: &Chec
         _ => return none,
     };
     let at = check_core_expr_empty_list(state, &name);
-    if at < 0 || state.flow.empty_maps.contains(&at) { return none; }
+    if at < 0 || state.flow.empty_maps.contains(&at) || state.flow.empty_arguments.contains_key(&at) { return none; }
     let held: (String, Span) = match match *nikaia_std::index::get(&state.flow.empty_lists, &at) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -1451,7 +1451,7 @@ pub(crate) fn check_core_lambda<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.flow.at_a_std_lambda = false;
     let first = if !frame.is_empty() { unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.id } else { -1 };
     let depth = state.scope.len() as i64;
-    state.repeats.push(CheckRepeats::a_lambda(depth));
+    state.repeats.push(CheckRepeats::a_lambda(depth, id));
     state.scope.push(frame);
     let saved = state.enter_boundary("lambda");
     let outer_handed: Option<CheckHanded> = match state.handed_over.as_ref() {
@@ -1485,6 +1485,7 @@ pub(crate) fn check_core_lambda<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.handed_over = outer_handed;
     state.leave_boundary(&saved);
     state.scope.pop();
+    state.a_turn_event(CheckTurn::Over(a_lambda_token(id)));
     state.repeats.pop();
     state.flow.last_lambda_first = first;
     state.flow.last_lambda_fails = false;

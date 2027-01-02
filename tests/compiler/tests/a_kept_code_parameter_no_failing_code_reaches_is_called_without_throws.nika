@@ -1,0 +1,24 @@
+// A parameter of code the function keeps is a place (ADR-error-sets-1 D2): where
+// no caller puts code that fails there, the call cannot fail (Part I 7.1,
+// ADR-351 D3) and needs no `throws`, also where its type says `throws` (#5712).
+struct Holder {
+	run: fn(i64) -> i64 throws,
+}
+
+fn kept(keep g: fn(i64) -> i64 throws) -> i64 {
+	let h = Holder { run: g }
+	return g(7) + h.run(8)
+}
+
+fn kept_twice(keep g: fn(String) -> String throws) -> String {
+	let h = [g]
+	let first = g("a")
+	let mut all = first
+	for f in h { all = f(all) }
+	return all
+}
+
+fn main() throws {
+	println(kept(fn(x) { x + 1 }))
+	println(kept_twice(fn(x) { x + "b" }))
+}

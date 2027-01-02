@@ -95,6 +95,15 @@ impl SvStream {
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                 continue;
             }
+            if *unsafe { nikaia_std::proven::read(&steps.kinds, (at) as usize) } == 2 {
+                let id = *(&steps.words[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&steps.starts, (at) as usize) })]);
+                if self.holds(id) { self.drop_entry(id as i64); } else {
+                    self.failed = self.done + at;
+                    self.why = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = id] 62, "delete: entry {}: entry 0 is already deleted", __nikaia_f0);
+                }
+                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+                continue;
+            }
             let step = steps.at(at);
             let why = self.step(inputs, &step);
             if why != "" {
@@ -277,6 +286,25 @@ impl SvLog {
         self.stream.keep = keep;
         self.stream.rich = Some(SvRich { query, checker });
         self.walk = sv_assumes();
+    }
+    pub(crate) fn stream_enrich(&mut self) {
+        if !self.stream.on || self.stream.rich.is_some() { return; }
+        self.stream_take(&SvInputs { clauses: sv_clauses(), xors: vec![] });
+        let mut atoms: Vec<SvAtom> = vec![];
+        for _ in 0..self.atoms as i64 { atoms.push(SvAtom { row: sv_row_constant(0), rel: SvRel::Le }); }
+        let columns: u32 = 0u32;
+        let query = SvQuery { atoms, clauses: vec![], columns, reals: vec![], xors: vec![], apps: vec![] };
+        let mut checker = sv_checker(&query, false);
+        let mut ids: Vec<u32> = vec![];
+        for id in 0..self.stream.place.len() as i64 { ids.push(u32::try_from(id).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))); }
+        checker.replay.entries = self.stream.named(&ids);
+        checker.replay.mark_bare(false);
+        checker.replay.refuted = self.stream.refuted;
+        checker.at = self.stream.done;
+        if self.stream.failed >= 0 { checker.failed = Some(SvVerdict { ok: false, step: self.stream.failed, reason: nikaia_std::block::Text::from(self.stream.why.to_string()) }); }
+        self.stream.place = vec![];
+        self.stream.words = vec![];
+        self.stream.rich = Some(SvRich { query, checker });
     }
     pub(crate) fn stream_due(&self) -> bool { self.stream.on && ((self.steps.words.len() as i64) >= self.stream.keep || (self.steps.len() as i64) >= SV_STREAM_STEPS) }
     pub(crate) fn stream_take(&mut self, inputs: &SvInputs) {

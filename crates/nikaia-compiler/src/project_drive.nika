@@ -100,10 +100,10 @@ pub trait ProjectDriveHost {
 	/// `project_drive_spliced` over its root and its manifest, into the
 	/// crate's `src` with the `lowered` package.
 	fn write_spliced(ref self, src: ref fs::Path, lowered: String) sync throws
-	/// `project_drive_hand_modules` over its root and its manifest: the hand
-	/// root's modules, for a test build to splice in (ADR-rust-boundary-1
-	/// D24).
-	fn hand_modules(ref self) -> String sync
+	/// `project_drive_hand_modules` over member `at`'s root and its manifest:
+	/// the hand root's modules, for a crate without that root to splice in
+	/// (ADR-rust-boundary-1 D24); empty where it has none.
+	fn hand_modules(ref self, at: i64) -> String sync
 	/// The switches file the cache keys on.
 	fn switches_path(ref self) -> fs::Path sync
 	/// `target/nikaia` of the project.
@@ -233,7 +233,7 @@ impl Error for ProjectDriveRefusal {
 	}
 }
 
-/// **Whether this build is a test program's** (ADR-269 D22, ADR-403 D1):
+/// **Whether this build is a test program's** (ADR-testing-v1 D5, D14):
 /// the entry, `members[0]`, is one of the test programs of a package it
 /// depends on, as `nikaia test` builds it from its copy and names the test's
 /// file in `env::current_main` (`project_tests_tests_of`).
@@ -480,18 +480,23 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 			return s.starts_with(member.root)
 				&& !members.iter().any(fn(other) {
 					other.root != member.root
+						&& !project_drive_shares_a_manifest(other)
 						&& other.root.starts_with(member.root)
 						&& s.starts_with(other.root)
 				})
 		}).map(fn(s) { s.clone() }).collect()
 		let entries = host.library_entries(at)
-		libraries_checked(
-			member.name,
-			member.root.join("nikaia.toml"),
-			entries,
-			host.extern_libraries(own),
-		) catch {
-			throw ProjectDriveRefusal::Refused(error.message())
+		// A `crate` directory under its project's manifest is looked at with
+		// the project.
+		if at == 0 || !project_drive_shares_a_manifest(member) {
+			libraries_checked(
+				member.name,
+				member.root.join("nikaia.toml"),
+				entries,
+				host.extern_libraries(own),
+			) catch {
+				throw ProjectDriveRefusal::Refused(error.message())
+			}
 		}
 		let on_macos = (host.host_triple() ?? "").contains("-apple-darwin")
 		let flags = libraries_link_flags(member.name, entries, on_macos) catch {
@@ -566,8 +571,10 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 		// **A test block reaches the package's own Rust** (ADR-rust-boundary-1
 		// D24): the test build is a program crate, so the hand root's modules
 		// are spliced in beside the lowered items.
-		if at == 0 && host.tests_build() && host.rust_library() != null {
-			rust[at] = f"{rust[at]}{host.hand_modules()}"
+		// **And a package below the program calls its own Rust too**: its
+		// generated crate has no hand root either.
+		if at != 0 || (host.tests_build() && host.rust_library() != null) {
+			rust[at] = f"{rust[at]}{host.hand_modules(at)}"
 		}
 	}
 
@@ -637,6 +644,8 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	// is built in is shared and outlives an edit to the compiler, so this
 	// line is what makes the program's crates stale after one - and only
 	// them, not `std` and what is under it, which the compiler never wrote.
+	// The file is this project's own; what a library shared with another
+	// project was lowered with is said by `project_drive_record_lowered_by`.
 	// **And how the C runtime is linked** (ADR-static-link-v1): a changed
 	// `[build] link` relinks the program, and so does an archive replaced
 	// since, whose code is in it.
@@ -1356,6 +1365,9 @@ fn project_drive_cargo_env[H: ProjectDriveHost](
 		env.push(("NIKAIA_PROGRAM_TAG", f"_{host.root_tag()}"))
 	}
 	env.push(("NIKAIA_LINK_FLAGS", link_flags.join("\u{1f}")))
+	let (build, backend) = host.choices()
+	let lowered_by = f"{build}\n{backend}\n{host.compiler()}"
+	env.push((PROJECT_DRIVE_LOWERED_BY.clone(), hash::sha256_hex(lowered_by.bytes().collect())))
 	// Where Cargo put each package by version (ADR-286 D25): the wrapper
 	// reads this build's resolution rather than asking Cargo from inside it.
 	if !fetched.is_empty() {
@@ -1959,7 +1971,12 @@ fn project_drive_publish_stub(file: ref ManifestFile) -> String {
 			out = f"{out}{key} = {text}\n"
 		}
 	}
-	out = f"{out}include = [\"Cargo.toml\", \"lib.rs\", \"nikaia.toml\", \"nikaia.contracts\", \"src/**/*.nika\"]\n\n[lib]\npath = \"lib.rs\"\n\n[workspace]\n\n[dependencies]\n"
+	let mut included = ["Cargo.toml", "lib.rs", "nikaia.toml", "nikaia.contracts", "src/**/*.nika"]
+	for key in project_drive_resources(file) {
+		included.push(f"{key}/**")
+	}
+	let include = included.iter().map(fn(name) { f"{name:?}" }).collect().join(", ")
+	out = f"{out}include = [{include}]\n\n[lib]\npath = \"lib.rs\"\n\n[workspace]\n\n[dependencies]\n"
 	for (key, declared) in file.dependencies.iter() {
 		match declared.cargo {
 			null => {},
@@ -1969,47 +1986,88 @@ fn project_drive_publish_stub(file: ref ManifestFile) -> String {
 	return out
 }
 
+/// The directories of the package whose files `asset(…)` reads (ADR-286 D40).
+fn project_drive_resources(file: ref ManifestFile) -> Vec[String] {
+	return file.directories.iter().filter(fn((_, kind)) { kind == "resources" }).map(fn((key, _)) {
+		directories_key(key)
+	}).collect()
+}
+
 /// **The package as `cargo publish` takes it**, in `target/nikaia/publish/`
 /// under `root`: the stub, its empty `lib.rs`, and copies of `nikaia.toml`,
-/// `nikaia.contracts` and every `.nika` file under `src/`. A copy, so the
+/// `nikaia.contracts`, every `.nika` file under `src/` and every file of a
+/// directory called `resources` (ADR-286 D40); one called `ignore` stays out,
+/// and the copy of the manifest does not name it. A copy, so the
 /// package's own directory gains no `Cargo.toml`; each file is written only
 /// where it changed, and a source no longer there is dropped.
 pub fn project_drive_publishable(root: ref fs::Path, file: ref ManifestFile) throws {
 	let dir = root.join("target").join("nikaia").join("publish")
-	let src = root.join("src")
 	let mut wanted: Vec[(String, String)] = [
 		("Cargo.toml", project_drive_publish_stub(file)),
 		("lib.rs", ""),
 	]
 	for name in ["nikaia.toml", "nikaia.contracts"] {
 		let text = fs::read_to_string(root.join(name), fs::Root::Anywhere) catch { continue }
-		wanted.push((name.clone(), text))
+		let published = if name == "nikaia.toml" { directories_published(text) } else { text }
+		wanted.push((name.clone(), published))
 	}
 	// Each name is opened under the directory it was walked from, and
 	// written under the copy's (ADR-raw-sinks-1 D13).
-	let sources_at = fs::Root::Dir(src.clone())
-	let sources = fs::walk(".", sources_at) catch {
-		throw ProjectDriveRefusal::Failed(f"reading {src.display()}: {error}")
-	}
-	for name in sources.iter() {
-		if (name.extension()?.text_of() ?? "") != "nika" {
-			continue
+	let from = fs::Root::Dir(root.clone())
+	let mut whole = project_drive_resources(file)
+	// A `crate` directory with all it holds, its Rust among it.
+	whole.extend(file.directories.iter().filter(fn((_, kind)) { kind == "crate" }).map(
+		fn((key, _)) { directories_key(key) },
+	))
+	let mut walked: Vec[String] = ["src"]
+	walked.extend(whole.clone())
+	let mut copied: Vec[String] = []
+	for key in walked {
+		let files = fs::walk(key, from) catch {
+			throw ProjectDriveRefusal::Failed(f"reading {root.join(key).display()}: {error}")
 		}
-		let text = fs::read_to_string(name, sources_at) catch { continue }
-		wanted.push((f"src/{name.to_text()}", text))
+		for name in files.iter() {
+			let at = f"{key}/{name.to_text()}"
+			if !copied.contains(at) && (whole.contains(key) || project_drive_published_code(file, at)) {
+				copied.push(at)
+			}
+		}
 	}
 	project_drive_make_dir(dir)
 	let out = fs::Root::Dir(dir)
 	let old = fs::walk("src", out) catch { [] }
 	for name in old.iter() {
 		let at = f"src/{name.to_text()}"
-		if !wanted.iter().any(fn(pair) { pair.0 == at }) {
+		if !copied.contains(at) {
 			fs::remove(at, out) catch {}
 		}
 	}
-	for (name, text) in wanted.iter() {
-		project_drive_written_under(out, name, text)
+	let mut files: Vec[(String, Bytes)] = wanted.iter().map(fn((name, text)) {
+		(name.clone(), text.bytes)
+	}).collect()
+	for name in copied {
+		let bytes = fs::read(name, from) catch {
+			throw ProjectDriveRefusal::Failed(f"reading {root.join(name).display()}: {error}")
+		}
+		files.push((name.clone(), bytes))
 	}
+	for (name, bytes) in files.iter() {
+		project_drive_written_under(out, name, bytes)
+	}
+}
+
+/// Whether the file `at` (`src/model/rows.nika`) is code a published package
+/// carries: a `.nika` file in no directory that holds no code (ADR-286 D40).
+/// One of a directory called `tests` is: a file with `test` blocks names it.
+/// Whether `member` is a `crate` directory (ADR-286 D40) without a manifest of
+/// its own, which has its project's.
+fn project_drive_shares_a_manifest(member: ref ProjectMembersMember) -> bool {
+	return !project_tests_is_file(member.root.join("nikaia.toml"))
+}
+
+fn project_drive_published_code(file: ref ManifestFile, at: ref fs::Path) -> bool {
+	return (at.extension()?.text_of() ?? "") == "nika"
+		&& !directories_left_out(file.directories, at.parent()?.display() ?? "", true)
 }
 
 /// **The library and its header, together where a C build looks**
@@ -2372,7 +2430,7 @@ pub fn project_drive_spliced(
 			}
 			continue
 		}
-		project_drive_written_under(to_at, name, text)
+		project_drive_written_under(to_at, name, text.bytes)
 	}
 	let hand = fs::read_to_string(hand_path, fs::Root::Anywhere) catch {
 		throw ProjectDriveRefusal::Failed(f"reading {hand_path.display()}: {error}")
@@ -2396,8 +2454,14 @@ pub fn project_drive_spliced(
 /// D24): each `mod X;` of the `[rust-library] root` declared with its file's
 /// absolute path, and `native` naming the crate, so the hand Rust that
 /// reaches the lowered items as `crate::native::...` (D23) still compiles.
+/// **Only where the Nikaia code can call it**, through the entries of
+/// `contracts/crate.contracts` (D25): a root that is for the Rust callers
+/// alone (`yaml`'s) names items no other crate declares.
 pub fn project_drive_hand_modules(root: ref fs::Path, file: ref ManifestFile) -> String {
 	let table = file.rust_library ?? return ""
+	if !project_tests_is_file(root.join("contracts").join("crate.contracts")) {
+		return ""
+	}
 	let hand = root.join(table.root ?? "")
 	let text = fs::read_to_string(hand, fs::Root::Anywhere) catch { return "" }
 	let from = hand.parent() ?? return ""
@@ -2414,14 +2478,14 @@ pub fn project_drive_hand_modules(root: ref fs::Path, file: ref ManifestFile) ->
 /// something else.
 /// `project_drive_written` for a `name` under `at`, which exists: the
 /// name stays below the directory it was walked from (ADR-raw-sinks-1 D13).
-fn project_drive_written_under(at: ref fs::Root, name: ref fs::Path, text: String) throws {
+fn project_drive_written_under(at: ref fs::Root, name: ref fs::Path, bytes: Bytes) throws {
 	let parent = name.parent() ?? "."
 	fs::create_dir(parent, at; recursive: true) catch {
 		throw ProjectDriveRefusal::Failed(f"making {at.path().join(parent).display()}: {error}")
 	}
-	let was = fs::read_to_string(name, at) catch { "\u{0}" }
-	if was != text {
-		fs::write(name, at, text) catch {
+	let same = (fs::read(name, at) == bytes) catch { false }
+	if !same {
+		fs::write(name, at, bytes) catch {
 			throw ProjectDriveRefusal::Failed(f"writing {at.path().join(name).display()}: {error}")
 		}
 	}
@@ -2652,7 +2716,8 @@ pub fn project_drive_ran_write(
 /// is neither here nor in the second list of
 /// `tests/compiler/tests/ran_vars_hold_every_read.nika`, each with its reason,
 /// fails that test (#5454).
-comptime PROJECT_DRIVE_RAN_VARS: Array[ref String, 71] = [
+comptime PROJECT_DRIVE_RAN_VARS: Array[ref String, 72] = [
+	"NIKAIA_ALLOW",
 	"NIKAIA_ALLOW_READ_FROM_LIST",
 	"NIKAIA_BOUNDS_COUNT",
 	"NIKAIA_BUILD_ARTIFACT",
@@ -3032,8 +3097,55 @@ pub fn project_drive_wrapper[H: ProjectDriveWrapperHost](host: ref H) -> i32 thr
 			switches => inputs.push(switches),
 		}
 		host.record_dependencies(inputs)
+		project_drive_record_lowered_by(args)
 	}
 	return code
+}
+
+/// The variable that says what a build lowers with: the digest of its
+/// switches and of this compiler's identity.
+comptime PROJECT_DRIVE_LOWERED_BY: ref String = "NIKAIA_LOWERED_BY"
+
+/// **Says in the crate's dependency file what it was lowered with**, as a
+/// variable Cargo compares with its own environment. Projects that depend on
+/// one package share its library in the shared tree (ADR-002 D4), and the
+/// switches file recorded beside it is the one of the project that built it:
+/// the next project, building with `proven-bounds-checks:keep` or with another
+/// compiler, found that file as it was and linked a library without the
+/// checks, or one the compiler before had written (#2154). A build that asked
+/// for no dependency file has none to say it in.
+fn project_drive_record_lowered_by(args: ref Vec[String]) {
+	let lowered_by = env::var(PROJECT_DRIVE_LOWERED_BY) ?? return
+	let depends = project_drive_depends_at(args) ?? return
+	fs::write(
+		depends.below,
+		depends.at,
+		f"# env-dep:{PROJECT_DRIVE_LOWERED_BY}={lowered_by}\n";
+		append: true,
+		create: false,
+	) catch {}
+}
+
+/// The dependency file `rustc` writes for `args`, as Cargo names it, below
+/// the directory it writes to.
+fn project_drive_depends_at(args: ref Vec[String]) -> ProjectDriveRooted? {
+	let mut out_dir: String = ""
+	let mut name: String = ""
+	let mut extra: String = ""
+	for (arg, next) in args.iter().zip(args.iter().skip(1)) {
+		if arg == "--out-dir" {
+			out_dir = next.clone()
+		} else if arg == "--crate-name" {
+			name = next.clone()
+		} else if arg == "-C" && next.starts_with("extra-filename=") {
+			extra = next.strip_prefix("extra-filename=") ?? ""
+		}
+	}
+	if out_dir == "" || name == "" {
+		return null
+	}
+	let dir: fs::Path = out_dir
+	return ProjectDriveRooted { at: fs::Root::Dir(dir), below: f"{name}{extra}.d" }
 }
 
 /// **The dynamic link a static one falls back to** (ADR-static-link-v1 D2):

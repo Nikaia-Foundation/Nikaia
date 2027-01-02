@@ -327,10 +327,16 @@ impl SvSat {
         self.inproc_reserve(nvars);
         self.inproc.merge.begin(nvars);
         self.subst_reserve(nvars);
-        let most = self.inproc_budget() * self.inproc.congr.effort / 1000;
+        let effort = self.inproc.congr.effort;
+        let most = self.inproc_share(effort, self.inproc.congr.ticks);
         let mut w = self.congr_extract(most);
+        for g in w.gates.iter() {
+            let g = *g;
+            if g.kind == SV_CONGR_AND { self.inproc.congr.ands += 1; } else if g.kind == SV_CONGR_XOR { self.inproc.congr.xors += 1; } else { self.inproc.congr.ites += 1; }
+        }
         self.inproc.congr.ticks += w.ticks;
         w.ticks = 0;
+        w.most = self.inproc_share(effort, self.inproc.congr.ticks);
         let fixed = self.trail.len() as i64;
         w.seen = fixed;
         w.begin();
@@ -340,6 +346,7 @@ impl SvSat {
         self.congr_close(&mut w, &mut f);
         self.inproc.congr.ticks += w.ticks;
         w.ticks = 0;
+        w.most = self.inproc_share(effort, self.inproc.congr.ticks);
         let mut merged: i64 = 0;
         if w.some && !self.refuted {
             merged = self.congr_rewrite(&mut w);
@@ -429,10 +436,8 @@ impl SvSat {
         self.book.log.delete(u32::try_from(two).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
         id as i64
     }
-    pub(crate) fn congr_merge(&mut self, w: &mut SvCongrWork, f: &mut SvCongrFacts, a: u32, b: u32) -> bool {
-        if a == b { return false; }
-        let mut units: Vec<(u32, u32)> = vec![];
-        let mut ids: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    #[inline(always)]
+    pub(crate) fn congr_prove_both(&mut self, f: &mut SvCongrFacts, a: u32, b: u32, units: &mut Vec<(u32, u32)>, ids: &mut Vec<u32>) -> bool {
         for (x, y) in [(a ^ 1u32, b), (a, b ^ 1u32)] {
             let lits = match sv_congr_clause(x, y) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let id = self.congr_prove(f, lits.copy_owned());
@@ -444,8 +449,16 @@ impl SvSat {
                 self.refuted = true;
                 return true;
             }
-            if lits.len() == 1 { units.push((*unsafe { nikaia_std::proven::read(&lits, (0) as usize) }, u32::try_from(id).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")))); } else { ids.push_in(u32::try_from(id).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), nikaia_std::block::place::Block); }
+            if lits.len() == 1 { units.push((*unsafe { nikaia_std::proven::read(&lits, (0) as usize) }, u32::try_from(id).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")))); } else { ids.push(u32::try_from(id).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))); }
         }
+        true
+    }
+    pub(crate) fn congr_merge(&mut self, w: &mut SvCongrWork, f: &mut SvCongrFacts, a: u32, b: u32) -> bool {
+        if a == b { return false; }
+        let mut units: Vec<(u32, u32)> = vec![];
+        let mut ids: Vec<u32> = vec![];
+        if !self.congr_prove_both(f, a, b, &mut units, &mut ids) { return false; }
+        if self.refuted { return true; }
         if ids.len() == 2 { self.congr_join(w, a, b, *unsafe { nikaia_std::proven::read(&ids, (0) as usize) }, *unsafe { nikaia_std::proven::read(&ids, (1) as usize) }); } else { self.congr_assign(w, &units); }
         true
     }

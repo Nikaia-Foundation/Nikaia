@@ -198,7 +198,7 @@ fn codegen_key(target: String, key: String) throws {
 }
 
 /// Which of the four shapes a `[dependencies]` entry is (ADR-002 D1,
-/// ADR-286 D15, ADR-registry-1 D10).
+/// ADR-286 D15, ADR-registry-v3 D10).
 pub enum DependencyShape {
 	/// `type = "rust"`: a crate, handed to Cargo without the marker.
 	Rust,
@@ -207,7 +207,7 @@ pub enum DependencyShape {
 	/// `git = "…"` with `rev`: a Nikaia package in a Git repository, fetched
 	/// by Nikaia into its cache and read from there as one by `path`; Cargo
 	/// sees only the path
-	/// ([ADR-registry-1](../../../docs/specification/adr/adr-registry-1.md)
+	/// ([ADR-registry-v3](../../../docs/specification/adr/adr-registry-v3.md)
 	/// D10, decided ahead by the owner 2026-11-29, #2958).
 	Git,
 	/// A version, or a table with `version`: a Nikaia package Cargo finds as
@@ -308,7 +308,7 @@ pub struct ManifestItem {
 	pub machine: bool,
 }
 
-/// **Where a Nikaia package by `git` is** (ADR-registry-1 D10, #2958): the
+/// **Where a Nikaia package by `git` is** (ADR-registry-v3 D10, #2958): the
 /// repository, the commit and the package's directory inside it.
 pub struct ManifestGit {
 	/// `git = "…"`, as written: a URL or a path `git fetch` takes.
@@ -409,9 +409,40 @@ pub struct ManifestFile {
 	/// each key written, `stdout`, `stderr`, `files` or `shared` with `allow`,
 	/// `warn` or `deny`. Only the program's own manifest's is read.
 	pub races: Vec[String],
+	/// **What `[directories]` treats otherwise** (ADR-286 D40): each path and
+	/// its kind, as written. `directories.nika` checks and answers them.
+	pub directories: Vec[(String, String)],
+	/// **The path of this directory in the project it is a `crate` of**
+	/// (`src/ffi`, ADR-286 D40), where that project's `[directories]` says so.
+	pub crate_of: String?,
 	/// The directory the manifest was found in, and therefore the project root.
 	/// `None` when there was no manifest at all.
 	pub root: fs::Path?,
+}
+
+/// **The manifest of a `crate` directory without one of its own** (ADR-286
+/// D40): `file` is the manifest of its project at `project`, whose
+/// dependencies and settings it has, and `path` is the directory's path in
+/// it (`src/ffi`). What is about the project's own crate is left out.
+pub fn manifest_of_a_crate(
+	file: ref ManifestFile,
+	project: ref fs::Path,
+	path: String,
+) -> ManifestFile {
+	let below = path.strip_prefix("src/") ?? path
+	let name = f"{file.name ?? "project"}_{below.replace("/", "_")}"
+	let mut out = file.clone()
+	out.package.insert("name", name.clone())
+	out.name = name
+	out.build = collections::BTreeMap()
+	out.described = null
+	out.features = []
+	out.rust_library = null
+	out.notes = []
+	out.directories = []
+	out.root = project.join(path)
+	out.crate_of = path.clone()
+	return out
 }
 
 /// The manifest of no project: every section empty.
@@ -432,6 +463,8 @@ pub fn manifest_empty() -> ManifestFile {
 		allow: [],
 		trust: [],
 		races: [],
+		directories: [],
+		crate_of: null,
 		root: null,
 	}
 }
@@ -529,6 +562,7 @@ pub fn manifest_parse(items: ref Vec[ManifestItem]) -> ManifestFile throws {
 	manifest.allow = manifest_allow(items)
 	manifest.trust = manifest_trust(items)
 	manifest.races = manifest_races(items)
+	manifest.directories = manifest_directories(items)
 
 	for value in items {
 		if value.section != "build" || value.name.is_empty() || !value.key.is_empty() {
@@ -720,6 +754,20 @@ fn manifest_races(items: ref Vec[ManifestItem]) -> Vec[String] throws {
 /// The keys `[races]` takes (ADR-races-v1 D7).
 fn races_keys() -> Vec[String] {
 	return ["stdout", "stderr", "files", "shared"]
+}
+
+/// **`[directories]`** (ADR-286 D40): each row as it is written, its kind the
+/// word of the value, or the value's text where it is none. Whether the kind
+/// and the directory exist is `directories_refused`'s, which can show the line.
+fn manifest_directories(items: ref Vec[ManifestItem]) -> Vec[(String, String)] {
+	let mut rows: Vec[(String, String)] = []
+	for item in items {
+		if item.section != "directories" || item.name.is_empty() || !item.key.is_empty() {
+			continue
+		}
+		rows.push((item.name.clone(), item.word?.clone() ?? item.text.trim().clone()))
+	}
+	return rows
 }
 
 /// Whether this manifest says anything about how to build.
@@ -957,7 +1005,7 @@ fn git_keys() -> Vec[String] {
 	return ["git", "rev", "subdir"]
 }
 
-/// **A Nikaia package by `git`** (ADR-registry-1 D10, decided ahead by the
+/// **A Nikaia package by `git`** (ADR-registry-v3 D10, decided ahead by the
 /// owner 2026-11-29, #2958): `git` with the whole commit in `rev`, and the
 /// package's directory in `subdir` where it is not the repository's root.
 ///

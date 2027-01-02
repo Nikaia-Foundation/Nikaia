@@ -1,0 +1,6 @@
+use model
+
+fn main() throws {
+	let a = model::Row { id: 1 }
+	println(f"{a.id}")
+}

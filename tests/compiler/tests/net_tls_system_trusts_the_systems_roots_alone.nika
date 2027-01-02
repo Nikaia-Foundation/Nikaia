@@ -1,0 +1,48 @@
+// ADR-net-serve-v1 D7, #668: `net::Tls::system()` is a client's trust in the
+// system's roots and nothing else. A local listener serves a certificate of
+// its own (the committed `tests/compiler/tls/`), which no system root signed:
+// the client with `net::Tls::system()` is refused in its handshake, and the
+// message says it is the certificate that was not accepted. The client with
+// `net::Tls::trusting` of that certificate is answered by the same listener,
+// so the refusal was the trust's and not the listener's. A listener does not
+// take a client's trust, and says so.
+use std::net
+use std::process
+
+// Two connections: the first ends in its handshake, the second is answered.
+fn serve(listener: net::Listener) throws {
+	let mut refused = listener.accept()
+	// The client ends the handshake, which is this read's failure.
+	let _ = refused.read() catch { Bytes([]) }
+	let mut trusted = listener.accept()
+	let asked = trusted.read()
+	trusted.write(f"you said {asked.text()}")
+}
+
+fn main() throws {
+	let repo = process::command("git", ["rev-parse", "--show-toplevel"]).run().stdout.trim().clone()
+	let certificate = f"{repo}/tests/compiler/tls/localhost.cert.pem"
+	let key = f"{repo}/tests/compiler/tls/localhost.key.pem"
+	let listener = net::listen("127.0.0.1:0"; tls: net::Tls::files(certificate, key))
+	let bound = listener.address()
+	let (_, port) = bound.rsplit_once(":") ?? ("", "0")
+	let at = f"localhost:{port}"
+	let server = async(detached) fn { serve(listener) }
+	let system = net::connect(at; within: 10.seconds(), tls: net::Tls::system()) catch {
+		println(f"the system's roots alone: refused: {error}")
+		let mut trusting = net::connect(
+			at; within: 10.seconds(),
+			tls: net::Tls::trusting(certificate),
+		)
+		trusting.write("hello")
+		println(f"trusting the certificate: {trusting.read().text()}")
+		server.join()
+		let wrong = net::listen("127.0.0.1:0"; tls: net::Tls::system()) catch {
+			println(f"as a listener's: refused: {error}")
+			return
+		}
+		println(f"a listener took a client's trust at {wrong.address()}")
+		return
+	}
+	println(f"a certificate no root signed was accepted from {system.peer()}")
+}

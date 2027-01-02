@@ -552,7 +552,7 @@ fn dependency_ledgers(
         let (_, library, _) = tools_library(&dependency.manifest()?)?;
         let name = dependency.name;
         let units: Vec<&crate::parser::Parsed> = parsed.iter().collect();
-        let (own, _) = crate::contracts::infer_package_checked(&units, &library);
+        let (own, _, _) = crate::contracts::infer_package_beside(&units, &[], &[], &library);
         names.insert(name.clone());
         ledgers.push((name, own));
     }
@@ -676,11 +676,17 @@ fn read_tools_package(
     };
     let mut origins = crate::modules::Origins::default();
     for (at, one) in parsed.iter_mut().enumerate() {
-        nikaia_std::node_id::within(ids(paths.len() + at), || {
-            origins.place(one, &paths[at], &texts[at], false);
-            crate::text_tiers::refine_with(one, &beside)
-        });
+        origins.place(one, &paths[at], &texts[at], false);
     }
+    // A file's refining reads `beside` and writes the file alone (#2154).
+    let held: Vec<_> = parsed.iter_mut().map(std::sync::Mutex::new).collect();
+    in_parallel(&order, None, |at| {
+        nikaia_std::node_id::within(ids(paths.len() + at), || {
+            let mut one = held[at].lock().unwrap_or_else(|e| e.into_inner());
+            crate::text_tiers::refine_with(&mut one, &beside)
+        })
+    });
+    drop(held);
     // **One package, one namespace** (ADR-286 D1), as a project's files are.
     let files: Vec<(&Path, &crate::parser::Parsed, &str)> = paths
         .iter()
@@ -762,7 +768,7 @@ fn check_tools_file(
 /// of the tools package, each checked with the package beside it and against
 /// the package's ledger, as `lower-std` checks it. A file the check refuses is
 /// one line, `refused: <path>`. Nothing is written and no cache is read: the
-/// report needs the walk. The `runtime` package and the `std` modules are
+/// report needs the walk (but see `--findings`). The `runtime` package and the `std` modules are
 /// left out.
 ///
 /// **`--asserts` beside it** (#1053 step 9): `bounds_report` and
@@ -770,11 +776,13 @@ fn check_tools_file(
 /// first, then the `check --asserts` one (`check_claims_report`), so that
 /// `scripts/proved.nika` can count the claims left at run time too. The
 /// claims are read as the tools build reads them: an unproved one is
-/// refused (`check_against` refuses it, ADR-380 D1).
+/// refused (`check_against` refuses it, ADR-contracts-v1 D29).
 ///
 /// **`--findings`** (#1625) adds each file's warnings, one line each with
 /// its code (`findings_report`), after the other blocks; a refused file
-/// stays the one `refused:` line.
+/// stays the one `refused:` line. Asked alone, it reads the package's book and
+/// takes the walks this compiler's walker kept, as `lower-std` does (#2154):
+/// no warning needs the walk itself.
 pub fn bounds_tools(
     sysroot: &Sysroot,
     bounds: crate::bounds::BoundsChecks,
@@ -785,6 +793,14 @@ pub fn bounds_tools(
     let paths = tools_sources(&sysroot.tools_dir())?;
     let (sizes, texts, parsed, _) = read_tools_package(&paths)?;
     let manifest = ToolsManifest::of(&sysroot.tools_dir())?;
+    let findings_alone = findings_report && !bounds_report && !asserts_report;
+    let book = match manifest.path.as_deref().and_then(Path::parent) {
+        Some(root) if findings_alone => {
+            walk_as_ours(sysroot);
+            Some(crate::proofs::Book::read(root))
+        }
+        _ => None,
+    };
     let (_, mut library, _) = tools_library(&manifest)?;
     let (packages, theirs) = dependency_ledgers(&sysroot.tools_dir())?;
     for (name, ledger) in &theirs {
@@ -799,9 +815,15 @@ pub fn bounds_tools(
     // Each file proved in its place, as `lower-std` does: a reason names the
     // file a call stands in (#5216).
     let files = paths.iter().cloned().zip(texts.iter().cloned()).collect();
-    let (mut own, _) = crate::proofs::with_units(files, || {
-        crate::contracts::infer_package_checked(&units, &library)
-    });
+    let infer = || {
+        crate::proofs::with_units(files, || {
+            crate::contracts::infer_package_beside(&units, &[], &[], &library)
+        })
+    };
+    let (mut own, _, _) = match book {
+        Some(book) => crate::proofs::with_book(book, infer).0,
+        None => infer(),
+    };
     for (name, ledger) in theirs {
         nikaia_compiler::ledger_ops::absorb_into(
             &mut own,
@@ -853,7 +875,7 @@ pub fn bounds_tools(
                 bounds,
                 overflow,
                 through_loops,
-                // The tools refuse an unproved claim (ADR-380 D1).
+                // The tools refuse an unproved claim (ADR-contracts-v1 D29).
                 false,
             ));
         }
@@ -1193,7 +1215,8 @@ fn lower_package_in_book(
     // copies is not a type `std` copies, and the package lowered its own
     // methods lending it (`a_ledger_copies` reads `library`), so a caller
     // seeing it in `library` handed `Provenance` where `&Provenance` was
-    // asked. The inference reads it in `library`, as `modules.nika` does.
+    // asked. The inference reads it in `library`, as `modules.nika` does, but
+    // for its proofs, which the check takes (#5143).
     let checking_library = library.clone();
     for (name, ledger) in &ledgers {
         nikaia_compiler::ledger_ops::absorb_into(
@@ -1263,7 +1286,13 @@ fn lower_package_in_book(
                 // the book's rules seeds are read by their file (#3399).
                 let files = paths.iter().cloned().zip(texts.iter().cloned()).collect();
                 let (inferred, checked) = crate::proofs::with_units(files, || {
-                    crate::contracts::infer_package_parallel(&units, &proved_as, &library)
+                    crate::contracts::infer_package_parallel(
+                        &units,
+                        &proved_as,
+                        &library,
+                        &checking_library,
+                        &ledgers,
+                    )
                 });
                 timer.lap("ledger");
                 // **The package's trust, asked once** (ADR-010 D9, #581): the
@@ -1302,7 +1331,8 @@ fn lower_package_in_book(
         }
         // **The package's call graphs, worked out once** (#1279): they are
         // the same for every file, read over all of them against `own`.
-        let graphs = nikaia_compiler::emit_contracts::emit_contracts_package_graphs(&views, &own);
+        let graphs =
+            nikaia_compiler::emit_contracts::emit_contracts_package_graphs(&views, &own, None);
         timer.lap("graphs");
         // **Each file's declarations and the package's tables, by name**
         // (#1909): a file's key reads what its text names of them
@@ -1517,19 +1547,19 @@ fn lower_package_in_book(
                 std::time::Duration::ZERO,
             );
         }
-        // A file lowered with its tests as functions holds functions the
-        // package's graphs were not drawn over, so its own are drawn.
-        let file_graphs = tests.is_none().then_some(&graphs);
+        // The package's graphs answer for a file lowered with its tests as
+        // functions too: nothing calls a test, so none lies on a cycle.
+        let file_graphs = Some(&graphs);
         // The package's map seeds, read by the first file the cache does not
-        // answer; a file lowered with its tests reads its own in the emitter.
-        let file_seeds = tests.is_none().then(|| {
-            seeds.get_or_init(|| {
-                crate::emit::seeds::Seeds::read_with(
-                    &units,
-                    &nikaia_compiler::emit_tables::emit_tables_described_maps(&described),
-                )
-            })
+        // answer; a file lowered with its tests adds its own to them.
+        let package_seeds = seeds.get_or_init(|| {
+            crate::emit::seeds::Seeds::read_with(
+                &units,
+                &nikaia_compiler::emit_tables::emit_tables_described_maps(&described),
+            )
         });
+        let tested_seeds = tests.is_some().then(|| package_seeds.with_tests(lowers));
+        let file_seeds = Some(tested_seeds.as_ref().unwrap_or(package_seeds));
         let lowered = crate::emit::emit_std_items_against_at(
             lowers,
             &beside,
@@ -1667,6 +1697,7 @@ fn with_tests_as_functions(
         &mut again.program.items,
         &source,
         0,
+        false,
         &mut |text| interner.intern_string(text),
     );
     let titles: Vec<String> = found.into_iter().map(|(title, _)| title).collect();
@@ -1905,6 +1936,24 @@ fn stands(package: &Path) -> Result<bool> {
     Ok(package.is_dir())
 }
 
+/// The walks of this run are kept, and taken, as this compiler's own walker's,
+/// where `sysroot` holds the walker it was built from (`walker_digest.nika`,
+/// ADR-prover-loops-v1 D19, #4715).
+fn walk_as_ours(sysroot: &Sysroot) {
+    let named = block_on(nikaia_compiler::walker_digest::walker_named(
+        &Crates(sysroot.root().to_path_buf()),
+        &Layout::user_cache_dir().join("walker"),
+        &Host,
+        env!("NIKAIA_SOURCES"),
+        nikaia_compiler::LOWERED_DIGEST,
+        env!("NIKAIA_RUSTC_VERSION"),
+        include_str!("../../../Cargo.lock"),
+    ));
+    if let Some(walker) = named {
+        crate::bounds::walk_as(walker);
+    }
+}
+
 /// Re-lower every Nikaia module in the sysroot's `std`, writing the `.rs` beside
 /// the `.nika`. Returns the files that changed.
 ///
@@ -1918,14 +1967,7 @@ pub fn lower_std(sysroot: &Sysroot) -> Result<Vec<PathBuf>> {
     let mut lowered: Vec<(PathBuf, String)> = Vec::new();
     // **Which walker this compiler holds, read before anything is written**
     // (ADR-prover-loops-v1 D19, #4715): the walks an earlier pass kept.
-    if let Some(walker) = nikaia_compiler::walker_digest::walker_named(
-        &Crates(sysroot.root().to_path_buf()),
-        env!("NIKAIA_SOURCES"),
-        nikaia_compiler::LOWERED_DIGEST,
-        env!("NIKAIA_COMPILER"),
-    ) {
-        crate::bounds::walk_as(walker);
-    }
+    walk_as_ours(sysroot);
     let cache = LoweredBefore::open();
     for nika in sysroot.std_modules()? {
         let key = cache.key("module", std::slice::from_ref(&nika));

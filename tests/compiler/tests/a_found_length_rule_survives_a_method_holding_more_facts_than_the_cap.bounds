@@ -1,5 +1,5 @@
 bounds in tests/a_found_length_rule_survives_a_method_holding_more_facts_than_the_cap.nika: 1 indexes, 1 proved; 301 operations, 300 proved
-    14  x + 1   checked: a parameter no precondition bounds, of a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14): an `assert` at the top of the function makes it one (ADR-269 D5)
+    14  x + 1   checked: a parameter no precondition bounds, of a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14): an `assert` at the top of the function makes it one (ADR-contracts-v1 D4)
     20  t += 1  proved
     21  t += 1  proved
     22  t += 1  proved

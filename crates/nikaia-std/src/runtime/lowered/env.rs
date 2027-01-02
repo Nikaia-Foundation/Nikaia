@@ -7,9 +7,11 @@ pub const MAIN_VAR: &str = "NIKAIA_MAIN";
 
 pub const SHOWN_VAR: &str = "NIKAIA_SHOWN";
 
+pub const RUNTIME_FILE_VAR: &str = "NIKAIA_RUNTIME_FILE";
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn launcher_var(name: &str) -> bool { name == EXE_VAR || name == MAIN_VAR || name == SHOWN_VAR }
+pub fn launcher_var(name: &str) -> bool { name == EXE_VAR || name == MAIN_VAR || name == SHOWN_VAR || name == RUNTIME_FILE_VAR }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -79,7 +81,7 @@ pub fn merged(inherited: &[Bytes], clear: bool, remove: &[Bytes], set: &[Bytes],
     }
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match set.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (j, name) = __nikaia_item; 
-        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match set.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(j + 1); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |s| { same_name(name, s, windows) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { kept.push(inherited.len() as i64 + j); }
+        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match set.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(j, 1) }); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |s| { same_name(name, s, windows) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { kept.push(unsafe { nikaia_std::proven::add::<i64>(inherited.len() as i64, j) }); }
     } } } }
     kept
 }

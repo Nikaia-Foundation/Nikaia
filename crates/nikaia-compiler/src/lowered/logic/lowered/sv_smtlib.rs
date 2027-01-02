@@ -728,7 +728,7 @@ impl SvSmtReader {
         let mut columns: Vec<String> = vec![];
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, a) = __nikaia_item; 
-            let boolean = *(&fun.args[nikaia_std::index::at(i)]) == "Bool";
+            let boolean = *unsafe { nikaia_std::proven::read(&fun.args, (i) as usize) } == "Bool";
             let column = match (boolean, a.clone()) {
                 (true, SvVal::Formula(id)) => self.bool_column(id),
                 (false, SvVal::Lin(ref l)) => {

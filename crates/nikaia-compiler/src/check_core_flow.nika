@@ -1312,7 +1312,9 @@ fn check_core_flow_variant_set(
 	let mut set: Vec[i64] = []
 	let parts: Vec[MatchPattern] = check_core_flow_variant_values(pattern) ?? return set
 	let key = check_core_flow_variant_key(state, world, pattern, typed)
-	let types: Vec[Ty] = state.variant_parts[key]?.clone() ?? return set
+	let declared: Vec[Ty] = state.variant_parts[key]?.clone() ?? return set
+	let bound = state.arguments_of(world, typed)
+	let types: Vec[Ty] = declared.iter().map(fn(ty) { substitute(ty, bound) }).collect()
 	if types.len() != parts.len() {
 		return set
 	}
@@ -1845,6 +1847,24 @@ fn check_core_flow_types_nothing(pattern: ref MatchPattern) -> bool sync {
 		MatchPattern::Otherwise => true,
 		MatchPattern::Path(segments) => segments.len() == 1,
 		else => check_core_flow_a_null_pattern(pattern),
+	}
+}
+
+/// Whether `pattern` gives no name to anything of what is matched, so that
+/// the arm says nothing of its type.
+fn check_core_flow_binds_nothing(pattern: ref MatchPattern) -> bool sync {
+	return match pattern {
+		MatchPattern::RestNamed(_) => false,
+		MatchPattern::Path(segments) => segments.len() > 1,
+		MatchPattern::List(parts) => parts.iter().all(fn(part) { check_core_flow_binds_nothing(part) }),
+		MatchPattern::Or(parts) => parts.iter().all(fn(part) { check_core_flow_binds_nothing(part) }),
+		MatchPattern::Tuple { parts, .. } => parts
+			.iter()
+			.all(fn(part) { check_core_flow_binds_nothing(part) }),
+		MatchPattern::Named { fields, .. } => fields
+			.iter()
+			.all(fn(field) { check_core_flow_binds_nothing(field.pat) }),
+		else => true,
 	}
 }
 
@@ -2640,6 +2660,7 @@ fn check_core_flow_arm[H: CheckHost](
 	}
 	let reads_from = state.reads_on_paths.len() as i64
 	let gives_from = state.gives.len() as i64
+	let seq_from = state.read_seq
 	state.scope.push(frame)
 	state.branch.push((choice, taken))
 	state.an_arm_opens(id_of(arm.body) as i64)
@@ -2737,6 +2758,7 @@ fn check_core_flow_arm[H: CheckHost](
 			parts,
 			handed_from,
 			gives_from,
+			seq_from,
 			span.start as i64,
 			if leaves { span.end as i64 } else { null },
 		)
@@ -2813,10 +2835,12 @@ fn check_core_flow_subject_taken(
 	// **A boxed field is opened in the arm that takes a part out of it**
 	// (ADR-246 D2, #4875): nothing moves out through the box itself.
 	let boxed = state.facts.boxed_reads.contains(read) && !state.facts.boxed_moves.contains(read)
+	let opened = check_core_flow_taking_arms(state, key, moved)
 	if boxed && !retaken {
 		state.facts.opened_arms.insert(key, moved)
 	}
-	state.flow.taking_in = check_core_flow_taking_arms(state, key)
+	state.flow.arm_takings.insert(key, opened.clone())
+	state.flow.taking_in = opened
 	if subject.contains(".") {
 		let seq = state.read_seq
 		state.hands_over_path(
@@ -2833,24 +2857,74 @@ fn check_core_flow_subject_taken(
 	state.flow.taking_in = []
 }
 
-/// The arms that take the subject apart where the arm `key` does: itself, or
-/// those of the `match` in there that take the part it lends them (#4875).
-fn check_core_flow_taking_arms(state: CheckState, key: i64) -> Vec[i64] {
-	let mut out: Vec[i64] = []
-	let mut pending: Vec[i64] = [key]
-	while pending.len() > 0 {
-		let arm = pending.pop() ?? break
-		if !state.facts.retaken_names.contains_key(arm) {
-			out.push(arm)
-			continue
-		}
+/// Where the arm `key` takes the subject apart, each as `flow.arm_opens` has
+/// it: at itself, or in the arms of the `match` in there that take the part it
+/// lends them (#4875).
+///
+/// **An arm that only matches its parts again takes them where an arm in there
+/// does** (#6035): `null => {}` leaves the subject whole, also where the
+/// lowering binds the part by value. It is gone from the outer arm on, so a
+/// value the subject is given between the two is a new one.
+fn check_core_flow_taking_arms(
+	state: CheckState,
+	key: i64,
+	moved: ref collections::BTreeSet[String],
+) -> Vec[(i64, Vec[(i64, i64)])] sync {
+	let mut out: Vec[(i64, Vec[(i64, i64)])] = []
+	let own = state.flow.arm_opens.get(key)?.clone() ?? return out
+	if state.facts.retaken_names.contains_key(key) {
 		for (inner, around) in state.facts.retaken_arms {
-			if around == arm && inner != arm {
-				pending.push(inner)
+			if around == key && inner != key {
+				out.extend(state.flow.arm_takings.get(inner)?.clone() ?? continue)
 			}
+		}
+		return out
+	}
+	for name in moved {
+		let inside = check_core_flow_taken_inside(state, key, name) ?? return [own]
+		for (_, under) in inside {
+			out.push((own.0, under))
 		}
 	}
 	return out
+}
+
+/// Where the arms of the one `match` over the part `name`, all the arm `key`
+/// does with it, take it; `null` where the arm does anything else with it.
+fn check_core_flow_taken_inside(
+	state: CheckState,
+	key: i64,
+	name: String,
+) -> Vec[(i64, Vec[(i64, i64)])]? sync {
+	let frame = state.scope.last() ?? return null
+	let mut part: i64 = -1
+	for local in frame {
+		if local.name == name {
+			part = local.id
+		}
+	}
+	let mut reads = 0
+	for read in state.reads_on_paths {
+		if (read.binding ?? -1) == part {
+			reads += 1
+		}
+	}
+	if part < 0 || reads != 1 {
+		return null
+	}
+	for inner in state.flow.part_matches {
+		if inner.arm != key || inner.name != name || inner.repeats != state.repeats.len() as i64 {
+			continue
+		}
+		let mut out: Vec[(i64, Vec[(i64, i64)])] = []
+		for (value, body, _) in state.flow.part_takers {
+			if value == inner.value {
+				out.extend(state.flow.arm_takings.get(body)?.clone() ?? return null)
+			}
+		}
+		return if out.is_empty() { null } else { out }
+	}
+	return null
 }
 
 /// **A part matched again, and taken by some of the arms in there only**
@@ -3076,6 +3150,13 @@ fn check_core_flow_match[H: CheckHost](
 	} else {
 		(-1, (String(), Span { start: 0, end: 0 }))
 	}
+	// **Arms that bind nothing say nothing of a type's open parameter**
+	// (ADR-generic-enums-v1 D2).
+	let open_argument = if arms.iter().all(fn(arm) { check_core_flow_binds_nothing(arm.pattern) }) {
+		check_core_stmt_an_open_argument(state, world, value)
+	} else {
+		(-1, (String(), Span { start: 0, end: 0 }))
+	}
 	let mut on = check_core_expr(state, world, host, value, span)
 	// **A choice a `match` is over is lent** (ADR-views-v5 D5, #5761).
 	if is_a_choice(value) {
@@ -3083,6 +3164,9 @@ fn check_core_flow_match[H: CheckHost](
 	}
 	if untyped_null.0 >= 0 {
 		state.flow.empty_lists.insert(untyped_null.0, untyped_null.1.clone())
+	}
+	if open_argument.0 >= 0 {
+		state.flow.empty_lists.insert(open_argument.0, open_argument.1.clone())
 	}
 	state.flow.read_a_map = outer_read || state.flow.read_a_map
 	// **A name an enclosing arm bound** (`match_on_a_lent_name.rs`): where that arm
@@ -3871,11 +3955,9 @@ fn check_core_flow_try_catch[H: CheckHost](
 	// A `join` in it is under this `catch` (ADR-async-v7 D40).
 	let task_held = state.flow.task_held
 	state.flow.task_held = false
-	let ways_from = state.ways_out.len() as i64
-	state.may_be_passed_by()
+	let guard = state.a_guard_opens()
 	let answers = check_core_expr(state, world, host, guarded_expr, span)
-	state.flow.passed_by.pop()
-	state.failures_reach_the_handler(ways_from)
+	let handler_under = state.a_guard_ends(guard)
 	state.flow.task_held = task_held
 	state.flow.task_probe = probing
 	for task in past {
@@ -4039,7 +4121,7 @@ fn check_core_flow_try_catch[H: CheckHost](
 	} else {
 		null
 	}
-	state.may_be_passed_by()
+	state.flow.passed_by.push(handler_under)
 	let handled = check_core_block(state, world, host, handler)
 	state.flow.passed_by.pop()
 	let mut fallback_set: collections::BTreeSet[String] = collections::BTreeSet()

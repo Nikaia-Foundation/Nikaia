@@ -1,0 +1,53 @@
+error[NK2105]: You're using `p.s` again, but it was passed to `store`, which keeps it, in an earlier turn of the loop.
+   --> tests/a_part_read_before_the_next_turn_gives_it_back_is_refused.nika:19:3
+    |
+ 19 | 		all.push(f"[{p.s}]")
+    |   ^
+    ...
+ 21 | 		store(p.s, all)
+    |         --- `p.s` is taken here, in an earlier turn
+    |
+    = note: `p.s` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = note: `p.s` is given a new value, but not on every path from there to here.
+    = help: If both need it, hand over a copy: `p.s.clone()`.
+error[NK2105]: You're using `p.s` again, but it was bound to `s` by a `let`, in an earlier turn of the loop.
+   --> tests/a_part_read_before_the_next_turn_gives_it_back_is_refused.nika:29:4
+    |
+ 29 | 			all.push(f"<{p.s}>")
+    |    ^
+    ...
+ 32 | 		let s = p.s
+    |           --- `p.s` is taken here, in an earlier turn
+    |
+    = note: `p.s` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = note: `p.s` is given a new value, but not on every path from there to here.
+    = help: If both need it, hand over a copy: `p.s.clone()`.
+error[NK2105]: You're using `p.s` again, but it was passed to `store`, which keeps it, in an earlier turn of the loop.
+   --> tests/a_part_read_before_the_next_turn_gives_it_back_is_refused.nika:40:2
+    |
+ 40 | 	while !p.s.is_empty() && k < 5 {
+    |  ^
+    ...
+ 42 | 		store(p.s, all)
+    |         --- `p.s` is taken here, in an earlier turn
+    |
+    = note: `p.s` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = note: `p.s` is given a new value, but not on every path from there to here.
+    = help: If both need it, hand over a copy: `p.s.clone()`.
+error[NK2105]: You're using `s` again, but it was passed to `store`, which keeps it, in an earlier turn of the loop.
+   --> tests/a_part_read_before_the_next_turn_gives_it_back_is_refused.nika:51:3
+    |
+ 51 | 		all.push(f"<{s}>")
+    |   ^
+    ...
+ 53 | 		store(s, all)
+    |         - `s` is taken here, in an earlier turn
+    |
+    = note: `s` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = note: `s` is given a new value, but not on every path from there to here.
+    = help: If both need it, hand over a copy: `s.clone()`.
+

@@ -1,4 +1,4 @@
-// What `std` hands on it does not copy (ADR-400 D1 counts it): each count
+// What `std` hands on it does not copy (ADR-testing-v1 D11 counts it): each count
 // of `mem::allocations()` is read before and after one operation and printed
 // only after both, since printing may allocate. A control that does copy
 // shows the count moves. These were Rust tests of `concat.rs`,

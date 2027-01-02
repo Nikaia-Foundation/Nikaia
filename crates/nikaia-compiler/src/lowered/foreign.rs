@@ -70,7 +70,10 @@ pub(crate) fn trait_paths(item: &Item, names: &winnow_grammar::InternerContext) 
     let mut out: Vec<String> = vec![];
     match item {
         Item::Fn { generics, .. } => { bounds_into(generics, names, &mut out); },
-        Item::Trait { generics, .. } => { bounds_into(generics, names, &mut out); },
+        Item::Trait { generics, requires, .. } => {
+            bounds_into(generics, names, &mut out);
+            bounds_into(requires, names, &mut out);
+        },
         Item::Impl { trait_name, bounds, generics, .. } => {
             let trait_name = *trait_name;
             match trait_name {
@@ -460,7 +463,7 @@ pub fn foreign_own_published(own: &ProjectMembersOwnRust) -> Vec<CheckFinding> {
         let mut end: i64 = 0;
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match lines.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, text) = __nikaia_item; 
-            if at as i64 + 1 == line {
+            if unsafe { nikaia_std::proven::add::<i64>(at as i64, 1) } == line {
                 end = start + text.trim_end().as_bytes().len() as i64;
                 break;
             }

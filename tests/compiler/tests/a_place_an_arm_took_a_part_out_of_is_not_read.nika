@@ -1,0 +1,40 @@
+// Between the arm that took `s` out of `p` and the new `p`, nothing reads the
+// place: it holds the stand-in (#6015, ADR-views-v5 D23).
+
+struct P {
+	s: String,
+	n: i64,
+}
+
+fn store(keep x: String, mut all: Vec[String]) {
+	all.push(x)
+}
+
+fn make(k: i64) -> String {
+	return f"k{k}"
+}
+
+fn the_part(mut p: P, mut all: Vec[String]) {
+	match p {
+		P { s, n } => store(s, all),
+	}
+	all.push(f"<{p.s}>")
+	p = P { s: "z", n: 2 }
+}
+
+fn beside_it(mut p: P, mut all: Vec[String]) {
+	match p {
+		P { s, n } => store(s, all),
+	}
+	all.push(f"<{p.n}>")
+	p = P { s: "z", n: 2 }
+}
+
+fn main() throws {
+	let mut all: Vec[String] = []
+	let mut p = P { s: "a", n: 1 }
+	the_part(p, all)
+	let mut of_beside_it = P { s: "a", n: 1 }
+	beside_it(of_beside_it, all)
+	println(all.join(","))
+}

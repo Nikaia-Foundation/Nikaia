@@ -1,0 +1,70 @@
+// **A list or map in a field of what an arm bound, drained in the body, is
+// moved out of the parameter** (ADR-views-v5 D1), as the part itself is. The
+// function had only lent the value, and the build stopped at the Rust.
+use std::collections
+
+struct Bag {
+	more: Vec[String],
+	counts: collections::HashMap[String, i64],
+	sorted: collections::BTreeMap[String, i64],
+}
+
+struct Box {
+	bag: Bag,
+}
+
+enum Held {
+	Full(Bag),
+	Boxed(Box),
+	Empty,
+}
+
+fn bag() -> Bag {
+	let mut counts: collections::HashMap[String, i64] = collections::HashMap()
+	counts.insert("x", 1)
+	let mut sorted: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	sorted.insert("y", 2)
+	sorted.insert("z", 3)
+	return Bag { more: ["a", "b"], counts, sorted }
+}
+
+fn all(h: Held) -> String {
+	let mut said = ""
+	match h {
+		Held::Full(b) => {
+			for w in b.more.drain() {
+				said = said + w
+			}
+			for (k, v) in b.counts.drain() {
+				said = said + f" {k}{v}"
+			}
+			for (k, v) in b.sorted.drain() {
+				said = said + f" {k}{v}"
+			}
+		}
+		Held::Boxed(c) => {
+			for w in c.bag.more.drain() {
+				said = w + said
+			}
+		}
+		Held::Empty => said = "none",
+	}
+	return said
+}
+
+// Only read, the part stays lent.
+fn count(h: Held) -> i64 {
+	return match h {
+		Held::Full(b) => b.more.len(),
+		Held::Boxed(c) => c.bag.more.len(),
+		Held::Empty => 0,
+	}
+}
+
+fn main() throws {
+	let full = Held::Full(bag())
+	println(f"{count(full)}")
+	println(all(full))
+	println(all(Held::Boxed(Box { bag: bag() })))
+	println(all(Held::Empty))
+}

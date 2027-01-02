@@ -1,5 +1,5 @@
 // #4611: `tools/registry -- publish` refuses a commit no branch of the
-// manifest's repository holds, since nobody could fetch it (ADR-registry-1 D2).
+// manifest's repository holds, since nobody could fetch it (ADR-registry-v3 D2).
 // A commit a branch went on from is held by it: the next check speaks then,
 // and after it the build, which `--locked` stops where no lockfile is committed.
 use std::env
@@ -24,7 +24,7 @@ fn copy_tool(repo: String, tmp: ref fs::Root) throws {
 	fs::create_dir("tool/src", tmp; recursive: true)
 	let manifest = fs::read_to_string("nikaia.toml", tool)
 	fs::write("tool/nikaia.toml", tmp, manifest.replace("\"../../packages/", f"\"{repo}/packages/"))
-	for name in ["src/main.nika", "src/index.nika", "src/publish.nika", "src/check.nika", "src/workflows.nika", "src/pages.nika", "src/search.nika"] {
+	for name in ["src/main.nika", "src/index.nika", "src/publish.nika", "src/check.nika", "src/workflows.nika", "src/pages.nika", "src/search.nika", "src/facts.nika"] {
 		fs::write(f"tool/{name}", tmp, fs::read_to_string(name, tool))
 	}
 }

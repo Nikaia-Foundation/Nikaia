@@ -364,7 +364,7 @@ pub mod meta {
     // A `catch { fallback }` on a call is lowered a `match` with an `Err`
     // arm that hands back the fallback (`runtime/net.nika`'s tests, #4136).
     clippy::manual_unwrap_or,
-    // A literal of a type with rules (ADR-369) is bound to the type's name,
+    // A literal of a type with rules (ADR-contracts-v1) is bound to the type's name,
     // its first letter small, which a failure shows (`mapTable`).
     non_snake_case
 )]
@@ -416,7 +416,16 @@ pub mod runtime {
     clippy::new_without_default,
     // An `if` inside a `match` arm is lowered as it is written (`error.nika`'s
     // `found_width`), as in the compiler crate's list.
-    clippy::collapsible_match
+    clippy::collapsible_match,
+    // `context.nika`: what a field held is taken out through the lowering's
+    // `mem::replace`, and a `return` at the end of a body stays written.
+    clippy::mem_replace_option_with_none,
+    clippy::needless_return,
+    // A lifetime the emitter names for a view, a lambda it writes around one
+    // call, and a `*` it writes on a place that is reached through a `ref`.
+    clippy::needless_lifetimes,
+    clippy::redundant_closure,
+    clippy::explicit_auto_deref
 )]
 pub mod parser_runtime {
     include!("../../../packages/parser-generator/runtime/lowered.rs");
@@ -441,7 +450,7 @@ pub mod prelude {
     // import to say so.
     pub use crate::abort::panic;
     // **How a false `assert` prints its operands**
-    // ([ADR-269](../../../docs/specification/adr/adr-269.md) D2): the emitter
+    // ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md) D1): the emitter
     // writes `.shown()` on each, and a method needs its trait in scope.
     pub use crate::abort::{ShownByDebug as _, ShownByNothing as _};
     // **A pause of a gated group's main line** (ADR-async-v7 D37): the
@@ -474,7 +483,7 @@ pub mod prelude {
     pub use crate::collections;
     pub use crate::env;
     // The calling thread's memory, `mem::allocations()` and `mem::usage()`
-    // (ADR-400).
+    // (ADR-testing-v1).
     pub use crate::graphemes::TextGraphemes as _;
     pub use crate::mem;
     // A text in a normalisation form, `s.normalized(form)` (ADR-320 D10).

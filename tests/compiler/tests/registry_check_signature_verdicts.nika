@@ -1,5 +1,5 @@
 // #4610: what `tools/registry -- check` says of the signature of a version's
-// tag (ADR-registry-1 D5): `wait` with the date for a key that signed no
+// tag (ADR-registry-v3 D5): `wait` with the date for a key that signed no
 // version of the package before, `merge` once that time is over or where the
 // key did, and `refuse` for a key that is not the author's, an author who is no
 // owner, a tag without a signature and an entry that names another key.
@@ -25,7 +25,7 @@ fn copy_tool(repo: String, tmp: ref fs::Root) throws {
 	fs::create_dir("tool/src", tmp; recursive: true)
 	let manifest = fs::read_to_string("nikaia.toml", tool)
 	fs::write("tool/nikaia.toml", tmp, manifest.replace("\"../../packages/", f"\"{repo}/packages/"))
-	for name in ["src/main.nika", "src/index.nika", "src/publish.nika", "src/check.nika", "src/workflows.nika", "src/pages.nika", "src/search.nika"] {
+	for name in ["src/main.nika", "src/index.nika", "src/publish.nika", "src/check.nika", "src/workflows.nika", "src/pages.nika", "src/search.nika", "src/facts.nika"] {
 		fs::write(f"tool/{name}", tmp, fs::read_to_string(name, tool))
 	}
 }

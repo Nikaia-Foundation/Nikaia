@@ -1,0 +1,15 @@
+use model
+
+pub struct Row { pub text: String }
+
+pub fn describe(row: ref Row) -> String {
+	return f"shown {row.text}{ending()}"
+}
+
+pub fn of_model(row: ref model::Row) -> Row {
+	return Row { text: f"of {model::describe(row)}" }
+}
+
+fn ending() -> String {
+	return "!"
+}

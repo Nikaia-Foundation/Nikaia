@@ -219,7 +219,8 @@ impl SvSat {
         self.inproc_reserve(nvars);
         self.inproc.sweep.begin(nvars);
         self.inproc.merge.begin(nvars);
-        self.inproc.sweep.small.limit = self.inproc.sweep.small.ticks + self.inproc_budget() * self.inproc.sweep.effort / 1000;
+        let spent = self.inproc.sweep.small.ticks;
+        self.inproc.sweep.small.limit = spent + self.inproc_share(self.inproc.sweep.effort, spent);
         for l in 0..unsafe { nikaia_std::proven::mul::<i64>(2, nvars) } {
             let r = self.inproc.sweep.represent(u32::try_from(l).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
             if *(&self.inproc.gone[nikaia_std::index::at(((l) as u64 / 2).cast_signed())]) || *(&self.inproc.gone[nikaia_std::index::at(sv_sat_var(r))]) { { let __nikaia_stored = u32::try_from(l).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")); (self.inproc.sweep.repr)[(l) as usize] = __nikaia_stored; } }

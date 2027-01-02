@@ -11,7 +11,7 @@ Counted with callgrind (valgrind 3.22, instructions), allocation profiles
 with DHAT, on commit e9d6d76e0 (the driver's binary `target/bins/e9d6d76e0d02/nikaia`,
 the `fast` profile, 2026-12-05). Another allocator is swapped in under the same
 binary with `LD_PRELOAD`: Rust's `System` calls `malloc`, so the binary,
-its `Counting` wrapper (ADR-400 D1) and the output stay the same; every row
+its `Counting` wrapper (ADR-testing-v1 D11) and the output stay the same; every row
 below printed the same bytes as its glibc row. jemalloc is Ubuntu's
 `libjemalloc.so.2`; mimalloc 2.1.7 is the C source of the
 `libmimalloc-sys-0.1.39` crate, `gcc -O3 -shared -DMI_MALLOC_OVERRIDE src/static.c`.

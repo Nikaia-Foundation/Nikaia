@@ -280,7 +280,11 @@ impl CheckState {
             _ => return false,
         };
         if segments.len() < 2 { return false; }
-        let head = view.unaliased(&view.text(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }));
+        let written = view.text(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) });
+        let head = nikaia_std::index::or(match *nikaia_std::index::get(&view.aliases, &written) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || written.into());
         let used = imports_exactly(view, &head);
         if !(used || self.modules.contains(nikaia_std::index::as_text(&head))) || self.std_modules.contains(nikaia_std::index::as_text(&head)) { return false; }
         let prefix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0);
@@ -411,7 +415,7 @@ pub(crate) fn item_placeholder_of_enum(view: &ParsedView<'_, '_, '_, '_, '_, '_,
 pub(crate) fn item_enum_placeholder_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Option<String> {
     for item in view.items.iter() {
         let found: Option<String> = match &item.node {
-            Item::Enum { name: declared, variants, .. } => { let declared = *declared; if view.text(declared) == name { item_placeholder_of_enum(view, name, variants) } else { None } },
+            Item::Enum { name: declared, generics, variants, .. } => { let declared = *declared; if generics.is_empty() && view.text(declared) == name { item_placeholder_of_enum(view, name, variants) } else { None } },
             _ => None,
         };
         if found.is_some() { return std::convert::identity(found); }
@@ -420,6 +424,7 @@ pub(crate) fn item_enum_placeholder_in(view: &ParsedView<'_, '_, '_, '_, '_, '_,
 }
 
 pub(crate) fn item_placeholder_of_contract(name: &str, contract: &TypeContract) -> Option<String> {
+    if !contract.params.is_empty() { return None; }
     let mut best: Option<String> = None;
     let mut best_size: i64 = -1;
     for variant in contract.variants.iter() {
@@ -554,8 +559,7 @@ impl CheckState {
         let suffix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0);
         let shape = written == "Struct" || written == "Enum" || written == "Fn";
         let mut declared = !shape && (written == "Error" || written == "Drop" || written == "Cleanup" || written == "Fatal" || written == "Eq" || written == "Ord" || written == "Hash" || written == "Iterator");
-        declared = declared || item_has_trait(world.own, written, &suffix) || item_has_trait(world.library, written, &suffix) || declares_a_type(view, written) || imports_a_package(view, written) || self.foreign_names.contains(nikaia_std::index::as_text(&written));
-        for other in world.beside.iter() { if declares_a_type(other, written) { declared = true; } }
+        declared = declared || item_has_trait(world.own, written, &suffix) || item_has_trait(world.library, written, &suffix) || declares_a_type(view, written) || imports_a_package(view, written) || self.foreign_names.contains(nikaia_std::index::as_text(&written)) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match world.beside.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |other| { declares_a_type(other, written) }) { __nikaia_found = true; break; } } __nikaia_found } } });
         if declared { return; }
         let mut because: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 178 + nikaia_std::block::room(__nikaia_f0), "An `impl` can name a trait declared with `trait {} {{ … }}` in this program or a package it uses, or one of `Error`, `Drop`, `Cleanup`, `Fatal`, `Eq`, `Ord`, `Hash` and `Iterator`.", __nikaia_f0);
         let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = written] 68 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Declare `trait {}`, or name the package that declares it: `package::{}`.", __nikaia_f0, __nikaia_f1);
@@ -570,9 +574,8 @@ impl CheckState {
         let head = view.unaliased(head);
         let prefix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0);
         let mut declared = self.structs.contains_key(nikaia_std::index::as_text(&head)) || self.enums.contains_key(nikaia_std::index::as_text(&head));
-        for other in world.beside.iter() { if declares_a_type(other, &head) { declared = true; } }
         declared = declared || self.grammars.contains_key(nikaia_std::index::as_text(&head)) || self.variant_owner.contains_key(nikaia_std::index::as_text(&head)) || self.type_parameters.contains_key(nikaia_std::index::as_text(&head)) || self.opaque_handles.contains(nikaia_std::index::as_text(&head)) || self.foreign_names.contains(nikaia_std::index::as_text(&head)) || world.own.types.contains_key(nikaia_std::index::as_text(&head)) || world.library.types.contains_key(nikaia_std::index::as_text(&head)) || self.modules.contains(nikaia_std::index::as_text(&head)) || self.std_modules.contains(nikaia_std::index::as_text(&head));
-        declared = declared || item_ledger_has(world.own, &prefix) || item_ledger_has(world.library, &prefix) || imports_a_package(view, &head);
+        declared = declared || item_ledger_has(world.own, &prefix) || item_ledger_has(world.library, &prefix) || imports_a_package(view, &head) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match world.beside.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |other| { declares_a_type(other, &head) }) { __nikaia_found = true; break; } } __nikaia_found } } });
         if declared { return; }
         let mut heads: Vec<String> = vec![];
         heads.reserve(self.std_modules.iter().size_hint().0); for m in self.std_modules.iter() { heads.push(nikaia_std::block::Text::from(m.to_string())); }
@@ -695,7 +698,7 @@ pub(crate) fn item_held_through(generic: &ItemGeneric<'_>, member: &Type, at: &P
     if !member.generics.is_empty() { return; }
     for k in 0..generic.params.len() as i64 {
         if *unsafe { nikaia_std::proven::read(&generic.params, (k) as usize) } == name {
-            item_held_inline(at, (&arguments[(k) as usize]), generics, out);
+            item_held_inline(at, unsafe { nikaia_std::proven::read(&arguments, (k) as usize) }, generics, out);
             return;
         }
     }
@@ -757,9 +760,9 @@ pub(crate) fn item_leafed_enums(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, 
     for file in files.iter() {
         for item in file.items.iter() {
             match &item.node {
-                Item::Enum { name, variants, .. } => {
+                Item::Enum { name, generics, variants, .. } => {
                     let name = *name;
-                    if item_has_a_leaf(variants) { leafed.insert(file.text(name)); } else { others.insert(file.text(name)); }
+                    if generics.is_empty() && item_has_a_leaf(variants) { leafed.insert(file.text(name)); } else { others.insert(file.text(name)); }
                 },
                 Item::Struct { name, .. } => {
                     let name = *name;
@@ -802,6 +805,16 @@ pub(crate) fn item_contain_themselves(files: &[ParsedView<'_, '_, '_, '_, '_, '_
                         names.reserve(params.iter().size_hint().0); for p in params.iter() { names.push(file.text(p.name)); }
                         let mut members: Vec<Type> = vec![];
                         members.reserve(fields.iter().size_hint().0); for f in fields.iter() { members.push(f.ty.clone()); }
+                        generics.insert(file.text(name), ItemGeneric { file: file.clone(), params: names, members });
+                    }
+                },
+                Item::Enum { name, generics: params, .. } => {
+                    let name = *name;
+                    if !params.is_empty() {
+                        let mut names: Vec<String> = vec![];
+                        names.reserve(params.iter().size_hint().0); for p in params.iter() { names.push(file.text(p.name)); }
+                        let mut members: Vec<Type> = vec![];
+                        for held in item_members_of(file, &item.node) { members.push(held.ty.clone()); }
                         generics.insert(file.text(name), ItemGeneric { file: file.clone(), params: names, members });
                     }
                 },

@@ -12,7 +12,7 @@ records now in the history, with new numbers;
 [ADR-prover-found-facts-v1](adr-prover-found-facts-v1.md) (what the compiler
 finds about data and across calls),
 [ADR-prover-refusals-v1](adr-prover-refusals-v1.md) (what a build refuses) ·
-[ADR-269](adr-269.md) D5 (a precondition is an `assert` at the top), D9-D10 (what the prover reads),
+[ADR-contracts-v1](adr-contracts-v1.md) D4 (a precondition is an `assert` at the top), D9-D10 (what the prover reads),
 [ADR-270](adr-270.md) D1 (Fourier-Motzkin in the logic layer), D5 (a check is dropped only on a certificate its checker accepts), D19-D23 (`nikaia.proofs`),
 [ADR-collections-v4](adr-collections-v4.md) D13 (an assignment's value is computed before the place it writes),
 [ADR-prover-stated-facts-v1](adr-prover-stated-facts-v1.md) (`ensures`), [ADR-375](adr-375.md) D5
@@ -122,7 +122,7 @@ until something may change the path:
   branch or a `select` arm that sees the root. Where the walk cannot tell, the
   fact is dropped, as [ADR-prover-found-facts-v1](adr-prover-found-facts-v1.md) D1 drops a list's bound.
 
-A precondition (ADR-269 D5) may read a path from a parameter, and a caller
+A precondition (ADR-contracts-v1 D4) may read a path from a parameter, and a caller
 proves it as it proves any other.
 
 Scanners keep a cursor and a buffer in one value (`self.at + 1 <
@@ -393,7 +393,7 @@ the walk reads the path as that value from there on, as it reads a `let mut`
 after `n = e`, until the next thing D3 names may change it again. A path that
 a `mut self` method writes is therefore a name of the walk in that method, not
 only where the body never changes it: before the first write it holds what it
-held at entry (with the type's rule, ADR-369 D3), and after each write what
+held at entry (with the type's rule, ADR-contracts-v1 D20), and after each write what
 was written.
 
 ```nika
@@ -406,7 +406,7 @@ impl T {
 ```
 
 A method that writes its type's fields is where a rule is broken and made
-good again (ADR-369 D2); a walk that forgets the path at the write proves no
+good again (ADR-contracts-v1 D19); a walk that forgets the path at the write proves no
 rule a growing table keeps.
 
 ### D16 — An `unsafe` block is walked with what is known where it stands.
@@ -437,7 +437,7 @@ reaches its memory; a walk that starts that block blind proves none of them.
 
 ## 3. Consequences
 
-* The walk is a second client of the solver beside `assert` (ADR-269), with
+* The walk is a second client of the solver beside `assert` (ADR-contracts-v1), with
   queries of its own shape: more facts, mutable counters, lengths that move,
   and bounds on a list's values beside its length.
 * Part III, the `optimization` paragraph (`30-nikaia-tooling.md`), gains: "every length

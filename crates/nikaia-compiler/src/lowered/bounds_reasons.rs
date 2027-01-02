@@ -131,7 +131,7 @@ pub(crate) fn a_field_path(expr: &Expr) -> bool {
     }
 }
 
-pub(crate) fn counter_field() -> String { String::from("a field no rule of its type bounds: the walk finds `a <= b` only of two private fields a method compares (ADR-369 D4, #1681), and a count of work done has none (#1531)") }
+pub(crate) fn counter_field() -> String { String::from("a field no rule of its type bounds: the walk finds `a <= b` only of two private fields a method compares (ADR-contracts-v1 D21, #1681), and a count of work done has none (#1531)") }
 
 pub(crate) fn names_read(expr: &Expr, words: &winnow_grammar::InternerContext) -> Vec<String> {
     let mut names: Vec<String> = vec![];
@@ -179,7 +179,7 @@ pub(crate) fn binding_named(names: &[String], args: &[FnArg], body: &Block, inde
             for arg in args.iter() {
                 if words.resolve(arg.name) == name {
                     if callers { return not_proved_by_callers(name); }
-                    return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = gate] 105 + nikaia_std::block::room(__nikaia_f0), "a parameter no precondition bounds, of {}: an `assert` at the top of the function makes it one (ADR-269 D5)", __nikaia_f0);
+                    return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = gate] 114 + nikaia_std::block::room(__nikaia_f0), "a parameter no precondition bounds, of {}: an `assert` at the top of the function makes it one (ADR-contracts-v1 D4)", __nikaia_f0);
                 }
             }
         }
@@ -283,13 +283,13 @@ pub(crate) fn pattern_binds(block: &Block, name: &str, words: &winnow_grammar::I
     false
 }
 
-pub(crate) fn reason_fixed() -> String { String::from("a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would") }
+pub(crate) fn reason_fixed() -> String { String::from("a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-contracts-v1 D4) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would") }
 
 pub(crate) fn reason_from_the_end() -> String { String::from("an index counted back from the list's end, with no fact that the list holds that many: a guard on its length would") }
 
-pub(crate) fn reason_field_index() -> String { String::from("an index held in a field, which no rule of its type bounds against the list's length: a found rule between two fields (ADR-369 D4) would") }
+pub(crate) fn reason_field_index() -> String { String::from("an index held in a field, which no rule of its type bounds against the list's length: a found rule between two fields (ADR-contracts-v1 D21) would") }
 
-pub(crate) fn reason_field_floor() -> String { String::from("an index held in a field, which its loop's guard bounds below the list's length and no rule of its type keeps at or above 0: a found floor of the field (ADR-369 D4) would") }
+pub(crate) fn reason_field_floor() -> String { String::from("an index held in a field, which its loop's guard bounds below the list's length and no rule of its type keeps at or above 0: a found floor of the field (ADR-contracts-v1 D21) would") }
 
 pub(crate) fn reason_call() -> String { String::from("a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)") }
 
@@ -390,7 +390,7 @@ pub(crate) fn scope_of(block: &Block, name: &str, site: u32, at: i64, words: &wi
             scope.at = i;
             if walks_as(&each.node, name, words) && !in_statement_expr(&each.node, site) {
                 scope.from = i;
-                scope.to = i + 1;
+                scope.to = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
                 scope.bound = true;
                 return scope;
             }

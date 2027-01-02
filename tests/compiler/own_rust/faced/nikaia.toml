@@ -1,0 +1,12 @@
+# A package whose hand-written root is for its Rust callers alone, as
+# `packages/yaml`'s is: no `contracts/crate.contracts`, so its Nikaia calls none
+# of it, and a program that depends on it takes none of it in.
+[package]
+name = "faced"
+version = "0.1.0"
+
+[build]
+artifact = "rust-library"
+
+[rust-library]
+root = "rust/lib.rs"

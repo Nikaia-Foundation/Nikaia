@@ -84,7 +84,7 @@ rules above bring in the *Runs* table, then decide on more agents at once.
   graph, not deliberation. Deliberate where a design choice is open, and then
   stop and report it instead of guessing.
 * **The supervisor writes the briefs** (owner, 2026-11-01: the architect role
-  is removed; [`supervisor.md`](supervisor.md), *Briefs and reports*).
+  is removed; [`supervisor.md`](supervisor.md)).
 * **Architecture goes to one Opus agent on high effort, read-only, with a
   question and a page limit** (the plans of 2026-10-11 cost 7-21 M each, a
   fraction of one long build agent). It returns a decision and ordered steps;

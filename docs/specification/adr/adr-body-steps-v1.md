@@ -1,0 +1,304 @@
+# ADR-body-steps-v1: A Body Is One Table of Numbered Rows - the Parser Writes It, Each Later Pass Fills Open Cells, Nothing Is Rebuilt, a Small Checker Confirms the Cells, and Rust Is Written From the Rows
+
+**Status:** Accepted
+**Date:** December 28, 2026
+**Answers:** whether who owns a value and what looks into it is worked out
+once and read by checks and emitter alike, and in which form a body goes
+through the compiler
+([#6154](https://github.com/Nikaia-Foundation/Nikaia/issues/6154),
+alternative E; owner, 2026-12-28: the goal is the finished solution, not a
+trial, and the parser writes the final form itself, with no tree and no form
+in between)
+**Related:** [ADR-proven-lowerings-v1](adr-proven-lowerings-v1.md) (the
+emitter's table, which D9 extends to every row);
+[ADR-prover-graph-v1](adr-prover-graph-v1.md) D1 (the prover's fact program
+of a function, which D10 has made from the rows);
+[ADR-grammar-syntax-v1](adr-grammar-syntax-v1.md) D18 (a grammar has no state;
+D4 adds an output that a rule writes and cannot read);
+[ADR-views-v5](adr-views-v5.md) and [ADR-tether-v1](adr-tether-v1.md) (the
+rules for views and kept values, which do not change);
+`docs/formal-semantics.md` (what a proof about the compiler needs)
+
+## 1. Question
+
+A Nikaia program does not write who frees a value or who borrows it; the
+compiler finds it out. The checks, the emitter and the memory optimisations
+all need the answer, and each walks the source tree and works out its part.
+Where two parts disagree, or a part has no case for a construct, a correct
+looking program ends in an internal error.
+
+What is the one place that knows, who confirms that it is right, and in which
+form does a body go through the compiler, so that nothing is built twice?
+
+## 2. How others do it
+
+* **Rust** parses to a tree, makes a second tree for names and types, and from
+  that a small form (MIR), on which it checks borrows and from which it
+  generates code.
+* **Swift** writes ownership into its intermediate form (OSSA) and verifies
+  the form after passes.
+* **CompCert** lets untrusted code search for a register allocation and a
+  proved checker accept it.
+* **Koka and Lean 4** derive freeing and reuse from one ownership analysis
+  over a small core language.
+* **Zig and Carbon** keep trees and instructions in flat arrays with numbers
+  instead of pointers. Zig makes
+  [untyped instructions from the tree](https://mitchellh.com/zig/astgen) and
+  [typed ones from those](https://mitchellh.com/zig/sema);
+  [Carbon](https://docs.carbon-lang.dev/toolchain/docs/check/) checks a parse
+  tree into typed instructions.
+* **[Simple](https://github.com/SeaOfNodes/Simple)**, a teaching compiler, has
+  no tree: its parser writes the final graph.
+* **[Co-dfns](https://aplwiki.com/wiki/Co-dfns)** holds a program as columns
+  and makes every pass an operation on whole columns.
+
+All of them that check ownership do it on a form smaller than the language.
+Nikaia takes that; CompCert's split of search and check; numbers and columns
+instead of pointers; and the parser that writes the final form.
+
+## 3. Decision
+
+### D1 - A body is one table of numbered rows, and the parser writes it.
+
+A body is what stands in a function, method, closure, test, bench, grammar
+action, default value or measure. It has one form from the parser to the
+emitter: a table whose rows are the steps the body does. There is no tree of
+expressions and statements, and no second form behind it.
+
+* A row is known by its number. Rows are numbered from the start of their
+  body, so that a change in one function leaves the numbers of the others.
+* A row stands after the rows it is made from, and a block is the range of
+  rows directly before the row that uses it. One pass forwards sees every part
+  before its whole; one pass backwards sees every whole before its parts.
+* Blocks and loops stay nested as written; there are no jumps.
+* A row carries its place in the source and the construct it comes from.
+* Types, names and texts are kept once and referred to by number.
+
+Declarations (a struct's fields, an enum's cases, a trait's methods, a
+signature) are records of their own and point to the rows of their bodies.
+
+### D2 - What the parser cannot know is an open cell, and a cell is filled once.
+
+What a name means, what a call calls, a row's type, the conversion at its
+position, whether a value is read, copied, moved or looked into, whether a
+call can fail or pause, and which values end at a row are **cells** beside the
+rows. Each kind of cell is one column, indexed by the row's number.
+
+* A cell is open or filled. A filled cell is never changed.
+* Each column has one pass that fills it. No other table is keyed by a row or
+  by a place in the source.
+* A filled cell names the rule it follows from: an entry of D4 or D9, or a
+  section of the specification.
+* A cell that is open where its pass ends is an error at that row: the
+  program's, with a reason in the user's words, or the compiler's own. An
+  unknown type is such a cell.
+* A pass that has to try or repeat does so in memory of its own and fills the
+  cell when it has decided. A type of which a part is known refers to an open
+  cell for the rest.
+
+### D3 - There are ten kinds of row.
+
+| Row | Meaning |
+|---|---|
+| make | a new value |
+| use | a place is used; the cell *how* says read, copy, move, look or change |
+| set | a place gets a value: `let`, an assignment, a part of a pattern |
+| call | a callee runs; the cell *callee* says which, and its ledger line says what it does to its arguments |
+| branch | one of several blocks, by a condition or a pattern |
+| loop | a block again |
+| leave | out of a block, a loop or the function: `break`, `continue`, `return`, `throw` |
+| start | a task begins and takes or borrows values |
+| wait | the task's result is there; what it borrowed is free again |
+| block | the rows before it belong together; values of the block end here |
+
+* Operators, casts, an index and the parts of a formatted text are calls or
+  uses. A call such as `map` or `sort` stays one `call`.
+* The end of a value is not a row: the parser does not know it. The cell *ends
+  here* lists the values that end at a row.
+* Places and views are numbered; a set of facts is a row of bits.
+* **A value with several origins is one place with one `set` per origin.** In
+  `Full(A(v) | B(v)) | Half(C(v))` the name `v` is one place with one number,
+  and three `set` rows give it its value, one in each alternative. Every use
+  in the arm points to the place, never to a row. So each cell is still filled
+  once: the cells belong to the rows, and there are three rows. The same holds
+  for the value of an `if`, a `match`, a `catch` or a `??`, for the values a
+  loop leaves with, and for a variable assigned in several branches.
+* **Exactly one of the `set` rows of a pattern runs.** Two rules on names give
+  that, at every depth: the alternatives of an `|` set the same names
+  (`NK1155`), and parts that stand side by side set different ones (`NK1433`).
+  A name found again in another alternative is therefore the same place; a
+  name found again side by side is the error. The parser writes the
+  alternatives as they stand and does not multiply them out, so the rows grow
+  with the source.
+* In a pattern the tests of an alternative come first, then its `set` rows,
+  then the guard. If the guard says no, the next alternative that fits is
+  tried. A guard only looks at the names; a value moves when the arm is taken.
+
+An eleventh kind is a change of this list: each kind costs a case in every
+reader and in the proof of D11.
+
+### D4 - One table says which rows a construct stands for.
+
+The table is Nikaia data in the compiler's source with one entry per
+construct of the language: each kind of expression, statement, pattern,
+operator and part of a formatted text. A grammar's own patterns have a table
+of the same shape. An entry holds the construct, its rows, which of their
+cells are open, and the section of the specification that says so.
+
+* The actions of the compiler's grammar write rows through these entries only.
+* A construct without an entry stops the compiler's own build.
+* A rule of a grammar can write into the **output** of its grammar. Writing
+  only appends. A rule that fails takes back what it wrote, by cutting the
+  output to its length before. No rule can read the output, so what a rule
+  accepts still depends on the input alone.
+* What a call does is its callee's ledger line. A line that does not say what
+  a result which can look into something looks into is an error at that
+  function, in `std` as in a program.
+
+**Not known never counts as harmless**: no reader has a case "anything else".
+
+### D5 - A pass reads only columns that are filled before it.
+
+The compiler has one list of its columns: for each its pass and the columns
+that pass reads. The list has no circle; one that has, or a pass that reads a
+column it does not name, stops the compiler's own build.
+
+So the type check cannot read who owns what: it needs rows, names and
+declarations, and it goes over a body once.
+
+### D6 - Rows are never rebuilt; what is put in is appended.
+
+What a pass finds out is a cell. Where the program itself grows, new rows are
+appended as a block of their own, and an open cell of the row they belong to
+points to it. This happens for:
+
+* the defaults of a call and the order of its arguments,
+* the content of an embedded language,
+* a named function used as a step of a chain,
+* a construct whose meaning depends on what a name means, such as `f[T](x)`
+  and `list[i](x)`,
+* a loop unrolled at build time,
+* the result of a run at build time.
+
+A copy of a function made for one call shares the rows and has columns of its
+own.
+
+### D7 - One computation finds who owns a value and what looks into it.
+
+It goes over a function's rows until nothing changes: who owns, who looks into
+what, what is read later, which value ends where. The sets of facts are finite
+and only grow, so it ends, and the order does not matter. Then it fills its
+cells.
+
+A place with several `set` rows has one type and one stored form; origins that
+disagree in the type are refused where they stand, and origins that disagree
+in the form only are brought to one. What the place may look into is what any
+of its origins looks into. What ends is decided in each origin on its own.
+
+Between functions only the ledger line counts. Callees go first; functions
+that call each other in a circle are worked out together. Functions that do
+not depend on each other can run side by side, and a function whose rows and
+callees' lines are unchanged keeps its columns.
+
+The coarser fact is the default. What it cannot decide is refused with a
+reason in the user's words, never written and left to Rust.
+
+### D8 - A small separate checker confirms the cells.
+
+It searches nothing. It goes over the rows once and confirms that the cells
+fit each row, that no value is used after it moved or ended, and that none is
+changed under a view that is still read. It confirms that on every way to a
+use its place was set, and by a pattern exactly once. It shares no code with
+D7. Its refusal is an error of the compiler, names the row, and comes before
+Rust is asked.
+
+Its rules are at least as strict as Rust's for the form the emitter writes.
+Rust's own check stays on; where it refuses what the checker accepted, an
+entry or a rule is wrong and is corrected there.
+
+### D9 - The emitter writes Rust from the rows and their cells.
+
+Its forms are entries of the table of ADR-proven-lowerings-v1, extended from
+the operations that drop a check to every kind of row. It decides nothing
+about ownership: whether a value is moved, copied, borrowed or reused stands
+in the cells.
+
+### D10 - The provers and the other facts read the rows too.
+
+What a function touches, throws, whether it can pause or panic, its recursion
+and its order are columns. The prover's fact program (ADR-prover-graph-v1 D1)
+is made from the rows.
+
+### D11 - What has to be proved is named, and what is not proved is listed.
+
+1. For each entry of D4: the rows mean what the specification says the
+   construct means.
+2. Once: cells the checker accepts exclude use after the end of a value and
+   change under a view. This is one theorem over the ten kinds of row.
+3. For each entry of D9: the Rust written does what the row says.
+
+The search of D7 needs no proof. An obligation without a proof stands on a
+list in the repository that may only shrink.
+
+### D12 - Finished is a number, and an old part is deleted, not kept.
+
+A tool counts what still stands outside this record: constructs without an
+entry, tables keyed by the source tree, files that read the tree, `std` lines
+that do not say what their result looks into, expressions without a type,
+obligations without a proof. It runs in the pre-push checks. While the part of
+this record that replaces a kind of code does not exist yet, a new piece of
+that kind needs a written line in the tool's list saying which step of the
+roadmap ([#6155](https://github.com/Nikaia-Foundation/Nikaia/issues/6155))
+takes it in. Once that part exists, its count may not rise.
+
+A part has moved when the old code is deleted. Two ways to the same fact
+stand side by side only while they are compared, and never decide both.
+
+While readers of the old tree remain, the tree is made from the rows of a body
+when such a reader asks for it, and its nodes carry the numbers of the rows.
+The rows lose nothing, so this is possible, and it is how that is tested: over
+every file of the repository, the tree made from the rows is the tree the old
+grammar gives. With the last such reader the tree is deleted.
+
+## 4. Consequences
+
+* A body is written once and never copied into another form.
+* A new construct cannot be added without saying what it does to values.
+* A new optimisation is a reader of columns that are there and confirmed.
+* What was checked is what is written: checks and emitter read one form.
+* Every answer of the compiler can say which rule it follows from.
+* A program accepted or refused today can be answered differently. Each such
+  difference is decided by the specification, not by which side is newer.
+* The emitter's move does not change the output: `lower-std` writes the same
+  bytes before and after, except where the old bytes were the defect.
+* The compiler has to parse with its own grammar first
+  ([#4784](https://github.com/Nikaia-Foundation/Nikaia/issues/4784)): the Rust
+  grammar is not taught to write rows.
+* Every part of the compiler that reads a body changes, the type check
+  included. While the tree is still made from the rows, and while two ways are
+  compared, `nikaia check` costs more.
+
+## 5. What this does not decide
+
+* The rules of the language for views, kept values and tasks. They stay as
+  their records say.
+* How a grammar writes its output. ADR-grammar-syntax-v1 gets that text before
+  it is built; D4 says what holds for it.
+* Clean-up code by a graph of jumps: Rust places the ends of values
+  ([ADR-297](adr-297.md)), and the cell *ends here* says where that is.
+* An optimiser or code generator of our own
+  ([#1235](https://github.com/Nikaia-Foundation/Nikaia/issues/1235)). It
+  would read the rows.
+* In which proof assistant the theorem of D11 is proved.
+
+## 6. Rejected
+
+* **Keep the tree up to the type check, and translate the typed body into
+  steps** (the first form of this record). It builds every body twice, and the
+  type check keeps tables beside the tree.
+* **The tree itself as the one form, with facts written into its nodes.** A
+  tree has a case for each of the language's constructs in every reader and in
+  every proof, and the order of what happens is not in it.
+* **Rows that each pass rewrites into better rows.** The number of a row then
+  means something else after each pass, a fact about it is lost or has to be
+  carried over, and what was checked is not what is written.

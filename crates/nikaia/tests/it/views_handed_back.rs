@@ -4,7 +4,7 @@
 //! of a parameter borrows from the caller's argument - an argument made in the
 //! call going into the caller's keep. Each of these reached `rustc` before.
 //!
-//! What the programs compute is `tests/language/src/views_handed_back.nika`;
+//! What the programs compute is `tests/language/src/views/handed_back.nika`;
 //! this file keeps the refusal and what `--tethers` reports.
 
 use nikaia::testing::contracts::STD;
@@ -90,7 +90,7 @@ fn tethers_names_the_keep() {
 }
 
 /// **Step 5**: `NK1104`'s help is the way out, and following it is a program
-/// (that it runs is `tests/language/src/views_handed_back.nika`). The text is
+/// (that it runs is `tests/language/src/views/handed_back.nika`). The text is
 /// a local's: a `String` parameter the result points into is lent, and
 /// handing it back is already a program (ADR-text-representation-v2 D5, #654).
 #[test]

@@ -1,5 +1,5 @@
 // ADR-359 D14: a method that is not a trait method is resolved statically
-// (ADR-269 D5) and has a summary like a function: `self.kind(t) != 0` tells
+// (ADR-contracts-v1 D4) and has a summary like a function: `self.kind(t) != 0` tells
 // the caller `t.len() == 1` (#1849).
 fn need(n: i64) -> i64 {
     assert(n >= 1)

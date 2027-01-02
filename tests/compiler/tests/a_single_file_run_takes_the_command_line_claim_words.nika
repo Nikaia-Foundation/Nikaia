@@ -1,4 +1,4 @@
-// #1565 (ADR-269 D8, ADR-359 D9): `nikaia run --refuted-claims=warn FILE`
+// #1565 (ADR-contracts-v1 D7, ADR-359 D9): `nikaia run --refuted-claims=warn FILE`
 // and `--unproved-claims=warn` for a file outside a project apply before the
 // file is first checked, as in a project and with `nikaia check`: a refuted
 // index builds with a warning and stops the program where it is reached, an

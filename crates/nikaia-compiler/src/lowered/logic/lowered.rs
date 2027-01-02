@@ -195,6 +195,17 @@ mod sv_backbone_lowered {
 pub use sv_backbone_lowered::*;
 
 #[allow(unsafe_code)]
+mod sv_branch_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/sv_branch.rs");
+}
+#[allow(unused_imports)]
+pub use sv_branch_lowered::*;
+
+#[allow(unsafe_code)]
 mod sv_bv_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -305,6 +316,28 @@ mod sv_congruence_lowered {
 pub use sv_congruence_lowered::*;
 
 #[allow(unsafe_code)]
+mod sv_count_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/sv_count.rs");
+}
+#[allow(unused_imports)]
+pub use sv_count_lowered::*;
+
+#[allow(unsafe_code)]
+mod sv_count_card_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/sv_count_card.rs");
+}
+#[allow(unused_imports)]
+pub use sv_count_card_lowered::*;
+
+#[allow(unsafe_code)]
 mod sv_dimacs_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -382,6 +415,17 @@ mod sv_fast_lowered {
 pub use sv_fast_lowered::*;
 
 #[allow(unsafe_code)]
+mod sv_fraig_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/sv_fraig.rs");
+}
+#[allow(unused_imports)]
+pub use sv_fraig_lowered::*;
+
+#[allow(unsafe_code)]
 mod sv_gates_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -413,6 +457,17 @@ mod sv_inproc_lowered {
 }
 #[allow(unused_imports)]
 pub use sv_inproc_lowered::*;
+
+#[allow(unsafe_code)]
+mod sv_just_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/sv_just.rs");
+}
+#[allow(unused_imports)]
+pub use sv_just_lowered::*;
 
 #[allow(unsafe_code)]
 mod sv_kitten_lowered {
@@ -501,6 +556,17 @@ mod sv_num_lowered {
 }
 #[allow(unused_imports)]
 pub use sv_num_lowered::*;
+
+#[allow(unsafe_code)]
+mod sv_parts_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/sv_parts.rs");
+}
+#[allow(unused_imports)]
+pub use sv_parts_lowered::*;
 
 #[allow(unsafe_code)]
 mod sv_pb_lowered {
@@ -745,6 +811,17 @@ mod sv_trim_lowered {
 pub use sv_trim_lowered::*;
 
 #[allow(unsafe_code)]
+mod sv_twin_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/sv_twin.rs");
+}
+#[allow(unused_imports)]
+pub use sv_twin_lowered::*;
+
+#[allow(unsafe_code)]
 mod sv_veripb_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -787,6 +864,17 @@ mod sv_xor_lowered {
 }
 #[allow(unused_imports)]
 pub use sv_xor_lowered::*;
+
+#[allow(unsafe_code)]
+mod sv_yield_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/sv_yield.rs");
+}
+#[allow(unused_imports)]
+pub use sv_yield_lowered::*;
 
 #[allow(unsafe_code)]
 mod term_text_lowered {
@@ -852,6 +940,7 @@ pub mod sv_backbone {
     #[allow(unused_imports)]
     pub use super::{SvBackbone, SV_BACKBONE_EFFORT};
 }
+pub mod sv_branch {}
 pub mod sv_bv {
     #[allow(unused_imports)]
     pub use super::{SvBvKept};
@@ -863,7 +952,7 @@ pub mod sv_bva {
 }
 pub mod sv_check {
     #[allow(unused_imports)]
-    pub use super::{SvBound, SvEntry, SvVerdict, SvSum, SvChecker, SvRuled, sv_rule_input, sv_rule_learn, sv_rule_delete, sv_rule_combine, sv_rule_farkas, sv_rule_big_farkas, sv_rule_round, sv_rule_clause_bound, sv_rule_split, sv_rule_extend, sv_rule_xor_input, sv_rule_xor_sum, sv_rule_xor_clause, sv_rule_xor_gather};
+    pub use super::{SvBound, SvEntry, SvVerdict, SvSum, SvChecker, SvRuled, sv_rule_input, sv_rule_learn, sv_rule_delete, sv_rule_combine, sv_rule_farkas, sv_rule_big_farkas, sv_rule_round, sv_rule_atom_column, sv_rule_clause_bound, sv_rule_split, sv_rule_extend, sv_rule_xor_input, sv_rule_xor_sum, sv_rule_xor_clause, sv_rule_xor_gather};
 }
 pub mod sv_check_euf {}
 pub mod sv_check_tests {
@@ -880,6 +969,8 @@ pub mod sv_congruence {
     #[allow(unused_imports)]
     pub use super::{SvCongr, SV_CONGR_EFFORT};
 }
+pub mod sv_count {}
+pub mod sv_count_card {}
 pub mod sv_dimacs {
     #[allow(unused_imports)]
     pub use super::{SvDimacsRead, sv_dimacs_read, sv_dimacs_line, sv_dimacs_line_with, sv_dimacs_line_tuned, sv_dimacs_line_limited, SV_DIMACS_KEEP, sv_dimacs_line_set, sv_dimacs_check};
@@ -905,6 +996,10 @@ pub mod sv_fast {
     #[allow(unused_imports)]
     pub use super::{SvFastEnd, SvFastRun};
 }
+pub mod sv_fraig {
+    #[allow(unused_imports)]
+    pub use super::{SvFraig, SV_FRAIG_EFFORT};
+}
 pub mod sv_gates {}
 pub mod sv_hermite {
     #[allow(unused_imports)]
@@ -913,6 +1008,10 @@ pub mod sv_hermite {
 pub mod sv_inproc {
     #[allow(unused_imports)]
     pub use super::{SvInproc};
+}
+pub mod sv_just {
+    #[allow(unused_imports)]
+    pub use super::{SvJust};
 }
 pub mod sv_kitten {
     #[allow(unused_imports)]
@@ -943,6 +1042,7 @@ pub mod sv_num {
     #[allow(unused_imports)]
     pub use super::{SvUnknown, SvRat, SvDelta, SvBigRat, SvBigDelta, SvBigSum};
 }
+pub mod sv_parts {}
 pub mod sv_pb {
     #[allow(unused_imports)]
     pub use super::{SvPbStats, SvPb};
@@ -1019,6 +1119,10 @@ pub mod sv_theory {
     pub use super::{SvHeld, SvChecked, SvSolved, SvTheory, SvTh};
 }
 pub mod sv_trim {}
+pub mod sv_twin {
+    #[allow(unused_imports)]
+    pub use super::{SvTwinDef, SvTwinPlan, sv_twin_none, sv_twin_plan};
+}
 pub mod sv_veripb {
     #[allow(unused_imports)]
     pub use super::{SvVeriPb, sv_veripb};
@@ -1034,6 +1138,10 @@ pub mod sv_walk {
 pub mod sv_xor {
     #[allow(unused_imports)]
     pub use super::{SvXorStats, SvGauss, sv_sat_xor_of, sv_sat_xor_with, sv_sat_xor_tuned, sv_sat_xor_sym, sv_sat_xor_bva};
+}
+pub mod sv_yield {
+    #[allow(unused_imports)]
+    pub use super::{SvYieldRound, SvYield, SvYields};
 }
 pub mod term_text {
     #[allow(unused_imports)]
@@ -1055,6 +1163,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(sv_egraph_theory_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_elim_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_fast_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(sv_fraig_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_gates_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_hermite_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_inproc_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -1064,6 +1173,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(sv_meaning_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_nl_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_num_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(sv_parts_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_probsat_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_profile_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_row_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -1077,6 +1187,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(sv_substitute_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_sweep_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_theory_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(sv_twin_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_vivify_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_walk_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_xor_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -1085,7 +1196,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
 
 /// **Runs the `test` blocks whose name holds one of `filters`** (#2082), all of
 /// them with none, and prints one line each and a summary; `list` prints
-/// only the names; `more` are std's other packages' lists (ADR-403 D3), run
+/// only the names; `more` are std's other packages' lists (ADR-testing-v1 D16), run
 /// with this one. Whether every test run passed and one was run at all.
 pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)>) -> bool {
     let wanted: std::vec::Vec<_> = nikaia_tests().into_iter().chain(more).filter(|(name, _)| filters.is_empty() || filters.iter().any(|f| name.contains(f.as_str()))).collect();
@@ -1120,4 +1231,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "c33ae138b6ad24ec26e146c5faf3a72ca0adfb3572d0c461d287ae14f8af8bff";
+pub const LOWERED_DIGEST: &str = "6929a0a77c0f66457cac5d109c6ace61fe84c48abe3ccf2ecf0f03fc0f127d50";

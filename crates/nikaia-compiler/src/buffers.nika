@@ -282,6 +282,9 @@ pub struct BufferAsk {
 	/// their own, since the body grows them (`grown_lets`, #3135): each
 	/// local is a buffer of this frame (#3632).
 	pub grown: ref collections::BTreeSet[i64],
+	/// The parameters each function of the file keeps (`kept_params_of`), the
+	/// same for every body walked.
+	pub kept_params: ref collections::BTreeMap[String, Vec[i64]],
 }
 
 // One local, as far as this walk needs it: the statement that binds it, the
@@ -520,10 +523,8 @@ struct BufferWalk {
 	/// elements is asked before the next walk (`takes_its_elements`, #5574).
 	asks_takes: bool,
 	/// Each `for` over a name with whether something reads the list after it,
-	/// by its start, and the parameters each function keeps (ADR-views-v5
-	/// D34); null until a loop asks.
+	/// by its start (ADR-views-v5 D34); null until a loop asks.
 	last_walks: collections::BTreeMap[i64, CheckLastWalk]?,
-	kept_params: collections::BTreeMap[String, Vec[i64]],
 }
 
 // The uses of a pointer into a local after its `let` (#4282): each by the
@@ -2537,7 +2538,6 @@ fn walked_body(
 		made_structs: collections::BTreeMap(),
 		asks_takes: false,
 		last_walks: null,
-		kept_params: collections::BTreeMap(),
 		made_loans: collections::BTreeMap(),
 	}
 	open_scope(walk)
@@ -2630,7 +2630,6 @@ fn walked_body(
 		// loops take their elements, and is then walked twice with the answer.
 		if walk.asks_takes && walk.last_walks == null {
 			walk.last_walks = check_last_walks(ask.names, body)
-			walk.kept_params = kept_params_of(ask.names, ask.items)
 			turns = 2
 		}
 	}
@@ -3718,7 +3717,13 @@ fn walked_statement(
 			note_moved(returned, ask, walk)
 			spawns_in(returned, ask, holes_of, walk)
 			nested_blocks(returned, at, ask, holes_of, unaliased, walk)
+			// A call the views handed back are cut from is bound first, into the
+			// caller's keep, as a `let`'s is.
+			if walk.result_carries {
+				walk.held_bases = held_receivers(returned, ask)
+			}
 			let origins = origins_of(returned, ask, holes_of, unaliased, walk)
+			walk.held_bases.clear()
 			// Only a result that can hold a view hands one back, and a buffer
 			// handed back whole is a move.
 			if walk.result_carries && !is_the_buffer(returned, ask, walk) {
@@ -7274,7 +7279,7 @@ fn takes_its_elements(
 		return false
 	}
 	let lending = body_lending_fields(body, ask, unaliased, walk)
-	return a_walked_name_handed_whole(ask.names, walk.kept_params, bindings, body, lending)
+	return a_walked_name_handed_whole(ask.names, ask.kept_params, bindings, body, lending)
 }
 
 // **The fields of the body's literals and `with`s that hold a view**, each by
@@ -7362,8 +7367,8 @@ fn held_whole(arg: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> (i64, 
 }
 
 // **The origins of an expression's value**: where its views may point.
-/// The calls the emitter binds first in the value of a `let` or an
-/// assignment, by node (`emit_core_hold_chain_base`, #559, #1894): the base
+/// The calls the emitter binds first in the value of a `let`, an assignment
+/// or a `return`, by node (`emit_core_hold_chain_base`, #559, #1894): the base
 /// of a chain a method on the way views, read through fields and elements.
 /// A chain that ends in text of its own holds nothing.
 fn held_receivers(value: ref Expr, ask: ref BufferAsk) -> collections::BTreeSet[i64] {
@@ -7436,7 +7441,7 @@ fn origins_of(
 	// **A call bound first for the views cut from it is a buffer of its
 	// own** (#1922): a view of it kept past its block keeps it.
 	let node = node_key(expr)
-	if walk.held_bases.contains(node) {
+	if walk.held_bases.contains(node) && !a_call_that_borrows(expr, ask, unaliased) {
 		walk.held_bases.remove(node)
 		let mut out = origins_of(expr, ask, holes_of, unaliased, walk)
 		walk.held_bases.insert(node)
@@ -8878,6 +8883,33 @@ fn stored_arguments(
 	}
 }
 
+/// Whether `expr` calls what hands back a value that borrows, at any depth:
+/// `tokens(s)`, a `Vec[Token]` of views of `s`. A keep takes only what borrows
+/// nothing, so such a value bound first goes into none.
+fn a_call_that_borrows(
+	expr: ref Expr,
+	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
+) -> bool {
+	let result = match expr {
+		Expr::Call { func, .. } => result_of_a_call(func, ask, unaliased) ?? return false,
+		else => return false,
+	}
+	return a_borrowing_type(result, ask)
+}
+
+fn a_borrowing_type(ty: ref Ty, ask: ref BufferAsk) -> bool {
+	if a_result_of_views(ty, ask) {
+		return true
+	}
+	return match ty {
+		Ty::Named { args, .. } => args.iter().any(fn(arg) { a_borrowing_type(arg, ask) }),
+		Ty::Tuple(parts) => parts.iter().any(fn(part) { a_borrowing_type(part, ask) }),
+		Ty::Nullable(inner) => a_borrowing_type(inner, ask),
+		else => false,
+	}
+}
+
 /// A result that may view an argument: a view, a struct of views, or a
 /// tuple one part of which is either (`(ref(s) String, i64)`, #1036).
 fn a_result_of_views(result: ref Ty, ask: ref BufferAsk) -> bool {
@@ -9427,9 +9459,6 @@ fn decide_source(
 	if ways.len() > 0 && (walk.made_loans[id] ?? false) {
 		return
 	}
-	// **A call bound first for its views goes into the frame's keep, or
-	// nowhere** (#1922): kept only by locals of this body, the binding
-	// outlives the block it is made in; any other way stays the hold it was.
 	// **A list or a struct a task takes with it stays with the task**
 	// (#5179): its handle finds text by its address, and no other value.
 	let not_text = match source {
@@ -9465,11 +9494,15 @@ fn decide_source(
 		}
 	}
 	let bound_first = id.1.starts_with("held@")
+	// **A call bound first for its views is kept as one bound to a name is**
+	// (#1922, #5777): by the frame where locals of this body keep the views, by
+	// the caller where they are handed back or stored through a parameter. A
+	// task takes no such text; there it stays the hold it was.
 	if bound_first {
 		for (_, way) in ways {
 			match way {
-				Escape::Outer(_) => {},
-				else => return,
+				Escape::Task => return,
+				else => {},
 			}
 		}
 	}

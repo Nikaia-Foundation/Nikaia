@@ -679,7 +679,26 @@ fn check_core_call_on_through_a_bound(
 	if replaced.len() > 0 {
 		contract.signature = check_core_call_on_replaced_signature(contract.signature, replaced)
 	}
+	// **A result declared `from` a parameter is a view of what it is**
+	// (ADR-views-v5 D14, #5897): the trait's `String from self` hands the
+	// caller a view, as the same words on a function do. A type with no view of
+	// its own (a parameter `C.State`'s value) stays as it is written.
+	if contract.borrows.len() > 0 {
+		contract.signature = check_core_call_on_viewed_signature(contract.signature)
+	}
 	return contract
+}
+
+/// A bound's signature whose result is declared `from` a parameter, with that
+/// result read as the view it is; a type that has no view stays as written.
+fn check_core_call_on_viewed_signature(signature: ref Signature?) -> Signature? {
+	let mut written: Signature = signature?.clone() ?? return null
+	let result: Ty? = written.result?.clone()
+	if result != null {
+		let held: Ty = result ?? Ty::Unknown
+		written.result = a_view_of_type(held) ?? held.clone()
+	}
+	return written
 }
 
 /// A bound's signature with `Self` read as the type parameter `parameter`
@@ -754,8 +773,36 @@ fn check_core_call_on_replaced(ty: ref Ty, replaced: ref collections::BTreeMap[S
 			slice: slice,
 			mutable: mutable,
 		},
+		// What a function value takes and hands back, and what a sequence
+		// yields, are read as the rest is (#5897).
+		Ty::Fn { params, result, is_sync, can_throw, spelled } => Ty::Fn {
+			params: params.iter().map(fn(a) { check_core_call_on_replaced(a, replaced) }).collect(),
+			result: check_core_call_on_replaced_result(result, replaced),
+			is_sync: is_sync,
+			can_throw: can_throw,
+			spelled: spelled.clone(),
+		},
+		Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => Ty::Seq {
+			item: check_core_call_on_replaced(item, replaced),
+			is_sync: is_sync,
+			pauses: pauses,
+			fails: fails.clone(),
+			resumes: resumes.clone(),
+			parallel: parallel,
+			shape: shape.clone(),
+		},
 		else => ty.clone(),
 	}
+}
+
+/// What a function value hands back, with the names of `replaced` put by
+/// their types, or null where it hands back nothing.
+fn check_core_call_on_replaced_result(
+	result: ref Ty?,
+	replaced: ref collections::BTreeMap[String, Ty],
+) -> Ty? {
+	let held: Ty = result?.clone() ?? return null
+	return check_core_call_on_replaced(held, replaced)
 }
 
 /// `ty` with every `Self` in it named `parameter`.
@@ -782,8 +829,38 @@ fn check_core_call_on_self_as(ty: ref Ty, parameter: String) -> Ty {
 			check_core_call_on_self_as(a, parameter)
 		}).collect()),
 		Ty::Nullable(inner) => Ty::Nullable(check_core_call_on_self_as(inner, parameter)),
+		Ty::Pointed { item, slice, mutable } => Ty::Pointed {
+			item: check_core_call_on_self_as(item, parameter),
+			slice: slice,
+			mutable: mutable,
+		},
+		// What a function value takes and hands back, and what a sequence
+		// yields, are read as the rest is (#5897).
+		Ty::Fn { params, result, is_sync, can_throw, spelled } => Ty::Fn {
+			params: params.iter().map(fn(a) { check_core_call_on_self_as(a, parameter) }).collect(),
+			result: check_core_call_on_self_result(result, parameter),
+			is_sync: is_sync,
+			can_throw: can_throw,
+			spelled: spelled.clone(),
+		},
+		Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => Ty::Seq {
+			item: check_core_call_on_self_as(item, parameter),
+			is_sync: is_sync,
+			pauses: pauses,
+			fails: fails.clone(),
+			resumes: resumes.clone(),
+			parallel: parallel,
+			shape: shape.clone(),
+		},
 		else => ty.clone(),
 	}
+}
+
+/// What a function value hands back, with every `Self` named `parameter`, or
+/// null where it hands back nothing.
+fn check_core_call_on_self_result(result: ref Ty?, parameter: String) -> Ty? {
+	let held: Ty = result?.clone() ?? return null
+	return check_core_call_on_self_as(held, parameter)
 }
 
 /// Whether the entry's first parameter takes the receiver away.
@@ -2978,6 +3055,10 @@ fn check_core_call_on_described[H: CheckHost](
 		let takes = check_core_call_on_takes(state, world, contract)
 		if contract.mutates || takes {
 			state.a_change_noted(changed, changed)
+			// **Given away whole is not changed**: the name needs no `mut` for it.
+			if !contract.mutates && check_core_call_on_keeps_self(contract) {
+				state.drained.insert(state.changed.len() as i64 - 1)
+			}
 		}
 	}
 	// **A method that walks a produced sequence consumes it** (ADR-105 D2).
@@ -3022,12 +3103,13 @@ fn check_core_call_on_described[H: CheckHost](
 		if !drained.is_empty() {
 			let root = a_root_segment(drained)
 			// A field path of a `let mut` local stays in place too: it is emptied,
-			// not moved. An immutable local's field is taken, as it asks no `mut`.
-			let a_mut_local = state.binding(root)?.without_mut == null
+			// not moved. The field of a name bound without `mut` - a `let`, a
+			// pattern's name - is taken, as it asks no `mut`.
+			let a_mut_local = state.binding(root)?.written_mut ?? false
 			let callers = (root == "self" && state.borrowing_self)
 				|| (state.binding(root)?.changing ?? false)
 				|| (state.binding(root)?.at_a_door ?? false)
-				|| (root != drained && key != "Vec::drain" && a_mut_local)
+				|| (root != drained && a_mut_local)
 			if callers {
 				state.facts.kept_drains.insert(id_of(receiver) as i64)
 			} else {
@@ -3229,7 +3311,7 @@ fn check_core_call_on_described[H: CheckHost](
 	state.flow.open_pair_params = state.open_pair_walk_params(world, contract, args, pairs)
 	// **And a lambda handed a lent item is lent it** (#626).
 	let outer_lent = state.flow.lent_params.clone()
-	state.flow.lent_params = state.lent_walk_params(world, contract, entry, receiver, args)
+	state.flow.lent_params = state.lent_walk_params(world, contract, entry, receiver, on, args)
 	// **`and_modify` on a map of numbers hands its lambda the number** (#684):
 	// `fn(v) { v += 1 }` and `fn(v) { v = v * 2 }` change the value in the
 	// slot, which is copied in and written back.
@@ -3539,6 +3621,7 @@ fn check_core_call_on_described[H: CheckHost](
 	state.flow.lent_params = outer_lent
 	state.open_walk_result(world, contract, on, args, found, number_items, pairs, span)
 	state.flow.walk_lent = state.a_walk_that_lends(world, contract, receiver)
+	state.flow.walk_handed = state.a_lent_walk_that_hands(world, contract, receiver)
 	state.in_parallel = outer_parallel
 	state.pausing_walk = outer_pausing
 	// **A key looked up is a use of a map's open keys** (ADR-285 D43).
@@ -3689,6 +3772,7 @@ fn check_core_call_on_described[H: CheckHost](
 	)
 	state.flow.open_own_types = outer_own
 	check_core_call_read_ahead(state, world, contract, key, receiver, on, args, found)
+	check_core_call_on_receiver_taken(state, world, contract, receiver, on, written, span)
 	state.flow.call_expected = []
 	state.flow.option_values = []
 	state.flow.option_literals = []
@@ -3771,9 +3855,14 @@ fn check_core_call_on_described[H: CheckHost](
 	}
 	state.a_bound_the_argument_does_not_meet(world, key, bound, span)
 	// **A bound with arguments is met by an `impl` with the same ones**
-	// (ADR-generic-traits-v1 D6), asked only where a generic trait stands.
-	if world.own.trait_params.len() > 0 || world.library.trait_params.len() > 0 {
-		let unmet = bindings_read_off_impls(world, key, bound)
+	// (ADR-generic-traits-v1 D6), asked only where a generic trait stands
+	// or one with an associated type (ADR-associated-types-v1 D3).
+	if world.own.trait_params.len() > 0
+		|| world.library.trait_params.len() > 0
+		|| world.own.trait_types.len() > 0
+		|| world.library.trait_types.len() > 0
+	{
+		let unmet = bindings_read_off_impls(state, world, key, bound)
 		state.a_bound_with_other_arguments(key, bound, unmet, span)
 	}
 	if state.facts.walk.on {
@@ -5301,8 +5390,8 @@ fn check_core_call_on_part_outlived(
 	if whole
 		&& (!check_core_call_on_lends_a_local(state, world, receiver, part)
 				|| !check_core_call_on_made_here(state, world, part)) {
-		return
-	}
+					return
+				}
 	let made = state.binding(root) ?? return
 	let holder = state.binding(held) ?? return
 	if made.id <= holder.id
@@ -5668,4 +5757,49 @@ fn check_core_call_on_hashed_key(
 			f"Write `[{name}: Hash]`.",
 		))
 	}
+}
+
+/// **Whether the method marks its receiver `keep`** (ADR-views-v5 D20): a library
+/// contract whose `self` is merely owned (`Vec::drain`) empties the place and
+/// leaves the name.
+fn check_core_call_on_keeps_self(contract: ref FnContract) -> bool sync {
+	return vc_takes_self(contract) && contract.keeps.contains("self")
+}
+
+/// **A method that marks its receiver `keep` is given it** (ADR-views-v5 D20,
+/// #5897), as a `keep` parameter is given its argument: a later use of the name
+/// is `NK2105`, and a part an arm took out of a `mut` place goes back before
+/// the method ends. A task handle's is recorded where it is read
+/// (`check_core_method_a_handle_taken`).
+fn check_core_call_on_receiver_taken(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	contract: ref FnContract,
+	receiver: ref Expr,
+	on: ref Ty,
+	name: String,
+	span: ref Span,
+) sync {
+	if !check_core_call_on_keeps_self(contract) || check_core_method_task_handle(on) {
+		return
+	}
+	match receiver {
+		Expr::Variable(_, _) => {
+			let held: String = dotted_path(world, receiver) ?? ""
+			if state.lent_here(held) {
+				state.findings.push(check_refusal(
+					"NK2106",
+					span,
+					f"`{held}` is taken by its `{name}()`, but `{held}` is only borrowed here.",
+					[
+						f"`{held}` belongs to whoever lent it (a `for` over a list, a `let` over a place, a parameter without `keep`), and `{name}()` takes the value itself.",
+					],
+					f"Give the method a copy: `{held}.clone().{name}(…)`.",
+				))
+				return
+			}
+		},
+		else => {},
+	}
+	state.hands_over(world, receiver, on, f"taken by its `{name}()`", span)
 }

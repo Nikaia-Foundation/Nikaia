@@ -52,9 +52,9 @@ pub(crate) fn tall_declared(item: &Item, aliases: &collections::BTreeMap<String,
             parts.reserve(fields.iter().size_hint().0); for field in fields.iter() { parts.push((nikaia_std::block::Text::from(words.resolve(field.name).to_string()), written_ty(words, aliases, &field.ty))); }
             out.insert(String::from(""), parts);
         },
-        Item::Enum { variants, is_extern, .. } => {
+        Item::Enum { generics, variants, is_extern, .. } => {
             let is_extern = *is_extern;
-            if is_extern { return None; }
+            if !generics.is_empty() || is_extern { return None; }
             for variant in variants.iter() {
                 let mut parts: Vec<(String, Ty)> = vec![];
                 match &variant.fields {
@@ -315,8 +315,8 @@ pub(crate) fn tall_types(program: &Program, ledgers: &[&Ledger], words: &winnow_
         for (name, contract) in ledger.functions.iter() {
             if !tall_from(&used, name) || out.gives.contains_key(nikaia_std::index::as_text(&name)) { continue; }
             let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple15974| {
-                let (param, _) = __nikaia_tuple15974;
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple16008| {
+                let (param, _) = __nikaia_tuple16008;
                 ::core::convert::AsRef::<str>::as_ref(&(param)) == ::core::convert::AsRef::<str>::as_ref(&("self"))
             }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
             let ty = match tall_type_named(&out, match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue }) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -338,9 +338,14 @@ pub(crate) fn tall_used(program: &Program, words: &winnow_grammar::InternerConte
     out
 }
 
+#[inline(always)]
 pub(crate) fn tall_from(used: &collections::BTreeSet<String>, name: &str) -> bool {
-    if !name.contains("::") { return false; }
-    used.contains(nikaia_std::index::as_text(&(nikaia_std::index::or(name.split("::").next(), || ""))))
+    let mut above: String = String::from("");
+    for segment in name.split("::") {
+        if used.contains(nikaia_std::index::as_text(&above)) { return true; }
+        above = if above.is_empty() { nikaia_std::block::Text::from(segment.to_string()) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = above, __nikaia_f1 = segment] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1) };
+    }
+    false
 }
 
 pub(crate) fn tall_stated(height: &[String], params: &[(String, Ty)]) -> BoundsReturns {

@@ -1,0 +1,67 @@
+// `NK1435` (ADR-required-traits-v1 D3, D5; Part I 4.7; #6223): `RtError`
+// requires `Diagnostics`, so `impl RtError for ParseError` stands only beside
+// an `impl Diagnostics for ParseError`. The message is at the program's own
+// `impl`, shows where the requirement is declared, and writes out the `impl`
+// to add with its methods' signatures. `EmptyError` has both and is accepted;
+// `Kept` lacks a trait with an argument and an associated type.
+
+trait Diagnostics {
+	fn recording(self) -> bool sync
+	fn note(mut self, keep said: String) sync
+}
+
+trait RtError: Diagnostics {
+	fn or(keep self, keep other: Self) -> Self sync
+}
+
+struct ParseError {
+	loud: bool,
+}
+
+struct EmptyError {
+	loud: bool,
+}
+
+impl RtError for ParseError {
+	fn or(keep self, keep other: Self) -> Self sync {
+		return if self.loud { self } else { other }
+	}
+}
+
+impl Diagnostics for EmptyError {
+	fn recording(self) -> bool sync {
+		return self.loud
+	}
+	fn note(mut self, keep said: String) sync {
+		self.loud = !said.is_empty()
+	}
+}
+
+impl RtError for EmptyError {
+	fn or(keep self, keep other: Self) -> Self sync {
+		return if self.loud { self } else { other }
+	}
+}
+
+trait Store[K] {
+	type Item
+	fn stored(self, key: ref K) -> i64 sync
+}
+
+trait Cache[K]: Store[K] {
+	fn room(self) -> i64 sync
+}
+
+struct Kept {
+	n: i64,
+}
+
+impl Cache[String] for Kept {
+	fn room(self) -> i64 sync {
+		return self.n
+	}
+}
+
+fn main() throws {
+	println(Kept { n: 1 }.room())
+}

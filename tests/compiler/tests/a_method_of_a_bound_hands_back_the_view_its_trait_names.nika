@@ -1,0 +1,41 @@
+// A view handed on from a method of a type parameter was refused with NK2302 (found while building #5897)
+// ADR-views-v5 D14: `-> String? from self` in the trait says what the result
+// reaches, for a call on a type parameter bound by it too.
+trait Keeps {
+	fn put(self, keep text: String) -> String? from self sync
+}
+
+struct Wrap[H] {
+	shelf: H,
+}
+
+impl[H: Keeps] Keeps for Wrap[H] {
+	fn put(self, keep text: String) -> String? from self {
+		return self.shelf.put(text)
+	}
+}
+
+struct Never {}
+
+impl Keeps for Never {
+	fn put(self, keep _text: String) -> String? from self {
+		return null
+	}
+}
+
+struct Always {
+	text: String,
+}
+
+impl Keeps for Always {
+	fn put(self, keep _text: String) -> String? from self {
+		return self.text
+	}
+}
+
+fn main() throws {
+	let never = Wrap { shelf: Never {} }
+	println(f"{never.put(f"a{1}") ?? "none"}")
+	let always = Wrap { shelf: Always { text: f"kept{2}" } }
+	println(f"{always.put(f"a{1}") ?? "none"}")
+}
