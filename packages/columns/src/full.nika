@@ -63,8 +63,9 @@ impl FullCell for u8 {
 		return number.truncating_u8()
 	}
 
-	/// Eight cells at a time, as one number.
-	@inline
+	/// Eight cells at a time, as one number. It is copied into every
+	/// question that asks it, which is a loop over the words of a column.
+	@inline(always)
 	fn same(cells: ref Vec[u8], first: i64, held: u64) -> u64 sync {
 		// `held` in each of the eight.
 		let all = held.wrapping_mul(0x0101010101010101)
@@ -148,7 +149,10 @@ impl[T: Coded, C: FullCell] Full[T, C] {
 	/// column.
 	@inline(always)
 	fn held(self, row: i64) -> u64 sync {
-		if row >= 0 && row < self.cells.len() { return self.cells[row].held() }
+		// One comparison for both ends: the bits of a row below 0 are a number
+		// above every length.
+		let at = row.bits_as_u64()
+		if at < self.cells.len().bits_as_u64() { return self.cells[at].held() }
 		return 0
 	}
 
@@ -180,8 +184,9 @@ impl[T: Coded, C: FullCell] Full[T, C] {
 	/// element of the list and the test for 0.
 	@inline(always)
 	pub fn read(self, row: i64) -> T? sync {
-		if row >= 0 && row < self.cells.len() {
-			let held = self.cells[row].held()
+		let at = row.bits_as_u64()
+		if at < self.cells.len().bits_as_u64() {
+			let held = self.cells[at].held()
 			if held != 0 { return T::of(held - 1) }
 		}
 		return null

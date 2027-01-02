@@ -19,8 +19,11 @@ impl Bits {
 	/// Whether bit `at` is set. One below 0 or beyond the end is not.
 	@inline
 	pub fn has(self, at: i64) -> bool sync {
-		if at < 0 || (at >> 6) >= self.words.len() { return false }
-		return ((self.words[at >> 6] >> (at & 63)) & 1) == 1
+		// One comparison for both ends: the bits of a place below 0 are a number
+		// above every length.
+		let word = at.bits_as_u64() >> 6
+		if word >= self.words.len().bits_as_u64() { return false }
+		return ((self.words[word] >> (at & 63)) & 1) == 1
 	}
 
 	/// The 64 bits of word `at`, which begin at bit 64 times `at`: none of them

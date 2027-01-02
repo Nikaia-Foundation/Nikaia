@@ -97,7 +97,7 @@ signature = "(ref self, other: ref Bits) -> i64?"
 [fn."Bits::has"]
 pub = true
 sync = true
-panics = false
+panics = true
 touches = []
 signature = "(ref self, at: i64) -> bool"
 
@@ -196,7 +196,7 @@ signature = "(ref mut self, row: i64, code: u64)"
 [fn."Cells::fill_late"]
 sync = true
 throws = ["ColumnFault"]
-panics = false
+panics = true
 touches = []
 signature = "(ref mut self, row: i64, code: u64)"
 
@@ -209,7 +209,7 @@ signature = "(ref self, must: ref Bits) -> i64?"
 
 [fn."Cells::has"]
 sync = true
-panics = false
+panics = true
 touches = []
 signature = "(ref self, row: i64) -> bool"
 
@@ -324,7 +324,7 @@ signature = "(rule: i64) -> Flags"
 [fn."Flags::open"]
 pub = true
 sync = true
-panics = false
+panics = true
 touches = []
 signature = "(ref self, row: i64) -> bool"
 
@@ -338,7 +338,7 @@ signature = "(ref mut self, row: i64, rule: i64)"
 [fn."Flags::read"]
 pub = true
 sync = true
-panics = false
+panics = true
 touches = []
 signature = "(ref self, row: i64) -> bool?"
 
@@ -355,6 +355,13 @@ sync = true
 panics = true
 touches = []
 signature = "(ref mut self)"
+
+[fn."Flags::word"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "(ref self, at: i64, value: bool) -> u64"
 
 [fn."Flags::yes"]
 pub = true
@@ -393,6 +400,7 @@ signature = "[T, C](self: ref Full[T, C], must: ref Bits) -> i64?"
 [fn."Full::held"]
 sync = true
 locks = "?"
+panics = true
 reaches = ["readiness", "tasks", "timers"]
 signature = "[T, C](self: ref Full[T, C], row: i64) -> u64"
 
@@ -414,6 +422,7 @@ signature = "[T, C](rule: i64) -> Full[T, C]"
 pub = true
 sync = true
 locks = "?"
+panics = true
 reaches = ["readiness", "tasks", "timers"]
 signature = "[T, C](self: ref Full[T, C], row: i64) -> bool"
 
@@ -659,7 +668,7 @@ signature = "[T](width: i64, rule: i64) -> Marked[T]"
 [fn."Marked::open"]
 pub = true
 sync = true
-panics = false
+panics = true
 touches = []
 signature = "[T](self: ref Marked[T], row: i64) -> bool"
 
@@ -798,6 +807,7 @@ signature = "(rule: i64) -> Runs"
 pub = true
 sync = true
 locks = "?"
+panics = true
 reaches = ["readiness", "tasks", "timers"]
 signature = "(ref self, row: i64) -> bool"
 
@@ -940,6 +950,7 @@ signature = "(mut column: Flags, row: i64) -> String"
 [fn."full_all_open"]
 sync = "inferred"
 locks = "?"
+panics = true
 reaches = ["readiness", "tasks", "timers"]
 views = ["column: borrowed"]
 signature = "[T: Coded, C: FullCell](column: ref Full[T, C], rows: Vec[i64]) -> bool"
@@ -1193,6 +1204,7 @@ signature = "(by_row: bool) -> Runs"
 [fn."runs_open"]
 sync = true
 locks = "?"
+panics = true
 reaches = ["readiness", "tasks", "timers"]
 views = ["column: borrowed", "rows: borrowed"]
 signature = "(column: ref Runs, rows: ref Array[i64]) -> Vec[i64]"
@@ -1432,7 +1444,7 @@ fields = ["rule: i64", "filled: Bits", "yes: Bits", "rules: Cells"]
 compares = true
 equates = true
 hashes = true
-functions = ["fill", "read", "open", "rule", "first_open", "any", "first_yes", "yes", "settle", "bytes"]
+functions = ["fill", "read", "open", "rule", "first_open", "any", "first_yes", "yes", "word", "settle", "bytes"]
 
 [type."Full"]
 pub = true

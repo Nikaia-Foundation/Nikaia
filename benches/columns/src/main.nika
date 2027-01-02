@@ -85,8 +85,8 @@
 // | `three`  |  2,570,773 |            3,080,785 |         3,080,785 |  2,844,807 |
 // | `any`    |     17,731 |               17,738 |            17,734 |     18,949 |
 // | `both`   |    920,737 |               69,914 |            69,914 |     58,720 |
-// | `only`   |  1,363,445 |              279,037 |           279,037 |    299,370 |
-// | `moves`  |    827,405 |              337,355 |           334,688 |    266,311 |
+// | `only`   |  1,363,445 |              277,474 |           277,474 |    299,370 |
+// | `moves`  |    827,405 |              261,431 |           261,431 |    266,311 |
 //
 // Data misses of the first and of the last level in the own crate; as a
 // dependency no figure differs by more than 40:
@@ -121,8 +121,8 @@
 // | `three`  |      7,338 |  3,573 |   3,337 |
 // | `any`    |         94 |     20 |      22 |
 // | `both`   |      4,018 |     75 |      63 |
-// | `only`   |      5,619 |    286 |     306 |
-// | `moves`  |      2,994 |    355 |     285 |
+// | `only`   |      5,619 |    284 |     306 |
+// | `moves`  |      2,994 |    282 |     285 |
 //
 // * **Memory**: 302.88 bytes a row in the plain form, 21.43 in the stores and
 //   27.49 by hand. The bytes of the plain form are what the allocator holds
@@ -143,12 +143,12 @@
 //   with the first `bool` true in one row of 1,000 (`row % 1000 == 999` for
 //   its value in `made_flags`) the same question takes 659,752 instructions in
 //   the plain form, 35,553 in the stores (5.4 %) and 41,658 by hand.
-// * `only` and `moves` lie at 20 % and 41 %. `only` holds for 22,668 rows,
+// * `only` and `moves` lie at 20 % and 32 %. `only` holds for 22,668 rows,
 //   and each of them is stepped to, in every form; for `moves` a word of
-//   states is 64 bytes to compare. `moves` took 288,650 before the small cells
-//   stood in this program: the comparison of 64 bytes had one place then and
-//   was copied into it, and with the two of `apart` it is a call, 31
-//   instructions a word.
+//   states is 64 bytes to compare. That comparison is copied into every
+//   question that asks it (`@inline(always)`): left to the optimiser it is a
+//   call as soon as a program has three such questions, as this one has, and
+//   `moves` takes 75,924 instructions more, 49 a word.
 // * **Against the form made by hand** the stores are held to 2 instructions a
 //   cell where a cell is read by its row, and to one and a half times its
 //   instructions where a question goes over many rows:
@@ -158,7 +158,7 @@
 //   | `number`                | 0.00 | `any`                    | 0.94 |
 //   | `state`                 | 0.28 | `both`                   | 1.19 |
 //   | `flag`                  | 0.54 | `only`                   | 0.93 |
-//   | `three`                 | 0.79 | `moves`                  | 1.27 |
+//   | `three`                 | 0.79 | `moves`                  | 0.98 |
 //   | `read`                  | 1.72 |                          |      |
 //
 //   `pass` is 1.81 a cell above it. Of the 1.72 of `read`, 1.57 lie in the two
@@ -197,10 +197,10 @@
 //
 // |                                      |   `joined` |    `apart` |     `mask` |
 // | :----------------------------------- | ---------: | ---------: | ---------: |
-// | `leaps`, instructions a row          |      14.02 |      15.88 |      14.02 |
+// | `leaps`, instructions a row          |      14.02 |      13.88 |      14.02 |
 // | `leaps`, guessed wrong in 1,000 rows |        3.2 |      296.0 |        3.2 |
-// | `rows`, instructions a row           |       9.02 |       5.55 |       7.02 |
-// | `rows`, guessed wrong in 1,000 rows  |        3.2 |        3.7 |        3.2 |
+// | `rows`, instructions a row           |       9.02 |       5.14 |       7.02 |
+// | `rows`, guessed wrong in 1,000 rows  |        3.2 |        3.8 |        3.2 |
 // | bytes a row                          |       4.00 |       2.75 |       4.00 |
 // | filling, instructions                | 12,178,310 | 16,604,490 | 13,407,254 |
 //
@@ -213,9 +213,10 @@
 //   It takes 0.00 more and 1.28 times as many: in `rows` it asks the bound at
 //   every row, and the list by hand is its own bound.
 // * **A group is for the row that is asked by itself.** `apart` asks one cell
-//   after the other and stops at the first that says no, which a processor
-//   guesses wrong at 296 of 1,000 rows. Which rows a question holds for is the
-//   cheaper one in `apart`: a word of yes is 64 rows.
+//   after the other and stops at the first that says no. That takes no more
+//   instructions, but a processor guesses wrong at 296 of 1,000 rows where it
+//   stops, and at 3 in a group, which has one branch. Which rows a question
+//   holds for is the cheaper one in `apart`: a word of yes is 64 rows.
 // * The same rows by the words of the group (`joined-words`), each cell for
 //   itself, take 37.00 instructions a row. A question over several cells of
 //   one group asks `row(n)`; `word` is for a cell of a group beside another
@@ -239,6 +240,12 @@
 //
 // * #6408 is the small cells. No line of the stores of the table changed with
 //   it: a newer compiler had brought filling to 15,129,201 and 14,520,788.
+// * After the small cells a read by the row of a `Full` or a `Flags` asks one
+//   bound for both ends, as that of a group does: the bits of a row below 0 are
+//   a number above every length. Where a loop counts the rows, which is every
+//   question of this table, nothing changes, since the compiler knows that no
+//   row is below 0. Where the row comes from elsewhere it does: `apart-leaps`
+//   took 15.88 instructions a row before it and takes 13.88.
 // * Item 5 took the rare paths out of a read and a fill: before it, with the
 //   columns in the stores of item 4, filling took 17,424,454 and 18,166,460,
 //   reading by the row 22,605,845 and 23,991,731, in order 26,529,226 and
@@ -286,51 +293,51 @@
 //
 // | mode            | a dependency |  own crate |
 // | :-------------- | -----------: | ---------: |
-// | `inputs`        |   25,834,386 | 25,833,707 |
-// | `plain-fill`    |   47,925,111 | 47,924,432 |
-// | `plain-read`    |   58,292,812 | 58,292,133 |
-// | `plain-pass`    |   57,306,184 | 57,305,505 |
-// | `plain-number`  |   49,013,879 | 49,013,204 |
-// | `plain-state`   |   48,937,837 | 48,937,162 |
-// | `plain-flag`    |   49,149,843 | 49,149,164 |
-// | `plain-three`   |   50,495,884 | 50,495,209 |
-// | `plain-any`     |   47,942,842 | 47,942,163 |
-// | `plain-both`    |   48,845,848 | 48,845,169 |
-// | `plain-only`    |   49,288,556 | 49,287,877 |
-// | `plain-moves`   |   48,752,516 | 48,751,841 |
-// | `stores-fill`   |   40,961,630 | 40,352,540 |
-// | `stores-read`   |   54,068,938 | 53,459,848 |
-// | `stores-pass`   |   51,977,133 | 51,368,043 |
-// | `stores-number` |   42,122,406 | 41,513,316 |
-// | `stores-state`  |   41,958,365 | 41,349,275 |
-// | `stores-flag`   |   42,540,370 | 41,931,280 |
-// | `stores-three`  |   44,042,415 | 43,433,325 |
-// | `stores-any`    |   40,979,368 | 40,370,274 |
-// | `stores-both`   |   41,031,544 | 40,422,454 |
-// | `stores-only`   |   41,240,667 | 40,631,577 |
-// | `stores-moves`  |   41,298,985 | 40,687,228 |
-// | `hand-fill`     |   38,064,358 | 38,063,679 |
-// | `hand-read`     |   49,454,526 | 49,453,847 |
-// | `hand-pass`     |   47,274,194 | 47,273,515 |
-// | `hand-number`   |   39,225,138 | 39,224,463 |
-// | `hand-state`    |   39,033,115 | 39,032,436 |
-// | `hand-flag`     |   39,589,106 | 39,588,427 |
-// | `hand-three`    |   40,909,165 | 40,908,486 |
-// | `hand-any`      |   38,083,307 | 38,082,628 |
-// | `hand-both`     |   38,123,078 | 38,122,399 |
-// | `hand-only`     |   38,363,728 | 38,363,049 |
-// | `hand-moves`    |   38,330,669 | 38,329,990 |
-// | `small-fill`    |   15,454,331 | 15,453,962 |
-// | `joined-fill`   |   27,632,641 | 27,632,276 |
-// | `joined-leaps`  |   29,034,205 | 29,033,839 |
-// | `joined-rows`   |   28,534,195 | 28,533,829 |
-// | `apart-fill`    |   32,058,821 | 30,075,566 |
-// | `apart-leaps`   |   33,647,292 | 31,664,040 |
-// | `apart-rows`    |   32,614,307 | 30,631,051 |
-// | `mask-fill`     |   28,861,585 | 28,861,216 |
-// | `mask-leaps`    |   30,263,430 | 30,263,060 |
-// | `mask-rows`     |   29,563,422 | 29,563,052 |
-// | `joined-words`  |   31,332,263 | 31,331,897 |
+// | `inputs`        |   25,833,998 | 25,833,663 |
+// | `plain-fill`    |   47,924,723 | 47,924,392 |
+// | `plain-read`    |   58,292,424 | 58,292,093 |
+// | `plain-pass`    |   57,305,796 | 57,305,465 |
+// | `plain-number`  |   49,013,495 | 49,013,164 |
+// | `plain-state`   |   48,937,453 | 48,937,122 |
+// | `plain-flag`    |   49,149,455 | 49,149,124 |
+// | `plain-three`   |   50,495,500 | 50,495,169 |
+// | `plain-any`     |   47,942,454 | 47,942,119 |
+// | `plain-both`    |   48,845,460 | 48,845,129 |
+// | `plain-only`    |   49,288,168 | 49,287,837 |
+// | `plain-moves`   |   48,752,132 | 48,751,801 |
+// | `stores-fill`   |   40,961,246 | 40,352,500 |
+// | `stores-read`   |   54,068,553 | 53,459,807 |
+// | `stores-pass`   |   51,976,749 | 51,368,003 |
+// | `stores-number` |   42,122,023 | 41,513,277 |
+// | `stores-state`  |   41,957,982 | 41,349,236 |
+// | `stores-flag`   |   42,539,987 | 41,931,241 |
+// | `stores-three`  |   44,042,032 | 43,433,286 |
+// | `stores-any`    |   40,978,981 | 40,370,235 |
+// | `stores-both`   |   41,031,161 | 40,422,415 |
+// | `stores-only`   |   41,238,720 | 40,629,974 |
+// | `stores-moves`  |   41,222,677 | 40,613,931 |
+// | `hand-fill`     |   38,063,970 | 38,063,635 |
+// | `hand-read`     |   49,454,138 | 49,453,803 |
+// | `hand-pass`     |   47,273,806 | 47,273,471 |
+// | `hand-number`   |   39,224,754 | 39,224,423 |
+// | `hand-state`    |   39,032,727 | 39,032,396 |
+// | `hand-flag`     |   39,588,718 | 39,588,383 |
+// | `hand-three`    |   40,908,777 | 40,908,446 |
+// | `hand-any`      |   38,082,919 | 38,082,584 |
+// | `hand-both`     |   38,122,690 | 38,122,355 |
+// | `hand-only`     |   38,363,340 | 38,363,005 |
+// | `hand-moves`    |   38,330,281 | 38,329,950 |
+// | `small-fill`    |   15,453,943 | 15,453,612 |
+// | `joined-fill`   |   27,632,257 | 27,631,926 |
+// | `joined-leaps`  |   29,033,821 | 29,033,489 |
+// | `joined-rows`   |   28,533,811 | 28,533,479 |
+// | `apart-fill`    |   32,058,433 | 30,075,216 |
+// | `apart-leaps`   |   33,446,920 | 31,463,702 |
+// | `apart-rows`    |   32,572,414 | 30,589,196 |
+// | `mask-fill`     |   28,861,197 | 28,860,862 |
+// | `mask-leaps`    |   30,263,042 | 30,262,710 |
+// | `mask-rows`     |   29,563,034 | 29,562,698 |
+// | `joined-words`  |   31,331,879 | 31,331,547 |
 //
 // A count moves by a few hundred with the length of the program's path; the
 // differences move by a few.

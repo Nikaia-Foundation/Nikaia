@@ -21,6 +21,7 @@
 //     fails.any(from, to)         // is there a yes from `from` up to `to`
 //     fails.first_yes(from)       // the first row with one
 //     fails.yes()                 // the rows with one, a word of them at a time
+//     fails.word(at, false)       // the rows of a word that hold no
 //
 // `Matches` (`matches.nika`) asks a question over the words of several columns.
 //
@@ -75,9 +76,11 @@ impl Flags {
 	/// The value of `row`, `null` where its cell is open.
 	@inline(always)
 	pub fn read(self, row: i64) -> bool? sync {
-		let word = row >> 6
-		// One question for both rows of bits, which have as many words.
-		if row < 0 || word >= self.filled.words.len() || word >= self.yes.words.len() {
+		// One comparison for both ends, as in `Full`, and one for both rows of
+		// bits, which have as many words.
+		let word = row.bits_as_u64() >> 6
+		if word >= self.filled.words.len().bits_as_u64()
+			|| word >= self.yes.words.len().bits_as_u64() {
 			return null
 		}
 		if ((self.filled.words[word] >> (row & 63)) & 1) == 0 { return null }
@@ -119,6 +122,15 @@ impl Flags {
 	@inline
 	pub fn yes(self) -> Bits from self sync {
 		return self.yes
+	}
+
+	/// The rows of a word that hold `value`, the lowest bit for the first, as
+	/// `word` of a `Full` gives them. An open cell holds neither yes nor no, so
+	/// the rows that hold no are not the ones left over by `yes`.
+	@inline(always)
+	pub fn word(self, at: i64, value: bool) -> u64 sync {
+		if value { return self.yes.word(at) }
+		return self.filled.word(at) & !self.yes.word(at)
 	}
 
 	/// Puts the rules that came out of order in their places; the values are
@@ -271,4 +283,17 @@ test "the rows that hold yes in two columns of different length, and in a column
 	let kept = rows_found(1001, fn(word) { long.yes().word(word) & set.word(word) })
 	assert(kept == [63, 1000])
 	assert(long.yes().count() == 4 && short.yes().has(64) && !short.yes().has(63))
+}
+
+test "the words of a column of yes or no hold the rows that hold yes and those that hold no, and no open one" {
+	let column = flags_of([0, 64, 65], [1, 63, 130])
+	let words = [-1, 0, 1, 2, 3, 9223372036854775807]
+	let yes: Vec[u64] = words.iter().map(fn(at) { column.word(at, true) }).collect()
+	let no: Vec[u64] = words.iter().map(fn(at) { column.word(at, false) }).collect()
+	assert(yes == [0, 1, 3, 0, 0, 0])
+	assert(no == [0, 0x8000000000000002, 0, 4, 0, 0])
+	// Beside another column: the rows that hold yes there and no here.
+	let other = flags_of([1, 2, 130, 200], [0, 63])
+	let found = rows_found(201, fn(word) { other.word(word, true) & column.word(word, false) })
+	assert(found == [1, 130])
 }
