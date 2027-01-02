@@ -8,7 +8,7 @@
 //     let mut rows = Matches()
 //     while true {
 //         let row = rows.next(count, fn(word) {
-//             fails.yes().word(word) & !waits.yes().word(word)
+//             fails.word(word, true) & waits.word(word, false)
 //         })
 //         if row == null { break }
 //         …
@@ -17,7 +17,8 @@
 // Each word is asked once, and one in which the question holds nowhere is
 // stepped over. What gives words:
 //
-// * a column of yes or no: `waits.yes().word(word)`;
+// * a column of yes or no: `waits.word(word, true)`, the rows that hold yes, and
+//   `waits.word(word, false)`, those that hold no;
 // * a column of states: `how.word(word, How::Move)`, the rows that hold that
 //   state;
 // * a cell of a group (`joined.nika`): `small.word(word, HOW, How::Move)`;

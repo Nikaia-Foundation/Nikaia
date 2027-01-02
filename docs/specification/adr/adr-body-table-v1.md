@@ -177,12 +177,29 @@ length 16: 14 bytes a row. A pass that goes through a body reads the first two.
   columns is an `and`, an `or` or a `not` of their words (D4). In a group the
   cells of a row stand in one number, and the optimiser makes one mask and one
   comparison of a condition over any of them, known while the compiler is
-  built. Counted by hand on 100,000 rows and a condition over five cells: for
-  one row 6.5 instructions joined and 7.3 in columns, with 9 and 261 branches
-  guessed wrong in 1,000 rows; for the search through all rows 5.5 and 2.7.
-  The cells of a group are filled by one pass, so two passes that run at the
-  same time never write one number. Joined is not built yet
-  ([#6408](https://github.com/Nikaia-Foundation/Nikaia/issues/6408)).
+  built. Counted on 100,000 rows and a condition over five cells
+  ([`benches/columns`](../../../benches/columns/src/main.nika)): a row asked by
+  itself takes 14.0 instructions joined and 13.9 in a column each, but a
+  processor guesses 3 branches wrong in 1,000 rows joined and 296 in columns.
+  The search through all rows takes 9.0 instructions a row joined and 5.1 in
+  columns, and a row 4 bytes and 2.75. So a group is worth it only where a pass
+  asks one row for several of its cells and finds the row through another one;
+  every other small cell has a column of its own. The cells of a group are
+  filled by one pass, so two passes that run at the same time never write one
+  number.
+* **The place of a cell in its group is worked out while the compiler is
+  built.** A cell is a `comptime` that names the group's width, how many states
+  it has and the cell before it, and carries its type. A group that does not
+  fit its number stops the build, and no pass writes a shift or a mask:
+
+  ```nika
+  comptime HOW: columns::Cell[RowHow, u8] = columns::first_u8(5)
+  comptime FAILS: columns::Cell[bool, u8] = columns::after(HOW, 2)
+
+  let row = small.row(n)
+  if row.holds(HOW, RowHow::Move) && row.holds(FAILS, true) { ... }
+  ```
+
 * **A pass that reads the rows in order reads a marked column through a reader
   that goes along**, which keeps how many cells it has passed and counts
   nothing (D10).
@@ -221,15 +238,15 @@ read a column, and that reading an open cell is an error of the compiler
 before.
 
 **A question about many rows is asked of 64 at a time.** Every store that can
-gives the 64 bits of a word: a flags column the rows that hold yes, a full
-column or a cell of a group the rows that hold one value. The question is a
-lambda over the number of a word, so it joins any number of columns with `&`,
-`|` and `!`, and the walk hands out the rows it holds for. Nothing is made or
-kept for a question:
+gives the 64 bits of a word: the rows that hold one value, in a flags column
+yes or no, in a full column or a cell of a group one of its states. An open cell
+holds none of them. The question is a lambda over the number of a word, so it
+joins any number of columns with `&`, `|` and `!`, and the walk hands out the
+rows it holds for. Nothing is made or kept for a question:
 
 ```nika
 let mut rows = columns::Matches()
-let at = rows.next(count, fn(word) { how.word(word, RowHow::Move) & fails.yes().word(word) })
+let at = rows.next(count, fn(word) { how.word(word, RowHow::Move) & fails.word(word, true) })
 ```
 
 **What is read through another column looks like a column.** `kind(row)`,
