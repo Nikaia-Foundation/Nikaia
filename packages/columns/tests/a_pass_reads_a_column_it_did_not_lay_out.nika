@@ -1,0 +1,138 @@
+// A pass reads a column it did not lay out (ADR-body-table-v1 D4). This
+// program is another package: it declares what stands in a cell, an enum of
+// five variants whose numbers it writes out by hand (#6403), says once which
+// store each column has, and from then on asks by the row: `read`, `open`,
+// `rule`, and the first row that must be filled and is not. Nothing here
+// shifts or masks a word, and no line below the three that name a store
+// would change if a column took another.
+use columns
+
+/// How a row takes its value.
+enum How {
+	Read,
+	Copy,
+	Move,
+	Look,
+	Change,
+}
+
+impl columns::Coded for How {
+	fn code(self) -> u64 sync {
+		return match self {
+			How::Read => 0,
+			How::Copy => 1,
+			How::Move => 2,
+			How::Look => 3,
+			How::Change => 4,
+		}
+	}
+
+	fn of(code: u64) -> How sync {
+		return match code {
+			0 => How::Read,
+			1 => How::Copy,
+			2 => How::Move,
+			3 => How::Look,
+			else => How::Change,
+		}
+	}
+}
+
+fn word(how: How) -> String {
+	return match how {
+		How::Read => "read",
+		How::Copy => "copy",
+		How::Move => "move",
+		How::Look => "look",
+		How::Change => "change",
+	}
+}
+
+fn row_word(row: i64?) -> String {
+	if row == null { return "none" }
+	return f"row {row}"
+}
+
+/// What the pass reads at `row`.
+fn line(
+	row: i64,
+	how: ref columns::Marked[How],
+	looks: ref columns::Runs,
+	owned: ref columns::Full[bool],
+) -> String {
+	let mut said = f"row {row}:"
+	let taken = how.read(row)
+	if taken == null {
+		said = said + " how is open"
+	} else {
+		said = said + f" {word(taken)} by rule {how.rule(row) ?? -1}"
+	}
+	let into = looks.read(row)
+	if into != null {
+		let places = into.iter().map(fn(place) { f"{place}" }).join(" ")
+		said = said + f", looks into [{places}]"
+	}
+	let own = owned.read(row)
+	if own != null {
+		if own == true { said = said + ", its own" } else { said = said + ", a view" }
+	}
+	return said
+}
+
+fn main() throws {
+	// The store of each column, said once. The cells of `how` and of `owned`
+	// follow from rule 1 where a fill names no other, those of `looks` from
+	// rule 2.
+	let mut how: columns::Marked[How] = columns::Marked(3, 1)
+	let mut looks = columns::Runs(2)
+	let mut owned: columns::Full[bool] = columns::Full(1, 1)
+
+	// A pass fills what it works out, mostly in the order of the rows.
+	how.fill(0, How::Read, 1)
+	how.fill(2, How::Move, 1)
+	how.fill(3, How::Look, 7)
+	how.fill(70, How::Change, 1)
+	how.fill(5, How::Copy, 1)
+	looks.fill(3, [0, 2], 2)
+	looks.fill(70, [], 2)
+	looks.fill(5, [2], 2)
+	for row in [0, 2, 3, 4, 5, 70] {
+		owned.fill(row, row % 2 == 0, 1)
+	}
+
+	// The rows that must have a `how`: a table of rows takes them from their
+	// shapes, and here they are made up.
+	let mut must = columns::Bits()
+	for row in [0, 2, 3, 4, 5, 70] {
+		must.set(row)
+	}
+	println(f"must be filled and is open, before the pass ends: {row_word(how.first_open(must))}")
+
+	// The end of the pass puts the fills that came out of order in their
+	// places. What is read is the same before and after.
+	let before = line(5, how, looks, owned)
+	how.settle()
+	looks.settle()
+	owned.settle()
+	println(f"row 5 reads the same after settle: {before == line(5, how, looks, owned)}")
+	for row in [0, 1, 2, 3, 4, 5, 70, 71] {
+		println(line(row, how, looks, owned))
+	}
+
+	how.fill(4, How::Change, 1)
+	println(f"must be filled and is open, with row 4 filled: {row_word(how.first_open(must))}")
+	how.fill(4, How::Read, 1) catch {
+		println(f"a second fill: {error}")
+	}
+	looks.fill(-1, [1], 2) catch {
+		println(f"a row below 0: {error}")
+	}
+	how.settle()
+
+	// `how`: two words of bits and two counts up to row 70, a word for six
+	// values of three bits, and 20 bytes more for the rule of row 3, which
+	// has a marked column of its own. `looks`: the same bits and counts, two
+	// words for three starts, and three items. `owned`: two words of bits
+	// and two of values.
+	println(f"bytes: how {how.bytes()}, looks {looks.bytes()}, owned {owned.bytes()}")
+}

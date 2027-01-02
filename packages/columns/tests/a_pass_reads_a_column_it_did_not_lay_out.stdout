@@ -1,0 +1,14 @@
+must be filled and is open, before the pass ends: row 4
+row 5 reads the same after settle: true
+row 0: read by rule 1, its own
+row 1: how is open
+row 2: move by rule 1, its own
+row 3: look by rule 7, looks into [0 2], a view
+row 4: how is open, its own
+row 5: copy by rule 1, looks into [2], a view
+row 70: change by rule 1, looks into [], its own
+row 71: how is open
+must be filled and is open, with row 4 filled: none
+a second fill: the cell of row 4 is filled already
+a row below 0: a column has no row -1
+bytes: how 52, looks 52, owned 32
