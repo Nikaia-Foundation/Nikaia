@@ -99,12 +99,12 @@ pub(crate) fn next_anything() -> Next {
 
 impl Next {
     pub(crate) fn or(&self, other: &Next) -> Next {
-        let mut bytes = self.bytes.clone();
+        let mut bytes = self.bytes;
         bytes.union(&other.bytes);
         Next { bytes, end: self.end || other.end }
     }
     pub(crate) fn and(&self, other: &Next) -> Next {
-        let mut bytes = self.bytes.clone();
+        let mut bytes = self.bytes;
         bytes.intersect(&other.bytes);
         Next { bytes, end: self.end && other.end }
     }

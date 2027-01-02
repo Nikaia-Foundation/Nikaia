@@ -789,7 +789,7 @@ fn check_core_call_on_replaced(ty: ref Ty, replaced: ref collections::BTreeMap[S
 			fails: fails.clone(),
 			resumes: resumes.clone(),
 			parallel: parallel,
-			shape: shape.clone(),
+			shape: shape,
 		},
 		else => ty.clone(),
 	}
@@ -850,7 +850,7 @@ fn check_core_call_on_self_as(ty: ref Ty, parameter: String) -> Ty {
 			fails: fails.clone(),
 			resumes: resumes.clone(),
 			parallel: parallel,
-			shape: shape.clone(),
+			shape: shape,
 		},
 		else => ty.clone(),
 	}

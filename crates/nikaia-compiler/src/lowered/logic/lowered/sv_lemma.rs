@@ -264,7 +264,7 @@ pub(crate) fn sv_lemma_check(arena: &TermArena, facts: &[i64], goal: i64, reals:
 impl<'a> SvLemma<'a> {
     #[allow(dead_code)]
     pub fn __copied<'k>(&self, keep: &'k nikaia_std::tether::Keep) -> SvLemma<'k> {
-        SvLemma { schema: keep.copied(self.schema), def: self.def, other: self.other, a: self.a.clone(), b: self.b.clone(), sa: self.sa, sb: self.sb }
+        SvLemma { schema: keep.copied(self.schema), def: self.def, other: self.other, a: self.a, b: self.b, sa: self.sa, sb: self.sb }
     }
 }
 

@@ -1867,7 +1867,7 @@ fn check_core_stmt_no_place(
 	}
 	let sign: String = match op {
 		null => "",
-		written => binary_op(written.clone()),
+		written => binary_op(written),
 	}
 	let of_a_tuple = match target {
 		Expr::Tuple(_, _) => true,

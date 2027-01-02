@@ -555,7 +555,7 @@ pub(crate) fn check_core_args_lambda_untold(state: &mut CheckState, world: &Chec
     let there: Span = nikaia_std::index::or(match state.flow.lambda_lets.get(&node_key(closure)).map(|__nikaia_it| &__nikaia_it.span) {
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
         None => None,
-    }, || span.clone());
+    }, || *span);
     state.flow.unknown_said = state.flow.unknown_said.saturating_add(1);
     if state.an_error_stands_at(&there) { return; }
     let code = if check_core_code_told(&want) { want.shown() } else { String::from("fn(i64) -> i64") };

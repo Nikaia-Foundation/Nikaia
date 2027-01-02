@@ -393,6 +393,7 @@ pub(crate) fn check_narrow_path_read(state: &mut CheckState, world: &CheckWorld<
         CheckProved::Yes(_) => {
             let narrow: CheckNarrow = match check_narrow_found(&state, &path) { Some(__nikaia_value) => __nikaia_value, None => return ty.clone() };
             let proved = check_narrow_as_proved(state, node, ty, &inner, false, 0);
+            if state.a_clone_that_copies(world, &inner) { state.facts.copying_clones.insert(node); }
             if !state.narrowing.turns.is_empty() && state.facts.narrowed_reads.contains_key(&node) { state.narrowing.path_reads.push(CheckPathRead { node, path: nikaia_std::block::Text::from(path.to_string()), frame: narrow.frame, span: Span { start: span.start, end: span.end } }); }
             return proved;
         },

@@ -1061,6 +1061,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
         }
     }
     if args.is_empty() && name == "clone" && check_core_method_bytes(&on) { state.facts.byte_copies.insert(id_of(receiver) as i64); }
+    if args.is_empty() && name == "clone" { state.a_kept_clone_that_copies(world, expr, receiver, &on); }
     if args.len() == 1 && bytes_word_width(&name) > 0 && check_core_method_bytes(&on) { state.facts.list_indices.insert(id_of(receiver) as i64); }
     if text && args.is_empty() && name == "to_string" && ledger_candidates(world.own, world.own_methods, "to_string").is_empty() {
         state.facts.text_as_is.insert(id_of(receiver) as i64);

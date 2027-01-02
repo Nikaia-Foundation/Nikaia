@@ -350,7 +350,7 @@ fn required_in(
 			if !name.contains("::") && !traits.contains(name) {
 				out.push(refusal(
 					"NK1135",
-					span.clone(),
+					span,
 					f"There's no trait called `{name}`.",
 					[f"`{names.resolve(requiring)}` requires it: after the colon stand the traits that every type implementing `{names.resolve(requiring)}` must implement as well."],
 					f"Declare `{name}` with `trait`, or remove it after the colon.",

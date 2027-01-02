@@ -1252,12 +1252,12 @@ pub(crate) fn methods_declared_once(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
             }) { __nikaia_found = true; break; } } __nikaia_found } } });
             if nearer { continue; }
             #[allow(unused_mut)] let mut notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one, __nikaia_f1 = trait_method_shown(world, &one, &method), __nikaia_f2 = other, __nikaia_f3 = trait_method_shown(world, &other, &method)] 35 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` declares `{}`, and `{}` declares `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)];
-            let mut place = span.clone();
+            let mut place = *span;
             let mut help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one, __nikaia_f1 = other] 56 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Rename one of the two, or require only one of `{}` and `{}`.", __nikaia_f0, __nikaia_f1); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
             if one == own {
                 notes.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = required_way(steps, at)] 1 + nikaia_std::block::room(__nikaia_f0), "{}.", __nikaia_f0));
                 help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = own, __nikaia_f1 = method, __nikaia_f2 = other] 54 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Rename `{}`'s `{}`, or take it out: `{}`'s is there already.", __nikaia_f0, __nikaia_f1, __nikaia_f2);
-                for m in methods.iter() { if view.text(m.node.name) == method { place = m.span.clone(); } }
+                for m in methods.iter() { if view.text(m.node.name) == method { place = m.span; } }
             } else { notes.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = required_way(steps, first), __nikaia_f1 = required_way(steps, at)] 7 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}, and {}.", __nikaia_f0, __nikaia_f1)); }
             refused.push(check_refusal("NK1437", &place, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = own, __nikaia_f1 = method] 36 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` would have two methods called `{}`.", __nikaia_f0, __nikaia_f1), notes, Some(help)));
         }
@@ -1428,7 +1428,7 @@ pub(crate) fn required_impls_there(asking: &CheckComparable<'_, '_, '_, '_, '_, 
     all.extend(notes);
     let mut finding = check_refusal("NK1435", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = required_words(written), __nikaia_f1 = held.in_words(), __nikaia_f2 = nikaia_std::block::Text::from(heads.join(" and ")), __nikaia_f3 = what] 22 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`impl {} for {}` needs {}, {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), all, Some(nikaia_std::block::Text::from(help.join(" "))));
     if !labels.is_empty() {
-        finding.labels.push(CheckLabel { span: span.clone(), word: String::from(""), text: String::from(""), main: true });
+        finding.labels.push(CheckLabel { span: *span, word: String::from(""), text: String::from(""), main: true });
         finding.labels.extend(labels);
     }
     refused.push(finding);
@@ -1443,7 +1443,7 @@ pub(crate) fn requirement_labels(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '
                     let name = *name;
                     let text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = requiring, __nikaia_f1 = required] 19 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` requires `{}` here", __nikaia_f0, __nikaia_f1);
                     if ::core::convert::AsRef::<str>::as_ref(&(view.text(name))) != ::core::convert::AsRef::<str>::as_ref(&(requiring)) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match labels.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |l| { l.text == text }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
-                    labels.push(CheckLabel { span: item.span.clone(), word: nikaia_std::block::Text::from(required.to_string()), text, main: false });
+                    labels.push(CheckLabel { span: item.span, word: nikaia_std::block::Text::from(required.to_string()), text, main: false });
                 },
                 _ => { },
             }

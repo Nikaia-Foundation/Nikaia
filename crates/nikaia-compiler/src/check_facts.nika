@@ -944,7 +944,9 @@ pub struct CheckFacts {
 	pub held_reads: collections::BTreeMap[i64, i64],
 	pub copied_reads: collections::BTreeSet[i64],
 	/// **The `x?.clone()`s of a value that copies** (ADR-294 D9.1, #1412), by
-	/// the call: the lowering writes the copy, `*it`, and no clone.
+	/// the call, and what an `x.clone()` that stays is made from
+	/// (`a_kept_clone_that_copies`), by the `x`, and a proved path of fields
+	/// that holds such a value: the lowering writes the copy, and no clone.
 	pub copying_clones: collections::BTreeSet[i64],
 	/// **What a `let` with no type written binds its name to**, by the
 	/// let's value: the type the check found, so the view analysis
@@ -1923,6 +1925,8 @@ pub struct CheckFacts {
 	/// The declared types whose `Hash` is derived from their fields (ADR-010 D11).
 	pub hashes: collections::BTreeSet[String],
 	pub copies: collections::BTreeSet[String],
+	/// **Every type of the package that copies**, this file's and its siblings'.
+	pub copies_in_the_package: collections::BTreeSet[String],
 	/// **The methods whose read-only `self` is lowered by value** (#3939), by
 	/// their ledger key: a copy of at most 16 bytes, which Rust hands over in
 	/// registers, so the body reads its fields without a load through `&self`.
@@ -2758,6 +2762,7 @@ impl CheckFacts {
 			cut_writes: collections::BTreeMap(),
 			hashes: collections::BTreeSet(),
 			copies: collections::BTreeSet(),
+			copies_in_the_package: collections::BTreeSet(),
 			by_value_self: collections::BTreeSet(),
 			uncloned: collections::BTreeSet(),
 			viewed_numbers: collections::BTreeSet(),

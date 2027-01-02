@@ -814,11 +814,11 @@ fn project_check_worded(
 	out.edit = match finding.edit {
 		null => null,
 		edit => CheckEdit {
-			span: edit.span.clone(),
+			span: edit.span,
 			text: project_check_said(edit.text, words),
 			also: edit.also.iter().map(fn(part) {
 				CheckEditPart {
-					span: part.span.clone(),
+					span: part.span,
 					text: project_check_said(part.text, words),
 					line: part.line,
 				}

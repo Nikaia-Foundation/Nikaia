@@ -2364,7 +2364,7 @@ impl nikaia_std::block::DeepSize for PgOptions {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn pg_joined(lists: &[Vec<Span>]) -> Vec<Span> { lists.iter().flat_map(|l| { l.iter() }).map(|s| { s.clone() }).collect::<Vec<_>>() }
+pub(crate) fn pg_joined(lists: &[Vec<Span>]) -> Vec<Span> { lists.iter().flat_map(|l| { l.iter() }).map(|s| { *s }).collect::<Vec<_>>() }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

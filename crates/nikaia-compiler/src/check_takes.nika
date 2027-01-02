@@ -373,7 +373,7 @@ impl CheckState {
 		let turn = self.flow.turns.len() as i64
 		match how {
 			"break" => self.a_turn_event(CheckTurn::Break(in_loop)),
-			"continue" => self.a_turn_event(CheckTurn::Continue(in_loop, span.clone())),
+			"continue" => self.a_turn_event(CheckTurn::Continue(in_loop, span)),
 			"return" => self.a_turn_event(CheckTurn::Left),
 			"throw" => self.a_turn_event(CheckTurn::Left),
 			else => {},
@@ -2132,7 +2132,7 @@ impl CheckState {
 				continue
 			}
 			let goes_on: Span? = match event.how {
-				CheckTurn::Continue(opened, span) if opened == ending.opened => span.clone(),
+				CheckTurn::Continue(opened, span) if opened == ending.opened => span,
 				CheckTurn::Break(opened) if opened == ending.opened => null,
 				else => continue,
 			}
@@ -2382,11 +2382,11 @@ impl CheckState {
 		match way {
 			null => {},
 			at => {
-				span = at.clone()
+				span = at
 				message = f"This `continue` leaves {named} without `{path}`."
 				labels = [
 					CheckLabel {
-						span: at.clone(),
+						span: at,
 						word: "continue",
 						text: "ends the turn with the part still out",
 						main: true,
@@ -3845,7 +3845,7 @@ fn given_on_some_paths_only(name: String) -> String {
 /// The read at `span`, and what took the value before it.
 fn labels_of_a_taking(span: ref Span, taken: ref CheckTaken, later: bool) -> Vec[CheckLabel] sync {
 	return [
-		CheckLabel { span: span.clone(), word: "", text: "", main: true },
+		CheckLabel { span: span, word: "", text: "", main: true },
 		CheckLabel {
 			span: Span { start: taken.from as u32, end: taken.at as u32 },
 			word: taken.path.clone(),
@@ -4240,6 +4240,46 @@ impl CheckState {
 	fn a_clone_needed(ref self, value: ref Expr, copy: ref Ty) -> bool {
 		let numbers = self.flow.clones_needed.get(id_of(value) as i64) ?? return false
 		return numbers || !a_copy_by_value(copy)
+	}
+
+	/// **A clone that stays and copies by itself** (ADR-294 D9.1, #1412): what
+	/// a `let mut` is bound to or a lambda hands on is read as the value, `h.at`
+	/// or `*one`, and no clone. Only where the type says whether `receiver` is
+	/// the value or a view of it.
+	fn a_kept_clone_that_copies(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		receiver: ref Expr,
+		on: ref Ty,
+	) sync {
+		let to_change = self.flow.clones_needed.get(id_of(value) as i64) ?? return
+		let copied = unviewed_type(on)
+		let named = match copied {
+			Ty::Named { .. } => true,
+			else => false,
+		}
+		if to_change
+			|| !named
+			|| !self.a_clone_that_copies(world, copied)
+			|| clone_type_names_any(copied, self.flow.copied_for) {
+			return
+		}
+		match receiver {
+			Expr::Variable(_, _) => {
+				if !self.a_view_that_copies(world, on) {
+					return
+				}
+				self.copied_out_at(receiver, copied)
+			},
+			Expr::Field { .. } | Expr::Index { .. } => {
+				if on != copied {
+					return
+				}
+			},
+			else => return,
+		}
+		self.facts.copying_clones.insert(id_of(receiver) as i64)
 	}
 
 	/// **The clones a `let mut` is bound to** (ADR-views-v5 D18, D21, #1412):

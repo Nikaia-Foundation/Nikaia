@@ -3616,14 +3616,14 @@ fn vc_refuse_beside_kept(
 	mut walk: VcWalk,
 ) {
 	let labels: Vec[CheckLabel] = [vc_label(
-		at.clone(),
+		at,
 		root,
 		f"`{callee}` keeps `{path}`, and {reads}",
 		true,
 	)]
 	walk.lent_handed.push((root.clone(), Finding {
 		code: "NK2305",
-		span: at.clone(),
+		span: at,
 		message: f"`{path}` is read here, but `{callee}` takes it as its own in the same call.",
 		notes: [f"A value handed to a parameter that keeps it leaves its owner, so no other argument the call borrows is a view into `{path}`."],
 		help: help,
@@ -4385,7 +4385,7 @@ fn vc_view_of(
 				kept.from = f"`{name}` keeps the views of `{past}` here"
 				kept.help = f"Use `{name}` before this change."
 				kept.name = name.clone()
-				kept.made = at.clone()
+				kept.made = at
 				return kept
 			}
 			let mut view = vc_text_view(at, name, receiver, outer, ask) ?? return null
@@ -7006,7 +7006,7 @@ fn vc_later_of(
 			}
 			Stmt::While { cond, body, .. } => {
 				let again = if vc_names_in(cond, name, ask, holes_of) {
-					VcFollow { used: stmt.span.clone(), over: false }
+					VcFollow { used: stmt.span, over: false }
 				} else {
 					vc_next_read(body, 0, name, ask, holes_of)
 				}
@@ -7037,7 +7037,7 @@ fn vc_later_onto(name: String, read: ref Span?, mut out: collections::BTreeMap[S
 	match read {
 		null => {}
 		at => {
-			out.insert(name.clone(), at.clone())
+			out.insert(name.clone(), at)
 		}
 	}
 }
@@ -7145,7 +7145,7 @@ fn vc_follow_in(
 		}
 	}
 	if read {
-		return VcFollow { used: stmt.span.clone(), over: false }
+		return VcFollow { used: stmt.span, over: false }
 	}
 	let inside = check_visit_stmt_blocks(stmt.node)
 	let mut over = inside.len() == ways

@@ -1196,7 +1196,7 @@ pub(crate) fn emit_item_package_traits(world: &EmitWorld<'_, '_, '_, '_, '_, '_,
     names.iter().cloned().collect::<Vec<_>>()
 }
 
-pub(crate) fn emit_item_copied(name: &str, lifetimes: i64, fields: &[(String, String)], vis: &str, borrowing: &collections::BTreeSet<String>) -> String {
+pub(crate) fn emit_item_copied(name: &str, lifetimes: i64, fields: &[(String, String)], vis: &str, borrowing: &collections::BTreeSet<String>, copies: &collections::BTreeSet<String>) -> String {
     let count = if lifetimes > 0 { lifetimes } else { 1 };
     let mut own: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut kept: Vec<&'static str> = vec![];
@@ -1214,7 +1214,7 @@ pub(crate) fn emit_item_copied(name: &str, lifetimes: i64, fields: &[(String, St
             plain = emit_renamed_lifetime(&plain, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 22, "'a{}", __nikaia_f0), "'a");
             n += 1;
         }
-        let copied = match emit_item_copied_field(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field] 5 + nikaia_std::block::room(__nikaia_f0), "self.{}", __nikaia_f0), &plain, borrowing) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        let copied = match emit_item_copied_field(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field] 5 + nikaia_std::block::room(__nikaia_f0), "self.{}", __nikaia_f0), &plain, borrowing, copies) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
         parts.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field, __nikaia_f1 = copied] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
     }
     let a = nikaia_std::block::Text::from(own.join(", ")); #[allow(unused_mut, clippy::redundant_locals)] let mut parts = parts;
@@ -1240,10 +1240,16 @@ pub(crate) fn emit_item_owned(name: &str, lifetimes: i64, fields: &[(String, Str
     nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a, __nikaia_f1 = name, __nikaia_f2 = a, __nikaia_f3 = name, __nikaia_f4 = nikaia_std::block::Text::from(lasting.join(", ")), __nikaia_f5 = name, __nikaia_f6 = nikaia_std::block::Text::from(parts.join(", "))] 93 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5) + nikaia_std::block::room(__nikaia_f6), "impl<{}> {}<{}> {{\n    #[allow(dead_code)]\n    fn __owned(self) -> {}<{}> {{\n        {} {{ {} }}\n    }}\n}}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6)
 }
 
-pub(crate) fn emit_item_copied_field(at: String, ty: &str, borrowing: &collections::BTreeSet<String>) -> Option<String> {
+pub(crate) fn emit_item_field_copies(ty: &str, copies: &collections::BTreeSet<String>) -> bool {
+    let scalars = vec!["i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize", "f32", "f64", "bool", "char"];
+    if nikaia_std::list::contains(&scalars, &ty) || copies.contains(nikaia_std::index::as_text(&ty)) { return true; }
+    let inner = match emit_item_copied_inner(ty, "Option<") { Some(__nikaia_value) => __nikaia_value, None => match emit_item_copied_inner(ty, "::core::option::Option<") { Some(__nikaia_value) => __nikaia_value, None => return false } };
+    emit_item_field_copies(&inner, copies)
+}
+
+pub(crate) fn emit_item_copied_field(at: String, ty: &str, borrowing: &collections::BTreeSet<String>, copies: &collections::BTreeSet<String>) -> Option<String> {
     if !ty.contains("'a") {
-        let scalars = vec!["i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize", "f32", "f64", "bool", "char"];
-        if nikaia_std::list::contains(&scalars, &ty) { return Some(at); }
+        if emit_item_field_copies(ty, copies) { return Some(at); }
         return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 8 + nikaia_std::block::room(__nikaia_f0), "{}.clone()", __nikaia_f0));
     }
     if ty == "&'a str" {
@@ -1254,7 +1260,7 @@ pub(crate) fn emit_item_copied_field(at: String, ty: &str, borrowing: &collectio
     if ty == either { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 57 + nikaia_std::block::room(__nikaia_f0), "nikaia_std::either_text::EitherText::from(keep.copied(&{}))", __nikaia_f0)); }
     let inner = nikaia_std::index::or(emit_item_copied_inner(ty, "Option<"), || nikaia_std::index::or(emit_item_copied_inner(ty, "::core::option::Option<"), || nikaia_std::index::or(emit_item_copied_inner(ty, "Vec<"), || "".into()).into()).into());
     if !inner.is_empty() {
-        let element = match emit_item_copied_field(String::from("(*__nikaia_one)"), &inner, borrowing) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let element = match emit_item_copied_field(String::from("(*__nikaia_one)"), &inner, borrowing, copies) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let collected = if ty.starts_with("Vec<") { ".collect()" } else { "" };
         let walked = if ty.starts_with("Vec<") { "iter" } else { "as_ref" };
         return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at, __nikaia_f1 = walked, __nikaia_f2 = element, __nikaia_f3 = collected] 24 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}.{}().map(|__nikaia_one| {}){}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3));
@@ -1285,21 +1291,21 @@ pub(crate) fn emit_item_publishes_views(world: &EmitWorld<'_, '_, '_, '_, '_, '_
     false
 }
 
-pub(crate) fn emit_item_copied_all(gathered: &[EmitCopied]) -> String {
+pub(crate) fn emit_item_copied_all(gathered: &[EmitCopied], copies: &collections::BTreeSet<String>) -> String {
     let mut copyable: collections::BTreeSet<String> = collections::BTreeSet::new();
     for one in gathered.iter() { copyable.insert(nikaia_std::block::Text::from(one.name.to_string())); }
     let mut changed = true;
     while changed {
         changed = false;
         for one in gathered.iter() {
-            if copyable.contains(nikaia_std::index::as_text(&one.name)) && emit_item_copied(&nikaia_std::block::Text::from(one.name.to_string()), one.lifetimes, &one.fields, &if one.public { "pub " } else { "" }, &copyable) == "" {
+            if copyable.contains(nikaia_std::index::as_text(&one.name)) && emit_item_copied(&nikaia_std::block::Text::from(one.name.to_string()), one.lifetimes, &one.fields, &if one.public { "pub " } else { "" }, &copyable, copies) == "" {
                 copyable.remove(nikaia_std::index::as_text(&one.name));
                 changed = true;
             }
         }
     }
     let mut out: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for one in gathered.iter() { if copyable.contains(nikaia_std::index::as_text(&one.name)) { out.push_in(emit_item_copied(&nikaia_std::block::Text::from(one.name.to_string()), one.lifetimes, &one.fields, &if one.public { "pub " } else { "" }, &copyable), nikaia_std::block::place::Block); } }
+    for one in gathered.iter() { if copyable.contains(nikaia_std::index::as_text(&one.name)) { out.push_in(emit_item_copied(&nikaia_std::block::Text::from(one.name.to_string()), one.lifetimes, &one.fields, &if one.public { "pub " } else { "" }, &copyable, copies), nikaia_std::block::place::Block); } }
     nikaia_std::block::Text::from(out.join("\n"))
 }
 

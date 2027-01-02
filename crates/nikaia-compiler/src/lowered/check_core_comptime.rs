@@ -1329,7 +1329,7 @@ pub(crate) fn check_core_known_arguments<H: CheckHost>(state: &mut CheckState, w
     } { Some(__nikaia_value) => __nikaia_value, None => return };
     let symbol: winnow_grammar::Symbol = match func {
         Expr::Path(path, _) => match match path.last().copied() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(__nikaia_it),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return },
         Expr::Variable(written, _) => { let written = *written; written },

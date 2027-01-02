@@ -2076,12 +2076,12 @@ pub(crate) fn vc_view_beside_kept(call: &VcCall, at: &Span, views: &[VcView], as
 }
 
 pub(crate) fn vc_refuse_beside_kept(callee: &str, root: &str, path: &str, reads: &str, help: String, at: &Span, walk: &mut VcWalk) {
-    let labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = path, __nikaia_f2 = reads] 17 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` keeps `{}`, and {}", __nikaia_f0, __nikaia_f1, __nikaia_f2), true)];
-    walk.lent_handed.push((nikaia_std::block::Text::from(root.to_string()), Finding { code: String::from("NK2305"), span: at.clone(), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = callee] 61 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is read here, but `{}` takes it as its own in the same call.", __nikaia_f0, __nikaia_f1), notes: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path] 118 + nikaia_std::block::room(__nikaia_f0), "A value handed to a parameter that keeps it leaves its owner, so no other argument the call borrows is a view into `{}`.", __nikaia_f0)], help: Some(help), warning: false, labels }));
+    let labels: Vec<CheckLabel> = vec![vc_label(*at, root, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = path, __nikaia_f2 = reads] 17 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` keeps `{}`, and {}", __nikaia_f0, __nikaia_f1, __nikaia_f2), true)];
+    walk.lent_handed.push((nikaia_std::block::Text::from(root.to_string()), Finding { code: String::from("NK2305"), span: *at, message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = callee] 61 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is read here, but `{}` takes it as its own in the same call.", __nikaia_f0, __nikaia_f1), notes: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path] 118 + nikaia_std::block::room(__nikaia_f0), "A value handed to a parameter that keeps it leaves its owner, so no other argument the call borrows is a view into `{}`.", __nikaia_f0)], help: Some(help), warning: false, labels }));
 }
 
 pub(crate) fn vc_handed_view(at: &Span, arg: &Expr, views: &[VcView], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<VcView> {
-    let __keep_117530 = nikaia_std::tether::Keep::new();
+    let __keep_117514 = nikaia_std::tether::Keep::new();
     match arg {
         Expr::Variable(name, _) => { let name = *name; match vc_named_view(ask.names.resolve(name), views) {
             Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
@@ -2492,7 +2492,7 @@ pub(crate) fn vc_view_of(at: &Span, name: &str, value: &Expr, outer: &[VcView], 
                 kept.from = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = past] 29 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` keeps the views of `{}` here", __nikaia_f0, __nikaia_f1);
                 kept.help = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 26 + nikaia_std::block::room(__nikaia_f0), "Use `{}` before this change.", __nikaia_f0));
                 kept.name = nikaia_std::block::Text::from(name.to_string());
-                kept.made = at.clone();
+                kept.made = *at;
                 return Some(kept);
             }
             let mut view = match vc_text_view(at, name, receiver, outer, ask) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -2892,18 +2892,18 @@ pub(crate) fn vc_reads_map(expr: &Expr, view: &VcView, views: &[VcView], ask: &V
 
 pub(crate) fn vc_entry_held(part: &Expr, holes: bool, at: &Span, views: &[VcView], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<VcView> {
     let node = id_of(part) as i64;
-    let __keep_160028 = nikaia_std::tether::Keep::new();
+    let __keep_160004 = nikaia_std::tether::Keep::new();
     let found = match part {
         Expr::Variable(_, _) => {
             if !holes && ask.read_copies.contains(&node) { return None; }
-            match vc_named_view((&__keep_160028).put(nikaia_std::index::or(root_of(ask.names, part), || "".into())), views) {
+            match vc_named_view((&__keep_160004).put(nikaia_std::index::or(root_of(ask.names, part), || "".into())), views) {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                 None => None,
             }
         },
         Expr::Field { .. } | Expr::Index { .. } => {
             if !holes && !ask.lent_args.contains(&node) { return None; }
-            nikaia_std::index::or_maybe(match vc_named_view((&__keep_160028).put(nikaia_std::index::or(root_of(ask.names, part), || "".into())), views) {
+            nikaia_std::index::or_maybe(match vc_named_view((&__keep_160004).put(nikaia_std::index::or(root_of(ask.names, part), || "".into())), views) {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                 None => None,
             }, || vc_entry_view(at, "", part, views, ask))
@@ -3071,7 +3071,7 @@ pub(crate) fn vc_loop_view(iter: &Expr, at: &Span, outer: &[VcView], ask: &VcAsk
     match iter {
         Expr::Variable(name, _) => {
             let name = *name;
-            let __keep_167501 = nikaia_std::tether::Keep::new();
+            let __keep_167477 = nikaia_std::tether::Keep::new();
             let bound = vc_sure(match vc_named_view(ask.names.resolve(name), outer) {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                 None => None,
@@ -4214,7 +4214,7 @@ pub(crate) fn vc_later_of(block: &Block, j: i64, given: &collections::BTreeSet<S
                 nikaia_std::index::or_maybe(vc_next_read(body, 0, name, ask, &mut *holes_of).used, || exit)
             },
             Stmt::While { cond, body, .. } => {
-                let again = if vc_names_in(cond, name, ask, &mut *holes_of) { VcFollow { used: Some(stmt.span.clone()), over: false } } else { vc_next_read(body, 0, name, ask, &mut *holes_of) };
+                let again = if vc_names_in(cond, name, ask, &mut *holes_of) { VcFollow { used: Some(stmt.span), over: false } } else { vc_next_read(body, 0, name, ask, &mut *holes_of) };
                 let endless = match cond {
                     Expr::LitBool(held, _) => { let held = *held; held },
                     _ => false,
@@ -4240,7 +4240,7 @@ pub(crate) fn vc_later_of(block: &Block, j: i64, given: &collections::BTreeSet<S
 pub(crate) fn vc_later_onto(name: &str, read: Option<&Span>, out: &mut collections::BTreeMap<String, Span>) {
     match read {
         None => { },
-        Some(at) => { out.insert(nikaia_std::block::Text::from(name.to_string()), at.clone()); },
+        Some(at) => { out.insert(nikaia_std::block::Text::from(name.to_string()), *at); },
     }
 }
 
@@ -4339,7 +4339,7 @@ pub(crate) fn vc_follow_in(stmt: &Spanned<Stmt>, name: &str, ask: &VcAsk<'_, '_,
             }
         },
     }
-    if read { return VcFollow { used: Some(stmt.span.clone()), over: false }; }
+    if read { return VcFollow { used: Some(stmt.span), over: false }; }
     let inside = check_visit_stmt_blocks(&stmt.node);
     let mut over = (inside.len() as i64) == ways;
     for inner in inside.iter() {
@@ -4511,7 +4511,7 @@ pub(crate) fn vc_arm_view(at: &Span, pattern: &MatchPattern, value: &Expr, outer
     match value {
         Expr::Variable(other, _) => {
             let other = *other;
-            let __keep_234767 = nikaia_std::tether::Keep::new();
+            let __keep_234719 = nikaia_std::tether::Keep::new();
             let mut view = match match vc_named_view(ask.names.resolve(other), outer) {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                 None => None,

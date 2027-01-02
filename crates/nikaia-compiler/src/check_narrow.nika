@@ -662,6 +662,9 @@ fn check_narrow_path_read(
 		CheckProved::Yes(_) => {
 			let narrow: CheckNarrow = check_narrow_found(state, path) ?? return ty.clone()
 			let proved = check_narrow_as_proved(state, node, ty, inner, false, 0)
+			if state.a_clone_that_copies(world, inner) {
+				state.facts.copying_clones.insert(node)
+			}
 			if state.narrowing.turns.len() > 0 && state.facts.narrowed_reads.contains_key(node) {
 				state.narrowing.path_reads.push(CheckPathRead {
 					node: node,

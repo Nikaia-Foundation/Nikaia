@@ -2210,7 +2210,7 @@ fn methods_declared_once(
 				help = f"Rename `{own}`'s `{method}`, or take it out: `{other}`'s is there already."
 				for m in methods {
 					if view.text(m.node.name) == method {
-						place = m.span.clone()
+						place = m.span
 					}
 				}
 			} else {
@@ -2477,7 +2477,7 @@ fn required_impls_there(
 		help.join(" "),
 	)
 	if !labels.is_empty() {
-		finding.labels.push(CheckLabel { span: span.clone(), word: "", text: "", main: true })
+		finding.labels.push(CheckLabel { span: span, word: "", text: "", main: true })
 		finding.labels.extend(labels)
 	}
 	refused.push(finding)
@@ -2500,7 +2500,7 @@ fn requirement_labels(
 						continue
 					}
 					labels.push(CheckLabel {
-						span: item.span.clone(),
+						span: item.span,
 						word: required.clone(),
 						text: text,
 						main: false,

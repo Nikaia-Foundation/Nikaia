@@ -374,12 +374,12 @@ impl WalkWay {
     pub(crate) fn stepped(&mut self, up: i64, place: i64) {
         let depth = if up < 0 { 0 } else {
             nikaia_std::index::or(match self.depths.get::<usize>(nikaia_std::count::of(up)).copied() {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                Some(__nikaia_it) => Some(__nikaia_it),
                 None => None,
             }, || -1).saturating_add(1)
         };
         let before = nikaia_std::index::or(match self.depths.last().copied() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(__nikaia_it),
             None => None,
         }, || -1);
         let levels = before.saturating_add(1).saturating_sub(depth);

@@ -5403,7 +5403,7 @@ pub(crate) fn flow_args(key: &str, receiver: Option<&Expr>, args: &[Expr], given
                 let word = seen(&owner, &no_path(), walk);
                 walk.unlent.insert(word);
             }
-            let mut kinds = (*unsafe { nikaia_std::proven::read(&given, (at) as usize) }).clone();
+            let mut kinds = (*unsafe { nikaia_std::proven::read(&given, (at) as usize) });
             if a_keeping_target(&function, at, ask) && tier_keeping_read(position_word(&owner, &no_path()), walk) {
                 let only_owned = kinds.owned && !kinds.view && !kinds.either && !kinds.still;
                 if (only_owned || tier_a_name(Some(unsafe { nikaia_std::proven::read(&args, (at) as usize) })) && mixed(&tier_of_kinds(&kinds))) && walk.late_args.contains(&node_key(unsafe { nikaia_std::proven::read(&args, (at) as usize) })) && lendable_parameter(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, ask, walk).is_none() && !outlived_by_a_keeper(key, at, args, ask, &walk) {
@@ -7902,7 +7902,7 @@ pub(crate) fn put_into_container(list: &InnerList, method: &str, args: &[Expr], 
         return;
     }
     let wrap = method != "extend" && method != "append";
-    let mut kinds = (*unsafe { nikaia_std::proven::read(&given, (nikaia_std::proven::sub::<i64>(given.len() as i64, 1)) as usize) }).clone();
+    let mut kinds = (*unsafe { nikaia_std::proven::read(&given, (nikaia_std::proven::sub::<i64>(given.len() as i64, 1)) as usize) });
     let part = unsafe { nikaia_std::proven::read(&args, (nikaia_std::proven::sub::<i64>(args.len() as i64, 1)) as usize) };
     let a_field = match part {
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); walked_part(base, ask, walk) },
@@ -11363,7 +11363,7 @@ pub(crate) fn hb_bound_root(name: &str, body: &Block, args: &[FnArg], plain_self
                 }
             },
             Expr::Closure { params, .. } => { if any_symbol(params, name, words) { return None; } },
-            Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { if arm.binding.is_some() && words.resolve(arm.binding.clone().unwrap()) == name { return None; } } },
+            Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { if arm.binding.is_some() && words.resolve(arm.binding.unwrap()) == name { return None; } } },
             _ => { },
         }
     }

@@ -1294,7 +1294,7 @@ pub(crate) fn check_core_stmt_no_place(state: &mut CheckState, world: &CheckWorl
     if check_arm_is_a_place(target) { return false; }
     let sign: String = match op {
         None => String::from(""),
-        Some(written) => binary_op(&written.clone()),
+        Some(written) => binary_op(written),
     };
     let of_a_tuple = matches!(target, Expr::Tuple(_, _));
     if of_a_tuple && sign != "" {
@@ -2293,7 +2293,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         if check_core_stmt_a_call(value) || check_core_stmt_a_choice(value) { state.facts.whole_fields.insert(id_of(value) as i64); }
     } else if ty.is_none() && names.len() == 1 && shape.is_empty() && check_core_ops_nullable(&bound) && number_option_inside(&bound).is_open() {
         open = match state.open_numbers_in(world, value).first().copied() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(__nikaia_it),
             None => None,
         };
     }
@@ -4064,7 +4064,7 @@ pub(crate) fn check_core_stmt_the_later_read_named(state: &mut CheckState, world
             _ => { },
         }
     }
-    let mut site = later.at.clone();
+    let mut site = later.at;
     if later.node >= 0 { site = nikaia_std::index::or(world.here.spans.get(&(u32::try_from(later.node).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")))), || later.at); }
     let read: String = if later.round { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list] 64 + nikaia_std::block::room(__nikaia_f0), "`{}` is walked again in the next round of the loop around (marked)", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list] 36 + nikaia_std::block::room(__nikaia_f0), "`{}` is read again further on (marked)", __nikaia_f0) };
     let mut at = from;

@@ -492,7 +492,7 @@ pub fn modules_uses(
 		let written = segments.join("::")
 		let called = alias_of(names, item.node)
 		let prefix = if called.is_empty() { project_members_prefix(written) } else { called }
-		(written, prefix, item.span.clone())
+		(written, prefix, item.span)
 	}).collect()
 	for (written, _, span) in packages {
 		for package in usable.packages {
@@ -519,7 +519,7 @@ pub fn modules_uses(
 					Item::Test { .. } => true,
 					else => false,
 				}
-			}).map(fn(item) { item.span.clone() }).collect()
+			}).map(fn(item) { item.span }).collect()
 			for (written, prefix, span) in packages {
 				if directories_for_tests(table, written) {
 					let refused = directories_tests_refused(table, written, prefix, source, tests)

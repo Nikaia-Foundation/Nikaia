@@ -319,7 +319,7 @@ pub fn modules_uses(names: &winnow_grammar::InternerContext, items: &[Spanned<It
         let written = nikaia_std::block::Text::from(segments.join("::"));
         let called = alias_of(names, &item.node);
         let prefix = if called.is_empty() { project_members_prefix(&written) } else { called };
-        Some((written, prefix, item.span.clone()))
+        Some((written, prefix, item.span))
     }).collect::<Vec<_>>();
     for (written, _, span) in packages.iter() {
         let span = *span;
@@ -339,7 +339,7 @@ pub fn modules_uses(names: &winnow_grammar::InternerContext, items: &[Spanned<It
         None => { },
         Some(ref table) => {
             let tests: Vec<Span> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&item| { matches!(item.node, Item::Test { .. }) }) { continue; } 
-let __nikaia_item = __nikaia_apply(__nikaia_item, |item| { item.span.clone() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+let __nikaia_item = __nikaia_apply(__nikaia_item, |item| { item.span }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
             for (written, prefix, span) in packages.iter() {
                 let span = *span;
                 if directories_for_tests(table, written) {

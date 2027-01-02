@@ -140,6 +140,10 @@ impl EmitState {
         let read = node_key(receiver);
         (emit_place_an_index(receiver) || emit_place_already_lent(world, receiver)) && !self.facts.copied_reads.contains(&read) && !self.facts.copied_walks.contains(&read)
     }
+    pub(crate) fn a_reach_binds_a_copy(&self, receiver: &Expr, lent: &str) -> bool {
+        let read = node_key(receiver);
+        lent == "" && (self.facts.copied_reads.contains(&read) || self.facts.copied_walks.contains(&read))
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
@@ -201,6 +205,9 @@ impl EmitState {
             done = true;
         } else if self.emit_wide_reached(world, walk, out, host, node_key(node), args, depth + 1, flow, scope)? { done = true; } else if self.facts.copying_clones.contains(&node_key(node)) && self.a_reach_binds_a_view(world, receiver, lent) {
             out.push("*__nikaia_it");
+            done = true;
+        } else if self.facts.copying_clones.contains(&node_key(node)) && self.a_reach_binds_a_copy(receiver, lent) {
+            out.push("__nikaia_it");
             done = true;
         } else if text_copy {
             out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = block_text_open(self.on_block_types()), __nikaia_f1 = block_text_close(self.on_block_types())] 23 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}__nikaia_it.to_string(){}", __nikaia_f0, __nikaia_f1));
