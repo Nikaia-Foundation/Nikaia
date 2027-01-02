@@ -134,4 +134,21 @@ fn main() throws {
 	// has a marked column of its own. `looks`: the same bits and counts, two
 	// words for the places of three lists, and three lengths and three items. `owned`: 71 cells of a byte.
 	println(f"bytes: how {how.bytes()}, looks {looks.bytes()}, owned {owned.bytes()}")
+
+	// Two columns of yes or no, of different length, and what a pass asks
+	// about many rows at once: no row is read for it.
+	let mut fails = columns::Flags(1)
+	let mut waits = columns::Flags(1)
+	for row in [0, 3, 64, 70] {
+		fails.fill(row, row != 0, 1)
+	}
+	for row in [2, 3, 5, 70, 200] {
+		waits.fill(row, row != 3, 1)
+	}
+	println(f"fails: row 0 {fails.read(0) ?? true}, row 3 {fails.read(3) ?? false}, row 4 open {fails.open(4)}")
+	println(f"a row of 0 to 2 fails: {fails.any(0, 3)}, of 0 to 3: {fails.any(0, 4)}")
+	println(f"a row of 65 to 69 fails: {fails.any(65, 70)}, of 65 on: {fails.any(65, 1000)}")
+	println(f"the first that fails from row 4 on: {row_word(fails.first_yes(4))}")
+	println(f"the first that fails and waits: {row_word(fails.yes().first_both(waits.yes(), 0))}")
+	println(f"and behind it: {row_word(fails.yes().first_both(waits.yes(), 71))}")
 }

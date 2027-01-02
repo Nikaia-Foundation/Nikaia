@@ -45,6 +45,19 @@ panics = true
 touches = []
 signature = "(ref mut self, row: i64, value: u64)"
 
+[fn."Bits::any"]
+pub = true
+sync = true
+panics = true
+touches = []
+signature = "(ref self, from: i64, to: i64) -> bool"
+
+[fn."Bits::any_word"]
+sync = true
+panics = false
+touches = []
+signature = "(ref self, from: i64, to: i64) -> bool"
+
 [fn."Bits::bytes"]
 pub = true
 sync = true
@@ -72,6 +85,21 @@ sync = true
 panics = true
 touches = []
 signature = "(ref self, from: i64) -> i64?"
+
+[fn."Bits::first_both"]
+pub = true
+sync = true
+panics = false
+touches = []
+views = ["other: borrowed"]
+signature = "(ref self, other: ref Bits, from: i64) -> i64?"
+
+[fn."Bits::first_both_word"]
+sync = true
+panics = false
+touches = []
+views = ["other: borrowed"]
+signature = "(ref self, other: ref Bits, from: i64) -> i64?"
 
 [fn."Bits::first_not_in"]
 pub = true
@@ -244,6 +272,93 @@ sync = "inferred"
 panics = false
 touches = []
 signature = "(ref self) -> String"
+
+[fn."Flags::any"]
+pub = true
+sync = true
+panics = true
+touches = []
+signature = "(ref self, from: i64, to: i64) -> bool"
+
+[fn."Flags::bytes"]
+pub = true
+sync = true
+panics = true
+touches = []
+signature = "(ref self) -> i64"
+
+[fn."Flags::fill"]
+pub = true
+sync = true
+throws = ["ColumnFault"]
+panics = true
+touches = []
+signature = "(ref mut self, row: i64, value: bool, rule: i64)"
+
+[fn."Flags::first_open"]
+pub = true
+sync = true
+panics = true
+touches = []
+views = ["must: borrowed"]
+signature = "(ref self, must: ref Bits) -> i64?"
+
+[fn."Flags::first_yes"]
+pub = true
+sync = true
+panics = true
+touches = []
+signature = "(ref self, from: i64) -> i64?"
+
+[fn."Flags::new"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "(rule: i64) -> Flags"
+
+[fn."Flags::open"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "(ref self, row: i64) -> bool"
+
+[fn."Flags::other_rule"]
+sync = true
+throws = ["ColumnFault"]
+panics = true
+touches = []
+signature = "(ref mut self, row: i64, rule: i64)"
+
+[fn."Flags::read"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "(ref self, row: i64) -> bool?"
+
+[fn."Flags::rule"]
+pub = true
+sync = true
+panics = true
+touches = []
+signature = "(ref self, row: i64) -> i64?"
+
+[fn."Flags::settle"]
+pub = true
+sync = true
+panics = true
+touches = []
+signature = "(ref mut self)"
+
+[fn."Flags::yes"]
+pub = true
+sync = true
+panics = false
+touches = []
+views = ["<result>: borrowed"]
+signature = "(ref self) -> Bits from self"
 
 [fn."Full::bytes"]
 pub = true
@@ -529,6 +644,13 @@ panics = true
 touches = []
 signature = "(ref mut self)"
 
+[fn."bits_any_wrong"]
+sync = true
+panics = true
+touches = []
+views = ["bits: borrowed", "places: borrowed"]
+signature = "(bits: ref Bits, places: ref Array[i64]) -> Vec[i64]"
+
 [fn."bits_of"]
 sync = true
 panics = true
@@ -559,6 +681,28 @@ sync = true
 locks = "?"
 reaches = ["readiness", "tasks", "timers"]
 signature = "[T: Coded](value: T) -> T"
+
+[fn."flags_first_wrong"]
+sync = "inferred"
+throws = ["ColumnFault"]
+panics = true
+touches = []
+views = ["values: borrowed"]
+signature = "(values: ref Array[bool]) -> i64"
+
+[fn."flags_of"]
+sync = "inferred"
+throws = ["ColumnFault"]
+panics = true
+touches = []
+views = ["yes: borrowed", "no: borrowed"]
+signature = "(yes: ref Array[i64], no: ref Array[i64]) -> Flags"
+
+[fn."flags_refusal"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(mut column: Flags, row: i64) -> String"
 
 [fn."full_bytes_of_640_rows"]
 sync = "inferred"
@@ -784,7 +928,7 @@ fields = ["words: Vec[u64]"]
 compares = true
 equates = true
 hashes = true
-functions = ["has", "set", "clear", "count", "first", "join", "meet", "first_not_in", "bytes"]
+functions = ["has", "set", "clear", "count", "first", "any", "first_both", "join", "meet", "first_not_in", "bytes"]
 
 [type."Cells"]
 fields = ["filled: Bits", "before: Vec[u32]", "values: Packed", "mark: u64", "wide: Aside", "count: i64", "last: i64", "late: collections::BTreeMap[i64, u64]"]
@@ -799,6 +943,14 @@ compares = true
 equates = true
 hashes = true
 copies = true
+
+[type."Flags"]
+pub = true
+fields = ["rule: i64", "filled: Bits", "yes: Bits", "rules: Cells"]
+compares = true
+equates = true
+hashes = true
+functions = ["fill", "read", "open", "rule", "first_open", "any", "first_yes", "yes", "settle", "bytes"]
 
 [type."Full"]
 pub = true

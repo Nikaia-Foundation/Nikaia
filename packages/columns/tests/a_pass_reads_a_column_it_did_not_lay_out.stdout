@@ -12,3 +12,9 @@ must be filled and is open, with row 4 filled: none
 a second fill: the cell of row 4 is filled already
 a row below 0: a column has no row -1
 bytes: how 52, looks 64, owned 71
+fails: row 0 false, row 3 true, row 4 open true
+a row of 0 to 2 fails: false, of 0 to 3: true
+a row of 65 to 69 fails: false, of 65 on: true
+the first that fails from row 4 on: row 64
+the first that fails and waits: row 70
+and behind it: none

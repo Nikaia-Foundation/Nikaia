@@ -8,9 +8,11 @@
 // the values says "filled", no width is kept to shift by, and an open cell
 // costs what a filled one does.
 //
-//     let mut fails: Full[bool] = Full(1, 0)       // a byte a row
 //     let mut how: Full[How] = Full(3, 0)          // a byte a row
 //     let mut target: Full[u32] = Full(32, 0)      // 32 bits a row
+//
+// It is the store of states and of numbers. A column of yes or no stands in a
+// `Flags`, two bits a row.
 //
 // It answers the calls of `Marked[T]`, so a column changes its store where
 // it is declared and nowhere else. A fill lands in its place in whatever
