@@ -2768,13 +2768,15 @@ impl EmitState {
 					written.attributes,
 				)
 				// **`@cold`** (ADR-370 D3): rarely called, so a branch to a
-				// call of it is the unlikely one.
-				if check_attributes_cold_written(world.words, written.attributes) {
+				// call of it is the unlikely one. What is written wins over what
+				// is derived: neither hint below is for it.
+				let cold = check_attributes_cold_written(world.words, written.attributes)
+				if cold {
 					out.push("#[cold]\n")
 					out.push(pad)
 				}
 				let mut hint: String? = written_hint?.clone()
-				if hint == null && self.fold_callees.contains(own_name) {
+				if hint == null && !cold && self.fold_callees.contains(own_name) {
 					hint = "#[inline(always)]"
 				}
 				// **A body with a loop that a loop calls from one of at most
@@ -2782,6 +2784,7 @@ impl EmitState {
 				// line, and one call below that loop too (#3698, D2's third
 				// case). A function of this crate only, and not an `async fn`.
 				if hint == null
+					&& !cold
 					&& !is_public
 					&& pausing == ""
 					&& self.loop_callees.contains(own_name) {

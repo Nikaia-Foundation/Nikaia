@@ -1,0 +1,111 @@
+// The compiler writes `#[inline(always)]` itself before a function with a loop
+// that a loop calls, and before one a `fold`'s step calls (ADR-370 D2). What the
+// program wrote wins over what the compiler derives (D3), so a function marked
+// `@cold`, which is rarely called, gets neither; a written `@inline` stays.
+use std::env
+use std::fs
+use std::process
+
+comptime PROGRAM: String = "struct Seen {
+	sum: i64,
+	late: i64,
+}
+
+impl Seen {
+	fn usual(ref mut self, n: i64) {
+		self.sum += n
+	}
+
+	@cold
+	fn rare(ref mut self, n: i64) {
+		if n > 900 { self.late += n }
+	}
+}
+
+grammar Numbers {
+	rule number -> i64 = n:dec(digit+) \",\" -> { n }
+	entry rule all -> Seen = s:fold(number, Seen { sum: 0, late: 0 }, fn(s, n) {
+		s.usual(n)
+		s.rare(n)
+	}) -> { s }
+}
+
+fn halvings(n: i64) -> i64 {
+	let mut left = n
+	let mut count = 0
+	while left > 1 {
+		left = left / 2
+		count += 1
+	}
+	return count
+}
+
+@cold
+fn digits(n: i64) -> i64 {
+	let mut left = n
+	let mut count = 1
+	while left > 9 {
+		left = left / 10
+		count += 1
+	}
+	return count
+}
+
+@cold
+@inline
+fn twos(n: i64) -> i64 {
+	let mut left = n
+	let mut count = 0
+	while left > 0 && left % 2 == 0 {
+		left = left / 2
+		count += 1
+	}
+	return count
+}
+
+fn main() throws {
+	let mut total = 0
+	for n in 1..=1000 {
+		total += halvings(n)
+		if n % 500 == 0 { total += digits(n) + twos(n) }
+	}
+	let seen = Numbers::all(\"1,2,950,\")
+	println(f\"{total} {seen.sum} {seen.late}\")
+}
+"
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+/// The attributes on how to lay out function `name`, as they stand before it.
+fn hints(lowered: String, name: String) -> String {
+	let mut above = ""
+	for line in lowered.lines() {
+		let text = line.trim()
+		if text.starts_with(f"fn {name}(") { return above }
+		if text == "#[cold]" || text.starts_with("#[inline") {
+			above = f"{above}{text}"
+		} else {
+			above = ""
+		}
+	}
+	return "not found"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = f"{tmp.path().to_text()}/p"
+	process::command("mkdir", ["-p", f"{dir}/src"]).run()
+	fs::write("p/nikaia.toml", tmp, "[package]\nname = \"rare\"\nversion = \"0.1.0\"\n")
+	fs::write("p/src/main.nika", tmp, PROGRAM)
+	let built = process::command("sh", ["-c", f"{toolchain()} build 2>&1"]).dir(dir).run()
+	if built.code != 0 { println(built.stdout) }
+	print(process::command(f"{dir}/target/nikaia/bin/rare", []).run().stdout)
+	let lowered = fs::read_to_string("p/target/nikaia/gen/rare/rare.rs", tmp)
+	for name in ["usual", "rare", "halvings", "digits", "twos"] {
+		println(f"{name}: {hints(lowered, name)}")
+	}
+}

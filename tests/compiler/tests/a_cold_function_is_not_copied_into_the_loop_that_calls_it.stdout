@@ -1,0 +1,6 @@
+7999 953 950
+usual: #[inline(always)]
+rare: #[cold]
+halvings: #[inline(always)]
+digits: #[cold]
+twos: #[cold]#[inline]

@@ -1294,7 +1294,8 @@ impl EmitState {
                     out.push(&pad);
                 }
                 let written_hint: Option<String> = check_attributes_inline_written(world.words, &written.attributes);
-                if check_attributes_cold_written(world.words, &written.attributes) {
+                let cold = check_attributes_cold_written(world.words, &written.attributes);
+                if cold {
                     out.push("#[cold]\n");
                     out.push(&pad);
                 }
@@ -1302,8 +1303,8 @@ impl EmitState {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 };
-                if hint.is_none() && self.fold_callees.contains(nikaia_std::index::as_text(&own_name)) { hint = Some(String::from("#[inline(always)]")); }
-                if hint.is_none() && !is_public && pausing == "" && self.loop_callees.contains(nikaia_std::index::as_text(&own_name)) { hint = Some(String::from("#[inline(always)]")); }
+                if hint.is_none() && !cold && self.fold_callees.contains(nikaia_std::index::as_text(&own_name)) { hint = Some(String::from("#[inline(always)]")); }
+                if hint.is_none() && !cold && !is_public && pausing == "" && self.loop_callees.contains(nikaia_std::index::as_text(&own_name)) { hint = Some(String::from("#[inline(always)]")); }
                 match hint {
                     Some(ref text) => {
                         out.push(text);
