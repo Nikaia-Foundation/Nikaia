@@ -1240,7 +1240,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
                 let pattern = nikaia_std::boxed::open(pattern); let max = *max; let min = *min;
                 if d.is_some() { return None; }
                 self.char_loop_text(pattern, min, match max.as_ref() {
-                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    Some(__nikaia_it) => Some(*__nikaia_it),
                     None => None,
                 }, is_lexical)
             },
@@ -1752,7 +1752,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
                 }
                 let was = self.in_repetition_begin();
                 let r = self.generate_repetition(inner, min, match max.as_ref() {
-                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    Some(__nikaia_it) => Some(*__nikaia_it),
                     None => None,
                 }, is_lexical, is_discarded);
                 self.in_repetition_end(was);

@@ -2247,6 +2247,9 @@ fn check_function_frame[H: CheckHost](
 				&& copies_plainly(local.ty)
 				&& !a_run_parameter(local.ty)
 			state.facts.mut_parameters.insert(id, copied)
+			if !copied && state.a_copy_read_out(world, local.ty) {
+				state.flow.mut_copies.insert(id, local.ty.clone())
+			}
 		}
 		// **In a copy, a `comptime` parameter is its value** (ADR-333 D3,
 		// #4105): "inside, the parameter is a constant", which a `comptime`
@@ -2438,6 +2441,7 @@ fn check_function_tail_checks[H: CheckHost](
 				if !tail_view {
 					state.narrowed_reads_given_back(value)
 					if !expected.is_a_view() {
+						state.mut_parameters_copied_out(world, value)
 						state.a_proved_base_given_back(world, value, shown)
 						state.a_lent_base_given_back(world, value, shown, span)
 					}
@@ -2817,7 +2821,7 @@ fn check_function_fn[H: CheckHost](
 		if keeps.contains(named) {
 			for local in frame {
 				if local.name == named {
-					kept_args.push((named.clone(), local.ty.clone(), arg.span.clone()))
+					kept_args.push((named.clone(), local.ty.clone(), arg.span))
 					break
 				}
 			}
@@ -3749,7 +3753,7 @@ pub fn check_function_public_shape_walks(
 					?.clone()
 					?? continue
 				let (what, at) = check_function_shape_reason(file, body, parameter, walks)
-				let span: Span = file.spans.get(at)?.clone() ?? item.span.clone()
+				let span: Span = file.spans.get(at)?.clone() ?? item.span
 				refused.push(CheckFinding {
 					severity: CheckSeverity::Error,
 					span: span,

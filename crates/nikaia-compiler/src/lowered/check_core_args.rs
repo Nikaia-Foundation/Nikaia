@@ -583,7 +583,7 @@ pub(crate) fn check_core_args_lambda_untold(state: &mut CheckState, world: &Chec
     let there: Span = nikaia_std::index::or(match state.flow.lambda_lets.get(&node_key(closure)).map(|__nikaia_it| &__nikaia_it.span) {
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
         None => None,
-    }, || span.clone());
+    }, || *span);
     state.flow.unknown_said = state.flow.unknown_said.saturating_add(1);
     if state.an_error_stands_at(&there) { return; }
     let code = if check_core_code_told(&want) { want.shown() } else { String::from("fn(i64) -> i64") };
@@ -922,7 +922,7 @@ pub(crate) fn check_core_args_door_block<H: CheckHost>(state: &mut CheckState, w
             held.push(view);
         } else if found.is_unknown() && !state.is_a_number(world, lock) { held.push(Ty::Unknown); } else {
             let door = check_core_args_door(writing);
-            state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1124"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = door, __nikaia_f1 = found.shown()] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` takes locks, but this is a `{}`.", __nikaia_f0, __nikaia_f1), notes: vec![String::from("Taking several locks together keeps them in one order, and only a lock can be taken.")], help: Some(String::from("Pass `SharedMut[T]` values or `Locked[T]` fields.")), labels: vec![], edit: None });
+            state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: *span, code: String::from("NK1124"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = door, __nikaia_f1 = found.shown()] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` takes locks, but this is a `{}`.", __nikaia_f0, __nikaia_f1), notes: vec![String::from("Taking several locks together keeps them in one order, and only a lock can be taken.")], help: Some(String::from("Pass `SharedMut[T]` values or `Locked[T]` fields.")), labels: vec![], edit: None });
             held.push(Ty::Unknown);
         }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };

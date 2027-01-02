@@ -42,6 +42,26 @@ impl CheckState {
     pub fn copied(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool { copies_plainly(ty) || a_ledger_copies(ty, &vec![world.library]) || self.a_dependency_copy(world, ty) || self.a_tuple_of_copies(world, ty) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_copy_read_out(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool {
+        let mut ty = ty;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Ty = '__nikaia_again: { return {
+        match ty {
+            Ty::Named { name, view, .. } => { let view = *view; !view && (self.copies_in_the_package.contains(nikaia_std::index::as_text(&name)) || self.copied(world, ty)) },
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+            Ty::Tuple(parts) => !parts.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { self.a_copy_read_out(world, part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+            _ => false,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                ty = __nikaia_next;
+            }
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_tuple_of_copies(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool {
         match ty {
             Ty::Tuple(parts) => !parts.is_empty() && !holds_a_view(ty) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { self.copied(world, part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),

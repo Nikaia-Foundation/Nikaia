@@ -1079,7 +1079,7 @@ impl EmitState {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         match plan.reput_places.get(&at) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         }
     }
@@ -2124,7 +2124,7 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     pub(crate) fn emit_stmt_resumed_arms(&self, block: &Block) -> Block {
         if block.stmts.len() != 1 { return block.clone(); }
-        let at = unsafe { nikaia_std::proven::read(&block.stmts, (0) as usize) }.span.clone();
+        let at = unsafe { nikaia_std::proven::read(&block.stmts, (0) as usize) }.span;
         let (value, arms, id) = match &unsafe { nikaia_std::proven::read(&block.stmts, (0) as usize) }.node {
             Stmt::Expr(matched) => match matched {
                 Expr::Match { value, arms, id } => { let value = nikaia_std::boxed::open(value); let id = *id; (value.clone(), arms.copy_owned(), id) },

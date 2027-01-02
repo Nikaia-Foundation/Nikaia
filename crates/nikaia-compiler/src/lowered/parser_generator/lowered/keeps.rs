@@ -104,7 +104,6 @@ impl KeepWalk {
         let mut covered = false;
         let mut i: i64 = 0;
         while ((i) as usize) < seq.len() {
-            let _nikaia_turn = nikaia_std::block::Turn::start();
             let p = unsafe { nikaia_std::proven::read(&seq, (i) as usize) };
             let at: i64 = i;
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
@@ -113,9 +112,9 @@ impl KeepWalk {
                 continue;
             }
             if variant && at == 0 && self.calls_itself(p) { continue; }
-            let own = if covered { goes_nowhere() } else { fail.clone() };
-            let rest = if covered || ((i) as usize) == seq.len() || is_cut(unsafe { nikaia_std::proven::read(&seq, (i) as usize) }) { goes_nowhere() } else { fail.clone() };
-            self.one(p, &after.or(&rest), &own);
+            let own = if covered { &goes_nowhere() } else { fail };
+            let rest = if covered || ((i) as usize) == seq.len() || is_cut(unsafe { nikaia_std::proven::read(&seq, (i) as usize) }) { &goes_nowhere() } else { fail };
+            self.one(p, &after.or(rest), own);
         }
     }
     pub(crate) fn calls_itself(&self, p: &ModelPattern) -> bool {
@@ -137,7 +136,7 @@ impl KeepWalk {
                     Some(l) => l.keeps(),
                     None => false,
                 };
-                if keeps { self.keeps.push(Keep { rule: nikaia_std::block::Text::from(self.rule.to_string()), after: after.clone(), recovers: self.recovers }); }
+                if keeps { self.keeps.push(Keep { rule: nikaia_std::block::Text::from(self.rule.to_string()), after: *after, recovers: self.recovers }); }
                 self.one(terminator, &back, &back);
             },
             ModelPattern::Group(_, alts) => {
@@ -188,7 +187,7 @@ impl KeepWalk {
                     }
                 }
                 match path_get_ident(path) {
-                    Some(name) => { self.calls.push(KeepCall { caller: nikaia_std::block::Text::from(self.rule.to_string()), callee: name, after: after.clone(), fail: fail.clone(), recovers: self.recovers }); },
+                    Some(name) => { self.calls.push(KeepCall { caller: nikaia_std::block::Text::from(self.rule.to_string()), callee: name, after: *after, fail: *fail, recovers: self.recovers }); },
                     None => { },
                 }
             },

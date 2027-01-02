@@ -275,8 +275,8 @@ pub(crate) fn fix_cut(source: &str, a: i64, b: i64) -> Option<String> {
 // this was written - see `contracts::sync`.
 pub(crate) fn fix_text_by_ref(shown: &Shown, source: &str) -> Option<CheckEdit> {
     if shown.code != "NK1261" || shown.message.contains("`let`") { return None; }
-    let mut within = shown.span.clone();
-    if !shown.labels.is_empty() { within = unsafe { nikaia_std::proven::read(&shown.labels, (0) as usize) }.span.clone(); }
+    let mut within = shown.span;
+    if !shown.labels.is_empty() { within = unsafe { nikaia_std::proven::read(&shown.labels, (0) as usize) }.span; }
     let text = match fix_cut(source, within.start as i64, within.end as i64) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let pieces: Vec<&str> = text.split("ref String").collect::<Vec<_>>();
     if pieces.len() != 2 { return None; }

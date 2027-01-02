@@ -199,7 +199,7 @@ fn sv_substitute_rows(
 		let same = b > 0
 		let side = if same == (s > 0) { hi } else { lo }
 		let m = b.checked_abs() ?? return false
-		let id = book.combine([held[i].src.clone(), held[side].src.clone()], [1, m])
+		let id = book.combine([held[i].src, held[side].src], [1, m])
 			?? return false
 		let row = (book.bounds.get(id) ?? return false).row.clone()
 		made.push(SvHeld { row: row, src: SvSrc::Fact(id) })
@@ -290,8 +290,8 @@ fn sv_extended(mut held: Vec[SvHeld], lo: i64, hi: i64, mut book: SvBook) -> u32
 	let mq = SvRow { cols: [book.log.columns], ks: [m], constant: 0 }
 	sv_row_sum(1, row, 1, sv_row_sum(-1, l, 1, mq) ?? return null) ?? return null
 	let ext = book.extend(l, m) ?? return null
-	let le = book.combine([held[low].src.clone(), SvSrc::Fact(ext.first)], [1, 1]) ?? return null
-	let ge0 = book.combine([held[high].src.clone(), SvSrc::Fact(ext.first + 1)], [1, 1])
+	let le = book.combine([held[low].src, SvSrc::Fact(ext.first)], [1, 1]) ?? return null
+	let ge0 = book.combine([held[high].src, SvSrc::Fact(ext.first + 1)], [1, 1])
 		?? return null
 	let ge = book.round(ge0) ?? return null
 	for id in [le, ge] {
@@ -820,7 +820,7 @@ fn sv_occ_clash(held: ref Vec[SvHeld], occ: ref SvOcc, mut book: SvBook) -> SvCh
 				let sum = held[i].row.constant.checked_add(held[j].row.constant)
 					?? return SvChecked::Unknown(LgUnknown::Overflow)
 				if sum > 0 {
-					let clause = book.farkas([held[i].src.clone(), held[j].src.clone()], [1, 1])
+					let clause = book.farkas([held[i].src, held[j].src], [1, 1])
 						?? return SvChecked::Unknown(LgUnknown::Overflow)
 					return SvChecked::Conflict(clause)
 				}

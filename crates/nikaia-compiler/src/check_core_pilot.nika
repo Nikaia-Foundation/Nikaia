@@ -1693,6 +1693,7 @@ fn check_core_a_mut_parameter_given_away[H: CheckHost](
 	value: ref Expr,
 	span: ref Span,
 	what: String,
+	into_a_view: bool,
 ) sync {
 	let name: String = match value {
 		Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
@@ -1704,6 +1705,9 @@ fn check_core_a_mut_parameter_given_away[H: CheckHost](
 		return
 	}
 	let ty = check_core_expr(state, world, host, value, span)
+	if !into_a_view {
+		state.mut_parameters_copied_out(world, value)
+	}
 	// **A `mut` view handed back** (D26): the caller's view is changed in
 	// place, and what is handed back would be a view of that view, which no
 	// signature can name. The view is copied into a local first.
@@ -1719,7 +1723,10 @@ fn check_core_a_mut_parameter_given_away[H: CheckHost](
 		))
 		return
 	}
-	if ty.is_unknown() || state.copied(world, ty) {
+	// A type whose every part copies is copied out where the value is wanted
+	// (ADR-294 D9.1, #1412).
+	let copied_out = !into_a_view && state.a_copy_read_out(world, ty)
+	if ty.is_unknown() || state.copied(world, ty) || copied_out {
 		return
 	}
 	let mut way: String = ""

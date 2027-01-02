@@ -1430,7 +1430,7 @@ fn fields_round(
 							absent.insert(key.clone())
 							continue
 						}
-						fields_read.insert(key.clone(), bound.clone())
+						fields_read.insert(key.clone(), bound)
 					}
 					let made = FieldsWalked {
 						fields_read: fields_read,
@@ -2596,7 +2596,7 @@ fn bounding_assumed(mut walk: BoundsWalk, key: String) -> Range? {
 		walk.assumed_read.insert(key.clone())
 	}
 	let bound = walk.assumed.get(key) ?? return null
-	return bound.clone()
+	return bound
 }
 
 /// **`value` is written into the list whose elements are `key`** (ADR-prover-found-facts-v1
@@ -23690,7 +23690,7 @@ fn bounding_returned_range(walk: ref BoundsWalk) -> Range? {
 		}
 		let bound = walk.assumed.get(name) ?? return null
 		if out == null {
-			out = bound.clone()
+			out = bound
 		} else {
 			out = (out ?? Range::open()).join(bound)
 		}

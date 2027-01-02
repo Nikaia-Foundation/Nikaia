@@ -149,7 +149,7 @@ fn inherent_at_home(
 	if !foreign { return }
 	out.push(refusal(
 		"NK1209",
-		span.clone(),
+		span,
 		f"You can't add methods to `{target}` with `impl {target}`: your program doesn't declare it.",
 		["A type's own methods belong to the code that declares the type, so an `impl` without a trait works only on your own `struct` or `enum`."],
 		f"Declare a trait and implement it for the type: `trait Doubled {{ fn doubled(self) -> ... }}` and `impl Doubled for {target} {{ ... }}`.",
@@ -326,7 +326,7 @@ fn bounds_in(
 			if !name.contains("::") && !traits.contains(name) {
 				out.push(refusal(
 					"NK1135",
-					span.clone(),
+					span,
 					f"There's no trait called `{name}`.",
 					["A bound names a trait the caller's type has to implement, and no trait by this name is declared."],
 					f"Declare `{name}` with `trait`, or remove the bound. (Without a bound, the value can only be moved and passed on.)",
@@ -351,7 +351,7 @@ fn required_in(
 			if !name.contains("::") && !traits.contains(name) {
 				out.push(refusal(
 					"NK1135",
-					span.clone(),
+					span,
 					f"There's no trait called `{name}`.",
 					[f"`{names.resolve(requiring)}` requires it: after the colon stand the traits that every type implementing `{names.resolve(requiring)}` must implement as well."],
 					f"Declare `{name}` with `trait`, or remove it after the colon.",
@@ -452,7 +452,7 @@ fn declared_once_in(
 		}
 		out.push(refusal(
 			"NK1148",
-			item.span.clone(),
+			item.span,
 			f"`{name}` is declared twice in this file, {kinds}.",
 			["A name means one thing, so there's never a question of which declaration wins. All files of a package share their names for the same reason."],
 			f"Rename one of the two. (A `struct`'s name is already its constructor, so `{name}` can't also be a function.)",
@@ -889,7 +889,7 @@ fn types_word_by_ref_here(
 	}
 	let mut found = refusal(
 		"NK1257",
-		span.clone(),
+		span,
 		f"A `{name}` is copied at a read, so a {position} can't be a `ref {written}`.",
 		["A number, a `bool`, a `scalar` and an enum whose variants hold nothing are copied at a read (ADR-279 D8): the copy is never dearer than a pointer, so `ref` on one says nothing. Only an `extern \"C\"` declaration writes it, as the pointer C expects."],
 		f"Write `{written}` without `ref`; a parameter the function changes is `mut name: {written}`.",
@@ -919,7 +919,7 @@ fn declared_label(at: ref Span, word: String, text: String) -> Vec[CheckLabel] {
 	if word.is_empty() {
 		return []
 	}
-	return [CheckLabel { span: at.clone(), word: word.clone(), text: text.clone(), main: true }]
+	return [CheckLabel { span: at, word: word.clone(), text: text.clone(), main: true }]
 }
 
 // **`ref String` inside Nikaia says what `String` says** (ADR-text-representation-v2 D2): text
@@ -962,7 +962,7 @@ fn types_text_by_ref(
 	}
 	out.push(Finding {
 		code: "NK1261",
-		span: span.clone(),
+		span: span,
 		message: f"`ref` is redundant here: a {position} written `ref {written}` says what `{written}` already says.",
 		notes: ["Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern \"C\"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects."],
 		help: help,
@@ -1297,7 +1297,7 @@ fn widths_written(
 	if at_c && name == "int" {
 		out.push(refusal(
 			"NK1262",
-			span.clone(),
+			span,
 			"`int` can't be written where C sees the value.",
 			["An `int` holds the values of an `i64`, but how it is stored is the compiler's choice (ADR-285 D37); C reads the bytes, so the width has to be written."],
 			"Write `i64` here, or the fixed width the C side declares.",
@@ -1307,7 +1307,7 @@ fn widths_written(
 	if !at_c && UNOFFERED_WIDTHS.contains(name) {
 		out.push(refusal(
 			"NK1135",
-			span.clone(),
+			span,
 			f"There's no type called `{name}`.",
 			["Nikaia's integers are `int` and the fixed widths `i64`, `i32`, `u8`, `u32` and `u64` (Part I 2.2); Rust's other widths are written only in an `extern \"C\"` declaration."],
 			"Write `int` for an ordinary number, or the fixed width that holds the values.",
@@ -1317,7 +1317,7 @@ fn widths_written(
 	if !at_c && name == TEXT_VIEW {
 		out.push(refusal(
 			"NK1135",
-			span.clone(),
+			span,
 			"There's no type called `str`.",
 			["Text is a `String`, and the compiler works out where a view of it is enough; `str` is written only in an `extern` declaration (Part I 2.2)."],
 			"Write `String`.",
@@ -1563,7 +1563,7 @@ fn written_at_the_boundary(
 	if ty.is_mut && (ty.is_view || ty.is_slice) && !at_c {
 		out.push(refusal(
 			"NK1158",
-			span.clone(),
+			span,
 			"`ref mut` can only be used when talking to C.",
 			["`ref mut` is only for `extern \"C\"` declarations. Everywhere else, Nikaia has its own way to say it."],
 			"Put `mut` in front of the name instead: `fn fill(mut out: Vec[i64])`.",
@@ -1577,7 +1577,7 @@ fn written_at_the_boundary(
 	if name == "char" {
 		out.push(refusal(
 			"NK1135",
-			span.clone(),
+			span,
 			"There's no type called `char`.",
 			["One Unicode character is a `scalar`, and one byte of text is a `u8`: which of the two a character is depends on how the text is read (Part I 2.6)."],
 			"Write `scalar` for a character, or `u8` for a byte.",
@@ -1589,7 +1589,7 @@ fn written_at_the_boundary(
 	if name == "never" && !ty.is_tuple && ty.code == null && ty.count == null {
 		out.push(refusal(
 			"NK1390",
-			span.clone(),
+			span,
 			"`never` can only be written as what a function hands back.",
 			["A function that never comes back says `-> never`; no value of `never` exists, so a parameter, a field, a `let` or a type argument of it could never hold one (ADR-never-v1)."],
 			"Write `never` as the result: `fn fail(message: String) -> never`.",
@@ -1608,7 +1608,7 @@ fn written_at_the_boundary(
 		let element = names.resolve(ty.generics[0].name).clone()
 		out.push(refusal(
 			"NK1182",
-			span.clone(),
+			span,
 			f"`Array[{element}]` needs a length here.",
 			[f"`Array[{element}]` without a length only works for a parameter, where each call supplies the length. A field or a result has no call to take it from."],
 			f"Use `Vec[{element}]` for a list that can grow, or `Array[{element}, N]` to write the length down.",
@@ -1666,7 +1666,7 @@ fn nothing_declares(
 	if !module.is_empty() {
 		return refusal(
 			"NK1135",
-			span.clone(),
+			span,
 			f"`{name}` needs its module in front of it.",
 			[f"Its full name is `{module}::{name}`: a type from a module is written with the module's name."],
 			f"Write `use std::{module}` at the top of the file, and `{module}::{name}` here.",
@@ -1674,7 +1674,7 @@ fn nothing_declares(
 	}
 	return refusal(
 		"NK1135",
-		span.clone(),
+		span,
 		f"There's no type called `{name}`.",
 		["A type is either built in, declared in your program with `struct` or `enum`, provided by `std`, or a type parameter."],
 		f"Check the spelling, or declare `{name}` with `struct` or `enum`.",
@@ -1714,7 +1714,7 @@ fn nothing_in_its_module(
 	}
 	out.push(refusal(
 		"NK1135",
-		span.clone(),
+		span,
 		f"There's no type called `{name}`.",
 		[f"`std::{module}` does not declare `{name_only}`.", note],
 		"Check the spelling, or use one of the module's types.",

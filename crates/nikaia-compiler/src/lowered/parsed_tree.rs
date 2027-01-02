@@ -82,7 +82,7 @@ pub(crate) fn grown_variant(fields: &VariantFields, vec: parsing::Symbol) -> Var
 
 pub fn parsed_span_of(spans: &collections::BTreeMap<u32, Span>, id: u32) -> Option<Span> {
     let span = match spans.get(&id) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    Some(span.clone())
+    Some(*span)
 }
 
 pub fn parsed_kept_function_text(func: &Expr, words: &parsing::InternerContext) -> String {

@@ -89,7 +89,7 @@ impl NamedStepsBound {
 		while at > 0 {
 			at = at - 1
 			if self.values[at].0 == name {
-				let shape = self.values[at].1.clone()
+				let shape = self.values[at].1
 				return if shape.arity < 0 { null } else { shape }
 			}
 		}
@@ -107,11 +107,11 @@ pub fn named_steps_expand(
 ) sync {
 	let known = named_steps_known(words, intern, items)
 	for mut item in items {
-		let span = item.span.clone()
+		let span = item.span
 		match item.node {
 			Item::Impl { methods, .. } => {
 				for mut method in methods {
-					let at = method.span.clone()
+					let at = method.span
 					named_steps_item(words, known, spans, method.node, at)
 				}
 			},
@@ -258,7 +258,7 @@ fn named_steps_block(
 ) sync {
 	let outside = bound.values.len()
 	for mut stmt in block.stmts {
-		let here = stmt.span.clone()
+		let here = stmt.span
 		named_steps_stmt(words, known, spans, bound, stmt.node, here)
 	}
 	bound.values.truncate(outside)
@@ -837,6 +837,6 @@ fn named_steps_at(
 	id: u32,
 	span: ref Span,
 ) -> Span sync {
-	let found = spans.get(id) ?? return span.clone()
-	return found.clone()
+	let found = spans.get(id) ?? return span
+	return found
 }

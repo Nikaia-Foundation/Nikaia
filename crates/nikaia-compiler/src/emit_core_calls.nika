@@ -5244,6 +5244,36 @@ impl EmitState {
 				}
 			}
 		}
+		// **A copy of a value that copies is the value read** (ADR-294 D9.1,
+		// #1412): a name that views it is copied out of (`copied_views`).
+		if name == "clone" && args.len() == 0 && receiver != null {
+			let on = receiver ?? return
+			if self.facts.copying_clones.contains(node_key(on)) {
+				match on {
+					Expr::Variable(_, _) => self.emit_expr(
+						world,
+						walk,
+						out,
+						host,
+						on,
+						depth,
+						flow,
+						scope,
+					),
+					else => self.emit_core_postfix_base(
+						world,
+						walk,
+						out,
+						host,
+						on,
+						depth,
+						flow,
+						scope,
+					),
+				}
+				return
+			}
+		}
 		// **A copy of a tuple with view parts is owned** (ADR-collections-v4 D34,
 		// #1184): each part copied by its own word, as the checker said.
 		if name == "clone" && args.len() == 0 && receiver != null {

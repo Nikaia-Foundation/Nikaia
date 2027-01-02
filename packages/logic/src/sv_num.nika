@@ -245,10 +245,10 @@ fn sv_rat_add(a: ref SvRat, b: ref SvRat) -> SvRat? {
 		return SvRat { num: a.num.checked_add(b.num) ?? return null, den: 1 }
 	}
 	if a.num == 0 {
-		return b.clone()
+		return b
 	}
 	if b.num == 0 {
-		return a.clone()
+		return a
 	}
 	let g = sv_gcd(a.den, b.den) ?? return null
 	let da = a.den / g

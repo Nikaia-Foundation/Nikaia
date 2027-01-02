@@ -19,7 +19,7 @@ impl nikaia_std::block::DeepSize for CheckDeclared {
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn declared_binding(&mut self, id: i64, span: &Span, name: &str) { self.facts.bound_at.insert(id, (span.clone(), nikaia_std::block::Text::from(name.to_string()))); }
+    pub(crate) fn declared_binding(&mut self, id: i64, span: &Span, name: &str) { self.facts.bound_at.insert(id, (*span, nikaia_std::block::Text::from(name.to_string()))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn declared_use(&mut self, expr: &Expr, what: CheckDeclared) { self.facts.declared.insert(node_key(expr), what); }
@@ -98,11 +98,11 @@ pub fn declared_site(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_,
     match found {
         CheckDeclared::Binding(id) => {
             let at = match *nikaia_std::index::get(&facts.bound_at, &id) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            Some((here_at, at.0.clone(), nikaia_std::block::Text::from(at.1.to_string())))
+            Some((here_at, at.0, nikaia_std::block::Text::from(at.1.to_string())))
         },
         CheckDeclared::Function(ref key) => {
-            let __keep_5101 = nikaia_std::tether::Keep::new();
-            let (owner, parts) = site_split(units, &package, key, &__keep_5101);
+            let __keep_5085 = nikaia_std::tether::Keep::new();
+            let (owner, parts) = site_split(units, &package, key, &__keep_5085);
             let last = unsafe { nikaia_std::proven::sub::<i64>(parts.len() as i64, 1) };
             let place: Option<(i64, Span)> = if parts.len() == 1 { site_function(units, &owner, unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) } else if parts.len() == 2 { site_member(units, &owner, unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, 0) } else { None };
             site_named(place, (&parts[nikaia_std::index::at(last)]))
@@ -141,8 +141,8 @@ pub(crate) fn site_split<'k>(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_,
 }
 
 pub(crate) fn site_typed(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], package: &str, ty: &str, member: &str, what: i64) -> Option<(i64, Span)> {
-    let __keep_7097 = nikaia_std::tether::Keep::new();
-    let (owner, parts) = site_split(units, package, ty, &__keep_7097);
+    let __keep_7081 = nikaia_std::tether::Keep::new();
+    let (owner, parts) = site_split(units, package, ty, &__keep_7081);
     if parts.len() != 1 { return None; }
     site_member(units, &owner, unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, member, what)
 }
@@ -157,7 +157,7 @@ pub(crate) fn site_function(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, 
                 Item::Fn { name: written, .. } => {
                     let written = *written;
                     let sym = match written { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    if unit.text(sym) == name { return Some((at, item.span.clone())); }
+                    if unit.text(sym) == name { return Some((at, item.span)); }
                 },
                 _ => { },
             }
@@ -183,7 +183,7 @@ pub(crate) fn site_member(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_
                                     None => member == "new",
                                     Some(sym) => unit.text(sym) == member,
                                 };
-                                if found { return Some((at, method.span.clone())); }
+                                if found { return Some((at, method.span)); }
                             },
                             _ => { },
                         }
@@ -192,14 +192,14 @@ pub(crate) fn site_member(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_
                 Item::Struct { name, fields, .. } => {
                     let name = *name;
                     if unit.text(name) != ty { continue; }
-                    if what == 2 { return Some((at, item.span.clone())); }
-                    if what == 1 { for field in fields.iter() { if unit.text(field.name) == member { return Some((at, field.span.clone())); } } }
+                    if what == 2 { return Some((at, item.span)); }
+                    if what == 1 { for field in fields.iter() { if unit.text(field.name) == member { return Some((at, field.span)); } } }
                 },
                 Item::Enum { name, variants, .. } => {
                     let name = *name;
                     if unit.text(name) != ty { continue; }
-                    if what == 2 { return Some((at, item.span.clone())); }
-                    if what == 3 { for variant in variants.iter() { if unit.text(variant.name) == member { return Some((at, variant.span.clone())); } } }
+                    if what == 2 { return Some((at, item.span)); }
+                    if what == 3 { for variant in variants.iter() { if unit.text(variant.name) == member { return Some((at, variant.span)); } } }
                 },
                 _ => { },
             }

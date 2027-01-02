@@ -228,7 +228,7 @@ fn sv_pre_sides(
 				had => v < had.value,
 			}
 			if tighter {
-				upper.insert(col, SvPreSide { value: v, src: h.src.clone() })
+				upper.insert(col, SvPreSide { value: v, src: h.src })
 			}
 		} else if h.row.ks[0] == -1 {
 			let v = h.row.constant
@@ -237,7 +237,7 @@ fn sv_pre_sides(
 				had => v > had.value,
 			}
 			if tighter {
-				lower.insert(col, SvPreSide { value: v, src: h.src.clone() })
+				lower.insert(col, SvPreSide { value: v, src: h.src })
 			}
 		}
 	}
@@ -267,7 +267,7 @@ fn sv_pre_literal(
 			null => {},
 			s => {
 				let m = k.checked_abs() ?? return false
-				let lemma = book.farkas([SvSrc::Lit(l), s.src.clone()], [1, m])
+				let lemma = book.farkas([SvSrc::Lit(l), s.src], [1, m])
 				match lemma {
 					null => {},
 					made => out.lemmas.push(made.clone()),
@@ -289,7 +289,7 @@ fn sv_pre_literal(
 			let high = hi ?? return false
 			if low.value == high.value {
 				let m = k.checked_abs() ?? return false
-				sources.push(if k > 0 { low.src.clone() } else { high.src.clone() })
+				sources.push(if k > 0 { low.src } else { high.src })
 				multipliers.push(m)
 			}
 		}
@@ -437,7 +437,7 @@ fn sv_pre_propagated(
 				if derived >= sv_pre_derived() || book.log.over() {
 					return null
 				}
-				let mut sources: Vec[SvSrc] = [h.src.clone()]
+				let mut sources: Vec[SvSrc] = [h.src]
 				let mut multipliers: Vec[i64] = [1]
 				let mut j = 0
 				while j < n {
@@ -447,7 +447,7 @@ fn sv_pre_propagated(
 							upper.get(h.row.cols[j])
 						}
 						let s = side ?? return null
-						sources.push(s.src.clone())
+						sources.push(s.src)
 						multipliers.push(kj.checked_abs() ?? return null)
 					}
 					j += 1

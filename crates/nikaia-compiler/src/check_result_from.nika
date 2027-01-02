@@ -250,7 +250,7 @@ fn result_from_of_code(
 			}
 			return refusal(
 				"NK1335",
-				span.clone(),
+				span,
 				result_from_unknown(function, named),
 				[
 					result_from_note(),

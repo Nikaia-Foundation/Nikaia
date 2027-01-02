@@ -234,7 +234,7 @@ pub(crate) fn function_text(name: &str, contract: &FnContract) -> String {
     }
     if contract.provenance.is_some() {
         let provenance = match match contract.provenance.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return out };
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("provenance = \"{}\"\n", provenance.as_str())); };

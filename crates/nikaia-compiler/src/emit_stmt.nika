@@ -4163,7 +4163,7 @@ impl EmitState {
 		if block.stmts.len() != 1 {
 			return block.clone()
 		}
-		let at = block.stmts[0].span.clone()
+		let at = block.stmts[0].span
 		let (value, arms, id) = match block.stmts[0].node {
 			Stmt::Expr(matched) => match matched {
 				Expr::Match { value, arms, id } => (value.clone(), arms.clone(), id),

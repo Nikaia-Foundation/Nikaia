@@ -564,7 +564,7 @@ fn finding(stored: ref Stored) -> Finding {
 	help.push_str(" … }\n       Or keep a copy of the text with `.clone()`, which costs one allocation.")
 	return refusal(
 		"NK2302",
-		stored.span.clone(),
+		stored.span,
 		f"{of} keeps `{param}` after this call, but `{param}: {written}` doesn't say whose data it points into.",
 		[f"It's stored in {where_it_goes}.", why],
 		help,
@@ -1309,7 +1309,7 @@ fn walk_block(
 	let outside = here.made.len()
 	for i in 0..<count {
 		let returning = tail && i + 1 == count
-		let span = block.stmts[i].span.clone()
+		let span = block.stmts[i].span
 		match block.stmts[i].node {
 			// **Every name**, because a view carried into a tuple reaches each
 			// part of it (ADR-patterns-v1). **A buffer of its own carries no view of
@@ -3011,7 +3011,7 @@ fn field_of_param(
 		if name == field {
 			if brings_buffer(unit, asked, ty) {
 				here.found.push((
-					span.clone(),
+					span,
 					Destination::ParamField {
 						param: param,
 						owner: owner,
@@ -3193,7 +3193,7 @@ fn stores(
 		}
 		Expr::Spawn { body, .. } => {
 			if mentions(unit, asked, here, expr) {
-				here.found.push((span.clone(), Destination::Task))
+				here.found.push((span, Destination::Task))
 			}
 			descend(unit, asked, expr, span, own_buffer, here)
 		}
@@ -3505,7 +3505,7 @@ fn a_field_built(
 		if name == field {
 			if brings_buffer(unit, asked, ty) {
 				here.found.push((
-					span.clone(),
+					span,
 					Destination::Field {
 						owner: owner.clone(),
 						field: field,
@@ -3550,7 +3550,7 @@ fn subject_destination(unit: ref Unit, asked: ref Asked, span: ref Span, mut her
 	if !known && !declared_elsewhere_with_a_view(asked, owner) {
 		return
 	}
-	here.found.push((span.clone(), Destination::Subject { owner: owner }))
+	here.found.push((span, Destination::Subject { owner: owner }))
 }
 
 // Whether the package's ledger knows this type and it may hold a view: a field
@@ -3594,7 +3594,7 @@ fn field_of_subject(
 	let ty = written ?? return
 	let owner = text_of(asked, here.subject) ?? return
 	here.found.push((
-		span.clone(),
+		span,
 		Destination::Field { owner: owner, field: field.clone(), ty: ty },
 	))
 }
@@ -7715,7 +7715,7 @@ fn rsrc_function(
 					if rsrc_text_or_none(asked, arg.ty) {
 						texts.push(asked.names.resolve(arg.name).clone())
 					}
-					spans.insert(asked.names.resolve(arg.name).clone(), arg.span.clone())
+					spans.insert(asked.names.resolve(arg.name).clone(), arg.span)
 				}
 				rsrc_report(
 					asked,

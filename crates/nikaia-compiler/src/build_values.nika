@@ -143,7 +143,7 @@ fn element_at(on: ref BuildValue, at: ref BuildValue) -> ElementRead {
 		else => return ElementRead::Unreadable,
 	}
 	let index = match at {
-		BuildValue::Int(index) => index.clone(),
+		BuildValue::Int(index) => index,
 		else => return ElementRead::Unreadable,
 	}
 	let count = integer_as_count(index) ?? -1

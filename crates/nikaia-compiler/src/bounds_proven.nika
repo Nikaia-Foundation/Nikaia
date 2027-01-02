@@ -2133,7 +2133,7 @@ fn bp_rule_values(
 										}
 									}
 									let range = given.get(bound) ?? continue
-									here.insert(field, range.clone())
+									here.insert(field, range)
 								}
 							},
 							else => {},
@@ -2172,7 +2172,7 @@ fn bp_given(
 	let mut out = found.given.clone()
 	for (bound, rule) in found.rule_binds {
 		let range = ranges.get(rule) ?? continue
-		out.insert(bound.clone(), range.clone())
+		out.insert(bound.clone(), range)
 	}
 	return out
 }

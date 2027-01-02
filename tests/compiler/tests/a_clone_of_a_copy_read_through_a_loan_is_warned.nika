@@ -1,0 +1,53 @@
+// A clone of a type that copies is needless through a loan too (#1412): a
+// field of `self` or of a lent parameter handed back, and a view assigned
+// where a value is kept, are copied out by the read. `NK1350` was silent on
+// these while the read itself was refused (`NK1131`).
+use std::collections
+
+struct Range {
+	lo: i64,
+	hi: i64,
+}
+
+enum Mode {
+	Keep,
+	Drop,
+}
+
+struct Sig {
+	kept: Mode,
+}
+
+impl Sig {
+	fn kept_of(ref self) -> Mode {
+		return self.kept.clone()
+	}
+}
+
+fn kept_of(sig: ref Sig) -> Mode {
+	return sig.kept.clone()
+}
+
+fn bound_of(m: ref collections::BTreeMap[String, Range], name: String) -> Range? {
+	let mut out: Range? = null
+	let bound = m.get(name) ?? return null
+	if bound.lo > 0 {
+		out = bound.clone()
+	}
+	return out
+}
+
+fn said(mode: Mode) -> String {
+	return match mode {
+		Mode::Keep => "keep",
+		Mode::Drop => "drop",
+	}
+}
+
+fn main() throws {
+	let mut m: collections::BTreeMap[String, Range] = collections::BTreeMap()
+	m.insert("a", Range { lo: 1, hi: 2 })
+	let r = bound_of(m, "a") ?? Range { lo: 0, hi: 0 }
+	let sig = Sig { kept: Mode::Drop }
+	println(f"{r.lo} {said(Mode::Keep)} {said(kept_of(sig))} {said(sig.kept_of())}")
+}

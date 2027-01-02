@@ -1,0 +1,170 @@
+// A type whose every part copies is a copy (ADR-294 D9.1), so a view of one
+// is copied out wherever the value is wanted, with no `.clone()` (#1412): a
+// field of a lent parameter handed back, an arm's part, a part of a tuple
+// inside a tuple, the fallback of a `??`, the `Some` of a `T?`, and a `mut`
+// parameter bound to a name.
+
+struct Own { start: u32, end: u32 }
+
+enum Why { Far, Near }
+
+enum Cross { May, MayNot { why: Why, at: Own }, Two(Own, Own) }
+
+struct Has { at: Own, open: Own? }
+
+struct Kept { all: Vec[Has] }
+
+fn handed_back(h: ref Has) -> Own {
+	return h.at
+}
+
+fn handed_back_as_an_option(h: ref Has) -> Own? {
+	return h.at
+}
+
+fn of_an_arm(c: ref Cross) -> Why? {
+	return match c {
+		Cross::MayNot { why, .. } => why,
+		else => null,
+	}
+}
+
+fn of_an_arm_beside_a_value(c: ref Cross) -> Own {
+	return match c {
+		Cross::MayNot { at, .. } => at,
+		else => Own { start: 0, end: 0 },
+	}
+}
+
+fn of_two_arms(first: bool, a: ref Own, b: ref Own) -> Own {
+	return if first { a } else { b }
+}
+
+fn in_a_tuple(c: ref Cross, at: ref Own) -> (String, Own)? {
+	match c {
+		Cross::Two(a, b) => {
+			if a.start > 5 {
+				return ("part", b)
+			}
+			return ("name", at)
+		},
+		else => {},
+	}
+	return null
+}
+
+fn in_a_list(c: ref Own?) -> Vec[Own] {
+	return match c {
+		null => [],
+		name => [name],
+	}
+}
+
+fn found(c: ref Cross) -> Own? {
+	return match c {
+		Cross::MayNot { at, .. } => at,
+		else => null,
+	}
+}
+
+fn as_a_fallback(c: ref Cross, at: ref Own) -> Own {
+	return found(c) ?? at
+}
+
+fn beside_a_made_text(n: i64, at: ref Own) -> (String, Own)? {
+	if n > 0 {
+		return (f"made {n}", at)
+	}
+	return null
+}
+
+fn beside_a_reached_clone(all: ref Vec[Own], at: ref Own) -> Own {
+	return all.get(0)?.clone() ?? at
+}
+
+fn into_fields(at: ref Own) -> Has {
+	return Has { at: at, open: at }
+}
+
+fn keeps(mut into: Kept, at: Own?) {
+	let held = at ?? return
+	into.all.push(Has { at: held, open: at })
+}
+
+fn into_an_option_kept(mut into: Kept, at: ref Own) {
+	keeps(into, at)
+}
+
+fn inside_a_nested_tuple(at: ref Own) -> Vec[(i64, (i64, Own))] {
+	let mut out: Vec[(i64, (i64, Own))] = []
+	out.push((1, (2, at)))
+	return out
+}
+
+fn changed_apart(mut at: Own) -> u32 {
+	let was = at
+	at.start = 70
+	return was.start
+}
+
+fn given_back(mut at: Own) -> Own {
+	return at
+}
+
+fn given_back_last(mut at: Own) -> Own? {
+	at
+}
+
+fn given_back_by_an_arm(mut at: Own, first: bool) -> Own {
+	return if first { at } else { Own { start: 0, end: 0 } }
+}
+
+fn given_back_beside(mut at: Own) -> (Own, i64) {
+	return (at, 1)
+}
+
+fn put_into_a_field(mut at: Own) -> Has {
+	return Has { at: at, open: null }
+}
+
+fn put_into_a_list(mut at: Own, mut into: Vec[Own]) {
+	into.push(at)
+	at.start = 80
+}
+
+fn main() throws {
+	let o = Own { start: 2, end: 3 }
+	let far = Own { start: 9, end: 10 }
+	let has = Has { at: o, open: null }
+	let not = Cross::MayNot { why: Why::Near, at: far }
+	println(f"{handed_back(has).end} {handed_back_as_an_option(has)?.end ?? 0}")
+	let near = match of_an_arm(not) {
+		null => "none",
+		Why::Far => "far",
+		Why::Near => "near",
+	}
+	println(f"{near} {of_an_arm_beside_a_value(not).start} {of_an_arm_beside_a_value(Cross::May).start}")
+	println(f"{of_two_arms(true, o, far).start} {of_two_arms(false, o, far).start}")
+	let (part, taken) = in_a_tuple(Cross::Two(far, o), far) ?? ("none", far)
+	println(f"{part} {taken.start}")
+	let (name, given) = in_a_tuple(Cross::Two(o, o), far) ?? ("none", o)
+	println(f"{name} {given.start}")
+	println(f"{in_a_list(o).len()} {in_a_list(null).len()}")
+	println(f"{as_a_fallback(not, o).start} {as_a_fallback(Cross::May, o).start}")
+	let (made, beside) = beside_a_made_text(4, o) ?? ("none", far)
+	println(f"{made} {beside.end}")
+	println(f"{beside_a_reached_clone([far], o).end} {beside_a_reached_clone([], o).end}")
+	println(f"{into_fields(o).at.end} {into_fields(o).open?.end ?? 0}")
+	let mut kept = Kept { all: [] }
+	into_an_option_kept(kept, far)
+	println(f"{kept.all[0].at.start} {kept.all[0].open?.end ?? 0}")
+	let mut counted = o
+	println(f"{changed_apart(counted)} {counted.start}")
+	println(f"{given_back(counted).start} {given_back_last(counted)?.end ?? 0}")
+	println(f"{given_back_by_an_arm(counted, true).start} {given_back_beside(counted).0.start}")
+	println(f"{put_into_a_field(counted).at.end}")
+	let mut listed: Vec[Own] = []
+	put_into_a_list(counted, listed)
+	println(f"{listed[0].start} {counted.start}")
+	println(f"{inside_a_nested_tuple(o)[0].1.1.end}")
+}

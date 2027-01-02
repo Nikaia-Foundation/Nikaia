@@ -104,7 +104,7 @@ struct SvSpelled {
 fn sv_spelled_sum(a: i64, x: ref SvSpelled, b: i64, y: ref SvSpelled) -> SvSpelled? {
 	let mut out = SvSpelled { sources: [], multipliers: [] }
 	for (src, m) in x.sources.iter().zip(x.multipliers.iter()) {
-		out.sources.push(src.clone())
+		out.sources.push(src)
 		out.multipliers.push(a.checked_mul(m) ?? return null)
 	}
 	for (src, m) in y.sources.iter().zip(y.multipliers.iter()) {
@@ -120,7 +120,7 @@ fn sv_spelled_sum(a: i64, x: ref SvSpelled, b: i64, y: ref SvSpelled) -> SvSpell
 			i += 1
 		}
 		if !found {
-			out.sources.push(src.clone())
+			out.sources.push(src)
 			out.multipliers.push(add)
 		}
 	}
@@ -147,7 +147,7 @@ fn sv_written(refutation: ref LgRefutation, held: ref Vec[SvHeld], mut book: SvB
 	let mut spelled: Vec[SvSpelled] = []
 	for step in refutation.steps {
 		let made = match step {
-			LgStep::Hypothesis(i) => SvSpelled { sources: [held[i].src.clone()], multipliers: [1] },
+			LgStep::Hypothesis(i) => SvSpelled { sources: [held[i].src], multipliers: [1] },
 			LgStep::Tighten(from) => {
 				let at = book.combine(
 					spelled[from].sources.clone(),

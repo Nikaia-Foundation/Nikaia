@@ -1311,7 +1311,7 @@ fn grammar_types_def(
 	let mut expanded = def.clone()
 	expanded.closed = def.rules.iter().filter(fn(r) {
 		!r.is_entry && r.generics.len() > 0
-	}).map(fn(r) { r.name.clone() }).collect()
+	}).map(fn(r) { r.name }).collect()
 	expanded.rules = grammar_types_pruned(def.rules, rules, words)
 	return expanded
 }
@@ -1636,8 +1636,8 @@ fn grammar_types_rule(
 	copy.alts = again.alts
 	work.again.extend(again.pairs)
 	let mut unread: Vec[parsing::Symbol] = []
-	for name in rule.args.iter().map(fn(a) { a.name.clone() }).chain(rule.config.iter().map(fn(c) {
-		c.name.clone()
+	for name in rule.args.iter().map(fn(a) { a.name }).chain(rule.config.iter().map(fn(c) {
+		c.name
 	})) {
 		if grammar_types_alts_read(rule.alts, name) && !grammar_types_alts_read(copy.alts, name) {
 			unread.push(name)
@@ -1877,7 +1877,7 @@ fn grammar_types_choose(
 		grammar_types_refuse(
 			work,
 			"NK1310",
-			span.clone(),
+			span,
 			f"A `match` in a rule's pattern chooses while the program is built, and `{written}` isn't known then.",
 			"A rule body chooses its pattern by the kind of a type the rule takes (ADR-grammar-typed-read-v2 D2), which is decided while building; a value is only known while the input is read.",
 			"Match on the kind of a type the rule takes, `match T::kind { … }`, or choose while reading with alternatives and a guard, `if(cond)`.",
@@ -1926,7 +1926,7 @@ fn grammar_types_choose(
 			grammar_types_refuse(
 				work,
 				"NK1250",
-				span.clone(),
+				span,
 				f"`{entry}` can't read a `{spelled}`: {why}",
 				f"The arm `{named}` of the `match` in `{rule}` refuses it with `refuse(…)` (ADR-grammar-typed-read-v2 D6){reached}.",
 				"Call it with a type the grammar reads.",
@@ -1938,7 +1938,7 @@ fn grammar_types_choose(
 	grammar_types_refuse(
 		work,
 		"NK1250",
-		span.clone(),
+		span,
 		f"`{entry}` can't read a `{spelled}`: no arm of the `match` in `{rule}` takes `{kind}`.",
 		f"`{rule}` chooses its pattern by `{written}` (ADR-grammar-typed-read-v2 D6){reached}.",
 		f"Add an arm for `{kind}` to the `match` in `{rule}`, or call it with a type an arm takes.",
@@ -2070,7 +2070,7 @@ fn grammar_types_members(
 		grammar_types_refuse(
 			work,
 			"NK1164",
-			span.clone(),
+			span,
 			f"`members[{spelled}]` builds a struct, and `{spelled}` isn't one this package declares.",
 			"`members[S]` reads the members of an object into the fields of the struct `S` (ADR-grammar-typed-read-v2 D3); its fields are known only for a struct the grammar's package declares.",
 			"Name a struct declared in the grammar's package.",
@@ -2221,7 +2221,7 @@ fn grammar_types_pattern(
 		Pattern::Repeat { pat, rep } => {
 			copy.node = Pattern::Repeat {
 				pat: grammar_types_pattern(pat, bound, generic, owner, words, intern, work),
-				rep: rep.clone(),
+				rep: rep,
 			}
 		},
 		Pattern::Group(inner) => {
@@ -2308,7 +2308,7 @@ fn grammar_types_pattern(
 			grammar_types_refuse(
 				work,
 				"NK1310",
-				pattern.span.clone(),
+				pattern.span,
 				"A `match` on a kind stands as a rule's whole body or a whole alternative, not inside a pattern.",
 				"A rule body chooses its pattern by the kind of a type the rule takes (ADR-grammar-typed-read-v2 D2).",
 				"Give the `match` a rule of its own, and call that rule here.",
@@ -2652,7 +2652,7 @@ fn grammar_types_value_refused(callee: String, span: ref Span) -> GrammarTypesRe
 	return GrammarTypesRefusal {
 		code: "NK1230",
 		call: -1,
-		span: span.clone(),
+		span: span,
 		message: f"`{callee}` takes a type here, not a value.",
 		note: f"`{callee}` is a rule that takes types, so the call writes types in its brackets (ADR-grammar-typed-read-v2 D1).",
 		help: f"Write the type: `{callee}[i64](…)`, not a value of it.",
@@ -2665,7 +2665,7 @@ fn grammar_types_untyped_refused(callee: String, span: ref Span) -> GrammarTypes
 	return GrammarTypesRefusal {
 		code: "NK1245",
 		call: -1,
-		span: span.clone(),
+		span: span,
 		message: f"The compiler can't tell what type `{callee}` is for here.",
 		note: f"`{callee}` hands its type to a grammar's rule, which is written once per type, so the call names the type (ADR-grammar-typed-read-v2 D11).",
 		help: f"Write the type in brackets: `{callee}[MyType](…)`.",

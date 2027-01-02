@@ -373,14 +373,14 @@ pub(crate) fn check_defaults_fold<H: CheckHost>(state: &mut CheckState, world: &
     }
     let mut owner: String = String::from("fold");
     if spec.merge.is_some() { owner = String::from("par_fold"); }
-    check_defaults_fold_part(state, world, host, &spec.step, &vec![acc.clone(), item], "step", &owner, &acc, &promised, span);
+    check_defaults_fold_part(state, world, host, &spec.step, &vec![acc.clone(), item], "step", &owner, &acc, promised, span);
     let merge: Option<Expr> = match spec.merge.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     };
     if merge.is_some() {
         let part = match merge { Some(__nikaia_value) => __nikaia_value, None => return };
-        check_defaults_fold_part(state, world, host, &part, &vec![acc.clone(), acc.clone()], "merge", &owner, &acc, &promised, span); ::core::mem::drop(built); ::core::mem::drop(acc);
+        check_defaults_fold_part(state, world, host, &part, &vec![acc.clone(), acc.clone()], "merge", &owner, &acc, promised, span); ::core::mem::drop(built); ::core::mem::drop(acc);
     } else { ::core::mem::drop(built); ::core::mem::drop(acc); }
     for option in spec.config.iter() {
         let found = check_core_expr(state, world, host, &option.value, span);
@@ -410,7 +410,7 @@ pub(crate) fn check_defaults_item_of<H: CheckHost>(host: &H, gram: &GrammarDef, 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_defaults_fold_part<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, part: &Expr, given: &[Ty], role: &str, owner: &str, acc: &Ty, promised: &CheckPromises, span: &Span) {
+pub(crate) fn check_defaults_fold_part<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, part: &Expr, given: &[Ty], role: &str, owner: &str, acc: &Ty, promised: CheckPromises, span: &Span) {
     let mut found: Ty = Ty::Unknown;
     match part {
         Expr::Closure { params, mutable, body, .. } => {

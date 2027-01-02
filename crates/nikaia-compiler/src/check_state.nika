@@ -1139,7 +1139,7 @@ fn check_refusal(
 ) -> CheckFinding {
 	return CheckFinding {
 		severity: CheckSeverity::Error,
-		span: span.clone(),
+		span: span,
 		code: code.clone(),
 		message: message,
 		notes: notes,

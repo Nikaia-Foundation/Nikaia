@@ -962,7 +962,7 @@ pub(crate) fn sv_strategy_run(arena: &TermArena, facts: &[i64], goal: i64, given
 }
 
 pub(crate) fn sv_strategy_stages(arena: &TermArena, facts: &[i64], goal: i64, given: &LgBudget, cnf: &SvCnf, p: &SvParams, memo: &mut SvPreMemo) -> SvEngineRun {
-    let mut budget = given.clone();
+    let mut budget = *given;
     if p.cases > 0 { budget.cases = p.cases; }
     let real = !cnf.query.reals.is_empty();
     let pipeline = sv_strategy_pipeline(p);

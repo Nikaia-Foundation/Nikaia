@@ -267,7 +267,7 @@ pub(crate) fn sv_smt_answer<T: SvTh>(s: &mut SvSmt<T>, got: &SvChecked) -> Optio
             None
         },
         SvChecked::Lemmas(_) => Some(SvSmtEnd::Unknown(LgUnknown::OutsideTheTheory)),
-        SvChecked::Unknown(why) => Some(SvSmtEnd::Unknown(why.clone())),
+        SvChecked::Unknown(why) => Some(SvSmtEnd::Unknown(*why)),
         SvChecked::Consistent => None,
     }
 }
@@ -553,7 +553,7 @@ pub(crate) fn sv_smt_search_live(arena: &TermArena, facts: &[i64], goal: i64, bu
     if live.on && !live.smt.is_empty() {
         let mut s = match live.smt.pop() { Some(__nikaia_value) => __nikaia_value, None => return sv_engine_unknown(LgUnknown::TooManyCases, 0) };
         let before = s.spent;
-        s.budget = budget.clone();
+        s.budget = *budget;
         s.budget.cases = before.saturating_add(budget.cases);
         let end = sv_smt_search(&mut s);
         let mut run = sv_smt_ended(&mut s, &end, cnf, arena, facts, goal);
@@ -731,7 +731,7 @@ pub(crate) fn sv_smt_run<T: SvTh>(th: T, sat: SvSat, theory_atom: Vec<bool>, hin
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn sv_smt_start<T: SvTh>(th: T, sat: SvSat, theory_atom: Vec<bool>, hints: &[SvHint], hint_at: i64, hinted: i64, known: &[u32], budget: &LgBudget) -> Option<SvSmt<T>> {
-    let mut s = SvSmt { sat, th, theory_atom, head: 0, budget: budget.clone(), checks: 0, spent: 0, conflicts: 0, propagated: 0, propagating: true, lemmas: 0, repeated: 0, seen: collections::BTreeSet::new(), fresh: true, since: 0, restarts: 0, hints: hints.copy_owned(), hint_at, hinted };
+    let mut s = SvSmt { sat, th, theory_atom, head: 0, budget: *budget, checks: 0, spent: 0, conflicts: 0, propagated: 0, propagating: true, lemmas: 0, repeated: 0, seen: collections::BTreeSet::new(), fresh: true, since: 0, restarts: 0, hints: hints.copy_owned(), hint_at, hinted };
     for f in known.iter() {
         let f = *f;
         match s.th.fact(f, &mut s.sat.book) {
@@ -820,7 +820,7 @@ pub(crate) fn sv_real_value(arena: &TermArena, id: i64, values: &collections::BT
         },
         SolverTerm::Read(_, _) => {
             let held = match *nikaia_std::index::get(&values, &(lg_read_name(id))) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            Some(held.clone())
+            Some(*held)
         },
         _ => None,
     }

@@ -1,0 +1,94 @@
+// A `.clone()` a program needs, of a type that copies, is the value read in
+// the Rust it becomes, and no `.clone()` (ADR-294 D9.1, #1412): what a `let
+// mut` is bound to, what a lambda hands on, the clone past a `?.`, a proved
+// path of fields, and the field of a struct of views copied into a keep.
+
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let source = "struct Own { start: u32, end: u32 }
+
+struct Has { at: Own, maybe: Own?, all: Vec[Own] }
+
+pub struct Seen { text: String, at: Own, maybe: Own? }
+
+fn of_a_field(h: Has) -> u32 {
+	let mut a = h.at.clone()
+	a.start = 50
+	return a.start + h.at.start
+}
+
+fn of_an_element(h: Has) -> u32 {
+	let mut b = h.all[0].clone()
+	b.start = 60
+	return b.start + h.all[0].start
+}
+
+fn of_a_parameter(at: ref Own) -> u32 {
+	let mut c = at.clone()
+	c.start = 70
+	return c.start + at.start
+}
+
+fn of_each(all: ref Vec[Own]) -> Vec[Own] {
+	return all.iter().map(fn(one) { one.clone() }).collect()
+}
+
+struct Book { places: Vec[i64] }
+
+impl Book {
+	fn place(ref self, at: i64) -> i64? {
+		return self.places.get(at)?.clone()
+	}
+}
+
+struct Kept { at: Own }
+
+fn of_a_proved_path(all: ref Vec[Has]) -> Vec[Kept] {
+	let mut kept: Vec[Kept] = []
+	for one in all {
+		if one.maybe != null {
+			kept.push(Kept { at: one.maybe })
+		}
+	}
+	return kept
+}
+
+pub fn seen(text: String) -> Seen sync {
+	return Seen { text: text, at: Own { start: 3, end: 4 }, maybe: null }
+}
+
+fn main() throws {
+	let h = Has { at: Own { start: 1, end: 2 }, maybe: Own { start: 7, end: 8 }, all: [Own { start: 5, end: 6 }] }
+	println(f\"{of_a_field(h)} {of_an_element(h)} {of_a_parameter(h.at)}\")
+	println(f\"{of_each(h.all).len()} {Book { places: [9] }.place(0) ?? 0} {of_a_proved_path([h])[0].at.start}\")
+	let s = seen(\"abc\")
+	println(f\"{s.text} {s.at.start} {s.maybe == null}\")
+}
+"
+	fs::write("p.nika", tmp, source)
+	let lowered = process::command(toolchain(), ["lower", "p.nika", "-o", "p.rs"]).dir(tmp.path().to_text()).run()
+	if !lowered.stdout.contains("Lowered p.nika") {
+		println(lowered.stderr)
+	}
+	let rust = fs::read_to_string("p.rs", tmp)
+	for line in rust.lines() {
+		if line.contains(".clone()") {
+			println(line.trim())
+		}
+	}
+	let ran = process::command(toolchain(), ["run", "p.nika"]).dir(tmp.path().to_text()).run()
+	println(ran.stderr.trim())
+	println(ran.stdout.trim())
+}

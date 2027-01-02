@@ -222,6 +222,32 @@ impl EmitState {
 		}
 	}
 
+	/// Whether the `Some` of a `?.` over `receiver`, taken with `lent`, binds
+	/// a reference to the value: the option is lent, or it is a list's or a
+	/// map's read, which answers a reference unless it is copied out.
+	fn a_reach_binds_a_view(
+		ref self,
+		world: ref EmitWorld,
+		receiver: ref Expr,
+		lent: String,
+	) -> bool {
+		if lent != "" {
+			return true
+		}
+		let read = node_key(receiver)
+		return (emit_place_an_index(receiver) || emit_place_already_lent(world, receiver))
+			&& !self.facts.copied_reads.contains(read)
+			&& !self.facts.copied_walks.contains(read)
+	}
+
+	/// Whether that `Some` binds a value of its own: a list's or a map's read
+	/// that is copied out.
+	fn a_reach_binds_a_copy(ref self, receiver: ref Expr, lent: String) -> bool {
+		let read = node_key(receiver)
+		return lent == ""
+			&& (self.facts.copied_reads.contains(read) || self.facts.copied_walks.contains(read))
+	}
+
 	/// A `?.` after a method (Part I 3.5 onto a **method**, ADR-278): the call
 	/// happens only where there is something to call it on.
 	///
@@ -410,6 +436,16 @@ impl EmitState {
 			scope,
 		) {
 			// **A method of `std`'s `Wide[T]`** (#2936, `emit_core_wide.nika`).
+			done = true
+		} else if self.facts.copying_clones.contains(node_key(node))
+			&& self.a_reach_binds_a_view(world, receiver, lent) {
+			// **A copy of a value that copies** (ADR-294 D9.1, #1412).
+			out.push("*__nikaia_it")
+			done = true
+		} else if self.facts.copying_clones.contains(node_key(node))
+			&& self.a_reach_binds_a_copy(receiver, lent) {
+			// The read handed the value out already: the copy is it.
+			out.push("__nikaia_it")
 			done = true
 		} else if text_copy {
 			out.push(f"{block_text_open(self.on_block_types())}__nikaia_it.to_string(){block_text_close(self.on_block_types())}")

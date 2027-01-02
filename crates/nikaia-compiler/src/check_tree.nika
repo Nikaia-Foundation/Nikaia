@@ -544,7 +544,7 @@ fn check_tree_place(span: ref Span) -> Span? {
 	if span.end == 0 {
 		return null
 	}
-	return span.clone()
+	return span
 }
 
 /// The parent of what stands below a part that keeps a place only for its

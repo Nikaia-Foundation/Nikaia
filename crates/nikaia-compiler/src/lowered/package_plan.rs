@@ -326,7 +326,7 @@ pub fn bounds_found_meet(old: &BoundsFound, new: &BoundsFound) -> BoundsFound {
 
 pub(crate) fn bounds_range_met(old: &Range, new: &Range) -> Range {
     let met = old.meet(new);
-    if met.lo.is_some() && met.hi.is_some() && nikaia_std::index::or(met.lo, || 0) > nikaia_std::index::or(met.hi, || 0) { return new.clone(); }
+    if met.lo.is_some() && met.hi.is_some() && nikaia_std::index::or(met.lo, || 0) > nikaia_std::index::or(met.hi, || 0) { return *new; }
     met
 }
 

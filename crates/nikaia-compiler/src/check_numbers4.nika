@@ -1281,7 +1281,7 @@ impl CheckState {
 				name: written_expression(world.words, value),
 				element: false,
 				levels: 0,
-				at: span.clone(),
+				at: span,
 				joined: at,
 				asks: [],
 				given: [],
@@ -1351,7 +1351,7 @@ impl CheckState {
 		// In place (#3768): a copy of the entry, its asks growing with each
 		// use, made a chain of uses quadratic.
 		let mut entry = self.flow.open_numbers.get(number) ?? return
-		entry.asks.push((ty, at.clone(), beside))
+		entry.asks.push((ty, at, beside))
 	}
 
 	/// **One operation, one type**: the open numbers on both sides of it are one
@@ -1872,7 +1872,7 @@ impl CheckState {
 							name: "…..<…",
 							element: true,
 							levels: 1,
-							at: span.clone(),
+							at: span,
 							joined: at,
 							asks: [],
 							given: [],
@@ -1920,7 +1920,7 @@ impl CheckState {
 						name: "[…]",
 						element: true,
 						levels: 1,
-						at: span.clone(),
+						at: span,
 						joined: at,
 						asks: [],
 						given: [],

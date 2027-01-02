@@ -4807,7 +4807,7 @@ fn rules_check_once(
 			absent.insert(key.clone())
 			continue
 		}
-		fields.insert(key.clone(), bound.clone())
+		fields.insert(key.clone(), bound)
 	}
 	checked.insert(
 		known.clone(),

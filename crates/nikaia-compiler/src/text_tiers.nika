@@ -2620,7 +2620,7 @@ fn flow_tuple_parts(
 			// a `Value::Num(n)` beside a view of the input is no text of its
 			// own. Each other part goes in as what it is.
 			let parts: Vec[Kinds] = walk.tuple_items.get(node_key(value))?.clone() ?? []
-			let mut text = kinds.clone()
+			let mut text = kinds
 			if parts.len() == items.len() {
 				text = no_kinds()
 				let mut at = 0
@@ -2799,7 +2799,7 @@ fn flow_value(
 		// call's result, or of what a loop walks and no keep holds - cannot
 		// stay a view there: the position holds text of its own, and the
 		// view is refused with NK1102 (write `.clone()`), not left to rustc.
-		let mut flowed = kinds.clone()
+		let mut flowed = kinds
 		if plain && value != null {
 			let read = value ?? return
 			let to = position_word(owner, path)
@@ -3814,7 +3814,7 @@ fn bind_tuple_parts(
 						if named.len() == 1 && !names_a_type(ask.names.resolve(named[0])) {
 							bind_tier_local(
 								ask.names.resolve(named[0]).clone(),
-								plain_local(scrutinee.clone()),
+								plain_local(scrutinee),
 								walk,
 							)
 						}
@@ -3846,7 +3846,7 @@ fn bind_whole_name(
 	match pattern {
 		MatchPattern::Path(named, ..) => {
 			if named.len() == 1 && !names_a_type(ask.names.resolve(named[0])) {
-				let mut local = plain_local(scrutinee.clone())
+				let mut local = plain_local(scrutinee)
 				local.from = from
 				bind_tier_local(ask.names.resolve(named[0]).clone(), local, walk)
 			}
@@ -3913,7 +3913,7 @@ fn bind_bare_payload(
 	if scrutinee.either || (scrutinee.owned && (scrutinee.view || scrutinee.still)) {
 		return
 	}
-	let mut local = plain_local(scrutinee.clone())
+	let mut local = plain_local(scrutinee)
 	local.unkept = unkept_root(subject, ask, walk)
 	bind_tier_local(word.clone(), local, walk)
 }
@@ -5386,14 +5386,14 @@ fn kinds_beside_lent_items(
 ) -> Kinds {
 	let items = match value {
 		Expr::ListLit { items, .. } => items,
-		else => return kinds.clone(),
+		else => return kinds,
 	}
 	if !a_container(ask.names, result) || a_map(ask.names, result) || result.generics.len() == 0 {
-		return kinds.clone()
+		return kinds
 	}
 	let element = result.generics[0]
 	if !plain_string(ask.names, element) || element.is_nullable {
-		return kinds.clone()
+		return kinds
 	}
 	let mut left = no_kinds()
 	for item in items {
@@ -6660,7 +6660,7 @@ fn flow_result(value: ref Expr, kinds: ref Kinds, ask: ref TierAsk, mut walk: Ti
 			for arm in arms {
 				let arm_kinds = match arm {
 					Expr::Variable(name, _) => kinds_of_local(ask.names.resolve(name), walk),
-					else => kinds.clone(),
+					else => kinds,
 				}
 				flow_result(arm, arm_kinds, ask, walk)
 			}
@@ -7774,7 +7774,7 @@ fn handed_kinds(value: ref Expr, kinds: ref Kinds, ask: ref TierAsk, mut walk: T
 	// place** (ADR-views-v5 D5, #5468): `let mut last = ""`, then `last =
 	// word`.
 	if kinds.owned && a_variable(value) && lent_field(value, ask, walk) {
-		let mut handed = kinds.clone()
+		let mut handed = kinds
 		handed.owned = false
 		handed.view = true
 		return handed
@@ -7803,7 +7803,7 @@ fn handed_kinds(value: ref Expr, kinds: ref Kinds, ask: ref TierAsk, mut walk: T
 	if result_plain_text(ask, walk) && lent_read_with_fallback(value, ask, walk) {
 		return view_kinds()
 	}
-	return kinds.clone()
+	return kinds
 }
 
 /// **A `??` whose value is read off a lent list or map and whose fallback is
@@ -10970,7 +10970,7 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 			walk.result = null
 			let walks = walk.local_walks
 			walk.local_walks = false
-			let back = walk.lambda_back.clone()
+			let back = walk.lambda_back
 			// `closure_owns` is read by `tier_block` of the body.
 			tier_block(body, ask, walk)
 			walk.lambda_back = back
@@ -11178,7 +11178,7 @@ fn cut_part_kinds(expr: ref Expr, whole: ref Kinds, ask: ref TierAsk, walk: ref 
 		|| (whole.owned && (whole.view || whole.still)) {
 		return owned_kinds()
 	}
-	return whole.clone()
+	return whole
 }
 
 /// Whether a value is a cut of text in two (`cuts_in_two`), also before a `?`
@@ -11291,19 +11291,19 @@ fn part_read_in_place(
 	mut walk: TierWalk,
 ) -> Kinds {
 	if !plain_string(ask.names, ty) || ty.is_nullable {
-		return kinds.clone()
+		return kinds
 	}
 	// **What a lent list or map holds, or a literal behind it, handed back in
 	// a field** is a view (#4608): `E { v: m.get(k) ?? "" }`, as `return
 	// m.get(k) ?? ""` is (`handed_kinds`).
 	if back && value != null {
-		let given = value ?? return kinds.clone()
+		let given = value ?? return kinds
 		if lent_read_with_fallback(given, ask, walk) {
 			return view_kinds()
 		}
 	}
 	if !same_kinds(kinds, owned_kinds()) {
-		return kinds.clone()
+		return kinds
 	}
 	// **An element read whole, handed back in a field** of the struct handed
 	// back, is a view of the list (#1275, ADR-text-representation-v2 D13, ADR-tether-v1 D23): of a
@@ -11341,7 +11341,7 @@ fn part_read_in_place(
 			return view_kinds()
 		}
 	}
-	return kinds.clone()
+	return kinds
 }
 
 fn field_value_kinds(
@@ -12830,9 +12830,9 @@ fn pair_kinds(
 	mut walk: TierWalk,
 ) -> Kinds {
 	let from = extend_source(pairs, ask)
-	let found = source_of(from, ask, walk) ?? return given.clone()
+	let found = source_of(from, ask, walk) ?? return given
 	if !a_map(ask.names, found.ty) {
-		return given.clone()
+		return given
 	}
 	return element_kinds(found, keys, ask, walk)
 }
@@ -12899,7 +12899,7 @@ fn lent_step_local(
 	ask: ref TierAsk,
 	mut walk: TierWalk,
 ) -> TierLocal {
-	let mut local = plain_local(received.clone())
+	let mut local = plain_local(received)
 	let list = lent_steps_of(receiver, ask) ?? return local
 	local.of = walked_struct(list, ask, walk)
 	local.lent_walk = lent_walked_list(list, ask, walk)
@@ -12926,7 +12926,7 @@ fn mapped(
 	for param in params {
 		bind_tier_local(ask.names.resolve(param).clone(), local.clone(), walk)
 	}
-	let back = walk.lambda_back.clone()
+	let back = walk.lambda_back
 	walk.lambda_back = no_kinds()
 	let made = kinds_joined(tier_block(body, ask, walk), walk.lambda_back)
 	walk.lambda_back = back
@@ -14652,7 +14652,7 @@ fn joins_kinds(
 	if positions.contains_key(word) && same_kinds(before, both) {
 		return false
 	}
-	positions.insert(word.clone(), both.clone())
+	positions.insert(word.clone(), both)
 	return true
 }
 

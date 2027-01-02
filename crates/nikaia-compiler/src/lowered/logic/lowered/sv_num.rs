@@ -173,8 +173,8 @@ pub(crate) const SV_ONE: SvRat = SvRat { den: 1, num: 1 };
 
 pub(crate) fn sv_rat_add(a: &SvRat, b: &SvRat) -> Option<SvRat> {
     if a.den == 1 && b.den == 1 { return Some(SvRat { num: match a.num.checked_add(b.num) { Some(__nikaia_value) => __nikaia_value, None => return None }, den: 1 }); }
-    if a.num == 0 { return Some(b.clone()); }
-    if b.num == 0 { return Some(a.clone()); }
+    if a.num == 0 { return Some(*b); }
+    if b.num == 0 { return Some(*a); }
     let g = match sv_gcd(a.den, b.den) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let da = a.den / g;
     let db = b.den / g;

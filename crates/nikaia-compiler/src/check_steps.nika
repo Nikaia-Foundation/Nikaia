@@ -93,7 +93,7 @@ fn check_steps_enter(
 ) -> i64 sync {
 	let id = id_of(expr)
 	let node = id as i64
-	let place = world.here.spans.get(id)?.clone() ?? span.clone()
+	let place = world.here.spans.get(id)?.clone() ?? span
 	let function = check_steps_function(state)
 	let pass = (state.facts.walk.visits.get(node)?.clone() ?? 0).saturating_add(1)
 	state.facts.walk.visits.insert(node, pass)

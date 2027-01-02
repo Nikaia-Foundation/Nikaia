@@ -34,7 +34,7 @@ pub fn check_impls(
 				let language_iterator = named == "Iterator" && !own.traits.contains_key(ref named)
 				if !language_iterator && !words.is_empty() {
 					let target_text = names.resolve(target.name).clone()
-					found.push(words_outside_iterator(named, target_text, words, item.span.clone()))
+					found.push(words_outside_iterator(named, target_text, words, item.span))
 				}
 				if trait_name == null {
 					continue
@@ -50,7 +50,7 @@ pub fn check_impls(
 						target_text,
 						methods,
 						words,
-						item.span.clone(),
+						item.span,
 					) {
 						found.push(one)
 					}
@@ -68,7 +68,7 @@ pub fn check_impls(
 						named,
 						target_text,
 						methods,
-						item.span.clone(),
+						item.span,
 					) {
 						found.push(one)
 					}
@@ -97,7 +97,7 @@ pub fn check_impls(
 							named,
 							target_name,
 							methods,
-							item.span.clone(),
+							item.span,
 						) {
 							found.push(one)
 						}
@@ -119,7 +119,7 @@ pub fn check_impls(
 									target_name,
 									written,
 									required_declaring(own, library, named, written),
-									method.span.clone(),
+									method.span,
 								))
 								continue
 							}
@@ -128,7 +128,7 @@ pub fn check_impls(
 								named,
 								target_name,
 								written,
-								method.span.clone(),
+								method.span,
 							) {
 								found.push(one)
 							}
@@ -143,7 +143,7 @@ pub fn check_impls(
 					}
 				}
 				if !missing.is_empty() {
-					found.push(incomplete(named, target_name, missing, item.span.clone()))
+					found.push(incomplete(named, target_name, missing, item.span))
 				}
 			}
 			else => {}
@@ -217,7 +217,7 @@ fn described_impl(
 						target_name,
 						written,
 						required_declaring(own, library, named, written),
-						method.span.clone(),
+						method.span,
 					))
 					continue
 				}
@@ -229,7 +229,7 @@ fn described_impl(
 					let notes: Vec[String] = ["The Rust trait declares how its method takes `self`, and Rust code calls it that way."]
 					found.push(refusal(
 						"NK1196",
-						method.span.clone(),
+						method.span,
 						f"`{named}`'s `{written}` takes {theirs}, but this one takes {ours}.",
 						notes,
 						f"Take it as {theirs}, like `{named}` declares.",
@@ -241,7 +241,7 @@ fn described_impl(
 					named,
 					target_name,
 					written,
-					method.span.clone(),
+					method.span,
 				) {
 					found.push(one)
 				}
@@ -312,7 +312,7 @@ fn language_trait(
 						target,
 						written,
 						null,
-						method.span.clone(),
+						method.span,
 					))
 				}
 			}
@@ -375,7 +375,7 @@ fn error_trait(
 				]
 				found.push(refusal(
 					"NK1129",
-					method.span.clone(),
+					method.span,
 					f"`{key}` can pause, but `Error`'s `message` is `sync`.",
 					notes,
 					"Do what waits (a read, a lock, a call that pauses) before the error is made, and keep its result in a field.",
@@ -429,7 +429,7 @@ fn iterator_trait(
 						let notes: Vec[String] = ["`next_back` walks the sequence from its back end, and `ends` after the type is what says it has one (ADR-iterator-v2 D5)."]
 						found.push(refusal(
 							"NK1130",
-							method.span.clone(),
+							method.span,
 							f"`impl Iterator for {target}` writes `next_back` without `ends`.",
 							notes,
 							f"Write `impl Iterator for {target} ends`, or leave `next_back` out.",
@@ -444,7 +444,7 @@ fn iterator_trait(
 						let notes: Vec[String] = [f"`{written}` hands back the next element, or `null` once there is none: `fn {written}(mut self) -> T?`, and `T` is what a `for` binds (ADR-iterator-v2 D1)."]
 						found.push(refusal(
 							"NK1130",
-							method.span.clone(),
+							method.span,
 							f"`{target}::{written}` is not `Iterator`'s `{written}(mut self) -> T?`.",
 							notes,
 							f"Write it as `fn {written}(mut self) -> T?`, with the element type for `T`.",
@@ -455,7 +455,7 @@ fn iterator_trait(
 						let notes: Vec[String] = ["`len` says how many elements are still to come, and `sized` after the type is the claim it answers (ADR-iterator-v2 D6)."]
 						found.push(refusal(
 							"NK1130",
-							method.span.clone(),
+							method.span,
 							f"`impl Iterator for {target}` writes `len` without `sized`.",
 							notes,
 							f"Write `impl Iterator for {target} sized`, or move `len` to `impl {target}`.",
@@ -472,7 +472,7 @@ fn iterator_trait(
 						let notes: Vec[String] = ["`len` is the number of elements still to come: `fn len(self) -> i64` (ADR-iterator-v2 D6)."]
 						found.push(refusal(
 							"NK1130",
-							method.span.clone(),
+							method.span,
 							f"`{target}::len` is not `Iterator`'s `len(self) -> i64`.",
 							notes,
 							"Write it as `fn len(self) -> i64`.",
@@ -486,7 +486,7 @@ fn iterator_trait(
 							let notes: Vec[String] = ["With `sized` the length is known before the walk, and a length that has to wait for something or can fail is not known (ADR-iterator-v2 D6)."]
 							found.push(refusal(
 								"NK1130",
-								method.span.clone(),
+								method.span,
 								f"`{key}` can pause or fail, but a `sized` sequence's `len` may do neither.",
 								notes,
 								"Count from what the value already holds.",
@@ -499,7 +499,7 @@ fn iterator_trait(
 						target,
 						written,
 						null,
-						method.span.clone(),
+						method.span,
 					))
 				}
 			}
@@ -659,7 +659,7 @@ fn receivers(
 				let notes: Vec[String] = ["Callers go through the trait, so they pass the value the way the trait declares."]
 				found.push(refusal(
 					"NK1196",
-					method.span.clone(),
+					method.span,
 					f"`{trait_name}`'s `{written}` takes {theirs}, but this one takes {ours}.",
 					notes,
 					f"Take it as {theirs}, like `{trait_name}` declares.",
@@ -2211,7 +2211,7 @@ fn methods_declared_once(
 				help = f"Rename `{own}`'s `{method}`, or take it out: `{other}`'s is there already."
 				for m in methods {
 					if view.text(m.node.name) == method {
-						place = m.span.clone()
+						place = m.span
 					}
 				}
 			} else {
@@ -2478,7 +2478,7 @@ fn required_impls_there(
 		help.join(" "),
 	)
 	if !labels.is_empty() {
-		finding.labels.push(CheckLabel { span: span.clone(), word: "", text: "", main: true })
+		finding.labels.push(CheckLabel { span: span, word: "", text: "", main: true })
 		finding.labels.extend(labels)
 	}
 	refused.push(finding)
@@ -2501,7 +2501,7 @@ fn requirement_labels(
 						continue
 					}
 					labels.push(CheckLabel {
-						span: item.span.clone(),
+						span: item.span,
 						word: required.clone(),
 						text: text,
 						main: false,

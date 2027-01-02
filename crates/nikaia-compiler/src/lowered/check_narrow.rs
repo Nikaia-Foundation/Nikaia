@@ -393,6 +393,7 @@ pub(crate) fn check_narrow_path_read(state: &mut CheckState, world: &CheckWorld<
         CheckProved::Yes(_) => {
             let narrow: CheckNarrow = match check_narrow_found(&state, &path) { Some(__nikaia_value) => __nikaia_value, None => return ty.clone() };
             let proved = check_narrow_as_proved(state, node, ty, &inner, false, 0);
+            if state.a_clone_that_copies(world, &inner) { state.facts.copying_clones.insert(node); }
             if !state.narrowing.turns.is_empty() && state.facts.narrowed_reads.contains_key(&node) { state.narrowing.path_reads.push(CheckPathRead { node, path: nikaia_std::block::Text::from(path.to_string()), frame: narrow.frame, span: Span { start: span.start, end: span.end } }); }
             return proved;
         },
@@ -549,7 +550,7 @@ pub(crate) fn check_narrow_a_proof_taken_back(state: &mut CheckState, lhs: &Expr
         return;
     }
     if lost.handed { (*unsafe { nikaia_std::proven::slot(&mut state.findings, (last) as usize) }).notes.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = lost.written, __nikaia_f2 = name] 120 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "A test before proved `{}` is not `null`, but `{}` is handed over `mut` after the test, and from there on `{}` is a `T?` again.", __nikaia_f0, __nikaia_f1, __nikaia_f2)); } else if lost.written == name { (*unsafe { nikaia_std::proven::slot(&mut state.findings, (last) as usize) }).notes.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name] 111 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "A test before proved `{}` is not `null`, but `{}` is assigned after the test, and from there on it is a `T?` again.", __nikaia_f0, __nikaia_f1)); } else { (*unsafe { nikaia_std::proven::slot(&mut state.findings, (last) as usize) }).notes.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = lost.written, __nikaia_f2 = name] 111 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "A test before proved `{}` is not `null`, but `{}` is assigned after the test, and from there on `{}` is a `T?` again.", __nikaia_f0, __nikaia_f1, __nikaia_f2)); }
-    let read = unsafe { nikaia_std::proven::read(&state.findings, (last) as usize) }.span.clone();
+    let read = unsafe { nikaia_std::proven::read(&state.findings, (last) as usize) }.span;
     (*unsafe { nikaia_std::proven::slot(&mut state.findings, (last) as usize) }).labels.push(CheckLabel { span: read, word: name, text: String::from("read here, where it may be `null`"), main: true });
     (*unsafe { nikaia_std::proven::slot(&mut state.findings, (last) as usize) }).labels.push(check_narrow_label(&lost));
 }

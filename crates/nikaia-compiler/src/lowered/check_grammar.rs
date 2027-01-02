@@ -1266,7 +1266,7 @@ pub(crate) fn grammar_parallel_rule(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
 pub(crate) fn grammar_emits_in(block: &Block, out: &mut Vec<Span>) {
     for stmt in block.stmts.iter() {
         match &stmt.node {
-            Stmt::Emit(_) => { out.push(stmt.span.clone()); },
+            Stmt::Emit(_) => { out.push(stmt.span); },
             _ => { },
         }
         for inner in check_visit_stmt_blocks(&stmt.node) { grammar_emits_in(inner, out); }
@@ -1535,9 +1535,8 @@ pub(crate) fn grammar_emits_undone(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
         let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
         let undone = match grammar_undone_from(world, gram, &name, false, streamed, &mut seen) { Some(__nikaia_value) => __nikaia_value, None => continue };
         out.reserve(emits.iter().size_hint().0); for at in emits.iter() {
-            let at = *at;
             let notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = undone] 246 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "The item goes to the caller's walk when the action runs (ADR-grammar-typed-read-v2 D7): if what follows the call of `{}` fails, the parse goes back and tries {}, and the item is already handed over. The compiler does not hold items back to hide that.", __nikaia_f0, __nikaia_f1)];
-            out.push(check_refusal("NK1370", &at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = undone] 74 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This `emit` in rule `{}` could be undone: {} can still be tried after it runs.", __nikaia_f0, __nikaia_f1), notes, Some(String::from("Commit before the call: a cut `=>` in front of it, or the choice made before it, so that the parse cannot go back past the `emit`."))));
+            out.push(check_refusal("NK1370", at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = undone] 74 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This `emit` in rule `{}` could be undone: {} can still be tried after it runs.", __nikaia_f0, __nikaia_f1), notes, Some(String::from("Commit before the call: a cut `=>` in front of it, or the choice made before it, so that the parse cannot go back past the `emit`."))));
         }
     }
     out

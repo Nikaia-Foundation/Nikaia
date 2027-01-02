@@ -2575,6 +2575,7 @@ fn emit_item_copied(
 	fields: ref Vec[(String, String)],
 	vis: String,
 	borrowing: ref collections::BTreeSet[String],
+	copies: ref collections::BTreeSet[String],
 ) -> String {
 	let count = if lifetimes > 0 { lifetimes } else { 1 }
 	let mut own: Vec[String] = []
@@ -2593,7 +2594,7 @@ fn emit_item_copied(
 			plain = emit_renamed_lifetime(plain, f"'a{n}", "'a")
 			n += 1
 		}
-		let copied = emit_item_copied_field(f"self.{field}", plain, borrowing) ?? return ""
+		let copied = emit_item_copied_field(f"self.{field}", plain, borrowing, copies) ?? return ""
 		parts.push(f"{field}: {copied}")
 	}
 	let a = own.join(", ")
@@ -2634,34 +2635,46 @@ fn emit_item_owned(name: String, lifetimes: i64, fields: ref Vec[(String, String
 	return f"impl<{a}> {name}<{a}> {{\n    #[allow(dead_code)]\n    fn __owned(self) -> {name}<{lasting.join(", ")}> {{\n        {name} {{ {parts.join(", ")} }}\n    }}\n}}\n"
 }
 
+/// Whether a field of the type `ty` copies by itself: a scalar, a type of the
+/// package that copies (`copies`), or an option of one. `.clone()` on it is the
+/// lint `clone_on_copy` in the Rust the unit becomes (#1412).
+fn emit_item_field_copies(ty: String, copies: ref collections::BTreeSet[String]) -> bool {
+	let scalars = [
+		"i8",
+		"i16",
+		"i32",
+		"i64",
+		"i128",
+		"isize",
+		"u8",
+		"u16",
+		"u32",
+		"u64",
+		"u128",
+		"usize",
+		"f32",
+		"f64",
+		"bool",
+		"char",
+	]
+	if scalars.contains(ty) || copies.contains(ty) {
+		return true
+	}
+	let inner = emit_item_copied_inner(ty, "Option<")
+		?? emit_item_copied_inner(ty, "::core::option::Option<")
+		?? return false
+	return emit_item_field_copies(inner, copies)
+}
+
 /// One field's copy for `__copied`, or nothing where it has none.
 fn emit_item_copied_field(
 	at: String,
 	ty: String,
 	borrowing: ref collections::BTreeSet[String],
+	copies: ref collections::BTreeSet[String],
 ) -> String? {
 	if !ty.contains("'a") {
-		// A scalar copies by itself; `.clone()` on it is the lint
-		// `clone_on_copy` in the Rust the unit becomes.
-		let scalars = [
-			"i8",
-			"i16",
-			"i32",
-			"i64",
-			"i128",
-			"isize",
-			"u8",
-			"u16",
-			"u32",
-			"u64",
-			"u128",
-			"usize",
-			"f32",
-			"f64",
-			"bool",
-			"char",
-		]
-		if scalars.contains(ty) {
+		if emit_item_field_copies(ty, copies) {
 			return at
 		}
 		return f"{at}.clone()"
@@ -2684,7 +2697,7 @@ fn emit_item_copied_field(
 		?? emit_item_copied_inner(ty, "Vec<")
 		?? ""
 	if !inner.is_empty() {
-		let element = emit_item_copied_field("(*__nikaia_one)", inner, borrowing) ?? return null
+		let element = emit_item_copied_field("(*__nikaia_one)", inner, borrowing, copies) ?? return null
 		let collected = if ty.starts_with("Vec<") { ".collect()" } else { "" }
 		let walked = if ty.starts_with("Vec<") { "iter" } else { "as_ref" }
 		return f"{at}.{walked}().map(|__nikaia_one| {element}){collected}"
@@ -2733,7 +2746,10 @@ fn emit_item_publishes_views(
 /// a fixpoint, as a struct's copy calls the copy of each struct it holds,
 /// so a struct holding one with no copy (an enum of views, a view of a
 /// list) has none either, and nothing calls a copy that is not written.
-fn emit_item_copied_all(gathered: ref Vec[EmitCopied]) -> String {
+fn emit_item_copied_all(
+	gathered: ref Vec[EmitCopied],
+	copies: ref collections::BTreeSet[String],
+) -> String {
 	let mut copyable: collections::BTreeSet[String] = collections::BTreeSet()
 	for one in gathered {
 		copyable.insert(one.name.clone())
@@ -2749,6 +2765,7 @@ fn emit_item_copied_all(gathered: ref Vec[EmitCopied]) -> String {
 					one.fields,
 					if one.public { "pub " } else { "" },
 					copyable,
+					copies,
 				)
 				== "" {
 					copyable.remove(one.name)
@@ -2765,6 +2782,7 @@ fn emit_item_copied_all(gathered: ref Vec[EmitCopied]) -> String {
 				one.fields,
 				if one.public { "pub " } else { "" },
 				copyable,
+				copies,
 			))
 		}
 	}
