@@ -738,13 +738,16 @@ a function call does, `Block(n + 1)`, `Block(m; c: Ctx::BlockOut)`: before the
 `;` by position, after it by name, an option left out taking its default. A
 rule declared with values is never written bare. An argument is an expression
 over the values in scope where it stands: the rule's own and the bindings
-written before it in its sequence, or in a sequence around it; what an
-alternative, a group or a repetition binds stays inside it. The rule's values
-are in scope in its actions too. An entry takes them after its input:
-`Yml::block(text, 2; c: Ctx::BlockOut)`. A name followed by `(` is a call: of
-the built-in where the name is one of the table's below, which take patterns,
-and of a rule of the grammar otherwise, which takes values. A value, a bound
-and a guard may not pause or fail, as an action may not.
+written before it in its sequence, or in a sequence around it. What a plain
+group `( p )` binds is in scope after it too, for an argument, a bound and a
+guard as for the action: `(d:N "-") if(d < 5) "x"{d}`. What an alternative or a
+repetition binds stays inside it, and so does, inside a repetition, an
+alternative or a built-in's argument, what a group with a `=>` of its own
+binds. The rule's values are in scope in its actions too. An entry takes them
+after its input: `Yml::block(text, 2; c: Ctx::BlockOut)`. A name followed by
+`(` is a call: of the built-in where the name is one of the table's below,
+which take patterns, and of a rule of the grammar otherwise, which takes
+values. A value, a bound and a guard may not pause or fail, as an action may not.
 
 ```nika
 grammar Yml {
@@ -890,7 +893,7 @@ and `rule WS = "" { }` skips nothing.
 | `p?` | `p` or nothing | a `T?` |
 | `p*`, `p+` | zero or more, one or more `p` | a list of what `p` yields, or the text matched where `p` is a character class |
 | `p{n}`, `p{n,}`, `p{n,m}` | exactly, at least, between `n` and `m` times; greedy and never giving one back. A brace after a pattern is always a bound, since an action stands after `->` ([ADR-grammar-syntax-v1](adr/adr-grammar-syntax-v1.md) D9). A bound is an `i64` expression over the values in scope, `" "{m}`, `"."{0, n - 1}` (D3); one below zero admits no count, so `{0, n - 1}` with `n` at 0 matches nothing | as `p*` |
-| `( p )` | grouping | as `p` |
+| `( p )` | grouping; a name `p` binds is in scope after it, for a guard, a rule's value and a bound as for the action, but not where `p` is a choice: an alternative keeps its names | as `p` |
 | `[ p ]`, `paren( p )` | the delimiter around `p` in the **input**: `[`, `(`; a brace in the input is written `"{" p "}"` (ADR-grammar-syntax-v1 D15) | as `p` |
 | `not(p)` | succeeds where `p` does not match, consuming nothing | nothing |
 | `peek(p)` | `p` without consuming it | as `p` |

@@ -191,6 +191,17 @@ filled in, each written `name = expr`.
 **An entry takes values the same way**: `Yml::block(text, 2; c: Ctx::BlockOut)`,
 the input first.
 
+**What a plain group binds is in scope after it** (owner decision, 2027-01-02,
+[#6399](https://github.com/Nikaia-Foundation/Nikaia/issues/6399)): an argument, a
+bound (D13) and a guard (D14) after `( p )` read the names `p` binds, as the
+action does. An alternative and a repetition keep the names bound in them;
+whether that widens is left to
+[#6418](https://github.com/Nikaia-Foundation/Nikaia/issues/6418). A group with a
+`=>` of its own, below a repetition, an alternative or a built-in, keeps its
+names as well: the lowering hands them on there by writing the group's elements
+where the group stands, and the commit, which ends with the group, would reach
+past it.
+
 ### D13 — A bound may be a value.
 
 `" "{m}`, `" "{0, n - 1}`, `byte{len}`, `p{n,}`: each bound is an `i64`
