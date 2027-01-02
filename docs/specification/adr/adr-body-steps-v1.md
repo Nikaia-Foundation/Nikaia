@@ -286,9 +286,10 @@ grammar gives. With the last such reader the tree is deleted.
   it is built; D4 says what holds for it.
 * Clean-up code by a graph of jumps: Rust places the ends of values
   ([ADR-297](adr-297.md)), and the cell *ends here* says where that is.
-* An optimiser or code generator of our own
-  ([#1235](https://github.com/Nikaia-Foundation/Nikaia/issues/1235)). It
-  would read the rows.
+* How an optimiser or code generator of our own decides
+  ([#1235](https://github.com/Nikaia-Foundation/Nikaia/issues/1235)). It reads
+  the rows, and where it writes is
+  [ADR-body-table-v1](adr-body-table-v1.md) D11.
 * In which proof assistant the theorem of D11 is proved.
 
 ## 6. Rejected

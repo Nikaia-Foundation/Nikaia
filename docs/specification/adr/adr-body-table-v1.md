@@ -149,7 +149,10 @@ each one run of numbers of a fixed width.
 * The **text** is the number of the name or text the row writes, and 0 where it
   writes none.
 * The **place in the source** is a start and a length, in columns only a
-  message and the emitter's map of places read.
+  message and the emitter's map of places read. They count in the file of the
+  row's body. A row that comes from another file, such as a default value of a
+  callee declared elsewhere (ADR-body-steps-v1 D6), names that file in a marked
+  column (D3) of its own.
 
 The shape and the extent take 16 bits each, the text and the start 32, the
 length 16: 14 bytes a row. A pass that goes through a body reads the first two.
@@ -184,9 +187,13 @@ length 16: 14 bytes a row. A pass that goes through a body reads the first two.
 ### D4 - A reader asks by the row and gets the value, and no reader sees the store.
 
 Every store answers the same calls: `fill(row, value, rule)`, `read(row)`,
-`open(row)`, and the first row of a set whose cell is open. `read` gives the
-value and not a view into the column, so a value may be packed. A cell that is
-a list is walked; it is not handed out as a list.
+`open(row)`, `rule(row)`, and the first row of a set whose cell is open. `read`
+gives the value and not a view into the column, so a value may be packed. A
+cell that is a list is read as a part of the body's list of numbers; no list is
+made for it. A store refuses a second fill of a cell. Which pass may fill and
+read a column, and that reading an open cell is an error of the compiler
+(ADR-body-steps-v1 D2, D5), is asked by the table around the stores, as
+before.
 
 **What is read through another column looks like a column.** `kind(row)`,
 `form(row)` and `construct(row)` read the shape's table; the first row of a
@@ -225,8 +232,8 @@ impl Coded for RowHow {
 }
 ```
 
-The stores are files of the compiler's own package. No pass shifts or masks a
-word itself.
+The stores are a package of the toolchain of their own, which knows nothing
+of rows. No pass shifts or masks a word itself.
 
 ### D5 - A set of places is a row of bits.
 
