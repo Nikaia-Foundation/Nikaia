@@ -157,18 +157,28 @@ each one run of numbers of a fixed width.
 The shape and the extent take 16 bits each, the text and the start 32, the
 length 16: 14 bytes a row. A pass that goes through a body reads the first two.
 
-### D3 - A column is stored in one of four ways, said once in the list of columns.
+### D3 - A column is stored in one of three ways, chosen by how it is read and said once in the list of columns.
 
-| Store | For | A row costs |
-| :--- | :--- | :--- |
-| *full* | a cell nearly every row has | the width |
-| *marked* | a cell some rows have | a bit and a half, and the width for each filled row |
-| *flag* | yes or no | as *marked*, with a width of one bit |
-| *run* | a list | as *marked*, the value being where the stretch begins (D1) |
+| Store | For | A row costs | A read by the row |
+| :--- | :--- | :--- | :--- |
+| *full* | a cell most rows have, and every cell of a few states | the width, one value of which says "open" | one index |
+| *marked* | a wide cell few rows have | a bit and a half, and the width for each filled row | a count of bits before the index |
+| *run* | a list | as *marked*, the value being where the stretch begins (D1) | as *marked* |
 
+* **A cell that is read by its row at any place is full.** Yes or no, and one
+  of a few states, take the next power of two of bits that holds their values
+  and "open": two for a `bool`, four for five states. A number most rows have
+  takes 32 bits and is read with one index. A count of bits costs more than
+  the memory it saves where nearly every pass asks: the first build of the
+  stores, with every column marked, read a made-up table of 100,000 rows in
+  60 instructions a cell where the plain form takes 11
+  ([`benches/columns`](../../../benches/columns/src/main.nika)).
+* **A pass that reads the rows in order reads a marked column through a reader
+  that goes along**, which keeps how many cells it has passed and counts
+  nothing (D10).
 * **The width follows from the type of the value**, and is worked out while the
-  compiler is built: one bit for a `bool`, the bits its variants need for an
-  enum, 32 for the number of a row, a place, a text or a type.
+  compiler is built: the bits its variants need for an enum, 32 for the number
+  of a row, a place, a text or a type.
 * **A value that does not fit its width stands in a short list aside**, and its
   place in the column holds the mark for "aside". A body of more than 65,535
   rows, or a file of more texts than a width holds, is stored like any other.
@@ -180,7 +190,7 @@ length 16: 14 bytes a row. A pass that goes through a body reads the first two.
 * **The bits that say "filled" answer a question about the whole column in
   words**: the rows that must have the cell, taken from their shapes, and not
   the rows that have it, is every row a pass left open (ADR-body-steps-v1 D2).
-* Columns one pass fills for the same rows share their bits.
+* Marked columns one pass fills for the same rows share their bits.
 * The list of columns (ADR-body-steps-v1 D5) names each column's store beside
   its pass. A column that is never filled in a body takes no memory there.
 
@@ -190,7 +200,8 @@ Every store answers the same calls: `fill(row, value, rule)`, `read(row)`,
 `open(row)`, `rule(row)`, and the first row of a set whose cell is open. `read`
 gives the value and not a view into the column, so a value may be packed. A
 cell that is a list is read as a part of the body's list of numbers; no list is
-made for it. A store refuses a second fill of a cell. Which pass may fill and
+made for it. A marked column and a run also hand out the reader that goes
+along (D3). A store refuses a second fill of a cell. Which pass may fill and
 read a column, and that reading an open cell is an error of the compiler
 (ADR-body-steps-v1 D2, D5), is asked by the table around the stores, as
 before.
@@ -356,8 +367,12 @@ form that works on many elements at once is chosen for the whole call.
   (`RowEnd`, `RowTurn`, `RowsWaits`) change their form. A pass that calls
   `rows.row(n).kind` calls `rows.kind(n)`, and one that takes `ref T` from a
   column takes `T`.
-* A read of a packed cell costs a shift and a mask, a read of a marked one a
-  count of bits as well. A read of a full column is one index, as before.
+* A read of a full cell is one index, and a shift and a mask where the cell
+  is narrower than a byte. A read of a marked cell by its row costs a count of
+  bits as well, which is why only a wide cell that few rows have is marked.
+* The stores are held to a count: on the made-up table of
+  [`benches/columns`](../../../benches/columns/src/main.nika) they fill and
+  read in no more instructions than the plain form.
 * Each enum that stands in a column writes its numbers out once (D4).
 * The checker of ADR-body-steps-v1 D8 gets its sets as rows of bits before its
   theorem is proved
