@@ -1491,7 +1491,7 @@ pub(crate) fn keep_method_arguments(receiver: &Expr, args: &[Expr], method: &str
         }
         return;
     }
-    let owner = nikaia_std::index::or_maybe(keeps_owner_of(receiver, method, interner, context, own, library), || keeps_list_of_views_owner(receiver, interner, context, own, library, &walk));
+    let owner = nikaia_std::index::or_maybe(keeps_owner_of(receiver, method, interner, context, own, library), || nikaia_std::index::or_maybe(keeps_list_of_views_owner(receiver, interner, context, own, library, &walk), || keeps_field_owner(receiver, method, interner, context, own, library, &walk)));
     let ours = candidate_keys(own, context.own_methods, method, (owner).as_deref(), args.len() as i64);
     for k in 0..args.len() as i64 {
         let a_cut = match unsafe { nikaia_std::proven::read(&args, (k) as usize) } {

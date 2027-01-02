@@ -3328,6 +3328,9 @@ fn keep_method_arguments(
 	}
 	let owner = keeps_owner_of(receiver, method, interner, context, own, library)
 		?? keeps_list_of_views_owner(receiver, interner, context, own, library, walk)
+		// A field's method is its type's, as `keep_receiver` asks it: another
+		// type's method of the name says nothing about `walk.calls.place(rule)`.
+		?? keeps_field_owner(receiver, method, interner, context, own, library, walk)
 	let ours = candidate_keys(own, context.own_methods, method, owner, args.len())
 	for k in 0..<args.len() {
 		// **A cut handed to `extend` is copied, not kept** (#3072): its
