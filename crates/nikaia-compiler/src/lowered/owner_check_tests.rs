@@ -1436,6 +1436,23 @@ pub(crate) fn __nikaia_test_39() -> Result<(), std::boxed::Box<dyn std::error::E
     Ok(())
 }
 
+pub(crate) fn __nikaia_test_40() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let said = owner_said("
+		given r
+		make/truth t=true
+		make/text t=o own=yes
+		set x=r p=1 stored=either
+		block p=1
+		branch p=2
+		make/number t=1
+		leave/return p=1 out=r
+		block p=2
+		--
+	");
+    if !(said == "row 2: nothing says whether `r` holds a text") { nikaia_std::abort::assertion_failed("assert(said == \"row 2: nothing says whether `r` holds a text\")", None, &[("said", (&&nikaia_std::abort::Operand(&(said))).shown()), ]) };
+    Ok(())
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn owner_check_tests_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
@@ -1480,5 +1497,6 @@ pub(crate) fn owner_check_tests_nikaia_tests() -> Vec<(&'static str, fn() -> Res
         ("owner_check_tests::owner_check_a_lambda_that_finds_what_its_last_run_left", __nikaia_test_37),
         ("owner_check_tests::owner_check_a_lambda_that_puts_one_argument_into_another", __nikaia_test_38),
         ("owner_check_tests::owner_check_how_a_value_is_stored_that_is_its_own_on_one_way_and_a_view_on_the_other", __nikaia_test_39),
+        ("owner_check_tests::owner_check_a_parameter_of_no_known_type_is_refused_at_the_row_that_sets_it", __nikaia_test_40),
     ]
 }
