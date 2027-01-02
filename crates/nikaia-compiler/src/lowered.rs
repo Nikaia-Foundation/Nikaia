@@ -4449,7 +4449,7 @@ pub mod locks {
 }
 pub mod lsp {
     #[allow(unused_imports)]
-    pub use super::{LspHost, LspRefusal, lsp_serve};
+    pub use super::{LspChecked, LspHost, LspRefusal, lsp_serve};
 }
 pub mod manifest {
     #[allow(unused_imports)]
@@ -4882,6 +4882,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(emit_host_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(emit_sums_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(facts_kept_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(fix_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(handed_kept_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(handed_proof_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(keeps_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -4952,4 +4953,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "28b2cb142c740923c5ae31a83ccfc15121d7092121e509d08fc5b0e781ca8810";
+pub const LOWERED_DIGEST: &str = "db359ce5c252cba3066149d08a78234bc9e7f9208907307ad944dc2d418ed725";
