@@ -290,7 +290,7 @@ impl<H: Holes> Buf<H> {
     // this was written - see `contracts::sync`.
     pub(crate) fn may_go(&mut self, k: i64, limit: i64) -> i64 {
         let mut newline = match self.newline.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         };
         if k >= self.scanned {

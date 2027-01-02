@@ -55,7 +55,7 @@ impl CheckState {
     pub(crate) fn a_pausing_cleanup_held(&mut self, name: &str, finding: CheckFinding, span: &Span) { self.cleanups_pending.push(CheckPendingCleanup { name: nikaia_std::block::Text::from(name.to_string()), binding: None, depth: self.scope.len() as i64, choices: self.branch.copy_owned(), loops: self.flow.loops, from: span.end as i64, leaves: vec![], finding, open: None }); }
     pub(crate) fn an_open_holder_held(&mut self, name: &str, span: &Span) {
         let notes: Vec<String> = vec![];
-        self.cleanups_pending.push(CheckPendingCleanup { name: nikaia_std::block::Text::from(name.to_string()), binding: None, depth: self.scope.len() as i64, choices: self.branch.copy_owned(), loops: self.flow.loops, from: span.end as i64, leaves: vec![], finding: check_refusal("NK2605", span, String::from(""), notes, None), open: Some(span.clone()) });
+        self.cleanups_pending.push(CheckPendingCleanup { name: nikaia_std::block::Text::from(name.to_string()), binding: None, depth: self.scope.len() as i64, choices: self.branch.copy_owned(), loops: self.flow.loops, from: span.end as i64, leaves: vec![], finding: check_refusal("NK2605", span, String::from(""), notes, None), open: Some(*span) });
     }
     pub(crate) fn a_held_cleanup_returned(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) {
         let name = match value {
@@ -188,12 +188,12 @@ impl CheckState {
         let turn = self.flow.turns.len() as i64;
         match how {
             "break" => { self.a_turn_event(CheckTurn::Break(in_loop)); },
-            "continue" => { self.a_turn_event(CheckTurn::Continue(in_loop, span.clone())); },
+            "continue" => { self.a_turn_event(CheckTurn::Continue(in_loop, *span)); },
             "return" => { self.a_turn_event(CheckTurn::Left); },
             "throw" => { self.a_turn_event(CheckTurn::Left); },
             _ => { },
         }
-        self.ways_out.push(CheckWayOut { how: nikaia_std::block::Text::from(how.to_string()), word: nikaia_std::block::Text::from(word.to_string()), at: leaves, seq: self.read_seq, choices: self.branch.copy_owned(), span: span.clone(), loop_frame, in_loop, lambda: self.lambda_around(), turn, under: self.stands_under(), caught: false });
+        self.ways_out.push(CheckWayOut { how: nikaia_std::block::Text::from(how.to_string()), word: nikaia_std::block::Text::from(word.to_string()), at: leaves, seq: self.read_seq, choices: self.branch.copy_owned(), span: *span, loop_frame, in_loop, lambda: self.lambda_around(), turn, under: self.stands_under(), caught: false });
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -310,7 +310,7 @@ impl CheckState {
         let under = self.stands_under();
         self.may_be_passed_by();
         CheckLoopWalked { token: nikaia_std::index::or(match self.flow.passed_by.last().copied() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(__nikaia_it),
             None => None,
         }, || (0, 0)), fails: Some(vec![]), handler: (0, 0), opened: -1, begins: self.flow.turns.len() as i64, ends: 0, under, endless: false, names_from: self.next_binding.saturating_add(1), reads_from: self.reads_on_paths.len() as i64, reads_to: 0, ways_from: self.ways_out.len() as i64, ways_to: 0 }
     }
@@ -351,8 +351,8 @@ impl CheckState {
         !self.an_index_changed(from.name, from.turn, at.turn) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.flow.turns.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |event| { event.changes(from.name) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match event.under.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |one| { one.0 < 0 && at.under.contains(&one) && !from.under.contains(&one) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } })
     }
     pub(crate) fn an_index_changed(&self, index: i64, from: i64, to: i64) -> bool {
-        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.flow.turns.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; if __nikaia_apply(__nikaia_item, |__nikaia_tuple21377| {
-            let (at, event) = __nikaia_tuple21377;
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.flow.turns.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; if __nikaia_apply(__nikaia_item, |__nikaia_tuple21353| {
+            let (at, event) = __nikaia_tuple21353;
             at >= from && at < to && event.changes(index)
         }) { __nikaia_found = true; break; } } __nikaia_found } } })
     }
@@ -722,7 +722,7 @@ impl CheckState {
         if lambdas.is_empty() && others.is_empty() { return; }
         let name = nikaia_std::block::Text::from(world.words.resolve(&match names.get::<usize>(nikaia_std::count::of(at)).copied() { Some(__nikaia_value) => __nikaia_value, None => return }).to_string());
         let binding = match self.binding_id(&name) { Some(__nikaia_value) => __nikaia_value, None => return };
-        self.flow.keepers.push(CheckKeeper { name, binding, span: span.clone(), choices: self.branch.copy_owned(), lambdas, others });
+        self.flow.keepers.push(CheckKeeper { name, binding, span: *span, choices: self.branch.copy_owned(), lambdas, others });
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -789,7 +789,7 @@ impl CheckState {
         let called = self.first_call_after(&asked);
         if called.is_some() && (at.is_none() || at.unwrap() > called.unwrap()) { at = std::convert::identity(called); }
         let mut first: Option<CheckKeptUse> = None;
-        if at.is_some() { first = Some(CheckKeptUse { at: at.unwrap(), name: nikaia_std::block::Text::from(one.name.to_string()), made: one.span.clone() }); }
+        if at.is_some() { first = Some(CheckKeptUse { at: at.unwrap(), name: nikaia_std::block::Text::from(one.name.to_string()), made: one.span }); }
         for next in self.flow.keepers.iter() {
             if next.span.start <= one.span.start { continue; }
             let runs_it = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match next.lambdas.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |lambda| { self.read_within(lambda.1, lambda.2, &one.name, one.binding) }) { __nikaia_found = true; break; } } __nikaia_found } } });
@@ -1146,7 +1146,7 @@ impl CheckState {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, event) = __nikaia_item; 
             if at < from || at >= ending.ends { continue; }
             let goes_on: Option<Span> = match &event.how {
-                CheckTurn::Continue(opened, span) if { let opened = *opened; opened == ending.opened } => Some(span.clone()),
+                CheckTurn::Continue(opened, span) if { let opened = *opened; opened == ending.opened } => Some(*span),
                 CheckTurn::Break(opened) if { let opened = *opened; opened == ending.opened } => None,
                 _ => continue,
             };
@@ -1280,9 +1280,9 @@ impl CheckState {
         match way {
             None => { },
             Some(at) => {
-                span = at.clone();
+                span = *at;
                 message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = path] 35 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This `continue` leaves {} without `{}`.", __nikaia_f0, __nikaia_f1);
-                labels = vec![CheckLabel { span: at.clone(), word: String::from("continue"), text: String::from("ends the turn with the part still out"), main: true }, CheckLabel { span: from, word: nikaia_std::block::Text::from(path.to_string()), text: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root] 20 + nikaia_std::block::room(__nikaia_f0), "taken out of `{}` here", __nikaia_f0), main: false }];
+                labels = vec![CheckLabel { span: *at, word: String::from("continue"), text: String::from("ends the turn with the part still out"), main: true }, CheckLabel { span: from, word: nikaia_std::block::Text::from(path.to_string()), text: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root] 20 + nikaia_std::block::room(__nikaia_f0), "taken out of `{}` here", __nikaia_f0), main: false }];
             },
         }
         if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.findings.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |said| { said.span == span && said.message == message }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return; }
@@ -1773,7 +1773,7 @@ impl CheckState {
             }
             let __nikaia_held_0 = by_position(&ahead);
             let first = match match __nikaia_held_0.first().copied() {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                Some(__nikaia_it) => Some(__nikaia_it),
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => continue };
             if best.is_none() || best_later && !gone.later || best_later == gone.later && first.0 < best.as_ref().unwrap().0 {
@@ -2008,7 +2008,7 @@ pub(crate) fn given_on_some_paths_only(name: &str) -> String { nikaia_std::__nik
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn labels_of_a_taking(span: &Span, taken: &CheckTaken, later: bool) -> Vec<CheckLabel> { vec![CheckLabel { span: span.clone(), word: String::from(""), text: String::from(""), main: true }, CheckLabel { span: Span { start: u32::try_from(taken.from).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(taken.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }, word: nikaia_std::block::Text::from(taken.path.to_string()), text: if later { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = taken.path] 36 + nikaia_std::block::room(__nikaia_f0), "`{}` is taken here, in an earlier turn", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = taken.path] 16 + nikaia_std::block::room(__nikaia_f0), "`{}` is taken here", __nikaia_f0) }, main: false }] }
+pub(crate) fn labels_of_a_taking(span: &Span, taken: &CheckTaken, later: bool) -> Vec<CheckLabel> { vec![CheckLabel { span: *span, word: String::from(""), text: String::from(""), main: true }, CheckLabel { span: Span { start: u32::try_from(taken.from).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(taken.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }, word: nikaia_std::block::Text::from(taken.path.to_string()), text: if later { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = taken.path] 36 + nikaia_std::block::room(__nikaia_f0), "`{}` is taken here, in an earlier turn", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = taken.path] 16 + nikaia_std::block::room(__nikaia_f0), "`{}` is taken here", __nikaia_f0) }, main: false }] }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -2156,6 +2156,13 @@ impl CheckState {
     }
 }
 
+pub(crate) fn clone_receiver<'r>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &'r Expr) -> Option<&'r Expr> {
+    match value {
+        Expr::MethodCall { receiver, method, args, .. } if { let method = *method; args.is_empty() && world.words.resolve(&method) == "clone" } => { let receiver = nikaia_std::boxed::open(receiver); Some(receiver) },
+        _ => None,
+    }
+}
+
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -2163,9 +2170,9 @@ impl CheckState {
     pub(crate) fn a_clone_seen(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, receiver: &Expr, copy: &Ty, span: &Span) {
         if self.reading_only || !self.task_bindings.is_empty() { return; }
         let at = check_span_at(world, expr, span);
-        if self.a_clone_that_copies(world, copy) && !clone_type_names_any(copy, &self.flow.copied_for) && !self.a_copy_through_a_loan(world, receiver, copy) {
+        if self.a_clone_that_copies(world, copy) && !self.a_clone_needed(expr, copy) && !self.facts.map_read_views.contains(&(id_of(receiver) as i64)) && !clone_type_names_any(copy, &self.flow.copied_for) {
             let what: String = nikaia_std::index::or(dotted_path(world, receiver), || "the value".into());
-            self.a_needless_clone(&at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what, __nikaia_f1 = copy.shown()] 65 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is a `{}`, which copies by itself: `.clone()` makes nothing new.", __nikaia_f0, __nikaia_f1), vec![String::from("A number, a `bool`, a `char` and a type whose every part copies are copied wherever they are read (ADR-294 D9.1).")], String::from("Delete `.clone()`."), clone_deleted(world, expr, receiver));
+            self.a_needless_clone(at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what, __nikaia_f1 = copy.shown()] 65 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is a `{}`, which copies by itself: `.clone()` makes nothing new.", __nikaia_f0, __nikaia_f1), vec![String::from("A number, a `bool`, a `char` and a type whose every part copies are copied wherever they are read (ADR-294 D9.1).")], String::from("Delete `.clone()`."), clone_deleted(world, expr, receiver));
             return;
         }
         let name = match receiver {
@@ -2180,18 +2187,15 @@ impl CheckState {
         for held in self.flow.clones.iter() { if held.node == node { return; } }
         self.flow.clones.push(CheckClone { name, binding: Some(local.id), seq: self.read_seq, choices: self.branch.copy_owned(), node, span: at, edit: clone_deleted(world, expr, receiver) });
     }
-    pub(crate) fn a_held_clone(&self, value: &Expr) -> bool {
-        if self.flow.clones.is_empty() { return false; }
-        let node = id_of(value) as i64;
-        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.flow.clones.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |held| { held.node == node }) { __nikaia_found = true; break; } } __nikaia_found } } })
-    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_clone_to_change(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) {
-        let receiver = match value {
-            Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); receiver },
-            _ => return,
-        };
+        let receiver = match clone_receiver(world, value) { Some(__nikaia_value) => __nikaia_value, None => return };
+        self.flow.clones_needed.insert(id_of(value) as i64, true);
+        match world.here.spans.get(&id_of(value)) {
+            None => { },
+            Some(said) => { self.findings.retain(|finding| { finding.code != "NK1350" || finding.span.start != said.start }); },
+        }
         let name = match receiver {
             Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string()) },
             _ => return,
@@ -2200,6 +2204,67 @@ impl CheckState {
         if local.without_mut.is_none() { return; } ::core::mem::drop(local);
         let node = id_of(value) as i64;
         self.flow.clones.retain(|held| { held.node != node });
+    }
+    pub(crate) fn a_clone_needed(&self, value: &Expr, copy: &Ty) -> bool {
+        let numbers = match self.flow.clones_needed.get(&(id_of(value) as i64)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return false };
+        numbers || !a_copy_by_value(copy)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_kept_clone_that_copies(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, receiver: &Expr, on: &Ty) {
+        let to_change = match self.flow.clones_needed.get(&(id_of(value) as i64)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return };
+        let copied = unviewed_type(on);
+        let named = matches!(copied, Ty::Named { .. });
+        if to_change || !named || !self.a_clone_that_copies(world, &copied) || clone_type_names_any(&copied, &self.flow.copied_for) { return; }
+        match receiver {
+            Expr::Variable(_, _) => {
+                if !self.a_view_that_copies(world, on) { return; }
+                self.copied_out_at(receiver, &copied);
+            },
+            Expr::Field { .. } | Expr::Index { .. } => { if *on != copied { return; } },
+            _ => { return; },
+        }
+        self.facts.copying_clones.insert(id_of(receiver) as i64);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn clones_a_mut_let_changes(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) {
+        for leaf in self.value_leaves(world, value) {
+            match leaf {
+                Expr::Coalesce { value: left, fallback, .. } => {
+                    let left = nikaia_std::boxed::open(left); let fallback = nikaia_std::boxed::open(fallback);
+                    self.clones_a_mut_let_changes(world, left);
+                    self.clones_a_mut_let_changes(world, fallback);
+                },
+                _ => {
+                    let receiver = match clone_receiver(world, leaf) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    let through = match receiver {
+                        Expr::Variable(symbol, _) => {
+                            let symbol = *symbol;
+                            let local = match self.binding(&nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string())) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                            local.lent || local.view_of != "" || local.ty.is_a_view()
+                        },
+                        _ => true,
+                    };
+                    if through { self.flow.clones_needed.insert(id_of(leaf) as i64, false); }
+                },
+            }
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn clones_a_lambda_hands_on(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, params: &[parsing::Symbol], body: &Block) {
+        let tail = match tail_value_of(body) { Some(__nikaia_value) => __nikaia_value, None => return };
+        for leaf in self.value_leaves(world, tail) {
+            let receiver = match clone_receiver(world, leaf) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            match receiver {
+                Expr::Variable(symbol, _) => {
+                    let symbol = *symbol;
+                    if params.contains(&symbol) { self.flow.clones_needed.insert(id_of(leaf) as i64, false); }
+                },
+                _ => { },
+            }
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -2259,7 +2324,7 @@ impl CheckState {
         let bound = self.frame_of(&name);
         for repeat in self.repeats.iter() { if repeat.frame > bound { return; } }
         let node = id_of(receiver) as i64;
-        self.flow.replaces.push((CheckClone { name, binding: Some(local.id), seq: self.read_seq, choices: self.branch.copy_owned(), node, span: span.clone(), edit: None }, nikaia_std::block::Text::from(by.to_string())));
+        self.flow.replaces.push((CheckClone { name, binding: Some(local.id), seq: self.read_seq, choices: self.branch.copy_owned(), node, span: *span, edit: None }, nikaia_std::block::Text::from(by.to_string())));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -2295,14 +2360,6 @@ impl CheckState {
         }
         if clone_of_the_unknown(copy) { return false; }
         !self.takes_away(world, copy)
-    }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
-    pub(crate) fn a_copy_through_a_loan(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, copy: &Ty) -> bool {
-        if copies_plainly(copy) { return false; }
-        let root: String = match place_clone_root(world, receiver) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        if root == "self" { return self.borrowing_self || self.changing_self; }
-        self.lent_here(&root) || self.a_mut_parameter(world, &root)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -2729,11 +2786,11 @@ impl CheckState {
             }
         }
         let first = match deleted.get(0) { Some(__nikaia_value) => __nikaia_value, None => return };
-        let at = first.span.clone();
+        let at = first.span;
         let mut also: Vec<CheckEditPart> = vec![];
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match deleted.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = 1; if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } for __nikaia_item in __nikaia_cursor {
             let one = __nikaia_item; 
-            also.push(CheckEditPart { span: one.span.clone(), text: String::from(""), line: -1 });
+            also.push(CheckEditPart { span: one.span, text: String::from(""), line: -1 });
         } } } }
         let mut help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter] 51 + nikaia_std::block::room(__nikaia_f0), "Delete `.clone()`; the result is then a view of `{}`.", __nikaia_f0);
         if head.is_some() {
@@ -2752,7 +2809,7 @@ impl CheckState {
             also.push(CheckEditPart { span: Span { start: end, end }, text: nikaia_std::block::Text::from(written.to_string()), line: -1 });
         }
         let edit: Option<CheckEdit> = Some(CheckEdit { span: at, text: String::from(""), also });
-        self.a_needless_clone(&at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = own, __nikaia_f1 = parameter, __nikaia_f2 = readers] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` hands back a copy of `{}`, and {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![String::from("A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).")], help, edit);
+        self.a_needless_clone(at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = own, __nikaia_f1 = parameter, __nikaia_f2 = readers] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` hands back a copy of `{}`, and {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![String::from("A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).")], help, edit);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -2862,7 +2919,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_viewed_copy_said(&mut self, copy: CheckViewedCopy) { self.a_needless_clone(&copy.span, copy.message, vec![copy.note], copy.help, copy.edit); }
+    pub(crate) fn a_viewed_copy_said(&mut self, copy: CheckViewedCopy) { self.a_needless_clone(copy.span, copy.message, vec![copy.note], copy.help, copy.edit); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(never)]
@@ -2872,12 +2929,12 @@ impl CheckState {
         self.flow.clones = vec![];
         self.flow.clone_loans = vec![];
         self.flow.clone_owners.clear();
-        for one in clones.iter() {
-            if self.facts.landed_reads.contains_key(&one.node) || self.a_clone_read_after(one) { continue; }
+        for one in clones {
+            if self.facts.landed_reads.contains_key(&one.node) || self.a_clone_read_after(&one) { continue; }
             let mut lent = false;
-            for loan in loans.iter() { if loan.1 == one.binding && self.a_view_read_after(&loan.0, one) { lent = true; } }
+            for loan in loans.iter() { if loan.1 == one.binding && self.a_view_read_after(&loan.0, &one) { lent = true; } }
             if lent { continue; }
-            self.a_needless_clone(&one.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one.name, __nikaia_f1 = one.name] 68 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This `.clone()` is the last use of `{}`: it copies `{}` only to drop it.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one.name] 59 + nikaia_std::block::room(__nikaia_f0), "Nothing reads `{}` after it, so it can be handed over itself.", __nikaia_f0)], nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one.name, __nikaia_f1 = one.name, __nikaia_f2 = one.name] 40 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Hand `{}` itself: write `{}` for `{}.clone()`.", __nikaia_f0, __nikaia_f1, __nikaia_f2), match one.edit.as_ref() {
+            self.a_needless_clone(one.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one.name, __nikaia_f1 = one.name] 68 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This `.clone()` is the last use of `{}`: it copies `{}` only to drop it.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one.name] 59 + nikaia_std::block::room(__nikaia_f0), "Nothing reads `{}` after it, so it can be handed over itself.", __nikaia_f0)], nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one.name, __nikaia_f1 = one.name, __nikaia_f2 = one.name] 40 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Hand `{}` itself: write `{}` for `{}.clone()`.", __nikaia_f0, __nikaia_f1, __nikaia_f2), match one.edit.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             });
@@ -2895,7 +2952,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_constant_call_left_at_run_time(&mut self, at: &Span, message: String, notes: Vec<String>, help: String) {
+    pub(crate) fn a_constant_call_left_at_run_time(&mut self, at: Span, message: String, notes: Vec<String>, help: String) {
         for said in self.findings.iter() { if said.code == "NK1395" && said.span.start == at.start { return; } }
         let mut warned = check_refusal("NK1395", &at, message, notes, Some(help));
         warned.severity = CheckSeverity::Warning;
@@ -2903,7 +2960,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_copy_whole_of_a_made_value(&mut self, at: &Span, message: String, notes: Vec<String>, help: String) {
+    pub(crate) fn a_copy_whole_of_a_made_value(&mut self, at: Span, message: String, notes: Vec<String>, help: String) {
         for said in self.findings.iter() { if said.code == "NK1394" && said.span.start == at.start { return; } }
         let mut warned = check_refusal("NK1394", &at, message, notes, Some(help));
         warned.severity = CheckSeverity::Warning;
@@ -2911,7 +2968,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_needless_clone(&mut self, at: &Span, message: String, notes: Vec<String>, help: String, edit: Option<CheckEdit>) {
+    pub(crate) fn a_needless_clone(&mut self, at: Span, message: String, notes: Vec<String>, help: String, edit: Option<CheckEdit>) {
         for said in self.findings.iter() { if said.code == "NK1350" && said.span.start == at.start { return; } }
         let mut warned = check_refusal("NK1350", &at, message, notes, Some(help));
         warned.severity = CheckSeverity::Warning;
@@ -2928,7 +2985,7 @@ impl CheckState {
         let chain = match a_collect_of_a_chain(world, receiver) { Some(__nikaia_value) => __nikaia_value, None => return };
         if !self.flow.listed_collects.contains(&(id_of(receiver) as i64)) { return; }
         let edit = collect_replaced(world, expr, chain, ".count()");
-        self.a_needless_collect(&check_span_at(world, expr, span), String::from("This list is built only to be counted: `.collect().len()` copies every item to count them."), vec![String::from("`count()` walks the sequence and counts its items, running every step in the same order as `collect()`, without building a list.")], String::from("Write `.count()` for `.collect().len()`."), edit);
+        self.a_needless_collect(check_span_at(world, expr, span), String::from("This list is built only to be counted: `.collect().len()` copies every item to count them."), vec![String::from("`count()` walks the sequence and counts its items, running every step in the same order as `collect()`, without building a list.")], String::from("Write `.count()` for `.collect().len()`."), edit);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -2941,11 +2998,11 @@ impl CheckState {
         let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
         names_in_block(body, world.words, &mut named);
         for name in read.iter() { if named.contains(nikaia_std::index::as_text(&name)) && self.binding(name).is_some() { return; } }
-        self.a_needless_collect(&check_span_at(world, iter, span), String::from("This list is built only to be walked once: the `for` can walk the sequence itself."), vec![String::from("A `for` walks a sequence one item at a time (Part I 3.3); every step of this one is pure and the loop names nothing it reads, so it runs the same without the list.")], String::from("Delete `.collect()`."), clone_deleted(world, iter, chain));
+        self.a_needless_collect(check_span_at(world, iter, span), String::from("This list is built only to be walked once: the `for` can walk the sequence itself."), vec![String::from("A `for` walks a sequence one item at a time (Part I 3.3); every step of this one is pure and the loop names nothing it reads, so it runs the same without the list.")], String::from("Delete `.collect()`."), clone_deleted(world, iter, chain));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_needless_collect(&mut self, at: &Span, message: String, notes: Vec<String>, help: String, edit: Option<CheckEdit>) {
+    pub(crate) fn a_needless_collect(&mut self, at: Span, message: String, notes: Vec<String>, help: String, edit: Option<CheckEdit>) {
         for said in self.findings.iter() { if said.code == "NK1354" && said.span.start == at.start { return; } }
         let mut warned = check_refusal("NK1354", &at, message, notes, Some(help));
         warned.severity = CheckSeverity::Warning;
@@ -3636,7 +3693,7 @@ pub(crate) fn check_last_walks_read_after(words: &parsing::InternerContext, bloc
         if (at as i64) >= from {
             let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
             names_in_statement(&stmt.node, words, &mut named);
-            if named.contains(nikaia_std::index::as_text(&name)) { return Some(CheckLastWalk { bound: String::from(""), read: true, round: false, at: stmt.span.clone(), node: check_last_walks_node(words, &stmt.node, name), made: false, viewed: false, viewers: vec![] }); }
+            if named.contains(nikaia_std::index::as_text(&name)) { return Some(CheckLastWalk { bound: String::from(""), read: true, round: false, at: stmt.span, node: check_last_walks_node(words, &stmt.node, name), made: false, viewed: false, viewers: vec![] }); }
         }
     } } } }
     None
@@ -3720,7 +3777,7 @@ pub(crate) fn check_last_walks_stmt(words: &parsing::InternerContext, stmt: &Spa
     }
 }
 
-pub(crate) fn check_last_walks_round(words: &parsing::InternerContext, stmt: &Spanned<Stmt>, name: &str) -> CheckLastWalk { CheckLastWalk { bound: String::from(""), read: true, round: true, at: stmt.span.clone(), node: check_last_walks_node(words, &stmt.node, name), made: false, viewed: false, viewers: vec![] } }
+pub(crate) fn check_last_walks_round(words: &parsing::InternerContext, stmt: &Spanned<Stmt>, name: &str) -> CheckLastWalk { CheckLastWalk { bound: String::from(""), read: true, round: true, at: stmt.span, node: check_last_walks_node(words, &stmt.node, name), made: false, viewed: false, viewers: vec![] } }
 
 pub(crate) fn check_last_walks_expr(words: &parsing::InternerContext, value: &Expr, out: &mut collections::BTreeMap<i64, CheckLastWalk>) -> Vec<CheckWalkOpen> {
     match value {

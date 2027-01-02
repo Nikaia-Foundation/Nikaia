@@ -108,6 +108,12 @@ pub(crate) fn fail(r: &Reader<'_>, message: String) -> Error {
 
 pub(crate) fn within(e: Error, step: &str) -> Error { Error { message: e.message, line: e.line, column: e.column, path: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = step, __nikaia_f1 = e.path] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1) } }
 
+#[inline(never)]
+pub(crate) fn in_item(e: Error, at: i64) -> Error { within(e, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 22, "[{}]", __nikaia_f0)) }
+
+#[inline(never)]
+pub(crate) fn in_member(e: Error, key: &str) -> Error { within(e, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0)) }
+
 pub(crate) fn at_end(r: &Reader<'_>) -> bool { r.pos >= r.c.text().as_bytes().len() as i64 }
 
 #[inline(always)]
@@ -163,57 +169,73 @@ pub(crate) fn cut(r: &Reader<'_>, from: i64, to: i64) -> String {
 
 #[inline(always)]
 pub(crate) fn string(r: &mut Reader<'_>) -> Result<String, nikaia_std::error::Thrown<Error>> {
+    let start = r.pos;
+    while !at_end(&r) {
+        let c = peek(&r);
+        if c == b'"' {
+            let out = cut(&r, start, r.pos);
+            r.pos += 1;
+            return Ok(out);
+        }
+        if c == b'\\' || c < 32 { break; }
+        r.pos += 1;
+    }
+    Ok(escaped(r, start)?)
+}
+
+#[inline(never)]
+pub(crate) fn escaped(r: &mut Reader<'_>, start: i64) -> Result<String, nikaia_std::error::Thrown<Error>> {
     let mut out = String::new();
-    let mut run = r.pos;
+    let mut run = start;
     loop {
-        if at_end(&r) { return Err(nikaia_std::error::throwing(fail(&r, String::from("unterminated string")), &"string")); }
+        if at_end(&r) { return Err(nikaia_std::error::throwing(fail(&r, String::from("unterminated string")), &"escaped")); }
         let c = peek(&r);
         if c == b'"' {
             if out.is_empty() { out = cut(&r, run, r.pos); } else { out.push_str(&cut(&r, run, r.pos)); }
             r.pos += 1;
             return Ok(out);
         }
-        if c < 32 { return Err(nikaia_std::error::throwing(fail(&r, String::from("control character in string")), &"string")); }
+        if c < 32 { return Err(nikaia_std::error::throwing(fail(&r, String::from("control character in string")), &"escaped")); }
         if c != b'\\' {
             r.pos += 1;
             continue;
         }
         out.push_str(&cut(&r, run, r.pos));
         r.pos += 1;
-        if at_end(&r) { return Err(nikaia_std::error::throwing(fail(&r, String::from("unterminated string")), &"string")); }
+        if at_end(&r) { return Err(nikaia_std::error::throwing(fail(&r, String::from("unterminated string")), &"escaped")); }
         let e = peek(&r);
         if e == b'u' {
-            let start = r.pos - 1;
+            let escape = r.pos - 1;
             r.pos += 1;
             let mut cp = hex4(r)?;
             if cp >= 55296 && cp <= 56319 {
                 let a = peek(&r);
                 if a != b'\\' {
-                    r.pos = start;
-                    return Err(nikaia_std::error::throwing(fail(&r, String::from("lone surrogate")), &"string"));
+                    r.pos = escape;
+                    return Err(nikaia_std::error::throwing(fail(&r, String::from("lone surrogate")), &"escaped"));
                 }
                 r.pos += 1;
                 let b = peek(&r);
                 if b != b'u' {
-                    r.pos = start;
-                    return Err(nikaia_std::error::throwing(fail(&r, String::from("lone surrogate")), &"string"));
+                    r.pos = escape;
+                    return Err(nikaia_std::error::throwing(fail(&r, String::from("lone surrogate")), &"escaped"));
                 }
                 r.pos += 1;
                 let low = hex4(r)?;
                 if low < 56320 || low > 57343 {
-                    r.pos = start;
-                    return Err(nikaia_std::error::throwing(fail(&r, String::from("lone surrogate")), &"string"));
+                    r.pos = escape;
+                    return Err(nikaia_std::error::throwing(fail(&r, String::from("lone surrogate")), &"escaped"));
                 }
                 cp = unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(65536, nikaia_std::proven::mul::<i64>(nikaia_std::proven::sub::<i64>(cp, 55296), 1024)), nikaia_std::proven::sub::<i64>(low, 56320)) };
             } else if cp >= 56320 && cp <= 57343 {
-                r.pos = start;
-                return Err(nikaia_std::error::throwing(fail(&r, String::from("lone surrogate")), &"string"));
+                r.pos = escape;
+                return Err(nikaia_std::error::throwing(fail(&r, String::from("lone surrogate")), &"escaped"));
             }
             out.push(nikaia_std::num::scalar_from(cp));
             run = r.pos;
             continue;
         }
-        if e == b'n' { out.push('\n'); } else if e == b't' { out.push('\t'); } else if e == b'r' { out.push('\r'); } else if e == b'b' { out.push('\u{8}'); } else if e == b'f' { out.push('\u{c}'); } else if e == b'"' || e == b'\\' || e == b'/' { out.push(e as scalar); } else { return Err(nikaia_std::error::throwing(fail(&r, String::from("unknown escape")), &"string")); }
+        if e == b'n' { out.push('\n'); } else if e == b't' { out.push('\t'); } else if e == b'r' { out.push('\r'); } else if e == b'b' { out.push('\u{8}'); } else if e == b'f' { out.push('\u{c}'); } else if e == b'"' || e == b'\\' || e == b'/' { out.push(e as scalar); } else { return Err(nikaia_std::error::throwing(fail(&r, String::from("unknown escape")), &"escaped")); }
         r.pos += 1;
         run = r.pos;
     }
@@ -279,7 +301,7 @@ pub(crate) fn value(r: &mut Reader<'_>, depth: i64) -> Result<Value, nikaia_std:
                 Ok(value) => value,
                 Err(error) => {
                     let (error, __nikaia_site) = error.split();
-                    return Err(nikaia_std::error::throwing(within(error, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 22, "[{}]", __nikaia_f0)), &"value"))
+                    return Err(nikaia_std::error::throwing(in_item(error, at), &"value"))
                 },
             };
             items.push(item);
@@ -308,13 +330,13 @@ pub(crate) fn value(r: &mut Reader<'_>, depth: i64) -> Result<Value, nikaia_std:
             r.pos += 1;
             let key = string(r)?;
             blanks(r);
-            if peek(&r) != b':' { return Err(nikaia_std::error::throwing(within(fail(&r, String::from("expected `:`")), &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0)), &"value")); }
+            if peek(&r) != b':' { return Err(nikaia_std::error::throwing(in_member(fail(&r, String::from("expected `:`")), &key), &"value")); }
             r.pos += 1;
             let v = match value(r, unsafe { nikaia_std::proven::add::<i64>(depth, 1) }) {
                 Ok(value) => value,
                 Err(error) => {
                     let (error, __nikaia_site) = error.split();
-                    return Err(nikaia_std::error::throwing(within(error, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0)), &"value"))
+                    return Err(nikaia_std::error::throwing(in_member(error, &key), &"value"))
                 },
             };
             members.push(Member { key, value: v });

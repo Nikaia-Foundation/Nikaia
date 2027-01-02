@@ -562,12 +562,12 @@ pub(crate) fn reread_walk_edit(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
 // this was written - see `contracts::sync`.
 #[inline(always)]
 pub(crate) fn reread_labels(words: &parsing::InternerContext, block: &Block, at: i64, list: &str) -> Vec<CheckLabel> {
-    let mut labels: Vec<CheckLabel> = vec![CheckLabel { span: unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) }.span.clone(), word: String::from("collect"), text: String::from("copied here"), main: true }];
+    let mut labels: Vec<CheckLabel> = vec![CheckLabel { span: unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) }.span, word: String::from("collect"), text: String::from("copied here"), main: true }];
     let count = block.stmts.len() as i64;
     let mut later = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     while later < count {
         let stmt = unsafe { nikaia_std::proven::read(&block.stmts, (later) as usize) };
-        if reread_stmt_mentions(words, &stmt.node, list) { labels.push(CheckLabel { span: stmt.span.clone(), word: nikaia_std::block::Text::from(list.to_string()), text: String::from("only read here"), main: false }); }
+        if reread_stmt_mentions(words, &stmt.node, list) { labels.push(CheckLabel { span: stmt.span, word: nikaia_std::block::Text::from(list.to_string()), text: String::from("only read here"), main: false }); }
         later = unsafe { nikaia_std::proven::add::<i64>(later, 1) };
     }
     labels

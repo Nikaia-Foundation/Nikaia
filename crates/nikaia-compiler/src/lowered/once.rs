@@ -158,7 +158,7 @@ pub(crate) fn once_in_block(block: &Block, of: &OnceBody<'_, '_, '_, '_>, seen: 
     let mut at = now;
     for stmt in block.stmts.iter() {
         at = once_in_statement(&stmt.node, of, seen, at);
-        if seen.why.is_some() && seen.spot.is_none() { seen.spot = Some(stmt.span.clone()); }
+        if seen.why.is_some() && seen.spot.is_none() { seen.spot = Some(stmt.span); }
     }
     at
 }
@@ -556,9 +556,9 @@ pub(crate) fn once_marks_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_
                     OnceWhy::Unseen => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter] 46 + nikaia_std::block::room(__nikaia_f0), "keeps `{}` or gives it on where it may run again", __nikaia_f0),
                 };
                 let spot = nikaia_std::index::or(match seen.spot.as_ref() {
-                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    Some(__nikaia_it) => Some(*__nikaia_it),
                     None => None,
-                }, || arg.span.clone());
+                }, || arg.span);
                 out.push(check_refusal("NK2738", &spot, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = subject, __nikaia_f1 = called, __nikaia_f2 = does, __nikaia_f3 = at_trait] 29 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}::{}` {}, which `{}` marks `once`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), vec![String::from("A caller through the trait may give away what the function it hands over captured, so no `impl` may run it again (ADR-lambdas-v2 D6).")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter, __nikaia_f1 = at_trait] 68 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Run `{}` at most once on every path, or remove `once` before it in `{}`.", __nikaia_f0, __nikaia_f1))));
             } } } }
         },

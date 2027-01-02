@@ -4393,7 +4393,7 @@ impl CheckState {
 	fn clones_a_lambda_hands_on(
 		ref mut self,
 		world: ref CheckWorld,
-		params: ref Vec[winnow_grammar::Symbol],
+		params: ref Vec[parsing::Symbol],
 		body: ref Block,
 	) sync {
 		let tail = tail_value_of(body) ?? return

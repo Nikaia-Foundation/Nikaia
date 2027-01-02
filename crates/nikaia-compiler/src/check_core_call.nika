@@ -4382,7 +4382,7 @@ fn check_core_call[H: CheckHost](
 				f"This `append` writes `{was}`, but the grammar's `output` holds `{wanted}`."
 			},
 		)
-		state.appends.push((state.inside_an_action?.clone() ?? "", span.clone()))
+		state.appends.push((state.inside_an_action?.clone() ?? "", span))
 		return Ty::Tuple([])
 	}
 	let ty = check_core_free_call(state, world, host, func, args, config, span)

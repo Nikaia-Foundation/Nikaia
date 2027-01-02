@@ -136,8 +136,8 @@ impl NamesTable {
 	/// What the construct of `row` says of all its rows of that kind and form.
 	fn of(self, row: ref Row) -> NamesRow sync {
 		let mut said = NamesRow {
-			kind: row.kind.clone(),
-			form: row.form.clone(),
+			kind: row.kind,
+			form: row.form,
 			opens: false,
 			has: false,
 			turns: false,

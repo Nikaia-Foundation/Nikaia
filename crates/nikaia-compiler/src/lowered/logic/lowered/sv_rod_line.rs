@@ -193,7 +193,7 @@ pub(crate) fn sv_xor_line(source: &mut String, settings: &str, stats: bool) -> S
     let __keep_16252 = nikaia_std::tether::Keep::new();
     let mut choice = sv_choose(&cnf, sym, alg, choose && !simplify, forced, &table, &__keep_16252);
     if choice.text != "" { choice.text += ::core::convert::AsRef::<str>::as_ref(&table.told(&choice.branch)); }
-    let out = sv_dimacs_file_line(&cnf, budget, &table.of(&choice.branch), &choice, stats);
+    let out = sv_dimacs_file_line(&cnf, budget, table.of(&choice.branch), &choice, stats);
     if out.starts_with("sat") && expect == "unsat" || out.starts_with("unsat") && expect == "sat" { return nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = expect] 37 + nikaia_std::block::room(__nikaia_f0), "wrong (answered against the stated {}) ", __nikaia_f0), out)); }
     out
 }

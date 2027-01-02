@@ -1061,7 +1061,7 @@ fn bounds_lent_before_a_change(
 	mut proven: BoundsProven,
 	body: ref Block,
 	context: ref BoundsContext,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	if proven.indices.is_empty() {
 		return
@@ -1097,7 +1097,7 @@ fn bounds_kept_checks(
 	args: ref Vec[Expr],
 	from: i64,
 	context: ref BoundsContext,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	if from >= args.len() {
 		return

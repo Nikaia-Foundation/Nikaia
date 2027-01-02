@@ -6232,7 +6232,7 @@ fn vc_kept_past(at: ref Span, name: String, past: String, outer: ref Vec[VcView]
 	kept.from = f"`{name}` keeps the views of `{past}` here"
 	kept.help = f"Use `{name}` before this change."
 	kept.name = name.clone()
-	kept.made = at.clone()
+	kept.made = at
 	return kept
 }
 

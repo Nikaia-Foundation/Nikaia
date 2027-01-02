@@ -1208,12 +1208,11 @@ pub(crate) fn grammar_appends_astray(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
             let entry = nikaia_std::block::Text::from(world.words.resolve(&rule.name).to_string());
             let ways = grammar_ways_outside_an_output(world, gram, &entry, rules);
             for (within, at) in appends.iter() {
-                let at = *at;
                 let way = match match *nikaia_std::index::get(&ways, within) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 } { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if said.insert(at.start) { out.push(check_refusal("NK2735", &at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = entry] 100 + nikaia_std::block::room(__nikaia_f0), "This `append` has no output to write into: the entry `{}` reaches it without an `output(p)` around it.", __nikaia_f0), grammar_way_notes(&entry, &way, "`output(p)` begins the output that the actions under `p` write into (ADR-grammar-syntax-v1 D23)."), Some(String::from("Put `output(…)` around a call on that way, and label it to get the list.")))); }
+                if said.insert(at.start) { out.push(check_refusal("NK2735", at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = entry] 100 + nikaia_std::block::room(__nikaia_f0), "This `append` has no output to write into: the entry `{}` reaches it without an `output(p)` around it.", __nikaia_f0), grammar_way_notes(&entry, &way, "`output(p)` begins the output that the actions under `p` write into (ADR-grammar-syntax-v1 D23)."), Some(String::from("Put `output(…)` around a call on that way, and label it to get the list.")))); }
             }
         }
     }
@@ -1222,12 +1221,11 @@ pub(crate) fn grammar_appends_astray(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
             let piece = match grammar_parallel_rule(world, &alt.pattern.node) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let ways = grammar_ways_outside_an_output(world, gram, &piece, rules);
             for (within, at) in appends.iter() {
-                let at = *at;
                 let way = match match *nikaia_std::index::get(&ways, within) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 } { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if said.insert(at.start) { out.push(check_refusal("NK2735", &at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = piece] 116 + nikaia_std::block::room(__nikaia_f0), "This `append` has no output to write into: the rule `{}` of a `par_fold` reaches it without an `output(p)` of its own.", __nikaia_f0), grammar_way_notes(&piece, &way, "The pieces of a `par_fold` are parsed side by side, so they cannot write into one output (ADR-grammar-syntax-v1 D23)."), Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = piece] 106 + nikaia_std::block::room(__nikaia_f0), "Put `output(…)` around a call on that way, let `{}` return the list, and join the lists in the `par_fold`.", __nikaia_f0)))); }
+                if said.insert(at.start) { out.push(check_refusal("NK2735", at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = piece] 116 + nikaia_std::block::room(__nikaia_f0), "This `append` has no output to write into: the rule `{}` of a `par_fold` reaches it without an `output(p)` of its own.", __nikaia_f0), grammar_way_notes(&piece, &way, "The pieces of a `par_fold` are parsed side by side, so they cannot write into one output (ADR-grammar-syntax-v1 D23)."), Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = piece] 106 + nikaia_std::block::room(__nikaia_f0), "Put `output(…)` around a call on that way, let `{}` return the list, and join the lists in the `par_fold`.", __nikaia_f0)))); }
             }
         }
     }

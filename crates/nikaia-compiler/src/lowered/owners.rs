@@ -62,7 +62,7 @@ pub fn owners_fill<__S0: nikaia_std::hash::Seed>(body: &mut RowsBody<__S0>, aske
         facts = owners_facts(&mut flow, &body, asked)?;
     }
     let short = match flow.short.as_ref() {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        Some(__nikaia_it) => Some(*__nikaia_it),
         None => None,
     };
     if short.is_some() { return Err(nikaia_std::error::raise(OwnersRefused::StillSeen { row: short.as_ref().unwrap().row, place: short.as_ref().unwrap().place, by: short.as_ref().unwrap().by }, &"owners_fill")); }

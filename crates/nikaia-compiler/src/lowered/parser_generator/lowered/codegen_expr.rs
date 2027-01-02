@@ -115,7 +115,7 @@ pub(crate) fn next_among(set: &Next) -> Vec<Tok> {
 pub(crate) fn set_at(sets: &[Option<Next>], at: i64) -> Option<Next> {
     if ((at) as usize) >= sets.len() { return None; }
     match unsafe { nikaia_std::proven::read(&sets, (at) as usize) } {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        Some(__nikaia_it) => Some(*__nikaia_it),
         None => None,
     }
 }

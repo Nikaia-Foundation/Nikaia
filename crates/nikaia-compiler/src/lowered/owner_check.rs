@@ -394,13 +394,13 @@ pub(crate) fn owner_says<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, ro
 
 pub(crate) fn owner_text(types: &OwnerTypes, puts: &[OwnerPut], place: i64) -> Option<bool> {
     let of = match types.places.get(&place) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        Some(__nikaia_it) => Some(*__nikaia_it),
         None => None,
     };
     if of.is_some() { return types.types.get(&of.unwrap()).map(|__nikaia_it| __nikaia_it.text); }
     let from = match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match puts.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&put| { put.place == place && put.row < 0 }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }).and_then(|__nikaia_it| __nikaia_it.from) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let of = match match types.places.get(&from) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        Some(__nikaia_it) => Some(*__nikaia_it),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return None };
     types.types.get(&of).map(|__nikaia_it| __nikaia_it.text)

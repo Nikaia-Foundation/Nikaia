@@ -157,7 +157,7 @@ impl NamesTable {
     // this was written - see `contracts::sync`.
     #[inline(always)]
     pub(crate) fn of(&self, row: &Row) -> NamesRow {
-        let mut said = NamesRow { kind: row.kind.clone(), form: row.form.clone(), opens: false, has: false, turns: false };
+        let mut said = NamesRow { kind: row.kind, form: row.form, opens: false, has: false, turns: false };
         let rows = match self.rows.get::<usize>(nikaia_std::count::of(row.construct as i64)) { Some(__nikaia_value) => __nikaia_value, None => return said };
         for entry in rows.iter() {
             let entry = *entry;
@@ -346,7 +346,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed> NamesWalk<__S0,
         let unnamed = self.unnamed.len() as i64;
         let around = self.inside;
         let pattern: Option<i64> = match self.pattern.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         };
         self.inside = n;
@@ -361,7 +361,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed> NamesWalk<__S0,
     #[inline(always)]
     pub(crate) fn tests<__S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed>(&mut self, table: &NamesTable, declared: &collections::HashMap<String, NamedThing, __S2>, body: &mut RowsBody<__S3>, n: i64) -> Result<(), nikaia_std::error::Thrown<RowsFault>> {
         let around: Option<i64> = match self.pattern.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         };
         self.pattern = Some(nikaia_std::index::or(around, || (self.names.len() as i64).into()));
@@ -653,6 +653,7 @@ impl NameFault {
 }
 
 pub(crate) fn names_tried(text: &str, others: &[(String, NamedKind)]) -> Result<String, __NikaiaThrows_RowsFault__RowsStuck> {
+    let __keep_frame = nikaia_std::tether::Keep::new();
     let written = rows_written::<nikaia_std::hash::Keyed>(text)?;
     let mut body = rows_written::<nikaia_std::hash::Keyed>(text)?;
     body.cells = RowsCells::new();
@@ -876,6 +877,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let __keep_frame = nikaia_std::tether::Keep::new();
     let mut body = rows_written::<nikaia_std::hash::Keyed>("
 		Expr::Variable x=a
 		Expr::Variable x=b
@@ -890,7 +892,7 @@ pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Er
     if !(named.refused.is_empty()) { nikaia_std::abort::assertion_failed("assert(named.refused.is_empty())", None, &[]) };
     let rows: Vec<Option<i64>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match named.places.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |place| {
         match place.row.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         }
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });

@@ -478,8 +478,8 @@ signature = "(ref self, name: String) -> i64"
 sync = "inferred"
 panics = true
 touches = []
-views = ["name: borrowed"]
-signature = "(ref self, name: String) -> SvSearch"
+views = ["name: borrowed", "<result>: borrowed"]
+signature = "(ref self, name: String) -> SvSearch from self"
 
 [fn."SvBranches::put"]
 sync = "inferred"
@@ -9252,10 +9252,11 @@ signature = "() -> SvBranches"
 
 [fn."sv_branches_all"]
 sync = "inferred"
+keeps = ["set"]
 panics = false
 touches = []
 views = ["set: borrowed"]
-signature = "(set: ref SvSearch) -> SvBranches"
+signature = "(keep set: ref SvSearch) -> SvBranches"
 
 [fn."sv_bv_divide_cost"]
 sync = "inferred"

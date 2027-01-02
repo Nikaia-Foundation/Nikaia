@@ -2157,9 +2157,10 @@ pub(crate) fn rows_written<__S0: nikaia_std::hash::Seed>(text: &str) -> Result<R
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn rows_written_before<__S0: nikaia_std::hash::Seed>(text: &str, later: &[RowCell]) -> Result<RowsBody<__S0>, __NikaiaThrows_RowsFault__RowsStuck> {
+    let __keep_frame = nikaia_std::tether::Keep::new();
     let mut body = RowsBody { rows: Rows::new(), cells: RowsCells::new(), texts: RowsTexts::new() };
-    let every = RowsPass { pass: RowPass::Owners, fills: vec![RowCell::Name, RowCell::ReadAs, RowCell::Built, RowCell::Callee, RowCell::Conversion, RowCell::FilledIn, RowCell::Waits, RowCell::How, RowCell::EndsOn, RowCell::EndsOut, RowCell::Turn, RowCell::Stored], reads: vec![] };
-    body.cells.turn(&every);
+    let every = __keep_frame.put(RowsPass { pass: RowPass::Owners, fills: vec![RowCell::Name, RowCell::ReadAs, RowCell::Built, RowCell::Callee, RowCell::Conversion, RowCell::FilledIn, RowCell::Waits, RowCell::How, RowCell::EndsOn, RowCell::EndsOut, RowCell::Turn, RowCell::Stored], reads: vec![] });
+    body.cells.turn(every);
     let ids = rows_ids_of(text);
     for line in nikaia_std::text::text_lines(&text) {
         let words: Vec<&str> = line.trim().split(' ').filter(|&word| { !word.is_empty() }).collect::<Vec<_>>();
@@ -2290,7 +2291,7 @@ pub(crate) fn rows_ids_of(text: &str) -> collections::BTreeMap<String, i64> {
 
 pub(crate) fn rows_id_of(ids: &collections::BTreeMap<String, i64>, word: &str) -> i64 {
     nikaia_std::index::or(match ids.get(nikaia_std::index::as_text(&word)) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        Some(__nikaia_it) => Some(*__nikaia_it),
         None => None,
     }, || nikaia_std::index::or(text::parse_i64(word), || -1).into())
 }

@@ -4,8 +4,9 @@
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn emit_case(text: &str) -> Result<OwnerCase, __NikaiaThrows_RowsFault__RowsStuck> {
+    let __keep_frame = nikaia_std::tether::Keep::new();
     let mut case = owner_case(text)?;
-    case.body.cells.turn(&RowsPass { pass: RowPass::Owners, fills: vec![RowCell::Owned, RowCell::Pauses], reads: vec![] });
+    case.body.cells.turn((&__keep_frame).put(RowsPass { pass: RowPass::Owners, fills: vec![RowCell::Owned, RowCell::Pauses], reads: vec![] }));
     for n in 0..case.body.rows.len() as i64 {
         let kind = case.body.rows.row(n)?.kind;
         if kind == RowKind::Make && case.body.cells.owned.at(n).is_none() { case.body.cells.owned.fill(n, true, 0)?; }

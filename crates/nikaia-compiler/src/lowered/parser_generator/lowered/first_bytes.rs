@@ -99,12 +99,12 @@ pub(crate) fn next_anything() -> Next {
 
 impl Next {
     pub fn or(&self, other: &Next) -> Next {
-        let mut bytes = self.bytes.clone();
+        let mut bytes = self.bytes;
         bytes.union(&other.bytes);
         Next { bytes, end: self.end || other.end }
     }
     pub fn and(&self, other: &Next) -> Next {
-        let mut bytes = self.bytes.clone();
+        let mut bytes = self.bytes;
         bytes.intersect(&other.bytes);
         Next { bytes, end: self.end && other.end }
     }
@@ -330,7 +330,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed> FirstBytes<__S0
     }
     pub(crate) fn known(&self, name: &str) -> RuleStarts {
         nikaia_std::index::or(match *nikaia_std::index::get(&self.starts, name) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         }, || RuleStarts { unskipped: start_unknown(), skipped: start_unknown() })
     }

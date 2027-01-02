@@ -212,7 +212,7 @@ impl EmitState {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         match plan.calls.get(&(statement, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = node] 25, "held@{}", __nikaia_f0))) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         }
     }
@@ -495,7 +495,7 @@ impl EmitState {
                 continue;
             }
             let mut named_here: Option<(i64, bool)> = match by_field.get(nikaia_std::index::as_text(&(world.words.resolve(&field.name)))) {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                Some(__nikaia_it) => Some(*__nikaia_it),
                 None => None,
             };
             if named_here.is_none() && place.is_some() {

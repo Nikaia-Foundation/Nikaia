@@ -602,8 +602,8 @@ signature = "(ref self, name: String) -> i64"
 sync = "inferred"
 panics = true
 touches = []
-views = ["name: borrowed"]
-signature = "(ref self, name: String) -> logic::SvSearch"
+views = ["name: borrowed", "<result>: borrowed"]
+signature = "(ref self, name: String) -> logic::SvSearch from self"
 
 [fn."logic::SvBranches::put"]
 sync = "inferred"
@@ -9376,10 +9376,11 @@ signature = "() -> logic::SvBranches"
 
 [fn."logic::sv_branches_all"]
 sync = "inferred"
+keeps = ["set"]
 panics = false
 touches = []
 views = ["set: borrowed"]
-signature = "(set: ref logic::SvSearch) -> logic::SvBranches"
+signature = "(keep set: ref logic::SvSearch) -> logic::SvBranches"
 
 [fn."logic::sv_bv_divide_cost"]
 sync = "inferred"
