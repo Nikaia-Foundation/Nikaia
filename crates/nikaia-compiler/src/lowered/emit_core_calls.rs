@@ -1600,6 +1600,8 @@ impl EmitState {
                     return Err(nikaia_std::error::throwing(EmitRefused { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = named] 181 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This lambda calls `{}`, which can pause, but the compiler knows nothing about what the lambda is passed to, so it can't let it pause. Call `{}` outside the lambda and pass in the value.", __nikaia_f0, __nikaia_f1), at: flow.refused_at() }, &"emit_call_kept"));
                 }
                 let opened = out.mark();
+                let driven = pauses && world.sync_form;
+                if driven { out.push("nikaia_std::rt::exec::settled("); }
                 let called = self.emit_expr_read_name(world, name, func);
                 let how = nikaia_std::index::or(self.facts.narrowed_reads.get(&key), || -1);
                 if how >= 0 {
@@ -1608,7 +1610,7 @@ impl EmitState {
                 } else { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = called] 1 + nikaia_std::block::room(__nikaia_f0), "{}(", __nikaia_f0)); }
                 self.emit_code_args(world, walk, out, host, args, depth, flow, scope)?;
                 out.push(")");
-                if pauses { out.push(&emit_async_pause(&walk)); }
+                if driven { out.push(")"); } else if pauses { out.push(&emit_async_pause(&walk)); }
                 out.push(&self.emit_sure_opened(key));
                 if fails && flow.can_throw && !flow.caught {
                     out.push(&self.box_into_channel(world, scope));
@@ -4802,8 +4804,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple349478| {
-        let (i, word) = __nikaia_tuple349478;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple349860| {
+        let (i, word) = __nikaia_tuple349860;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }] 3 + nikaia_std::block::room(__nikaia_f0), "({},)", __nikaia_f0); }

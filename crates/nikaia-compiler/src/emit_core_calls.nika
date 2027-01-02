@@ -2996,6 +2996,14 @@ impl EmitState {
 					}
 				}
 				let opened = out.mark()
+				// **In the synchronous form of a `sync(f)` function kept code
+				// gives its work without pausing** (ADR-288 D31, ADR-382): the
+				// caller's code was proved not to pause, so the work is driven
+				// where it stands.
+				let driven = pauses && world.sync_form
+				if driven {
+					out.push("nikaia_std::rt::exec::settled(")
+				}
 				let called = self.emit_expr_read_name(world, name, func)
 				// **Optional code proved not `null` is unwrapped where it is
 				// called** (#1117, ADR-382).
@@ -3020,7 +3028,9 @@ impl EmitState {
 				}
 				self.emit_code_args(world, walk, out, host, args, depth, flow, scope)
 				out.push(")")
-				if pauses {
+				if driven {
+					out.push(")")
+				} else if pauses {
 					out.push(emit_async_pause(walk))
 				}
 				out.push(self.emit_sure_opened(key))
