@@ -1176,6 +1176,14 @@ views = ["pattern: borrowed"]
 maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.item_rules: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref self, pattern: ref parser_generator::ModelPattern) -> parser_generator::ScanSet?"
 
+[fn."parser_generator::Codegen::seq_bound"]
+sync = "inferred"
+panics = true
+reaches = ["stack"]
+touches = []
+views = ["parsers: borrowed", "names_: borrowed", "spans: borrowed"]
+signature = "(ref self, parsers: ref Vec[Vec[parser_generator::Tok]], names_: ref Vec[String?], spans: ref Vec[String?]) -> Vec[parser_generator::Tok]"
+
 [fn."parser_generator::Codegen::shelves"]
 pub = true
 sync = "inferred"
@@ -3411,14 +3419,6 @@ touches = []
 views = ["d: borrowed"]
 signature = "(d: String) -> String"
 
-[fn."parser_generator::guard_reads_a_label"]
-sync = "inferred"
-panics = true
-reaches = ["stack"]
-touches = []
-views = ["seq: borrowed"]
-signature = "(seq: ref Vec[parser_generator::ModelPattern]) -> bool"
-
 [fn."parser_generator::has_binding"]
 pub = true
 sync = "inferred"
@@ -4763,6 +4763,14 @@ views = ["g: borrowed", "streams: borrowed"]
 maps = ["streams.paths: keyed"]
 signature = "(g: ref parser_generator::GrammarDefinition, streams: ref parser_generator::Streams) -> bool"
 
+[fn."parser_generator::reads_a_label"]
+sync = "inferred"
+panics = true
+reaches = ["stack"]
+touches = []
+views = ["seq: borrowed"]
+signature = "(seq: ref Vec[parser_generator::ModelPattern]) -> bool"
+
 [fn."parser_generator::recover_cuts"]
 pub = true
 sync = "inferred"
@@ -4998,14 +5006,6 @@ reaches = ["stack"]
 touches = []
 signature = "(keep v: Vec[parser_generator::Tok]) -> Vec[parser_generator::Tok]"
 
-[fn."parser_generator::seq_bound"]
-sync = "inferred"
-panics = true
-reaches = ["stack"]
-touches = []
-views = ["parsers: borrowed", "names_: borrowed"]
-signature = "(parsers: ref Vec[Vec[parser_generator::Tok]], names_: ref Vec[String?]) -> Vec[parser_generator::Tok]"
-
 [fn."parser_generator::seq_ends_exact"]
 sync = "inferred"
 panics = false
@@ -5021,6 +5021,14 @@ reaches = ["stack"]
 touches = []
 views = ["parsers: borrowed"]
 signature = "(parsers: ref Vec[Vec[parser_generator::Tok]]) -> Vec[parser_generator::Tok]"
+
+[fn."parser_generator::seq_ran"]
+sync = "inferred"
+panics = true
+reaches = ["stack"]
+touches = []
+views = ["runs: borrowed", "os: borrowed"]
+signature = "(runs: ref Vec[parser_generator::Tok], os: ref Vec[Vec[parser_generator::Tok]]) -> Vec[parser_generator::Tok]"
 
 [fn."parser_generator::seq_tail"]
 sync = "inferred"

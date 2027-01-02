@@ -205,17 +205,34 @@ pub fn byte_set_lit(set: ref ByteSet) -> Vec[Tok] {
 // A sequence: each parser runs where the one before it ended, and the value
 // is the flat tuple of theirs.
 fn seq_of(parsers: ref Vec[Vec[Tok]]) -> Vec[Tok] {
-	let mut names_: Vec[String?] = []
-	for _ in parsers {
-		names_.push(null)
+	let mut os: Vec[Vec[Tok]] = []
+	let mut runs: Vec[Tok] = []
+	for (n, parser) in parsers.iter().enumerate() {
+		let o = ident(f"__o{n}")
+		append(runs, q("let #o = #parser?;", [("o", o.clone()), ("parser", parser.clone())]))
+		os.push(o)
 	}
-	return seq_bound(parsers, names_)
+	return seq_ran(runs, os)
 }
 
-// Whether a guard in a sequence reads a label bound before it in the same
-// sequence (ADR 26 D4): any guard after an element with a label.
-fn guard_reads_a_label(seq: ref Vec[ModelPattern]) -> bool {
+// The steps of a sequence, and the flat tuple of the values they bound.
+//
+// The steps leave by `?`, so what is handed back is a closure's body or
+// stands directly before another `?`; both leave the same function with the
+// same error.
+fn seq_ran(runs: ref Vec[Tok], os: ref Vec[Vec[Tok]]) -> Vec[Tok] {
+	return q(
+		"{ #runs #done }",
+		[("runs", runs.clone()), ("done", ok(q("( #os )", [("os", joined(os, ","))])))],
+	)
+}
+
+// Whether an element of a sequence reads a name bound before it in the same
+// sequence: any guard after an element with a label (ADR 26 D4), and a rule's
+// value, a bound or a guard further in that names a label or a span.
+fn reads_a_label(seq: ref Vec[ModelPattern]) -> bool {
 	let mut labelled = false
+	let mut names_: collections::HashSet[String] = collections::HashSet()
 	for p in seq {
 		let is_guard = match p {
 			ModelPattern::Guard(_, _) => true
@@ -224,42 +241,26 @@ fn guard_reads_a_label(seq: ref Vec[ModelPattern]) -> bool {
 		if labelled && is_guard {
 			return true
 		}
-		if get_inner_binding(p) != null {
-			labelled = true
+		if !names_.is_empty() {
+			let mut read: collections::HashSet[String] = collections::HashSet()
+			idents_of_pattern(p, read)
+			if names_.iter().any(fn(name) { read.contains(name) }) {
+				return true
+			}
+		}
+		match get_inner_binding(p) {
+			name => {
+				labelled = true
+				names_.insert(name)
+			}
+			null => {}
+		}
+		match p {
+			ModelPattern::SpanBinding(_, span) => { names_.insert(span.clone()) }
+			else => {}
 		}
 	}
 	return false
-}
-
-// A sequence whose values are bound to their labels while it runs, so a guard
-// after one sees it. The value is the same flat tuple as `seq_of`'s.
-//
-// The steps leave by `?`, so what is handed back is a closure's body or
-// stands directly before another `?`; both leave the same function with the
-// same error.
-fn seq_bound(parsers: ref Vec[Vec[Tok]], names_: ref Vec[String?]) -> Vec[Tok] {
-	let mut os: Vec[Vec[Tok]] = []
-	let mut n = 0
-	while n < names_.len() {
-		match names_[n] {
-			name => os.push(ident(name))
-			null => os.push(ident(f"__o{n}"))
-		}
-		n += 1
-	}
-	let mut runs: Vec[Tok] = []
-	let mut k = 0
-	while k < os.len() && k < parsers.len() {
-		append(
-			runs,
-			q("let #o = #parser?;", [("o", os[k].clone()), ("parser", parsers[k].clone())]),
-		)
-		k += 1
-	}
-	return q(
-		"{ #runs #done }",
-		[("runs", runs), ("done", ok(q("( #os )", [("os", joined(os, ","))])))],
-	)
 }
 
 // `p`, whose failure without an expectation of its own says `what`.
@@ -1233,6 +1234,38 @@ impl Codegen {
 		return q("
 			let #name = #parser_expr?;
 		", [("name", ident(name)), ("parser_expr", parser_expr.clone())])
+	}
+
+	// A sequence whose values are bound to their labels while it runs, and its
+	// spans to theirs, so what stands after one reads it. The value is the
+	// same flat tuple as `seq_of`'s.
+	fn seq_bound(
+		ref self,
+		parsers: ref Vec[Vec[Tok]],
+		names_: ref Vec[String?],
+		spans: ref Vec[String?],
+	) -> Vec[Tok] {
+		let mut os: Vec[Vec[Tok]] = []
+		let mut runs: Vec[Tok] = []
+		for (n, ((parser, name), span)) in parsers
+			.iter()
+			.zip(names_.iter())
+			.zip(spans.iter())
+			.enumerate() {
+			let o = ident(match name {
+				label => label.clone()
+				null => f"__o{n}"
+			})
+			match span {
+				var => append(runs, self.spanned_step(o.clone(), var, parser))
+				null => append(
+					runs,
+					q("let #o = #parser?;", [("o", o.clone()), ("parser", parser.clone())]),
+				)
+			}
+			os.push(o)
+		}
+		return seq_ran(runs, os)
 	}
 
 	// A step whose span is bound with `@`: in the whole input's positions
@@ -3397,10 +3430,12 @@ impl Codegen {
 		discard: bool,
 	) -> Vec[Tok] {
 		let mut parsers: Vec[Vec[Tok]] = []
-		// The label each parser binds, where a guard after it reads it
-		// (ADR 26 D4): such a sequence runs as statements, see `seq_bound`.
+		// The label each parser binds, and its span's, where what stands after
+		// it reads one (ADR 26 D4): such a sequence runs as statements, see
+		// `seq_bound`.
 		let mut names_: Vec[String?] = []
-		let bound = guard_reads_a_label(seq)
+		let mut spans: Vec[String?] = []
+		let bound = reads_a_label(seq)
 		let mut in_cut = false
 
 		let mut i = 0
@@ -3448,22 +3483,25 @@ impl Codegen {
 			}
 			while names_.len() < parsers.len() - 1 {
 				names_.push(null)
+				spans.push(null)
 			}
 			names_.push(label)
+			spans.push(match p {
+				ModelPattern::SpanBinding(_, var) => var.clone()
+				else => null
+			})
 			i += 1
 		}
 		while names_.len() < parsers.len() {
 			names_.push(null)
-		}
-		while names_.len() > parsers.len() {
-			names_.pop()
+			spans.push(null)
 		}
 
 		let mut parser: Vec[Tok] = []
 		if parsers.len() == 1 {
 			parser = parsers[0].clone()
 		} else if bound {
-			parser = seq_bound(parsers, names_)
+			parser = self.seq_bound(parsers, names_, spans)
 		} else {
 			parser = seq_of(parsers)
 		}

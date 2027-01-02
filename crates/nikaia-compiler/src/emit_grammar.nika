@@ -984,8 +984,12 @@ impl EmitState {
 				spans = spans || emit_writes_a_built_in(world, walk, alt.pattern.node, "span", 1)
 				heres = heres || emit_writes_a_built_in(world, walk, alt.pattern.node, "here", 0)
 				counts = counts || emit_writes_a_built_in(world, walk, alt.pattern.node, "count", 1)
-				covers = covers || emit_reads_a_text_in_a_guard(world, walk, alt.pattern)
-				covers_bytes = covers_bytes || emit_reads_bytes_in_a_guard(world, walk, alt.pattern)
+				covers = covers
+					|| emit_reads_a_text_in_a_guard(world, walk, alt.pattern)
+					|| emit_reads_covered_below(world, walk, alt.pattern, false)
+				covers_bytes = covers_bytes
+					|| emit_reads_bytes_in_a_guard(world, walk, alt.pattern)
+					|| emit_reads_covered_below(world, walk, alt.pattern, true)
 			}
 		}
 		// **A guard reads a bound `text(..)` through a rule** (#1033): the

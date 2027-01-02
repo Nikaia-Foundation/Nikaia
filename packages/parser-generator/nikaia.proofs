@@ -339,6 +339,7 @@ trace 0=57bfG{YtyAE6{bdkBW!%dQXuQ2h=bKd:f:x`%a
 109rmHLc42d)JBO)^CV!:.`c{VJvu+_J//i^8I_a unknown fourier-motzkin-3+sv-1
 10NVR)KbGh`hf]?dws3n}*jck7_foa+ZS)yVOcpX proved R(h13,h16,h28,h30,h37,c4:1:2:1,c5:1:3:1,c6:1:1:1,c7:1:0:1)
 11jDnM7#?L6!ME}V7HZfvGIB.9A5iWbfalRUD.5D refuted d-2,0,0,0,0,0,0
+12^zjba^f=g/7u/(j$NvXndEgH`T%ATtjZbolyO[ unknown fourier-motzkin-3+sv-1
 16ttlX(:}+Pn[l~2~bR*d4p]Fy}!^wOGTS`e1`R2 proved R(h3,h18,h25,c0:1:2:1,c1:1:3:1)
 17:Z5mw{Ck2S@tf8r.~?bG+e/H#an{^k_ukh*(x9 refuted b2.0
 1?RlOD*-{1!{!V+[)Hx)CnbJV?$Nt#07vFu~`hNG proved R(h1,h4,h8,c0:1:2:1,c1:1:3:1)
@@ -2868,6 +2869,7 @@ xqYT!XrWM.Cjlqp[LXiqZQ5QDJC:F{Kv{^xiSg.[ refuted d-1,0,0,0,0,0,-1
 xv}vCu?R#Y7n-+U800!Ab$SZjgqqT83Ic5-(JMz. proved R(h0,h1,h11,h23,c1:1:3:1,c0:1:4:1,c2:1:5:1)
 xwnImKyJ=h?JIx[zxC`cgWJ8@1y^UqHC{6DxKb4: proved R(h3,h44,c1:1:0:1)
 xxyneBSSP$=#_gT)_Sn*7U}[wQ)}ER=VP$hlIP=V proved R(h4,h51,c1:1:0:1)
+trace xymW3}rqDIc8#Z[azW^g}`2RJPrGM[1HtEPb!u2$
 x}rt+8g_o*sTVs@sBSjsMcn.obMHE5SlR^E9HehW proved R(h25,h45,c0:1:1:1)
 x~q735)-G)Eh%Rhrb6EV!*QC!-I!9ZG!(QYW!}L` proved S0[R(h5)|R(h0,h6,c1:1:0:1)]
 y0kopEurH9yuC](ACr$Sp#ZDD_iEyp%kec^-J(8b proved R(h6,h51,c1:1:0:1)

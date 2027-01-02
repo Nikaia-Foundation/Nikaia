@@ -1,4 +1,4 @@
-// Known defect: A guard in a repeated group reads a name bound inside `text(..)` (#6396)
+// A guard in a repeated group reads a name bound inside `text(..)` (#6396).
 // What the pattern inside a `text(..)` binds is in scope for what follows in
 // the sequence, a guard, a rule's value and a bound, below a repeat and a
 // choice as at the top of a rule (Part II 10.8).
@@ -12,7 +12,7 @@ grammar G {
 	entry rule unbound -> i64 = (text(d:N) if(d < 5) ";")* eof -> { 2 }
 	entry rule both -> i64 = (s:text("<" d:N ">") if(d < 5 && s != "<12>") ";")+ eof -> { 3 }
 	entry rule either -> i64 = ((s:text(d:N) if(d < 5) ";") | "x")+ eof -> { 4 }
-	entry rule nested -> i64 = (s:text(t:text(a:alpha1 d:i64) ";") if(d < 5 && t != "a1"))
+	entry rule nested -> i64 = (s:text(t:text(a:alpha1 d:i64)) if(d < 5 && t != "a1") ";")
 		+ eof -> { 5 }
 	entry rule value -> i64 = (text("<" d:i64 ">") m:Less(d) ";")+ eof -> { 6 }
 	entry rule bound -> i64 = (s:text(d:i64) ":" "x"{d} ";")+ eof -> { 7 }
@@ -29,7 +29,28 @@ grammar B {
 	rule WS = "" -> { }
 	rule N -> i64 = t:digit+ -> { t.bytes.len() }
 	entry rule run -> i64 = (s:text("<" d:N ">") if(d < 5 && s != "<12>") ";")+ eof -> { 10 }
-	entry rule raw -> i64 = (s:bytes(d:N) if(d < 5) ";")+ eof -> { 11 }
+	entry rule raw -> i64 = (bytes(d:N) if(d < 5) ";")+ eof -> { 11 }
+}
+
+struct Item {
+	word: String,
+}
+
+// in a stream's steps the ranges are the whole input's
+grammar Rows {
+	rule WS = "" -> { }
+	@stream entry rule all -> Item = row*
+	rule row = h:alpha1 (s:text("<" d:digit+ ">") if(d != "12" && s != "<7>"))+ ";" -> {
+		emit Item { word: f"{h}" }
+	}
+}
+
+comptime AT_BUILD: i64 = G::both("<1>;<345>;")
+
+fn walked(s: String) throws {
+	for row in Rows::all(s) {
+		println(row.word)
+	}
 }
 
 fn bytes_of(s: String) -> Bytes {
@@ -65,4 +86,7 @@ fn main() throws {
 	println(B::run(bytes_of("<1>;<34567>;")) catch { -1 })
 	println(B::raw(bytes_of("12;345;")) catch { -1 })
 	println(B::raw(bytes_of("12;34567;")) catch { -1 })
+	walked("a<1><2>;bc<345>;")
+	walked("a<1><2>;bc<7>;") catch { println("refused") }
+	println(AT_BUILD)
 }

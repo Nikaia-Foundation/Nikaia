@@ -37,10 +37,12 @@ impl EmitState {
 			}
 		}
 		// What a sequence, a group or a binding binds is the alternative's;
-		// below anything else it stays there (#1013).
+		// below anything else it stays there (#1013). A sequence below a
+		// repeat or a choice is written as the alternative's own where a
+		// later part of it reads a name a `text(..)` in it binds (#6396).
 		let nested = walk.grammar_nested
 		walk.grammar_nested = match pattern.node {
-			Pattern::Seq(_) => nested,
+			Pattern::Seq(parts) => nested && !emit_reads_inside_a_text(world, walk, parts),
 			Pattern::Group(_) => nested,
 			Pattern::Bind { .. } => nested,
 			else => true,
@@ -919,9 +921,15 @@ fn emit_ungrouped(pattern: ref Spanned[Pattern]) -> ref Spanned[Pattern] {
 	}
 }
 
+/// Whether a pattern is a `text(p)` or `bytes(p)` whose names are bound beside
+/// it: `p` binds one, and it stands where the alternative's names do.
+fn emit_is_a_binding_text(world: ref EmitWorld, walk: ref EmitWalk, pattern: ref Pattern) -> bool {
+	return !walk.grammar_nested && emit_a_text_with_names(world, walk, pattern)
+}
+
 /// Whether a pattern is the built-in `text(p)` or `bytes(p)` and `p` binds a
 /// name (#1013, #2409): the grammar declares no rule of that name.
-fn emit_is_a_binding_text(world: ref EmitWorld, walk: ref EmitWalk, pattern: ref Pattern) -> bool {
+fn emit_a_text_with_names(world: ref EmitWorld, walk: ref EmitWalk, pattern: ref Pattern) -> bool {
 	return match pattern {
 		Pattern::Ref { name, generics, args, .. } => (emit_text(world, name) == "text" || emit_text(
 			world,
@@ -929,7 +937,6 @@ fn emit_is_a_binding_text(world: ref EmitWorld, walk: ref EmitWalk, pattern: ref
 		) == "bytes")
 			&& generics.len() == 0
 			&& args.len() >= 1
-			&& !walk.grammar_nested
 			&& !walk.grammar_rules.contains(emit_text(world, name))
 			&& args.iter().any(fn(arg) { emit_binds_a_name(arg.node) }),
 		else => false,
@@ -1023,6 +1030,74 @@ fn emit_guard_reads(world: ref EmitWorld, pattern: ref Pattern, name: String) ->
 		}),
 		Pattern::Repeat { pat, .. } => emit_guard_reads(world, pat.node, name),
 		Pattern::Group(pat) => emit_guard_reads(world, pat.node, name),
+		else => false,
+	}
+}
+
+/// **Whether a later part of a sequence reads a name bound inside an earlier
+/// `text(..)` or `bytes(..)`** (#6396): the backend's own form drops what the
+/// pattern inside binds, so such a sequence is written out element by element
+/// below a repeat or a choice as well (`emit_text_parts`).
+fn emit_reads_inside_a_text(
+	world: ref EmitWorld,
+	walk: ref EmitWalk,
+	parts: ref Vec[Spanned[Pattern]],
+) -> bool {
+	for (at, part) in parts.iter().enumerate() {
+		let element = match part.node {
+			Pattern::Bind { pat, .. } => emit_ungrouped(pat),
+			else => part,
+		}
+		if !emit_a_text_with_names(world, walk, element.node) {
+			continue
+		}
+		let mut names: Vec[String] = []
+		match element.node {
+			Pattern::Ref { args, .. } => {
+				for arg in args {
+					emit_label_names(world, arg.node, names)
+				}
+			},
+			else => {},
+		}
+		for name in names {
+			if parts.iter().skip(at + 1).any(fn(later) {
+				emit_guard_reads(world, later.node, name)
+			}) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+/// **Whether a sequence anywhere in a pattern is written out for a later part
+/// of it** (`emit_reads_inside_a_text`) and reads the text, or with `bytes`
+/// the bytes, by the covered rule: below a repeat or a choice
+/// `emit_text_bindings` does not look (#6396).
+fn emit_reads_covered_below(
+	world: ref EmitWorld,
+	walk: ref EmitWalk,
+	pattern: ref Spanned[Pattern],
+	bytes: bool,
+) -> bool {
+	return match pattern.node {
+		Pattern::Seq(parts) => (emit_reads_inside_a_text(world, walk, parts) && if bytes {
+			emit_reads_bytes_in_a_guard(world, walk, pattern)
+		} else {
+			emit_reads_a_text_in_a_guard(world, walk, pattern)
+		})
+			|| parts.iter().any(fn(part) { emit_reads_covered_below(world, walk, part, bytes) }),
+		Pattern::Choice(parts) => parts.iter().any(fn(part) {
+			emit_reads_covered_below(world, walk, part, bytes)
+		}),
+		Pattern::Ref { args, .. } => args.iter().any(fn(arg) {
+			emit_reads_covered_below(world, walk, arg, bytes)
+		}),
+		Pattern::Bind { pat, .. } => emit_reads_covered_below(world, walk, pat, bytes),
+		Pattern::Group(pat) => emit_reads_covered_below(world, walk, pat, bytes),
+		Pattern::Repeat { pat, .. } => emit_reads_covered_below(world, walk, pat, bytes),
+		Pattern::Counted { pat, .. } => emit_reads_covered_below(world, walk, pat, bytes),
 		else => false,
 	}
 }
