@@ -1,0 +1,18 @@
+// A group of cells that does not fit its number (ADR-body-table-v1 D3, #6408).
+// Five states take three bits of a byte and each yes or no two: the first three
+// cells take seven of the eight bits, and the last one needs two.
+//
+// The cells of a group are named in `comptime`s, where the same words stop the
+// build (NK1244). This one is made while the program runs.
+use columns
+
+comptime HOW: columns::Cell[u8, u8] = columns::first_u8(5)
+comptime FAILS: columns::Cell[bool, u8] = columns::after(HOW, 2)
+comptime WAITS: columns::Cell[bool, u8] = columns::after(FAILS, 2)
+
+fn main() throws {
+	let _last: columns::Cell[u8, u8] = columns::after(WAITS, 1)
+	println("a cell of one bit fits")
+	let _moves: columns::Cell[bool, u8] = columns::after(WAITS, 2)
+	println("a cell of two bits does not")
+}

@@ -696,6 +696,14 @@ panics = true
 touches = []
 signature = "(ref mut self)"
 
+[fn."after"]
+pub = true
+sync = true
+locks = "?"
+panics = true
+touches = []
+signature = "[T, U, C](before: Cell[U, C], states: i64) -> Cell[T, C]"
+
 [fn."bits_any_wrong"]
 sync = true
 panics = true
@@ -728,11 +736,48 @@ panics = false
 touches = []
 signature = "(code: u64) -> bool"
 
+[fn."cell_place"]
+sync = true
+panics = false
+touches = []
+signature = "[T, C](cell: Cell[T, C]) -> Vec[i64]"
+
+[fn."cell_width"]
+sync = true
+locks = "?"
+panics = true
+touches = []
+signature = "(states: i64) -> i64"
+
 [fn."coded_back"]
 sync = true
 locks = "?"
 reaches = ["readiness", "tasks", "timers"]
 signature = "[T: Coded](value: T) -> T"
+
+[fn."first_u32"]
+pub = true
+sync = true
+locks = "?"
+panics = true
+touches = []
+signature = "[T](states: i64) -> Cell[T, u32]"
+
+[fn."first_u64"]
+pub = true
+sync = true
+locks = "?"
+panics = true
+touches = []
+signature = "[T](states: i64) -> Cell[T, u64]"
+
+[fn."first_u8"]
+pub = true
+sync = true
+locks = "?"
+panics = true
+touches = []
+signature = "[T](states: i64) -> Cell[T, u8]"
 
 [fn."flags_first_wrong"]
 sync = "inferred"
@@ -889,6 +934,13 @@ panics = true
 touches = []
 views = ["places: borrowed", "codes: borrowed"]
 signature = "(width: i64, places: ref Vec[i64], codes: ref Vec[u64]) -> bool"
+
+[fn."placed"]
+sync = true
+locks = "?"
+panics = true
+touches = []
+signature = "[T, C](at: i64, states: i64, room: i64) -> Cell[T, C]"
 
 [fn."rows_found"]
 sync = true
@@ -1093,6 +1145,15 @@ compares = true
 equates = true
 hashes = true
 functions = ["has", "word", "set", "clear", "count", "first", "any", "join", "meet", "first_not_in", "bytes"]
+
+[type."Cell"]
+pub = true
+params = ["T", "C"]
+fields = ["at: i64", "width: i64", "room: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
 
 [type."Cells"]
 fields = ["filled: Bits", "before: Vec[u32]", "values: Packed", "mark: u64", "wide: Aside", "count: i64", "last: i64", "late: collections::BTreeMap[i64, u64]"]

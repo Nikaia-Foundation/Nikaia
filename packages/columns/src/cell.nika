@@ -1,0 +1,123 @@
+// packages/columns/src/cell.nika
+//
+// **The place of a cell in a number that several cells share**
+// (ADR-body-table-v1 D3): the small cells of a row that are asked together, a
+// yes or no and one of a few states, stand side by side in one number of 8, 32
+// or 64 bits. Such cells are a group.
+//
+// A program names the cells of a group once, in order, each with how many
+// states its type has. The first one says which number the group stands in, and
+// every other begins where the one before it ends:
+//
+//     comptime HOW: columns::Cell[How, u32] = columns::first_u32(5)
+//     comptime FAILS: columns::Cell[bool, u32] = columns::after(HOW, 2)
+//     comptime PAUSES: columns::Cell[bool, u32] = columns::after(FAILS, 2)
+//
+// A cell holds 0 where it is open and otherwise the number of its value and
+// one, as in a `Full`. So it takes the fewest bits that hold its states and one
+// value more: three for five states, two for a yes or no.
+//
+// **The places are worked out while the program is built**, and a group that
+// does not fit its number stops the build. So a question about a cell is a
+// shift and a mask that are known then.
+
+/// Where the cell of a `T` stands in a number `C`. The two types say what the
+/// cell holds and which groups it can be asked of, and no field names them.
+pub struct Cell[T, C] {
+	/// The lowest of its bits.
+	at: i64,
+	/// How many bits it takes, 1 to 63.
+	width: i64,
+	/// How many bits a `C` has. The first cell of a group says it, and the
+	/// others take it from the cell before them: what runs while the program is
+	/// built cannot ask a `C` (#6425).
+	room: i64,
+}
+
+/// The cell of `states` states that begins at bit `at` of a number of `room`
+/// bits.
+fn placed[T, C](at: i64, states: i64, room: i64) -> Cell[T, C] sync {
+	// A width holds 2 to its power values, and one of them says "open". An
+	// `i64` counts fewer states than 63 bits hold.
+	let mut width = 1
+	while width < 63 && (1 << width) <= states {
+		width = width + 1
+	}
+	if at + width > room { panic("the cells of a group do not fit its number") }
+	return Cell { at: at, width: width, room: room }
+}
+
+/// The first cell of a group that stands in a byte, for a type of `states`
+/// states.
+pub fn first_u8[T](states: i64) -> Cell[T, u8] sync {
+	return placed(0, states, 8)
+}
+
+/// The first cell of a group that stands in 32 bits.
+pub fn first_u32[T](states: i64) -> Cell[T, u32] sync {
+	return placed(0, states, 32)
+}
+
+/// The first cell of a group that stands in 64 bits.
+pub fn first_u64[T](states: i64) -> Cell[T, u64] sync {
+	return placed(0, states, 64)
+}
+
+/// The cell behind `before`, in the same number, for a type of `states`
+/// states.
+pub fn after[T, U, C](before: Cell[U, C], states: i64) -> Cell[T, C] sync {
+	return placed(before.at + before.width, states, before.room)
+}
+
+// Five cells of 11 bits: one of five states, one of three, and three yes or no.
+comptime CELL_HOW: Cell[FullState, u32] = first_u32(5)
+comptime CELL_PLACE: Cell[u8, u32] = after(CELL_HOW, 3)
+comptime CELL_FAILS: Cell[bool, u32] = after(CELL_PLACE, 2)
+comptime CELL_WAITS: Cell[bool, u32] = after(CELL_FAILS, 2)
+comptime CELL_MOVES: Cell[bool, u32] = after(CELL_WAITS, 2)
+
+/// Where a cell stands and how many bits it takes.
+fn cell_place[T, C](cell: Cell[T, C]) -> Vec[i64] sync {
+	return [cell.at, cell.width, cell.room]
+}
+
+test "the places of five cells follow from the states of those before them" {
+	assert(cell_place(CELL_HOW) == [0, 3, 32])
+	assert(cell_place(CELL_PLACE) == [3, 2, 32])
+	assert(cell_place(CELL_FAILS) == [5, 2, 32])
+	assert(cell_place(CELL_WAITS) == [7, 2, 32])
+	assert(cell_place(CELL_MOVES) == [9, 2, 32])
+}
+
+/// The bits a cell of `states` states takes.
+fn cell_width(states: i64) -> i64 sync {
+	let cell: Cell[u64, u64] = first_u64(states)
+	return cell.width
+}
+
+test "a cell takes the fewest bits that hold its states and one value for open" {
+	assert(cell_width(1) == 1)
+	assert(cell_width(2) == 2 && cell_width(3) == 2)
+	assert(cell_width(4) == 3 && cell_width(7) == 3)
+	assert(cell_width(8) == 4 && cell_width(255) == 8 && cell_width(256) == 9)
+	assert(cell_width(4294967295) == 32 && cell_width(4294967296) == 33)
+	// The most states an `i64` counts.
+	assert(cell_width(9223372036854775807) == 63)
+}
+
+// Groups that fill their number to its last bit.
+comptime CELL_BYTE_HOW: Cell[FullState, u8] = first_u8(5)
+comptime CELL_BYTE_FAILS: Cell[bool, u8] = after(CELL_BYTE_HOW, 2)
+comptime CELL_BYTE_WAITS: Cell[bool, u8] = after(CELL_BYTE_FAILS, 2)
+comptime CELL_BYTE_LAST: Cell[u8, u8] = after(CELL_BYTE_WAITS, 1)
+comptime CELL_WHOLE: Cell[u32, u32] = first_u32(4294967295)
+comptime CELL_LONG: Cell[u64, u64] = first_u64(9223372036854775807)
+comptime CELL_LONG_LAST: Cell[u8, u64] = after(CELL_LONG, 1)
+
+test "a group fills its number to the last bit, in 8, 32 and 64 bits" {
+	assert(cell_place(CELL_BYTE_WAITS) == [5, 2, 8])
+	assert(cell_place(CELL_BYTE_LAST) == [7, 1, 8])
+	assert(cell_place(CELL_WHOLE) == [0, 32, 32])
+	assert(cell_place(CELL_LONG) == [0, 63, 64])
+	assert(cell_place(CELL_LONG_LAST) == [63, 1, 64])
+}

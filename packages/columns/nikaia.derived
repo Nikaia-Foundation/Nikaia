@@ -9,9 +9,10 @@ inference = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenan
 [sources]
 "aside.nika" = "9bb196539c3c6865834e2197c5c28d2f631136030ec45df01d71421892d7504a"
 "bits.nika" = "bdaf20e59b798d13a6edf2f06cba93717fbc25c9ace176684a3fc28257fd3a5f"
+"cell.nika" = "d5c90423fed014b29d4d26383d3e5e78cdfb0756f23a8f3f0ee2917a65d9799d"
 "flags.nika" = "31d7ec8b05f0837ba54a6bd7a2a01426a037663ae43abdb7122f04f884bf2e1f"
 "full.nika" = "091c2f258f566fde2fb7562a5f2d2c2b0a7d3c1416c1ba193730c9ebd7f5c6c2"
-"main.nika" = "36241c614c60ae2aa1dfdc847e6e08d562209f482c72f6c369052ddb374e4e41"
+"main.nika" = "976f6a87c032fc2b9fafc3eeeff1c974f36d46da7bfc4daa4208f3b099abf19e"
 "marked.nika" = "d9fd104cd87f315ce2deb8ebcb8a7556a9e1094cffccb34100ac9ea92618c5f9"
 "matches.nika" = "656056577c5dd87f0e7b1e1f5ebd989060f1afee774547b4887488b8593d0b7f"
 "packed.nika" = "1c884a8e8bb62f475e87fa525bd24f88a1807fd06ca5f073e6a3d44bd6e98fdb"
