@@ -1,0 +1,24 @@
+// A field is a `Vec[i64]` because of the type argument, and a `comptime` holds
+// none: the message names the type the field has, not the type parameter. A
+// list of such a type is declared with its length, as every list is (ADR-311
+// D2).
+
+struct Pair[T] { a: T, b: i64 }
+
+struct Both[T] { left: Pair[T], right: i64 }
+
+enum Kept[T] { One(T), Two(i64) }
+
+fn pairs() -> Vec[Pair[bool]] sync {
+	return [Pair { a: true, b: 1 }, Pair { a: false, b: 2 }]
+}
+
+comptime P: Pair[Vec[i64]] = Pair { a: [1], b: 2 }
+comptime INSIDE: Both[Vec[i64]] = Both { left: Pair { a: [1], b: 2 }, right: 3 }
+comptime KEPT: Kept[Vec[i64]] = Kept::One([1])
+comptime LISTED: Vec[Pair[bool]] = pairs()
+
+fn main() throws {
+	println(P.b + INSIDE.right + LISTED.len())
+	println(match KEPT { Kept::One(_) => 1, Kept::Two(n) => n })
+}

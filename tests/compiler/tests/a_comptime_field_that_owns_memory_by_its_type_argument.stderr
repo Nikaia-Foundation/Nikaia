@@ -1,0 +1,33 @@
+error[NK1167]: `P.a` is a `Vec[i64]`, which a `comptime` can't hold.
+   --> tests/a_comptime_field_that_owns_memory_by_its_type_argument.nika:16:1
+    |
+ 16 | comptime P: Pair[Vec[i64]] = Pair { a: [1], b: 2 }
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A value computed at build time can't own memory, so every field has to be one that doesn't.
+    = help: Declare `a` with a fixed-size type (`Array[T, N]` instead of a `Vec`, `&str` instead of a `String`), or build it while the program runs instead of in a `comptime`.
+error[NK1167]: `INSIDE.a` is a `Vec[i64]`, which a `comptime` can't hold.
+   --> tests/a_comptime_field_that_owns_memory_by_its_type_argument.nika:17:1
+    |
+ 17 | comptime INSIDE: Both[Vec[i64]] = Both { left: Pair { a: [1], b: 2 }, right: 3 }
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A value computed at build time can't own memory, so every field has to be one that doesn't.
+    = help: Declare `a` with a fixed-size type (`Array[T, N]` instead of a `Vec`, `&str` instead of a `String`), or build it while the program runs instead of in a `comptime`.
+error[NK1167]: `Kept::One` carries a `Vec[i64]`, which a `comptime` can't hold.
+   --> tests/a_comptime_field_that_owns_memory_by_its_type_argument.nika:18:1
+    |
+ 18 | comptime KEPT: Kept[Vec[i64]] = Kept::One([1])
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A value computed at build time can't own memory. Another variant of the same `enum` may be fine.
+    = help: Declare what `Kept::One` carries with a fixed-size type (`Array[T, N]` instead of a `Vec`, `&str` instead of a `String`), or build it while the program runs instead of in a `comptime`.
+error[NK1167]: `LISTED` is a `Vec[Pair[bool]]`, which a `comptime` can't hold.
+   --> tests/a_comptime_field_that_owns_memory_by_its_type_argument.nika:19:1
+    |
+ 19 | comptime LISTED: Vec[Pair[bool]] = pairs()
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `Vec` allocates memory, and a value computed at build time can't. It can hold `Array[T, N]` instead.
+    = help: Declare it as `Array[Pair[bool], 2]`: the build computed 2 elements.
+4 type errors
