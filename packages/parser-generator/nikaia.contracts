@@ -1485,19 +1485,21 @@ signature = "(ref self, p: ref ModelPattern) -> bool"
 
 [fn."KeepWalk::one"]
 sync = "inferred"
+keeps = ["after", "fail"]
 panics = false
 reaches = ["stack"]
 touches = []
 views = ["p: borrowed", "after: borrowed", "fail: borrowed"]
-signature = "(ref mut self, p: ref ModelPattern, after: ref Goes, fail: ref Goes)"
+signature = "(ref mut self, p: ref ModelPattern, keep after: ref Goes, keep fail: ref Goes)"
 
 [fn."KeepWalk::seq"]
 sync = "inferred"
+keeps = ["fail"]
 panics = false
 reaches = ["stack"]
 touches = []
 views = ["seq: borrowed", "after: borrowed", "fail: borrowed"]
-signature = "(ref mut self, seq: ref Vec[ModelPattern], after: ref Goes, fail: ref Goes, variant: bool)"
+signature = "(ref mut self, seq: ref Vec[ModelPattern], after: ref Goes, keep fail: ref Goes, variant: bool)"
 
 [fn."Lexer::at"]
 sync = "inferred"
