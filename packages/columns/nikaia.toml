@@ -1,0 +1,9 @@
+# The stores of a table's columns (ADR-body-table-v1 D1, D3 to D6): a column
+# takes the bits its values need, and a reader asks by the row. The package
+# knows nothing of rows, and depends on `std` alone.
+[package]
+name = "columns"
+version = "0.1.0"
+
+[build]
+artifact = "rust-library"

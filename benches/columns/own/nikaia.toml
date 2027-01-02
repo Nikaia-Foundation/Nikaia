@@ -1,0 +1,15 @@
+# The same program with the stores in its own crate (#6406): `src/main.nika`
+# is a link to the program beside this directory, and `src/columns` a link to
+# the files of `packages/columns`, which makes them a package of this project
+# and a module of its crate (Part I 9.1), the way a package of the toolchain
+# lands in the compiler's. Nothing is copied. Built in place, by hand.
+[package]
+name = "columns-bench-own"
+version = "0.1.0"
+
+# As the program beside it.
+[build.x86_64-linux]
+opt-level = 3
+lto = true
+codegen-units = 1
+incremental = false

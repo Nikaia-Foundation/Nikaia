@@ -1,0 +1,143 @@
+// packages/columns/src/packed.nika
+//
+// **Numbers side by side, a few bits each** (ADR-body-table-v1 D3): the one
+// place in the package where a word is shifted and masked. A store hands it a
+// place and gets a number; no store and no reader of a column does either
+// itself (D4).
+
+/// Numbers of `width` bits each, 1 to 64, side by side in words of 64. The
+/// number at place `at` begins at bit `at * width`; one that does not end in
+/// the word it begins in goes on at the start of the next.
+struct Packed {
+	width: i64,
+	/// The `width` lowest bits set.
+	mask: u64,
+	/// Whether a word holds a whole number of them, so that none spans two.
+	whole: bool,
+	words: Vec[u64],
+}
+
+impl Packed {
+	fn new(width: i64) -> Packed sync {
+		// The widths that divide 64: a number of such a width ends in the word
+		// it begins in.
+		let whole = width == 1
+			|| width == 2
+			|| width == 4
+			|| width == 8
+			|| width == 16
+			|| width == 32
+			|| width == 64
+		return Packed { width: width, mask: packed_highest(width), whole: whole, words: [] }
+	}
+
+	/// The number at place `at`, 0 where nothing was put.
+	@inline(always)
+	fn get(self, at: i64) -> u64 sync {
+		// A place 32 bits count, times at most 64.
+		let bit = at.wrapping_mul(self.width)
+		let word = bit >> 6
+		if word < 0 || word >= self.words.len() { return 0 }
+		let shift = bit & 63
+		let low = self.words[word] >> shift
+		if self.whole || shift + self.width <= 64 || word + 1 == self.words.len() {
+			return low & self.mask
+		}
+		return (low | (self.words[word + 1] << (64 - shift))) & self.mask
+	}
+
+	/// Puts `code`, which the width holds, at place `at`, where nothing was
+	/// put before. The places before it that nothing was put at read as 0.
+	@inline
+	fn put(mut self, at: i64, code: u64) sync {
+		let bit = at * self.width
+		let word = bit >> 6
+		let shift = bit & 63
+		let spans = shift + self.width > 64
+		let mut last = word
+		if spans { last = word + 1 }
+		while self.words.len() <= last {
+			self.words.push(0)
+		}
+		self.words[word] = self.words[word] | (code << shift)
+		// The bits the word had no room for.
+		if spans { self.words[last] = self.words[last] | (code >> (64 - shift)) }
+	}
+
+	/// The bytes the numbers take.
+	fn bytes(self) -> i64 sync {
+		return self.words.len() * 8
+	}
+}
+
+/// The `width` lowest bits set: the highest number a cell of that width holds.
+fn packed_highest(width: i64) -> u64 sync {
+	let all: u64 = !0
+	return all.low_bits(width)
+}
+
+/// Whether a column `width` bits wide gives back `codes`, put at the places
+/// `places` in that order.
+fn packed_keeps(width: i64, places: ref Vec[i64], codes: ref Vec[u64]) -> bool sync {
+	let mut packed = Packed(width)
+	for at in 0..<places.len() {
+		packed.put(places[at], codes[at])
+	}
+	for at in 0..<places.len() {
+		if packed.get(places[at]) != codes[at] { return false }
+	}
+	return true
+}
+
+test "a number that spans two words is written to and read from both" {
+	// 3 bits: the number at place 21 begins at bit 63. 7, 24, 33 and 63 bits
+	// cross a border again and again.
+	for width in [3, 7, 24, 33, 63] {
+		let highest = packed_highest(width)
+		let mut places: Vec[i64] = []
+		let mut codes: Vec[u64] = []
+		let mut code: u64 = 1
+		for at in 0..<200 {
+			places.push(at)
+			// Every bit of the width is set in one number and clear in another.
+			code = (code.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407))
+			codes.push((code >> 11) & highest)
+		}
+		codes[21] = highest
+		codes[22] = 0
+		codes[23] = highest
+		assert(packed_keeps(width, places, codes))
+		// From the last place down, the second word of a number is there
+		// before the first.
+		places.reverse()
+		codes.reverse()
+		assert(packed_keeps(width, places, codes))
+	}
+}
+
+test "widths 1, 32 and 64 fill their words to the last bit" {
+	let all: u64 = !0
+	assert(packed_highest(1) == 1 && packed_highest(3) == 7 && packed_highest(64) == all)
+	let mut flags = Packed(1)
+	for at in 0..<130 {
+		if at % 3 == 0 { flags.put(at, 1) } else { flags.put(at, 0) }
+	}
+	for at in 0..<130 {
+		assert((flags.get(at) == 1) == (at % 3 == 0))
+	}
+	// 130 bits are three words.
+	assert(flags.bytes() == 24)
+
+	assert(packed_keeps(32, [0, 1, 2, 3], [4294967295, 0, 7, 4294967295]))
+	assert(packed_keeps(64, [0, 1, 2], [all, 0, all - 1]))
+}
+
+test "a place nothing was put at reads as 0" {
+	let mut packed = Packed(5)
+	assert(packed.get(0) == 0 && packed.get(1000) == 0)
+	// A place is written once and in any order; the ones between stay 0.
+	packed.put(40, 31)
+	packed.put(3, 9)
+	assert(packed.get(40) == 31 && packed.get(3) == 9)
+	assert(packed.get(2) == 0 && packed.get(4) == 0 && packed.get(39) == 0 && packed.get(41) == 0)
+}

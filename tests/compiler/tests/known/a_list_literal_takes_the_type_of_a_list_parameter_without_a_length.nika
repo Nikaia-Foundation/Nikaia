@@ -1,0 +1,11 @@
+// Known defect: Bundle: a list literal is not measured against the type its place asks for (#5773)
+
+fn sum(items: ref Array[u32]) -> i64 sync {
+	let mut all = 0
+	for item in items { all = all + item as i64 }
+	return all
+}
+
+fn main() throws {
+	print(f"{sum([2147483648, 1])}\n")
+}

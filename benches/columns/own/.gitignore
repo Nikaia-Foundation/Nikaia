@@ -1,0 +1,8 @@
+# The bench is built in place by hand (the head of `src/main.nika`). No build
+# checks a lock or a ledger here, `scripts/ledgers.nika` does not list the
+# directory, so what a build leaves is not a record of anything.
+/target/
+/nikaia.lock
+/nikaia.contracts
+/nikaia.derived
+/nikaia.proofs

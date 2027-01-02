@@ -1,0 +1,74 @@
+// packages/columns/src/aside.nika
+//
+// **The values that do not fit their column** (ADR-body-table-v1 D3): a
+// column is as wide as nearly all of its values need, and the few that need
+// more stand here, each with its row. The place of such a value in the column
+// holds the width's highest number, the mark.
+//
+// The mark is also a value: a cell that holds it and whose row is not here
+// means that number itself. So a `bool` a bit wide is never looked for here,
+// since the list of a column whose values all fit is empty.
+
+/// The values too wide for their column, in rising order of their rows. The
+/// list is meant to be short: a value is found by halving, and one that is
+/// not the last by its row moves those behind it.
+struct Aside {
+	rows: Vec[u32],
+	values: Vec[u64],
+}
+
+impl Aside {
+	fn new() -> Aside sync {
+		return Aside { rows: [], values: [] }
+	}
+
+	fn is_empty(self) -> bool sync {
+		return self.rows.len() == 0
+	}
+
+	/// Where `row` stands in the list, or where it would be put.
+	fn place(self, row: i64) -> i64 sync {
+		let mut low = 0
+		let mut high = self.rows.len()
+		while low < high {
+			let middle = low + (high - low) / 2
+			if (self.rows[middle] as i64) < row { low = middle + 1 } else { high = middle }
+		}
+		return low
+	}
+
+	/// The value of `row`, `null` where none stands aside for it.
+	fn get(self, row: i64) -> u64? sync {
+		let at = self.place(row)
+		if at == self.rows.len() || (self.rows[at] as i64) != row { return null }
+		return self.values[at]
+	}
+
+	/// Keeps `value` for `row`, which has none yet and is a row 32 bits hold.
+	fn put(mut self, row: i64, value: u64) sync {
+		let at = self.place(row)
+		self.rows.insert(at, row as u32)
+		self.values.insert(at, value)
+	}
+
+	/// The bytes the list takes.
+	fn bytes(self) -> i64 sync {
+		return self.rows.len() * 4 + self.values.len() * 8
+	}
+}
+
+test "a value aside is found by its row, in whatever order they came" {
+	let mut aside = Aside()
+	assert(aside.is_empty() && aside.get(5) == null && aside.bytes() == 0)
+	aside.put(70, 700)
+	aside.put(5, 50)
+	aside.put(4000000000, 9)
+	aside.put(64, 640)
+	assert(!aside.is_empty())
+	assert((aside.get(5) ?? 0) == 50 && (aside.get(64) ?? 0) == 640)
+	assert((aside.get(70) ?? 0) == 700 && (aside.get(4000000000) ?? 0) == 9)
+	assert(aside.get(0) == null && aside.get(6) == null && aside.get(65) == null)
+	assert(aside.get(71) == null && aside.get(4000000001) == null)
+	// Four rows of 4 bytes and four values of 8.
+	assert(aside.bytes() == 48)
+}
