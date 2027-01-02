@@ -494,7 +494,7 @@ impl EmitState {
 				}
 				args = given.clone()
 				config = passed.clone()
-				callee = self.emit_call_callee(world, func).clone()
+				callee = self.emit_call_callee(world, func)
 				takes = self.takes_a_handle_at(world, func)
 				options = self.options_of(world, func)
 				let checked = self.emit_call_checked_callee(world, func)

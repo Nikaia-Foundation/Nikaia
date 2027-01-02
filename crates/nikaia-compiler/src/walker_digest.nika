@@ -477,7 +477,7 @@ fn walker_words_of_text(
 			while at < end && walker_word_byte(walker_byte(text, at)) {
 				at += 1
 			}
-			out.insert(walker_slice(text, from, at).clone())
+			out.insert(walker_slice(text, from, at))
 		} else {
 			at += 1
 		}
@@ -490,7 +490,7 @@ fn walker_item_words(file: ref WalkerFile, item: ref WalkerItem) -> collections:
 	for k in item.from..<item.to {
 		let token = file.tokens.get(k) ?? break
 		if token.kind == WALKER_WORD {
-			out.insert(walker_slice(file.text, token.start, token.end).clone())
+			out.insert(walker_slice(file.text, token.start, token.end))
 		} else if token.kind == WALKER_TEXT {
 			walker_words_of_text(file.text, token.start, token.end, out)
 		}
@@ -608,7 +608,7 @@ fn walker_renamed(
 			} else if within && word == "as" {
 				let now = walker_word(file, k + 1, to)
 				if now != "" && now != "_" {
-					out.entry(now).or_default().insert(walker_word(file, k - 1, to).clone())
+					out.entry(now).or_default().insert(walker_word(file, k - 1, to))
 				}
 			}
 		}
@@ -974,7 +974,7 @@ fn walker_rust_read(rust: ref WalkerRust, every: bool) -> WalkerRead? {
 				if k > 0
 					&& walker_mark(file, k - 1, item.to) == 58
 					&& walker_mark(file, k - 2, item.to) == 58 {
-					before = walker_word(file, k - 3, item.to).clone()
+					before = walker_word(file, k - 3, item.to)
 					if steps < 0 {
 						called.insert(name.clone())
 					}
@@ -1549,7 +1549,7 @@ impl SysrootHost for WalkerKeeper {
 
 test "a compiler named once is named again whatever is on the disk" {
 	let tmp = fs::scratch()
-	let root = tmp.path().clone()
+	let root = tmp.path()
 	let keeper = WalkerKeeper {}
 	let tried = walker_tried("true", "1", "", "one")
 	let changed = walker_tried("true", "2", "", "one")

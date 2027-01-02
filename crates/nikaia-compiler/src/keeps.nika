@@ -6293,7 +6293,7 @@ fn keeps_views_through_a_parameter(
 			let mut owner: String = ""
 			for each in args {
 				if contract.borrows.contains(view.text(each.name)) {
-					owner = view.text(each.ty.name).clone()
+					owner = view.text(each.ty.name)
 					through = signature.mutable.contains(view.text(each.name))
 						&& !each.ty.is_view
 						&& !each.ty.either

@@ -337,7 +337,7 @@ impl EmitState {
     pub(crate) fn emit_tail_built(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, node: &Expr) -> String {
         match node {
             Expr::StructLit { name, .. } => { let name = *name; unaliased_in(world.aliases, &emit_text(world, name)) },
-            Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); nikaia_std::block::Text::from(self.emit_call_callee(world, func).to_string()) },
+            Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); self.emit_call_callee(world, func) },
             _ => String::from(""),
         }
     }

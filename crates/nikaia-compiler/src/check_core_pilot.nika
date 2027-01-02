@@ -1712,7 +1712,7 @@ fn check_core_a_mut_parameter_given_away[H: CheckHost](
 	// place, and what is handed back would be a view of that view, which no
 	// signature can name. The view is copied into a local first.
 	if ty.is_a_view() && what == "handed back" {
-		let notes: Vec[String] = [f"`mut {name}: {ty.shown()}` changes the caller's view in place, so handing it back hands back a view of the caller's view.".clone()]
+		let notes: Vec[String] = [f"`mut {name}: {ty.shown()}` changes the caller's view in place, so handing it back hands back a view of the caller's view."]
 		let help: String = f"Take `{name}: {ty.shown()}` without `mut`, and walk a local of its own: `let mut at = {name}`, then `return at`."
 		state.findings.push(check_refusal(
 			"NK1131",

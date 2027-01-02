@@ -353,7 +353,7 @@ pub(crate) async fn lsp_publish<H: LspHost>(host: &H, path: &str, open: &collect
     let checked: fs::Path = std::path::PathBuf::from(path);
     let package = match nikaia_std::fs::path::parent(&(checked)) {
         None => nikaia_std::block::Text::from(path.to_string()),
-        Some(ref dir) => if alone { nikaia_std::block::Text::from(path.to_string()) } else { nikaia_std::block::Text::from(nikaia_std::fs::path::text_of(&(dir)).to_string()) },
+        Some(ref dir) => if alone { nikaia_std::block::Text::from(path.to_string()) } else { nikaia_std::fs::path::text_of(&(dir)) },
     };
     let found = host.diagnose(path, open, alone, false).found;
     let mut by_file: collections::BTreeMap<String, Vec<json::Value>> = collections::BTreeMap::new();

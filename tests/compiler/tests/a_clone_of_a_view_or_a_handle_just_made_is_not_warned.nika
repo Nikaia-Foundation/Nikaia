@@ -1,0 +1,33 @@
+// #4957: `NK1350` stays silent where the `.clone()` after a call is what makes
+// the value its own, where the result may be either kind of text, and where it
+// is a shared handle, whose `.clone()` is another one.
+struct Held {
+	name: String,
+	all: Vec[String],
+}
+
+fn name_of(held: Held) -> String { return held.name }
+
+fn either(text: String, own: bool) -> String {
+	if own { return f"own {text}" }
+	return text
+}
+
+fn handle() -> Shared[String] { return Shared(f"s{1}") }
+
+fn main() throws {
+	let mut held = Held { name: f"n{1}", all: [f"x{1}"] }
+	let name = name_of(held).clone()
+	let text = f"t{1}"
+	let other = either(text, false).clone()
+	held.name = f"m{2}"
+	println(f"{name} {other} {text} {held.name}")
+	let shared = handle().clone()
+	println(shared.bytes.len())
+	let first = held.all.first()?.clone() ?? "none"
+	println(first)
+	let list = [3, 1, 2]
+	let mut sorted = list.clone()
+	sorted.sort()
+	println(f"{sorted[0]} {list[0]}")
+}

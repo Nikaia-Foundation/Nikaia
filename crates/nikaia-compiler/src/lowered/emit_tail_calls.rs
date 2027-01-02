@@ -252,7 +252,7 @@ impl EmitState {
                 if walk.instance != (routed.is_some()) { return Ok(false); }
                 args = given.copy_owned();
                 config = passed.copy_owned();
-                callee = nikaia_std::block::Text::from(self.emit_call_callee(world, func).to_string());
+                callee = self.emit_call_callee(world, func);
                 takes = self.takes_a_handle_at(world, func);
                 options = self.options_of(world, func);
                 let checked = self.emit_call_checked_callee(world, func);

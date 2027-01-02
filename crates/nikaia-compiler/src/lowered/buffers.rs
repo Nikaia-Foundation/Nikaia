@@ -5424,7 +5424,7 @@ pub(crate) fn method_borrows_self(ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_
 
 pub(crate) fn receiver_type_name(receiver: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &BufferWalk) -> Option<String> {
     let written = match receiver_written_type(receiver, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    Some(nikaia_std::block::Text::from(last_segment(&written).to_string()))
+    Some(last_segment(&written))
 }
 
 pub(crate) fn one_own_method(receiver: &Expr, method: &str, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &BufferWalk) -> Option<String> {

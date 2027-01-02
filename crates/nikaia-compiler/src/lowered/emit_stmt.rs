@@ -1845,7 +1845,7 @@ impl EmitState {
                 buffers.push(b);
             }
         }
-        let name = nikaia_std::block::Text::from(emit_text(world, field).to_string());
+        let name = emit_text(world, field);
         let ats = match self.emit_held_field_at(world, named, &name, self.emit_stmt_held_place(&walk, &scope.function, at, &root), &buffers) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
         let handle = emit_keep_handle(&plan.count);
         let mut keeps: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);

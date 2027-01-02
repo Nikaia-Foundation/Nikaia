@@ -2825,7 +2825,7 @@ impl EmitState {
             }
             if self.emit_call_walks(world, func, &copy) {
                 let walker: String = match func {
-                    Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(emit_text(world, name).to_string()) },
+                    Expr::Variable(name, _) => { let name = *name; emit_text(world, name) },
                     _ => String::from(""),
                 };
                 if self.takes_a_function(&walker) {
@@ -2863,11 +2863,11 @@ impl EmitState {
         if config.len() == 1 && self.facts.placed_maps.contains(&node_key(func)) {
             let turned: &'static str = if self.facts.placed_in_turn.contains(&node_key(func)) { "_turn" } else { "" };
             let made: String = match func {
-                Expr::Variable(name, _) => { let name = *name; self.path(world, walk.trusting, walk.unpinned, &vec![nikaia_std::block::Text::from(emit_text(world, name).to_string()), String::from("new")]) },
+                Expr::Variable(name, _) => { let name = *name; self.path(world, walk.trusting, walk.unpinned, &vec![emit_text(world, name), String::from("new")]) },
                 Expr::Path(segments, _) if segments.len() >= 2 => {
                     let written = emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) });
                     let module: String = nikaia_std::block::Text::from(nikaia_std::index::or(*nikaia_std::index::get(&world.aliases, &written), || &written).to_string());
-                    let name = nikaia_std::block::Text::from(emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (1) as usize) }).to_string());
+                    let name = emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (1) as usize) });
                     nikaia_std::__nikaia_sized_format!([__nikaia_f0 = module, __nikaia_f1 = self.module_constructor(world, walk.trusting, walk.unpinned, &name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)
                 },
                 _ => String::from(""),
@@ -2891,7 +2891,7 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_call_slotted<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, func: &Expr, args: &[Expr], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
         let callee: String = match func {
-            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(emit_text(world, name).to_string()) },
+            Expr::Variable(name, _) => { let name = *name; emit_text(world, name) },
             _ => return Ok(false),
         };
         let slots = emit_slots_of(&self.own_contracts, &callee);
@@ -2961,7 +2961,7 @@ impl EmitState {
     pub(crate) fn a_copys_function_is_sure(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, func: &Expr) -> bool {
         let pair = match walk.specialising.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
         let called: String = match func {
-            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(emit_text(world, name).to_string()) },
+            Expr::Variable(name, _) => { let name = *name; emit_text(world, name) },
             _ => return false,
         };
         let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&walk.keep_function)) { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -2991,13 +2991,13 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_call_field_copy<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, func: &Expr, args: &[Expr], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
         let callee: String = match func {
-            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(emit_text(world, name).to_string()) },
+            Expr::Variable(name, _) => { let name = *name; emit_text(world, name) },
             _ => return Ok(false),
         };
         let slot = self.field_slot_of(world, &callee);
         if slot < 0 || slot >= args.len() as i64 { return Ok(false); }
         let binding: String = match unsafe { nikaia_std::proven::read(&args, (slot) as usize) } {
-            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(emit_text(world, name).to_string()) },
+            Expr::Variable(name, _) => { let name = *name; emit_text(world, name) },
             _ => return Ok(false),
         };
         let field: String = match match walk.field_names.get(nikaia_std::index::as_text(&binding)) {
@@ -3042,7 +3042,7 @@ impl EmitState {
             _ => return Ok(false),
         };
         let callee: String = match base {
-            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(emit_text(world, name).to_string()) },
+            Expr::Variable(name, _) => { let name = *name; emit_text(world, name) },
             _ => return Ok(false),
         };
         if !emit_generic_fn(world, &self.own_contracts, &callee) && !self.facts.filled_beside.contains(&node_key(base)) { return Ok(false); }
@@ -3056,7 +3056,7 @@ impl EmitState {
     }
     pub(crate) fn emit_call_name_types<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, base: &Expr, index: &Expr) -> Option<String> {
         let callee: String = match base {
-            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(emit_text(world, name).to_string()) },
+            Expr::Variable(name, _) => { let name = *name; emit_text(world, name) },
             _ => return None,
         };
         if !emit_generic_fn(world, &self.own_contracts, &callee) && !self.facts.filled_beside.contains(&node_key(base)) || self.facts.plain_bracket_calls.contains(&node_key(base)) || self.emit_filled_copy(world, &walk, &callee, base, index) != "" { return None; }
@@ -3078,14 +3078,14 @@ impl EmitState {
                 continue;
             }
             match part {
-                Expr::Variable(name, _) => { let name = *name; types.push_in(self.type_argument_named(nikaia_std::block::Text::from(emit_text(world, name).to_string()), host.overlaps_user_code()), nikaia_std::block::place::Block); },
+                Expr::Variable(name, _) => { let name = *name; types.push_in(self.type_argument_named(emit_text(world, name), host.overlaps_user_code()), nikaia_std::block::place::Block); },
                 Expr::Path(named, _) => { types.push_in(unaliased_in(world.aliases, &emit_arg_joined(world, named)), nikaia_std::block::place::Block); },
                 Expr::TypeArgument(ty, _) => { types.push_in(self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), ty, &EmitLifetimes::Elided), nikaia_std::block::place::Block); },
                 Expr::Field { base: of, name, .. } => {
                     let of = nikaia_std::boxed::open(of); let name = *name;
                     if self.reflected_field_type(world, &walk, of, name, "ty").is_none() { return None; }
                     let local: String = match of {
-                        Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(emit_text(world, symbol).to_string()) },
+                        Expr::Variable(symbol, _) => { let symbol = *symbol; emit_text(world, symbol) },
                         _ => return None,
                     };
                     let owner: String = match walk.reflected_owner(world, of) { Some(__nikaia_value) => __nikaia_value, None => return None };

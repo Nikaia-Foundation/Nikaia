@@ -773,7 +773,7 @@ fn emit_stream_steps_close(world: ref EmitWorld, steps: ref Vec[Expr]) -> String
 /// The name of a step of a chain, or `""`.
 fn emit_list_step_name(world: ref EmitWorld, step: ref Expr) -> String {
 	return match step {
-		Expr::MethodCall { method, .. } => emit_text(world, method).clone(),
+		Expr::MethodCall { method, .. } => emit_text(world, method),
 		else => "",
 	}
 }
@@ -1679,7 +1679,7 @@ impl EmitState {
 		// the call from before its arguments, so `f(f(x))` is
 		// `({ let a = f(x); f(a) })`.
 		let called: String = match func {
-			Expr::Variable(name, _) => emit_text(world, name).clone(),
+			Expr::Variable(name, _) => emit_text(world, name),
 			else => "",
 		}
 		if called != "" && self.emit_call_names_code_taken(function, called) {
@@ -1722,7 +1722,7 @@ impl EmitState {
 		args: ref Vec[Expr],
 	) -> Vec[i64]? {
 		let name: String = match func {
-			Expr::Variable(word, _) => emit_text(world, word).clone(),
+			Expr::Variable(word, _) => emit_text(world, word),
 			else => "",
 		}
 		if name == "" || !self.foreign_params.contains_key(name) {
@@ -2114,7 +2114,7 @@ impl EmitState {
 			return false
 		}
 		let word = match func {
-			Expr::Variable(name, _) => emit_text(world, name).clone(),
+			Expr::Variable(name, _) => emit_text(world, name),
 			else => return false,
 		}
 		let unlikely_side = if word == "@likely" {
@@ -8533,7 +8533,7 @@ impl EmitState {
 					if (self.facts.failing_through_calls.get(node_key(before)) ?? 0) != 0 {
 						return null
 					}
-					steps.push((before.clone(), emit_text(world, method).clone(), given.clone()))
+					steps.push((before.clone(), emit_text(world, method), given.clone()))
 				},
 				else => return null,
 			}
@@ -8804,7 +8804,7 @@ impl EmitState {
 						&& !carried.contains(emit_text(world, method)) {
 						return null
 					}
-					steps.push((before.clone(), emit_text(world, method).clone(), given.clone()))
+					steps.push((before.clone(), emit_text(world, method), given.clone()))
 				},
 				else => return null,
 			}

@@ -1464,7 +1464,7 @@ pub(crate) fn check_core_ops_a_pair_split(state: &mut CheckState, world: &CheckW
         names.push_in(if name.starts_with("__nikaia_tuple") { String::from("(…)") } else { nikaia_std::block::Text::from(name.to_string()) }, nikaia_std::block::place::Block);
     }
     let joined = nikaia_std::block::Text::from(names.join(", "));
-    let notes: Vec<String> = vec![nikaia_std::block::Text::from(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = (*unsafe { nikaia_std::proven::read(&handed, (0) as usize) }).shown()] 73 + nikaia_std::block::room(__nikaia_f0), "The place hands it one value, a `{}`, and a lambda takes what it is handed.", __nikaia_f0).to_string())];
+    let notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = (*unsafe { nikaia_std::proven::read(&handed, (0) as usize) }).shown()] 73 + nikaia_std::block::room(__nikaia_f0), "The place hands it one value, a `{}`, and a lambda takes what it is handed.", __nikaia_f0)];
     let help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = joined] 88 + nikaia_std::block::room(__nikaia_f0), "Take the tuple apart in the parameter, with brackets around the names: `fn(({})) {{ … }}`.", __nikaia_f0); #[allow(clippy::redundant_locals)] let notes = notes;
     state.findings.push(check_refusal("NK1101", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = names.len() as i64] 77, "This lambda takes {} arguments, but it is handed one tuple.", __nikaia_f0), notes, Some(help)));
 }

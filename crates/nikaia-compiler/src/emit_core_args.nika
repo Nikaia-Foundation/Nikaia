@@ -5730,7 +5730,7 @@ impl EmitState {
 			}
 			if self.emit_call_walks(world, func, copy) {
 				let walker: String = match func {
-					Expr::Variable(name, _) => emit_text(world, name).clone(),
+					Expr::Variable(name, _) => emit_text(world, name),
 					else => "",
 				}
 				// **A copy for a function handed in takes it as code**
@@ -5853,12 +5853,12 @@ impl EmitState {
 					world,
 					walk.trusting,
 					walk.unpinned,
-					[emit_text(world, name).clone(), "new"],
+					[emit_text(world, name), "new"],
 				),
 				Expr::Path(segments, _) if segments.len() >= 2 => {
 					let written = emit_text(world, segments[0])
 					let module: String = (world.aliases[written] ?? written).clone()
-					let name = emit_text(world, segments[1]).clone()
+					let name = emit_text(world, segments[1])
 					f"{module}::{self.module_constructor(world, walk.trusting, walk.unpinned, name)}"
 				},
 				else => "",
@@ -5936,7 +5936,7 @@ impl EmitState {
 		scope: ref EmitScope,
 	) -> bool sync throws {
 		let callee: String = match func {
-			Expr::Variable(name, _) => emit_text(world, name).clone(),
+			Expr::Variable(name, _) => emit_text(world, name),
 			else => return false,
 		}
 		let slots = emit_slots_of(self.own_contracts, callee)
@@ -6043,7 +6043,7 @@ impl EmitState {
 	) -> bool {
 		let pair = walk.specialising ?? return false
 		let called: String = match func {
-			Expr::Variable(name, _) => emit_text(world, name).clone(),
+			Expr::Variable(name, _) => emit_text(world, name),
 			else => return false,
 		}
 		let contract = self.own_contracts.functions.get(walk.keep_function) ?? return false
@@ -6096,7 +6096,7 @@ impl EmitState {
 		scope: ref EmitScope,
 	) -> bool sync throws {
 		let callee: String = match func {
-			Expr::Variable(name, _) => emit_text(world, name).clone(),
+			Expr::Variable(name, _) => emit_text(world, name),
 			else => return false,
 		}
 		let slot = self.field_slot_of(world, callee)
@@ -6104,7 +6104,7 @@ impl EmitState {
 			return false
 		}
 		let binding: String = match args[slot] {
-			Expr::Variable(name, _) => emit_text(world, name).clone(),
+			Expr::Variable(name, _) => emit_text(world, name),
 			else => return false,
 		}
 		let field: String = walk.field_names.get(binding)?.clone() ?? return false
@@ -6175,7 +6175,7 @@ impl EmitState {
 			else => return false,
 		}
 		let callee: String = match base {
-			Expr::Variable(name, _) => emit_text(world, name).clone(),
+			Expr::Variable(name, _) => emit_text(world, name),
 			else => return false,
 		}
 		if !emit_generic_fn(world, self.own_contracts, callee)
@@ -6218,7 +6218,7 @@ impl EmitState {
 		index: ref Expr,
 	) -> String? {
 		let callee: String = match base {
-			Expr::Variable(name, _) => emit_text(world, name).clone(),
+			Expr::Variable(name, _) => emit_text(world, name),
 			else => return null,
 		}
 		if !emit_generic_fn(world, self.own_contracts, callee)
@@ -6264,7 +6264,7 @@ impl EmitState {
 			}
 			match part {
 				Expr::Variable(name, _) => types.push(self.type_argument_named(
-					emit_text(world, name).clone(),
+					emit_text(world, name),
 					host.overlaps_user_code(),
 				)),
 				// A type of a module by its path, `f[raw::Block](…)`.
@@ -6287,7 +6287,7 @@ impl EmitState {
 						return null
 					}
 					let local: String = match of {
-						Expr::Variable(symbol, _) => emit_text(world, symbol).clone(),
+						Expr::Variable(symbol, _) => emit_text(world, symbol),
 						else => return null,
 					}
 					let owner: String = walk.reflected_owner(world, of) ?? return null

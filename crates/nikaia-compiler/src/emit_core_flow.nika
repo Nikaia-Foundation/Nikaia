@@ -3853,7 +3853,7 @@ fn emit_is_fatal(ledger: ref Ledger, error: String) -> bool {
 fn emit_join_receiver(world: ref EmitWorld, guarded: ref Expr) -> String {
 	return match guarded {
 		Expr::MethodCall { receiver, config, .. } => match receiver {
-			Expr::Variable(name, _) if config.len() == 0 => emit_text(world, name).clone(),
+			Expr::Variable(name, _) if config.len() == 0 => emit_text(world, name),
 			else => "",
 		},
 		else => "",

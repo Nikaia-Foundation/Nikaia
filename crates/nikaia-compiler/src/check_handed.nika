@@ -1084,7 +1084,7 @@ fn check_handed_c_owned(mut state: CheckState, world: ref CheckWorld) sync {
 					if declared.node.ret_grown != null {
 						grown.insert(name.clone())
 					}
-					released.insert(name, world.here.text(release).clone())
+					released.insert(name, world.here.text(release))
 				}
 			},
 			else => {},
@@ -1542,7 +1542,7 @@ fn check_handed_c_parameter(
 				}
 				let arg = args[at]
 				return (
-					world.here.text(arg.name).clone(),
+					world.here.text(arg.name),
 					is_public,
 					(arg.ty.is_view && !arg.ty.is_mut) || check_handed_c_lent(world, callee, at),
 				)

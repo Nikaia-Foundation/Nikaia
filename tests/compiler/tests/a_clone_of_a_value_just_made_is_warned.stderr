@@ -1,0 +1,48 @@
+warning[NK1350]: `.clone()` copies a value that was only just made.
+   --> tests/a_clone_of_a_value_just_made_is_warned.nika:22:15
+    |
+ 22 | 	let a = note(f"line {n}".clone())
+    |               ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Nothing else holds the value, so it can be handed on itself.
+    = help: Delete `.clone()`.
+warning[NK1350]: `.clone()` copies a value that was only just made.
+   --> tests/a_clone_of_a_value_just_made_is_warned.nika:23:15
+    |
+ 23 | 	let b = note(make().clone())
+    |               ^^^^^^^^^^^^^^
+    |
+    = note: Nothing else holds the value, so it can be handed on itself.
+    = help: Delete `.clone()`.
+warning[NK1350]: `.clone()` copies a value that was only just made.
+   --> tests/a_clone_of_a_value_just_made_is_warned.nika:25:10
+    |
+ 25 | 	let c = Note { text: make() }.clone()
+    |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Nothing else holds the value, so it can be handed on itself.
+    = help: Delete `.clone()`.
+warning[NK1350]: `.clone()` copies a value that was only just made.
+   --> tests/a_clone_of_a_value_just_made_is_warned.nika:26:10
+    |
+ 26 | 	let d = [make(), f"{n}"].clone()
+    |          ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Nothing else holds the value, so it can be handed on itself.
+    = help: Delete `.clone()`.
+warning[NK1350]: `.clone()` copies a value that was only just made.
+   --> tests/a_clone_of_a_value_just_made_is_warned.nika:27:10
+    |
+ 27 | 	let e = a.shown().clone()
+    |          ^^^^^^^^^^^^^^^^^
+    |
+    = note: Nothing else holds the value, so it can be handed on itself.
+    = help: Delete `.clone()`.
+warning[NK1350]: `.clone()` copies a value that was only just made.
+   --> tests/a_clone_of_a_value_just_made_is_warned.nika:28:10
+    |
+ 28 | 	let f = make().replace("h", "H").clone()
+    |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Nothing else holds the value, so it can be handed on itself.
+    = help: Delete `.clone()`.

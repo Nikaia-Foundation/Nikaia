@@ -1017,7 +1017,7 @@ impl TypesWalk {
 		let map = types_root(types, later.of)
 		let key = takes.get(0)?.clone() ?? throw RowsFault::NoSuchType { type: map }
 		let value = takes.get(1)?.clone() ?? throw RowsFault::NoSuchType { type: map }
-		let name = types_head(types, texts, map).clone()
+		let name = types_head(types, texts, map)
 		match does {
 			TypesIndex::Changes => {
 				self.refuse(later.row, TypeFault::MapChanged)

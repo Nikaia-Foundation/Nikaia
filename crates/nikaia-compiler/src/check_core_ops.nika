@@ -2764,7 +2764,7 @@ fn check_core_ops_a_pair_split(
 		names.push(if name.starts_with("__nikaia_tuple") { "(…)" } else { name.clone() })
 	}
 	let joined = names.join(", ")
-	let notes: Vec[String] = [f"The place hands it one value, a `{handed[0].shown()}`, and a lambda takes what it is handed.".clone()]
+	let notes: Vec[String] = [f"The place hands it one value, a `{handed[0].shown()}`, and a lambda takes what it is handed."]
 	let help: String = f"Take the tuple apart in the parameter, with brackets around the names: `fn(({joined})) {{ … }}`."
 	state.findings.push(check_refusal(
 		"NK1101",

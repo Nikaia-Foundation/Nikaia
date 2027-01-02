@@ -320,7 +320,7 @@ impl EmitState {
 			param.bounds.iter().any(fn(one) {
 				self.keeping_traits.contains(emit_text(world, one))
 			})
-		}).map(fn(param) { emit_text(world, param.name).clone() }).collect()
+		}).map(fn(param) { emit_text(world, param.name) }).collect()
 	}
 
 	/// **A type's own declaration leaves a bound with a lifetime out** (#5050):
@@ -1296,7 +1296,7 @@ impl EmitState {
 					Item::Fn { name, ret_type, can_throw, .. } => {
 						let named: String = match name {
 							null => "",
-							n => emit_text(world, n).clone(),
+							n => emit_text(world, n),
 						}
 						if can_throw && named == "next" {
 							throws_ = true
@@ -1579,7 +1579,7 @@ impl EmitState {
 			Item::Fn { args, .. } => {
 				return args.iter().filter(fn(arg) {
 					arg.keep && arg.ty.code == null && self.carries_a_view(world, arg.ty)
-				}).map(fn(arg) { emit_text(world, arg.name).clone() }).collect()
+				}).map(fn(arg) { emit_text(world, arg.name) }).collect()
 			},
 			else => return collections::BTreeSet(),
 		}
@@ -1712,7 +1712,7 @@ impl EmitState {
 		let mut from_names: Vec[String] = []
 		if !foreign {
 			for source in method.ret_from {
-				from_names.push(emit_text(world, source).clone())
+				from_names.push(emit_text(world, source))
 			}
 			// **What a `mut` parameter receives views the parameter its `from`
 			// names** (ADR-views-v5 D32): `mut out: Vec[E] from n` shares the
@@ -1720,7 +1720,7 @@ impl EmitState {
 			for arg in method.args {
 				if arg.mutable {
 					let source = arg.from_param ?? continue
-					from_names.push(emit_text(world, source).clone())
+					from_names.push(emit_text(world, source))
 				}
 			}
 		}
@@ -1971,7 +1971,7 @@ impl EmitState {
 		host: ref H,
 		method: ref TraitMethod,
 	) sync {
-		let name = emit_text(world, method.name).clone()
+		let name = emit_text(world, method.name)
 		let result = method.ret_type?.clone() ?? return
 		let mut element: String = "u8"
 		if result.generics.len() > 0 {
@@ -2088,7 +2088,7 @@ impl EmitState {
 		declarations: ref Vec[Spanned[TraitMethod]],
 		method: ref TraitMethod,
 	) sync {
-		let name = emit_text(world, method.name).clone()
+		let name = emit_text(world, method.name)
 		let result = method.ret_type?.clone() ?? return
 		let mut element: String = "u8"
 		if result.generics.len() > 0 {

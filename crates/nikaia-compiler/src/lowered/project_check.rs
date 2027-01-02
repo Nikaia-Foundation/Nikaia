@@ -568,7 +568,7 @@ pub(crate) fn project_check_names(dir: &std::path::Path) -> collections::BTreeSe
         Ok(value) => value,
         Err(_error) => { return collections::BTreeSet::new(); },
     };
-    names.iter().map(|name| { nikaia_std::block::Text::from(nikaia_std::fs::path::text_of(&(name)).to_string()) }).collect()
+    names.iter().map(|name| { nikaia_std::fs::path::text_of(&(name)) }).collect()
 }
 
 pub(crate) fn project_check_entry(src: &std::path::Path) -> Option<fs::Path> {

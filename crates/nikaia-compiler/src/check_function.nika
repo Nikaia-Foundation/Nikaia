@@ -219,7 +219,7 @@ fn check_function_compared(
 fn check_function_declared(file: ref ParsedView, generics: ref Vec[GenericParam]) -> Vec[String] {
 	let mut out: Vec[String] = []
 	for g in generics {
-		out.push(file.text(g.name).clone())
+		out.push(file.text(g.name))
 	}
 	return out
 }
@@ -229,8 +229,8 @@ fn check_function_declared(file: ref ParsedView, generics: ref Vec[GenericParam]
 fn check_function_taken(file: ref ParsedView, args: ref Vec[FnArg]) -> Vec[(String, String)] {
 	let mut out: Vec[(String, String)] = []
 	for arg in args {
-		let written = if arg.ty.generics.len() == 0 { file.text(arg.ty.name).clone() } else { "" }
-		out.push((file.text(arg.name).clone(), written))
+		let written = if arg.ty.generics.len() == 0 { file.text(arg.ty.name) } else { "" }
+		out.push((file.text(arg.name), written))
 	}
 	return out
 }
@@ -3287,9 +3287,9 @@ fn check_function_channel_items(mut state: CheckState) sync {
 /// The function a call names, with or without brackets, `""` for any other.
 fn check_function_callee(file: ref ParsedView, func: ref Expr) -> String {
 	return match func {
-		Expr::Variable(symbol, _) => file.text(symbol).clone(),
+		Expr::Variable(symbol, _) => file.text(symbol),
 		Expr::Index { base, .. } => match base {
-			Expr::Variable(symbol, _) => file.text(symbol).clone(),
+			Expr::Variable(symbol, _) => file.text(symbol),
 			else => "",
 		},
 		else => "",
@@ -3326,7 +3326,7 @@ fn check_function_handed_in_brackets(
 
 fn check_function_name_in(file: ref ParsedView, expr: ref Expr, mut out: Vec[String]) {
 	match expr {
-		Expr::Variable(symbol, _) => out.push(file.text(symbol).clone()),
+		Expr::Variable(symbol, _) => out.push(file.text(symbol)),
 		else => {},
 	}
 }
@@ -3489,7 +3489,7 @@ fn check_function_methods_through(
 								for g in head {
 									if parameters.contains(file.text(g.name))
 										&& check_function_bound_walks(file, g, body) {
-										walked.insert(file.text(g.name).clone())
+										walked.insert(file.text(g.name))
 									}
 								}
 							}
@@ -3574,8 +3574,8 @@ fn check_function_fields_of_parameters(
 					for g in generics {
 						if file.text(g.name) == written {
 							held.insert(
-								file.text(field.name).clone(),
-								file.text(target.generics[at].name).clone(),
+								file.text(field.name),
+								file.text(target.generics[at].name),
 							)
 						}
 						at += 1
@@ -3665,7 +3665,7 @@ fn check_function_bracketed(
 	let mut at = 0
 	for one in brackets {
 		if one.generics.len() == 0 && declared.contains(file.text(one.name)) {
-			held.insert(f"$of {value} {at}", file.text(one.name).clone())
+			held.insert(f"$of {value} {at}", file.text(one.name))
 		}
 		at += 1
 	}
@@ -3683,7 +3683,7 @@ fn check_function_handed_by_receiver(
 	mut through: collections::BTreeSet[String],
 ) {
 	let value: String = match receiver {
-		Expr::Variable(symbol, _) => file.text(symbol).clone(),
+		Expr::Variable(symbol, _) => file.text(symbol),
 		else => return,
 	}
 	for slot in check_walk_names(walks.get(f"$slot {callee}")?.clone() ?? "") {

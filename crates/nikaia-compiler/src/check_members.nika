@@ -540,7 +540,7 @@ impl CheckState {
 				span,
 				f"`{key}` carries no values, so `..` in `{key}(..)` has nothing to stand for.",
 				["`..` matches the values of a variant that has some."],
-				f"Write `{key}`.".clone(),
+				f"Write `{key}`.",
 			))
 			return
 		}

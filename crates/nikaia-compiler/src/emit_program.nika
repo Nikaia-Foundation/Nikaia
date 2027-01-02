@@ -218,7 +218,7 @@ impl EmitState {
 			else => return,
 		}
 		let parameter: String = match item.node {
-			Item::Fn { args, .. } => emit_text(world, args[slot].name).clone(),
+			Item::Fn { args, .. } => emit_text(world, args[slot].name),
 			else => return,
 		}
 		let mut copies: Vec[(String, Vec[FieldContract])] = []

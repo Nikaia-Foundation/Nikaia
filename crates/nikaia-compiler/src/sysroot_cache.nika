@@ -1386,7 +1386,7 @@ impl SysrootHost for SysrootTestHost {
 test "the lowering key follows text and compiler" {
 	let host = SysrootTestHost {}
 	let tmp = fs::scratch()
-	let files = [tmp.join("a.nika").path().clone()]
+	let files = [tmp.join("a.nika").path()]
 	fs::write("a.nika", tmp, "fn f() -> i64 sync { 1 }\n") catch { panic(f"{error}") }
 	let one = sysroot_lowered_key("c1", "m", files, host)
 	assert(one != null)

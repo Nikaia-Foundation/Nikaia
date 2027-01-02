@@ -576,7 +576,7 @@ impl EmitState {
 	fn emit_tail_built(ref self, world: ref EmitWorld, node: ref Expr) -> String sync {
 		return match node {
 			Expr::StructLit { name, .. } => unaliased_in(world.aliases, emit_text(world, name)),
-			Expr::Call { func, .. } => self.emit_call_callee(world, func).clone(),
+			Expr::Call { func, .. } => self.emit_call_callee(world, func),
 			else => "",
 		}
 	}

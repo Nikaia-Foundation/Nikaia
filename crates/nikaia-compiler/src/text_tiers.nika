@@ -300,7 +300,7 @@ fn tier_members_in(
 ) {
 	match pattern {
 		Pattern::Members { ty, .. } => {
-			out.insert(file.text(ty.name).clone())
+			out.insert(file.text(ty.name))
 		},
 		Pattern::Seq(parts) => {
 			for part in parts {

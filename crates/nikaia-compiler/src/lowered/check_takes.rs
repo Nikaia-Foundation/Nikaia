@@ -2177,7 +2177,10 @@ impl CheckState {
         }
         let name = match receiver {
             Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(&symbol).to_string()) },
-            _ => return,
+            _ => {
+                self.a_clone_of_a_value_just_made(world, expr, receiver, copy, at);
+                return;
+            },
         };
         let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return };
         if !clone_of_a_let(&local) || !self.flow.clone_owners.contains(&local.id) || local.view_of != "" || local.lent || local.ty.is_a_view() || self.lent_here(&name) || !self.takes_away(world, &local.ty) { return; }
@@ -2186,6 +2189,29 @@ impl CheckState {
         let node = id_of(expr) as i64;
         for held in self.flow.clones.iter() { if held.node == node { return; } }
         self.flow.clones.push(CheckClone { name, binding: Some(local.id), seq: self.read_seq, choices: self.branch.copy_owned(), node, span: at, edit: clone_deleted(world, expr, receiver) });
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline(never)]
+    pub(crate) fn a_clone_of_a_value_just_made(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, receiver: &Expr, copy: &Ty, at: Span) {
+        if !self.just_made(world, receiver) || self.flow.clones_needed.contains_key(&(id_of(expr) as i64)) || a_shared_handle(copy) || clone_holds_a_view(copy) || clone_of_the_unknown(copy) || clone_type_names_any(copy, &self.flow.copied_for) || !self.takes_away(world, copy) { return; }
+        self.a_needless_clone(at, String::from("`.clone()` copies a value that was only just made."), vec![String::from("Nothing else holds the value, so it can be handed on itself.")], String::from("Delete `.clone()`."), clone_deleted(world, expr, receiver));
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn just_made(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+        match value {
+            Expr::LitInterpolated { .. } => true,
+            Expr::ListLit { .. } | Expr::StructLit { .. } => true,
+            Expr::Call { func, .. } => {
+                let func = nikaia_std::boxed::open(func);
+                let key = match check_core_call_free_callee(world, func) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                if self.binding(&key).is_some() { return false; }
+                gives_a_value_of_its_own(world, &key)
+            },
+            Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); gives_a_value_of_its_own(world, match self.facts.method_callees.get(&(id_of(receiver) as i64)) { Some(__nikaia_value) => __nikaia_value, None => return false }) },
+            _ => false,
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -3451,6 +3477,43 @@ pub(crate) fn clone_of_a_made_value(words: &parsing::InternerContext, value: &Ex
         {
             value = __nikaia_next;
         }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn a_shared_handle(ty: &Ty) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
+    match ty {
+        Ty::Named { name, .. } => name == "Shared" || name == "SharedMut" || name == "Locked",
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn gives_a_value_of_its_own(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> bool {
+    let contract = match ledger_function(world, key) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if !contract.borrows.is_empty() || contract.views_through || nikaia_std::list::contains(&contract.mixed, &"<result>") || clone_holds_a_view(result) || clone_of_the_unknown(result) || a_shared_handle(result) { return false; }
+    let mut parameters: collections::BTreeSet<String> = collections::BTreeSet::new();
+    parameters.extend(signature.type_params.iter().cloned());
+    if clone_type_names_any(result, &parameters) { return false; }
+    if world.own.functions.contains_key(nikaia_std::index::as_text(&key)) { return true; }
+    match result {
+        Ty::Named { name, args, .. } => args.is_empty() && (name == "String" || world.library.types.contains_key(nikaia_std::index::as_text(&name))),
+        _ => false,
     }
 }
 

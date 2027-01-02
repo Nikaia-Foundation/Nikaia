@@ -787,7 +787,7 @@ pub(crate) fn check_handed_c_owned(state: &mut CheckState, world: &CheckWorld<'_
                     let release = match declared.node.ret_released { Some(__nikaia_value) => __nikaia_value, None => continue };
                     let name = world.here.text(declared.node.name);
                     if declared.node.ret_grown.is_some() { grown.insert(nikaia_std::block::Text::from(name.to_string())); }
-                    released.insert(name, nikaia_std::block::Text::from(world.here.text(release).to_string()));
+                    released.insert(name, world.here.text(release));
                 }
             },
             _ => { },
@@ -1032,7 +1032,7 @@ pub(crate) fn check_handed_c_parameter(world: &CheckWorld<'_, '_, '_, '_, '_, '_
                 let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if world.here.text(named) != callee || ((at) as usize) >= args.len() { continue; }
                 let arg = unsafe { nikaia_std::proven::read(&args, (at) as usize) };
-                return Some((nikaia_std::block::Text::from(world.here.text(arg.name).to_string()), is_public, arg.ty.is_view && !arg.ty.is_mut || check_handed_c_lent(world, callee, at)));
+                return Some((world.here.text(arg.name), is_public, arg.ty.is_view && !arg.ty.is_mut || check_handed_c_lent(world, callee, at)));
             },
             _ => { },
         }

@@ -1423,7 +1423,7 @@ pub(crate) fn check_core_method_or_default(state: &mut CheckState, world: &Check
         return;
     }
     let shown = value.text();
-    state.findings.push(check_refusal("NK1102", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown, __nikaia_f1 = shown] 83 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`or_default` puts in the value `{}()` makes, but `{}` cannot be made with no arguments.", __nikaia_f0, __nikaia_f1), vec![String::from("`or_default` is offered where the map's value is a collection, `String`, a number, `bool`, or a struct every field of which has a default (ADR-collections-v4 D10).")], Some(nikaia_std::block::Text::from(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 72 + nikaia_std::block::room(__nikaia_f0), "Say what goes in: `or_insert_with(fn {{ {}(...) }})`, or `or_insert(value)`.", __nikaia_f0).to_string()))));
+    state.findings.push(check_refusal("NK1102", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown, __nikaia_f1 = shown] 83 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`or_default` puts in the value `{}()` makes, but `{}` cannot be made with no arguments.", __nikaia_f0, __nikaia_f1), vec![String::from("`or_default` is offered where the map's value is a collection, `String`, a number, `bool`, or a struct every field of which has a default (ADR-collections-v4 D10).")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 72 + nikaia_std::block::room(__nikaia_f0), "Say what goes in: `or_insert_with(fn {{ {}(...) }})`, or `or_insert(value)`.", __nikaia_f0))));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

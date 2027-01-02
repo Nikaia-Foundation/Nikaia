@@ -4155,7 +4155,7 @@ fn check_core_call_type_parameters_in(file: ref ParsedView, name: String) -> Vec
 				if file.text(called) == name {
 					let mut found: Vec[String] = []
 					for generic in generics {
-						found.push(file.text(generic.name).clone())
+						found.push(file.text(generic.name))
 					}
 					return found
 				}

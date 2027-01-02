@@ -344,7 +344,7 @@ impl CheckState {
             let count = check_simd_literal(rhs);
             if count < 0 || width > 0 && count >= width {
                 let written = if *op == BinaryOp::Shl { "<<" } else { ">>" };
-                self.findings.push(check_refusal("NK1299", at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = width] 82 + nikaia_std::block::room(__nikaia_f0), "A lane shift `{}` takes a constant count below the lane's {} bits.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::block::Text::from(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 98 + nikaia_std::block::room(__nikaia_f0), "Every lane of a `{}` is shifted by the same count, and a vector shifts by an immediate (ADR-377 D3).", __nikaia_f0).to_string())], Some(nikaia_std::block::Text::from(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unsafe { nikaia_std::proven::sub::<i64>(width, 1) }] 114, "Write the count as a literal from 0 to {}, or choose between shifted values with `simd::select`.", __nikaia_f0).to_string()))));
+                self.findings.push(check_refusal("NK1299", at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = width] 82 + nikaia_std::block::room(__nikaia_f0), "A lane shift `{}` takes a constant count below the lane's {} bits.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 98 + nikaia_std::block::room(__nikaia_f0), "Every lane of a `{}` is shifted by the same count, and a vector shifts by an immediate (ADR-377 D3).", __nikaia_f0)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unsafe { nikaia_std::proven::sub::<i64>(width, 1) }] 114, "Write the count as a literal from 0 to {}, or choose between shifted values with `simd::select`.", __nikaia_f0))));
             }
             return Some(left.clone());
         }
@@ -366,7 +366,7 @@ impl CheckState {
         }
         for index in nikaia_std::index::or(indices, || vec![].into()) {
             if count > 0 && index >= count {
-                self.findings.push(check_refusal("NK1298", span, check_simd_shuffle_outside(two, index, count, on), vec![check_simd_shuffle_names(two, lanes)], Some(nikaia_std::block::Text::from(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = count] 42, "Write an index below {}.", __nikaia_f0).to_string()))));
+                self.findings.push(check_refusal("NK1298", span, check_simd_shuffle_outside(two, index, count, on), vec![check_simd_shuffle_names(two, lanes)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = count] 42, "Write an index below {}.", __nikaia_f0))));
                 return;
             }
         }

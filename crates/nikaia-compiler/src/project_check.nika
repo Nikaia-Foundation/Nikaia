@@ -1251,7 +1251,7 @@ pub trait ProjectCheckProjectHost {
 /// The names in `dir`, sorted; none where it does not read.
 fn project_check_names(dir: ref fs::Path) -> collections::BTreeSet[String] {
 	let names = fs::read_dir(dir, fs::Root::Anywhere) catch { return collections::BTreeSet() }
-	return names.iter().map(fn(name) { name.text_of().clone() }).collect()
+	return names.iter().map(fn(name) { name.text_of() }).collect()
 }
 
 /// The file the package itself is checked by: `src/main.nika`, or a library's

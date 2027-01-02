@@ -1423,7 +1423,7 @@ fn check_core_comptime_waits_for_a_copy(
 	let mut comptimes: Vec[String] = []
 	for param in check_core_comptime_fn_args(world, current) {
 		if param.is_comptime && !param.maybe_comptime {
-			comptimes.push(world.here.text(param.name).clone())
+			comptimes.push(world.here.text(param.name))
 		}
 	}
 	if comptimes.is_empty() {

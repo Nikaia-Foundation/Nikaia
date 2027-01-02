@@ -1010,7 +1010,7 @@ impl SysrootHost for SysrootTestHost {
 pub(crate) async fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let host = SysrootTestHost {  };
     let tmp = (match fs::scratch() { __nikaia_result => __nikaia_result? });
-    let files = vec![nikaia_std::fs::path::clone(&(nikaia_std::runtime::root_path(&(nikaia_std::runtime::root_join(&(tmp), std::path::Path::new(&(std::path::Path::new(&("a.nika")))))))))];
+    let files = vec![nikaia_std::runtime::root_path(&(nikaia_std::runtime::root_join(&(tmp), std::path::Path::new(&(std::path::Path::new(&("a.nika")))))))];
     match fs::write(std::path::Path::new(&("a.nika")), &tmp, "fn f() -> i64 sync { 1 }\n", false, true).await {
         Ok(_) => {},
         Err(error) => { panic(format!("{}", nikaia_std::text::escape_control(&format!("{}", error)))); },

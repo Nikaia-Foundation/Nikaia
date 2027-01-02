@@ -1647,7 +1647,7 @@ fn check_core_fold_form(
 			at,
 			f"`{owner}` expects `{role}` to hand back `{wanted}` or nothing, but it hands back `{have}`.",
 			["A fold's step and merge either hand back the accumulator or change their first argument in place and hand back nothing; the result type says which (ADR-372 D9)."],
-			f"Hand back the `{wanted}`, or change it in place and hand back nothing.".clone(),
+			f"Hand back the `{wanted}`, or change it in place and hand back nothing.",
 		))
 		return
 	}
@@ -1668,7 +1668,7 @@ fn check_core_fold_form(
 				at,
 				f"`{owner}` expects `{role}` to hand back `{wanted}`, or to change its first argument in place, but `{key}` does neither.",
 				["A fold's step and merge either hand back the accumulator or change their first argument in place and hand back nothing; the result type says which (ADR-372 D9)."],
-				f"Hand back the `{wanted}`, or take the first parameter as `mut`.".clone(),
+				f"Hand back the `{wanted}`, or take the first parameter as `mut`.",
 			))
 			return
 		}
@@ -2965,7 +2965,7 @@ fn check_core_fold_option(
 		at,
 		f"`par_fold`'s option `{written}:` expects `{wanted}`, but it is handed `{have}`.",
 		["`order:` says how the pieces' results are merged; `limit:` and `piece:` tune how many fold at once and how large a piece is."],
-		f"Hand `{written}:` a `{wanted}`.".clone(),
+		f"Hand `{written}:` a `{wanted}`.",
 	))
 }
 

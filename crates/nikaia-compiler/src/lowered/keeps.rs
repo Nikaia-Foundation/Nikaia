@@ -3218,7 +3218,7 @@ pub(crate) fn keeps_views_through_a_parameter(view: &ParsedView<'_, '_, '_, '_, 
             let mut owner: String = String::from("");
             for each in args.iter() {
                 if nikaia_std::list::contains(&contract.borrows, &view.text(each.name)) {
-                    owner = nikaia_std::block::Text::from(view.text(each.ty.name).to_string());
+                    owner = view.text(each.ty.name);
                     through = nikaia_std::list::contains(&signature.mutable, &view.text(each.name)) && !each.ty.is_view && !each.ty.either && !each.ty.is_nullable && keeps_a_tethered_type(&view.text(each.ty.name), ledger);
                     continue;
                 }

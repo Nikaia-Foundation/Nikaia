@@ -519,7 +519,7 @@ fn project_lower_walks[H: ProjectLowerHost](host: ref H, units: ref Vec[CheckUni
 		let at = at as i64
 		files.push(CheckWalked {
 			path: unit.path.clone(),
-			source: host.unit_source(at).clone(),
+			source: host.unit_source(at),
 			units: [host.unit_number(at)],
 			functions: host.unit_functions(at),
 		})

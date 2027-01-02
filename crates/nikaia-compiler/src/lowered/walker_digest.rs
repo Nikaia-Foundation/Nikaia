@@ -319,7 +319,7 @@ pub(crate) fn walker_words_of_text(text: &str, start: i64, end: i64, out: &mut c
         if walker_word_byte(walker_byte(text, at)) {
             let from = at;
             while at < end && walker_word_byte(walker_byte(text, at)) { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
-            out.insert(nikaia_std::block::Text::from(walker_slice(text, from, at).to_string()));
+            out.insert(walker_slice(text, from, at));
         } else { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
     }
 }
@@ -328,7 +328,7 @@ pub(crate) fn walker_item_words(file: &WalkerFile, item: &WalkerItem) -> collect
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for k in item.from..item.to {
         let token = match file.tokens.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => break };
-        if token.kind == WALKER_WORD { out.insert(nikaia_std::block::Text::from(walker_slice(&file.text, token.start, token.end).to_string())); } else if token.kind == WALKER_TEXT { walker_words_of_text(&file.text, token.start, token.end, &mut out); }
+        if token.kind == WALKER_WORD { out.insert(walker_slice(&file.text, token.start, token.end)); } else if token.kind == WALKER_TEXT { walker_words_of_text(&file.text, token.start, token.end, &mut out); }
     }
     out
 }
@@ -415,7 +415,7 @@ pub(crate) fn walker_renamed(files: &[WalkerFile]) -> collections::BTreeMap<Stri
             let word = walker_word(file, k, to);
             if word == "use" { within = true; } else if walker_mark(file, k, to) == 59 { within = false; } else if within && word == "as" {
                 let now = walker_word(file, unsafe { nikaia_std::proven::add::<i64>(k, 1) }, to);
-                if now != "" && now != "_" { out.entry(String::from(now)).or_default().insert(nikaia_std::block::Text::from(walker_word(file, unsafe { nikaia_std::proven::sub::<i64>(k, 1) }, to).to_string())); }
+                if now != "" && now != "_" { out.entry(String::from(now)).or_default().insert(walker_word(file, unsafe { nikaia_std::proven::sub::<i64>(k, 1) }, to)); }
             }
         }
     }
@@ -663,7 +663,7 @@ pub(crate) fn walker_rust_read(rust: &WalkerRust, every: bool) -> Option<WalkerR
                 if path && !large && walker_mark(file, k.saturating_add(3), item.to) != 60 { continue; }
                 let mut before: String = String::from("");
                 if k > 0 && walker_mark(file, unsafe { nikaia_std::proven::sub::<i64>(k, 1) }, item.to) == 58 && walker_mark(file, unsafe { nikaia_std::proven::sub::<i64>(k, 2) }, item.to) == 58 {
-                    before = nikaia_std::block::Text::from(walker_word(file, unsafe { nikaia_std::proven::sub::<i64>(k, 3) }, item.to).to_string());
+                    before = walker_word(file, unsafe { nikaia_std::proven::sub::<i64>(k, 3) }, item.to);
                     if steps < 0 { called.insert(nikaia_std::block::Text::from(name.to_string())); }
                 }
                 if steps == 0 { continue; }
@@ -1095,7 +1095,7 @@ impl SysrootHost for WalkerKeeper {
 
 pub(crate) async fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let tmp = (match fs::scratch() { __nikaia_result => __nikaia_result? });
-    let root = nikaia_std::fs::path::clone(&(nikaia_std::runtime::root_path(&(tmp))));
+    let root = nikaia_std::runtime::root_path(&(tmp));
     let keeper = WalkerKeeper {  };
     let tried = walker_tried("true", "1", "", "one");
     let changed = walker_tried("true", "2", "", "one");

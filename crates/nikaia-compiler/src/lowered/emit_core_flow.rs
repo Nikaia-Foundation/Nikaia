@@ -1888,7 +1888,7 @@ pub(crate) fn emit_is_fatal(ledger: &Ledger, error: &str) -> bool {
 pub(crate) fn emit_join_receiver(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, guarded: &Expr) -> String {
     match guarded {
         Expr::MethodCall { receiver, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); match receiver {
-            Expr::Variable(name, _) if config.is_empty() => { let name = *name; nikaia_std::block::Text::from(emit_text(world, name).to_string()) },
+            Expr::Variable(name, _) if config.is_empty() => { let name = *name; emit_text(world, name) },
             _ => String::from(""),
         } },
         _ => String::from(""),
@@ -1977,8 +1977,8 @@ pub(crate) fn emit_catch_is_a_join(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_,
 pub(crate) fn emit_flow_operated(expr: &Expr) -> bool { matches!(expr, Expr::Binary { .. } | Expr::Unary { .. }) }
 
 pub(crate) fn emit_flow_typed_names(names: &[String], types: &[String]) -> Vec<String> {
-    names.iter().zip(types.iter()).map(|__nikaia_tuple142450| {
-        let (name, spelled) = __nikaia_tuple142450;
+    names.iter().zip(types.iter()).map(|__nikaia_tuple142442| {
+        let (name, spelled) = __nikaia_tuple142442;
         if ::core::convert::AsRef::<str>::as_ref(&(spelled)) == ::core::convert::AsRef::<str>::as_ref(&("_")) { nikaia_std::block::Text::from(name.to_string()) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = spelled] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1) }
     }).collect::<Vec<_>>()
 }

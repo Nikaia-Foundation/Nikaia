@@ -437,7 +437,7 @@ fn lsp_publish[H: LspHost](
 	let checked: fs::Path = path
 	let package = match checked.parent() {
 		null => path.clone(),
-		dir => if alone { path.clone() } else { dir.text_of().clone() },
+		dir => if alone { path.clone() } else { dir.text_of() },
 	}
 	let found = host.diagnose(path, open, alone, false).found
 	let mut by_file: collections::BTreeMap[String, Vec[json::Value]] = collections::BTreeMap()

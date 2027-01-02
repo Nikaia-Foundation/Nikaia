@@ -197,7 +197,7 @@ pub(crate) fn tier_members_in(pattern: &Pattern, file: &ParsedView<'_, '_, '_, '
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Pattern = '__nikaia_again: { return {
     match pattern {
-        Pattern::Members { ty, .. } => { out.insert(nikaia_std::block::Text::from(file.text(ty.name).to_string())); },
+        Pattern::Members { ty, .. } => { out.insert(file.text(ty.name)); },
         Pattern::Seq(parts) => { for part in parts.iter() { tier_members_in(&part.node, file, out); } },
         Pattern::Choice(parts) => { for part in parts.iter() { tier_members_in(&part.node, file, out); } },
         Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
@@ -452,8 +452,8 @@ pub(crate) fn text_may_be_lent(body: &Block, words: &parsing::InternerContext) -
     let lets = text_lets(body);
     for way in text_ways_out(body, words) {
         let lent = match way {
-            Expr::Variable(name, _) => { let name = *name; !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match lets.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple20575| {
-                let (bound, _) = __nikaia_tuple20575;
+            Expr::Variable(name, _) => { let name = *name; !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match lets.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple20567| {
+                let (bound, _) = __nikaia_tuple20567;
                 words.resolve(bound) == words.resolve(&name)
             }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
             Expr::Field { .. } => true,

@@ -271,7 +271,7 @@ pub(crate) async fn project_lower_walks<H: ProjectLowerHost>(host: &H, units: &[
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, unit) = __nikaia_item; 
         let at = at as i64;
-        files.push(CheckWalked { path: nikaia_std::block::Text::from(unit.path.to_string()), source: nikaia_std::block::Text::from(host.unit_source(at).to_string()), units: vec![host.unit_number(at)], functions: host.unit_functions(at) });
+        files.push(CheckWalked { path: nikaia_std::block::Text::from(unit.path.to_string()), source: host.unit_source(at), units: vec![host.unit_number(at)], functions: host.unit_functions(at) });
     } } } }
     all.written(&files).await?;
     all.indexed().await?;

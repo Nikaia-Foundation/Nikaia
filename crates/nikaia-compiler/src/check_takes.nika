@@ -4246,7 +4246,10 @@ impl CheckState {
 		}
 		let name = match receiver {
 			Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
-			else => return,
+			else => {
+				self.a_clone_of_a_value_just_made(world, expr, receiver, copy, at)
+				return
+			},
 		}
 		let local = self.binding(name) ?? return
 		// Only a `let`: a parameter is lent unless its body keeps it
@@ -4283,6 +4286,56 @@ impl CheckState {
 			span: at,
 			edit: clone_deleted(world, expr, receiver),
 		})
+	}
+
+	/// **A `.clone()` of a value that was only just made** (`NK1350`, #4957):
+	/// a text with holes, a literal, a call whose result is its own. No name
+	/// holds it, so nothing else can see what the copy is for. Not of a shared
+	/// handle, whose `.clone()` makes a second one, and not of a value that
+	/// may be, or hold, a view.
+	@inline(never)
+	fn a_clone_of_a_value_just_made(
+		ref mut self,
+		world: ref CheckWorld,
+		expr: ref Expr,
+		receiver: ref Expr,
+		copy: ref Ty,
+		at: Span,
+	) sync {
+		if !self.just_made(world, receiver)
+			|| self.flow.clones_needed.contains_key(id_of(expr) as i64)
+			|| a_shared_handle(copy)
+			|| clone_holds_a_view(copy)
+			|| clone_of_the_unknown(copy)
+			|| clone_type_names_any(copy, self.flow.copied_for)
+			|| !self.takes_away(world, copy) {
+			return
+		}
+		self.a_needless_clone(
+			at,
+			"`.clone()` copies a value that was only just made.",
+			["Nothing else holds the value, so it can be handed on itself."],
+			"Delete `.clone()`.",
+			clone_deleted(world, expr, receiver),
+		)
+	}
+
+	/// Whether `value` is made where it stands and is its own.
+	fn just_made(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		return match value {
+			Expr::LitInterpolated { .. } => true,
+			Expr::ListLit { .. } | Expr::StructLit { .. } => true,
+			Expr::Call { func, .. } => {
+				let key = check_core_call_free_callee(world, func) ?? return false
+				if self.binding(key) != null { return false }
+				gives_a_value_of_its_own(world, key)
+			},
+			Expr::MethodCall { receiver, .. } => gives_a_value_of_its_own(
+				world,
+				self.facts.method_callees.get(id_of(receiver) as i64) ?? return false,
+			),
+			else => false,
+		}
 	}
 
 	/// **A clone made to be changed is no last use** (#4360): `muts(u.clone())`
@@ -6236,6 +6289,44 @@ fn clone_of_a_made_value(words: ref parsing::InternerContext, value: ref Expr) -
 		Expr::ListRepeat { .. } => true,
 		Expr::StructLit { .. } => true,
 		Expr::Try(inner, _) => clone_of_a_made_value(words, inner),
+		else => false,
+	}
+}
+
+// Whether `ty` is a handle more than one name holds: its `.clone()` is another
+// handle and no copy.
+fn a_shared_handle(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Named { name, .. } => name == "Shared" || name == "SharedMut" || name == "Locked",
+		Ty::Nullable(inner) => a_shared_handle(inner),
+		else => false,
+	}
+}
+
+// **Whether the function `key` hands back a value of its own** (#4957), as its
+// contract says: no view of an argument, no text that may be either kind
+// (ADR-text-representation-v2 D22), and nothing its caller decides the type of.
+// A library's result is asked only where it is a type with no arguments, whose
+// parts could come from the receiver.
+fn gives_a_value_of_its_own(world: ref CheckWorld, key: String) -> bool sync {
+	let contract = ledger_function(world, key) ?? return false
+	let signature = contract.signature ?? return false
+	let result = signature.result ?? return false
+	if contract.borrows.len() > 0
+		|| contract.views_through
+		|| contract.mixed.contains("<result>")
+		|| clone_holds_a_view(result)
+		|| clone_of_the_unknown(result)
+		|| a_shared_handle(result) {
+		return false
+	}
+	let mut parameters: collections::BTreeSet[String] = collections::BTreeSet()
+	parameters.extend(signature.type_params.clone())
+	if clone_type_names_any(result, parameters) { return false }
+	if world.own.functions.contains_key(key) { return true }
+	return match result {
+		Ty::Named { name, args, .. } => args.len() == 0
+			&& (name == "String" || world.library.types.contains_key(name)),
 		else => false,
 	}
 }

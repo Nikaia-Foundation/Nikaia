@@ -916,7 +916,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             Some(__nikaia_it) => Some(__nikaia_it),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(RowsFault::NoSuchType { r#type: map }, &"in_a_map")) };
-        let name = nikaia_std::block::Text::from(types_head(&types, &texts, map)?.to_string());
+        let name = types_head(&types, &texts, map)?;
         match does {
             TypesIndex::Changes => {
                 self.refuse(later.row, TypeFault::MapChanged);

@@ -337,7 +337,7 @@ pub(crate) fn check_program_calls_between(state: &CheckState, world: &CheckWorld
                 Item::Fn { name, body, .. } => {
                     let name = *name;
                     let written = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    let caller = nikaia_std::block::Text::from(file.text(written).to_string());
+                    let caller = file.text(written);
                     if !state.walks_fields.contains_key(nikaia_std::index::as_text(&caller)) && !check_core_takes_a_field(world, &caller) { continue; }
                     for expr in visited_in_block(body) {
                         match expr {
@@ -639,7 +639,7 @@ impl CheckCopiesBeside {
             let mut keys: collections::BTreeSet<String> = collections::BTreeSet::new();
             if file.package == world.here.package {
                 for (key, _) in check_core_comptime_params_in(file) {
-                    out.names.insert(nikaia_std::block::Text::from(type_last_segment(&key).to_string()));
+                    out.names.insert(type_last_segment(&key));
                     if (at as i64) != world.here_at { keys.insert(nikaia_std::block::Text::from(key.to_string())); }
                 }
             }
@@ -924,11 +924,11 @@ pub(crate) fn check_program_slot_calls(state: &CheckState, world: &CheckWorld<'_
                         Expr::Call { func, args, .. } => {
                             let func = nikaia_std::boxed::open(func);
                             let callee: String = match func {
-                                Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.here.text(symbol).to_string()) },
+                                Expr::Variable(symbol, _) => { let symbol = *symbol; world.here.text(symbol) },
                                 Expr::Index { base, index, .. } => {
                                     let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
                                     let called = match base {
-                                        Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.here.text(symbol).to_string()) },
+                                        Expr::Variable(symbol, _) => { let symbol = *symbol; world.here.text(symbol) },
                                         _ => continue,
                                     };
                                     if check_core_a_held_type(world, index) && state.walks_fields.contains_key(nikaia_std::index::as_text(&called)) { check_program_slot_call(&mut out, &called, true); }

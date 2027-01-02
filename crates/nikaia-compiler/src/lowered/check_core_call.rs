@@ -2459,7 +2459,7 @@ pub(crate) fn check_core_call_type_parameters_in(file: &ParsedView<'_, '_, '_, '
                 let called = match written { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if file.text(called) == name {
                     let mut found: Vec<String> = vec![];
-                    found.reserve(generics.iter().size_hint().0); for generic in generics.iter() { found.push(nikaia_std::block::Text::from(file.text(generic.name).to_string())); }
+                    found.reserve(generics.iter().size_hint().0); for generic in generics.iter() { found.push(file.text(generic.name)); }
                     return Some(found);
                 }
             },

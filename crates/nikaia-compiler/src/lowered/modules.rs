@@ -1279,7 +1279,7 @@ pub(crate) async fn modules_package_at<H: ModulesHost>(entry: &std::path::Path, 
             Some(__nikaia_it) => Some(nikaia_std::fs::path::text_of(&(__nikaia_it))),
             None => None,
         }, || "".into()) == "nika"
-    }).map(|name| { nikaia_std::block::Text::from(nikaia_std::fs::path::text_of(&(name)).to_string()) }).collect();
+    }).map(|name| { nikaia_std::fs::path::text_of(&(name)) }).collect();
     for key in open.keys() {
         let held: fs::Path = std::path::PathBuf::from(key);
         let parent = match nikaia_std::fs::path::parent(&(held)) { Some(__nikaia_value) => __nikaia_value, None => continue };

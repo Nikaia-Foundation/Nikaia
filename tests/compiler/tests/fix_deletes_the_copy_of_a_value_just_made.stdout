@@ -1,0 +1,21 @@
+TMP/main.nika:15: NK1350: deleted `.clone()`
+TMP/main.nika:16: NK1350: deleted `.clone()`
+line 3 hi
+struct Note {
+	text: String,
+}
+
+fn make() -> String {
+	let mut g = String()
+	g.push_str("hi")
+	return g
+}
+
+fn note(text: String) -> Note { return Note { text: text } }
+
+fn main() throws {
+	let n = 3
+	let a = note(f"line {n}")
+	let b = note(make())
+	println(f"{a.text} {b.text}")
+}

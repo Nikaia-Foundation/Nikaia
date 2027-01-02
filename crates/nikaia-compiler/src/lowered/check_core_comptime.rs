@@ -875,7 +875,7 @@ pub(crate) fn check_core_comptime_waits_for_a_copy(state: &CheckState, world: &C
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return false };
     let mut comptimes: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for param in check_core_comptime_fn_args(world, &current) { if param.is_comptime && !param.maybe_comptime { comptimes.push_in(nikaia_std::block::Text::from(world.here.text(param.name).to_string()), nikaia_std::block::place::Block); } }
+    for param in check_core_comptime_fn_args(world, &current) { if param.is_comptime && !param.maybe_comptime { comptimes.push_in(world.here.text(param.name), nikaia_std::block::place::Block); } }
     if comptimes.is_empty() { return false; }
     for read in check_visit_preorder(value) {
         match read {

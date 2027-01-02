@@ -471,7 +471,7 @@ impl EmitState {
     }
     pub(crate) fn emit_held_fields(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, named: Option<collections::BTreeMap<String, (i64, bool)>>, place: Option<(i64, bool)>, buffers: &[i64], packed: bool) -> Option<String> {
         let name = match value {
-            Expr::StructLit { name, .. } => { let name = *name; nikaia_std::block::Text::from(emit_text(world, name).to_string()) },
+            Expr::StructLit { name, .. } => { let name = *name; emit_text(world, name) },
             _ => return None,
         };
         if named.is_none() && place.is_none() { return None; }
@@ -560,7 +560,7 @@ pub(crate) fn emit_keeps_received_on(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if emit_text(world, method) != "recv" || !args.is_empty() { return None; }
             return match receiver {
-                Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(emit_text(world, name).to_string())) },
+                Expr::Variable(name, _) => { let name = *name; Some(emit_text(world, name)) },
                 _ => None,
             };
         },

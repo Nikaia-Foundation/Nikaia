@@ -114,7 +114,7 @@ impl EmitState {
             _ => return Ok(()),
         };
         let parameter: String = match &item.node {
-            Item::Fn { args, .. } => nikaia_std::block::Text::from(emit_text(world, (&args[(slot) as usize]).name).to_string()),
+            Item::Fn { args, .. } => emit_text(world, (&args[(slot) as usize]).name),
             _ => return Ok(()),
         };
         let mut copies: Vec<(String, Vec<FieldContract>)> = nikaia_std::block::list(nikaia_std::block::place::Block);

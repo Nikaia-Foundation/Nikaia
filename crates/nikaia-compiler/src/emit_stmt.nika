@@ -3622,7 +3622,7 @@ impl EmitState {
 				buffers.push(b)
 			}
 		}
-		let name = emit_text(world, field).clone()
+		let name = emit_text(world, field)
 		let ats = self.emit_held_field_at(
 			world,
 			named,

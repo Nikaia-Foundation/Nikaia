@@ -465,8 +465,8 @@ impl CheckState {
 					"NK1299",
 					at,
 					f"A lane shift `{written}` takes a constant count below the lane's {width} bits.",
-					[f"Every lane of a `{shown}` is shifted by the same count, and a vector shifts by an immediate (ADR-377 D3).".clone()],
-					f"Write the count as a literal from 0 to {width - 1}, or choose between shifted values with `simd::select`.".clone(),
+					[f"Every lane of a `{shown}` is shifted by the same count, and a vector shifts by an immediate (ADR-377 D3)."],
+					f"Write the count as a literal from 0 to {width - 1}, or choose between shifted values with `simd::select`.",
 				))
 			}
 			return left.clone()
@@ -514,7 +514,7 @@ impl CheckState {
 					span,
 					check_simd_shuffle_outside(two, index, count, on),
 					[check_simd_shuffle_names(two, lanes)],
-					f"Write an index below {count}.".clone(),
+					f"Write an index below {count}.",
 				))
 				return
 			}

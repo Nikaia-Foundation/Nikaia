@@ -493,7 +493,7 @@ fn check_program_calls_between(
 			match item.node {
 				Item::Fn { name, body, .. } => {
 					let written = name ?? continue
-					let caller = file.text(written).clone()
+					let caller = file.text(written)
 					if !state.walks_fields.contains_key(caller)
 						&& !check_core_takes_a_field(world, caller) {
 						continue
@@ -957,7 +957,7 @@ impl CheckCopiesBeside {
 			let mut keys: collections::BTreeSet[String] = collections::BTreeSet()
 			if file.package == world.here.package {
 				for (key, _) in check_core_comptime_params_in(file) {
-					out.names.insert(type_last_segment(key).clone())
+					out.names.insert(type_last_segment(key))
 					if at as i64 != world.here_at {
 						keys.insert(key.clone())
 					}
@@ -1331,13 +1331,12 @@ fn check_program_slot_calls(
 					match expr {
 						Expr::Call { func, args, .. } => {
 							let callee: String = match func {
-								Expr::Variable(symbol, _) => world.here.text(symbol).clone(),
+								Expr::Variable(symbol, _) => world.here.text(symbol),
 								// `read[p.ty](…)`, the type in the brackets.
 								Expr::Index { base, index, .. } => {
 									let called = match base {
 										Expr::Variable(symbol, _) => world.here
-											.text(symbol)
-											.clone(),
+											.text(symbol),
 										else => continue,
 									}
 									if check_core_a_held_type(world, index)

@@ -1,0 +1,26 @@
+// #4957: `nikaia fix` deletes the `.clone()` of a value that was only just
+// made; the program then checks without a warning and prints the same.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let file = f"{tmp.path().to_text()}/main.nika"
+	fs::write(
+		"main.nika",
+		tmp,
+		"struct Note {\n\ttext: String,\n}\n\nfn make() -> String {\n\tlet mut g = String()\n\tg.push_str(\"hi\")\n\treturn g\n}\n\nfn note(text: String) -> Note { return Note { text: text } }\n\nfn main() throws {\n\tlet n = 3\n\tlet a = note(f\"line {n}\".clone())\n\tlet b = note(make().clone())\n\tprintln(f\"{a.text} {b.text}\")\n}\n",
+	)
+	for words in [["fix", file.clone()], ["run", file]] {
+		let done = process::command(toolchain(), words).run()
+		print(f"{done.stdout}{done.stderr}".replace(tmp.path().to_text(), "TMP"))
+	}
+	print(fs::read_to_string("main.nika", tmp))
+}

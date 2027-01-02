@@ -1,0 +1,30 @@
+// #4957: `NK1350` names the `.clone()` of a value that was only just made: a
+// text with holes, a call's result, a struct or a list literal, a method's
+// text. Nothing else holds it.
+struct Note {
+	text: String,
+}
+
+impl Note {
+	fn shown(ref self) -> String { return f"<{self.text}>" }
+}
+
+fn make() -> String {
+	let mut g = String()
+	g.push_str("hi")
+	return g
+}
+
+fn note(text: String) -> Note { return Note { text: text } }
+
+fn main() throws {
+	let n = 3
+	let a = note(f"line {n}".clone())
+	let b = note(make().clone())
+	println(f"{a.text} {b.text}")
+	let c = Note { text: make() }.clone()
+	let d = [make(), f"{n}"].clone()
+	let e = a.shown().clone()
+	let f = make().replace("h", "H").clone()
+	println(f"{c.text} {d.len()} {e} {f}")
+}

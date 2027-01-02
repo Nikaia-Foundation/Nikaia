@@ -178,7 +178,7 @@ impl EmitState {
         } } } }
         spelled
     }
-    pub(crate) fn emit_item_feeding(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, generics: &[GenericParam]) -> collections::BTreeSet<String> { generics.iter().filter(move |&param| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match param.bounds.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { self.keeping_traits.contains(nikaia_std::index::as_text(&(emit_text(world, *one)))) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }).map(move |param| { nikaia_std::block::Text::from(emit_text(world, param.name).to_string()) }).collect() }
+    pub(crate) fn emit_item_feeding(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, generics: &[GenericParam]) -> collections::BTreeSet<String> { generics.iter().filter(move |&param| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match param.bounds.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { self.keeping_traits.contains(nikaia_std::index::as_text(&(emit_text(world, *one)))) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }).map(move |param| { emit_text(world, param.name) }).collect() }
     pub(crate) fn emit_item_declared_bounds(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, generics: &[GenericParam]) -> Vec<GenericParam> {
         let mut out: Vec<GenericParam> = vec![];
         out.reserve(generics.iter().size_hint().0); for param in generics.iter() {
@@ -665,7 +665,7 @@ impl EmitState {
                         let can_throw = *can_throw; let name = *name;
                         let named: String = match name {
                             None => String::from(""),
-                            Some(n) => nikaia_std::block::Text::from(emit_text(world, n).to_string()),
+                            Some(n) => emit_text(world, n),
                         };
                         if can_throw && named == "next" { throws_ = true; }
                         match ret_type {
@@ -800,7 +800,7 @@ impl EmitState {
     }
     pub(crate) fn emit_item_kept_views(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, method: &Item) -> collections::BTreeSet<String> {
         match method {
-            Item::Fn { args, .. } => { return args.iter().filter(move |&arg| { arg.keep && (*arg.ty.code).is_none() && self.carries_a_view(world, &arg.ty) }).map(move |arg| { nikaia_std::block::Text::from(emit_text(world, arg.name).to_string()) }).collect(); },
+            Item::Fn { args, .. } => { return args.iter().filter(move |&arg| { arg.keep && (*arg.ty.code).is_none() && self.carries_a_view(world, &arg.ty) }).map(move |arg| { emit_text(world, arg.name) }).collect(); },
             _ => return collections::BTreeSet::new(),
         }
     }
@@ -867,12 +867,12 @@ impl EmitState {
         if !foreign {
             from_names.reserve_in(method.ret_from.iter().size_hint().0, nikaia_std::block::place::Block); for source in method.ret_from.iter() {
                 let source = *source;
-                from_names.push_in(nikaia_std::block::Text::from(emit_text(world, source).to_string()), nikaia_std::block::place::Block);
+                from_names.push_in(emit_text(world, source), nikaia_std::block::place::Block);
             }
             for arg in method.args.iter() {
                 if arg.mutable {
                     let source = match arg.from_param { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    from_names.push_in(nikaia_std::block::Text::from(emit_text(world, source).to_string()), nikaia_std::block::place::Block);
+                    from_names.push_in(emit_text(world, source), nikaia_std::block::place::Block);
                 }
             }
         }
@@ -988,7 +988,7 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[inline(always)]
     pub(crate) fn emit_item_extern_run<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, method: &TraitMethod) {
-        let name = nikaia_std::block::Text::from(emit_text(world, method.name).to_string());
+        let name = emit_text(world, method.name);
         let result = match match method.ret_type.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -1067,7 +1067,7 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[inline(always)]
     pub(crate) fn emit_item_extern_owned<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, declarations: &[Spanned<TraitMethod>], method: &TraitMethod) {
-        let name = nikaia_std::block::Text::from(emit_text(world, method.name).to_string());
+        let name = emit_text(world, method.name);
         let result = match match method.ret_type.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -1315,8 +1315,8 @@ impl EmitRustTexts {
 #[inline(always)]
 pub(crate) fn emit_rust_texts(contract: &FnContract, option: &str) -> Option<EmitRustTexts> {
     if !contract.rust_signature.contains("String") { return None; }
-    let __keep_86923 = nikaia_std::tether::Keep::new();
-    let read = match nikaia_std::grammar::parse(&**(&__keep_86923).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = contract.rust_signature] 20 + nikaia_std::block::room(__nikaia_f0), "pub trait Read {{ {}; }}", __nikaia_f0)), Rust::parse_file()) {
+    let __keep_86867 = nikaia_std::tether::Keep::new();
+    let read = match nikaia_std::grammar::parse(&**(&__keep_86867).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = contract.rust_signature] 20 + nikaia_std::block::room(__nikaia_f0), "pub trait Read {{ {}; }}", __nikaia_f0)), Rust::parse_file()) {
         Ok(value) => value,
         Err(_error) => { return None; },
     };

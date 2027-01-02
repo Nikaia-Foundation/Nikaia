@@ -8118,7 +8118,7 @@ fn method_borrows_self(ask: ref BufferAsk, method: String, owner: String?) -> bo
 // `receiver_written_type` without its module, as a method's key ends in it.
 fn receiver_type_name(receiver: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> String? {
 	let written = receiver_written_type(receiver, ask, walk) ?? return null
-	return last_segment(written).clone()
+	return last_segment(written)
 }
 
 // The one method of this package a call of `method` on `receiver` can reach,

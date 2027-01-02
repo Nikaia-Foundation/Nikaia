@@ -399,7 +399,7 @@ impl CheckState {
 			span,
 			f"This shifts {article} `{ty}` by {written} places, and it has {width} bits.",
 			["A shift by a negative count, or by as many places as the type has bits or more, would stop the program, and here it's certain to happen."],
-			f"Shift by 0 to {last} places.".clone(),
+			f"Shift by 0 to {last} places.",
 		))
 	}
 

@@ -2154,7 +2154,7 @@ fn modules_package_at[H: ModulesHost](
 	let mut listed: collections::BTreeSet[String] = names.iter().filter(fn(name) {
 		(name.extension()?.text_of() ?? "") == "nika"
 	}).map(fn(name) {
-		name.text_of().clone()
+		name.text_of()
 	}).collect()
 	for key in open.keys() {
 		let held: fs::Path = key

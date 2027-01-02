@@ -2335,7 +2335,7 @@ fn check_core_method_or_default(
 		span,
 		f"`or_default` puts in the value `{shown}()` makes, but `{shown}` cannot be made with no arguments.",
 		["`or_default` is offered where the map's value is a collection, `String`, a number, `bool`, or a struct every field of which has a default (ADR-collections-v4 D10)."],
-		f"Say what goes in: `or_insert_with(fn {{ {shown}(...) }})`, or `or_insert(value)`.".clone(),
+		f"Say what goes in: `or_insert_with(fn {{ {shown}(...) }})`, or `or_insert(value)`.",
 	))
 }
 
