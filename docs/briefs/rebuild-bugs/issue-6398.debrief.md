@@ -1,0 +1,2 @@
+Fact: Lowering and lower-std | What a guard, a rule's value or a bound sees is decided by `grammar_values` in `check_grammar.nika`, and what the action sees by `bindings_of`, so a built-in that hands on inner names must be handled in both (2027-01-02, c2ffc46149).
+Fact: Lowering and lower-std | A labelled `span(..)` below a repeat or a choice ends in `NK1343` even without a guard, so probe a span change at the top level of a rule first (2027-01-02, c2ffc46149).

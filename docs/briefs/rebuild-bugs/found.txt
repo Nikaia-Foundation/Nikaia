@@ -1,0 +1,20 @@
+issue-6401: Found: a copy of `examples/fortunes` outside the repository, with the path to `packages/http` made absolute, does not build; whether the original does is unchecked: "`root` is a parameter of the `pub` function `this function`: a caller the compiler cannot see chooses the value, so nothing here says what it holds." and "2 type errors"
+issue-6401: filed #6410
+issue-6398: Found: a labelled span inside a repeat or a choice does not compile, even without a guard: `entry rule one -> String = (s:span(digit) ",")+ -> { "ok" }` gives `error[NK1343]: Internal compiler error.` with `Rustc output: cannot find value `s` in this scope.`; since this fix, `(s:span("<" d:i64 ">") if(d < 5))+` gives `NK1343` too, for `d` and `s`, where a guard on `d` was refused with `NK1117` before
+issue-6398: Found: a guard on a name inside `text(..)` within a repeat or a choice does not compile: with `rule N -> i64 = d:digit+ -> { 3 }`, `entry rule one -> String = (s:text("<" d:N ">") if(d < 5))+ -> { "ok" }` gives `error[NK1343]: Internal compiler error.`
+issue-6398: Found: a guard that reads the span's own text does not compile: `entry rule one -> String = s:span(d:digit) if(s.text() == "1") -> { "ok" }` gives `error[NK1343]: Internal compiler error.`, while `if(s.start < s.end)` works
+issue-6398: filed #6414
+issue-6398: filed #6415
+issue-6398: filed #6416
+issue-6399: Found: a label on a group around one labelled element fails without a useful message, which my closing summary left out: with `rule WS = "" -> { }` and `rule N -> i64 = d:i64 -> { d }`, `entry rule one -> String = s:(d:N) -> { f"{d} {s}" }` gives `error: Expected ident.` at `1:1`, on `grammar G {`; cause not looked for, not compared with open issues
+issue-6399: filed #6417
+issue-6396: Found: a labelled `span(..)` below a repeat fails without any guard: `entry rule all -> i64 = (s:span(N) ";")+ eof -> { 7 }` gives `error[NK1343]: Internal compiler error.` with "cannot find value `s` in this scope"; `(s:span(d:N) if(d < 5) ";")+` therefore still fails
+issue-6396: Found: a labelled `bytes(..)` below a repeat fails without any guard: `entry rule all -> i64 = (s:bytes(N) ";")+ eof -> { 7 }` gives `error[NK1343]: Internal compiler error.` with "cannot find value `s` in this scope"; cause suspected, not traced: the action's prelude takes up names bound below a repeat (`emit_bytes_bindings`, and `emit_span_bindings` for `span`, in `emit_grammar.nika`)
+issue-6396: Found: a group as the item of `list` fails: `entry rule all -> i64 = rs:list((d:N if(d < 5)), ";") any* eof -> { 7 }` gives `error[NK1343]: Internal compiler error.` with "cannot find type `T` in this scope"
+issue-6396: Found: a `@stream` walk over `io::Stream::stdin()` panics on a row that does not match: `rule row = h:alpha1 ("<" digit+ ">")+ ";" -> { emit Item { word: f"{h}" } }` with the input `a<1><2>;b<3>;c<x>;` prints `a`, `b`, then "emit through the context itself while an `_each` parse runs: the value would be lost" (`context.rs:317`), on the old compiler too
+issue-6396: Found: `nikaia fmt` breaks a rule line over 100 columns between a group's `)` and its `+`: `… if(d < 5 && t != "a1"))` and on the next line `+ eof -> { 5 }`
+issue-6396: filed #6419
+issue-6396: filed #6420
+issue-6396: filed #6421
+issue-6396: filed #6422
+issue-6396: filed #6423
