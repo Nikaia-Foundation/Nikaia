@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1869] — 2027-01-02
+
+**A cast in a quoted condition is written as `x as i64`, not `…` (Fixes #5867)**
+- Messages and `--bounds` reports now write a cast as `x as i64` instead of `(…)`, and a struct's rule that contains a cast is also proved where the value is made in another file.
+
 ## [0.0.1868] — 2027-01-02
 
 **Builders' changes**
