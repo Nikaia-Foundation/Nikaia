@@ -1,0 +1,2 @@
+issue-6401: Found: a copy of `examples/fortunes` outside the repository, with the path to `packages/http` made absolute, does not build; whether the original does is unchecked: "`root` is a parameter of the `pub` function `this function`: a caller the compiler cannot see chooses the value, so nothing here says what it holds." and "2 type errors"
+issue-6401: filed #6410
