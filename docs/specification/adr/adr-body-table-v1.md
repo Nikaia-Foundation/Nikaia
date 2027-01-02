@@ -157,31 +157,45 @@ each one run of numbers of a fixed width.
 The shape and the extent take 16 bits each, the text and the start 32, the
 length 16: 14 bytes a row. A pass that goes through a body reads the first two.
 
-### D3 - A column is stored in one of three ways, chosen by how it is read and said once in the list of columns.
+### D3 - A column is stored in one of five ways, chosen by how it is read and said once in the list of columns.
 
 | Store | For | A row costs | A read by the row |
 | :--- | :--- | :--- | :--- |
-| *full* | a cell most rows have, and every cell of a few states | the width, one value of which says "open" | one index |
+| *full* | a number most rows have, and one of a few states | a byte or 32 bits, one value of which says "open" | one index |
+| *flags* | a yes or no | two bits, one for "filled" and one for "yes" | one word of each, and a shift |
+| *joined* | a yes or no, or one of a few states, asked together with others for one row | the bits of its codes and "open", beside the other cells of its group in one number | one index, a shift and a mask; a condition over several cells of the group is one comparison |
 | *marked* | a wide cell few rows have | a bit and a half, and the width for each filled row | a count of bits before the index |
-| *run* | a list | as *marked*, the value being where the stretch begins (D1) | as *marked* |
+| *run* | a list | its length and its items in one list of the column, and where it begins in a *full* or a *marked* column | as that column |
 
-* **A cell that is read by its row at any place is full.** Yes or no, and one
-  of a few states, take the next power of two of bits that holds their values
-  and "open": two for a `bool`, four for five states. A number most rows have
-  takes 32 bits and is read with one index. A count of bits costs more than
-  the memory it saves where nearly every pass asks: the first build of the
-  stores, with every column marked, read a made-up table of 100,000 rows in
-  60 instructions a cell where the plain form takes 11
-  ([`benches/columns`](../../../benches/columns/src/main.nika)).
+* **A cell that is read by its row at any place is full, flags or joined.** A
+  count of bits costs more than the memory it saves where nearly every pass
+  asks: the first build of the stores, with every column marked, read a
+  made-up table of 100,000 rows in 60 instructions a cell where the plain form
+  takes 11 ([`benches/columns`](../../../benches/columns/src/main.nika)).
+* **What is asked about many rows is flags, what is asked about one row is
+  joined.** In flags a word answers for 64 rows, and a condition over several
+  columns is an `and`, an `or` or a `not` of their words (D4). In a group the
+  cells of a row stand in one number, and the optimiser makes one mask and one
+  comparison of a condition over any of them, known while the compiler is
+  built. Counted by hand on 100,000 rows and a condition over five cells: for
+  one row 6.5 instructions joined and 7.3 in columns, with 9 and 261 branches
+  guessed wrong in 1,000 rows; for the search through all rows 5.5 and 2.7.
+  The cells of a group are filled by one pass, so two passes that run at the
+  same time never write one number. Joined is not built yet
+  ([#6408](https://github.com/Nikaia-Foundation/Nikaia/issues/6408)).
 * **A pass that reads the rows in order reads a marked column through a reader
   that goes along**, which keeps how many cells it has passed and counts
   nothing (D10).
-* **The width follows from the type of the value**, and is worked out while the
-  compiler is built: the bits its variants need for an enum, 32 for the number
-  of a row, a place, a text or a type.
-* **A value that does not fit its width stands in a short list aside**, and its
-  place in the column holds the mark for "aside". A body of more than 65,535
-  rows, or a file of more texts than a width holds, is stored like any other.
+* **The width is part of the column's type**, so nothing asks for it while the
+  compiler runs: a byte for an enum, 32 bits for the number of a row, a place,
+  a text or a type. A store that keeps its width as a number costs a question
+  at every read: a state took 9.9 instructions a row so and 6.1 with the width
+  in the type, where a list written by hand takes 4.7.
+* **A full column has no list aside**: a value whose number its cell does not
+  hold is refused. In a marked column, and in the columns of a row (D2), a
+  value that does not fit its width stands in a short list aside, and its place
+  holds the mark for "aside". A body of more than 65,535 rows, or a file of
+  more texts than a width holds, is stored like any other.
 * **A marked column has one bit a row, set where the cell is filled, and the
   values of the filled rows side by side.** The value of a row is found by
   counting the bits before it: a count kept for every 64 rows and the bits of
@@ -201,10 +215,22 @@ Every store answers the same calls: `fill(row, value, rule)`, `read(row)`,
 gives the value and not a view into the column, so a value may be packed. A
 cell that is a list is read as a part of the body's list of numbers; no list is
 made for it. A marked column and a run also hand out the reader that goes
-along (D3). A store refuses a second fill of a cell. Which pass may fill and
+along (D3). The calls of a group take the name of the cell in front. A store refuses a second fill of a cell. Which pass may fill and
 read a column, and that reading an open cell is an error of the compiler
 (ADR-body-steps-v1 D2, D5), is asked by the table around the stores, as
 before.
+
+**A question about many rows is asked of 64 at a time.** Every store that can
+gives the 64 bits of a word: a flags column the rows that hold yes, a full
+column or a cell of a group the rows that hold one value. The question is a
+lambda over the number of a word, so it joins any number of columns with `&`,
+`|` and `!`, and the walk hands out the rows it holds for. Nothing is made or
+kept for a question:
+
+```nika
+let mut rows = columns::Matches()
+let at = rows.next(count, fn(word) { how.word(word, RowHow::Move) & fails.yes().word(word) })
+```
 
 **What is read through another column looks like a column.** `kind(row)`,
 `form(row)` and `construct(row)` read the shape's table; the first row of a
@@ -367,12 +393,14 @@ form that works on many elements at once is chosen for the whole call.
   (`RowEnd`, `RowTurn`, `RowsWaits`) change their form. A pass that calls
   `rows.row(n).kind` calls `rows.kind(n)`, and one that takes `ref T` from a
   column takes `T`.
-* A read of a full cell is one index, and a shift and a mask where the cell
-  is narrower than a byte. A read of a marked cell by its row costs a count of
-  bits as well, which is why only a wide cell that few rows have is marked.
-* The stores are held to a count: on the made-up table of
-  [`benches/columns`](../../../benches/columns/src/main.nika) they fill and
-  read in no more instructions than the plain form.
+* A read of a full cell is one bound and one index. A read of a marked cell by
+  its row costs a count of bits as well, which is why only a wide cell that few
+  rows have is marked.
+* The stores are held to two counts on the made-up table of
+  [`benches/columns`](../../../benches/columns/src/main.nika): against the
+  plain form, instructions and waiting for memory together, and against the
+  same columns written by hand, so that the cost of the calls themselves is
+  seen ([#6406](https://github.com/Nikaia-Foundation/Nikaia/issues/6406)).
 * Each enum that stands in a column writes its numbers out once (D4).
 * The checker of ADR-body-steps-v1 D8 gets its sets as rows of bits before its
   theorem is proved
@@ -386,9 +414,12 @@ form that works on many elements at once is chosen for the whole call.
 
 ## 6. What this does not decide
 
-* **Whether the language gets a `table`** whose columns the compiler lays out
-  (option C), and whether `std` offers the stores to every program. Asked when
-  a second user is there.
+* **Whether the compiler lays out any program's list of structs in columns**,
+  whether the language gets a `table` for it (option C), and whether `std`
+  offers the stores to every program
+  ([#6407](https://github.com/Nikaia-Foundation/Nikaia/issues/6407)).
+* **Which columns form a group** (D3). The questions the passes ask of real
+  bodies say it, and a column changes its store in one line.
 * **How a variant gives its number and a number its variant.** No rule of the
   language says either: an `as` to a variant's type is refused (`NK1122`), and
   a reflected variant has no value (`NK1180`). So D4's `code` and `of` are a
