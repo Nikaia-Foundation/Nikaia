@@ -1,0 +1,38 @@
+// #6359: an atom of a plain CNF is read by the log as a column of 0 or 1
+// (`AtomColumn`): a clause is then the row "its literals add up to at least
+// 1" (`ClauseBound`), rows are added and divided (`Combine`, `Round`), and a
+// row is a clause again by a lemma over the literals the clause negates
+// (`Farkas`). The checker accepts exactly what follows and says why not.
+use logic
+
+fn main() throws {
+	// Of x, y and z at most one holds (clauses 0 to 2) and of each two at
+	// least one (3 to 5): two must hold. x is literal 0, y 2, z 4.
+	let two_of_three = "p cnf 3 6\n-1 -2 0\n-1 -3 0\n-2 -3 0\n1 2 0\n1 3 0\n2 3 0\n"
+	let inputs = "sv:i0,i1,i2,i3,i4,i5"
+	// Entries 6 to 11: each column's bounds `-q <= 0` and `q - 1 <= 0`.
+	let columns = ",A0/0,A1/1,A2/2"
+	// Entries 12 to 14: the exclusions as rows; 15 their sum, twice
+	// `x + y + z` at most 3; 16 divided by two: at most 1.
+	let most = ",b0/1.3/e7.e9/1.1,b1/1.5/e7.e11/1.1,b2/3.5/e9.e11/1.1,ce12.e13.e14/1.1.1,r15/2"
+	// Entries 17 to 19: the clauses of two as rows; 20 their sum, twice
+	// `x + y + z` at least 3; 21 divided by two: at least 2.
+	let least = ",b3/0.2/e6.e8/1.1,b4/0.4/e6.e10/1.1,b5/2.4/e8.e10/1.1,ce17.e18.e19/1.1.1,r20/2"
+	let rows = inputs + columns + most + least
+	println(f"the count: {logic::sv_dimacs_check(two_of_three, rows + ",f/e16.e21/1.1/1")}")
+	// From the row "at most 1" and z at least 0, x and y exclude each other;
+	// from "at least 2" and z at most 1, x or y holds.
+	println(f"clauses from the rows: {logic::sv_dimacs_check(two_of_three, rows + ",f1.3/e16.e10.l0.l2/1.1.1.1/1,f0.2/e21.e11.l1.l3/1.1.1.1/1,f/e16.e21/1.1/1")}")
+	println(f"without the division: {logic::sv_dimacs_check(two_of_three, rows + ",f/e15.e21/1.1/1")}")
+	println(f"a clause that leaves a literal out: {logic::sv_dimacs_check(two_of_three, rows + ",f1/e16.e10.l0.l2/1.1.1.1/1")}")
+	println(f"a clause the row does not say: {logic::sv_dimacs_check(two_of_three, rows + ",f1.3/e16.l0.l2/1.1.1/1")}")
+	println(f"an atom read twice: {logic::sv_dimacs_check(two_of_three, inputs + ",A0/0,A0/1")}")
+	println(f"a column that is not the next: {logic::sv_dimacs_check(two_of_three, inputs + ",A0/1")}")
+	println(f"an atom that does not exist: {logic::sv_dimacs_check(two_of_three, inputs + ",A3/0")}")
+	println(f"a clause as a row before its atoms are columns: {logic::sv_dimacs_check(two_of_three, inputs + ",A0/0,b0/1.3/e7.e7/1.1")}")
+	println(f"a guard that is the wrong bound: {logic::sv_dimacs_check(two_of_three, inputs + columns + ",b0/1.3/e6.e9/1.1")}")
+	// Without the last clause y and z may both be false: the rows add up
+	// to no contradiction.
+	let slack = "p cnf 3 5\n-1 -2 0\n-1 -3 0\n-2 -3 0\n1 2 0\n1 3 0\n"
+	println(f"a count with slack: {logic::sv_dimacs_check(slack, "sv:i0,i1,i2,i3,i4" + columns + ",b0/1.3/e6.e8/1.1,b1/1.5/e6.e10/1.1,b2/3.5/e8.e10/1.1,ce11.e12.e13/1.1.1,r14/2,b3/0.2/e5.e7/1.1,b4/0.4/e5.e9/1.1,ce16.e17/1.1,f/e15.e18/1.1/1")}")
+}

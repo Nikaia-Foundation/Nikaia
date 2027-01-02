@@ -1,0 +1,7 @@
+// Makes the value of `cast_rule_beside.nika`'s struct in another file of the
+// package, where the rule is read back from its text (#6380).
+
+pub fn cast_ruled_at() -> i32 {
+	let c = CastRuled { text: "abc", at: 1 }
+	return c.at
+}

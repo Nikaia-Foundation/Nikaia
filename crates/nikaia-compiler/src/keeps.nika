@@ -3328,6 +3328,7 @@ fn keep_method_arguments(
 	}
 	let owner = keeps_owner_of(receiver, method, interner, context, own, library)
 		?? keeps_list_of_views_owner(receiver, interner, context, own, library, walk)
+		?? keeps_owner_at_place(receiver, method, interner, context, own, library, walk)
 	let ours = candidate_keys(own, context.own_methods, method, owner, args.len())
 	for k in 0..<args.len() {
 		// **A cut handed to `extend` is copied, not kept** (#3072): its
@@ -3520,6 +3521,43 @@ fn keeps_field_owner(
 			?? return keeps_language_compare(name, method, context),
 		Ty::Tuple(_) => keeps_language_compare("", method, context),
 		else => null,
+	}
+}
+
+// **The type whose `method` a call on a field or a list's element reaches**
+// (#1254): `self.one.put(t)` and `self.sets[i].put(t)` are asked of the type
+// declared there, so a `put` of another type that keeps its text is no
+// candidate. `null` where the type is not known or has no such method.
+fn keeps_owner_at_place(
+	receiver: ref Expr,
+	method: String,
+	interner: ref parsing::InternerContext,
+	context: ref KeepsBody,
+	own: ref Ledger,
+	library: ref Ledger,
+	walk: ref KeepsWalk,
+) -> String? {
+	match receiver {
+		Expr::Field { .. } => {
+			return keeps_field_owner(receiver, method, interner, context, own, library, walk)
+		}
+		Expr::Index { index: Expr::Range { .. }, .. } => return null,
+		Expr::Index { base, .. } => {
+			let list = keeps_place_type(base, interner, context, own, library, walk.parts)
+			return match list {
+				Ty::Named { name, args, .. } if name == "Vec" && args.len() == 1 => match args[0] {
+					Ty::Named { name: element, .. } => keeps_ledger_owner(
+						element,
+						method,
+						own,
+						library,
+					),
+					else => null,
+				},
+				else => null,
+			}
+		}
+		else => return null,
 	}
 }
 

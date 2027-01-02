@@ -1,0 +1,23 @@
+// Known defect: a function that takes a type cannot be called with the type parameter of an `impl` (#6402)
+fn width_of[T](T) -> i64 {
+	return match T::kind {
+		Bool => 1,
+		else => 32,
+	}
+}
+
+struct Column[T] {
+	words: Vec[u64],
+}
+
+impl[T] Column[T] {
+	fn width(self) -> i64 {
+		return width_of(T)
+	}
+}
+
+fn main() throws {
+	let flags: Column[bool] = Column { words: [] }
+	let numbers: Column[i64] = Column { words: [] }
+	println(f"{flags.width()} {numbers.width()}")
+}

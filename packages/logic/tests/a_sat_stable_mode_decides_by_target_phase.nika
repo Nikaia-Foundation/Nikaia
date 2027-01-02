@@ -1,9 +1,10 @@
 // #4434 step 2: after `mode_init` (1000) conflicts the search switches to
 // the stable mode, which restarts by the Luby sequence in units of
 // `reluctant_int` (1024) conflicts and decides by the target phases (the
-// longest conflict-free trail since the last restart); the modes then take
-// turns, each mode of a round given the same search ticks. The stats line
-// counts the mode switches and the stable restarts; the package's test
+// longest conflict-free trail since the last rephasing or the start of the
+// mode, #6315); the modes then take turns, each mode of a round given the
+// same search ticks. The stats line counts the mode switches and the stable
+// restarts; the package's test
 // "the stable mode decides by the target phase" (`sv_sat.nika`) shows a
 // decision follow the target and not the saved phase. Every answer is
 // checked as in `a_sat_focused_mode_restarts_on_glue`.

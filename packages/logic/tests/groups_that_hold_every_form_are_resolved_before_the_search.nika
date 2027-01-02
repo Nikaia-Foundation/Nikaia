@@ -1,0 +1,138 @@
+// #6355: variables that are always together need not say one function
+// (`a_file_of_twins_is_rewritten_before_the_search.nika`). Where the clauses
+// that agree outside such a class hold every form of its variables,
+// `a | b | R`, `a | -b | R`, `-a | b | R` and `-a | -b | R`, they say `R`
+// alone; where they hold both forms of one variable with the others alike,
+// they say the clause without it. `sv_twin.nika` replaces each such group by
+// the fewest, shortest clauses that say the same, before the search, and the
+// profile is taken again of what that leaves: the pigeonholes below are
+// files of symmetry again once their groups are resolved. The proof log
+// learns each new clause from the group's and deletes those, so a refutation
+// is checked against the file as given, replayed beside the search and, with
+// `keep=0`, whole at the end; a model holds every clause as given.
+use logic
+
+// `pigeons` pigeons in `holes` holes: each in one, no two in the same.
+fn pigeons(pigeons: i64, holes: i64) -> Vec[Vec[i64]] {
+	let mut out: Vec[Vec[i64]] = []
+	for p in 0..<pigeons {
+		let mut clause: Vec[i64] = []
+		for h in 0..<holes {
+			clause.push(p * holes + h + 1)
+		}
+		out.push(clause)
+	}
+	for h in 0..<holes {
+		for p in 0..<pigeons {
+			for q in 0..<p {
+				out.push([-(p * holes + h + 1), -(q * holes + h + 1)])
+			}
+		}
+	}
+	return out
+}
+
+// The clause `rest` beside the form `p` of `width` variables from `first`.
+fn line(rest: ref Vec[i64], first: i64, width: i64, p: i64) -> String {
+	let mut words: Vec[String] = []
+	for j in 0..<width {
+		words.push(if ((p >> j) & 1) == 1 { f"-{first + j}" } else { f"{first + j}" })
+	}
+	for l in rest {
+		words.push(f"{l}")
+	}
+	return words.join(" ") + " 0"
+}
+
+// `base` over `vars` variables with `classes` classes of new variables, of
+// two and of three in turn, clause `k` beside the class `k % classes`:
+//
+// * `whole`: beside every form of the class, so the clause alone is said;
+// * `half`: beside the two forms of a pair that have its first variable
+//   positive, which say the clause or that variable, and each pair's first
+//   variable is false by the two clauses of its negative forms alone;
+// * `most`: beside every form of a pair but the one with both negative, and
+//   that one stands alone, so the pair is not both true and the clause holds;
+// * `xor`: beside the two forms of equal signs, of which no two differ in
+//   one variable alone: nothing is resolved.
+fn padded(base: Vec[Vec[i64]], vars: i64, classes: i64, kind: String) -> String {
+	let mut lines: Vec[String] = []
+	for k in 0..<base.len() {
+		let j = k % classes
+		let first = vars + 3 * j + 1
+		let width = if kind == "whole" && j % 2 == 1 { 3 } else { 2 }
+		for p in 0..<(1 << width) {
+			let held = if kind == "whole" { true } else if kind == "half" {
+				(p & 1) == 0
+			} else if kind == "most" {
+				p != 3
+			} else {
+				p == 0 || p == 3
+			}
+			if held {
+				lines.push(line(base[k], first, width, p))
+			}
+		}
+	}
+	let none: Vec[i64] = []
+	for j in 0..<classes {
+		let first = vars + 3 * j + 1
+		if kind == "half" {
+			lines.push(line(none, first, 2, 1))
+			lines.push(line(none, first, 2, 3))
+		} else if kind == "most" {
+			lines.push(line(none, first, 2, 3))
+		}
+	}
+	return f"p cnf {vars + 3 * classes} {lines.len()}\n" + lines.join("\n") + "\n"
+}
+
+// The answer, and the stats line from the branch on.
+fn show(name: String, source: String, settings: String) throws {
+	let line = logic::sv_line_stats(source, "xor:" + settings, true)
+	println(f"{name}, {settings}: {line.lines().next() ?? ""}")
+	let at = line.find("branch: ") ?? return
+	println(f"  {line.after(at.start)}")
+}
+
+// The search's counters: the stats line up to the profile.
+fn counters(source: String, settings: String) -> String throws {
+	let line = logic::sv_line_stats(source, "xor:" + settings, true)
+	let at = line.find("; profile: ") ?? return line
+	return line.before(at.start)
+}
+
+fn main() throws {
+	// Complete groups of two and of three: the pigeonhole is left, refuted
+	// with its symmetries, and one with a hole each has a model.
+	let whole = padded(pigeons(5, 4), 20, 6, "whole")
+	show("pigeonhole, every form", whole, "budget=100000")
+	show("pigeonhole, every form", whole, "budget=100000,keep=0")
+	show("pigeons with a hole each, every form", padded(pigeons(4, 4), 16, 6, "whole"), "budget=100000")
+	// Without the resolving the answer is the same.
+	show("pigeonhole, every form", whole, "budget=100000,resolve=0")
+	// In one branch alone.
+	show("pigeonhole, every form", whole, "budget=100000,resolve=0,general.resolve=1")
+	// A complete group with an empty rest refutes the file.
+	let empty = "p cnf 6 7\n1 2 0\n-1 2 0\n1 -2 0\n-1 -2 0\n3 4 5 0\n-3 4 6 0\n3 -5 -6 0\n"
+	show("every form beside nothing", empty, "budget=100000")
+	show("every form beside nothing", empty, "budget=100000,keep=0")
+	// Half groups only: each leaves one clause, shorter by a literal.
+	let half = padded(pigeons(5, 4), 20, 6, "half")
+	show("pigeonhole, two forms of four", half, "budget=100000")
+	show("pigeonhole, two forms of four", half, "budget=100000,keep=0")
+	show("pigeons with a hole each, two forms of four", padded(pigeons(4, 4), 16, 6, "half"), "budget=100000")
+	// All forms but one, and that one alone: the reading takes the pair for
+	// an AND. Without it, each group leaves two clauses, each with one
+	// variable of the pair.
+	let most = padded(pigeons(5, 4), 20, 6, "most")
+	show("pigeonhole, three forms of four", most, "budget=100000")
+	show("pigeonhole, three forms of four", most, "budget=100000,twin=0")
+	show("pigeonhole, three forms of four", most, "budget=100000,twin=0,keep=0")
+	show("pigeons with a hole each, three forms of four", padded(pigeons(4, 4), 16, 6, "most"), "budget=100000,twin=0")
+	// Nothing to resolve: the search is the one without the setting.
+	let xor = padded(pigeons(5, 4), 20, 6, "xor")
+	show("pigeonhole, the two forms of equal signs", xor, "budget=100000,twin=0")
+	let same = counters(xor, "budget=100000,twin=0") == counters(xor, "budget=100000,twin=0,resolve=0")
+	println(f"  the search without the setting is the same: {same}")
+}

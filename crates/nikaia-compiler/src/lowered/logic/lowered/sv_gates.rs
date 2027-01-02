@@ -18,9 +18,11 @@ impl SvSat {
             }
             self.inproc.ticks += self.inproc.occurs.len(l);
         }
-        let n = self.inproc.occurs.len(p);
+        self.gate_rest(self.inproc.occurs.len(p), p)
+    }
+    pub(crate) fn gate_rest(&mut self, split: i64, p: i64) -> bool {
         let all = self.inproc.rest.len() as i64;
-        self.gate_and(0, n, n, all) || self.gate_and(n, all, 0, n) || self.gate_ite(n) || self.gate_xor(n, u32::try_from(p).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")))
+        self.gate_and(0, split, split, all) || self.gate_and(split, all, 0, split) || self.gate_ite(split) || self.gate_xor(split, u32::try_from(p).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")))
     }
     pub(crate) fn gate_and(&mut self, from: i64, to: i64, other: i64, other_to: i64) -> bool {
         for j in other..other_to {
@@ -55,7 +57,6 @@ impl SvSat {
         for j in other..other_to { if self.inproc.rest.size(j) == 1 && long.contains(&(self.inproc.rest.lit(j, 0) ^ 1u32)) { { let __nikaia_stored = true; (self.inproc.gate)[nikaia_std::index::at(j)] = __nikaia_stored; } } }
         true
     }
-    #[inline(always)]
     pub(crate) fn gate_ite(&mut self, split: i64) -> bool {
         let mut halves: Vec<(u32, i64, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for i in 0..split {
@@ -87,7 +88,6 @@ impl SvSat {
         }
         false
     }
-    #[inline(always)]
     pub(crate) fn gate_xor(&mut self, split: i64, p: u32) -> bool {
         let mut long = 0;
         for i in 0..self.inproc.rest.len() as i64 {
@@ -187,7 +187,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
         let mut s = match sv_sat_of(&sv_sat_test_query(9u32, clauses)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         s.inproc_reserve(9);
         s.unfold_binaries();
-        s.inproc_connect();
+        s.inproc_connect(false);
         let found = s.gate_find(0);
         if !(found) { nikaia_std::abort::assertion_failed("assert(found)", None, &[]) };
         let plain = sv_gates_test_resolvents(&mut s, false);
@@ -203,7 +203,7 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
         let mut s = match sv_sat_of(&sv_sat_test_query(5u32, clauses)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         s.inproc_reserve(5);
         s.unfold_binaries();
-        s.inproc_connect();
+        s.inproc_connect(false);
         let found = s.gate_find(0);
         if !(!found) { nikaia_std::abort::assertion_failed("assert(!found)", None, &[]) };
     }

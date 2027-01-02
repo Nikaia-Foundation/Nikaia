@@ -1,14 +1,14 @@
 satisfiable:
 s SATISFIABLE
-v -1 2 -3 0
+v 1 -2 3 0
 refused: ``
 the competition's example:
 s UNSATISFIABLE
-2 1 0
-1 0
--2 0
-4 0
-3 0
+-2 -1 0
+-1 0
+2 0
+-4 0
+-3 0
 0
 refused: ``
 not sanitized: a tautology and a literal twice:
@@ -24,11 +24,11 @@ s UNSATISFIABLE
 refused: ``
 no clause:
 s SATISFIABLE
-v -1 -2 0
+v 1 2 0
 refused: ``
 SATLIB's end of file:
 s SATISFIABLE
-v -1 -2 0
+v 1 2 0
 refused: ``
 an XOR line:
 c an XOR line is no clause of a CNF

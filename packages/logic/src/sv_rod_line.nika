@@ -274,7 +274,14 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 	return f"{answer} {run.work}"
 }
 
-/// `xor[:rows=N,budget=N,gather=N,concat=N,steps=N,minimize=N,elim=N,walk=N,subsume=N,vivify=N,vivify_irr=N]`
+/// The refusal of the settings `settings` for `why`, with the names that exist.
+fn sv_xor_refused(settings: String, why: String) -> String {
+	let branches = sv_branch_names().join(", ")
+	let names = sv_setting_names().join(", ")
+	return f"unknown (settings {settings}: {why}; the branches are {branches}; the settings of a branch are {names}; those of the run are budget, choose, sym, alg, branch)"
+}
+
+/// `xor[:rows=N,budget=N,gather=N,concat=N,steps=N,minimize=N,chrono=N,elim=N,walk=N,subsume=N,vivify=N,vivify_irr=N,sweep=N,subst=N,backbone=N,congr=N,fraig=N,choose=N,alg=N]`
 /// (ADR-solver-xor-v1): a DIMACS CNF file with XOR lines, solved by the
 /// SAT core with its XORs and those of up to `gather` atoms (5) its clauses spell out, the variables no
 /// clause names taken out by concatenating XORs of up to `concat`
@@ -282,74 +289,119 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 /// eliminated, within `budget` conflicts (10 000 000) and a proof log of
 /// at most `steps` steps (none; `unknown (steps)` past it, #4085;
 /// `rows=0` is the plain CDCL search), learned clauses minimized unless
-/// `minimize=0` (#4436), symmetries broken within `sym` work (none,
-/// #4448), products of clauses replaced by fresh atoms within `bva` work
-/// (none, #4447), variables eliminated between restarts unless `elim=0`,
+/// `minimize=0` (#4436), one level alone gone back where a conflict would jump
+/// over more than `chrono` levels (kissat's 100; `0`, it always jumps, unless given), symmetries broken within `sym` work (#4448), a
+/// multiplier's miter proved by polynomials of at most `alg` monomials a gate
+/// (#4449), neither unless given or, but with `choose=0`, called for by the
+/// clauses (`sv_choice.nika`, #4731), which then also say whether a short attempt
+/// with `fraig`, `congr`, `subst`, `backbone` and `sweep` goes first, unless one of these
+/// or `fraig` is given (`sv_branch.nika`), products of clauses replaced by fresh atoms within `bva` work
+/// (`SV_BVA_WORK`; `0`: none, #4447), variables eliminated between restarts unless `elim=0`,
 /// and by their gate definitions unless `elim=1` (#4435), and the local
-/// walk given `walk` per mille of the propagations (none, kissat takes 50, #4496),
+/// walk given `walk` per mille of the propagations (kissat's 50 unless given, `0`: none, #4496),
 /// clauses subsumed and strengthened between restarts unless `subsume=0` (#4437),
 /// learned clauses vivified within `vivify` per mille of the propagations
 /// (`0`, not at all, unless given; Tactix's is 70, #4438) and clauses of the
-/// query within `vivify_irr` (`0`; Tactix's is 30);
+/// query within `vivify_irr` (`0`; Tactix's is 30), equal literals found by
+/// sweeping within `sweep` per mille (`0`, not at all, unless given; kissat's
+/// is 100, #4996), equal literals of the binary clauses substituted, a second
+/// round after a first of at most `subst` per mille (`0`, not at all, unless
+/// given; kissat's is 10, #4439), literals that fail by the binary clauses
+/// found within `backbone` per mille (`0`, not at all, unless given; kissat's
+/// is 20, #4439), gates with equal inputs merged before the search and between
+/// restarts within `congr` per mille (`0`, not at all, unless given; kissat has no
+/// limit, 1000 comes close, #4730), the equal gates of the whole circuit found by
+/// simulation and merged before that within `fraig` per mille (`0`, not at all,
+/// unless given, #6320);
 /// `keep=N` checks and drops the proof log each time it holds `N` numbers,
 /// `0` keeps it whole (#4453); a `c EXPECT: sat` or `unsat` line is held
 /// against the answer.
+///
+/// Each branch of `sv_choice.nika` has these settings for itself (`SvBranches`,
+/// #6345), but `budget`, `choose`, `sym` and `alg`, which are the run's:
+/// `NAME.SETTING=N` sets one for the branch `NAME` alone, `SETTING=N` for
+/// all. `branch=NAME` takes that branch whatever the clauses say
+/// (`sv_choose`). More settings: `attempt` and `attempt_conflicts`, whether
+/// the short attempt goes first (`1` in the branch of the gates) and its
+/// conflicts (5000); `walk_first=N`, a local walk of `N` steps before the first
+/// decision (`0`: none), and `walk_keep`, whether such a walk that found no
+/// model leaves the search its phases and its counts (`1`; `0`: the search is
+/// then the one without the walk, #5533); `order`, which of two variables of equal activity is
+/// decided first (`0` the lower number, `1` the one a clause of the file names
+/// first, `2` the higher number); `twin`, whether the pairs of variables that
+/// are always together and whose clauses say one function of the two are
+/// replaced by one variable each before the search (`sv_twin.nika`, #6349: `1`
+/// in every branch, #6354; not beside XOR lines), the profile then taken
+/// again of the rewritten clauses and the branch chosen from it, the
+/// stats line naming the pairs read and the clauses before and after;
+/// `resolve`, whether the groups of clauses that hold every form of such
+/// variables, or both forms of one, are resolved to the shorter clauses they
+/// say (`sv_twin.nika`, #6355: `1` in every branch), the profile taken again
+/// as after `twin`, the stats line naming the groups and the clauses fewer;
+/// `just`, decisions only where a gate asks for one (`sv_just.nika`, #6293):
+/// `0` off, `1` reads the gates' definitions and counts the decisions on a
+/// variable that is not needed, the search as with `0`, `2` skips such a
+/// variable and sets the skipped ones in a model, the stats line naming the
+/// definitions, their clauses and what was counted or skipped.
+/// `count`, whether the tight count is taken before the search
+/// (`sv_count.nika`, #6359: `1` in every branch but the general one), the
+/// stats line then saying `counted: N families, M clauses learned` and what
+/// was read; with it a file that has a counter is asked for the number that
+/// one asks (`sv_count_card.nika`, #6367), the line saying
+/// `a counter of K over N literals, bound B`.
+/// The stats line names, after the branch, its
+/// settings that differ from the general one's. A name that does not exist is
+/// refused with those that do.
 fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {
-	let mut rows: i64 = 300
+	let mut table = sv_branches()
 	let mut budget: i64 = 10000000
-	let mut gather: i64 = 5
-	let mut concat: i64 = 12
-	let mut steps: i64 = 0
-	let mut minimize = true
-	let mut sym: i64 = 0
-	let mut bva: i64 = 0
-	let mut elim: i64 = 2
-	let mut walk: i64 = 0
-	let mut subsume = true
-	let mut keep = SV_DIMACS_KEEP
-	let mut cut: i64 = 75
-	let mut vivify = SV_VIVIFY_LEARNED
-	let mut vivify_irr = SV_VIVIFY_GIVEN
+	let mut choose = true
+	let mut sym: i64 = -1
+	let mut alg: i64 = -1
+	let mut forced = ""
+	// Whether a simplification of the attempt is as given.
+	let mut simplify = false
 	if settings != "" {
 		for item in settings.split(",") {
 			let at = item.find("=") ?? return f"unknown (settings {settings})"
+			let name = item.before(at.start)
+			if name == "branch" {
+				forced = item.after(at.end)
+				if table.at(forced) < 0 {
+					return sv_xor_refused(settings, f"no branch {forced}")
+				}
+				continue
+			}
 			let value = text::parse_i64(item.after(at.end))
 				?? return f"unknown (settings {settings})"
-			let name = item.before(at.start)
-			if name == "rows" {
-				rows = value
+			let dot = name.find(".")
+			if dot != null {
+				let cut = dot ?? continue
+				let branch = table.at(name.before(cut.start))
+				if branch < 0 {
+					return sv_xor_refused(settings, f"no branch {name.before(cut.start)}")
+				}
+				if !table.put(branch, name.after(cut.end), value) {
+					return sv_xor_refused(settings, f"no setting {name.after(cut.end)} of a branch")
+				}
 			} else if name == "budget" {
 				budget = value
-			} else if name == "gather" {
-				gather = value
-			} else if name == "concat" {
-				concat = value
-			} else if name == "steps" {
-				steps = value
-			} else if name == "minimize" {
-				minimize = value != 0
+			} else if name == "choose" {
+				choose = value != 0
 			} else if name == "sym" {
 				sym = value
-			} else if name == "bva" {
-				bva = value
-			} else if name == "elim" {
-				elim = value
-			} else if name == "walk" {
-				walk = value
-			} else if name == "subsume" {
-				subsume = value != 0
-			} else if name == "keep" {
-				keep = value
-			} else if name == "cut" {
-				cut = value
-			} else if name == "vivify" {
-				vivify = value
-			} else if name == "vivify_irr" {
-				vivify_irr = value
+			} else if name == "alg" {
+				alg = value
+			} else if table.put(-1, name, value) {
+				simplify = simplify || sv_setting_merges(name)
 			} else {
-				return f"unknown (settings {settings})"
+				return sv_xor_refused(settings, f"no setting {name}")
 			}
 		}
+	}
+	if !choose {
+		sym = if sym < 0 { 0 } else { sym }
+		alg = if alg < 0 { 0 } else { alg }
 	}
 	let mut expect: String = ""
 	for raw in source.lines() {
@@ -363,25 +415,11 @@ fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {
 		SvDimacsParsed::Failed(why) => return f"malformed ({why})",
 	}
 	source = ""
-	let out = sv_dimacs_file_line(
-		cnf,
-		budget,
-		rows,
-		gather,
-		concat,
-		steps,
-		minimize,
-		sym,
-		bva,
-		elim,
-		walk,
-		subsume,
-		keep,
-		cut,
-		vivify,
-		vivify_irr,
-		stats,
-	)
+	let mut choice = sv_choose(cnf, sym, alg, choose && !simplify, forced, table)
+	if choice.text != "" {
+		choice.text += table.told(choice.branch)
+	}
+	let out = sv_dimacs_file_line(cnf, budget, table.of(choice.branch), choice, stats)
 	if (out.starts_with("sat") && expect == "unsat")
 		|| (out.starts_with("unsat") && expect == "sat") {
 		return f"wrong (answered against the stated {expect}) " + out

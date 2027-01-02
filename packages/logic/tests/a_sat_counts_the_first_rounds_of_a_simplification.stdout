@@ -1,0 +1,14 @@
+random 3-SAT 200/852: unsat; none
+random 3-SAT 200/852,vivify=70: unsat;
+  vivify: round 1 clauses 31 literals 12 units 0 equalities 0 ticks 16229, round 2 clauses 40 literals 21 units 0 equalities 0 ticks 21111, round 3 clauses 43 literals 34 units 0 equalities 0 ticks 43555
+random 3-SAT 200/852,vivify=70,vivify_irr=30: unsat;
+  vivify: round 1 clauses 31 literals 12 units 0 equalities 0 ticks 16229, round 2 clauses 38 literals 16 units 0 equalities 0 ticks 21043, round 3 clauses 55 literals 34 units 0 equalities 0 ticks 41969
+  vivify_irr: round 1 clauses 0 literals 0 units 0 equalities 0 ticks 6594, round 2 clauses 0 literals 0 units 0 equalities 0 ticks 8793, round 3 clauses 0 literals 0 units 0 equalities 0 ticks 27609
+pigeonhole 8-into-7 with twins: unsat; none
+pigeonhole 8-into-7 with twins,subst=10,backbone=20: unsat;
+  subst: round 1 clauses 0 literals 0 units 0 equalities 0 ticks 1320, round 2 clauses 0 literals 0 units 0 equalities 0 ticks 560, round 3 clauses 0 literals 0 units 0 equalities 0 ticks 536
+  backbone: round 1 clauses 0 literals 0 units 0 equalities 0 ticks 2546, round 2 clauses 0 literals 0 units 0 equalities 0 ticks 804, round 3 clauses 0 literals 0 units 0 equalities 0 ticks 740
+pigeonhole 8-into-7 with twins,congr=1000: unsat;
+  congr: round 0 clauses 30 literals 0 units 0 equalities 10 ticks 1420, round 1 clauses 0 literals 0 units 0 equalities 0 ticks 828, round 3 clauses 0 literals 0 units 0 equalities 0 ticks 257
+pigeonhole 8-into-7 with twins,sweep=100: unsat;
+  sweep: round 1 clauses 0 literals 0 units 0 equalities 30 ticks 91341, round 2 clauses 0 literals 0 units 34 equalities 0 ticks 552771

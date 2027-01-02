@@ -1,0 +1,13 @@
+three of a cycle of five: unsat, 0 conflicts, a counter of 3 over 5 literals, bound 2, refuted: the cliques of its literals allow fewer, 840 visits, 360 ticks
+three of a cycle of five, the log kept whole: unsat, 0 conflicts, a counter of 3 over 5 literals, bound 2, refuted: the cliques of its literals allow fewer, 840 visits, 360 ticks
+three of a cycle of five without the count: unsat, 8 conflicts, none
+four of a cycle of seven: unsat, 0 conflicts, a counter of 4 over 7 literals, bound 3, refuted: the cliques of its literals allow fewer, 1489 visits, 724 ticks
+two of a cycle of five: sat, 0 conflicts, a counter of 2 over 5 literals, bound 2
+the search as without the count: true
+five of the Petersen graph: unsat, 38 conflicts, a counter of 5 over 10 literals, bound 5
+the search as without the count: true
+four of the Petersen graph: sat, 2 conflicts, a counter of 4 over 10 literals, bound 5
+twice the counter's row and the five edges: accepted
+the counter's row once: rejected at step 47: farkas: x0 is left in the combination
+an edge twice in place of another: rejected at step 47: farkas: x0 is left in the combination
+three edges, which cover the cycle once: rejected at step 47: farkas: x0 is left in the combination

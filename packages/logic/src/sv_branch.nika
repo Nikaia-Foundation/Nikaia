@@ -1,0 +1,826 @@
+// packages/logic/src/sv_branch.nika
+//
+// **The search a CNF gets once its branch is chosen** (`sv_choice.nika`,
+// #4731): the settings of a search in one place, and those of a branch that
+// has its own.
+//
+// * **The branch of the gates** starts with a short attempt: all five
+//   simplifications that merge what is equal, and at most
+//   `SV_GATES_CONFLICTS` conflicts. As fixed settings they lose more files than
+//   they win; on files made of gates they answer some at once, or not at all.
+//   An attempt without an answer is dropped whole, its solver freed, and the
+//   general search starts on the clauses as given. Its conflicts stay, which
+//   count against the budget, and one finding: where fraiging proved
+//   `SV_GATES_TWICE` per cent of the gates equal to others, the general search
+//   fraigs too.
+// * **Every branch has a record of settings of its own** (`SvBranches`, #6345):
+//   the general branch's are the defaults, the gates' say the attempt, every
+//   other starts as a copy of the general one. A setting of the command line
+//   changes all records, `NAME.SETTING=VALUE` that of one branch
+//   (`sv_rod_line.nika`); the search of a file takes the record of its branch.
+//
+// The figures at the constants are from 2026-12-30: 129 files of the SAT
+// Competition 2025, 39 of them with at least half their clauses in gates
+// (`docs/solver-research.md` sections 7.20 to 7.23).
+
+/// The clauses in gates, per cent of all, from which on a file is made of
+/// gates. Measured at this share alone: of the 39 files over it the attempt
+/// answers four of three families that the search does not answer in 5 s
+/// (`bitvector/9b5f` and its copy, `hardware-model-checking/3b5d`,
+/// `termination-analysis/ad9e`); each has over 97 % in gates.
+comptime SV_GATES_SHARE: i64 = 50
+
+/// The clauses in at-most-one groups (the binary clauses they explain and the
+/// clauses that cover one), per cent of all, from which on a file is one of
+/// finite domains. The branch is a name so far: it is searched as the general
+/// one.
+comptime SV_DOMAINS_SHARE: i64 = 50
+
+/// A file of finite domains by its variables (#6347): those under a group
+/// that a clause covers, per cent of all, and the binary clauses, per cent of
+/// the clauses that cover none. For domains whose other clauses exclude values
+/// of different domains, which no group explains: the six such files of the
+/// 128 (`random-csp`, `rbsat`, `subgraph-isomorphism`, `argumentation/00d5`,
+/// `unknown-cases`) have 99 or 100 % of the variables and 96 to 99 % of the
+/// clauses; the next file has 66 % of the variables (`at-least-two-sol/4ba2`).
+/// Not measured in files answered: a name so far.
+comptime SV_DOMAINS_VARS: i64 = 90
+comptime SV_DOMAINS_TWOS: i64 = 90
+
+/// The fewest literals of the clauses of a uniform file: clauses of two alone
+/// are no search. A file is uniform too where its clauses have this many or
+/// more and two adjacent lengths (#6347).
+comptime SV_UNIFORM_LEAST: i64 = 3
+
+/// A file of implications (#6347): the binary clauses, per cent of all, from
+/// which on it is one, and the binary clauses in an at-most-one group, per
+/// cent of the binary ones, under which. The branch is a name so far: it is
+/// searched as the general one.
+comptime SV_IMPLICATIONS_SHARE: i64 = 50
+comptime SV_IMPLICATIONS_GROUPED: i64 = 10
+
+/// The conflicts of the attempt. Measured at this limit alone: the four files
+/// take 0 to 2024.
+comptime SV_GATES_CONFLICTS: i64 = 5000
+
+/// The attempt's efforts, per mille: the merging of equal gates, equal literals
+/// of the binary clauses, their backbone, and sweeping. Measured together, on
+/// the 39 files. kissat has no limit for the first, 10 and 20 for the next two
+/// and 100 for sweeping, whose 1000 is from section 7.18.
+comptime SV_GATES_CONGR: i64 = 1000
+comptime SV_GATES_SUBST: i64 = 10
+comptime SV_GATES_BACKBONE: i64 = 20
+comptime SV_GATES_SWEEP: i64 = 1000
+
+/// Fraiging, first of all (#6320): its effort, which lets it have in its one call
+/// what the next line allows, and its ticks per literal of the file. It takes the
+/// circuit from the inputs up, so its limit is its own: with that of the others
+/// it would end far below the outputs. `hardware-model-checking/5148` takes 303
+/// a literal. The limit is there for files whose equal words are chance, as
+/// both of `grs-fp-comm`: 1000 million ticks proved 4 pairs on one and 3 on the other.
+comptime SV_GATES_FRAIG: i64 = 1000000
+comptime SV_GATES_FRAIG_LITERAL: i64 = 400
+
+/// The gates proved equal by the small solver, per cent of the circuit's, from which
+/// on the search after a dropped attempt fraigs too: the file builds much of its
+/// circuit twice. Those of equal inputs are not counted, congruence closure finds
+/// them. Measured on 18 files and two shuffled copies of each, 60 s
+/// (`docs/solver-research.md` section 7.23): `crafted-cec/e7ad` and `0876` and
+/// `belpyramid-puzzle/09cd` have 8.9 to 10.8 % and gain, `cryptography-simon/8428`
+/// and `8af3` and `summle/6ef0` 2.1 to 2.9 % and lose; nothing lies between.
+comptime SV_GATES_TWICE: i64 = 5
+
+/// The ticks each of the other four may spend in the attempt: so many per literal of
+/// the file, and as many as the second number in any case. Without a limit
+/// merging gates took 35 million on `independent-set-reconfiguration/2757`
+/// (19 a literal) and sweeping 43 million on `grs-fp-comm/3ef7` (62 a literal).
+/// The files the attempt answers take at most 8.7 a literal for merging gates,
+/// and up to 10.6 million for sweeping, which on `termination-analysis/ad9e` is
+/// 371 a literal: a small file needs more for each of its literals.
+/// They hold the simplifications alone: most of what a dear attempt takes is its
+/// search (section 7.21).
+comptime SV_GATES_TICKS_LITERAL: i64 = 10
+comptime SV_GATES_TICKS: i64 = 16000000
+
+/// The efforts of the simplifications that merge what is equal, per mille of the
+/// ticks a step of a round may spend, and the ticks each may spend in all, fraiging
+/// apart from the others (`0`: no such limit).
+struct SvSimplify {
+	fraig: i64,
+	congr: i64,
+	subst: i64,
+	backbone: i64,
+	sweep: i64,
+	most: i64,
+	fraig_most: i64,
+}
+
+/// The most levels a conflict of a CNF jumps back over, before it goes back one
+/// level alone (kissat's `chronolevels`, there 100). 0, always the whole jump, until
+/// it is measured in files answered (#6315).
+comptime SV_CHRONO_LEVELS: i64 = 0
+
+/// The settings of a search on a CNF, as the rod's `xor` engine names them
+/// (`sv_xor_line`).
+struct SvSearch {
+	rows: i64,
+	gather: i64,
+	concat: i64,
+	steps: i64,
+	minimize: bool,
+	chrono: i64,
+	bva: i64,
+	elim: i64,
+	walk: i64,
+	subsume: bool,
+	keep: i64,
+	cut: i64,
+	/// The reductions' schedule (`SvSat.reduce_kind`).
+	reduce: i64,
+	/// The seed of the walks' random numbers (`SvProbsat.seed`).
+	seed: i64,
+	/// How long the modes last (`SvSat.mode_kind`).
+	mode: i64,
+	/// Whether deleted clauses learned again are counted (`SvSat.recall`).
+	recall: i64,
+	vivify: i64,
+	vivify_irr: i64,
+	simplify: SvSimplify,
+	/// Whether the attempt goes first, and the conflicts it may take.
+	attempt: i64,
+	attempt_conflicts: i64,
+	/// The steps of a local walk before the first decision (`SvProbsat.first`);
+	/// `0`: none.
+	walk_first: i64,
+	/// Whether that walk, where it found no model, leaves the search its
+	/// phases and its counts (`SvProbsat.first_keep`): `0`, the search is then
+	/// the one without the walk.
+	walk_keep: i64,
+	/// The order of variables of equal activity (`SvSat.rank`,
+	/// `sv_order_ranks`): `0` the file's numbering, `1` the first occurrence
+	/// in the file's clauses, `2` the file's numbering in reverse; any other
+	/// is `0`.
+	order: i64,
+	/// Whether the pairs of variables read as a function of two are replaced
+	/// by one variable each before the search (`sv_twin.nika`): `1` in every
+	/// branch (#6354).
+	twin: i64,
+	/// Whether the groups of clauses that hold every form of variables that
+	/// are always together, or both forms of one of them, are resolved to
+	/// the shorter clauses they say before the search (`sv_twin.nika`,
+	/// #6355): `1` in every branch.
+	resolve: i64,
+	/// Decisions only where a gate asks for one (`sv_just.nika`, #6293): `0`
+	/// off, `1` counts the decisions on variables not needed, `2` makes
+	/// none. `0` in every branch: on 13 files of the branch `gates`, four
+	/// starts and two shuffled copies each, `2` answers 57 of 78 runs where
+	/// `0` answers 62, and no share of clauses in gates marks the files it
+	/// gains (`docs/solver-research.md` section 7.31).
+	just: i64,
+	/// Whether the counts are taken before the search: the number a counter
+	/// asks against the cliques of its literals (`sv_count_card.nika`,
+	/// #6367) and the tight count (`sv_count.nika`, #6359): `1` in every
+	/// branch but the general one. Where it learns nothing the search is the
+	/// one without it; in the general branch the reading is up to a
+	/// twentieth of a run of 10 000 conflicts and no file of the sample is
+	/// answered by it (`docs/solver-research.md` section 7.33).
+	count: i64,
+}
+
+/// The settings where none is given: those of the general branch.
+fn sv_search_settings() -> SvSearch {
+	return SvSearch {
+		rows: 300,
+		gather: 5,
+		concat: 12,
+		steps: 0,
+		minimize: true,
+		chrono: SV_CHRONO_LEVELS,
+		bva: SV_BVA_WORK,
+		elim: 2,
+		walk: SV_PROBSAT_EFFORT,
+		subsume: true,
+		keep: SV_DIMACS_KEEP,
+		cut: 75,
+		reduce: 0,
+		seed: 0,
+		mode: 0,
+		recall: 0,
+		vivify: SV_VIVIFY_LEARNED,
+		vivify_irr: SV_VIVIFY_GIVEN,
+		simplify: SvSimplify {
+			fraig: SV_FRAIG_EFFORT,
+			congr: SV_CONGR_EFFORT,
+			subst: SV_SUBST_EFFORT,
+			backbone: SV_BACKBONE_EFFORT,
+			sweep: SV_SWEEP_EFFORT,
+			most: 0,
+			fraig_most: 0,
+		},
+		attempt: 0,
+		attempt_conflicts: SV_GATES_CONFLICTS,
+		walk_first: 0,
+		walk_keep: 1,
+		order: 0,
+		twin: 1,
+		resolve: 1,
+		just: 0,
+		count: 0,
+	}
+}
+
+/// The names of the branches, in the order `sv_choose_branch` asks for them.
+fn sv_branch_names() -> Vec[String] {
+	return ["multiplier", "symmetry", "twins", "gates", "domains", "uniform", "implications", "general"]
+}
+
+/// The names of the settings a branch has, as the command line says them.
+fn sv_setting_names() -> Vec[String] {
+	return [
+		"rows",
+		"gather",
+		"concat",
+		"steps",
+		"minimize",
+		"chrono",
+		"bva",
+		"elim",
+		"walk",
+		"subsume",
+		"keep",
+		"cut",
+		"reduce",
+		"seed",
+		"mode",
+		"recall",
+		"vivify",
+		"vivify_irr",
+		"fraig",
+		"congr",
+		"subst",
+		"backbone",
+		"sweep",
+		"attempt",
+		"attempt_conflicts",
+		"walk_first",
+		"walk_keep",
+		"order",
+		"twin",
+		"resolve",
+		"just",
+		"count",
+	]
+}
+
+/// Whether `name` is one of the simplifications that merge what is equal:
+/// given for all branches, it leaves the choice of the attempt out
+/// (`sv_xor_line`).
+fn sv_setting_merges(name: String) -> bool {
+	return name == "fraig" || name == "congr" || name == "subst" || name == "backbone"
+		|| name == "sweep"
+}
+
+impl SvSearch {
+	/// The setting `name` as a number; `null` where there is none of that name.
+	fn setting(ref self, name: String) -> i64? {
+		if name == "rows" {
+			return self.rows
+		} else if name == "gather" {
+			return self.gather
+		} else if name == "concat" {
+			return self.concat
+		} else if name == "steps" {
+			return self.steps
+		} else if name == "minimize" {
+			return if self.minimize { 1 } else { 0 }
+		} else if name == "chrono" {
+			return self.chrono
+		} else if name == "bva" {
+			return self.bva
+		} else if name == "elim" {
+			return self.elim
+		} else if name == "walk" {
+			return self.walk
+		} else if name == "subsume" {
+			return if self.subsume { 1 } else { 0 }
+		} else if name == "keep" {
+			return self.keep
+		} else if name == "cut" {
+			return self.cut
+		} else if name == "reduce" {
+			return self.reduce
+		} else if name == "seed" {
+			return self.seed
+		} else if name == "mode" {
+			return self.mode
+		} else if name == "recall" {
+			return self.recall
+		} else if name == "vivify" {
+			return self.vivify
+		} else if name == "vivify_irr" {
+			return self.vivify_irr
+		} else if name == "fraig" {
+			return self.simplify.fraig
+		} else if name == "congr" {
+			return self.simplify.congr
+		} else if name == "subst" {
+			return self.simplify.subst
+		} else if name == "backbone" {
+			return self.simplify.backbone
+		} else if name == "sweep" {
+			return self.simplify.sweep
+		} else if name == "attempt" {
+			return self.attempt
+		} else if name == "attempt_conflicts" {
+			return self.attempt_conflicts
+		} else if name == "walk_first" {
+			return self.walk_first
+		} else if name == "walk_keep" {
+			return self.walk_keep
+		} else if name == "order" {
+			return self.order
+		} else if name == "twin" {
+			return self.twin
+		} else if name == "resolve" {
+			return self.resolve
+		} else if name == "just" {
+			return self.just
+		} else if name == "count" {
+			return self.count
+		}
+		return null
+	}
+
+	/// Sets the setting `name` to `value`; `false` where there is none of that
+	/// name.
+	fn put(ref mut self, name: String, value: i64) -> bool {
+		if name == "rows" {
+			self.rows = value
+		} else if name == "gather" {
+			self.gather = value
+		} else if name == "concat" {
+			self.concat = value
+		} else if name == "steps" {
+			self.steps = value
+		} else if name == "minimize" {
+			self.minimize = value != 0
+		} else if name == "chrono" {
+			self.chrono = value
+		} else if name == "bva" {
+			self.bva = value
+		} else if name == "elim" {
+			self.elim = value
+		} else if name == "walk" {
+			self.walk = value
+		} else if name == "subsume" {
+			self.subsume = value != 0
+		} else if name == "keep" {
+			self.keep = value
+		} else if name == "cut" {
+			self.cut = value
+		} else if name == "reduce" {
+			self.reduce = value
+		} else if name == "seed" {
+			self.seed = value
+		} else if name == "mode" {
+			self.mode = value
+		} else if name == "recall" {
+			self.recall = value
+		} else if name == "vivify" {
+			self.vivify = value
+		} else if name == "vivify_irr" {
+			self.vivify_irr = value
+		} else if name == "fraig" {
+			self.simplify.fraig = value
+		} else if name == "congr" {
+			self.simplify.congr = value
+		} else if name == "subst" {
+			self.simplify.subst = value
+		} else if name == "backbone" {
+			self.simplify.backbone = value
+		} else if name == "sweep" {
+			self.simplify.sweep = value
+		} else if name == "attempt" {
+			self.attempt = value
+		} else if name == "attempt_conflicts" {
+			self.attempt_conflicts = value
+		} else if name == "walk_first" {
+			self.walk_first = value
+		} else if name == "walk_keep" {
+			self.walk_keep = value
+		} else if name == "order" {
+			self.order = value
+		} else if name == "twin" {
+			self.twin = value
+		} else if name == "resolve" {
+			self.resolve = value
+		} else if name == "just" {
+			self.just = value
+		} else if name == "count" {
+			self.count = value
+		} else {
+			return false
+		}
+		return true
+	}
+}
+
+/// **The table of the branches**: for each name of `sv_branch_names` the
+/// settings its search runs with.
+struct SvBranches {
+	names: Vec[String],
+	sets: Vec[SvSearch],
+}
+
+/// The steps of the walk before the first decision in the branch `uniform`:
+/// hgen/2d0c of the SAT Competition 2025 sample is answered by it after 11 to
+/// 41 million steps, seeds 1 to 3, where the search alone takes 412 000 to
+/// 661 000 conflicts; on the other seven files of the branch it takes 0.13 to
+/// 0.43 s and leaves clauses false (`docs/solver-research.md` section 7.30).
+comptime SV_UNIFORM_WALK: i64 = 50000000
+
+/// The table where nothing is given: the general branch's settings in every
+/// branch, the attempt in that of the gates, and in `uniform` the walk
+/// before the first decision, which leaves the search as without it where it
+/// finds no model: what its phases do to the search after it went both ways
+/// on the sample (section 7.30). The tight count in every branch but the
+/// general one (section 7.33).
+fn sv_branches() -> SvBranches {
+	let mut out = SvBranches { names: sv_branch_names(), sets: [] }
+	for name in out.names {
+		let mut set = sv_search_settings()
+		if name == "gates" {
+			set.attempt = 1
+		}
+		if name == "uniform" {
+			set.walk_first = SV_UNIFORM_WALK
+			set.walk_keep = 0
+		}
+		if name != "general" {
+			set.count = 1
+		}
+		out.sets.push(set)
+	}
+	return out
+}
+
+/// The table with the settings `set` in every branch.
+fn sv_branches_all(set: ref SvSearch) -> SvBranches {
+	let mut out = SvBranches { names: sv_branch_names(), sets: [] }
+	for _ in out.names {
+		out.sets.push(set.clone())
+	}
+	return out
+}
+
+impl SvBranches {
+	/// The place of the branch `name`, `-1` where there is none.
+	fn at(ref self, name: String) -> i64 {
+		for i in 0..<self.names.len() {
+			if self.names[i] == name {
+				return i
+			}
+		}
+		return -1
+	}
+
+	/// The settings of the branch `name`, the general one's where there is
+	/// none of that name.
+	fn of(ref self, name: String) -> SvSearch {
+		let at = self.at(name)
+		return self.sets[if at < 0 { self.sets.len() - 1 } else { at }].clone()
+	}
+
+	/// Sets `setting` to `value` in the branch at `branch`, below 0 in every
+	/// one; `false` where there is no such setting.
+	fn put(ref mut self, branch: i64, setting: String, value: i64) -> bool {
+		for i in 0..<self.sets.len() {
+			if (branch < 0 || branch == i) && !self.sets[i].put(setting, value) {
+				return false
+			}
+		}
+		return true
+	}
+
+	/// The settings of the branch `name` that differ from the general one's,
+	/// for the stats line; empty where none does.
+	fn told(ref self, name: String) -> String {
+		let own = self.of(name)
+		let general = self.of("general")
+		let mut parts: Vec[String] = []
+		for setting in sv_setting_names() {
+			let value = own.setting(setting) ?? continue
+			if value != (general.setting(setting) ?? value) {
+				parts.push(f"{setting}={value}")
+			}
+		}
+		if parts.len() == 0 {
+			return ""
+		}
+		return "; settings of the branch: " + parts.join(", ")
+	}
+}
+
+/// The place of each of `vars` variables among those of equal activity
+/// (`SvSat.rank`) for the setting `order`: `1` by the first occurrence in
+/// `clauses`, the variables no clause names after them by number (kissat
+/// numbers its variables so); `2` by number in reverse.
+fn sv_order_ranks(clauses: ref SvClauses, vars: i64, order: i64) -> Vec[u32] {
+	let mut rank: Vec[u32] = []
+	if order != 1 {
+		for v in 0..<vars {
+			rank.push((vars - 1 - v) as u32)
+		}
+		return rank
+	}
+	let none: u32 = 4294967295
+	rank.resize(vars, none)
+	let mut next: u32 = 0
+	for l in clauses.words {
+		let v = (l >> 1) as i64
+		if v < vars && rank[v] == none {
+			rank[v] = next
+			next += 1
+		}
+	}
+	for v in 0..<vars {
+		if rank[v] == none {
+			rank[v] = next
+			next += 1
+		}
+	}
+	return rank
+}
+
+/// The simplifications of the attempt on a file of `literals` literals.
+fn sv_gates_simplify(literals: i64) -> SvSimplify {
+	let by_literals = SV_GATES_TICKS_LITERAL * literals
+	return SvSimplify {
+		fraig: SV_GATES_FRAIG,
+		congr: SV_GATES_CONGR,
+		subst: SV_GATES_SUBST,
+		backbone: SV_GATES_BACKBONE,
+		sweep: SV_GATES_SWEEP,
+		most: if by_literals > SV_GATES_TICKS { by_literals } else { SV_GATES_TICKS },
+		fraig_most: SV_GATES_FRAIG_LITERAL * literals,
+	}
+}
+
+/// A search that ended: its solver, the answer, and what came of the attempt,
+/// for the stats line, empty where there was none, and what came of the
+/// rewriting of pairs, empty where it is not set.
+struct SvSearched {
+	s: SvSat,
+	answer: SvSatAnswer,
+	attempt: String,
+	twins: String,
+}
+
+/// The solver for `cnf` with the settings `set`, but the simplifications
+/// `simplify`; `null` where the numbers do not fit.
+fn sv_search_solver(
+	cnf: ref SvDimacsFile,
+	set: ref SvSearch,
+	simplify: ref SvSimplify,
+	choice: ref SvChoice,
+	plan: SvBvaPlan,
+	twins: ref SvTwinPlan,
+) -> SvSat? {
+	// A symmetry break and a definition are steps for the whole checker,
+	// which wants the query beside its log, as `sv_check` does at the end.
+	// Groups resolved are learned clauses and deletions, which need neither.
+	let rich = choice.sought || plan.defs.len() > 0 || twins.defs.len() > 0
+	let whole = rich || set.keep == 0
+	let mut query = if whole { sv_dimacs_query(cnf) } else { sv_stream_query([], []) }
+	let mut s = if whole {
+		sv_sat_xor_broken(query, set.rows, set.gather, set.concat, choice.breaks, plan, twins)
+			?? return null
+	} else {
+		sv_sat_xor_stream(cnf.inputs, cnf.vars, set.rows, set.gather, set.concat, set.keep, twins)
+			?? return null
+	}
+	s.book.log.limit = set.steps
+	s.minimize = set.minimize
+	s.chrono = set.chrono
+	s.walk.effort = set.walk
+	s.walk.seed = set.seed
+	// Every variable is true at first, as kissat's are (its option `phase`).
+	for v in 0..<s.phase.len() {
+		s.phase[v] = true
+	}
+	s.reduce_cut = set.cut
+	s.reduce_kind = set.reduce
+	s.mode_kind = set.mode
+	s.recall = set.recall > 0
+	s.inproc.elim = set.elim
+	s.inproc.subsume = set.subsume
+	s.inproc.vivify.learned = set.vivify
+	s.inproc.vivify.given = set.vivify_irr
+	s.inproc.fraig.effort = simplify.fraig
+	s.inproc.congr.effort = simplify.congr
+	s.inproc.subst.effort = simplify.subst
+	s.inproc.backbone.effort = simplify.backbone
+	s.inproc.sweep.effort = simplify.sweep
+	s.inproc.most = simplify.most
+	s.inproc.fraig.most = simplify.fraig_most
+	s.just.kind = set.just
+	if set.order == 1 || set.order == 2 {
+		s.set_order(sv_order_ranks(cnf.inputs.clauses, s.activity.len(), set.order))
+	}
+	if set.keep > 0 && rich {
+		// Moved into the log, not copied: the file's clauses are held once.
+		s.book.log.stream_rich(query, set.keep)
+	}
+	return s
+}
+
+/// **The attempt on a file made of gates**, within `budget` conflicts: its
+/// search where it answered or spent the whole budget, else `null`, with its
+/// conflicts in `spent`, and the gates of the circuit and those proved equal to
+/// others in `gates` and `twice`. Its solver is freed with the return.
+fn sv_gates_attempt(
+	cnf: ref SvDimacsFile,
+	set: ref SvSearch,
+	choice: ref SvChoice,
+	plan: SvBvaPlan,
+	twins: ref SvTwinPlan,
+	told: String,
+	budget: i64,
+	mut spent: i64,
+	mut gates: i64,
+	mut twice: i64,
+) -> SvSearched? {
+	let simplify = sv_gates_simplify(cnf.inputs.clauses.words.len())
+	let mut s = sv_search_solver(cnf, set, simplify, choice, plan, twins) ?? return null
+	let answer = s.solve(if budget < set.attempt_conflicts { budget } else {
+		set.attempt_conflicts
+	})
+	spent = s.stats.conflicts
+	gates = s.inproc.fraig.gates
+	twice = s.inproc.fraig.proved
+	if answer != SvSatAnswer::Unknown {
+		return SvSearched {
+			s: s,
+			answer: answer,
+			attempt: f"; attempt answered after {spent} conflicts",
+			twins: told,
+		}
+	}
+	if spent < budget {
+		return null
+	}
+	return SvSearched {
+		s: s,
+		answer: answer,
+		attempt: f"; attempt ended with the budget after {spent} conflicts",
+		twins: told,
+	}
+}
+
+/// **Searches `cnf`** within `budget` conflicts as the branch of `choice` says,
+/// where the polynomials did not answer; `null` where the numbers do not fit.
+///
+/// The pairs read as a function of two are replaced first, and the groups
+/// of the others resolved (`sv_twin.nika`), where `choice` says so: its
+/// profile was taken, and its breaks are those of the rewritten clauses.
+/// Where no profile was taken, the settings' `twin` and `resolve` decide and
+/// the plan is made here, but not beside symmetry breaks or XOR lines: those
+/// name the file's variables, which a model then sets by the pairs' atoms
+/// alone, and a break is checked against the clauses alive. What came of
+/// the reading is told where it was given a pair.
+fn sv_search(
+	cnf: ref SvDimacsFile,
+	set: ref SvSearch,
+	choice: ref SvChoice,
+	budget: i64,
+) -> SvSearched? {
+	if choice.rewritten {
+		return sv_search_twins(cnf, set, choice, budget, choice.twins, choice.twins.text())
+	}
+	if choice.asked {
+		// Classes were listed and nothing came of them, or the file's branch
+		// has neither `twin` nor `resolve`: then the plan is one not tried.
+		let told = if choice.twins.tried { choice.twins.text() } else { "" }
+		return sv_search_twins(cnf, set, choice, budget, sv_twin_none(), told)
+	}
+	let off = set.twin <= 0 && set.resolve <= 0
+	if off || choice.breaks.len() > 0 || cnf.inputs.xors.len() > 0 {
+		return sv_search_twins(cnf, set, choice, budget, sv_twin_none(), "")
+	}
+	let pairs = sv_twins(cnf.inputs.clauses, cnf.vars)
+	let own = sv_twin_plan(cnf.inputs.clauses, cnf.vars, pairs.list, set.twin > 0, set.resolve > 0)
+	let told = if own.pairs + own.wider > 0 { own.text() } else { "" }
+	return sv_search_twins(cnf, set, choice, budget, own, told)
+}
+
+/// `sv_search` with the pairs of `twins` replaced, and `told` what came of
+/// that, for the stats line.
+fn sv_search_twins(
+	cnf: ref SvDimacsFile,
+	set: ref SvSearch,
+	choice: ref SvChoice,
+	budget: i64,
+	twins: ref SvTwinPlan,
+	told: String,
+) -> SvSearched? {
+	// A file with a counter is asked for the number that one asks before its
+	// clauses are rewritten, which leaves no counter to read
+	// (`sv_count_card.nika`): where the cliques of the literals counted allow
+	// fewer, that search is the answer; else the search is the one without.
+	let mut counted: String = ""
+	if set.count > 0 && sv_card_screen(cnf.inputs.clauses, cnf.vars) {
+		let none = sv_twin_none()
+		let mut plain = sv_search_solver(cnf, set, set.simplify, choice, sv_bva_none(), none)
+			?? return null
+		counted = plain.count_cards(cnf.inputs.clauses.words.len())
+		if plain.refuted {
+			let answer = plain.solve(budget)
+			let said = if counted == "" { "" } else { "; counted: " + counted }
+			return SvSearched { s: plain, answer: answer, attempt: said, twins: "" }
+		}
+		if counted == "" {
+			// Read from the file's clauses, and at level zero it is none or
+			// asks for nothing: said, for the file was loaded twice.
+			counted = "a counter that asks for nothing"
+		}
+	}
+	let mut plan = sv_bva_none()
+	if set.bva > 0 && cnf.vars < SV_BVA_ATOMS {
+		plan = if twins.changed() {
+			sv_bva(twins.left(), cnf.vars + twins.defs.len(), set.bva)
+		} else {
+			sv_bva(sv_dimacs_query(cnf).clauses, cnf.vars, set.bva)
+		}
+	}
+	let mut spent: i64 = 0
+	let mut attempt = ""
+	let mut simplify = set.simplify
+	if set.attempt > 0 {
+		let mut gates: i64 = 0
+		let mut twice: i64 = 0
+		let tried = sv_gates_attempt(
+			cnf,
+			set,
+			choice,
+			plan,
+			twins,
+			told.clone(),
+			budget,
+			spent,
+			gates,
+			twice,
+		)
+		if tried != null {
+			return tried
+		}
+		attempt = f"; attempt dropped after {spent} conflicts, {twice} of {gates} gates proved equal to others"
+		if twice > 0 && 100 * twice >= SV_GATES_TWICE * gates {
+			let own = sv_gates_simplify(cnf.inputs.clauses.words.len())
+			simplify.fraig = own.fraig
+			simplify.fraig_most = own.fraig_most
+			attempt += f", at least {SV_GATES_TWICE} %: merged for the search too"
+		}
+	}
+	let mut s = sv_search_solver(cnf, set, simplify, choice, plan, twins) ?? return null
+	// The count is the search's too (`sv_count.nika`).
+	if set.count > 0 {
+		let tight = s.count(cnf.inputs.clauses.words.len())
+		attempt += tight
+		if counted != "" {
+			attempt += if tight == "" { "; counted: " + counted } else { ", " + counted }
+		}
+	}
+	// The walk before the first decision is the search's: the attempt has none.
+	s.walk.first = set.walk_first
+	s.walk.first_keep = set.walk_keep != 0
+	let answer = s.solve(budget - spent)
+	return SvSearched { s: s, answer: answer, attempt: attempt, twins: told }
+}
+
+impl SvSearched {
+	/// What came of the walk before the first decision, for the stats line;
+	/// empty where there was none. It answered where it left no clause false
+	/// and the search then met no conflict.
+	fn walked(ref self) -> String {
+		let w = ref self.s.walk
+		if w.first_left < 0 {
+			return ""
+		}
+		let answered = w.first_left == 0 && self.answer == SvSatAnswer::Sat
+			&& self.s.stats.conflicts == 0
+		let end = if answered { "answered" } else if w.first_left > 0 && !w.first_keep {
+			"not answered, the search as without it"
+		} else {
+			"not answered"
+		}
+		return f"; walk first: flips {w.first_flips}, false clauses left {w.first_left}, {end}"
+	}
+
+	/// The checker's verdict on the refutation, whose log was kept whole where
+	/// `keep` is 0.
+	fn verdict(ref mut self, cnf: ref SvDimacsFile, keep: i64) -> SvVerdict {
+		return if keep > 0 { self.s.book.log.stream_verdict() } else {
+			sv_check(sv_dimacs_query(cnf), self.s.book.log.steps)
+		}
+	}
+}

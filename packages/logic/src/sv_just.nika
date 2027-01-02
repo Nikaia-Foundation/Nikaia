@@ -1,0 +1,613 @@
+// packages/logic/src/sv_just.nika
+//
+// **Decisions only where a gate asks for one** (#6293): in a circuit most
+// gates need no decision of their own. Once the outputs that matter have a
+// value their inputs force, the rest is filled in by evaluating it.
+//
+// * **The rule.** Each clause of the query is *ordinary* or part of the
+//   *definition* of one gate, whose output it names. An open variable is
+//   *needed* where it stands in a clause that no assigned literal satisfies
+//   and that is ordinary, or part of a definition whose output is assigned.
+//   A definition whose output is open asks for nothing, and neither does a
+//   learned clause, which follows from the rest. A variable of an XOR row
+//   that the clauses do not spell out is needed while it is open.
+// * **Reading** (`just_build`): a copy of the irredundant clauses without
+//   what level zero settles, and in it the gates `gate_rest` finds
+//   (`sv_gates.nika`), the variables from the highest number down, as a
+//   circuit numbers its outputs after their inputs. A variable gets at most
+//   one definition, a clause is part of at most one, and a definition that
+//   would close a cycle stays ordinary clauses. Past its effort the reading
+//   ends and the clauses left are ordinary. It is read before the first
+//   search and after each round of inprocessing, which changes the clauses.
+// * **Counting** (`kind` 1): each decision on a variable that is not needed
+//   is counted; the search is the one without.
+// * **Deciding** (`kind` 2, `just_pick`): an open variable that is not needed
+//   is skipped and remembered. It returns to the heap where the output of a
+//   definition that reads it was assigned since, and where a backjump undoes
+//   an assignment made before it was skipped (`just_undo`); between those it
+//   cannot become needed, as more assignments satisfy more clauses. Where
+//   the heap is empty the query is satisfiable (`just_complete`): the
+//   skipped variables without a definition take their saved phase, the
+//   others the value their inputs give them, inputs first.
+//
+// Leaving out decisions cannot make a refutation wrong: each learned clause
+// is derived and logged as before. Figures: `docs/solver-research.md`
+// section 7.31.
+
+/// The ticks a reading may take: so many for each literal of the clauses,
+/// and the second number more.
+comptime SV_JUST_TICKS_LITERAL: i64 = 50
+comptime SV_JUST_TICKS: i64 = 1000000
+
+/// The most pairs of a clause of each sign of a variable that is asked for
+/// any gate: the search for a choice or an XOR looks at each pair, that for
+/// an AND at each clause once, so a variable of more is asked for an AND
+/// alone. Without it the readings of polynomial-multiplication/557d took 627
+/// million ticks, 28 million each on a file of 629 356 literals, and those of
+/// three files of the sample ended at the effort (section 7.31).
+comptime SV_JUST_PAIRS: i64 = 4096
+
+/// The most clauses of a variable that is asked for a definition, as the
+/// elimination's (`SvInproc.occ_limit`).
+comptime SV_JUST_OCCURS: i64 = 2000
+
+/// The definitions of the query's gates and the variables skipped.
+pub struct SvJust {
+	/// `0` off, `1` counts the decisions on variables not needed, `2` makes
+	/// none.
+	pub kind: i64,
+	/// Whether the tables below are those of the clauses as they are.
+	ready: bool,
+	/// The irredundant clauses, without the literals false at level zero and
+	/// the clauses true there.
+	clauses: SvClauses,
+	/// Per clause: the output of the definition it is part of, plus one; `0`
+	/// where it is ordinary.
+	owner: Vec[u32],
+	/// Per clause: where in `clauses.words` a literal was last seen true.
+	hint: Vec[u32],
+	/// Per literal: its clauses.
+	occurs: SvLists[u32],
+	/// Per variable: its definition, the clauses `def_list[def_from..<def_to]`.
+	def_from: Vec[u32],
+	def_to: Vec[u32],
+	def_list: Vec[u32],
+	/// Per variable: whether a definition reads it; the walk for a cycle met
+	/// it (`mark` is then `epoch`); an XOR row names it.
+	read: Vec[bool],
+	mark: Vec[u32],
+	epoch: u32,
+	rows: Vec[bool],
+	/// Per variable: skipped, and the length of the trail then. The skipped
+	/// ones in order, each with that length: an entry counts where both say
+	/// the same of its variable.
+	skipped: Vec[bool],
+	skip_len: Vec[u32],
+	stack_var: Vec[u32],
+	stack_len: Vec[u32],
+	/// The trail up to here was read for outputs assigned.
+	head: i64,
+	/// The readings, the ticks of all, and whether one ended at its effort.
+	pub builds: i64,
+	pub ticks: i64,
+	pub cut: bool,
+	/// The definitions, the clauses in one and the clauses of the last
+	/// reading, and of the first.
+	pub defs: i64,
+	pub in_defs: i64,
+	pub first_defs: i64,
+	pub first_in: i64,
+	pub first_clauses: i64,
+	/// Decisions on a variable not needed (`kind` 1); variables skipped, the
+	/// skipped ones set by their phase and those evaluated in a model.
+	pub idle: i64,
+	pub skips: i64,
+	pub phased: i64,
+	pub evaluated: i64,
+}
+
+/// No definitions, off.
+fn sv_just() -> SvJust {
+	return SvJust {
+		kind: 0,
+		ready: false,
+		clauses: sv_clauses(),
+		owner: [],
+		hint: [],
+		occurs: SvLists { items: [], spans: [] },
+		def_from: [],
+		def_to: [],
+		def_list: [],
+		read: [],
+		mark: [],
+		epoch: 0,
+		rows: [],
+		skipped: [],
+		skip_len: [],
+		stack_var: [],
+		stack_len: [],
+		head: 0,
+		builds: 0,
+		ticks: 0,
+		cut: false,
+		defs: 0,
+		in_defs: 0,
+		first_defs: 0,
+		first_in: 0,
+		first_clauses: 0,
+		idle: 0,
+		skips: 0,
+		phased: 0,
+		evaluated: 0,
+	}
+}
+
+impl SvSat {
+	/// Reads the definitions of the clauses as they are, at level zero; the
+	/// skipped variables are back in the heap (`just_release`). The
+	/// pseudo-Boolean constraints imply literals no clause shows: with them
+	/// nothing is read and every variable is decided.
+	fn just_build(ref mut self) {
+		self.just_release()
+		self.just.ready = false
+		if self.pb.on || self.decision_level() != 0 {
+			return
+		}
+		let nvars = self.var_count()
+		self.just_copy()
+		let mut occurs: SvLists[u32] = SvLists { items: [], spans: [] }
+		let mut rooms: Vec[u32] = []
+		for _ in 0..<2 * nvars {
+			occurs.add()
+			rooms.push(0)
+		}
+		for l in self.just.clauses.words {
+			rooms[l as i64] += 1
+		}
+		occurs.lay(rooms, 0, 0)
+		let count = self.just.clauses.len()
+		self.just.owner.truncate(0)
+		self.just.hint.truncate(0)
+		let mut from: i64 = 0
+		for c in 0..<count {
+			let to = self.just.clauses.ends[c] as i64
+			for k in from..<to {
+				occurs.push(self.just.clauses.words[k] as i64, c as u32)
+			}
+			self.just.owner.push(0)
+			self.just.hint.push(from as u32)
+			from = to
+		}
+		self.just.occurs = occurs
+		self.just.def_list.truncate(0)
+		self.just.def_from.truncate(0)
+		self.just.def_to.truncate(0)
+		self.just.read.truncate(0)
+		self.just.def_from.resize(nvars, 0)
+		self.just.def_to.resize(nvars, 0)
+		self.just.read.resize(nvars, false)
+		self.just.mark.resize(nvars, 0)
+		self.just.skipped.resize(nvars, false)
+		self.just.skip_len.resize(nvars, 0)
+		self.just.defs = 0
+		self.just.in_defs = 0
+		self.just_rows()
+		self.just_define(nvars)
+		if self.just.builds == 0 {
+			self.just.first_defs = self.just.defs
+			self.just.first_in = self.just.in_defs
+			self.just.first_clauses = count
+		}
+		self.just.builds += 1
+		self.just.head = 0
+		self.just.ready = true
+	}
+
+	/// Copies the irredundant clauses, those of two literals from their
+	/// lists, without what level zero settles.
+	fn just_copy(ref mut self) {
+		let mut clauses = sv_clauses()
+		let mut c: i64 = 0
+		while c < self.arena.len() {
+			let size = self.arena[c] as i64
+			if (self.arena[c + 1] & 3) == 0 {
+				let from = clauses.words.len()
+				let mut held = false
+				for m in self.arena[c + 3..<c + 3 + size] {
+					let value = self.lit_value(m)
+					if value > 0 {
+						held = true
+						break
+					}
+					if value == 0 {
+						clauses.words.push(m)
+					}
+				}
+				if held || clauses.words.len() == from {
+					clauses.words.truncate(from)
+				} else {
+					clauses.end()
+				}
+			}
+			c += size + 3
+		}
+		for l in 0..<self.binaries.count() {
+			let a = self.lit_value(l as u32)
+			if a > 0 {
+				continue
+			}
+			for i in 0..<self.binaries.len(l) {
+				let w = self.binaries.at(l, i)
+				if w.blocker as i64 <= l || (w.clause & 1) == 1 {
+					continue
+				}
+				let b = self.lit_value(w.blocker)
+				if b > 0 || (a < 0 && b < 0) {
+					continue
+				}
+				if a == 0 {
+					clauses.words.push(l as u32)
+				}
+				if b == 0 {
+					clauses.words.push(w.blocker)
+				}
+				clauses.end()
+			}
+		}
+		self.just.clauses = clauses
+	}
+
+	/// Marks the variables of the XOR rows that the clauses do not spell
+	/// out. A row they spell out follows from them, as a learned clause
+	/// does, and asks for nothing.
+	fn just_rows(ref mut self) {
+		self.just.rows = self.inproc_frozen()
+	}
+
+	/// Finds the definitions, the variables from the highest number down,
+	/// within the effort.
+	fn just_define(ref mut self, nvars: i64) {
+		let limit = SV_JUST_TICKS_LITERAL * self.just.clauses.words.len() + SV_JUST_TICKS
+		// The gate search counts into the round's ticks, which are not its
+		// own here.
+		let held = self.inproc.ticks
+		let before = self.just.ticks
+		self.inproc_reserve(nvars)
+		let mut v = nvars
+		while v > 0 {
+			v -= 1
+			if self.inproc.ticks - held + self.just.ticks - before > limit {
+				self.just.cut = true
+				break
+			}
+			let p = v * 2
+			let np = self.just.occurs.len(p)
+			let nn = self.just.occurs.len(p + 1)
+			if np == 0 || nn == 0 || np + nn > SV_JUST_OCCURS || !self.is_open(v) {
+				continue
+			}
+			self.inproc.rest.words.truncate(0)
+			self.inproc.rest.ends.truncate(0)
+			self.inproc.gate.truncate(0)
+			for l in p..<(p + 2) {
+				for i in 0..<self.just.occurs.len(l) {
+					let c = self.just.occurs.at(l, i) as i64
+					for k in self.just.clauses.from(c)..<self.just.clauses.from(c + 1) {
+						let m = self.just.clauses.words[k]
+						if m as i64 != l {
+							self.inproc.rest.words.push(m)
+						}
+					}
+					self.inproc.rest.end()
+					self.inproc.gate.push(false)
+				}
+			}
+			self.inproc.ticks += np + nn
+			let found = if np * nn > SV_JUST_PAIRS {
+				self.gate_and(0, np, np, np + nn) || self.gate_and(np, np + nn, 0, np)
+			} else {
+				self.gate_rest(np, p)
+			}
+			if found {
+				self.just_take(v, np)
+			}
+		}
+		self.just.ticks += self.inproc.ticks - held
+		self.inproc.ticks = held
+	}
+
+	/// Makes the clauses `inproc.gate` marks the definition of `v`, whose
+	/// positive literal has `split` clauses, unless one of them is part of
+	/// another or the definition would close a cycle.
+	fn just_take(ref mut self, v: i64, split: i64) {
+		let mut own: Vec[u32] = []
+		for i in 0..<self.inproc.gate.len() {
+			if !self.inproc.gate[i] {
+				continue
+			}
+			let c = if i < split { self.just.occurs.at(v * 2, i) } else {
+				self.just.occurs.at(v * 2 + 1, i - split)
+			}
+			if self.just.owner[c as i64] != 0 {
+				return
+			}
+			own.push(c)
+		}
+		if own.len() == 0 || (self.just.read[v] && self.just_reaches(own, v)) {
+			return
+		}
+		self.just.def_from[v] = self.just.def_list.len() as u32
+		for c in own {
+			self.just.owner[c as i64] = v as u32 + 1
+			self.just.def_list.push(c)
+			for k in self.just.clauses.from(c as i64)..<self.just.clauses.from(c as i64 + 1) {
+				let x = sv_sat_var(self.just.clauses.words[k])
+				if x != v {
+					self.just.read[x] = true
+				}
+			}
+		}
+		self.just.def_to[v] = self.just.def_list.len() as u32
+		self.just.defs += 1
+		self.just.in_defs += own.len()
+	}
+
+	/// Whether the variables of the clauses `own` are read from `v`, through
+	/// the definitions so far: `v` defined by them would then read itself.
+	/// Past the effort it is taken to be so.
+	fn just_reaches(ref mut self, own: ref Vec[u32], v: i64) -> bool {
+		self.just.epoch += 1
+		let epoch = self.just.epoch
+		let most = SV_JUST_TICKS_LITERAL * self.just.clauses.words.len() + SV_JUST_TICKS
+		let mut work: Vec[u32] = []
+		for c in own {
+			for k in self.just.clauses.from(c as i64)..<self.just.clauses.from(c as i64 + 1) {
+				let x = self.just.clauses.words[k] >> 1
+				if x as i64 != v && self.just.mark[x as i64] != epoch {
+					self.just.mark[x as i64] = epoch
+					work.push(x)
+				}
+			}
+		}
+		let mut spent: i64 = 0
+		while work.len() > 0 {
+			let w = work[work.len() - 1] as i64
+			work.truncate(work.len() - 1)
+			for i in self.just.def_from[w] as i64..<self.just.def_to[w] as i64 {
+				let c = self.just.def_list[i] as i64
+				for k in self.just.clauses.from(c)..<self.just.clauses.from(c + 1) {
+					let x = self.just.clauses.words[k] >> 1
+					if x as i64 == v {
+						self.just.ticks += spent
+						return true
+					}
+					if self.just.mark[x as i64] != epoch {
+						self.just.mark[x as i64] = epoch
+						work.push(x)
+					}
+				}
+				spent += self.just.clauses.size(c)
+			}
+			if spent > most {
+				self.just.cut = true
+				self.just.ticks += spent
+				return true
+			}
+		}
+		self.just.ticks += spent
+		return false
+	}
+
+	/// Whether the open variable `v` is needed.
+	fn just_needed(ref mut self, v: i64) -> bool {
+		if v * 2 + 1 >= self.just.occurs.count() || self.just.rows[v] {
+			return true
+		}
+		for l in (v * 2)..<(v * 2 + 2) {
+			let from = self.just.occurs.start(l)
+			for i in from..<from + self.just.occurs.len(l) {
+				let c = self.just.occurs.items[i] as i64
+				let out = self.just.owner[c] as i64
+				if out != 0 && self.is_open(out - 1) {
+					continue
+				}
+				if self.lit_value(self.just.clauses.words[self.just.hint[c] as i64]) > 0 {
+					continue
+				}
+				let mut held = false
+				for k in self.just.clauses.from(c)..<self.just.clauses.from(c + 1) {
+					if self.lit_value(self.just.clauses.words[k]) > 0 {
+						self.just.hint[c] = k as u32
+						held = true
+						break
+					}
+				}
+				if !held {
+					return true
+				}
+			}
+		}
+		return false
+	}
+
+	/// Counts the decision on `v` where it is not needed (`kind` 1).
+	fn just_count(ref mut self, v: i64) {
+		if self.just.ready && !self.just_needed(v) {
+			self.just.idle += 1
+		}
+	}
+
+	/// Puts the skipped variable `v` back into the heap.
+	fn just_back(ref mut self, v: i64) {
+		self.just.skipped[v] = false
+		if self.is_open(v) && self.place[v] < 0 {
+			self.heap_insert(v as u32)
+		}
+	}
+
+	/// `pick` for `kind` 2: the open variable of highest activity that is
+	/// needed; `null` where none is, the skipped ones then set
+	/// (`just_complete`).
+	fn just_pick(ref mut self) -> u32? {
+		// The outputs assigned since the last decision: their definitions
+		// ask from now on.
+		if self.just.head > self.trail.len() {
+			self.just.head = self.trail.len()
+		}
+		while self.just.head < self.trail.len() {
+			let out = sv_sat_var(self.trail[self.just.head])
+			self.just.head += 1
+			for i in self.just.def_from[out] as i64..<self.just.def_to[out] as i64 {
+				let c = self.just.def_list[i] as i64
+				for k in self.just.clauses.from(c)..<self.just.clauses.from(c + 1) {
+					let x = sv_sat_var(self.just.clauses.words[k])
+					if self.just.skipped[x] {
+						self.just_back(x)
+					}
+				}
+			}
+		}
+		let at = self.trail.len() as u32
+		while self.heap.len() > 0 {
+			let v = self.heap_pop()
+			if !self.is_open(v as i64) {
+				continue
+			}
+			if self.just_needed(v as i64) {
+				let p = if self.stable { self.target[v as i64] } else { self.phase[v as i64] }
+				return if p { v << 1 } else { (v << 1) | 1 }
+			}
+			self.just.skips += 1
+			if self.just.skipped[v as i64] && self.just.skip_len[v as i64] == at {
+				continue
+			}
+			self.just.skipped[v as i64] = true
+			self.just.skip_len[v as i64] = at
+			self.just.stack_var.push(v)
+			self.just.stack_len.push(at)
+		}
+		self.just_complete()
+		return null
+	}
+
+	/// After a backjump that cut the trail to `start`: the variables skipped
+	/// when it was longer go back into the heap, and the trail is read from
+	/// there again.
+	fn just_undo(ref mut self, start: i64) {
+		if self.just.head > start {
+			self.just.head = start
+		}
+		let mut n = self.just.stack_var.len()
+		while n > 0 && self.just.stack_len[n - 1] as i64 > start {
+			n -= 1
+			let v = self.just.stack_var[n] as i64
+			if self.just.skipped[v] && self.just.skip_len[v] == self.just.stack_len[n] {
+				self.just_back(v)
+			}
+		}
+		self.just.stack_var.truncate(n)
+		self.just.stack_len.truncate(n)
+	}
+
+	/// Puts every skipped variable back into the heap: before work at level
+	/// zero that rebuilds the heap or changes the clauses.
+	fn just_release(ref mut self) {
+		for i in 0..<self.just.stack_var.len() {
+			let v = self.just.stack_var[i] as i64
+			if self.just.skipped[v] {
+				self.just_back(v)
+			}
+		}
+		self.just.stack_var.truncate(0)
+		self.just.stack_len.truncate(0)
+	}
+
+	/// Sets the skipped variables where none is needed: those without a
+	/// definition by their saved phase, then each output by its inputs.
+	fn just_complete(ref mut self) {
+		let mut open: Vec[u32] = []
+		for i in 0..<self.just.stack_var.len() {
+			let v = self.just.stack_var[i]
+			if self.just.skipped[v as i64] && self.just.skip_len[v as i64] == self.just.stack_len[i]
+				&& self.is_open(v as i64)
+			{
+				open.push(v)
+			}
+		}
+		for v in open {
+			if self.just.def_from[v as i64] == self.just.def_to[v as i64] {
+				self.set_value(v as i64, self.phase[v as i64])
+				self.just.phased += 1
+			}
+		}
+		let mut work: Vec[u32] = []
+		for v in open {
+			work.push(v)
+			while work.len() > 0 {
+				let w = work[work.len() - 1] as i64
+				if !self.is_open(w) || self.just_evaluate(w, work) {
+					work.truncate(work.len() - 1)
+				}
+			}
+		}
+	}
+
+	/// Gives the open variable `w` the value its definition's inputs force,
+	/// its saved phase where it has none or they force neither; `false`
+	/// where an input is open, which is then on `work` to be set first.
+	fn just_evaluate(ref mut self, w: i64, mut work: Vec[u32]) -> bool {
+		let from = self.just.def_from[w] as i64
+		let to = self.just.def_to[w] as i64
+		let before = work.len()
+		for i in from..<to {
+			let c = self.just.def_list[i] as i64
+			for k in self.just.clauses.from(c)..<self.just.clauses.from(c + 1) {
+				let x = self.just.clauses.words[k] >> 1
+				if x as i64 != w && self.is_open(x as i64) {
+					work.push(x)
+				}
+			}
+		}
+		if work.len() > before {
+			return false
+		}
+		for i in from..<to {
+			let c = self.just.def_list[i] as i64
+			let mut own: u32 = 0
+			let mut forced = true
+			for k in self.just.clauses.from(c)..<self.just.clauses.from(c + 1) {
+				let m = self.just.clauses.words[k]
+				if sv_sat_var(m) == w {
+					own = m
+				} else if self.lit_value(m) > 0 {
+					forced = false
+					break
+				}
+			}
+			if forced {
+				self.set_value(w, own % 2 == 0)
+				self.just.evaluated += 1
+				return true
+			}
+		}
+		self.set_value(w, self.phase[w])
+		self.just.phased += 1
+		return true
+	}
+
+	/// What was read and done, for the stats line; empty where it is off.
+	fn just_text(ref self) -> String {
+		let j = ref self.just
+		if j.kind <= 0 {
+			return ""
+		}
+		let cut = if j.cut { ", ended at its effort" } else { "" }
+		let mut out = f"; just {j.kind}: definitions first {j.first_defs}, their clauses {j.first_in}, of clauses {j.first_clauses}, readings {j.builds}, definitions last {j.defs}, their clauses last {j.in_defs}, of clauses last {j.clauses.len()}, reading ticks {j.ticks}{cut}"
+		if j.kind == 1 {
+			out += f", decisions not needed {j.idle}"
+		} else {
+			out += f", variables skipped {j.skips}, set by phase {j.phased}, evaluated {j.evaluated}"
+		}
+		return out
+	}
+}

@@ -444,12 +444,12 @@ pub fn sv_sat_xor_sym(
 	concat: i64,
 	sym: i64,
 ) -> SvSat? sync {
-	return sv_sat_xor_bva(query, max_rows, gather, concat, sym, 0)
+	return sv_sat_xor_bva(query, max_rows, gather, concat, sym, sv_bva_none())
 }
 
 /// `sv_sat_xor_sym` replacing, before the search, the products of clauses
-/// bounded variable addition finds within `bva` work by fresh atoms (`0`:
-/// none; #4447), each a `Define` step and the deletions of the clauses it
+/// bounded variable addition found (`plan`, `sv_bva` over the query's
+/// clauses; #4447) by fresh atoms, each a `Define` step and the deletions of the clauses it
 /// replaces, logged after the inputs, the symmetry breaks and the XORs
 /// gathered from them, so that those read the query's clauses.
 pub fn sv_sat_xor_bva(
@@ -458,34 +458,67 @@ pub fn sv_sat_xor_bva(
 	gather: i64,
 	concat: i64,
 	sym: i64,
-	bva: i64,
+	plan: SvBvaPlan,
+) -> SvSat? sync {
+	let mut breaks: Vec[SvBreak] = []
+	if sym > 0 {
+		breaks = sv_sym_breaks(query, sym, 4 * query.atoms.len() + 16)
+	}
+	return sv_sat_xor_broken(query, max_rows, gather, concat, breaks, plan, sv_twin_none())
+}
+
+/// `sv_sat_xor_bva` with the symmetry breaks `breaks` found before, and the
+/// pairs of `twins` (`sv_twin_plan` over the query's clauses; #6349)
+/// replaced by their atoms first: the XORs are then gathered from the
+/// clauses that leaves, and `plan` is `sv_bva` over them
+/// (`SvTwinPlan.left`), its fresh atoms after the pairs'. Beside a
+/// rewriting, `breaks` are those of the clauses it leaves (#6354) and are
+/// logged after it: a witness is checked against the clauses alive.
+fn sv_sat_xor_broken(
+	query: ref SvQuery,
+	max_rows: i64,
+	gather: i64,
+	concat: i64,
+	breaks: Vec[SvBreak],
+	plan: SvBvaPlan,
+	twins: ref SvTwinPlan,
 ) -> SvSat? sync {
 	let log = sv_log(query) ?? return null
-	let plan = sv_bva(query.clauses, query.atoms.len(), bva)
 	let fresh = plan.defs.len().checked_u32() ?? return null
-	let atoms = log.atoms.checked_add(fresh) ?? return null
+	let paired = twins.defs.len().checked_u32() ?? return null
+	let atoms = (log.atoms.checked_add(paired) ?? return null).checked_add(fresh) ?? return null
 	let mut s = sv_sat(atoms, log)
 	let mut clause_entry: Vec[u32] = []
 	let mut c: u32 = 0
 	for clause in query.clauses {
 		let id = s.book.log.input(c)
 		clause_entry.push(id)
-		if fresh == 0 {
+		if fresh == 0 && !twins.changed() {
 			s.add_input(clause, id)
 		}
 		c += 1
 	}
-	if sym > 0 {
-		for b in sv_sym_breaks(query, sym, 4 * query.atoms.len() + 16) {
-			let id = s.book.log.substitute(b.lits.clone(), b.witness)
-			s.add_input(b.lits, id)
-			s.stats.breaks += 1
-		}
-	}
 	s.gauss.max_rows = max_rows
 	let mut xors: Vec[SvXor] = []
 	let mut entries: Vec[u32] = []
-	let inputs = SvInputs { clauses: sv_clauses_of(query.clauses), xors: query.xors.clone() }
+	let mut inputs = SvInputs { clauses: sv_clauses_of(query.clauses), xors: query.xors.clone() }
+	if twins.changed() {
+		let mut left: Vec[Vec[u32]] = []
+		let mut left_entry: Vec[u32] = []
+		s.twin_apply(twins, clause_entry, left, left_entry)
+		clause_entry = left_entry
+		inputs = SvInputs { clauses: sv_clauses_of(left), xors: query.xors.clone() }
+		if fresh == 0 {
+			for k in 0..<left.len() {
+				s.add_input(left[k], clause_entry[k])
+			}
+		}
+	}
+	for b in breaks {
+		let id = s.book.log.substitute(b.lits.clone(), b.witness.clone())
+		s.add_input(b.lits, id)
+		s.stats.breaks += 1
+	}
 	s.xor_inputs(inputs, clause_entry, gather, xors, entries)
 	if fresh > 0 {
 		for def in plan.defs {
@@ -524,7 +557,9 @@ pub fn sv_sat_xor_bva(
 /// `sv_sat_xor_tuned` over the clauses and XORs of a file, `atoms` atoms,
 /// the log checked as it is written, each time it holds `keep` numbers
 /// (`SvStream`, #4432): the answer `Unsat`
-/// is `stream_verdict`'s to confirm.
+/// is `stream_verdict`'s to confirm. Where `twins` resolved groups (#6355;
+/// a plan with a definition is not for this log), their clauses are logged
+/// after the inputs and the search gets the clauses that leaves.
 fn sv_sat_xor_stream(
 	inputs: ref SvInputs,
 	atoms: i64,
@@ -532,6 +567,7 @@ fn sv_sat_xor_stream(
 	gather: i64,
 	concat: i64,
 	keep: i64,
+	twins: ref SvTwinPlan,
 ) -> SvSat? {
 	let vars = atoms.checked_u32() ?? return null
 	let mut log = sv_log(sv_stream_query([], [])) ?? return null
@@ -552,14 +588,35 @@ fn sv_sat_xor_stream(
 		}
 		let id = s.book.log.input(c as u32)
 		clause_entry.push(id)
-		s.add_input(inputs.clauses.clause(c), id)
+		if !twins.changed() || twins.alive[c] {
+			s.add_input(inputs.clauses.clause(c), id)
+		}
 	}
-	s.rewatch()
 	s.gauss.max_rows = max_rows
 	let mut xors: Vec[SvXor] = []
 	let mut entries: Vec[u32] = []
-	s.xor_inputs(inputs, clause_entry, gather, xors, entries)
-	s.xor_start(xors, entries, inputs.clauses, concat)
+	if twins.changed() {
+		s.resolve_apply(twins, clause_entry, inputs)
+		s.book.log.stream_inputs_read(inputs)
+		let mut left_entry: Vec[u32] = []
+		for c in 0..<twins.alive.len() {
+			if !twins.alive[c] {
+				continue
+			}
+			left_entry.push(clause_entry[c])
+			if c >= n {
+				s.add_input(twins.clauses.clause(c), clause_entry[c])
+			}
+		}
+		s.rewatch()
+		let left = SvInputs { clauses: twins.left_clauses(), xors: [] }
+		s.xor_inputs(left, left_entry, gather, xors, entries)
+		s.xor_start(xors, entries, left.clauses, concat)
+	} else {
+		s.rewatch()
+		s.xor_inputs(inputs, clause_entry, gather, xors, entries)
+		s.xor_start(xors, entries, inputs.clauses, concat)
+	}
 	if s.gauss.later.len() > 0 {
 		s.gauss.later_xors = xors
 	}

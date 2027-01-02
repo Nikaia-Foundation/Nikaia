@@ -126,6 +126,17 @@ pub(crate) fn sv_lit_rel(atom: &SvAtom, l: u32, real: bool) -> Option<SvRel> {
     }
 }
 
+pub(crate) fn sv_atom_plain(atom: &SvAtom) -> bool {
+    let le = matches!(atom.rel, SvRel::Le);
+    le && atom.row.cols.is_empty() && atom.row.constant == 0
+}
+
+pub(crate) fn sv_atom_of_column(q: u32) -> SvAtom { SvAtom { row: SvRow { cols: vec![q], ks: vec![-1], constant: 1 }, rel: SvRel::Le } }
+
+pub(crate) fn sv_column_low(q: u32) -> SvRow { SvRow { cols: vec![q], ks: vec![-1], constant: 0 } }
+
+pub(crate) fn sv_column_high(q: u32) -> SvRow { SvRow { cols: vec![q], ks: vec![1], constant: -1 } }
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SvSrc {
     Lit(u32),
@@ -150,6 +161,7 @@ pub enum SvStep {
     ClauseBound(u32, Vec<u32>, Vec<SvSrc>, Vec<i64>),
     Split(SvRow, SvRow),
     Extend(SvRow, i64, u32),
+    AtomColumn(u32, u32),
     XorInput(u32),
     XorSum(Vec<u32>),
     XorClause(Vec<u32>, Vec<u32>),
@@ -167,7 +179,7 @@ pub enum SvStep {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for SvStep {
     fn heap(&self) -> usize {
-        match self { Self::Input(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Learn(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Delete(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Farkas(f0, f1, f2, f3) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) + nikaia_std::__nikaia_deep_size!(*f2) + nikaia_std::__nikaia_deep_size!(*f3), Self::BigFarkas(f0, f1, f2, f3) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) + nikaia_std::__nikaia_deep_size!(*f2) + nikaia_std::__nikaia_deep_size!(*f3), Self::Combine(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Round(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::ClauseBound(f0, f1, f2, f3) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) + nikaia_std::__nikaia_deep_size!(*f2) + nikaia_std::__nikaia_deep_size!(*f3), Self::Split(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Extend(f0, f1, f2) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) + nikaia_std::__nikaia_deep_size!(*f2), Self::XorInput(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::XorSum(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::XorClause(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::XorGather(f0, f1, f2) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) + nikaia_std::__nikaia_deep_size!(*f2), Self::Substitute(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::EufClause(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Define(f0, f1, f2) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) + nikaia_std::__nikaia_deep_size!(*f2), Self::PolyClause(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::PolySum(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::PolyMul(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::PolyMod(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::PolyExtend(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::PolyLemma(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) }
+        match self { Self::Input(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Learn(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Delete(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Farkas(f0, f1, f2, f3) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) + nikaia_std::__nikaia_deep_size!(*f2) + nikaia_std::__nikaia_deep_size!(*f3), Self::BigFarkas(f0, f1, f2, f3) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) + nikaia_std::__nikaia_deep_size!(*f2) + nikaia_std::__nikaia_deep_size!(*f3), Self::Combine(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Round(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::ClauseBound(f0, f1, f2, f3) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) + nikaia_std::__nikaia_deep_size!(*f2) + nikaia_std::__nikaia_deep_size!(*f3), Self::Split(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Extend(f0, f1, f2) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) + nikaia_std::__nikaia_deep_size!(*f2), Self::AtomColumn(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::XorInput(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::XorSum(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::XorClause(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::XorGather(f0, f1, f2) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) + nikaia_std::__nikaia_deep_size!(*f2), Self::Substitute(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::EufClause(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Define(f0, f1, f2) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) + nikaia_std::__nikaia_deep_size!(*f2), Self::PolyClause(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::PolySum(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::PolyMul(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::PolyMod(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::PolyExtend(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::PolyLemma(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) }
     }
 }
 
@@ -552,6 +564,7 @@ impl SvAssumes {
                     }
                 },
                 SvStep::Extend(_, _, _) => { },
+                SvStep::AtomColumn(_, _) => { },
                 _ => { return None; },
             }
         }
@@ -618,6 +631,11 @@ impl SvLog {
         self.columns += 1;
         self.add(SvStep::Extend(l, m, q), 2u32)
     }
+    pub(crate) fn atom_column(&mut self, atom: u32) -> u32 {
+        let q = self.columns;
+        self.columns += 1;
+        self.add(SvStep::AtomColumn(atom, q), 2u32)
+    }
 }
 
 pub(crate) fn sv_step_kind(step: &SvStep) -> String {
@@ -632,6 +650,7 @@ pub(crate) fn sv_step_kind(step: &SvStep) -> String {
         SvStep::ClauseBound(_, _, _, _) => String::from("clause bound"),
         SvStep::Split(_, _) => String::from("split"),
         SvStep::Extend(_, _, _) => String::from("extend"),
+        SvStep::AtomColumn(_, _) => String::from("atom column"),
         SvStep::XorInput(_) => String::from("xor input"),
         SvStep::XorSum(_) => String::from("xor sum"),
         SvStep::XorClause(_, _) => String::from("xor clause"),
@@ -886,6 +905,34 @@ impl SvBook {
         self.bounds.insert(first, SvBound { row: below, rel: SvRel::Le });
         self.bounds.insert(first + 1u32, SvBound { row: above, rel: SvRel::Le });
         Some(SvExtended { column: q, first })
+    }
+    pub(crate) fn atoms_plain(&mut self) { while (self.atoms.len() as i64) < self.log.atoms as i64 { self.atoms.push(SvAtom { row: sv_row_constant(0), rel: SvRel::Le }); } }
+    pub(crate) fn atom_column(&mut self, a: u32) -> Option<SvExtended> {
+        let at = a as i64;
+        if at >= self.atoms.len() as i64 || !sv_atom_plain(unsafe { nikaia_std::proven::read(&self.atoms, (at) as usize) }) { return None; }
+        let q = self.log.columns;
+        let first = self.log.atom_column(a);
+        { let __nikaia_stored = sv_atom_of_column(q); unsafe { nikaia_std::proven::write(&mut self.atoms, (at) as usize, __nikaia_stored) }; }
+        self.bounds.insert(first, SvBound { row: sv_column_low(q), rel: SvRel::Le });
+        self.bounds.insert(first + 1u32, SvBound { row: sv_column_high(q), rel: SvRel::Le });
+        Some(SvExtended { column: q, first })
+    }
+    pub(crate) fn farkas_bare(&mut self, sources: Vec<SvSrc>, multipliers: Vec<i64>) -> Option<SvClause> {
+        let b = match self.sum(&sources, &multipliers) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let strict = matches!(b.rel, SvRel::Lt);
+        let floor: i64 = if strict { 0 } else { 1 };
+        if !b.row.cols.is_empty() || b.row.constant < floor { return None; }
+        let mut lits: Vec<u32> = vec![];
+        for i in 0..sources.len() as i64 {
+            match *unsafe { nikaia_std::proven::read(&sources, (i) as usize) } {
+                SvSrc::Lit(l) => { if *unsafe { nikaia_std::proven::read(&multipliers, (i) as usize) } != 0 { lits.push(l ^ 1u32); } },
+                _ => { },
+            }
+        }
+        lits.sort();
+        lits.dedup();
+        let id = self.log.farkas(lits.copy_owned(), sources, multipliers, 1);
+        Some(SvClause { id, lits })
     }
     pub(crate) fn input(&mut self, clause: u32) -> u32 { self.log.input(clause) }
     pub(crate) fn learn(&mut self, lits: Vec<u32>, hints: Vec<u32>) -> u32 { self.log.learn(&lits, &hints) }

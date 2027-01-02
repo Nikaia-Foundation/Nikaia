@@ -444,6 +444,13 @@ touches = []
 views = ["<result>: borrowed"]
 signature = "(b: Bytes, n: i64) -> String from b"
 
+[fn."cast_ruled_at"]
+pub = true
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> i32"
+
 [fn."code_beside_each"]
 pub = true
 locks = "?"
@@ -1449,6 +1456,14 @@ equates = true
 hashes = true
 functions = ["bytes_beside_cut", "bytes_beside_copied"]
 tethered = ["source"]
+
+[type."CastRuled"]
+pub = true
+fields = ["pub text: String", "pub at: i32"]
+rules = ["assert(0 <= at && at as i64 <= 9; message: \"inside\")"]
+compares = true
+equates = true
+hashes = true
 
 [type."CopyShelf"]
 pub = true

@@ -32,7 +32,8 @@ pub struct SvCnfRun {
 	/// Per variable of the file, from 1, whether it is true.
 	pub model: Vec[bool],
 	/// What the search did: its conflicts, and the rounds of inprocessing
-	/// and the variables they eliminated (`sv_inproc.nika`).
+	/// and the variables they eliminated (`sv_inproc.nika`). Where an attempt
+	/// was dropped (`sv_branch.nika`), only the search after it.
 	pub conflicts: i64,
 	pub rounds: i64,
 	pub eliminated: i64,
@@ -56,42 +57,67 @@ fn sv_cnf_unknown(why: String) -> SvCnfRun {
 
 /// **Solves the DIMACS CNF `source`** within `budget` conflicts. `xor` lets
 /// the search eliminate the XORs the clauses spell out (`sv_dimacs_line`'s
-/// settings), `sym` is the work it may spend on symmetries (`0`: none);
-/// without both, a refutation is one DRAT can say. A model that breaks a
-/// clause or a log `sv_check` rejects is answered `unknown`, never given out:
-/// one wrong answer disqualifies a solver.
-pub fn sv_cnf_run(source: String, budget: i64, xor: bool, sym: i64) -> SvCnfRun sync {
-	let query = match sv_dimacs_read(source) {
-		SvDimacsRead::Query(q) => q,
-		SvDimacsRead::Failed(why) => return sv_cnf_unknown(f"malformed ({why})"),
+/// settings), `sym` is the work it may spend on symmetries and `alg` the
+/// monomials per gate a multiplier's polynomials may write (`0`: none; below
+/// 0 the clauses choose, `sv_choice.nika`, and with either below 0 also whether
+/// the attempt of `sv_branch.nika` goes first). Without the three, a refutation is
+/// one DRAT can say. A model that breaks a clause or a log `sv_check` rejects
+/// is answered `unknown`, never given out: one wrong answer disqualifies a
+/// solver.
+pub fn sv_cnf_run(source: String, budget: i64, xor: bool, sym: i64, alg: i64) -> SvCnfRun sync {
+	let cnf = match sv_dimacs_parse(source) {
+		SvDimacsParsed::File(c) => c,
+		SvDimacsParsed::Failed(why) => return sv_cnf_unknown(f"malformed ({why})"),
 	}
-	if query.xors.len() > 0 {
+	if cnf.inputs.xors.len() > 0 {
 		return sv_cnf_unknown("an XOR line is no clause of a CNF")
 	}
-	let rows: i64 = if xor { 300 } else { 0 }
-	let gather: i64 = if xor { 5 } else { 0 }
-	let concat: i64 = if xor { 12 } else { 0 }
-	let mut s = sv_sat_xor_sym(query, rows, gather, concat, sym)
-		?? return sv_cnf_unknown("overflow")
-	return match s.solve(budget) {
+	// The proof is written without definitions: no pair is replaced.
+	let mut table = sv_branches()
+	let _ = table.put(-1, "twin", 0)
+	let choice = sv_choose(cnf, sym, alg, sym < 0 || alg < 0, "", table)
+	if choice.miter.answer != "" {
+		return SvCnfRun {
+			answer: choice.miter.answer.clone(),
+			why: "",
+			model: choice.miter.model,
+			conflicts: 0,
+			rounds: 0,
+			eliminated: 0,
+			query: sv_dimacs_query(cnf),
+			steps: choice.miter.steps,
+		}
+	}
+	let mut set = table.of(choice.branch)
+	if !xor {
+		set.rows = 0
+		set.gather = 0
+		set.concat = 0
+	}
+	// The proof is written from the whole log, and without definitions.
+	set.bva = 0
+	set.keep = 0
+	// Nor with the rows of the count, which neither export says yet (#6359).
+	set.count = 0
+	let mut done = sv_search(cnf, set, choice, budget) ?? return sv_cnf_unknown("overflow")
+	return match done.answer {
 		SvSatAnswer::Sat => {
-			let inputs = SvInputs { clauses: sv_clauses_of(query.clauses), xors: [] }
-			if !sv_dimacs_model_holds(inputs, s) {
+			if !sv_dimacs_model_holds(cnf.inputs, done.s) {
 				return sv_cnf_unknown("the model breaks a clause")
 			}
 			SvCnfRun {
 				answer: "sat",
 				why: "",
-				model: s.model(),
-				conflicts: s.stats.conflicts,
-				rounds: s.inproc.rounds,
-				eliminated: s.inproc.eliminated,
-				query: query,
+				model: done.s.model(),
+				conflicts: done.s.stats.conflicts,
+				rounds: done.s.inproc.rounds,
+				eliminated: done.s.inproc.eliminated,
+				query: sv_dimacs_query(cnf),
 				steps: sv_steps(),
 			}
 		},
 		SvSatAnswer::Unsat => {
-			let v = sv_check(query, s.book.log.steps)
+			let v = done.verdict(cnf, 0)
 			if !v.ok {
 				return sv_cnf_unknown(f"the log is rejected at step {v.step}: {v.reason}")
 			}
@@ -99,11 +125,11 @@ pub fn sv_cnf_run(source: String, budget: i64, xor: bool, sym: i64) -> SvCnfRun 
 				answer: "unsat",
 				why: "",
 				model: [],
-				conflicts: s.stats.conflicts,
-				rounds: s.inproc.rounds,
-				eliminated: s.inproc.eliminated,
-				query: query,
-				steps: s.book.log.steps,
+				conflicts: done.s.stats.conflicts,
+				rounds: done.s.inproc.rounds,
+				eliminated: done.s.inproc.eliminated,
+				query: sv_dimacs_query(cnf),
+				steps: done.s.book.log.steps,
 			}
 		},
 		SvSatAnswer::Unknown => sv_cnf_unknown("the budget is spent"),

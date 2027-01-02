@@ -7,7 +7,7 @@ use logic
 // The answer's lines, and the proof where there is one.
 fn show(name: String, source: String) throws {
     println(f"{name}:")
-    let run = logic::sv_cnf_run(source, 100000, false, 0)
+    let run = logic::sv_cnf_run(source, 100000, false, 0, 0)
     if run.why != "" {
         println(f"c {run.why}")
     }

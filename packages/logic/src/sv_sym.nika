@@ -34,6 +34,11 @@
 // moves a literal to an exclusive one, a round adds lex-leader's first
 // clause `¬x ∨ σ(x)` for the first literal `x` each generator moves (a
 // model with `x` true and `σ(x)` false maps to one with `σ(x)` true).
+//
+// **How long it looks** (`SvSymLimits`): with `sym=WORK` it spends that work
+// at most and keeps what it finds; chosen from the file's profile
+// (`sv_choice.nika`), a round has a window of its own, and a first round
+// without a unit ends the search with nothing.
 
 use std::collections
 
@@ -90,25 +95,14 @@ impl SvSymGraph {
 		let mut count = classes
 		let total = self.total()
 		while true {
-			let mut key: Vec[i64] = []
-			let mut v = 0
-			while v < total {
-				let mut h: i64 = 0
-				if v < self.lits {
-					h = sv_sym_mix(cur[v ^ 1] + total)
-					for c in self.occurs[v] {
-						h = (h + sv_sym_mix(cur[self.lits + c])) % SV_SYM_P
-					}
-				} else {
-					for l in self.clauses[v - self.lits] {
-						h = (h + sv_sym_mix(cur[l as i64])) % SV_SYM_P
-					}
-				}
-				key.push(cur[v] * SV_SYM_P + h)
-				v += 1
+			let groups = sv_sym_groups(cur)
+			let mut hash: Vec[i64] = []
+			for v in 0..<total {
+				// What has a colour of its own keeps it, whatever is around.
+				hash.push(if groups.alone(cur[v]) { 0 } else { self.around(cur, v) })
 			}
 			self.work += total + self.edges
-			let next = sv_sym_renumber(key)
+			let next = sv_sym_renumber(groups, hash)
 			if next.classes == count || self.work > self.budget {
 				return next
 			}
@@ -116,6 +110,23 @@ impl SvSymGraph {
 			cur = next.colours
 		}
 		return SvSymColours { colours: cur, classes: count }
+	}
+
+	/// The hash of the colours `cur` around vertex `v`: of a literal its
+	/// negation's and its clauses', of a clause its literals'.
+	fn around(ref self, cur: ref Vec[i64], v: i64) -> i64 {
+		if v >= self.lits {
+			let mut h: i64 = 0
+			for l in self.clauses[v - self.lits] {
+				h = (h + sv_sym_mix(cur[l as i64])) % SV_SYM_P
+			}
+			return h
+		}
+		let mut h = sv_sym_mix(cur[v ^ 1] + self.total())
+		for c in self.occurs[v] {
+			h = (h + sv_sym_mix(cur[self.lits + c])) % SV_SYM_P
+		}
+		return h
 	}
 
 	/// `c` with literal `v` given a colour of its own, refined.
@@ -157,27 +168,74 @@ impl SvSymGraph {
 	}
 }
 
-/// `key`'s ranks: equal keys one colour, numbered in the keys' order.
-fn sv_sym_renumber(key: ref Vec[i64]) -> SvSymColours {
-	let mut order: Vec[i64] = []
-	let mut v = 0
-	while v < key.len() {
-		order.push(v)
-		v += 1
+/// The vertices by their colour, those of colour `k` from `ends[k]` to
+/// `ends[k + 1]`.
+struct SvSymGroups {
+	order: Vec[i64],
+	ends: Vec[i64],
+}
+
+impl SvSymGroups {
+	/// Whether one vertex alone has colour `k`.
+	fn alone(ref self, k: i64) -> bool {
+		return self.ends[k + 1] - self.ends[k] == 1
 	}
-	order.sort_by(fn(a, b) { key[a].compare(key[b]) })
+}
+
+/// The vertices of `colours` by colour, in their own order within one.
+fn sv_sym_groups(colours: ref Vec[i64]) -> SvSymGroups {
+	let mut ends: Vec[i64] = [0, 0]
+	for k in colours {
+		while ends.len() < k + 3 {
+			ends.push(0)
+		}
+		ends[k + 2] += 1
+	}
+	for k in 2..<ends.len() {
+		ends[k] += ends[k - 1]
+	}
+	let mut order: Vec[i64] = []
+	for _ in colours {
+		order.push(0)
+	}
+	// Where the next of colour `k` goes stands in `ends[k + 1]`, which is
+	// the end of `k` once all are placed.
+	for v in 0..<colours.len() {
+		let k = colours[v]
+		order[ends[k + 1]] = v
+		ends[k + 1] += 1
+	}
+	return SvSymGroups { order: order, ends: ends }
+}
+
+/// The colours of the vertices ranked by their colour and then `hash`.
+fn sv_sym_renumber(groups: ref SvSymGroups, hash: ref Vec[i64]) -> SvSymColours {
 	let mut colours: Vec[i64] = []
-	for _ in order {
+	for _ in hash {
 		colours.push(0)
 	}
 	let mut rank = -1
-	let mut i = 0
-	while i < order.len() {
-		if i == 0 || key[order[i]] != key[order[i - 1]] {
+	for k in 0..<groups.ends.len() - 1 {
+		let from = groups.ends[k]
+		let to = groups.ends[k + 1]
+		if to - from == 1 {
 			rank += 1
+			colours[groups.order[from]] = rank
+		} else if to > from {
+			let mut some: Vec[(i64, i64)] = []
+			for v in groups.order[from..<to] {
+				some.push((hash[v], v))
+			}
+			some.sort()
+			let mut last: i64 = -1
+			for (h, v) in some {
+				if h != last {
+					rank += 1
+					last = h
+				}
+				colours[v] = rank
+			}
 		}
-		colours[order[i]] = rank
-		i += 1
 	}
 	return SvSymColours { colours: colours, classes: rank + 1 }
 }
@@ -234,13 +292,23 @@ fn sv_sym_generators(
 		there.insert(clauses[c].clone())
 		c += 1
 	}
+	// An atom in no clause has colours of its own: nothing is gained by
+	// swapping two of them.
 	let mut start: Vec[i64] = []
+	let mut classes = if clauses.len() > 0 { 2 } else { 1 }
 	let mut v = 0
 	while v < g.total() {
-		start.push(if v < g.lits { 0 } else { 1 })
+		if v >= g.lits {
+			start.push(1)
+		} else if g.occurs[v].len() + g.occurs[v ^ 1].len() > 0 {
+			start.push(0)
+		} else {
+			start.push(classes)
+			classes += 1
+		}
 		v += 1
 	}
-	let mut cur = g.refine(start, if clauses.len() > 0 { 2 } else { 1 })
+	let mut cur = g.refine(start, classes)
 	let mut levels: Vec[SvSymLevel] = []
 	while g.work <= budget {
 		let (t, x) = g.target(cur)
@@ -415,6 +483,20 @@ struct SvSymClauses {
 	there: collections::BTreeSet[Vec[u32]],
 	entries: Vec[SvEntry],
 	clauses: Vec[Vec[u32]],
+	/// What a check counts as, beside its clauses.
+	price: i64,
+}
+
+/// How long the search for symmetries goes on.
+struct SvSymLimits {
+	/// The work of a round, and of all.
+	window: i64,
+	total: i64,
+	/// The clauses added at most.
+	most: i64,
+	/// Whether a first round that adds no unit ends it with nothing, and a
+	/// check counts the literals of the clauses it reads.
+	chosen: bool,
 }
 
 impl SvSymClauses {
@@ -430,7 +512,7 @@ impl SvSymClauses {
 		if self.there.contains(b.lits) {
 			return false
 		}
-		spent += self.entries.len() + 1
+		spent += self.entries.len() + 1 + self.price
 		if sv_substitute_why(atoms, self.entries, b.lits, b.witness) != "" {
 			return false
 		}
@@ -450,6 +532,15 @@ impl SvSymClauses {
 /// literal each generator moves. None for a query with XORs or atoms with
 /// rows.
 pub fn sv_sym_breaks(query: ref SvQuery, budget: i64, most: i64) -> Vec[SvBreak] sync {
+	let mut spent: i64 = 0
+	let limits = SvSymLimits { window: budget, total: budget, most: most, chosen: false }
+	return sv_sym_search(query, limits, spent)
+}
+
+/// `sv_sym_breaks` within `limits`; `spent` grows by the work done.
+fn sv_sym_search(query: ref SvQuery, limits: ref SvSymLimits, mut spent: i64) -> Vec[SvBreak] sync {
+	let budget = limits.total
+	let most = limits.most
 	let mut out: Vec[SvBreak] = []
 	if query.xors.len() > 0 {
 		return out
@@ -460,7 +551,12 @@ pub fn sv_sym_breaks(query: ref SvQuery, budget: i64, most: i64) -> Vec[SvBreak]
 		}
 	}
 	let atoms = query.atoms.len()
-	let mut set = SvSymClauses { there: collections::BTreeSet(), entries: [], clauses: [] }
+	let mut set = SvSymClauses {
+		there: collections::BTreeSet(),
+		entries: [],
+		clauses: [],
+		price: 0,
+	}
 	for clause in query.clauses {
 		let mut sorted = clause.clone()
 		sorted.sort()
@@ -468,10 +564,18 @@ pub fn sv_sym_breaks(query: ref SvQuery, budget: i64, most: i64) -> Vec[SvBreak]
 		set.there.insert(sorted.clone())
 		set.clauses.push(sorted)
 		set.entries.push(SvEntry::Clause(clause.clone()))
+		if limits.chosen {
+			set.price += clause.len()
+		}
 	}
-	let mut spent: i64 = 0
 	while spent < budget && out.len() < most {
-		let gens = sv_sym_generators(atoms, set.clauses, budget - spent, spent)
+		let left = budget - spent
+		let gens = sv_sym_generators(
+			atoms,
+			set.clauses,
+			if left < limits.window { left } else { limits.window },
+			spent,
+		)
 		let before = out.len()
 		for map in gens {
 			if out.len() >= most || spent >= budget {
@@ -501,6 +605,9 @@ pub fn sv_sym_breaks(query: ref SvQuery, budget: i64, most: i64) -> Vec[SvBreak]
 					}
 				}
 			}
+		}
+		if limits.chosen && out.len() == 0 {
+			break
 		}
 		if out.len() == before {
 			for map in gens {
