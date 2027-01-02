@@ -299,6 +299,10 @@ grammar Sums {
   item's place nor the length. The output is no name, and a rule sees it only
   as the finished list `output(p)` yields. So what a rule accepts depends on
   the input alone (D18 stands), and trying a rule again gives the same.
+* **`output(p)` hands on the names `p` binds**, as `text(p)` and `bytes(p)` do:
+  `rows:output(items:item*)` gives the action both lists. *(January 1, 2027, on
+  #6163: the compiler's parser writes the rows of a body beside the tree, from
+  one parse.)* Without a label on it the written list is dropped.
 * **An output within an output** is its own: what is written in the inner
   `output(p)` is not in the outer one.
 * **An `append` that a rule can reach from an entry without an `output(p)`

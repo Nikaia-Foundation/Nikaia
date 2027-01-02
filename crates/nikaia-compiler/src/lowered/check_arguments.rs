@@ -288,7 +288,7 @@ pub(crate) fn check_arguments_received_printed(state: &mut CheckState, world: &C
     let name: String = match check_core_method_receiver_name(world, value) { Some(__nikaia_value) => __nikaia_value, None => return };
     let local: CheckLocal = match state.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return };
     let pair: i64 = match match state.flow.received_items.get(&local.id) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        Some(__nikaia_it) => Some(*__nikaia_it),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
     state.flow.received_prints.push((id_of(value) as i64, pair));
@@ -934,6 +934,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             if given_here.is_some() {
                 let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let wrap = match how { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if !lent { let copied = state.a_given_copied_out(world, &found_here, &want, value); }
                 if lent && !want.is_a_view() && check_arguments_made_a_path(&wrap) { state.facts.lent_args.insert(id_of(value) as i64); }
                 if argument.arm && check_arguments_a_plain_some(&wrap) { state.some_at_the_tails(value); } else { state.facts.nullable_args.insert(id_of(value) as i64, wrap); }
             }
@@ -1015,7 +1016,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             notes.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = kept_code] 162, "Parameter {} differs in `keep`: the function keeps the code it is handed there, and a function type's plain parameter is lent (ADR-views-v5 D2).", __nikaia_f0));
             help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = kept_code] 119, "Write `keep` before parameter {} of the declaration's type, or hand a function that does not keep it.", __nikaia_f0);
         }
-        let mut at_span = span.clone();
+        let mut at_span = *span;
         if given_here.is_some() {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
             at_span = check_span_at(world, value, span);

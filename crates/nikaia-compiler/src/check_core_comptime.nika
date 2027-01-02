@@ -477,15 +477,15 @@ fn check_core_comptime_turned(
 			id: id,
 		},
 		Expr::Binary { op, lhs, rhs, span, grouped, id } => Expr::Binary {
-			op: op.clone(),
+			op: op,
 			lhs: check_core_comptime_turned(state, world, lhs),
 			rhs: check_core_comptime_turned(state, world, rhs),
-			span: span.clone(),
+			span: span,
 			grouped: grouped,
 			id: id,
 		},
 		Expr::Unary { op, expr, id } => Expr::Unary {
-			op: op.clone(),
+			op: op,
 			expr: check_core_comptime_turned(state, world, expr),
 			id: id,
 		},
@@ -773,7 +773,7 @@ fn check_core_comptime_binding[H: CheckHost](
 			said = true
 		} else {
 			let more = raised ?? return Ty::Unknown
-			let kept = state.flow.raised.clone()
+			let kept = state.flow.raised
 			state.flow.raised = (more.steps, more.ram)
 			let compiled = state.compiled_build_time_value(world, host, read, found, bound, span)
 			if compiled.answered {
@@ -888,16 +888,6 @@ fn check_core_comptime_binding[H: CheckHost](
 			fn(of, variant) { check_walked_payload_of(world, of, variant) },
 			fn(number) { host.float_text(number) },
 		)
-		// **A `T?` given its `T`** - the literal the sub-program carries - is
-		// the value present.
-		let optional = match computed {
-			BuildValue::Variant { ty, .. } => ty == "Option",
-			else => false,
-		}
-		if written != null && !optional && check_core_comptime_nullable(want ?? Ty::Unknown) {
-			let text = written ?? ""
-			written = f"::core::option::Option::Some({text})"
-		}
 	}
 	if crossed {
 		below = table_below

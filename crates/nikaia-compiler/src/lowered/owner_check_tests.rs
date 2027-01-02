@@ -21,6 +21,7 @@ impl nikaia_std::block::DeepSize for OwnerCase {
 // this was written - see `contracts::sync`.
 #[inline(always)]
 pub(crate) fn owner_case(text: &str) -> Result<OwnerCase, __NikaiaThrows_RowsFault__RowsStuck> {
+    let __keep_frame = nikaia_std::tether::Keep::new();
     #[allow(unused_mut)] let mut kept: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut root: i64 = -1;
     let mut mine: Vec<Vec<(&str, &str)>> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut kept = kept;
@@ -55,8 +56,8 @@ pub(crate) fn owner_case(text: &str) -> Result<OwnerCase, __NikaiaThrows_RowsFau
         kept.push_in(nikaia_std::block::Text::from(words.join(" ")), nikaia_std::block::place::Block);
     }
     let mut body = rows_written::<nikaia_std::hash::Keyed>(&nikaia_std::block::Text::from(kept.join("\n")))?;
-    let cells = RowsPass { pass: RowPass::Owners, fills: vec![RowCell::Owned, RowCell::Looks, RowCell::Fails, RowCell::EndsOn, RowCell::Turn], reads: vec![] };
-    body.cells.turn(&cells);
+    let cells = __keep_frame.put(RowsPass { pass: RowPass::Owners, fills: vec![RowCell::Owned, RowCell::Looks, RowCell::Fails, RowCell::EndsOn, RowCell::Turn], reads: vec![] });
+    body.cells.turn(cells);
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match mine.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (n, words) = __nikaia_item; 
         let kind = body.rows.row(n)?.kind;
@@ -1436,6 +1437,23 @@ pub(crate) fn __nikaia_test_39() -> Result<(), std::boxed::Box<dyn std::error::E
     Ok(())
 }
 
+pub(crate) fn __nikaia_test_40() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let said = owner_said("
+		given r
+		make/truth t=true
+		make/text t=o own=yes
+		set x=r p=1 stored=either
+		block p=1
+		branch p=2
+		make/number t=1
+		leave/return p=1 out=r
+		block p=2
+		--
+	");
+    if !(said == "row 2: nothing says whether `r` holds a text") { nikaia_std::abort::assertion_failed("assert(said == \"row 2: nothing says whether `r` holds a text\")", None, &[("said", (&&nikaia_std::abort::Operand(&(said))).shown()), ]) };
+    Ok(())
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn owner_check_tests_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
@@ -1480,5 +1498,6 @@ pub(crate) fn owner_check_tests_nikaia_tests() -> Vec<(&'static str, fn() -> Res
         ("owner_check_tests::owner_check_a_lambda_that_finds_what_its_last_run_left", __nikaia_test_37),
         ("owner_check_tests::owner_check_a_lambda_that_puts_one_argument_into_another", __nikaia_test_38),
         ("owner_check_tests::owner_check_how_a_value_is_stored_that_is_its_own_on_one_way_and_a_view_on_the_other", __nikaia_test_39),
+        ("owner_check_tests::owner_check_a_parameter_of_no_known_type_is_refused_at_the_row_that_sets_it", __nikaia_test_40),
     ]
 }

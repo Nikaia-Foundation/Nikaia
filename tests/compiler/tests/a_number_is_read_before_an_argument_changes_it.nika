@@ -1,0 +1,16 @@
+/// A number in a field a method of `std`'s is called on, and an argument that
+/// changes the field (#6390): a receiver is read before its arguments, so
+/// `w.k.max(grow(w))` compares the `k` of before `grow`.
+struct W { k: i64, xs: Vec[i64] }
+
+fn grow(mut w: W) -> i64 sync {
+	w.k += 10
+	w.xs[0] += 10
+	return w.k - 20
+}
+
+fn main() throws {
+	let mut w = W { k: 1, xs: [3] }
+	println(w.k.max(grow(w)))
+	println(w.xs[0].max(grow(w)))
+}

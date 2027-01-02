@@ -295,11 +295,11 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn exactly<__S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S9>, texts: &RowsTexts<__S10>, n: i64, sign: &str, does: &TypesSign, left: i64, right: i64) -> Result<(), nikaia_std::error::Thrown<RowsFault>> {
         let a = match match self.exact.get(&left) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         let b = match match self.exact.get(&right) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         let of = self.type_at(left)?;
@@ -678,7 +678,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
                 TypesStep::Literal { row, is } => { if integer_fits(&is, &types_head(types, texts, self.type_at(row)?)?) { known.insert(row, is); } },
                 TypesStep::Set { place, value } => {
                     match match known.get(&value) {
-                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        Some(__nikaia_it) => Some(*__nikaia_it),
                         None => None,
                     } {
                         None => { },
@@ -687,7 +687,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
                 },
                 TypesStep::Use { row, place } => {
                     match match held.get(&place) {
-                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        Some(__nikaia_it) => Some(*__nikaia_it),
                         None => None,
                     } {
                         None => { },
@@ -699,7 +699,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
                     let name = types_head(types, texts, typed)?;
                     if !types_whole(&name) { continue; }
                     match match self.exact.get(&row) {
-                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        Some(__nikaia_it) => Some(*__nikaia_it),
                         None => None,
                     } {
                         None => { },
@@ -712,11 +712,11 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
                         },
                     }
                     let a = match known.get(&left) {
-                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        Some(__nikaia_it) => Some(*__nikaia_it),
                         None => None,
                     };
                     let b = match known.get(&right) {
-                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        Some(__nikaia_it) => Some(*__nikaia_it),
                         None => None,
                     };
                     let is = match self.computed(row, sign, &does, (a).as_ref(), b, &name, typed) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -733,7 +733,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         for side in sides.iter() {
             let side = *side;
             let number = match match self.exact.get(&side) {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                Some(__nikaia_it) => Some(*__nikaia_it),
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => continue };
             if number.how == TypesHow::Shifted || integer_fits(&number.is, name) { continue; }

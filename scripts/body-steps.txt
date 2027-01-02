@@ -505,6 +505,7 @@ limit unproved 135
 limit walk 3
 measured E 2363 of 1098546
 measured L 768 M, 935 M, 1,190 M
+table action_appends 44
 table action_interns old
 table appended_texts old
 table arithmetic old
@@ -605,6 +606,7 @@ table copied_tuple_parts old
 table copied_view_bindings old
 table copied_views old
 table copied_walks old
+table copying_clones 30
 table count_args old
 table counted old
 table counted_cuts old

@@ -379,6 +379,7 @@ impl Codegen {
 			|| generic_params(rule.generics).len() > 0
 			|| where_predicates(rule.generics) != null
 			|| v.with_span
+			|| self.append_rules.contains(rule.name)
 			|| !action_inlines(v.action, self.input_ident) {
 			return null
 		}

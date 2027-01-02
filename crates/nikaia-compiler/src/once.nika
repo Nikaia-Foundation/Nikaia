@@ -237,7 +237,7 @@ fn once_in_block(block: ref Block, of: ref OnceBody, mut seen: OnceSeen, now: i6
 	for stmt in block.stmts {
 		at = once_in_statement(stmt.node, of, seen, at)
 		if seen.why != null && seen.spot == null {
-			seen.spot = stmt.span.clone()
+			seen.spot = stmt.span
 		}
 	}
 	return at
@@ -725,7 +725,7 @@ fn once_marks_of(
 					OnceWhy::Loop => f"runs `{parameter}` in a loop",
 					OnceWhy::Unseen => f"keeps `{parameter}` or gives it on where it may run again",
 				}
-				let spot = seen.spot?.clone() ?? arg.span.clone()
+				let spot = seen.spot?.clone() ?? arg.span
 				out.push(check_refusal(
 					"NK2738",
 					spot,

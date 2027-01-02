@@ -340,7 +340,7 @@ pub(crate) fn finding(stored: &Stored) -> Finding {
     help.push_str(" { … held.");
     help.push_str(&param);
     help.push_str(" … }\n       Or keep a copy of the text with `.clone()`, which costs one allocation.");
-    refusal("NK2302", stored.span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of, __nikaia_f1 = param, __nikaia_f2 = param, __nikaia_f3 = written] 74 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{} keeps `{}` after this call, but `{}: {}` doesn't say whose data it points into.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = where_it_goes] 16 + nikaia_std::block::room(__nikaia_f0), "It's stored in {}.", __nikaia_f0), why], help)
+    refusal("NK2302", stored.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of, __nikaia_f1 = param, __nikaia_f2 = param, __nikaia_f3 = written] 74 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{} keeps `{}` after this call, but `{}: {}` doesn't say whose data it points into.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = where_it_goes] 16 + nikaia_std::block::room(__nikaia_f0), "It's stored in {}.", __nikaia_f0), why], help)
 }
 
 pub(crate) fn of_what(subject: Option<&str>, function: &str) -> String {
@@ -780,7 +780,7 @@ pub(crate) fn walk_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: &Blo
     let outside = here.made.len() as i64;
     for i in 0..count {
         let returning = tail && unsafe { nikaia_std::proven::add::<i64>(i, 1) } == count;
-        let span = unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.span.clone();
+        let span = &unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.span;
         match &unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.node {
             Stmt::Let { names, shape, ty, value, .. } => {
                 if mentions(unit, asked, &here, value) && !own_buffer(value) && !an_owned_answer(unit, asked, &here, value) {
@@ -799,23 +799,23 @@ pub(crate) fn walk_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: &Blo
                     here.backs.insert(nikaia_std::block::Text::from(back.to_string()));
                     here.carriers.insert(back);
                 }
-                if handed == 0 { descend_items(unit, asked, value, &span, &mut &mut *own_buffer, here); } else if handed > 0 && here.ours_listed.is_some() { handed_back(unit, asked, value, &span, &mut &mut *own_buffer, here); } else if views_a_local_struct(unit, asked, None, block, i, names, value, here) { descend_held(unit, asked, value, &span, &mut &mut *own_buffer, here); } else if views_a_local_struct(unit, asked, (match here.ours.as_ref() {
+                if handed == 0 { descend_items(unit, asked, value, span, &mut &mut *own_buffer, here); } else if handed > 0 && here.ours_listed.is_some() { handed_back(unit, asked, value, span, &mut &mut *own_buffer, here); } else if views_a_local_struct(unit, asked, None, block, i, names, value, here) { descend_held(unit, asked, value, span, &mut &mut *own_buffer, here); } else if views_a_local_struct(unit, asked, (match here.ours.as_ref() {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
-                }).as_deref(), block, i, names, value, here) { descend_held(unit, asked, value, &span, &mut &mut *own_buffer, here); } else if a_choice_handed_back(unit, asked, names, value, here) { handed_back(unit, asked, value, &span, &mut &mut *own_buffer, here); } else { stores(unit, asked, value, &span, &mut &mut *own_buffer, here); }
+                }).as_deref(), block, i, names, value, here) { descend_held(unit, asked, value, span, &mut &mut *own_buffer, here); } else if a_choice_handed_back(unit, asked, names, value, here) { handed_back(unit, asked, value, span, &mut &mut *own_buffer, here); } else { stores(unit, asked, value, span, &mut &mut *own_buffer, here); }
                 let part = a_part_bound(unit, asked, &here, value);
                 note_let(asked, names, shape, (ty).as_ref(), value, part, here);
             },
             Stmt::Comptime { name, value, .. } => {
                 let name = *name;
                 if mentions(unit, asked, &here, value) { here.carriers.insert(nikaia_std::block::Text::from(asked.names.resolve(&name).to_string())); }
-                stores(unit, asked, value, &span, &mut &mut *own_buffer, here);
+                stores(unit, asked, value, span, &mut &mut *own_buffer, here);
                 here.made.push((nikaia_std::block::Text::from(asked.names.resolve(&name).to_string()), Ty::Unknown, PartOf::Own));
             },
             Stmt::Assign { target, value, .. } => {
                 if a_literal_set_into_a_place(asked, &here, target, value) {
-                    stores(unit, asked, target, &span, &mut &mut *own_buffer, here);
-                    descend_held(unit, asked, value, &span, &mut &mut *own_buffer, here);
+                    stores(unit, asked, target, span, &mut &mut *own_buffer, here);
+                    descend_held(unit, asked, value, span, &mut &mut *own_buffer, here);
                 } else if a_literal_set_into_a_local(unit, asked, target, value, here) {
                     match target {
                         Expr::Variable(name, _) => {
@@ -824,7 +824,7 @@ pub(crate) fn walk_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: &Blo
                         },
                         _ => { },
                     }
-                    descend_held(unit, asked, value, &span, &mut &mut *own_buffer, here);
+                    descend_held(unit, asked, value, span, &mut &mut *own_buffer, here);
                 } else {
                     if mentions(unit, asked, &here, value) && !an_owned_answer(unit, asked, &here, value) {
                         match target {
@@ -833,20 +833,20 @@ pub(crate) fn walk_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: &Blo
                                 let set = asked.names.resolve(&name);
                                 here.carriers.insert(nikaia_std::block::Text::from(set.to_string()));
                                 match a_part(&here, set) {
-                                    PartOf::Changed(ref field) => { field_of_subject(unit, asked, field, &span, here); },
+                                    PartOf::Changed(ref field) => { field_of_subject(unit, asked, field, span, here); },
                                     _ => { },
                                 }
                             },
-                            _ => { assigned(unit, asked, target, &span, here); },
+                            _ => { assigned(unit, asked, target, span, here); },
                         }
                     }
-                    stores(unit, asked, target, &span, &mut &mut *own_buffer, here);
-                    stores(unit, asked, value, &span, &mut &mut *own_buffer, here);
+                    stores(unit, asked, target, span, &mut &mut *own_buffer, here);
+                    stores(unit, asked, value, span, &mut &mut *own_buffer, here);
                 }
             },
-            Stmt::Return(value) => { handed_back_maybe(unit, asked, (value).as_ref(), &span, &mut &mut *own_buffer, here); },
-            Stmt::Emit(expr) => { stores(unit, asked, expr, &span, &mut &mut *own_buffer, here); },
-            Stmt::Expr(expr) => { if returning { handed_back(unit, asked, expr, &span, &mut &mut *own_buffer, here); } else { stores(unit, asked, expr, &span, &mut &mut *own_buffer, here); } },
+            Stmt::Return(value) => { handed_back_maybe(unit, asked, (value).as_ref(), span, &mut &mut *own_buffer, here); },
+            Stmt::Emit(expr) => { stores(unit, asked, expr, span, &mut &mut *own_buffer, here); },
+            Stmt::Expr(expr) => { if returning { handed_back(unit, asked, expr, span, &mut &mut *own_buffer, here); } else { stores(unit, asked, expr, span, &mut &mut *own_buffer, here); } },
             Stmt::For { bindings, shape, iter, body, .. } => {
                 if mentions(unit, asked, &here, iter) {
                     for binding in bindings.iter() {
@@ -854,7 +854,7 @@ pub(crate) fn walk_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: &Blo
                         here.carriers.insert(nikaia_std::block::Text::from(asked.names.resolve(&binding).to_string()));
                     }
                 }
-                stores(unit, asked, iter, &span, &mut &mut *own_buffer, here);
+                stores(unit, asked, iter, span, &mut &mut *own_buffer, here);
                 let around = here.made.len() as i64;
                 let part = a_part_walked(unit, asked, &here, iter);
                 note_loop(asked, bindings, shape, iter, part, here);
@@ -862,7 +862,7 @@ pub(crate) fn walk_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: &Blo
                 here.made.truncate(nikaia_std::count::of(around));
             },
             Stmt::While { cond, body } => {
-                stores(unit, asked, cond, &span, &mut &mut *own_buffer, here);
+                stores(unit, asked, cond, span, &mut &mut *own_buffer, here);
                 walk_block(unit, asked, body, false, &mut &mut *own_buffer, here);
             },
             Stmt::Break => { },
@@ -1890,7 +1890,7 @@ pub(crate) fn field_of_param(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, param: 
     let declared = nikaia_std::index::or(view_unit_fields(unit, asked, &owner), || vec![].into());
     for (name, ty) in declared.iter() {
         if name == field {
-            if brings_buffer(unit, asked, ty) { here.found.push((span.clone(), Destination::ParamField { param, owner, field: nikaia_std::block::Text::from(field.to_string()), ty: written_type(asked.names, ty) })); }
+            if brings_buffer(unit, asked, ty) { here.found.push((*span, Destination::ParamField { param, owner, field: nikaia_std::block::Text::from(field.to_string()), ty: written_type(asked.names, ty) })); }
             return;
         }
     }
@@ -1997,7 +1997,7 @@ pub(crate) fn stores(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, expr: &Expr, sp
         },
         Expr::Spawn { body, .. } => {
             let body = nikaia_std::boxed::open(body);
-            if mentions(unit, asked, &here, expr) { here.found.push((span.clone(), Destination::Task)); }
+            if mentions(unit, asked, &here, expr) { here.found.push((*span, Destination::Task)); }
             descend(unit, asked, expr, span, &mut &mut *own_buffer, here);
         },
         _ => { descend(unit, asked, expr, span, &mut &mut *own_buffer, here); },
@@ -2211,7 +2211,7 @@ pub(crate) fn a_field_built(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, owner: &
     if !mentioned { return; }
     for (name, ty) in declared.iter() {
         if *name == field {
-            if brings_buffer(unit, asked, ty) { here.found.push((span.clone(), Destination::Field { owner: nikaia_std::block::Text::from(owner.to_string()), field, ty: written_type(asked.names, ty) })); }
+            if brings_buffer(unit, asked, ty) { here.found.push((*span, Destination::Field { owner: nikaia_std::block::Text::from(owner.to_string()), field, ty: written_type(asked.names, ty) })); }
             return;
         }
     }
@@ -2230,7 +2230,7 @@ pub(crate) fn subject_destination(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, sp
     for (_, ty) in here.subject_fields.iter() { if brings_buffer(unit, asked, ty) { can_hold = true; } }
     if known && !can_hold { return; }
     if !known && !declared_elsewhere_with_a_view(asked, &owner) { return; }
-    here.found.push((span.clone(), Destination::Subject { owner }));
+    here.found.push((*span, Destination::Subject { owner }));
 }
 
 pub(crate) fn declared_elsewhere_with_a_view(asked: &Asked<'_, '_, '_>, owner: &str) -> bool {
@@ -2248,7 +2248,7 @@ pub(crate) fn field_of_subject(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, field
     }
     let ty = match written { Some(__nikaia_value) => __nikaia_value, None => return };
     let owner = match text_of(asked, (here.subject).as_ref()) { Some(__nikaia_value) => __nikaia_value, None => return };
-    here.found.push((span.clone(), Destination::Field { owner, field: nikaia_std::block::Text::from(field.to_string()), ty }));
+    here.found.push((*span, Destination::Field { owner, field: nikaia_std::block::Text::from(field.to_string()), ty }));
 }
 
 pub(crate) fn root(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, expr: &Expr) -> Root {
@@ -4660,7 +4660,7 @@ pub(crate) fn rsrc_function(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, subject:
                 let mut spans: collections::BTreeMap<String, Span> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut texts = texts;
                 for arg in args.iter() {
                     if rsrc_text_or_none(asked, &arg.ty) { texts.push(nikaia_std::block::Text::from(asked.names.resolve(&arg.name).to_string())); }
-                    spans.insert(nikaia_std::block::Text::from(asked.names.resolve(&arg.name).to_string()), arg.span.clone());
+                    spans.insert(nikaia_std::block::Text::from(asked.names.resolve(&arg.name).to_string()), arg.span);
                 }
                 rsrc_report(asked, &of, &sources, &declared_views, &texts, &plain_ways, &rsrc_plain(&reach), (receiver).as_ref(), trait_name, declared_result, &trait_from, &written, &spans, at, out);
             }
@@ -4874,7 +4874,7 @@ pub(crate) fn rsrc_d26(at: &Span, spans: &collections::BTreeMap<String, Span>, s
 
 pub(crate) fn rsrc_d26_label(at: &Span, spans: &collections::BTreeMap<String, Span>, name: &str, text: String, main: bool) -> CheckLabel {
     let span = nikaia_std::index::or(match *nikaia_std::index::get(&spans, name) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        Some(__nikaia_it) => Some(*__nikaia_it),
         None => None,
     }, || Span { start: at.start, end: at.end });
     CheckLabel { span, word: nikaia_std::block::Text::from(name.to_string()), text, main }

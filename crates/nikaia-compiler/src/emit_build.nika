@@ -120,7 +120,7 @@ impl Target {
 	pub fn parse(name: String) -> Target sync throws {
 		match emit_build_targets().iter().find fn(target) { target.name() == name } {
 			target => {
-				return target.clone()
+				return target
 			},
 			null => {},
 		}
@@ -132,7 +132,7 @@ impl Target {
 		}
 		match emit_build_targets().iter().find fn(target) { target.triple() == triple } {
 			target => {
-				return target.clone()
+				return target
 			},
 			null => {},
 		}

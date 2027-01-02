@@ -347,7 +347,7 @@ pub(crate) fn read_seed(name: &str, mutable: bool, ty: Option<&Type>, value: &Ex
 pub(crate) fn seed_copied(value: &Expr, words: &parsing::InternerContext, seen: &ShapeSeen) -> Option<Range> {
     match value {
         Expr::Variable(n, _) => { let n = *n; match seen.shape.seeds.get(nikaia_std::index::as_text(&(words.resolve(&n)))) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         } },
         _ => None,

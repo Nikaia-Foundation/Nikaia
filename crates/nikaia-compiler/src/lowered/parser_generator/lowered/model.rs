@@ -10,13 +10,14 @@ pub struct GrammarDefinition {
     pub interner: Option<Vec<Tok>>,
     pub input: InputKind,
     pub collect: Option<Vec<Tok>>,
+    pub output: Option<Vec<Tok>>,
     pub imports: Vec<ImportedGrammar>,
     pub uses: Vec<Vec<Tok>>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for GrammarDefinition {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.extern_rules) + nikaia_std::__nikaia_deep_size!(self.state) + nikaia_std::__nikaia_deep_size!(self.interner) + nikaia_std::__nikaia_deep_size!(self.input) + nikaia_std::__nikaia_deep_size!(self.collect) + nikaia_std::__nikaia_deep_size!(self.imports) + nikaia_std::__nikaia_deep_size!(self.uses)
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.extern_rules) + nikaia_std::__nikaia_deep_size!(self.state) + nikaia_std::__nikaia_deep_size!(self.interner) + nikaia_std::__nikaia_deep_size!(self.input) + nikaia_std::__nikaia_deep_size!(self.collect) + nikaia_std::__nikaia_deep_size!(self.output) + nikaia_std::__nikaia_deep_size!(self.imports) + nikaia_std::__nikaia_deep_size!(self.uses)
     }
 }
 
@@ -282,18 +283,28 @@ impl Argument {
     }
 }
 
-pub fn collect_bindings(p: &ModelPattern, acc: &mut Vec<String>) {
+pub fn collect_bindings(p: &ModelPattern, outputs: bool, acc: &mut Vec<String>) {
     let mut p = p;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &ModelPattern = '__nikaia_again: { return {
     match p {
         ModelPattern::Lit(b, _) => { push_some(acc, (b).as_deref()); },
-        ModelPattern::RuleCall(b, _, _, _) => { push_some(acc, (b).as_deref()); },
-        ModelPattern::Group(b, alts) => { if b.is_some() { push_some(acc, Option::as_deref(b)); } else { for a in alts.iter() { if a.action.is_none() { for q in a.seq.iter() { collect_bindings(q, acc); } } } } },
-        ModelPattern::Bracketed(ps) => { for_each_bound(ps, acc); },
-        ModelPattern::Braced(ps) => { for_each_bound(ps, acc); },
-        ModelPattern::Parenthesized(ps) => { for_each_bound(ps, acc); },
+        ModelPattern::RuleCall(b, path, _, args) => {
+            push_some(acc, (b).as_deref());
+            if outputs && path_is_ident(path, "output") {
+                for a in args.iter() {
+                    match a.pattern() {
+                        Some(ref q) => { collect_bindings(q, outputs, acc); },
+                        None => { },
+                    }
+                }
+            }
+        },
+        ModelPattern::Group(b, alts) => { if b.is_some() { push_some(acc, Option::as_deref(b)); } else { for a in alts.iter() { if a.action.is_none() { for q in a.seq.iter() { collect_bindings(q, outputs, acc); } } } } },
+        ModelPattern::Bracketed(ps) => { for_each_bound(ps, outputs, acc); },
+        ModelPattern::Braced(ps) => { for_each_bound(ps, outputs, acc); },
+        ModelPattern::Parenthesized(ps) => { for_each_bound(ps, outputs, acc); },
         ModelPattern::Recover(b, body, _, _) => {
             let body = nikaia_std::boxed::open(body);
             if b.is_some() { push_some(acc, Option::as_deref(b)); } else { break '__nikaia_again body; }
@@ -338,7 +349,7 @@ pub fn collect_bindings(p: &ModelPattern, acc: &mut Vec<String>) {
     }
 }
 
-pub(crate) fn for_each_bound(ps: &[ModelPattern], acc: &mut Vec<String>) { for q in ps.iter() { collect_bindings(q, acc); } }
+pub(crate) fn for_each_bound(ps: &[ModelPattern], outputs: bool, acc: &mut Vec<String>) { for q in ps.iter() { collect_bindings(q, outputs, acc); } }
 
 pub(crate) fn push_some(acc: &mut Vec<String>, b: Option<&str>) {
     match b {
@@ -347,9 +358,9 @@ pub(crate) fn push_some(acc: &mut Vec<String>, b: Option<&str>) {
     }
 }
 
-pub fn bindings_of(p: &ModelPattern) -> Vec<String> {
+pub fn bindings_of(p: &ModelPattern, outputs: bool) -> Vec<String> {
     let mut acc: Vec<String> = vec![];
-    collect_bindings(p, &mut acc);
+    collect_bindings(p, outputs, &mut acc);
     acc
 }
 

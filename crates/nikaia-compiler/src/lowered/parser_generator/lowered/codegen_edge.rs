@@ -520,8 +520,8 @@ pub(crate) fn may_fail(code: &[Tok]) -> bool {
     false
 }
 
-impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed, __S14: nikaia_std::hash::Seed> Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13, __S14> {
-    pub fn with_covering<T>(&mut self, on: bool, f: impl ::core::ops::FnOnce(&mut Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13, __S14>) -> T) -> T {
+impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed, __S14: nikaia_std::hash::Seed, __S15: nikaia_std::hash::Seed> Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13, __S14, __S15> {
+    pub fn with_covering<T>(&mut self, on: bool, f: impl ::core::ops::FnOnce(&mut Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13, __S14, __S15>) -> T) -> T {
         let was = self.covering;
         self.covering = on;
         let out = f(&mut *self);

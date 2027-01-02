@@ -75,9 +75,14 @@ pub async fn fix_run<H: LspHost>(host: &H, named: &[String], dry_run: bool, only
 // this was written - see `contracts::sync`.
 #[inline(always)]
 pub(crate) fn fix_diagnosed<H: LspHost>(host: &H, file: &str, key: &str, open: &collections::BTreeMap<String, String>, said_of: &mut collections::BTreeMap<String, Vec<Shown>>) {
+    let checked = host.diagnose(file, open, false, true);
     let mut fresh: collections::BTreeMap<String, Vec<Shown>> = collections::BTreeMap::new();
     fresh.insert(nikaia_std::block::Text::from(key.to_string()), vec![]);
-    for (path, shown) in host.diagnose(file, open, false, true) { fresh.entry(String::from(fix_key(&path))).or_insert(vec![]).push(shown.clone()); }
+    for unit in checked.units.iter() { if !unit.dependency { fresh.insert(fix_key(&unit.path), vec![]); } }
+    for (path, shown) in checked.found.iter() {
+        let told = match nikaia_std::index::get_mut(&mut fresh, &(fix_key(path))) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        told.push(shown.clone());
+    }
     for (path, found) in fresh.iter() { if !said_of.contains_key(nikaia_std::index::as_text(&path)) { said_of.insert(nikaia_std::block::Text::from(path.to_string()), found.copy_owned()); } }
 }
 
@@ -275,8 +280,8 @@ pub(crate) fn fix_cut(source: &str, a: i64, b: i64) -> Option<String> {
 // this was written - see `contracts::sync`.
 pub(crate) fn fix_text_by_ref(shown: &Shown, source: &str) -> Option<CheckEdit> {
     if shown.code != "NK1261" || shown.message.contains("`let`") { return None; }
-    let mut within = shown.span.clone();
-    if !shown.labels.is_empty() { within = unsafe { nikaia_std::proven::read(&shown.labels, (0) as usize) }.span.clone(); }
+    let mut within = shown.span;
+    if !shown.labels.is_empty() { within = unsafe { nikaia_std::proven::read(&shown.labels, (0) as usize) }.span; }
     let text = match fix_cut(source, within.start as i64, within.end as i64) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let pieces: Vec<&str> = text.split("ref String").collect::<Vec<_>>();
     if pieces.len() != 2 { return None; }
@@ -329,3 +334,123 @@ pub(crate) async fn fix_files_under(path: &str, files: &mut Vec<String>) {
     files.extend(found);
 }
 
+#[derive(Debug)]
+pub(crate) struct FixTried {
+    pub(crate) files: Vec<String>,
+    pub(crate) checks: nikaia_std::lock::Crossing<Vec<String>>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FixTried {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.files) + nikaia_std::__nikaia_deep_size!(self.checks)
+    }
+}
+
+impl LspHost for FixTried {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline(always)]
+    fn diagnose(&self, entry: &str, open: &collections::BTreeMap<String, String>, alone: bool, tests: bool) -> LspChecked {
+        self.checks.update(|seen| { (*seen).push(nikaia_std::block::Text::from(entry.to_string())); });
+        let program = fix_tried_program(entry);
+        let mut checked = LspChecked { found: vec![], units: vec![] };
+        for file in self.files.iter() {
+            let of = fix_tried_program(file);
+            if of != program && of != "dep" { continue; }
+            checked.units.push(CheckUnit { path: nikaia_std::block::Text::from(file.to_string()), dependency: of != program });
+            if file.ends_with("/found.nika") { checked.found.push((nikaia_std::block::Text::from(file.to_string()), fix_tried_error())); }
+        }
+        checked
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn definition(&self, entry: &str, open: &collections::BTreeMap<String, String>, alone: bool, offset: i64) -> Option<(String, Span, String)> { None }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn narrated(&self, entry: &str, open: &collections::BTreeMap<String, String>, alone: bool) -> collections::BTreeSet<(i64, String)> { collections::BTreeSet::new() }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn fix_tried_program(file: &str) -> String {
+    let path: fs::Path = std::path::PathBuf::from(file);
+    nikaia_std::block::Text::from(nikaia_std::index::or(match (match nikaia_std::fs::path::parent(&(path)).as_ref() {
+        Some(__nikaia_it) => nikaia_std::fs::path::file_name(&(__nikaia_it)),
+        None => None,
+    }).as_ref() {
+        Some(__nikaia_it) => Some(nikaia_std::fs::path::text_of(&(__nikaia_it))),
+        None => None,
+    }, || "".into()).to_string())
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn fix_tried_error() -> Shown { Shown { warning: false, code: String::from("NK1101"), message: String::from(""), notes: vec![], help: None, span: Span { start: 0u32, end: 0u32 }, labels: vec![], edit: None } }
+
+pub(crate) async fn fix_tried(names: &[String]) -> Result<(i64, i64), nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
+    let tmp = fs::scratch()?;
+    let mut files: Vec<String> = vec![];
+    for program in ["a", "b", "dep"] { fs::create_dir(std::path::Path::new(&(program)), &tmp, false)?; }
+    files.reserve(names.iter().size_hint().0); for name in names.iter() {
+        fs::write(std::path::Path::new(&(name)), &tmp, "fn f() {}\n", false, true).await?;
+        files.push(nikaia_std::fs::path::display(&(nikaia_std::runtime::root_path(&(nikaia_std::runtime::root_join(&(tmp), std::path::Path::new(&(std::path::Path::new(&(name))))))))));
+    }
+    let host = FixTried { files: files.copy_owned(), checks: nikaia_std::lock::Crossing::weighed(vec![], |value| nikaia_std::__nikaia_deep_size!(*value)) };
+    let code = fix_run(&host, &files, true, &vec![]).await?;
+    Ok((host.checks.get().len() as i64, code))
+}
+
+pub(crate) async fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let said = (match fix_tried(&vec![String::from("a/one.nika"), String::from("a/two.nika"), String::from("a/three.nika")]).await { __nikaia_result => __nikaia_result? });
+    match (&((1, 0)), ) { (__nikaia_right, ) => if !(said == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(said == (1, 0))", None, &[("said", (&&nikaia_std::abort::Operand(&(said))).shown()), ("(1, 0)", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    Ok(())
+}
+
+pub(crate) async fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let said = (match fix_tried(&vec![String::from("a/one.nika"), String::from("b/one.nika"), String::from("a/two.nika"), String::from("b/two.nika")]).await { __nikaia_result => __nikaia_result? });
+    match (&((2, 0)), ) { (__nikaia_right, ) => if !(said == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(said == (2, 0))", None, &[("said", (&&nikaia_std::abort::Operand(&(said))).shown()), ("(2, 0)", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    Ok(())
+}
+
+pub(crate) async fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let said = (match fix_tried(&vec![String::from("a/clean.nika"), String::from("a/found.nika"), String::from("a/last.nika")]).await { __nikaia_result => __nikaia_result? });
+    match (&((1, 1)), ) { (__nikaia_right, ) => if !(said == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(said == (1, 1))", None, &[("said", (&&nikaia_std::abort::Operand(&(said))).shown()), ("(1, 1)", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    Ok(())
+}
+
+pub(crate) async fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let said = (match fix_tried(&vec![String::from("a/one.nika"), String::from("dep/clean.nika"), String::from("dep/found.nika")]).await { __nikaia_result => __nikaia_result? });
+    match (&((2, 1)), ) { (__nikaia_right, ) => if !(said == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(said == (2, 1))", None, &[("said", (&&nikaia_std::abort::Operand(&(said))).shown()), ("(2, 1)", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    Ok(())
+}
+
+
+/// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
+pub(crate) fn fix_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
+    vec![
+        ("fix::three_clean_files_of_one_program_are_one_check", __nikaia_test_0_to_its_end),
+        ("fix::the_files_of_two_programs_are_two_checks", __nikaia_test_1_to_its_end),
+        ("fix::a_finding_stays_with_its_file_beside_clean_ones", __nikaia_test_2_to_its_end),
+        ("fix::a_dependency_s_file_is_checked_as_its_own_program", __nikaia_test_3_to_its_end),
+    ]
+}
+
+pub(crate) fn __nikaia_test_0_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    nikaia_std::rt::exec::block_on(__nikaia_test_0())?;
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_1_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    nikaia_std::rt::exec::block_on(__nikaia_test_1())?;
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_2_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    nikaia_std::rt::exec::block_on(__nikaia_test_2())?;
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_3_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    nikaia_std::rt::exec::block_on(__nikaia_test_3())?;
+    Ok(())
+}

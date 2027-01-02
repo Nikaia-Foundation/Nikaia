@@ -129,7 +129,7 @@ impl CheckState {
     pub(crate) fn the_lambda_fails(&mut self) {
         if self.handed_over.is_none() { return; }
         let mut handed = match match self.handed_over.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return };
         if !handed.caught {
@@ -200,7 +200,7 @@ impl CheckState {
             if makes_a_walk { return; }
             if self.handed_over.is_some() {
                 let held = match match self.handed_over.as_ref() {
-                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    Some(__nikaia_it) => Some(*__nikaia_it),
                     None => None,
                 } { Some(__nikaia_value) => __nikaia_value, None => return };
                 if !held.caught {
@@ -223,7 +223,7 @@ impl CheckState {
         let list = nikaia_std::block::Text::from(errors.join(", "));
         let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function] 66 + nikaia_std::block::room(__nikaia_f0), "Add `throws` to `{}`, or handle it at the call: `… catch {{ … }}`.", __nikaia_f0);
         if self.inside_a_drop && function.ends_with("::drop") { help = drop_help(&nikaia_std::block::Text::from(nikaia_std::index::or(function.strip_suffix("::drop"), || "").to_string())); }
-        self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK2605"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 44 + nikaia_std::block::room(__nikaia_f0), "This function can fail, because `{}` can fail.", __nikaia_f0), notes: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = list] 18 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` can fail with {}.", __nikaia_f0, __nikaia_f1), String::from("A call that can fail looks like any other call, so its failure passes straight through this function unless you handle it.")], help: Some(help), labels: vec![], edit: None });
+        self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: *span, code: String::from("NK2605"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 44 + nikaia_std::block::room(__nikaia_f0), "This function can fail, because `{}` can fail.", __nikaia_f0), notes: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = list] 18 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` can fail with {}.", __nikaia_f0, __nikaia_f1), String::from("A call that can fail looks like any other call, so its failure passes straight through this function unless you handle it.")], help: Some(help), labels: vec![], edit: None });
     }
 }
 

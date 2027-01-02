@@ -399,16 +399,17 @@ fn stream_crossings(
 		idents_of_pattern(v.pattern[k], after)
 		k += 1
 	}
+	let outputs = g.output != null && !rules.contains_key("output")
 	let mut before: Vec[Bound] = []
 	k = 0
 	while k < at {
-		stream_bindings_of(v.pattern[k], before)
+		stream_bindings_of(v.pattern[k], outputs, before)
 		k += 1
 	}
 	let mut later: Vec[Bound] = []
 	k = at + 1
 	while k < v.pattern.len() {
-		stream_bindings_of(v.pattern[k], later)
+		stream_bindings_of(v.pattern[k], outputs, later)
 		k += 1
 	}
 	let carried = stream_typed(before, after, rules, g, stream)
@@ -471,7 +472,19 @@ fn stream_typed(
 
 // `bindings_of`: the bindings an element of a sequence makes visible to what
 // follows it.
-fn stream_bindings_of(p: ref ModelPattern, mut out: Vec[Bound]) {
+fn stream_bindings_of(p: ref ModelPattern, outputs: bool, mut out: Vec[Bound]) {
+	match p {
+		ModelPattern::RuleCall(_, path, _, args) => if outputs && path_is_ident(path, "output") {
+			// `output(p)` hands on what `p` binds (`output_names`).
+			for a in args {
+				match a.pattern() {
+					q => stream_bindings_of(q, outputs, out)
+					null => {}
+				}
+			}
+		}
+		else => {}
+	}
 	let named: String? = match p {
 		ModelPattern::Lit(b, _) => b?.clone()
 		ModelPattern::RuleCall(b, _, _, _) => b?.clone()
@@ -491,7 +504,7 @@ fn stream_bindings_of(p: ref ModelPattern, mut out: Vec[Bound]) {
 	}
 	match p {
 		ModelPattern::SpanBinding(inner, span) => {
-			stream_bindings_of(inner, out)
+			stream_bindings_of(inner, outputs, out)
 			out.push(Bound { name: span.clone(), source: p.clone() })
 		}
 		// `name:peek(p)` binds what `p` would: its type is the type of `p`.
@@ -501,22 +514,22 @@ fn stream_bindings_of(p: ref ModelPattern, mut out: Vec[Bound]) {
 		}
 		ModelPattern::Group(_, alts) => if alts.len() == 1 {
 			for q in alts[0].seq {
-				stream_bindings_of(q, out)
+				stream_bindings_of(q, outputs, out)
 			}
 		}
 		ModelPattern::Bracketed(seq) => {
 			for q in seq {
-				stream_bindings_of(q, out)
+				stream_bindings_of(q, outputs, out)
 			}
 		}
 		ModelPattern::Braced(seq) => {
 			for q in seq {
-				stream_bindings_of(q, out)
+				stream_bindings_of(q, outputs, out)
 			}
 		}
 		ModelPattern::Parenthesized(seq) => {
 			for q in seq {
-				stream_bindings_of(q, out)
+				stream_bindings_of(q, outputs, out)
 			}
 		}
 		else => {}

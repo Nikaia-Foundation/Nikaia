@@ -36,6 +36,7 @@ pub fn validate<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2
         builtin_names.remove(nikaia_std::index::as_text(&(bytes_builtin())));
         builtin_names.remove(nikaia_std::index::as_text(&(byte_builtin())));
     }
+    if g.output.is_none() { builtin_names.remove("output"); }
     let mut defined_rules: collections::TrustedSet<String> = collections::TrustedSet::default();
     for rule in g.rules.iter() { if !defined_rules.insert(nikaia_std::block::Text::from(rule.name.to_string())) { return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 29 + nikaia_std::block::room(__nikaia_f0), "Duplicate rule definition: '{}'", __nikaia_f0) }, &"validate")); } }
     let mut all_defs: collections::TrustedSet<String> = collections::TrustedSet::default();

@@ -72,7 +72,7 @@ pub fn rendered_in(shown: ref Shown, path: String, lines: ref Vec[ref String]) -
 	// One layout for every message: a finding that names no place of its own
 	// is marked where it stands.
 	if labels.len() == 0 {
-		labels.push(Marked { span: shown.span.clone(), word: "", text: "", main: true })
+		labels.push(Marked { span: shown.span, word: "", text: "", main: true })
 	}
 	let mut placed: Vec[Placed] = []
 	for label in labels {
@@ -309,9 +309,9 @@ pub fn paused(pause: ref Pause) -> Shown {
 			message: f"`{caller}` is `{promise}`, but it calls `{callee}`, which doesn't promise that it never pauses.",
 			notes: [f"`{callee}` is `{package}`'s, and its source doesn't say `sync`. That its body doesn't pause today is not a promise another package can rely on."],
 			help: f"Write `sync` after the result of `{function}` in `{package}`, or remove `{promise}` from `{caller}`.",
-			span: pause.span.clone(),
+			span: pause.span,
 			labels: [Marked {
-				span: pause.span.clone(),
+				span: pause.span,
 				word: callee.clone(),
 				text: "doesn't promise `sync`",
 				main: true,
@@ -350,9 +350,9 @@ pub fn paused(pause: ref Pause) -> Shown {
 		message: message,
 		notes: notes,
 		help: f"Remove `{promise}` from `{caller}`, or move the call out of it.",
-		span: pause.span.clone(),
+		span: pause.span,
 		labels: [Marked {
-			span: pause.span.clone(),
+			span: pause.span,
 			word: callee,
 			text: "this can pause",
 			main: true,
@@ -384,9 +384,9 @@ fn paused_on_this_target(pause: ref Pause) -> Shown {
 			f"`{callee}` is `sync` in {ledger}, except on `{target}`, which has one thread and a host that answers it later.",
 		],
 		help: help,
-		span: pause.span.clone(),
+		span: pause.span,
 		labels: [Marked {
-			span: pause.span.clone(),
+			span: pause.span,
 			word: callee,
 			text: f"this can pause on `{target}`",
 			main: true,
@@ -454,9 +454,9 @@ fn rustc_refused(
 			message: "internal compiler error",
 			notes: notes,
 			help: help,
-			span: message.span.clone(),
+			span: message.span,
 			labels: [Marked {
-				span: message.span.clone(),
+				span: message.span,
 				word: message.word.clone(),
 				text: "",
 				main: true,
@@ -530,7 +530,7 @@ pub fn relayed(
 					f"What the Rust compiler said: {original}",
 				],
 				help: null,
-				span: message.span.clone(),
+				span: message.span,
 				labels: [],
 				edit: null,
 			}
@@ -558,9 +558,9 @@ pub fn relayed(
 			message: message.message.clone(),
 			notes: notes,
 			help: help,
-			span: message.span.clone(),
+			span: message.span,
 			labels: [Marked {
-				span: message.span.clone(),
+				span: message.span,
 				word: message.word.clone(),
 				text: "",
 				main: true,

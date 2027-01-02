@@ -100,6 +100,17 @@ test "rows emit: each statement knows the place of its row" {
 	assert(told.join(" | ").split_whitespace().join(" ") == "10: n_1 = 1_i64; | 20: let r2 = n_1; | 30: let r2 = n_1; return r2; | 40: { n_1 = 1_i64; let r2 = n_1; return r2; }")
 }
 
+test "rows emit: a place has its own name, not the text with its number" {
+	let mut body = rows_written("make/number t=7\nset t=n p=1\nblock p=1\n--")
+	let other = body.texts.text(0)
+	assert(other == "7")
+	body.cells.name.fill(1, RowMeans::Place(0), 0)
+	let got = row_place(body, 0)
+	assert(got == "n_0")
+	let got = row_place(body, 1)
+	assert(got == "p1")
+}
+
 test "rows emit: how a value is taken" {
 	// Looked at, moved into another name, and given back.
 	let looked = emit_line("

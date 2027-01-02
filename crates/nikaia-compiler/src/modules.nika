@@ -26,7 +26,7 @@ pub fn declared_at(
 	for item in items {
 		let name = name_declared(names, item.node)
 		if !name.is_empty() {
-			out.push((name, item.span.clone()))
+			out.push((name, item.span))
 		}
 	}
 	return out
@@ -65,7 +65,7 @@ pub fn a_use_refused(
 			let of = usable.packages.iter().find(fn(one) { one.written == first })
 			match of {
 				null => {},
-				of => return modules_path_of_a_package(of, segments, item.span.clone()),
+				of => return modules_path_of_a_package(of, segments, item.span),
 			}
 			let notes: Vec[String] = if alone {
 				[]
@@ -74,7 +74,7 @@ pub fn a_use_refused(
 			}
 			return refusal(
 				"NK1337",
-				item.span.clone(),
+				item.span,
 				"`use` takes a package name only, not a path into it.",
 				notes,
 				f"Write `use {first}`, and `{written}` where you need it.",
@@ -83,9 +83,9 @@ pub fn a_use_refused(
 		// The prefix of `model::rows` is `rows`, its last segment.
 		let called = alias_of(names, item.node)
 		if !called.is_empty() {
-			named.push((written, called, item.span.clone()))
+			named.push((written, called, item.span))
 		} else {
-			named.push((written, project_members_prefix(segments.join("::")), item.span.clone()))
+			named.push((written, project_members_prefix(segments.join("::")), item.span))
 		}
 	}
 	// **D5 before D4**: a name written twice is a fact about this file, and
@@ -493,7 +493,7 @@ pub fn modules_uses(
 		let written = segments.join("::")
 		let called = alias_of(names, item.node)
 		let prefix = if called.is_empty() { project_members_prefix(written) } else { called }
-		(written, prefix, item.span.clone())
+		(written, prefix, item.span)
 	}).collect()
 	for (written, _, span) in packages {
 		for package in usable.packages {
@@ -520,7 +520,7 @@ pub fn modules_uses(
 					Item::Test { .. } => true,
 					else => false,
 				}
-			}).map(fn(item) { item.span.clone() }).collect()
+			}).map(fn(item) { item.span }).collect()
 			for (written, prefix, span) in packages {
 				if directories_for_tests(table, written) {
 					let refused = directories_tests_refused(table, written, prefix, source, tests)

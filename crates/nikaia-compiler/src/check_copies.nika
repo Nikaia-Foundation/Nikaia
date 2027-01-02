@@ -199,6 +199,7 @@ impl CheckState {
 				own.insert(name.clone())
 			}
 		}
+		self.facts.copies_in_the_package = in_package.clone()
 		self.copies_in_the_package = in_package
 		self.facts.copies = own
 	}

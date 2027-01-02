@@ -173,7 +173,7 @@ fn the_types_meet_with_holes(a: ref Ty, b: ref Ty) -> Ty? {
 				fails: fails.clone(),
 				resumes: resumes.clone(),
 				parallel: parallel,
-				shape: shape.clone() with { lends: false },
+				shape: shape with { lends: false },
 			}
 			let other_plain = match b {
 				Ty::Seq { item, is_sync, pauses, fails, parallel, .. } => Ty::Seq {
@@ -183,7 +183,7 @@ fn the_types_meet_with_holes(a: ref Ty, b: ref Ty) -> Ty? {
 					fails: fails.clone(),
 					resumes: resumes.clone(),
 					parallel: parallel,
-					shape: other.clone() with { lends: false },
+					shape: other with { lends: false },
 				},
 				else => b.clone(),
 			}

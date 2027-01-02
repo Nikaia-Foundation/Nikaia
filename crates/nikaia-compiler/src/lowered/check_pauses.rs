@@ -76,7 +76,7 @@ impl CheckState {
     pub(crate) fn note_a_pause(&mut self) {
         if self.handed_over.is_some() {
             let mut held = match match self.handed_over.as_ref() {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                Some(__nikaia_it) => Some(*__nikaia_it),
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => return };
             held.pauses = true;

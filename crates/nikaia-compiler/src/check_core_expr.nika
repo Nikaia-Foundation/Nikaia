@@ -72,7 +72,7 @@ fn check_core_expr_char_scalars[H: CheckHost](
 		let note = f"Your editor stored this character decomposed, as {count} scalars; composed (NFC) they are the one scalar `'{one}'`, and that is what the literal is."
 		state.findings.push(CheckFinding {
 			severity: CheckSeverity::Warning,
-			span: span.clone(),
+			span: span,
 			code: "NK1213",
 			message: f"This `'…'` is written as {count} scalars that compose to one, `'{one}'`.",
 			notes: [note],
@@ -379,7 +379,7 @@ fn check_core_expr_an_open_char_read(
 	let local = state.binding(name) ?? return
 	let found = state.flow.open_chars[local.id] ?? return
 	let mut open = found.clone()
-	open.reads.insert(id_of(expr) as i64, span.clone())
+	open.reads.insert(id_of(expr) as i64, span)
 	state.flow.open_chars.insert(local.id, open)
 }
 
@@ -531,14 +531,14 @@ fn check_core_value_of[H: CheckHost](
 			// that wants one makes it a byte, and one left a `scalar` is
 			// refused once the body is walked.
 			if a_high_byte(text) != null {
-				state.flow.high_bytes.insert(id_of(expr) as i64, (text.clone(), span.clone()))
+				state.flow.high_bytes.insert(id_of(expr) as i64, (text.clone(), span))
 				return check_core_expr_named("scalar")
 			}
 			check_core_expr_escapes(state, host, text, span)
 			check_core_expr_char_scalars(state, host, text, span)
 			let value = host.decoded(text) ?? ""
 			if value.scalars.count() == 1 && value.bytes.len() > 1 {
-				state.flow.wide_chars.insert(id_of(expr) as i64, (value.bytes.len(), span.clone()))
+				state.flow.wide_chars.insert(id_of(expr) as i64, (value.bytes.len(), span))
 			}
 			check_core_expr_named("scalar")
 		},
@@ -735,6 +735,12 @@ fn check_core_value_of[H: CheckHost](
 			)
 			check_core_expr_declared_method(state, expr, receiver)
 			check_core_expr_sent(state, args, id_of(receiver) as i64, read)
+			if args.len() == 0
+				&& world.words.resolve(method) == "clone"
+				&& state.a_clone_that_copies(world, read)
+				&& !clone_type_names_any(read, state.flow.copied_for) {
+				state.facts.copying_clones.insert(id_of(expr) as i64)
+			}
 			read
 		},
 		Expr::Field { base, name, .. } => {
@@ -1467,7 +1473,7 @@ fn check_core_expr_function_value(
 	entry.free.insert(key.clone())
 	state.stored_code.insert(AS_VALUE.clone(), entry)
 	if !state.facts.functions_as_values.contains_key(key) {
-		state.facts.functions_as_values.insert(key.clone(), span.clone())
+		state.facts.functions_as_values.insert(key.clone(), span)
 	}
 	return as_value
 }

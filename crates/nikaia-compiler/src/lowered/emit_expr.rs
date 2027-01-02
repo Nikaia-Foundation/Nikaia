@@ -43,7 +43,7 @@ impl EmitState {
             return Ok(());
         }
         let fit: Option<FactCodeFit> = match self.facts.fitted_code.get(&at) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         };
         if fit.is_some() && walk.fitting != at {
@@ -145,7 +145,8 @@ impl EmitState {
                     let mut path = EmitOut::empty();
                     self.emit_expr_as_written(world, walk, &mut path, host, node, depth, flow, scope)?;
                     out.push(&before);
-                    self.emit_expr_narrowed(out, &path, how, true);
+                    let copies = self.facts.copying_clones.contains(&at);
+                    self.emit_expr_narrowed(out, &path, if copies { how | 1024 } else { how }, true);
                     out.push(&after);
                     return Ok(());
                 },
@@ -264,7 +265,8 @@ impl EmitState {
         }
         if other && !given_up && !base && out.buf.ends_with('&') && !out.buf.ends_with("&&") { out.buf = nikaia_std::block::Text::from(nikaia_std::index::or(out.buf.strip_suffix('&'), || "").to_string()); }
         out.append(&name);
-        if given_up && path && !copied { out.push(".clone().unwrap()"); } else if copied || given_up { out.push(".unwrap()"); } else if (path || how / 256 % 2 == 1) && !other { out.push(".as_deref().unwrap()"); } else { out.push(".as_ref().unwrap()"); }
+        let copies = how / 1024 % 2 == 1;
+        if given_up && path && !copied && !copies { out.push(".clone().unwrap()"); } else if copied || given_up { out.push(".unwrap()"); } else if (path || how / 256 % 2 == 1) && !other { out.push(".as_deref().unwrap()"); } else { out.push(".as_ref().unwrap()"); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

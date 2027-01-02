@@ -1,0 +1,1 @@
+tests/an_element_a_method_is_called_on_before_an_argument_shrinks_its_list.nika:16: the program stopped: index out of bounds: the len is 0 but the index is 1

@@ -83,7 +83,7 @@ pub(crate) fn grammar_a_stream_entry_in(view: &ParsedView<'_, '_, '_, '_, '_, '_
 // this was written - see `contracts::sync`.
 pub(crate) fn grammar_a_text_call(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &Pattern, rules: &collections::BTreeSet<String>) -> bool {
     match pattern {
-        Pattern::Ref { name, generics, args, .. } => { let name = *name; generics.is_empty() && !args.is_empty() && (world.words.resolve(&name) == "text" || world.words.resolve(&name) == "bytes") && !rules.contains(nikaia_std::index::as_text(&(world.words.resolve(&name)))) },
+        Pattern::Ref { name, generics, args, .. } => { let name = *name; generics.is_empty() && !args.is_empty() && (world.words.resolve(&name) == "text" || world.words.resolve(&name) == "bytes" || world.words.resolve(&name) == "output") && !rules.contains(nikaia_std::index::as_text(&(world.words.resolve(&name)))) },
         _ => false,
     }
 }
@@ -747,6 +747,7 @@ impl CheckState {
                     Pattern::Ref { name: called, args, config, .. } if grammar_a_text_call(world, &pat.node, rules) => {
                         let called = *called;
                         self.grammar_until_bound(world, host, called, config, &scope, &pat.span);
+                        if world.words.resolve(&called) == "output" { self.grammar_output_element(world, gram, args.len() as i64, &pat.span); }
                         for arg in args.iter() { out = self.grammar_values(world, host, gram, arg, rules, out); }
                     },
                     Pattern::Ref { args, .. } if grammar_a_span_call(world, &pat.node, rules) => { for arg in args.iter() { out = self.grammar_values(world, host, gram, arg, rules, out); } },
@@ -781,6 +782,7 @@ impl CheckState {
             Pattern::Ref { name, args, config, .. } if grammar_a_text_call(world, &pattern.node, rules) => {
                 let name = *name;
                 self.grammar_until_bound(world, host, name, config, &scope, &pattern.span);
+                if world.words.resolve(&name) == "output" { self.grammar_output_element(world, gram, args.len() as i64, &pattern.span); }
                 let mut out = scope;
                 for arg in args.iter() { out = self.grammar_values(world, host, gram, arg, rules, out); }
                 return out;
@@ -1171,10 +1173,6 @@ pub(crate) fn grammar_reached_from(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn grammar_output_unbuilt(grammar_name: &str, span: &Span) -> CheckFinding { check_refusal("NK2735", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = grammar_name] 74 + nikaia_std::block::room(__nikaia_f0), "The compiler can't build the parser of `{}` yet: it writes into an `output`.", __nikaia_f0), vec![String::from("The line `output Row` is checked with every `append(item)` and `output(p)` of the grammar (ADR-grammar-syntax-v1 D23), but the parsers do not keep an output yet.")], Some(String::from("Until they do, let each rule return its value, and collect the values with `*`, `list(item, sep)` or `fold(rule, init, step)`."))) }
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
 pub(crate) fn grammar_ways_outside_an_output(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, gram: &GrammarDef, start: &str, rules: &collections::BTreeSet<String>) -> collections::BTreeMap<String, String> {
     let mut ways: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     ways.insert(nikaia_std::block::Text::from(start.to_string()), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = start] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0));
@@ -1211,12 +1209,11 @@ pub(crate) fn grammar_appends_astray(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
             let entry = nikaia_std::block::Text::from(world.words.resolve(&rule.name).to_string());
             let ways = grammar_ways_outside_an_output(world, gram, &entry, rules);
             for (within, at) in appends.iter() {
-                let at = *at;
                 let way = match match *nikaia_std::index::get(&ways, within) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 } { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if said.insert(at.start) { out.push(check_refusal("NK2735", &at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = entry] 100 + nikaia_std::block::room(__nikaia_f0), "This `append` has no output to write into: the entry `{}` reaches it without an `output(p)` around it.", __nikaia_f0), grammar_way_notes(&entry, &way, "`output(p)` begins the output that the actions under `p` write into (ADR-grammar-syntax-v1 D23)."), Some(String::from("Put `output(…)` around a call on that way, and label it to get the list.")))); }
+                if said.insert(at.start) { out.push(check_refusal("NK2735", at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = entry] 100 + nikaia_std::block::room(__nikaia_f0), "This `append` has no output to write into: the entry `{}` reaches it without an `output(p)` around it.", __nikaia_f0), grammar_way_notes(&entry, &way, "`output(p)` begins the output that the actions under `p` write into (ADR-grammar-syntax-v1 D23)."), Some(String::from("Put `output(…)` around a call on that way, and label it to get the list.")))); }
             }
         }
     }
@@ -1225,12 +1222,11 @@ pub(crate) fn grammar_appends_astray(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
             let piece = match grammar_parallel_rule(world, &alt.pattern.node) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let ways = grammar_ways_outside_an_output(world, gram, &piece, rules);
             for (within, at) in appends.iter() {
-                let at = *at;
                 let way = match match *nikaia_std::index::get(&ways, within) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 } { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if said.insert(at.start) { out.push(check_refusal("NK2735", &at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = piece] 116 + nikaia_std::block::room(__nikaia_f0), "This `append` has no output to write into: the rule `{}` of a `par_fold` reaches it without an `output(p)` of its own.", __nikaia_f0), grammar_way_notes(&piece, &way, "The pieces of a `par_fold` are parsed side by side, so they cannot write into one output (ADR-grammar-syntax-v1 D23)."), Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = piece] 106 + nikaia_std::block::room(__nikaia_f0), "Put `output(…)` around a call on that way, let `{}` return the list, and join the lists in the `par_fold`.", __nikaia_f0)))); }
+                if said.insert(at.start) { out.push(check_refusal("NK2735", at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = piece] 116 + nikaia_std::block::room(__nikaia_f0), "This `append` has no output to write into: the rule `{}` of a `par_fold` reaches it without an `output(p)` of its own.", __nikaia_f0), grammar_way_notes(&piece, &way, "The pieces of a `par_fold` are parsed side by side, so they cannot write into one output (ADR-grammar-syntax-v1 D23)."), Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = piece] 106 + nikaia_std::block::room(__nikaia_f0), "Put `output(…)` around a call on that way, let `{}` return the list, and join the lists in the `par_fold`.", __nikaia_f0)))); }
             }
         }
     }
@@ -1269,7 +1265,7 @@ pub(crate) fn grammar_parallel_rule(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
 pub(crate) fn grammar_emits_in(block: &Block, out: &mut Vec<Span>) {
     for stmt in block.stmts.iter() {
         match &stmt.node {
-            Stmt::Emit(_) => { out.push(stmt.span.clone()); },
+            Stmt::Emit(_) => { out.push(stmt.span); },
             _ => { },
         }
         for inner in check_visit_stmt_blocks(&stmt.node) { grammar_emits_in(inner, out); }
@@ -1538,9 +1534,8 @@ pub(crate) fn grammar_emits_undone(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
         let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
         let undone = match grammar_undone_from(world, gram, &name, false, streamed, &mut seen) { Some(__nikaia_value) => __nikaia_value, None => continue };
         out.reserve(emits.iter().size_hint().0); for at in emits.iter() {
-            let at = *at;
             let notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = undone] 246 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "The item goes to the caller's walk when the action runs (ADR-grammar-typed-read-v2 D7): if what follows the call of `{}` fails, the parse goes back and tries {}, and the item is already handed over. The compiler does not hold items back to hide that.", __nikaia_f0, __nikaia_f1)];
-            out.push(check_refusal("NK1370", &at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = undone] 74 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This `emit` in rule `{}` could be undone: {} can still be tried after it runs.", __nikaia_f0, __nikaia_f1), notes, Some(String::from("Commit before the call: a cut `=>` in front of it, or the choice made before it, so that the parse cannot go back past the `emit`."))));
+            out.push(check_refusal("NK1370", at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = undone] 74 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This `emit` in rule `{}` could be undone: {} can still be tried after it runs.", __nikaia_f0, __nikaia_f1), notes, Some(String::from("Commit before the call: a cut `=>` in front of it, or the choice made before it, so that the parse cannot go back past the `emit`."))));
         }
     }
     out

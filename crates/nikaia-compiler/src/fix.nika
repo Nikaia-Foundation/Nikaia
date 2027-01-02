@@ -68,9 +68,10 @@ pub fn fix_run[H: LspHost](
 	}
 	let open: collections::BTreeMap[String, String] = collections::BTreeMap()
 	// **Each program is checked once** (#1974): the check of a file is the
-	// check of its whole package, and speaks of every file of it; a file an
-	// earlier check spoke of takes its findings from there. Checked file by
-	// file, the compiler's own package took minutes a file.
+	// check of its whole package, and covers every file of it, a clean one
+	// too (#6413); a file an earlier check covered takes its findings from
+	// there. Checked file by file, the compiler's own package took minutes a
+	// file.
 	let mut said_of: collections::BTreeMap[String, Vec[Shown]] = collections::BTreeMap()
 	let mut code = 0
 	for file in files {
@@ -107,9 +108,11 @@ pub fn fix_run[H: LspHost](
 }
 
 /// **The findings of the program `file` belongs to, by file** (keyed by
-/// `fix_key`), added to `said_of` where a check before did not speak of the
-/// file: `file` itself is there afterwards, with no findings where it has
-/// none. Its `test` blocks are checked too, as `nikaia test` builds it.
+/// `fix_key`), added to `said_of` for each file the check covered: `file`
+/// itself and the program's own files, with no findings where a file has none
+/// (#6413). Their `test` blocks are checked too, as `nikaia test` builds the
+/// program. **A dependency's file is not covered**: its `test` blocks are not
+/// part of this program, so its own check speaks of it.
 fn fix_diagnosed[H: LspHost](
 	host: ref H,
 	file: String,
@@ -117,10 +120,17 @@ fn fix_diagnosed[H: LspHost](
 	open: ref collections::BTreeMap[String, String],
 	mut said_of: collections::BTreeMap[String, Vec[Shown]],
 ) sync {
+	let checked = host.diagnose(file, open, false, true)
 	let mut fresh: collections::BTreeMap[String, Vec[Shown]] = collections::BTreeMap()
 	fresh.insert(key.clone(), [])
-	for (path, shown) in host.diagnose(file, open, false, true) {
-		fresh.entry(fix_key(path)).or_insert([]).push(shown.clone())
+	for unit in checked.units {
+		if !unit.dependency {
+			fresh.insert(fix_key(unit.path), [])
+		}
+	}
+	for (path, shown) in checked.found {
+		let mut told = fresh[fix_key(path)] ?? continue
+		told.push(shown.clone())
 	}
 	for (path, found) in fresh {
 		if !said_of.contains_key(path) {
@@ -417,7 +427,7 @@ fn fix_text_by_ref(shown: ref Shown, source: String) -> CheckEdit? sync {
 	}
 	let mut within = shown.span.clone()
 	if !shown.labels.is_empty() {
-		within = shown.labels[0].span.clone()
+		within = shown.labels[0].span
 	}
 	let text = fix_cut(source, within.start as i64, within.end as i64) ?? return null
 	let pieces: Vec[ref String] = text.split("ref String").collect()
@@ -462,4 +472,116 @@ fn fix_files_under(path: String, mut files: Vec[String]) {
 	}
 	found.sort()
 	files.extend(found)
+}
+
+/// A compiler for the tests below: each directory is a program, `dep/` a
+/// dependency of every other one. It counts its checks, and finds one thing in
+/// each file named `found.nika`.
+struct FixTried {
+	files: Vec[String],
+	checks: Locked[Vec[String]],
+}
+
+impl LspHost for FixTried {
+	fn diagnose(
+		ref self,
+		entry: String,
+		open: ref collections::BTreeMap[String, String],
+		alone: bool,
+		tests: bool,
+	) -> LspChecked sync {
+		self.checks.update(fn(mut seen) { seen.push(entry.clone()) })
+		let program = fix_tried_program(entry)
+		let mut checked = LspChecked { found: [], units: [] }
+		for file in self.files {
+			let of = fix_tried_program(file)
+			if of != program && of != "dep" {
+				continue
+			}
+			checked.units.push(CheckUnit { path: file.clone(), dependency: of != program })
+			if file.ends_with("/found.nika") {
+				checked.found.push((file.clone(), fix_tried_error()))
+			}
+		}
+		return checked
+	}
+
+	fn definition(
+		ref self,
+		entry: String,
+		open: ref collections::BTreeMap[String, String],
+		alone: bool,
+		offset: i64,
+	) -> (String, Span, String)? sync {
+		return null
+	}
+
+	fn narrated(
+		ref self,
+		entry: String,
+		open: ref collections::BTreeMap[String, String],
+		alone: bool,
+	) -> collections::BTreeSet[(i64, String)] sync {
+		return collections::BTreeSet()
+	}
+}
+
+/// The directory `file` is in: its program.
+fn fix_tried_program(file: String) -> String sync {
+	let path: fs::Path = file
+	return (path.parent()?.file_name()?.text_of() ?? "").clone()
+}
+
+/// An error with no edit: its file is left alone.
+fn fix_tried_error() -> Shown sync {
+	return Shown {
+		warning: false,
+		code: "NK1101",
+		message: "",
+		notes: [],
+		help: null,
+		span: Span { start: 0, end: 0 },
+		labels: [],
+		edit: null,
+	}
+}
+
+/// What `fix` does with the files `names` of a fresh directory: how often it
+/// checked, and its exit code.
+fn fix_tried(names: ref Vec[String]) -> (i64, i64) throws {
+	let tmp = fs::scratch()
+	let mut files: Vec[String] = []
+	for program in ["a", "b", "dep"] {
+		fs::create_dir(program, tmp)
+	}
+	for name in names {
+		fs::write(name, tmp, "fn f() {}\n")
+		files.push(tmp.join(name).path().display())
+	}
+	let host = FixTried { files: files.clone(), checks: Locked([]) }
+	let code = fix_run(host, files, true, [])
+	return (host.checks.get().len() as i64, code)
+}
+
+/// #6413: one check covers the clean files of its program too.
+test "three clean files of one program are one check" {
+	let said = fix_tried(["a/one.nika", "a/two.nika", "a/three.nika"])
+	assert(said == (1, 0))
+}
+
+test "the files of two programs are two checks" {
+	let said = fix_tried(["a/one.nika", "b/one.nika", "a/two.nika", "b/two.nika"])
+	assert(said == (2, 0))
+}
+
+test "a finding stays with its file, beside clean ones" {
+	let said = fix_tried(["a/clean.nika", "a/found.nika", "a/last.nika"])
+	assert(said == (1, 1))
+}
+
+// Its `test` blocks are checked by no program but its own, whether the
+// program's check found something in it or not.
+test "a dependency's file is checked as its own program" {
+	let said = fix_tried(["a/one.nika", "dep/clean.nika", "dep/found.nika"])
+	assert(said == (2, 1))
 }

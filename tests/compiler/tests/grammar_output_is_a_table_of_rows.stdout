@@ -1,0 +1,15 @@
+0 open (
+1 word a
+3 named b
+5 number 1
+7 open (
+8 number 22
+10 close )
+12 named c
+14 word d
+15 close )
+17 word e
+line: 1 2 3 200
+line: 4
+AB 1
+C 22

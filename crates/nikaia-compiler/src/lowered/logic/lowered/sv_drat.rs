@@ -38,7 +38,7 @@ pub fn sv_cnf_run(source: &str, budget: i64, xor: bool, sym: i64, alg: i64) -> S
     let __keep_3201 = nikaia_std::tether::Keep::new();
     let choice = sv_choose(&cnf, sym, alg, sym < 0 || alg < 0, "", &table, &__keep_3201);
     if choice.miter.answer != "" { return SvCnfRun { answer: nikaia_std::block::Text::from(choice.miter.answer.to_string()), why: String::from(""), model: choice.miter.model, conflicts: 0, rounds: 0, eliminated: 0, query: sv_dimacs_query(&cnf), steps: choice.miter.steps }; }
-    let mut set = table.of(&choice.branch);
+    let mut set = *table.of(&choice.branch);
     set.bva = 0;
     set.keep = 0;
     set.count = 0;

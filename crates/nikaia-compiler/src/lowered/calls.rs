@@ -137,7 +137,7 @@ pub(crate) fn seen_through(seen: Vec<Seen>, args: &[FnArg], body: &Block, names:
                     kept.push(Seen::Call { name: called, node: if steps.contains_key(nikaia_std::index::as_text(&name)) { -1 } else { node }, wrote: match wrote {
                         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                         None => None,
-                    }, span: span.clone(), literals: literals.copy_owned(), bindings: bindings.copy_owned(), root_dir: match root_dir {
+                    }, span: *span, literals: literals.copy_owned(), bindings: bindings.copy_owned(), root_dir: match root_dir {
                         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                         None => None,
                     } });

@@ -124,9 +124,9 @@ pub(crate) fn the_types_meet_with_holes(a: &Ty, b: &Ty) -> Option<Ty> {
         },
         (Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes }, Ty::Seq { shape: other, .. }) => {
             let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses;
-            let plain = Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(item.clone()), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: Shape { lends: false, ..shape.clone() } };
+            let plain = Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(item.clone()), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: Shape { lends: false, ..*shape } };
             let other_plain = match b {
-                Ty::Seq { item, is_sync, pauses, fails, parallel, .. } => { let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses; Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(item.clone()), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: Shape { lends: false, ..other.clone() } } },
+                Ty::Seq { item, is_sync, pauses, fails, parallel, .. } => { let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses; Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(item.clone()), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: Shape { lends: false, ..*other } } },
                 _ => b.clone(),
             };
             if plain != other_plain { return None; }

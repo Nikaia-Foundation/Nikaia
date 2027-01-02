@@ -93,8 +93,20 @@ nikaia_std::__nikaia_held_sum! { __NikaiaThrows_LspRefusal__io_IoError {
 
 
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct LspChecked {
+    pub found: Vec<(String, Shown)>,
+    pub units: Vec<CheckUnit>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LspChecked {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.found) + nikaia_std::__nikaia_deep_size!(self.units)
+    }
+}
+
 pub trait LspHost {
-    fn diagnose(&self, entry: &str, open: &collections::BTreeMap<String, String>, alone: bool, tests: bool) -> Vec<(String, Shown)>;
+    fn diagnose(&self, entry: &str, open: &collections::BTreeMap<String, String>, alone: bool, tests: bool) -> LspChecked;
     fn definition(&self, entry: &str, open: &collections::BTreeMap<String, String>, alone: bool, offset: i64) -> Option<(String, Span, String)>;
     fn narrated(&self, entry: &str, open: &collections::BTreeMap<String, String>, alone: bool) -> collections::BTreeSet<(i64, String)>;
 }
@@ -343,7 +355,7 @@ pub(crate) async fn lsp_publish<H: LspHost>(host: &H, path: &str, open: &collect
         None => nikaia_std::block::Text::from(path.to_string()),
         Some(ref dir) => if alone { nikaia_std::block::Text::from(path.to_string()) } else { nikaia_std::block::Text::from(nikaia_std::fs::path::text_of(&(dir)).to_string()) },
     };
-    let found = host.diagnose(path, open, alone, false);
+    let found = host.diagnose(path, open, alone, false).found;
     let mut by_file: collections::BTreeMap<String, Vec<json::Value>> = collections::BTreeMap::new();
     by_file.insert(nikaia_std::block::Text::from(path.to_string()), vec![]);
     let mut sources: collections::BTreeMap<String, String> = collections::BTreeMap::new();

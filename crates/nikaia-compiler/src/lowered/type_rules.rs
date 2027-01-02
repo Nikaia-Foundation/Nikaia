@@ -155,12 +155,12 @@ pub(crate) fn tr_on(words: &parsing::InternerContext, claim: &Expr, base: &Expr,
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); let grouped = *grouped;
             let l = match tr_on(words, lhs, base, fields, &mut &mut *renew) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let r = match tr_on(words, rhs, base, fields, &mut &mut *renew) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            return Some(Expr::Binary { op: op.clone(), lhs: nikaia_std::block::Boxed::new(l), rhs: nikaia_std::block::Boxed::new(r), span: tr_span(span), grouped, id: node_id::NodeId::fresh() });
+            return Some(Expr::Binary { op: *op, lhs: nikaia_std::block::Boxed::new(l), rhs: nikaia_std::block::Boxed::new(r), span: tr_span(span), grouped, id: node_id::NodeId::fresh() });
         },
         Expr::Unary { op, expr, .. } => {
             let expr = nikaia_std::boxed::open(expr);
             let inner = match tr_on(words, expr, base, fields, &mut &mut *renew) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            return Some(Expr::Unary { op: op.clone(), expr: nikaia_std::block::Boxed::new(inner), id: node_id::NodeId::fresh() });
+            return Some(Expr::Unary { op: *op, expr: nikaia_std::block::Boxed::new(inner), id: node_id::NodeId::fresh() });
         },
         Expr::Field { base: inner, name, .. } => {
             let inner = nikaia_std::boxed::open(inner); let name = *name;
@@ -2731,12 +2731,12 @@ pub(crate) fn tr_unself(words: &parsing::InternerContext, value: &Expr) -> Optio
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); let grouped = *grouped;
             let l = match tr_unself(words, lhs) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let r = match tr_unself(words, rhs) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            return Some(Expr::Binary { op: op.clone(), lhs: nikaia_std::block::Boxed::new(l), rhs: nikaia_std::block::Boxed::new(r), span: tr_span(span), grouped, id: node_id::NodeId::fresh() });
+            return Some(Expr::Binary { op: *op, lhs: nikaia_std::block::Boxed::new(l), rhs: nikaia_std::block::Boxed::new(r), span: tr_span(span), grouped, id: node_id::NodeId::fresh() });
         },
         Expr::Unary { op, expr, .. } => {
             let expr = nikaia_std::boxed::open(expr);
             let inner = match tr_unself(words, expr) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            return Some(Expr::Unary { op: op.clone(), expr: nikaia_std::block::Boxed::new(inner), id: node_id::NodeId::fresh() });
+            return Some(Expr::Unary { op: *op, expr: nikaia_std::block::Boxed::new(inner), id: node_id::NodeId::fresh() });
         },
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;

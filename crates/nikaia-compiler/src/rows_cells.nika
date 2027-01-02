@@ -229,7 +229,7 @@ impl[T] RowsColumn[T] {
 
 	/// Opens the column for the pass `entry`, as far as it names it.
 	pub fn turn(mut self, entry: ref RowsPass) sync {
-		self.pass = entry.pass.clone()
+		self.pass = entry.pass
 		self.fills = entry.fills.contains(self.cell)
 		self.reads = self.fills || entry.reads.contains(self.cell)
 	}
@@ -238,9 +238,9 @@ impl[T] RowsColumn[T] {
 	pub fn fill(mut self, n: i64, value: T, rule: i64) sync throws {
 		if !self.fills {
 			throw RowsFault::NotFilledHere {
-				cell: self.cell.clone(),
+				cell: self.cell,
 				row: n,
-				pass: self.pass.clone(),
+				pass: self.pass,
 			}
 		}
 		if n < 0 { throw RowsFault::NoSuchRow { row: n } }
@@ -249,9 +249,9 @@ impl[T] RowsColumn[T] {
 		}
 		if self.cells[n] != null {
 			throw RowsFault::FilledTwice {
-				cell: self.cell.clone(),
+				cell: self.cell,
 				row: n,
-				pass: self.pass.clone(),
+				pass: self.pass,
 			}
 		}
 		self.cells[n] = RowFilled { value: value, rule: rule }
@@ -274,14 +274,14 @@ impl[T] RowsColumn[T] {
 	fn filled(self, n: i64) -> ref RowFilled[T] sync throws {
 		if !self.reads {
 			throw RowsFault::NotReadHere {
-				cell: self.cell.clone(),
+				cell: self.cell,
 				row: n,
-				pass: self.pass.clone(),
+				pass: self.pass,
 			}
 		}
 		let filled = self.cells.get(n)
 		if filled == null {
-			throw RowsFault::StillOpen { cell: self.cell.clone(), row: n, pass: self.pass.clone() }
+			throw RowsFault::StillOpen { cell: self.cell, row: n, pass: self.pass }
 		}
 		return filled
 	}

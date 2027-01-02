@@ -334,7 +334,7 @@ fn emit_span_bindings(
 					world,
 					walk,
 					pattern,
-				))
+				) || emit_is_an_output(world, walk, pattern))
 			for arg in args {
 				emit_span_bindings(world, walk, arg.node, found, ranges, cuts, !open)
 			}
@@ -394,6 +394,10 @@ fn emit_text_bindings(
 						for arg in args {
 							emit_text_bindings(world, walk, arg, found, ranges, cuts)
 						}
+					} else if emit_is_an_output(world, walk, pat.node) {
+						for arg in args {
+							emit_text_bindings(world, walk, arg, found, ranges, cuts)
+						}
 					}
 				},
 				else => {},
@@ -404,6 +408,10 @@ fn emit_text_bindings(
 			if emit_is_a_binding_text(world, walk, pattern.node) {
 				cuts.push(emit_cuts(world, walk, pattern.node))
 				emit_text_binding(world, walk, emit_hidden_text(pattern), args, found, ranges, cuts)
+			} else if emit_is_an_output(world, walk, pattern.node) {
+				for arg in args {
+					emit_text_bindings(world, walk, arg, found, ranges, cuts)
+				}
 			}
 		},
 		Pattern::Seq(parts) => {
@@ -883,6 +891,16 @@ impl EmitState {
 		walk.grammar_lexical = false
 		if lines {
 			out.push(f"        use super::{emit_same_line_rule()}_{name} as {emit_same_line_rule()};\n")
+		}
+		// **The output an action's `append` writes into** (ADR-grammar-syntax-v1
+		// D23): the generator keeps the list, hands it to the rules that reach
+		// an `append`, and cuts it back where a pattern fails.
+		match def.output {
+			output => {
+				let item = emit_grammar_input_lifetime(host.ty_named(walk, output.node))
+				out.push(f"        output {item};\n")
+			},
+			null => {},
 		}
 		if lines || runs {
 			out.push("        state ::nikaia_std::grammar::LineBreaks;\n")

@@ -26,7 +26,7 @@ pub(crate) fn sv_lemma(schema: &str, def: i64) -> SvLemma<'_> { SvLemma { schema
 
 pub(crate) fn sv_lm(k: &SvRat, name: &str) -> Option<SvLin> { sv_lin_scale(&sv_lin_var(name), k) }
 
-pub(crate) fn sv_lm_c(k: &SvRat, name: &str, c: &SvRat) -> Option<SvLin> { sv_lin_add(&match sv_lm(k, name) { Some(__nikaia_value) => __nikaia_value, None => return None }, &sv_lin_constant(c.clone())) }
+pub(crate) fn sv_lm_c(k: &SvRat, name: &str, c: &SvRat) -> Option<SvLin> { sv_lin_add(&match sv_lm(k, name) { Some(__nikaia_value) => __nikaia_value, None => return None }, &sv_lin_constant(*c)) }
 
 pub(crate) fn sv_la(arena: &mut TermArena, rel: &str, d: &SvLin) -> Option<i64> { sv_lin_atom(arena, rel, d) }
 
@@ -42,7 +42,7 @@ pub(crate) fn sv_lvv(arena: &mut TermArena, rel: &str, x: &str, y: &str) -> Opti
 
 pub(crate) fn sv_rat_abs(b: &SvRat) -> Option<SvRat> {
     if b.num < 0 { return sv_rat_neg(b); }
-    Some(b.clone())
+    Some(*b)
 }
 
 pub(crate) fn sv_lemma_formula(arena: &mut TermArena, defs: &[SvNl], l: &SvLemma<'_>) -> Option<i64> {
@@ -264,7 +264,7 @@ pub(crate) fn sv_lemma_check(arena: &TermArena, facts: &[i64], goal: i64, reals:
 impl<'a> SvLemma<'a> {
     #[allow(dead_code)]
     pub fn __copied<'k>(&self, keep: &'k nikaia_std::tether::Keep) -> SvLemma<'k> {
-        SvLemma { schema: keep.copied(self.schema), def: self.def, other: self.other, a: self.a.clone(), b: self.b.clone(), sa: self.sa, sb: self.sb }
+        SvLemma { schema: keep.copied(self.schema), def: self.def, other: self.other, a: self.a, b: self.b, sa: self.sa, sb: self.sb }
     }
 }
 

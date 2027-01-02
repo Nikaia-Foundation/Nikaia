@@ -2732,7 +2732,7 @@ pub(crate) fn rules_check_once(key: Option<&str>, held: &[BoundsRule], owner: &s
             absent.insert(nikaia_std::block::Text::from(key.to_string()));
             continue;
         } };
-        fields.insert(nikaia_std::block::Text::from(key.to_string()), bound.clone());
+        fields.insert(nikaia_std::block::Text::from(key.to_string()), *bound);
     }
     checked.insert(nikaia_std::block::Text::from(known.to_string()), RulesChecked { reads: rules_reads_kept(&reads, &read.3, &read.2), fields, absent, selves: read.1.copy_owned(), looked: read.3.copy_owned(), asked: read.2.copy_owned(), returning: read.4.copy_owned(), failed: own });
 }

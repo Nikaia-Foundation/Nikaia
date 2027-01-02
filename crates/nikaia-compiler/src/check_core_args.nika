@@ -1060,7 +1060,7 @@ fn check_core_args_lambda_untold(
 		return
 	}
 	let first: String = check_core_args_untold_param(world, closure) ?? return
-	let there: Span = state.flow.lambda_lets.get(node_key(closure))?.span?.clone() ?? span.clone()
+	let there: Span = state.flow.lambda_lets.get(node_key(closure))?.span?.clone() ?? span
 	state.flow.unknown_said = state.flow.unknown_said.saturating_add(1)
 	if state.an_error_stands_at(there) {
 		return
@@ -1786,7 +1786,7 @@ fn check_core_args_door_block[H: CheckHost](
 			let door = check_core_args_door(writing)
 			state.findings.push(CheckFinding {
 				severity: CheckSeverity::Error,
-				span: span.clone(),
+				span: span,
 				code: "NK1124",
 				message: f"`{door}` takes locks, but this is a `{found.shown()}`.",
 				notes: ["Taking several locks together keeps them in one order, and only a lock can be taken."],

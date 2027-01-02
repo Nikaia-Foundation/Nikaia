@@ -1,0 +1,56 @@
+// A field `T?` of a struct worked out at build time crosses where its `T`
+// does (ADR-311, #1087): a number, a text, a struct, and each of them missing.
+// What a variant carries crosses by the same rule.
+
+enum Kind { Make, Use }
+
+enum Step { Later(i64?), Never }
+
+struct Place { line: i64 }
+
+struct Row {
+	kind: Kind?,
+	most: i64?,
+	name: String?,
+	at: Place?,
+}
+
+fn row(n: i64) -> Row sync {
+	if n == 0 {
+		return Row { kind: null, most: null, name: null, at: null }
+	}
+	return Row { kind: Kind::Use, most: n, name: "three", at: Place { line: n + 1 } }
+}
+
+comptime NONE: Row = row(0)
+comptime SOME: Row = row(3)
+comptime HERE: Row = Row { kind: Kind::Make, most: 5, name: "five", at: null }
+comptime LATER: Step = Step::Later(4)
+comptime OPEN: Step = Step::Later(null)
+
+fn shown(row: ref Row) -> String {
+	let kind = match row.kind {
+		null => "no kind",
+		Kind::Make => "make",
+		Kind::Use => "use",
+	}
+	let line = match row.at {
+		null => -1,
+		at => at.line,
+	}
+	return f"{kind} {row.most ?? -1} {row.name ?? "no name"} {line}"
+}
+
+fn said(step: ref Step) -> String {
+	return match step {
+		Step::Later(n) => f"later {n ?? -1}",
+		Step::Never => "never",
+	}
+}
+
+fn main() throws {
+	println(shown(NONE))
+	println(shown(SOME))
+	println(shown(HERE))
+	println(f"{said(LATER)}, {said(OPEN)}")
+}

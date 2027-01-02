@@ -395,7 +395,7 @@ pub fn grammar_types_functions(items: &[Spanned<Item>], owner: &str, shared: &pa
         if !asked.function || asked.owner != owner { continue; }
         let named = grammar_types_function_name(owner, &asked.rule);
         let place = match match declared.get(nikaia_std::index::as_text(&named)) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => continue };
         let mut types: Vec<Type> = vec![];
@@ -772,7 +772,7 @@ pub(crate) fn grammar_types_def(def: &GrammarDef, calls: &[GrammarTypesCall], wo
     }
     let mut expanded = def.clone();
     expanded.closed = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match def.rules.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&r| { !r.is_entry && !r.generics.is_empty() }) { continue; } 
-let __nikaia_item = __nikaia_apply(__nikaia_item, |r| { r.name.copy_owned() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+let __nikaia_item = __nikaia_apply(__nikaia_item, |r| { r.name }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     expanded.rules = grammar_types_pruned(&def.rules, &rules, words);
     expanded
 }
@@ -965,7 +965,7 @@ pub(crate) fn grammar_types_rule(rule: &GrammarRule, bound: &collections::BTreeM
     copy.alts = again.alts;
     work.again.extend(again.pairs);
     let mut unread: Vec<parsing::Symbol> = vec![];
-    for name in rule.args.iter().map(|a| { a.name.copy_owned() }).chain(rule.config.iter().map(|c| { c.name.copy_owned() })) { if grammar_types_alts_read(&rule.alts, name) && !grammar_types_alts_read(&copy.alts, name) { unread.push(name); } }
+    for name in rule.args.iter().map(|a| { a.name }).chain(rule.config.iter().map(|c| { c.name })) { if grammar_types_alts_read(&rule.alts, name) && !grammar_types_alts_read(&copy.alts, name) { unread.push(name); } }
     copy.unread = unread;
     copy
 }
@@ -1113,7 +1113,7 @@ pub(crate) fn grammar_types_choose(value: &Expr, arms: &[GrammarArm], span: &Spa
         None => None,
     };
     if given.is_none() {
-        grammar_types_refuse(work, "NK1310", Some(span.clone()), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 90 + nikaia_std::block::room(__nikaia_f0), "A `match` in a rule's pattern chooses while the program is built, and `{}` isn't known then.", __nikaia_f0), String::from("A rule body chooses its pattern by the kind of a type the rule takes (ADR-grammar-typed-read-v2 D2), which is decided while building; a value is only known while the input is read."), String::from("Match on the kind of a type the rule takes, `match T::kind { … }`, or choose while reading with alternatives and a guard, `if(cond)`."));
+        grammar_types_refuse(work, "NK1310", Some(*span), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 90 + nikaia_std::block::room(__nikaia_f0), "A `match` in a rule's pattern chooses while the program is built, and `{}` isn't known then.", __nikaia_f0), String::from("A rule body chooses its pattern by the kind of a type the rule takes (ADR-grammar-typed-read-v2 D2), which is decided while building; a value is only known while the input is read."), String::from("Match on the kind of a type the rule takes, `match T::kind { … }`, or choose while reading with alternatives and a guard, `if(cond)`."));
         return none;
     }
     let ty: Type = match given { Some(__nikaia_value) => __nikaia_value, None => return none };
@@ -1140,12 +1140,12 @@ pub(crate) fn grammar_types_choose(value: &Expr, arms: &[GrammarArm], span: &Spa
             let why: String = nikaia_std::index::or(reason, || "".into());
             let mut named: String = nikaia_std::block::Text::from(case.to_string());
             if case == "" { named = String::from("else"); }
-            ({ let __nikaia_arg2 = Some(span.clone()); let __nikaia_arg3 = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = entry, __nikaia_f1 = spelled, __nikaia_f2 = why] 20 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` can't read a `{}`: {}", __nikaia_f0, __nikaia_f1, __nikaia_f2); grammar_types_refuse(work, "NK1250", __nikaia_arg2, __nikaia_arg3, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = rule, __nikaia_f2 = reached] 93 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "The arm `{}` of the `match` in `{}` refuses it with `refuse(…)` (ADR-grammar-typed-read-v2 D6){}.", __nikaia_f0, __nikaia_f1, __nikaia_f2), String::from("Call it with a type the grammar reads.")) });
+            ({ let __nikaia_arg3 = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = entry, __nikaia_f1 = spelled, __nikaia_f2 = why] 20 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` can't read a `{}`: {}", __nikaia_f0, __nikaia_f1, __nikaia_f2); grammar_types_refuse(work, "NK1250", Some(*span), __nikaia_arg3, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = rule, __nikaia_f2 = reached] 93 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "The arm `{}` of the `match` in `{}` refuses it with `refuse(…)` (ADR-grammar-typed-read-v2 D6){}.", __nikaia_f0, __nikaia_f1, __nikaia_f2), String::from("Call it with a type the grammar reads.")) });
             return none;
         }
         return grammar_types_alts(&arm.alts, &inner, rule, generic, owner, words, &mut &mut *intern, work);
     }
-    ({ let __nikaia_arg2 = Some(span.clone()); let __nikaia_arg3 = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = entry, __nikaia_f1 = spelled, __nikaia_f2 = rule, __nikaia_f3 = kind] 57 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` can't read a `{}`: no arm of the `match` in `{}` takes `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3); grammar_types_refuse(work, "NK1250", __nikaia_arg2, __nikaia_arg3, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule, __nikaia_f1 = written, __nikaia_f2 = reached] 60 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` chooses its pattern by `{}` (ADR-grammar-typed-read-v2 D6){}.", __nikaia_f0, __nikaia_f1, __nikaia_f2), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = kind, __nikaia_f1 = rule] 76 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Add an arm for `{}` to the `match` in `{}`, or call it with a type an arm takes.", __nikaia_f0, __nikaia_f1)) });
+    ({ let __nikaia_arg3 = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = entry, __nikaia_f1 = spelled, __nikaia_f2 = rule, __nikaia_f3 = kind] 57 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` can't read a `{}`: no arm of the `match` in `{}` takes `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3); grammar_types_refuse(work, "NK1250", Some(*span), __nikaia_arg3, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule, __nikaia_f1 = written, __nikaia_f2 = reached] 60 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` chooses its pattern by `{}` (ADR-grammar-typed-read-v2 D6){}.", __nikaia_f0, __nikaia_f1, __nikaia_f2), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = kind, __nikaia_f1 = rule] 76 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Add an arm for `{}` to the `match` in `{}`, or call it with a type an arm takes.", __nikaia_f0, __nikaia_f1)) });
     none
 }
 
@@ -1212,7 +1212,7 @@ pub(crate) fn grammar_types_members(built: &Type, value: parsing::Symbol, span: 
     };
     if declared.is_none() {
         let spelled = grammar_types_spelled(words, built);
-        grammar_types_refuse(work, "NK1164", Some(span.clone()), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = spelled, __nikaia_f1 = spelled] 68 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`members[{}]` builds a struct, and `{}` isn't one this package declares.", __nikaia_f0, __nikaia_f1), String::from("`members[S]` reads the members of an object into the fields of the struct `S` (ADR-grammar-typed-read-v2 D3); its fields are known only for a struct the grammar's package declares."), String::from("Name a struct declared in the grammar's package."));
+        grammar_types_refuse(work, "NK1164", Some(*span), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = spelled, __nikaia_f1 = spelled] 68 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`members[{}]` builds a struct, and `{}` isn't one this package declares.", __nikaia_f0, __nikaia_f1), String::from("`members[S]` reads the members of an object into the fields of the struct `S` (ADR-grammar-typed-read-v2 D3); its fields are known only for a struct the grammar's package declares."), String::from("Name a struct declared in the grammar's package."));
         return out;
     }
     let known = match declared { Some(__nikaia_value) => __nikaia_value, None => return out };
@@ -1287,7 +1287,7 @@ pub(crate) fn grammar_types_pattern(pattern: &Spanned<Pattern>, bound: &collecti
         },
         Pattern::Repeat { pat, rep } => {
             let pat = nikaia_std::boxed::open(pat);
-            copy.node = Pattern::Repeat { pat: nikaia_std::block::Boxed::new(grammar_types_pattern(pat, bound, generic, owner, words, &mut &mut *intern, work)), rep: rep.clone() };
+            copy.node = Pattern::Repeat { pat: nikaia_std::block::Boxed::new(grammar_types_pattern(pat, bound, generic, owner, words, &mut &mut *intern, work)), rep: *rep };
         },
         Pattern::Group(inner) => {
             let inner = nikaia_std::boxed::open(inner);
@@ -1325,7 +1325,7 @@ pub(crate) fn grammar_types_pattern(pattern: &Spanned<Pattern>, bound: &collecti
             }
             copy.node = Pattern::Fold(FoldSpec { parallel: spec.parallel, rule, generics: types, args: grammar_types_put_exprs(&spec.args, bound, words, &mut &mut *intern), options: grammar_types_put_options(&spec.options, bound, words, &mut &mut *intern), init: grammar_types_put_expr(&spec.init, bound, words, &mut &mut *intern), step: grammar_types_put_expr(&spec.step, bound, words, &mut &mut *intern), merge, config: grammar_types_put_options(&spec.config, bound, words, &mut &mut *intern) });
         },
-        Pattern::Choose { .. } => { grammar_types_refuse(work, "NK1310", Some(pattern.span.clone()), String::from("A `match` on a kind stands as a rule's whole body or a whole alternative, not inside a pattern."), String::from("A rule body chooses its pattern by the kind of a type the rule takes (ADR-grammar-typed-read-v2 D2)."), String::from("Give the `match` a rule of its own, and call that rule here.")); },
+        Pattern::Choose { .. } => { grammar_types_refuse(work, "NK1310", Some(pattern.span), String::from("A `match` on a kind stands as a rule's whole body or a whole alternative, not inside a pattern."), String::from("A rule body chooses its pattern by the kind of a type the rule takes (ADR-grammar-typed-read-v2 D2)."), String::from("Give the `match` a rule of its own, and call that rule here.")); },
         Pattern::Members { ty, key, value, sep, on_null, on_unknown, on_name, fields } => {
             let key = nikaia_std::boxed::open(key); let value = nikaia_std::boxed::open(value); let sep = nikaia_std::boxed::open(sep); let on_null = nikaia_std::boxed::open(on_null); let on_unknown = nikaia_std::boxed::open(on_unknown); let on_name = *on_name;
             let built = grammar_types_put(ty, bound, words);
@@ -1488,9 +1488,9 @@ pub(crate) fn grammar_types_written(expr: &Expr, words: &parsing::InternerContex
 
 pub(crate) fn grammar_types_named(name: parsing::Symbol, generics: Vec<Type>) -> Type { Type { name, generics, is_view: false, is_tuple: false, is_nullable: false, code: nikaia_std::block::Boxed::new(None), count: None, is_mut: false, is_slice: false, either: false, lasting: false } }
 
-pub(crate) fn grammar_types_value_refused(callee: &str, span: &Span) -> GrammarTypesRefusal { GrammarTypesRefusal { code: String::from("NK1230"), call: -1, span: span.clone(), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 34 + nikaia_std::block::room(__nikaia_f0), "`{}` takes a type here, not a value.", __nikaia_f0), note: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 103 + nikaia_std::block::room(__nikaia_f0), "`{}` is a rule that takes types, so the call writes types in its brackets (ADR-grammar-typed-read-v2 D1).", __nikaia_f0), help: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 48 + nikaia_std::block::room(__nikaia_f0), "Write the type: `{}[i64](…)`, not a value of it.", __nikaia_f0) } }
+pub(crate) fn grammar_types_value_refused(callee: &str, span: &Span) -> GrammarTypesRefusal { GrammarTypesRefusal { code: String::from("NK1230"), call: -1, span: *span, message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 34 + nikaia_std::block::room(__nikaia_f0), "`{}` takes a type here, not a value.", __nikaia_f0), note: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 103 + nikaia_std::block::room(__nikaia_f0), "`{}` is a rule that takes types, so the call writes types in its brackets (ADR-grammar-typed-read-v2 D1).", __nikaia_f0), help: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 48 + nikaia_std::block::room(__nikaia_f0), "Write the type: `{}[i64](…)`, not a value of it.", __nikaia_f0) } }
 
-pub(crate) fn grammar_types_untyped_refused(callee: &str, span: &Span) -> GrammarTypesRefusal { GrammarTypesRefusal { code: String::from("NK1245"), call: -1, span: span.clone(), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 49 + nikaia_std::block::room(__nikaia_f0), "The compiler can't tell what type `{}` is for here.", __nikaia_f0), note: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 130 + nikaia_std::block::room(__nikaia_f0), "`{}` hands its type to a grammar's rule, which is written once per type, so the call names the type (ADR-grammar-typed-read-v2 D11).", __nikaia_f0), help: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 44 + nikaia_std::block::room(__nikaia_f0), "Write the type in brackets: `{}[MyType](…)`.", __nikaia_f0) } }
+pub(crate) fn grammar_types_untyped_refused(callee: &str, span: &Span) -> GrammarTypesRefusal { GrammarTypesRefusal { code: String::from("NK1245"), call: -1, span: *span, message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 49 + nikaia_std::block::room(__nikaia_f0), "The compiler can't tell what type `{}` is for here.", __nikaia_f0), note: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 130 + nikaia_std::block::room(__nikaia_f0), "`{}` hands its type to a grammar's rule, which is written once per type, so the call names the type (ADR-grammar-typed-read-v2 D11).", __nikaia_f0), help: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 44 + nikaia_std::block::room(__nikaia_f0), "Write the type in brackets: `{}[MyType](…)`.", __nikaia_f0) } }
 
 pub(crate) fn grammar_types_plain(name: parsing::Symbol, bound: &collections::BTreeMap<String, Type>, words: &parsing::InternerContext) -> Option<parsing::Symbol> {
     let ty = match bound.get(nikaia_std::index::as_text(&(words.resolve(&name)))) { Some(__nikaia_value) => __nikaia_value, None => return None };

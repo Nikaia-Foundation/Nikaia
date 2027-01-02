@@ -105,7 +105,7 @@ impl nikaia_std::block::DeepSize for EmitMoved {
 impl EmitMoved {
     pub(crate) fn place(&self, at: i64) -> Option<i64> {
         match self.places.get::<usize>(nikaia_std::count::of(at.saturating_sub(self.start))).copied() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(__nikaia_it),
             None => None,
         }
     }
@@ -190,7 +190,7 @@ pub(crate) fn emit_step_moved(text: &str, entry: &EmitMapEntry, rust: &str, copy
         let places = match emit_places(rust, at, written) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if held.is_some() { return None; }
         held = Some((at, nikaia_std::index::or(match places.last().copied() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(__nikaia_it),
             None => None,
         }, || at).saturating_add(1)));
     }

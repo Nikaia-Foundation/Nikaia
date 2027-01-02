@@ -61,12 +61,12 @@ pub(crate) fn check_steps_enter(state: &mut CheckState, world: &CheckWorld<'_, '
     let id = id_of(expr);
     let node = id as i64;
     let place = nikaia_std::index::or(match world.here.spans.get(&id) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        Some(__nikaia_it) => Some(*__nikaia_it),
         None => None,
-    }, || span.clone());
+    }, || *span);
     let function = check_steps_function(state);
     let pass = nikaia_std::index::or(match state.facts.walk.visits.get(&node) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        Some(__nikaia_it) => Some(*__nikaia_it),
         None => None,
     }, || 0).saturating_add(1);
     state.facts.walk.visits.insert(node, pass);
@@ -259,7 +259,7 @@ impl CheckProving {
     pub(crate) fn stepped(&mut self, node: i64, start: i64, end: i64, kind: String) -> i64 {
         let key = (node, start);
         let visit = nikaia_std::index::or(match self.visits.get(&key) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         }, || 0).saturating_add(1);
         self.visits.insert(key, visit);
@@ -453,7 +453,7 @@ pub fn check_steps_path(path: &std::path::Path, from: &std::path::Path) -> Strin
 
 pub(crate) fn check_steps_place(functions: &mut CheckTreeFunctions, step: &CheckStep, walk: &CheckSteps) -> i64 {
     let owner: Option<i64> = match functions.owners.get(&step.node) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        Some(__nikaia_it) => Some(*__nikaia_it),
         None => None,
     };
     if owner.is_some() { return nikaia_std::index::or(owner, || -1); }

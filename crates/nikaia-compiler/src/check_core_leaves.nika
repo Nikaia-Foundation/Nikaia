@@ -57,11 +57,7 @@ fn check_core_a_field_of_a_borrowed_subject_given[H: CheckHost](
 	let ty = check_core_expr(state, world, host, value, span)
 	// **A type that copies is no piece taken out** (ADR-150, #2468): a
 	// `time::Duration`, which `std`'s ledger copies, as much as an `i64`.
-	let in_package = match ty {
-		Ty::Named { name, .. } => state.copies_in_the_package.contains(name),
-		else => false,
-	}
-	if ty.is_unknown() || state.copied(world, ty) || in_package {
+	if ty.is_unknown() || state.copied(world, ty) || state.a_copy_read_out(world, ty) {
 		return
 	}
 	if read && is_text_type(ty) {
@@ -545,6 +541,9 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 				return
 			}
 			let ty = check_core_expr(state, world, host, value, span)
+			if a_mut_parameter {
+				state.mut_parameters_copied_out(world, value)
+			}
 			// **An element read bound past a jump is a view of it** (#1107):
 			// what it views is what would be given away.
 			let a_read_viewed = ty.is_a_view()
@@ -554,7 +553,7 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 				return
 			}
 			if a_mut_parameter {
-				check_core_a_mut_parameter_given_away(state, world, host, value, span, "passed")
+				check_core_a_mut_parameter_given_away(state, world, host, value, span, "passed", false)
 				return
 			}
 			if a_let_view {
@@ -783,15 +782,17 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 	if !handed_back && !element && state.a_part_taken_out(world, path, ty) != null {
 		return
 	}
+	// **A type of this package that copies is no piece taken out**, handed
+	// back as much as passed (ADR-294 D9.1, #1412): `return h.at` of a lent
+	// `h` is read as `return h.count` is.
+	if state.a_copy_read_out(world, ty) {
+		return
+	}
 	if !handed_back {
 		// An option of a type that copies copies too.
 		let held: Ty = match ty {
 			Ty::Nullable(inner) => inner.clone(),
 			else => ty.clone(),
-		}
-		let in_package = match held {
-			Ty::Named { name, .. } => state.copies_in_the_package.contains(name),
-			else => false,
 		}
 		// **Text of an element handed to a keeper is no view** (#3687, Part
 		// I ownership): `s.push(path[0])` out of `path: ref Vec[String]`
@@ -803,7 +804,7 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 				&& !(in_an_element && keeps),
 			else => false,
 		}
-		if text || ty.is_a_view() || held.is_a_view() || state.copied(world, held) || in_package {
+		if text || ty.is_a_view() || held.is_a_view() || state.copied(world, held) {
 			return
 		}
 	}
@@ -2327,7 +2328,7 @@ fn check_core_lambda[H: CheckHost](
 		pauses: false,
 		fails: false,
 		caught: false,
-		promised: promised.clone(),
+		promised: promised,
 	}
 	// **Handing code over calls nothing** (ADR-351 D2, #5911): under a type
 	// that says `throws` the failure is the code's, met where it is called.
@@ -2338,6 +2339,7 @@ fn check_core_lambda[H: CheckHost](
 		state.flow.guarded = null
 	}
 	let outer = check_core_lambda_enter(state)
+	state.clones_a_lambda_hands_on(world, params, body)
 	let walked = check_core_block(state, world, host, body)
 	state.a_map_read_handed_back(world, walked, body)
 	check_core_lambda_parts_handed_back(state, world, host, body, span)
@@ -2925,7 +2927,15 @@ fn check_core_returns[H: CheckHost](
 			// `NK1131` is the reason, not a second fault of its type.
 			let before = state.findings.len() as i64
 			check_core_a_field_of_a_lent_place_handed_back(state, world, host, given, span, null)
-			check_core_a_mut_parameter_given_away(state, world, host, given, span, "handed back")
+			check_core_a_mut_parameter_given_away(
+				state,
+				world,
+				host,
+				given,
+				span,
+				"handed back",
+				state.expected?.is_a_view() ?? false,
+			)
 			refused = state.findings.len() as i64 > before
 		}
 	}
@@ -2950,6 +2960,7 @@ fn check_core_returns[H: CheckHost](
 		found = check_core_expr(state, world, host, given, span)
 		if gives_out && !lending && !refused {
 			state.parts_handed_back(world, given, found, span)
+			state.mut_parameters_copied_out(world, given)
 		}
 		// **A boxed field of a value of its own, handed back, leaves its
 		// box** (ADR-327 D16, #3855), as `??` takes it; a view lent back

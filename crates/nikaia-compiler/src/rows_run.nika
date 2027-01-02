@@ -2551,7 +2551,7 @@ fn rows_written_before(text: String, later: Vec[RowCell]) -> RowsBody sync throw
 			continue
 		}
 		let (kind, form) = first.split_once("/") ?? (first, "plain")
-		if kind == "use" { name = name ?? named }
+		if kind == "use" || (kind == "set" && form != "part") { name = name ?? named }
 		body.rows.append(Row {
 			kind: rows_kind_of(kind),
 			form: rows_form_of(form),
@@ -2760,9 +2760,7 @@ fn rows_told_of(body: ref RowsBody, root: i64, owners: bool, late: bool) -> Stri
 /// The place a run names: by its text, or by its row where nobody named it.
 fn rows_place_text(body: ref RowsBody, place: i64) -> String throws {
 	if place >= 0 { return body.texts.text(place).clone() }
-	// No body has that many rows (2^32).
-	if place < -4294967296 { throw RowsStuck::NoSuchPart { row: place } }
-	let row = -1 - place
+	let row = -1 ^ place
 	return f"row {row}"
 }
 
@@ -2770,6 +2768,14 @@ fn rows_place_text(body: ref RowsBody, place: i64) -> String throws {
 fn rows_stuck(text: String) -> String {
 	let told = rows_told(text, true, false) catch { return error.message() }
 	return told
+}
+
+test "a place without a name is told by its row, however far down it stands" {
+	let body = rows_written("make/number t=1\nblock p=1\n--")
+	let got = rows_place_text(body, -3)
+	assert(got == "row 2")
+	let got = rows_place_text(body, -4294967300)
+	assert(got == "row 4294967299")
 }
 
 test "make: a value from its text or from its parts" {

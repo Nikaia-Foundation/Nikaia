@@ -286,7 +286,7 @@ pub fn owner_check(
 		walk.leaves(root, root)
 		walk.left(root)
 	}
-	owner_stored(body, types, walk.puts, walk.goes)
+	owner_stored(body, root, types, walk.puts, walk.goes)
 }
 
 /// **The cell *stored as***: where a place got a value of its own from one row
@@ -295,6 +295,7 @@ pub fn owner_check(
 /// moves on nowhere and is changed nowhere (`goes`).
 fn owner_stored(
 	body: ref RowsBody,
+	root: i64,
 	types: ref OwnerTypes,
 	puts: ref Vec[OwnerPut],
 	goes: ref Vec[(i64, i64)],
@@ -331,7 +332,7 @@ fn owner_stored(
 			continue
 		}
 		let text = owner_text(types, puts, place)
-			?? throw owner_no(put.row, OwnerWhy::Untyped(place))
+			?? throw owner_no(owner_sets(puts, place, root), OwnerWhy::Untyped(place))
 		if put.row >= 0 {
 			let stored = says ?? throw owner_no(put.row, OwnerWhy::Open(RowCell::Stored))
 			let fits = if text { RowStored::Either } else { RowStored::View }
@@ -342,6 +343,14 @@ fn owner_stored(
 			if gone == place { throw owner_no(row, OwnerWhy::Beside(place)) }
 		}
 	}
+}
+
+/// The row to name for what stands in `place`: the first that put something
+/// there, or the one that made it where no name has it. What neither says is
+/// said of the body `root`.
+fn owner_sets(puts: ref Vec[OwnerPut], place: i64, root: i64) -> i64 {
+	let found = puts.iter().find(fn(put) { put.place == place && put.row >= 0 })?.row
+	return found ?? (if place < 0 { owner_own(place) } else { root })
 }
 
 /// How row `row` stores what it puts into its place; -1 is no row.

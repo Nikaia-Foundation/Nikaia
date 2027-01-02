@@ -734,7 +734,7 @@ impl CheckState {
 				seq: self.read_seq,
 				choices: self.branch.clone(),
 				node: node,
-				span: span.clone(),
+				span: span,
 				edit: null,
 			},
 			key: key.clone(),

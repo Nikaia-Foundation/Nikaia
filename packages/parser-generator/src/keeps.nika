@@ -178,9 +178,9 @@ impl KeepWalk {
 			// Behind a cut, a backtrack of this pattern, and of what follows
 			// it in the sequence, is a cut error; so is what follows a cut
 			// right after it.
-			let own = if covered { goes_nowhere() } else { fail.clone() }
+			let own = if covered { goes_nowhere() } else { fail }
 			let rest = if covered || i == seq.len() || is_cut(seq[i]) { goes_nowhere() } else {
-				fail.clone()
+				fail
 			}
 			self.one(p, after.or(rest), own)
 		}
@@ -206,7 +206,7 @@ impl KeepWalk {
 				if keeps {
 					self.keeps.push(Keep {
 						rule: self.rule.clone(),
-						after: after.clone(),
+						after: after,
 						recovers: self.recovers,
 					})
 				}
@@ -270,7 +270,9 @@ impl KeepWalk {
 				// matched; what a rule does with a pattern it is passed is not
 				// known here.
 				let through = args.len() == 1
-					&& (path_is_ident(path, "text") || path_is_ident(path, "bytes"))
+					&& (path_is_ident(path, "text")
+						|| path_is_ident(path, "bytes")
+						|| path_is_ident(path, "output"))
 				for a in args {
 					match a.pattern() {
 						q => if through {
@@ -285,8 +287,8 @@ impl KeepWalk {
 					name => self.calls.push(KeepCall {
 						caller: self.rule.clone(),
 						callee: name,
-						after: after.clone(),
-						fail: fail.clone(),
+						after: after,
+						fail: fail,
 						recovers: self.recovers,
 					})
 					null => {}

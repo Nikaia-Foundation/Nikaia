@@ -28,7 +28,7 @@ pub enum CheckDeclared {
 impl CheckState {
 	/// Where binding `id` of `name` was written.
 	fn declared_binding(ref mut self, id: i64, span: ref Span, name: String) sync {
-		self.facts.bound_at.insert(id, (span.clone(), name.clone()))
+		self.facts.bound_at.insert(id, (span, name.clone()))
 	}
 
 	/// What the use `expr` names.
@@ -144,7 +144,7 @@ pub fn declared_site(
 	return match found {
 		CheckDeclared::Binding(id) => {
 			let at = facts.bound_at[id] ?? return null
-			(here_at, at.0.clone(), at.1.clone())
+			(here_at, at.0, at.1.clone())
 		},
 		CheckDeclared::Function(key) => {
 			let (owner, parts) = site_split(units, package, key)
@@ -239,7 +239,7 @@ fn site_function(
 				Item::Fn { name: written, .. } => {
 					let sym = written ?? continue
 					if unit.text(sym) == name {
-						return (at, item.span.clone())
+						return (at, item.span)
 					}
 				},
 				else => {},
@@ -279,7 +279,7 @@ fn site_member(
 									sym => unit.text(sym) == member,
 								}
 								if found {
-									return (at, method.span.clone())
+									return (at, method.span)
 								}
 							},
 							else => {},
@@ -291,12 +291,12 @@ fn site_member(
 						continue
 					}
 					if what == 2 {
-						return (at, item.span.clone())
+						return (at, item.span)
 					}
 					if what == 1 {
 						for field in fields {
 							if unit.text(field.name) == member {
-								return (at, field.span.clone())
+								return (at, field.span)
 							}
 						}
 					}
@@ -306,12 +306,12 @@ fn site_member(
 						continue
 					}
 					if what == 2 {
-						return (at, item.span.clone())
+						return (at, item.span)
 					}
 					if what == 3 {
 						for variant in variants {
 							if unit.text(variant.name) == member {
-								return (at, variant.span.clone())
+								return (at, variant.span)
 							}
 						}
 					}

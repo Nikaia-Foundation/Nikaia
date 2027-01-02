@@ -11,7 +11,7 @@ impl CheckState {
         let letters: Vec<scalar> = nikaia_std::list::scalars(called.chars());
         let mut written = nikaia_std::block::Text::from(called.to_string());
         if !letters.is_empty() && (*unsafe { nikaia_std::proven::read(&letters, (0) as usize) }).to_ascii_lowercase() != *unsafe { nikaia_std::proven::read(&letters, (0) as usize) } { written = nikaia_std::block::Text::from(method.to_string()); }
-        self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK2203"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 53 + nikaia_std::block::room(__nikaia_f0), "`{}` takes a lock, but you're already holding one here.", __nikaia_f0), notes: vec![String::from("This block runs while a lock is held, so taking a second lock inside it can deadlock.")], help: Some(String::from("Take both locks at once with `access_all(a, b) fn(x, y) { … }`, or compute the value before the block and pass it in.")), labels: vec![CheckLabel { span: span.clone(), word: method, text: String::from("takes a second lock"), main: true }], edit: None });
+        self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: *span, code: String::from("NK2203"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 53 + nikaia_std::block::room(__nikaia_f0), "`{}` takes a lock, but you're already holding one here.", __nikaia_f0), notes: vec![String::from("This block runs while a lock is held, so taking a second lock inside it can deadlock.")], help: Some(String::from("Take both locks at once with `access_all(a, b) fn(x, y) { … }`, or compute the value before the block and pass it in.")), labels: vec![CheckLabel { span: *span, word: method, text: String::from("takes a second lock"), main: true }], edit: None });
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -92,7 +92,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_pointer_operation_outside_unsafe(&mut self, what: &str, span: &Span) {
-        self.facts.pointer_operations.insert(span.start as i64, PointerOperation { what: nikaia_std::block::Text::from(what.to_string()), span: span.clone() });
+        self.facts.pointer_operations.insert(span.start as i64, PointerOperation { what: nikaia_std::block::Text::from(what.to_string()), span: *span });
         if self.inside_unsafe { return; }
         self.findings.push(check_refusal("NK1143", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what] 82 + nikaia_std::block::room(__nikaia_f0), "`{}` is an operation on a raw pointer, so it has to happen inside an `unsafe` block.", __nikaia_f0), vec![String::from("Nothing checks where a raw pointer points, so every operation on one is marked where it happens."), String::from("Holding, storing and handing on a pointer is not an operation; taking, reading, writing, moving and casting one, and making and freeing raw memory, are.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what] 37 + nikaia_std::block::room(__nikaia_f0), "Write `unsafe {{ … }}` around the `{}`.", __nikaia_f0))));
     }

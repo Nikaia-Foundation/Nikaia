@@ -135,6 +135,15 @@ impl EmitState {
         }
         Ok(())
     }
+    pub(crate) fn a_reach_binds_a_view(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, lent: &str) -> bool {
+        if lent != "" { return true; }
+        let read = node_key(receiver);
+        (emit_place_an_index(receiver) || emit_place_already_lent(world, receiver)) && !self.facts.copied_reads.contains(&read) && !self.facts.copied_walks.contains(&read)
+    }
+    pub(crate) fn a_reach_binds_a_copy(&self, receiver: &Expr, lent: &str) -> bool {
+        let read = node_key(receiver);
+        lent == "" && (self.facts.copied_reads.contains(&read) || self.facts.copied_walks.contains(&read))
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
@@ -194,7 +203,13 @@ impl EmitState {
             out.push(&emit_tuple_part_copies(&parts));
             out.push(" }");
             done = true;
-        } else if self.emit_wide_reached(world, walk, out, host, node_key(node), args, depth + 1, flow, scope)? { done = true; } else if text_copy {
+        } else if self.emit_wide_reached(world, walk, out, host, node_key(node), args, depth + 1, flow, scope)? { done = true; } else if self.facts.copying_clones.contains(&node_key(node)) && self.a_reach_binds_a_view(world, receiver, lent) {
+            out.push("*__nikaia_it");
+            done = true;
+        } else if self.facts.copying_clones.contains(&node_key(node)) && self.a_reach_binds_a_copy(receiver, lent) {
+            out.push("__nikaia_it");
+            done = true;
+        } else if text_copy {
             out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = block_text_open(self.on_block_types()), __nikaia_f1 = block_text_close(self.on_block_types())] 23 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}__nikaia_it.to_string(){}", __nikaia_f0, __nikaia_f1));
             done = true;
         } else { done = self.emit_core_a_field_call(world, walk, out, host, receiver, true, method, args, depth + 1, flow, scope)?; }
@@ -803,7 +818,7 @@ impl EmitState {
             if self.facts.kept_byte_fields.contains(&(node_key(node), nikaia_std::block::Text::from(plain.to_string()))) { put = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first_name] 32 + nikaia_std::block::room(__nikaia_f0), "nikaia_std::bytes::Bytes::from({})", __nikaia_f0); }
             if self.facts.kept_fn_fields.contains(&(node_key(node), nikaia_std::block::Text::from(plain.to_string()))) || self.facts.stored_handle_fields.contains(&(node_key(node), plain)) { put = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first_name] 8 + nikaia_std::block::room(__nikaia_f0), "{}.clone()", __nikaia_f0); }
             let fit: Option<FactCodeFit> = match self.facts.fitted_code_fields.get(&(node_key(node), emit_text(world, field.name))) {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                Some(__nikaia_it) => Some(*__nikaia_it),
                 None => None,
             };
             if fit.is_some() { put = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = put, __nikaia_f1 = emit_fitted_kept(fit.as_ref().unwrap(), fit.as_ref().unwrap().optional, host.overlaps_user_code(), None)] 26 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{{ let __nikaia_kept = {}; {} }}", __nikaia_f0, __nikaia_f1); }

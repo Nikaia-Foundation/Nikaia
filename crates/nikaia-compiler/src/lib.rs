@@ -18,13 +18,6 @@
 //! and has moved a `.nika` to a better line before (`ref Array` for a list only
 //! read, 0.0.252).
 //!
-//! **And `clone_on_copy`, for as long as ADR-294 D9.1 is half built.** A type
-//! whose every part is a copy derives `Copy` (0.0.264), and the language does
-//! not yet read its values as copies: a `.nika` that keeps one past a move
-//! writes `.clone()` (`template.nika`'s `at.clone()`), as it must, and the Rust
-//! below calls that a clone of a copy. When the checker reads the copy, the
-//! `.clone()` is not written and this goes.
-//!
 //! **And `manual_map`, for a `?.` on a method**
 //! ([ADR-278](../../../docs/specification/adr/adr-278.md)): the reach is a
 //! `match` below because a method may pause or fail, and neither an `.await`
@@ -168,7 +161,6 @@
     clippy::borrow_deref_ref,
     clippy::type_complexity,
     clippy::explicit_counter_loop,
-    clippy::clone_on_copy,
     clippy::redundant_closure_call,
     clippy::unwrap_or_default,
     clippy::manual_map,

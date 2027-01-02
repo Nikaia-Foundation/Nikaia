@@ -127,6 +127,7 @@ impl CheckState {
             if nikaia_std::list::contains(&package, &name) { in_package.insert(nikaia_std::block::Text::from(name.to_string())); }
             if nikaia_std::list::contains(&declared, &name) { own.insert(nikaia_std::block::Text::from(name.to_string())); }
         }
+        self.facts.copies_in_the_package = in_package.copy_owned();
         self.copies_in_the_package = in_package;
         self.facts.copies = own;
     }

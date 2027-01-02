@@ -468,7 +468,7 @@ fn sv_branches() -> SvBranches {
 fn sv_branches_all(set: ref SvSearch) -> SvBranches {
 	let mut out = SvBranches { names: sv_branch_names(), sets: [] }
 	for _ in out.names {
-		out.sets.push(set.clone())
+		out.sets.push(set)
 	}
 	return out
 }
@@ -488,7 +488,7 @@ impl SvBranches {
 	/// none of that name.
 	fn of(ref self, name: String) -> SvSearch {
 		let at = self.at(name)
-		return self.sets[if at < 0 { self.sets.len() - 1 } else { at }].clone()
+		return self.sets[if at < 0 { self.sets.len() - 1 } else { at }]
 	}
 
 	/// Sets `setting` to `value` in the branch at `branch`, below 0 in every

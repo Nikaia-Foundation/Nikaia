@@ -338,11 +338,11 @@ pub fn owner_check<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, root: i6
         walk.leaves(root, root)?;
         walk.left(root)?;
     }
-    owner_stored(body, types, &walk.puts, &walk.goes)?;
+    owner_stored(body, root, types, &walk.puts, &walk.goes)?;
     Ok(())
 }
 
-pub(crate) fn owner_stored<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, types: &OwnerTypes, puts: &[OwnerPut], goes: &[(i64, i64)]) -> Result<(), __NikaiaThrows_OwnerRefused__RowsFault> {
+pub(crate) fn owner_stored<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, root: i64, types: &OwnerTypes, puts: &[OwnerPut], goes: &[(i64, i64)]) -> Result<(), __NikaiaThrows_OwnerRefused__RowsFault> {
     for n in 0..body.rows.len() as i64 { if body.cells.stored.at(n).is_some() && body.rows.row(n)?.kind != RowKind::Set { return Err(nikaia_std::error::throwing(owner_no(n, OwnerWhy::NotFit(RowCell::Stored)), &"owner_stored").into()); } }
     let mut own: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut view: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -366,7 +366,7 @@ pub(crate) fn owner_stored<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, 
             if other && put.row >= 0 { return Err(nikaia_std::error::throwing(owner_no(put.row, OwnerWhy::NotFit(RowCell::Stored)), &"owner_stored").into()); }
             continue;
         }
-        let text = match owner_text(types, puts, place) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(owner_no(put.row, OwnerWhy::Untyped(place)), &"owner_stored").into()) };
+        let text = match owner_text(types, puts, place) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(owner_no(owner_sets(puts, place, root), OwnerWhy::Untyped(place)), &"owner_stored").into()) };
         if put.row >= 0 {
             let stored = match says { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(owner_no(put.row, OwnerWhy::Open(RowCell::Stored)), &"owner_stored").into()) };
             let fits = if text { RowStored::Either } else { RowStored::View };
@@ -381,6 +381,11 @@ pub(crate) fn owner_stored<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, 
     Ok(())
 }
 
+pub(crate) fn owner_sets(puts: &[OwnerPut], place: i64, root: i64) -> i64 {
+    let found = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match puts.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&put| { put.place == place && put.row >= 0 }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }).map(|__nikaia_it| __nikaia_it.row);
+    nikaia_std::index::or(found, || if place < 0 { owner_own(place) } else { root }.into())
+}
+
 pub(crate) fn owner_says<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, row: i64) -> Option<RowStored> {
     if row < 0 { return None; }
     let (stored, _) = match body.cells.stored.at(row) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -389,13 +394,13 @@ pub(crate) fn owner_says<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, ro
 
 pub(crate) fn owner_text(types: &OwnerTypes, puts: &[OwnerPut], place: i64) -> Option<bool> {
     let of = match types.places.get(&place) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        Some(__nikaia_it) => Some(*__nikaia_it),
         None => None,
     };
     if of.is_some() { return types.types.get(&of.unwrap()).map(|__nikaia_it| __nikaia_it.text); }
     let from = match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match puts.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&put| { put.place == place && put.row < 0 }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }).and_then(|__nikaia_it| __nikaia_it.from) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let of = match match types.places.get(&from) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        Some(__nikaia_it) => Some(*__nikaia_it),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return None };
     types.types.get(&of).map(|__nikaia_it| __nikaia_it.text)

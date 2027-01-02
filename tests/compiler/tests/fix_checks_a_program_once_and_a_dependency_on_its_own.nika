@@ -1,0 +1,55 @@
+// #6413: `nikaia fix` on a directory checks each program once, its files
+// without a finding too. The one edit, in a file between two clean ones, is
+// made and the clean files stay as they were. A dependency named beside the
+// program is a program of its own: the needless clone in its `test` block,
+// which the program's check does not see, is deleted too.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let root = tmp.path().to_text()
+	fs::create_dir("app", tmp)
+	fs::create_dir("app/src", tmp)
+	fs::create_dir("dep", tmp)
+	fs::create_dir("dep/src", tmp)
+	let clean = "pub fn NAME(n: i64) -> i64 {\n\treturn n % 7\n}\n"
+	let first = clean.replace("NAME", "first")
+	let last = clean.replace("NAME", "last")
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\ndep = { path = \"../dep\" }\n",
+	)
+	fs::write("app/src/a_first.nika", tmp, first.clone())
+	fs::write(
+		"app/src/b_found.nika",
+		tmp,
+		"pub struct P {\n\tpub x: i64,\n}\n\npub fn found(p: ref P) -> i64 {\n\treturn p.clone().x\n}\n",
+	)
+	fs::write("app/src/c_last.nika", tmp, last.clone())
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"use dep\n\nfn main() throws {\n\tprintln(first(3) + found(P { x: 1 }) + last(dep::held(dep::Q { y: 2 })))\n}\n",
+	)
+	fs::write("dep/nikaia.toml", tmp, "[package]\nname = \"dep\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"dep/src/main.nika",
+		tmp,
+		"pub struct Q {\n\tpub y: i64,\n}\n\npub fn held(q: ref Q) -> i64 {\n\treturn q.clone().y\n}\n\ntest \"held\" {\n\tlet q = Q { y: 2 }\n\tassert(q.clone().y == 2)\n}\n",
+	)
+	let fixed = process::command(toolchain(), ["fix", root.clone()]).run()
+	println(f"{fixed.ok}")
+	print(f"{fixed.stdout}{fixed.stderr}".replace(root, "TMP"))
+	println(f"clean: {fs::read_to_string("app/src/a_first.nika", tmp) == first}, {fs::read_to_string("app/src/c_last.nika", tmp) == last}")
+	print(fs::read_to_string("app/src/b_found.nika", tmp))
+	print(fs::read_to_string("dep/src/main.nika", tmp))
+}

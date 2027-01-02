@@ -189,7 +189,7 @@ pub(crate) fn emit_span_bindings(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '
         Pattern::Seq(parts) => { for part in parts.iter() { emit_span_bindings(world, walk, &part.node, found, ranges, cuts, nested); } },
         Pattern::Choice(parts) => { for part in parts.iter() { emit_span_bindings(world, walk, &part.node, found, ranges, cuts, true); } },
         Pattern::Ref { args, .. } => {
-            let open = !nested && (emit_is_a_binding_span(world, walk, pattern, false) || emit_is_a_binding_text(world, walk, pattern));
+            let open = !nested && (emit_is_a_binding_span(world, walk, pattern, false) || emit_is_a_binding_text(world, walk, pattern) || emit_is_an_output(world, walk, pattern));
             for arg in args.iter() { emit_span_bindings(world, walk, &arg.node, found, ranges, cuts, !open); }
         },
         Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again (&pat.node, true); },
@@ -219,7 +219,7 @@ pub(crate) fn emit_text_bindings(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '
                     if emit_is_a_binding_text(world, walk, &pat.node) {
                         cuts.push(emit_cuts(world, walk, &pat.node));
                         emit_text_binding(world, walk, emit_text(world, name), args, found, ranges, cuts);
-                    } else if emit_is_a_binding_span(world, walk, &pat.node, false) { for arg in args.iter() { emit_text_bindings(world, walk, arg, found, ranges, cuts); } }
+                    } else if emit_is_a_binding_span(world, walk, &pat.node, false) { for arg in args.iter() { emit_text_bindings(world, walk, arg, found, ranges, cuts); } } else if emit_is_an_output(world, walk, &pat.node) { for arg in args.iter() { emit_text_bindings(world, walk, arg, found, ranges, cuts); } }
                 },
                 _ => { },
             }
@@ -228,7 +228,7 @@ pub(crate) fn emit_text_bindings(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '
             if emit_is_a_binding_text(world, walk, &pattern.node) {
                 cuts.push(emit_cuts(world, walk, &pattern.node));
                 emit_text_binding(world, walk, emit_hidden_text(pattern), args, found, ranges, cuts);
-            }
+            } else if emit_is_an_output(world, walk, &pattern.node) { for arg in args.iter() { emit_text_bindings(world, walk, arg, found, ranges, cuts); } }
         },
         Pattern::Seq(parts) => { for part in parts.iter() { emit_text_bindings(world, walk, part, found, ranges, cuts); } },
         Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again pat; },
@@ -477,6 +477,13 @@ impl EmitState {
         }
         walk.grammar_lexical = false;
         if lines { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = emit_same_line_rule(), __nikaia_f1 = name, __nikaia_f2 = emit_same_line_rule()] 27 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "        use super::{}_{} as {};\n", __nikaia_f0, __nikaia_f1, __nikaia_f2)); }
+        match &def.output {
+            Some(output) => {
+                let item = emit_grammar_input_lifetime(&host.ty_named(walk, &output.node)?);
+                out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = item] 18 + nikaia_std::block::room(__nikaia_f0), "        output {};\n", __nikaia_f0));
+            },
+            None => { },
+        }
         if lines || runs { out.push("        state ::nikaia_std::grammar::LineBreaks;\n"); }
         if lines { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = emit_same_line_rule()] 29 + nikaia_std::block::room(__nikaia_f0), "        extern rule {} -> ();\n", __nikaia_f0)); }
         if lines || runs {

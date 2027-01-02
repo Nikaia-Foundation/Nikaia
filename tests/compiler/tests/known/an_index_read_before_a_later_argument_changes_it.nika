@@ -1,0 +1,18 @@
+// Known defect: An index in a lent element is read after a later argument changed it (#6392)
+struct P { v: i64 }
+struct W { xs: Vec[P], i: i64 }
+
+fn bump(mut w: W) -> i64 sync {
+	w.i += 1
+	return 5
+}
+
+fn set(mut p: P, x: i64) -> i64 sync {
+	p.v += x
+	return p.v
+}
+
+fn main() throws {
+	let mut w = W { xs: [P { v: 100 }, P { v: 200 }], i: 0 }
+	println(set(w.xs[w.i], bump(w)))
+}

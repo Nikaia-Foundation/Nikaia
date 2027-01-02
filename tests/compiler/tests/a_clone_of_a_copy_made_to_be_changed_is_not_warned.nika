@@ -1,0 +1,49 @@
+// A clone made to be changed is a copy the program needs, also of a type
+// that copies (#1412): `let mut a = h.at` writes through to `h.at`
+// (ADR-views-v5 D18), and `grown(h.at)` changes it. So `NK1350` says nothing
+// here, and `h.at` stays as it was. Nor of the clone a lambda hands on, whose
+// parameter is a view of what the walk lends; nor of the clone of `m[k] ??
+// return`, a view of the map (ADR-collections-v4 D38) a change of `m` ends.
+
+use std::collections
+
+struct Own { start: u32, end: u32 }
+
+struct Has { at: Own, all: Vec[Own] }
+
+impl Own {
+	fn grow(ref mut self) -> u32 {
+		self.start += 10
+		return self.start
+	}
+}
+
+fn grown(mut at: Own) -> u32 {
+	at.start += 100
+	return at.start
+}
+
+fn copies(all: ref Vec[Own]) -> Vec[Own] {
+	return all.iter().map(fn(one) { one.clone() }).collect()
+}
+
+fn read_before(mut m: collections::BTreeMap[i64, Own]) -> u32 {
+	let was = (m[1] ?? return 0).clone()
+	m.insert(1, Own { start: 9, end: 9 })
+	return was.start
+}
+
+fn main() throws {
+	let mut h = Has { at: Own { start: 1, end: 2 }, all: [] }
+	h.all.push(Own { start: 5, end: 6 })
+	let mut a = h.at.clone()
+	a.start = 50
+	let mut b = h.all[0].clone()
+	b.start = 60
+	println(f"{a.start} {b.start} {h.at.start} {h.all[0].start}")
+	println(f"{grown(h.at.clone())} {h.at.clone().grow()} {h.at.start}")
+	println(f"{copies(h.all).len()}")
+	let mut m: collections::BTreeMap[i64, Own] = collections::BTreeMap()
+	m.insert(1, Own { start: 4, end: 4 })
+	println(f"{read_before(m)}")
+}

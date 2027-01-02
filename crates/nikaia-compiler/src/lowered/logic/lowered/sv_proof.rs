@@ -118,7 +118,7 @@ pub(crate) fn sv_lit_bound(atom: &SvAtom, l: u32, real: bool) -> Option<SvBound>
 }
 
 pub(crate) fn sv_lit_rel(atom: &SvAtom, l: u32, real: bool) -> Option<SvRel> {
-    if l % 2u32 == 0u32 { return Some(atom.rel.clone()); }
+    if l % 2u32 == 0u32 { return Some(atom.rel); }
     match atom.rel {
         SvRel::Le => if real { Some(SvRel::Lt) } else { Some(SvRel::Le) },
         SvRel::Lt => Some(SvRel::Le),

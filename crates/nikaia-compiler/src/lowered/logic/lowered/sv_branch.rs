@@ -142,7 +142,7 @@ pub(crate) fn sv_branches() -> SvBranches {
 
 pub(crate) fn sv_branches_all(set: &SvSearch) -> SvBranches {
     let mut out = SvBranches { names: sv_branch_names(), sets: vec![] };
-    for _ in out.names.iter() { out.sets.push(set.clone()); }
+    for _ in out.names.iter() { out.sets.push(*set); }
     out
 }
 
@@ -151,9 +151,9 @@ impl SvBranches {
         for i in 0..self.names.len() as i64 { if *unsafe { nikaia_std::proven::read(&self.names, (i) as usize) } == name { return i; } }
         -1
     }
-    pub(crate) fn of(&self, name: &str) -> SvSearch {
+    pub(crate) fn of(&self, name: &str) -> &SvSearch {
         let at = self.at(name);
-        (*(&self.sets[nikaia_std::index::at(if at < 0 { unsafe { nikaia_std::proven::sub::<i64>(self.sets.len() as i64, 1) } } else { at })])).clone()
+        (&self.sets[nikaia_std::index::at(if at < 0 { unsafe { nikaia_std::proven::sub::<i64>(self.sets.len() as i64, 1) } } else { at })])
     }
     pub(crate) fn put(&mut self, branch: i64, setting: &str, value: i64) -> bool {
         for i in 0..self.sets.len() as i64 { if (branch < 0 || branch == i) && !(*unsafe { nikaia_std::proven::slot(&mut self.sets, (i) as usize) }).put(setting, value) { return false; } }

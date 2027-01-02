@@ -146,11 +146,11 @@ impl nikaia_std::block::DeepSize for FormatPart {
 pub(crate) fn types_format(format: &str) -> Option<TypesFormat> {
     let signs: Vec<scalar> = nikaia_std::list::scalars(format.chars());
     let filled = types_aligns(match signs.get(1).copied() {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        Some(__nikaia_it) => Some(__nikaia_it),
         None => None,
     });
     let aligned = types_aligns(match signs.first().copied() {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        Some(__nikaia_it) => Some(__nikaia_it),
         None => None,
     });
     let mut part = FormatPart::Start;
@@ -327,7 +327,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
     }
     pub(crate) fn join<__S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S9>, texts: &mut RowsTexts<__S10>, each: &[(i64, i64)]) -> Result<Option<i64>, nikaia_std::error::Thrown<RowsFault>> {
         let (_, first) = match match each.first().copied() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(__nikaia_it),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return Ok(None) };
         let mut maybe = false;
@@ -362,7 +362,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
                 column.reserve(each.iter().size_hint().0); for (row, type_of) in each.iter() {
                     let row = *row;let type_of = *type_of;
                     column.push((row, nikaia_std::index::or(match types_parts_of(&types, type_of)?.get::<usize>(nikaia_std::count::of(at)).copied() {
-                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        Some(__nikaia_it) => Some(__nikaia_it),
                         None => None,
                     }, || type_of)));
                 }
@@ -441,7 +441,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         if !self.one(types, texts, list.element, element)? { return Ok(false); }
         if name == "Vec" { return Ok(true); }
         let holds = match match takes.get(1).copied() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(__nikaia_it),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
         for length in list.lengths.iter() {
@@ -526,7 +526,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             Some((means, _)) => {
                 return Ok(match means {
                     RowMeans::Place(place) => match self.fixed.get(&place) {
-                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        Some(__nikaia_it) => Some(*__nikaia_it),
                         None => None,
                     },
                     RowMeans::Declared(path) => match declared.values.get(&path).and_then(|__nikaia_it| __nikaia_it.is.as_ref()) {

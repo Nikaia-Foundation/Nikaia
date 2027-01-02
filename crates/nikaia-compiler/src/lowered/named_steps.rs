@@ -61,7 +61,7 @@ impl NamedStepsBound {
         while at > 0 {
             at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
             if unsafe { nikaia_std::proven::read(&self.values, (at) as usize) }.0 == name {
-                let shape = unsafe { nikaia_std::proven::read(&self.values, (at) as usize) }.1.clone();
+                let shape = unsafe { nikaia_std::proven::read(&self.values, (at) as usize) }.1;
                 return if shape.arity < 0 { None } else { Some(shape) };
             }
         }
@@ -74,11 +74,11 @@ impl NamedStepsBound {
 pub fn named_steps_expand(words: &parsing::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> parsing::Symbol, items: &mut Vec<Spanned<Item>>, spans: &collections::BTreeMap<u32, Span>) {
     let known = named_steps_known(words, &mut *intern, &items);
     for item in items.iter_mut() {
-        let span = (*item).span.clone();
+        let span = (*item).span;
         match (*item).node {
             Item::Impl { ref mut methods, .. } => {
                 for method in methods.iter_mut() {
-                    let at = (*method).span.clone();
+                    let at = (*method).span;
                     named_steps_item(words, &known, spans, &mut (*method).node, &at);
                 }
             },
@@ -169,8 +169,8 @@ pub(crate) fn named_steps_item(words: &parsing::InternerContext, known: &NamedSt
 pub(crate) fn named_steps_block(words: &parsing::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &mut NamedStepsBound, block: &mut Block, span: &Span) {
     let outside = bound.values.len() as i64;
     for stmt in block.stmts.iter_mut() {
-        let here = (*stmt).span.clone();
-        named_steps_stmt(words, known, spans, bound, &mut (*stmt).node, &here);
+        let here = &(*stmt).span;
+        named_steps_stmt(words, known, spans, bound, &mut (*stmt).node, here);
     }
     bound.values.truncate(nikaia_std::count::of(outside));
 }
@@ -187,7 +187,7 @@ pub(crate) fn named_steps_stmt(words: &parsing::InternerContext, known: &NamedSt
             for name in names.iter() {
                 let name = *name;
                 bound.bind(nikaia_std::block::Text::from(words.resolve(&name).to_string()), (match held.as_ref() {
-                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    Some(__nikaia_it) => Some(*__nikaia_it),
                     None => None,
                 }).as_ref());
             }
@@ -453,13 +453,13 @@ pub(crate) fn named_steps_value(words: &parsing::InternerContext, known: &NamedS
                 let named = words.resolve(&name);
                 if bound.names.contains(nikaia_std::index::as_text(&named)) { return None; }
                 return match known.returns.get(nikaia_std::index::as_text(&named)) {
-                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    Some(__nikaia_it) => Some(*__nikaia_it),
                     None => None,
                 };
             },
             Expr::Path(segments, _) => {
                 return match known.returns.get(nikaia_std::index::as_text(&(named_steps_joined(words, segments)))) {
-                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    Some(__nikaia_it) => Some(*__nikaia_it),
                     None => None,
                 };
             },
@@ -575,7 +575,7 @@ pub(crate) fn named_steps_lambda(words: &parsing::InternerContext, known: &Named
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn named_steps_at(spans: &collections::BTreeMap<u32, Span>, id: u32, span: &Span) -> Span {
-    let found = match spans.get(&id) { Some(__nikaia_value) => __nikaia_value, None => return span.clone() };
-    found.clone()
+    let found = match spans.get(&id) { Some(__nikaia_value) => __nikaia_value, None => return *span };
+    *found
 }
 

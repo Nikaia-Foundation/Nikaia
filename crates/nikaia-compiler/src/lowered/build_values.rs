@@ -125,11 +125,11 @@ pub(crate) fn element_at(on: &BuildValue, at: &BuildValue) -> ElementRead {
         _ => return ElementRead::Unreadable,
     };
     let index = match at {
-        BuildValue::Int(index) => index.clone(),
+        BuildValue::Int(index) => index,
         _ => return ElementRead::Unreadable,
     };
-    let count = nikaia_std::index::or(integer_as_count(&index), || -1);
-    if count < 0 || count >= items.len() as i64 { return ElementRead::OutOfBounds { at: index, len: items.len() as i64 }; }
+    let count = nikaia_std::index::or(integer_as_count(index), || -1);
+    if count < 0 || count >= items.len() as i64 { return ElementRead::OutOfBounds { at: *index, len: items.len() as i64 }; }
     ElementRead::Found((*unsafe { nikaia_std::proven::read(&items, (count) as usize) }).clone())
 }
 

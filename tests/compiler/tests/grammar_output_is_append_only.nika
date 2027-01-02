@@ -8,7 +8,7 @@ enum Step {
 	Number(i64),
 }
 
-// As it is meant: no finding but that the parser cannot be built yet.
+// As it is meant: no finding.
 grammar Sums {
 	output Step
 	entry rule sum -> Vec[Step] = steps:output(terms) eof -> { steps }

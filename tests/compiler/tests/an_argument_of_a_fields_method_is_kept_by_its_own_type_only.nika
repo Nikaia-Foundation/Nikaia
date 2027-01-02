@@ -1,0 +1,42 @@
+// The argument of a method called on a field is kept where the method of the
+// field's own type keeps it. Another type's method of the same name says
+// nothing about it: `Kept::place` stores its second argument, `Calls::place`
+// copies it, so `rule` is lent to `each` and may be read in every round.
+
+struct Calls { names: Vec[String] }
+
+impl Calls {
+	fn place(mut self, name: String, rule: String?) -> i64 {
+		self.names.push(f"{name} of {rule ?? "none"}")
+		return self.names.len()
+	}
+}
+
+struct Walk { calls: Calls }
+
+struct Mark { n: i64 }
+
+struct Kept { marks: Vec[Mark] }
+
+impl Kept {
+	fn place(mut self, at: i64, mark: Mark) -> i64 {
+		self.marks.push(mark)
+		return at
+	}
+}
+
+fn each(mut walk: Walk, rule: String, rounds: i64) {
+	for round in 0..<rounds {
+		walk.calls.place(f"round {round}", rule)
+		each(walk, rule, round)
+	}
+}
+
+fn main() throws {
+	let mut walk = Walk { calls: Calls { names: [] } }
+	let rule = "list"
+	each(walk, rule, 2)
+	println(walk.calls.names.join(", "))
+	let mut kept = Kept { marks: [] }
+	println(f"{kept.place(4, Mark { n: 1 })} {kept.marks.len()} {rule}")
+}

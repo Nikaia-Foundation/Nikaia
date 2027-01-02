@@ -16,7 +16,7 @@ fn check_finding_of(found: ref Finding) -> CheckFinding {
 	}
 	return CheckFinding {
 		severity: severity,
-		span: found.span.clone(),
+		span: found.span,
 		code: found.code.clone(),
 		message: found.message.clone(),
 		notes: found.notes.clone(),
@@ -54,7 +54,7 @@ impl CheckState {
 			value.beyond,
 			bare,
 			ty,
-			span.clone(),
+			span,
 			why,
 		)
 		if found != null {
@@ -83,7 +83,7 @@ impl CheckState {
 			let root = self.open_root(at)
 			for ask in number.asks {
 				if ask.2 && !asked.contains_key(root) {
-					asked.insert(root, (ask.0.clone(), ask.1.clone()))
+					asked.insert(root, (ask.0.clone(), ask.1))
 				}
 			}
 		}
@@ -269,7 +269,7 @@ impl CheckState {
 						while place > 0 && beside[place - 1].1.start > ask.1.start {
 							place = place - 1
 						}
-						beside.insert(place, (ask.0.clone(), ask.1.clone()))
+						beside.insert(place, (ask.0.clone(), ask.1))
 					} else {
 						indexed = true
 					}
@@ -284,7 +284,7 @@ impl CheckState {
 					}
 				}
 				if !seen {
-					types.push((ask.0.clone(), ask.1.clone()))
+					types.push((ask.0.clone(), ask.1))
 				}
 			}
 			// **Two uses that ask two types** (D2): the language below would

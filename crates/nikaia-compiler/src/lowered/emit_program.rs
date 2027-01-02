@@ -89,7 +89,7 @@ impl EmitState {
             }
         }
         if !walk.copied.is_empty() {
-            let copies = emit_item_copied_all(&walk.copied);
+            let copies = emit_item_copied_all(&walk.copied, &self.facts.copies_in_the_package);
             if copies != "" {
                 out.push(&copies);
                 out.push("\n");

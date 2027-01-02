@@ -1,0 +1,19 @@
+/// A method called on an element, and an argument that takes the element out
+/// of the list (#6391): the element is reached once the argument has run, so
+/// the length tested before the call proves nothing and the program stops.
+struct W { ys: Vec[Vec[i64]] }
+
+fn shrink(mut w: W) -> i64 sync {
+	w.ys.clear()
+	return 5
+}
+
+fn main() throws {
+	let mut w = W { ys: [[1], [2]] }
+	if w.ys.len() > 1 {
+		w.ys[1].push(3)
+		println(w.ys[1].len())
+		w.ys[1].push(shrink(w))
+		println(w.ys.len())
+	}
+}

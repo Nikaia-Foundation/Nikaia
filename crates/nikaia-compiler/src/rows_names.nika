@@ -136,8 +136,8 @@ impl NamesTable {
 	/// What the construct of `row` says of all its rows of that kind and form.
 	fn of(self, row: ref Row) -> NamesRow sync {
 		let mut said = NamesRow {
-			kind: row.kind.clone(),
-			form: row.form.clone(),
+			kind: row.kind,
+			form: row.form,
 			opens: false,
 			has: false,
 			turns: false,
@@ -205,7 +205,24 @@ pub fn rows_name(
 	mut body: ref RowsBody,
 	root: i64,
 ) -> NamedBody throws {
-	let mut walk = NamesWalk {
+	let mut walk = names_walk(root)
+	for name in given {
+		let text = body.texts.number(name)
+		let place = walk.fresh(text, null, null)
+		walk.names.push((text, place))
+	}
+	walk.block(table, declared, body, root, walk.holder(root, 0))
+	for n in walk.wanted {
+		if body.cells.name.at(n) != null { continue }
+		if walk.refused.iter().any(fn(r) { r.row == n }) { continue }
+		throw RowsFault::StillOpen { cell: RowCell::Name, row: n, pass: RowPass::Names }
+	}
+	return NamedBody { places: walk.places, refused: walk.refused }
+}
+
+/// The walk of the block `root`, before its first row.
+fn names_walk(root: i64) -> NamesWalk sync {
+	return NamesWalk {
 		places: [],
 		refused: [],
 		names: [],
@@ -220,18 +237,6 @@ pub fn rows_name(
 		inside: root,
 		wanted: [],
 	}
-	for name in given {
-		let text = body.texts.number(name)
-		let place = walk.fresh(text, null, null)
-		walk.names.push((text, place))
-	}
-	walk.block(table, declared, body, root, walk.holder(root, 0))
-	for n in walk.wanted {
-		if body.cells.name.at(n) != null { continue }
-		if walk.refused.iter().any(fn(r) { r.row == n }) { continue }
-		throw RowsFault::StillOpen { cell: RowCell::Name, row: n, pass: RowPass::Names }
-	}
-	return NamedBody { places: walk.places, refused: walk.refused }
 }
 
 impl NamesWalk {
@@ -326,7 +331,7 @@ impl NamesWalk {
 	/// The place of `holder`, made where row `n` is the first to ask.
 	fn held(mut self, mut body: ref RowsBody, holder: i64?, n: i64) -> i64 throws {
 		let number = holder ?? return self.fresh(null, n, null)
-		let here = self.holders.get(number) ?? throw RowsFault::NoSuchRow { row: number }
+		let here = self.holders.get(number) ?? throw RowsFault::NoSuchRow { row: n }
 		let row = here.row
 		let rule = here.rule
 		let has: i64? = self.held.get(number)
@@ -829,6 +834,18 @@ test "a name means the place around it that was set last" {
 		block x=r p=3
 		--", [])
 	assert(got == "")
+}
+
+test "a holder that is not there is refused with the row that asks for its place" {
+	let mut body = rows_written("make/number t=1\nblock p=1\n--")
+	let mut walk = names_walk(1)
+	let mut said = String()
+	let place = walk.held(body, 5, 1) catch {
+		said = error.message()
+		0
+	}
+	assert(place == 0)
+	assert(said == "there is no settled row 1")
 }
 
 test "a name that nothing declares is refused at its row" {

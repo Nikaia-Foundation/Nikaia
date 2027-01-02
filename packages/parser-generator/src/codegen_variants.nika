@@ -38,12 +38,8 @@ impl Codegen {
 			if is_lexical || hoist {
 				sets.push(self.first_bytes.alternative(v.pattern, !is_lexical))
 			}
-			variant_parsers.push(self.alternative_parser(
-				v,
-				ret_type,
-				is_lexical,
-				skip_inside,
-			))
+			let parser = self.alternative_parser(v, ret_type, is_lexical, skip_inside)
+			variant_parsers.push(if self.variant_appends(v) { cut_back(parser) } else { parser })
 		}
 		let mut body = choice_of(variant_parsers, sets)
 		// Hoisted without a label to wrap it: the skip still happens once,
@@ -306,10 +302,15 @@ impl Codegen {
 				start_capture = q("let __wgl_start = #here;", [("here", here.clone())])
 			}
 
+			let appends = self.variant_appends(v)
+			let output_length = if appends { length_kept() } else { [] }
+			let output_cut = if appends { cut_to_length() } else { [] }
+
 			append(arms, q("
 				{
 					let __wgl_checkpoint = __wg::ParserInput::kept(input);
 					let __wgl_lr_start = __wg::ParserInput::offset(input);
+					#output_length
 					#start_capture
 					let __wgl_attempt: #attempted = (|| {
 						#steps_code
@@ -327,12 +328,13 @@ impl Codegen {
 							__wg::ErrMode::Backtrack(__wgl_e) => {
 								<__WgEr as __wg::Diagnostics>::record_if_begun(&__wgl_e, #context, __wgl_lr_start);
 								__wg::ParserInput::reset(input, &__wgl_checkpoint);
+								#output_cut
 							}
 							__wgl_e => return #refused,
 						},
 					}
 				}
-			", [("start_capture", start_capture), ("steps_code", steps_code), ("bind_lhs", bind_lhs), ("state_injection", state_injection), ("final_expr", final_expr), ("lhs", lhs_ident.clone()), ("attempted", attempted.clone()), ("context", context.clone()), ("refused", refused.clone())]))
+			", [("start_capture", start_capture), ("steps_code", steps_code), ("bind_lhs", bind_lhs), ("state_injection", state_injection), ("final_expr", final_expr), ("lhs", lhs_ident.clone()), ("attempted", attempted.clone()), ("context", context.clone()), ("refused", refused.clone()), ("output_length", output_length), ("output_cut", output_cut)]))
 		}
 		return arms
 	}

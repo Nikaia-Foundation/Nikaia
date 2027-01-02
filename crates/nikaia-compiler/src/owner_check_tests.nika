@@ -1956,3 +1956,19 @@ test "owner check: how a value is stored that is its own on one way and a view o
 	assert(refused == "")
 	assert(kept == "")
 }
+
+test "owner check: a parameter of no known type is refused at the row that sets it" {
+	let said = owner_said("
+		given r
+		make/truth t=true
+		make/text t=o own=yes
+		set x=r p=1 stored=either
+		block p=1
+		branch p=2
+		make/number t=1
+		leave/return p=1 out=r
+		block p=2
+		--
+	")
+	assert(said == "row 2: nothing says whether `r` holds a text")
+}

@@ -129,7 +129,7 @@ impl Crossing {
 	/// (ADR-281 D32).
 	pub fn why(ref self) -> Refusal? {
 		return match self {
-			Crossing::MayNot { why, .. } => why.clone(),
+			Crossing::MayNot { why, .. } => why,
 			else => null,
 		}
 	}

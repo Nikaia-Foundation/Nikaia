@@ -115,11 +115,11 @@ fn check_core_call_free_callee(world: ref CheckWorld, func: ref Expr) -> String?
 fn check_core_call_holds(world: ref CheckWorld, name: String) -> Lock {
 	if world.own.functions.contains_key(name) {
 		let contract = world.own.functions[name] ?? return Lock::No
-		return contract.touches_a_lock.clone()
+		return contract.touches_a_lock
 	}
 	if world.library.functions.contains_key(name) {
 		let contract = world.library.functions[name] ?? return Lock::No
-		return contract.touches_a_lock.clone()
+		return contract.touches_a_lock
 	}
 	return Lock::No
 }
@@ -3737,7 +3737,7 @@ fn check_core_call_filled[H: CheckHost](
 		let note: String = "Brackets after a function's name are allowed while their uses are collected; here the arguments already say the type."
 		state.findings.push(CheckFinding {
 			severity: CheckSeverity::Warning,
-			span: span.clone(),
+			span: span,
 			code: "NK1233",
 			message: f"`{name}[…]` names a type the arguments of the call already say.",
 			notes: [note],
@@ -4367,6 +4367,7 @@ fn check_core_call[H: CheckHost](
 			}
 			return Ty::Tuple([])
 		}
+		state.facts.action_appends.insert(id_of(func) as i64)
 		let row: Ty = state.appending?.clone() ?? Ty::Unknown
 		let found = check_core_expr(state, world, host, args[0], span)
 		// A text literal is an item of its own, as an `emit`'s is (#3278).
@@ -4381,7 +4382,7 @@ fn check_core_call[H: CheckHost](
 				f"This `append` writes `{was}`, but the grammar's `output` holds `{wanted}`."
 			},
 		)
-		state.appends.push((state.inside_an_action?.clone() ?? "", span.clone()))
+		state.appends.push((state.inside_an_action?.clone() ?? "", span))
 		return Ty::Tuple([])
 	}
 	let ty = check_core_free_call(state, world, host, func, args, config, span)

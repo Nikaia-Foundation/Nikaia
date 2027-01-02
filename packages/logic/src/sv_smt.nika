@@ -447,7 +447,7 @@ fn sv_smt_answer[T: SvTh](mut s: SvSmt[T], got: ref SvChecked) -> SvSmtEnd? {
 			null
 		},
 		SvChecked::Lemmas(_) => SvSmtEnd::Unknown(LgUnknown::OutsideTheTheory),
-		SvChecked::Unknown(why) => SvSmtEnd::Unknown(why.clone()),
+		SvChecked::Unknown(why) => SvSmtEnd::Unknown(why),
 		SvChecked::Consistent => null,
 	}
 }
@@ -917,7 +917,7 @@ fn sv_smt_search_live(
 	if live.on && live.smt.len() > 0 {
 		let mut s = live.smt.pop() ?? return sv_engine_unknown(LgUnknown::TooManyCases, 0)
 		let before = s.spent
-		s.budget = budget.clone()
+		s.budget = budget
 		s.budget.cases = before.saturating_add(budget.cases)
 		let end = sv_smt_search(s)
 		let mut run = sv_smt_ended(s, end, cnf, arena, facts, goal)
@@ -1316,7 +1316,7 @@ fn sv_smt_start[T: SvTh](
 		th: th,
 		theory_atom: theory_atom,
 		head: 0,
-		budget: budget.clone(),
+		budget: budget,
 		checks: 0,
 		spent: 0,
 		conflicts: 0,
@@ -1494,7 +1494,7 @@ fn sv_real_value(
 		},
 		SolverTerm::Read(_, _) => {
 			let held = values[lg_read_name(id)] ?? return null
-			held.clone()
+			held
 		},
 		else => null,
 	}

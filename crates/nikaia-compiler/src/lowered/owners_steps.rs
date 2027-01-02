@@ -865,7 +865,7 @@ impl OwnersFlow {
     }
     pub fn type_at(&self, asked: &OwnersAsked, spot: &OwnersSpot) -> Option<OwnersType> {
         let mut of = match match asked.places.get(&spot.place) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return None };
         let mut fields: Option<Vec<(i64, i64)>> = None;

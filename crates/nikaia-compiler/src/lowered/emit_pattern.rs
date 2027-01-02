@@ -24,7 +24,7 @@ impl EmitState {
             Pattern::Seq(_) => nested,
             Pattern::Group(_) => nested,
             Pattern::Bind { .. } => nested,
-            _ => true,
+            _ => nested || !emit_is_an_output(world, &walk, &pattern.node),
         };
         let read = walk.grammar_read;
         match &pattern.node {
@@ -561,6 +561,13 @@ pub(crate) fn emit_ungrouped(pattern: &Spanned<Pattern>) -> &Spanned<Pattern> {
 pub(crate) fn emit_is_a_binding_text(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, pattern: &Pattern) -> bool {
     match pattern {
         Pattern::Ref { name, generics, args, .. } => { let name = *name; (emit_text(world, name) == "text" || emit_text(world, name) == "bytes") && generics.is_empty() && !args.is_empty() && !walk.grammar_nested && !walk.grammar_rules.contains(nikaia_std::index::as_text(&(emit_text(world, name)))) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { emit_binds_a_name(&arg.node) }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
+        _ => false,
+    }
+}
+
+pub(crate) fn emit_is_an_output(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, pattern: &Pattern) -> bool {
+    match pattern {
+        Pattern::Ref { name, args, .. } => { let name = *name; !args.is_empty() && emit_text(world, name) == "output" && !walk.grammar_rules.contains("output") },
         _ => false,
     }
 }

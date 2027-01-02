@@ -178,7 +178,7 @@ pub(crate) fn owner_still(value: &OwnerValue, path: &[i64], perhaps: bool) -> Op
 #[inline(always)]
 pub(crate) fn owner_type_at(types: &OwnerTypes, value: &OwnerValue, path: &[i64]) -> Option<OwnerType> {
     let mut of = match match types.places.get(&value.place) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        Some(__nikaia_it) => Some(*__nikaia_it),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut at: Vec<i64> = vec![];

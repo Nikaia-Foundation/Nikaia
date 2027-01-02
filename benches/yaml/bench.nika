@@ -244,7 +244,7 @@ fn build_nikaia(
 ) throws {
 	let dir = f"{work}/{name}"
 	must(f"mkdir -p {dir}/src && cp {source} {dir}/src/main.nika", "copy")
-	nikaia_toml(dir.clone(), repo.clone())
+	nikaia_toml(dir, repo)
 	let flags = if checks_off { "RUSTFLAGS='-C overflow-checks=off' " } else { "" }
 	must(
 		f"cd {dir} && {flags}{nikaia} build >build.log 2>&1 && cp target/nikaia/bin/bench {work}/bin/{name}",
@@ -455,7 +455,7 @@ fn measure_tsv(
 		if !dry {
 			same_output(work, programs, args, case)
 		}
-		let nikaia = programs[0].clone()
+		let nikaia = programs[0]
 		if dry {
 			out.push_str(tsv_row(
 				suite,

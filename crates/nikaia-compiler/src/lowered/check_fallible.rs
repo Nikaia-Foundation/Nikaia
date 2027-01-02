@@ -112,7 +112,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_step_fails_its_lambda(&mut self) -> bool {
         let mut handed = match match self.handed_over.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return false };
         if handed.caught { return false; }

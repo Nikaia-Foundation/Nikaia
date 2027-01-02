@@ -330,7 +330,7 @@ pub(crate) fn check_fn_copy_item(words: &parsing::InternerContext, item: &Item, 
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                 None => None,
             }, args: taken, config: config.copy_owned(), spread: match spread.as_ref() {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                Some(__nikaia_it) => Some(*__nikaia_it),
                 None => None,
             }, ret_type: answered, body: body.clone(), is_sync, sync_by: sync_by.copy_owned(), is_public, can_throw, is_extern, ret_from: ret_from.copy_owned() }
         },

@@ -162,17 +162,17 @@ impl<T> RowsColumn<T> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn turn(&mut self, entry: &RowsPass) {
-        self.pass = entry.pass.clone();
+        self.pass = entry.pass;
         self.fills = entry.fills.contains(&self.cell);
         self.reads = self.fills || entry.reads.contains(&self.cell);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn fill(&mut self, n: i64, value: T, rule: i64) -> Result<(), nikaia_std::error::Thrown<RowsFault>> {
-        if !self.fills { return Err(nikaia_std::error::throwing(RowsFault::NotFilledHere { cell: self.cell.clone(), row: n, pass: self.pass.clone() }, &"fill")); }
+        if !self.fills { return Err(nikaia_std::error::throwing(RowsFault::NotFilledHere { cell: self.cell, row: n, pass: self.pass }, &"fill")); }
         if n < 0 { return Err(nikaia_std::error::throwing(RowsFault::NoSuchRow { row: n }, &"fill")); }
         while (self.cells.len() as i64) <= n { self.cells.push(None); }
-        if (*unsafe { nikaia_std::proven::read(&self.cells, (n) as usize) }).is_some() { return Err(nikaia_std::error::throwing(RowsFault::FilledTwice { cell: self.cell.clone(), row: n, pass: self.pass.clone() }, &"fill")); }
+        if (*unsafe { nikaia_std::proven::read(&self.cells, (n) as usize) }).is_some() { return Err(nikaia_std::error::throwing(RowsFault::FilledTwice { cell: self.cell, row: n, pass: self.pass }, &"fill")); }
         { let __nikaia_stored = Some(RowFilled { value, rule }); unsafe { nikaia_std::proven::write(&mut self.cells, (n) as usize, __nikaia_stored) }; }
         Ok(())
     }
@@ -190,9 +190,9 @@ impl<T> RowsColumn<T> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn filled(&self, n: i64) -> Result<&RowFilled<T>, nikaia_std::error::Thrown<RowsFault>> {
-        if !self.reads { return Err(nikaia_std::error::throwing(RowsFault::NotReadHere { cell: self.cell.clone(), row: n, pass: self.pass.clone() }, &"filled")); }
+        if !self.reads { return Err(nikaia_std::error::throwing(RowsFault::NotReadHere { cell: self.cell, row: n, pass: self.pass }, &"filled")); }
         let filled = nikaia_std::index::flat(self.cells.get::<usize>(nikaia_std::count::of(n)));
-        if filled.is_none() { return Err(nikaia_std::error::throwing(RowsFault::StillOpen { cell: self.cell.clone(), row: n, pass: self.pass.clone() }, &"filled")); }
+        if filled.is_none() { return Err(nikaia_std::error::throwing(RowsFault::StillOpen { cell: self.cell, row: n, pass: self.pass }, &"filled")); }
         Ok(filled.unwrap())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
