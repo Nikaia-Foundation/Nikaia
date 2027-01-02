@@ -1478,7 +1478,7 @@ pub(crate) fn keep_method_arguments(receiver: &Expr, args: &[Expr], method: &str
         }
         return;
     }
-    let owner = nikaia_std::index::or_maybe(keeps_owner_of(receiver, method, interner, context, own, library), || keeps_list_of_views_owner(receiver, interner, context, own, library, &walk));
+    let owner = nikaia_std::index::or_maybe(keeps_owner_of(receiver, method, interner, context, own, library), || nikaia_std::index::or_maybe(keeps_list_of_views_owner(receiver, interner, context, own, library, &walk), || keeps_owner_at_place(receiver, method, interner, context, own, library, &walk)));
     let ours = candidate_keys(own, context.own_methods, method, (owner).as_deref(), args.len() as i64);
     for k in 0..args.len() as i64 {
         let a_cut = match unsafe { nikaia_std::proven::read(&args, (k) as usize) } {
@@ -1573,6 +1573,25 @@ pub(crate) fn keeps_field_owner(receiver: &Expr, method: &str, interner: &winnow
         Ty::Named { ref name, .. } => Some(match keeps_ledger_owner(name, method, own, library) { Some(__nikaia_value) => __nikaia_value, None => return keeps_language_compare(name, method, context) }),
         Ty::Tuple(_) => keeps_language_compare("", method, context),
         _ => None,
+    }
+}
+
+pub(crate) fn keeps_owner_at_place(receiver: &Expr, method: &str, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_, '_>, own: &Ledger, library: &Ledger, walk: &KeepsWalk) -> Option<String> {
+    match receiver {
+        Expr::Field { .. } => { return keeps_field_owner(receiver, method, interner, context, own, library, walk); },
+        Expr::Index { index: __nikaia_box0, .. } if matches!(nikaia_std::boxed::peek(&__nikaia_box0), Expr::Range { .. }) => { let __nikaia_box0 = nikaia_std::boxed::open(__nikaia_box0); let Expr::Range { .. } = __nikaia_box0 else { unreachable!("the guard matched it") }; return None },
+        Expr::Index { base, .. } => {
+            let base = nikaia_std::boxed::open(base);
+            let list = keeps_place_type(base, interner, context, own, library, &walk.parts);
+            return match list {
+                Ty::Named { ref name, ref args, .. } if name == "Vec" && args.len() == 1 => match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
+                    Ty::Named { name: element, .. } => keeps_ledger_owner(element, method, own, library),
+                    _ => None,
+                },
+                _ => None,
+            };
+        },
+        _ => return None,
     }
 }
 
