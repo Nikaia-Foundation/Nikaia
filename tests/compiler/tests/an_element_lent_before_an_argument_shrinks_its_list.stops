@@ -1,0 +1,1 @@
+tests/an_element_lent_before_an_argument_shrinks_its_list.nika:22: the program stopped: index out of bounds: the len is 0 but the index is 1

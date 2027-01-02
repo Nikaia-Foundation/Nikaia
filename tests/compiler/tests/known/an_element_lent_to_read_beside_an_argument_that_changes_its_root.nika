@@ -1,0 +1,17 @@
+// Known defect: An element lent to a `ref` parameter beside an argument that changes its root does not compile (#6393)
+struct P { v: i64 }
+struct W { xs: Vec[P], n: i64 }
+
+fn bump(mut w: W) -> i64 sync {
+	w.n += 1
+	return w.n
+}
+
+fn see(p: ref P, x: i64) -> i64 sync {
+	return p.v * 10 + x
+}
+
+fn main() throws {
+	let mut w = W { xs: [P { v: 1 }, P { v: 2 }], n: 0 }
+	println(see(w.xs[1], bump(w)))
+}

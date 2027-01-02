@@ -1048,7 +1048,126 @@ fn bounds_aggressive(
 	for (key, _) in loop_exit_checks(args, body, words) {
 		proven.indices.remove(key)
 	}
+	bounds_lent_before_a_change(proven, body, context, words)
 	return proven
+}
+
+/// **A place handed to a call is reached once every argument is read**
+/// (ADR-collections-v4 D41, #6391): in `set(w.xs[1], shrink(w))` and
+/// `w.ys[1].push(shrink(w))` the element is lent after `shrink` ran, which
+/// may have taken it out of the list. What was proved of such a place where it
+/// is written is no proof where it is reached, so it keeps its checks.
+fn bounds_lent_before_a_change(
+	mut proven: BoundsProven,
+	body: ref Block,
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+) {
+	if proven.indices.is_empty() {
+		return
+	}
+	for each in visited_in_block(body) {
+		match each {
+			Expr::MethodCall { receiver, args, .. } => {
+				bounds_kept_checks(proven, receiver, args, 0, context, words)
+				for at in 0..<args.len() {
+					bounds_kept_checks(proven, args[at], args, at + 1, context, words)
+				}
+			},
+			Expr::SafeMethod { args, .. } => {
+				for at in 0..<args.len() {
+					bounds_kept_checks(proven, args[at], args, at + 1, context, words)
+				}
+			},
+			Expr::Call { args, .. } => {
+				for at in 0..<args.len() {
+					bounds_kept_checks(proven, args[at], args, at + 1, context, words)
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+/// [`bounds_lent_before_a_change`] of one place: where an argument from
+/// `from` on may change what `place` reads, no check in it is proved.
+fn bounds_kept_checks(
+	mut proven: BoundsProven,
+	place: ref Expr,
+	args: ref Vec[Expr],
+	from: i64,
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+) {
+	if from >= args.len() {
+		return
+	}
+	match place {
+		Expr::Index { .. } => {},
+		Expr::Field { .. } => {},
+		Expr::SafeField { .. } => {},
+		Expr::If { .. } => {},
+		Expr::Match { .. } => {},
+		Expr::Coalesce { .. } => {},
+		else => return,
+	}
+	let mut indexed = 0
+	let mut read: Vec[String] = []
+	for each in visited_in_expr(place) {
+		match each {
+			Expr::Index { .. } => indexed += 1,
+			else => {},
+		}
+		read.push(path_of(each, words) ?? continue)
+	}
+	if indexed == 0 {
+		return
+	}
+	let mut changed = nothing_changed()
+	for at in from..<args.len() {
+		match args[at] {
+			// It changes what it does when it runs, in the call.
+			Expr::Closure { .. } => {},
+			else => changed_in_expr(args[at], context, words, changed),
+		}
+	}
+	// A path read through its own start (`w` of `w.xs`) is no read of it: only
+	// the longest is asked.
+	let longest = read.iter().filter(fn(path) {
+		!read.iter().any(fn(other) { other != path && path_within(other, path) })
+	}).collect()
+	let touched = longest.iter().any(fn(path) {
+		bounds_path_meets(changed.values, path)
+			|| bounds_path_meets(changed.lengths, path)
+			|| bounds_path_meets(changed.parts, path)
+			|| (indexed > 1 && changed.elements.iter().any(fn(element) {
+			let (list, _) = element.split_once("|") ?? (element, "")
+			bounds_paths_meet(list, path)
+		}))
+	})
+	if !touched {
+		return
+	}
+	for each in visited_in_expr(place) {
+		let node = node_key(each)
+		proven.negations.remove(node)
+		proven.conversions.remove(node)
+		proven.nonnegative.remove(node)
+		match each {
+			Expr::Index { base, .. } => proven.indices.remove(node_key(base)),
+			Expr::Binary { span, .. } => proven.arithmetic.remove(span.start as i64),
+			else => {},
+		}
+	}
+}
+
+fn bounds_path_meets(changed: ref collections::BTreeSet[String], path: String) -> bool {
+	return changed.iter().any(fn(each) { bounds_paths_meet(each, path) })
+}
+
+/// Whether one of two paths is the other or a part of it.
+fn bounds_paths_meet(a: String, b: String) -> bool {
+	return path_within(a, b) || path_within(b, a)
 }
 
 /// **D7's rounds over one body**, with `walk` made for it.

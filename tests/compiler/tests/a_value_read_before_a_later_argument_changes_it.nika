@@ -1,0 +1,36 @@
+/// A value read out of a place, then a later argument that changes the place
+/// and is made before the call (#6389): arguments are read left to right, so
+/// `w.put(w.k, grow(w))` hands the `k` of before `grow`, as an element and a
+/// whole local do.
+struct W { n: i64, k: i64, xs: Vec[i64] }
+
+impl W {
+	fn put(ref mut self, k: i64, x: i64) -> i64 sync {
+		self.n += 1
+		return k * 1000 + x
+	}
+}
+
+fn grow(mut w: W) -> i64 sync {
+	w.k += 10
+	w.xs[1] += 10
+	return w.k
+}
+
+fn step(mut n: i64) -> i64 sync {
+	n += 1
+	return n
+}
+
+fn look(w: ref W, k: i64, x: i64) -> i64 sync {
+	return w.k * 1000000 + k * 1000 + x
+}
+
+fn main() throws {
+	let mut w = W { n: 1, k: 1, xs: [1, 2] }
+	println(w.put(w.k, grow(w)))
+	println(w.put(w.xs[1], grow(w)))
+	println(look(w, w.k, grow(w)))
+	let mut n = 1
+	println(w.put(n, step(n)))
+}
