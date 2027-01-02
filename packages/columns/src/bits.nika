@@ -1,0 +1,215 @@
+// packages/columns/src/bits.nika
+//
+// **A row of bits** (ADR-body-table-v1 D3, D5): the bits that say which rows
+// of a column are filled, and a set of the places of a body. It grows where a
+// bit is set beyond its end, and a bit beyond its end reads as not set. A
+// question about two rows of bits is answered a word of 64 at a time.
+
+/// A row of bits, numbered from 0.
+pub struct Bits {
+	words: Vec[u64],
+}
+
+impl Bits {
+	pub fn new() -> Bits sync {
+		return Bits { words: [] }
+	}
+
+	/// Whether bit `at` is set. One below 0 or beyond the end is not.
+	pub fn has(self, at: i64) -> bool sync {
+		if at < 0 || (at >> 6) >= self.words.len() { return false }
+		return ((self.words[at >> 6] >> (at & 63)) & 1) == 1
+	}
+
+	/// Sets bit `at`, which is 0 or above.
+	pub fn set(mut self, at: i64) sync {
+		let word = at >> 6
+		while self.words.len() <= word {
+			self.words.push(0)
+		}
+		let one: u64 = 1
+		self.words[word] = self.words[word] | (one << (at & 63))
+	}
+
+	pub fn clear(mut self, at: i64) sync {
+		if at < 0 || (at >> 6) >= self.words.len() { return }
+		let one: u64 = 1
+		self.words[at >> 6] = self.words[at >> 6] & !(one << (at & 63))
+	}
+
+	/// How many bits are set.
+	pub fn count(self) -> i64 sync {
+		return self.words.iter().map(fn(word) { word.count_ones() }).sum()
+	}
+
+	/// The first bit set at or after `from`.
+	pub fn first(self, from: i64) -> i64? sync {
+		let mut at = from
+		if at < 0 { at = 0 }
+		let mut word = at >> 6
+		if word >= self.words.len() { return null }
+		let mut left = (self.words[word] >> (at & 63)) << (at & 63)
+		while left == 0 {
+			word = word + 1
+			if word == self.words.len() { return null }
+			left = self.words[word]
+		}
+		return word * 64 + left.trailing_zeros()
+	}
+
+	/// Adds the bits of `other`; whether that changed anything.
+	pub fn join(mut self, other: ref Bits) -> bool sync {
+		while self.words.len() < other.words.len() {
+			self.words.push(0)
+		}
+		let mut changed = false
+		for at in 0..<other.words.len() {
+			let joined = self.words[at] | other.words[at]
+			if joined != self.words[at] {
+				self.words[at] = joined
+				changed = true
+			}
+		}
+		return changed
+	}
+
+	/// Keeps the bits `other` has too; whether that changed anything.
+	pub fn meet(mut self, other: ref Bits) -> bool sync {
+		let mut changed = false
+		for at in 0..<self.words.len() {
+			let mut met: u64 = 0
+			if at < other.words.len() { met = self.words[at] & other.words[at] }
+			if met != self.words[at] {
+				self.words[at] = met
+				changed = true
+			}
+		}
+		return changed
+	}
+
+	/// The first bit set here and not in `other`.
+	pub fn first_not_in(self, other: ref Bits) -> i64? sync {
+		for at in 0..<self.words.len() {
+			let mut left = self.words[at]
+			if at < other.words.len() { left = left & !other.words[at] }
+			if left != 0 { return at * 64 + left.trailing_zeros() }
+		}
+		return null
+	}
+
+	/// The bytes the bits take.
+	pub fn bytes(self) -> i64 sync {
+		return self.words.len() * 8
+	}
+}
+
+/// The bits of `bits` that are set, in rising order.
+fn bits_set(bits: ref Bits) -> Vec[i64] sync {
+	let mut found: Vec[i64] = []
+	let mut at = bits.first(0)
+	while at != null {
+		found.push(at)
+		at = bits.first(at + 1)
+	}
+	return found
+}
+
+/// A row of bits with `set` set.
+fn bits_of(set: Vec[i64]) -> Bits sync {
+	let mut bits = Bits()
+	for at in set {
+		bits.set(at)
+	}
+	return bits
+}
+
+test "bits 0, 63, 64 and 1000 are set, read and cleared" {
+	let mut bits = Bits()
+	assert(!bits.has(0) && !bits.has(1000) && !bits.has(-1))
+	assert(bits.bytes() == 0 && bits.count() == 0)
+	for at in [0, 63, 64, 1000] {
+		bits.set(at)
+	}
+	assert(bits.has(0) && bits.has(63) && bits.has(64) && bits.has(1000))
+	assert(!bits.has(1) && !bits.has(62) && !bits.has(65) && !bits.has(999) && !bits.has(1001))
+	// A bit beyond the end reads as not set, and below 0 there is none.
+	assert(!bits.has(1024) && !bits.has(100000) && !bits.has(-1))
+	assert(bits.count() == 4)
+	// Bit 1000 is in the sixteenth word.
+	assert(bits.bytes() == 128)
+	assert(bits_set(bits) == [0, 63, 64, 1000])
+
+	bits.clear(63)
+	bits.clear(1000)
+	bits.clear(5000)
+	assert(bits_set(bits) == [0, 64])
+	assert(bits.count() == 2)
+	// Setting a bit twice sets it once.
+	bits.set(64)
+	assert(bits.count() == 2)
+}
+
+test "join adds the bits of a longer and of a shorter row" {
+	let mut short = bits_of([1, 63])
+	let long = bits_of([1, 64, 200])
+	// The shorter row grows to what the longer one has.
+	let grew = short.join(long)
+	assert(grew)
+	assert(bits_set(short) == [1, 63, 64, 200])
+	assert(short.bytes() == long.bytes())
+	// A second time there is nothing to add.
+	let again = short.join(long)
+	assert(!again)
+
+	let mut wide = bits_of([1, 64, 200])
+	let had = wide.join(bits_of([1]))
+	let added = wide.join(bits_of([2]))
+	let nothing = wide.join(Bits())
+	assert(!had && added && !nothing)
+	assert(bits_set(wide) == [1, 2, 64, 200])
+}
+
+test "meet keeps the bits both rows have, whichever is longer" {
+	let mut long = bits_of([1, 63, 64, 200])
+	// What lies beyond the end of the shorter row goes.
+	let cut = long.meet(bits_of([1, 2, 63]))
+	assert(cut)
+	assert(bits_set(long) == [1, 63])
+	let again = long.meet(bits_of([1, 2, 63]))
+	assert(!again)
+
+	let mut short = bits_of([1, 63])
+	let kept = short.meet(bits_of([1, 63, 64, 1000]))
+	assert(!kept)
+	assert(bits_set(short) == [1, 63])
+	let less = short.meet(bits_of([63, 1000]))
+	assert(less)
+	assert(bits_set(short) == [63])
+	let emptied = short.meet(Bits())
+	assert(emptied)
+	assert(short.count() == 0)
+}
+
+test "first goes on across a word's border" {
+	let bits = bits_of([63, 64, 300])
+	assert((bits.first(0) ?? -1) == 63)
+	assert((bits.first(-5) ?? -1) == 63)
+	assert((bits.first(63) ?? -1) == 63)
+	assert((bits.first(64) ?? -1) == 64)
+	assert((bits.first(65) ?? -1) == 300)
+	assert((bits.first(300) ?? -1) == 300)
+	assert(bits.first(301) == null)
+	assert(bits.first(5000) == null)
+	assert(Bits().first(0) == null)
+}
+
+test "first_not_in goes on across a word's border" {
+	let must = bits_of([3, 63, 64, 130])
+	assert((must.first_not_in(Bits()) ?? -1) == 3)
+	assert((must.first_not_in(bits_of([3])) ?? -1) == 63)
+	assert((must.first_not_in(bits_of([3, 63])) ?? -1) == 64)
+	// The other row ends before the bit that is left.
+	assert((must.first_not_in(bits_of([3, 63, 64])) ?? -1) == 130)
+	assert(must.first_not_in(bits_of([3, 63, 64, 130, 900])) == null)
+	assert(Bits().first_not_in(must) == null)
+}
