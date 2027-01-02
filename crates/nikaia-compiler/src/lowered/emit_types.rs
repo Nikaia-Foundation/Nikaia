@@ -246,7 +246,7 @@ impl EmitState {
         let mut out: Vec<String> = vec![];
         match self.phantoms.get(nikaia_std::index::as_text(&owner)) {
             None => { },
-            Some(hidden) => { out.reserve(hidden.iter().size_hint().0); for (field, _) in hidden.iter() { out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field] 29 + nikaia_std::block::room(__nikaia_f0), "{}: ::core::marker::PhantomData", __nikaia_f0)); } },
+            Some(hidden) => { out.reserve(hidden.iter().size_hint().0); for (field, _) in hidden.iter() { out.push(emit_tables_phantom_init(field)); } },
         }
         out
     }

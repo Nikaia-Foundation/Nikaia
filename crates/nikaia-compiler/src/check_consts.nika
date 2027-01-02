@@ -554,6 +554,7 @@ fn written_below(
 					?? return null
 				written.push(f"{escaped_name(field)}: {text}")
 			}
+			written.extend(state.phantoms_written(world, name))
 			return f"{name} {{ {written.join(", ")} }}"
 		},
 		BuildValue::Variant { ty, variant, payload } => {

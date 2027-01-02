@@ -267,6 +267,20 @@ impl CheckState {
 		}
 	}
 
+	/// **The hidden fields of the parameters no field of `name` names**
+	/// (#3723), as a literal fills them: a `const` writes every field there is.
+	fn phantoms_written(ref self, world: ref CheckWorld, name: String) -> Vec[String] sync {
+		let fields = self.fields_of(world, name) ?? []
+		let named = variables(fields.iter().map(fn(field) { field.ty.text() }).join(" "))
+		let mut written: Vec[String] = []
+		for (at, parameter) in self.parameters_of(world, name).iter().enumerate() {
+			if !named.contains(parameter) {
+				written.push(emit_tables_phantom_init(emit_tables_phantom_field(at)))
+			}
+		}
+		return written
+	}
+
 	fn names_a_struct(ref self, world: ref CheckWorld, ty: ref Ty) -> bool sync {
 		return match ty {
 			Ty::Named { name, .. } => self.fields_of(world, name) != null,

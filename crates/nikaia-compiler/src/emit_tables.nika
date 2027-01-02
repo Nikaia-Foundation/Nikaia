@@ -327,7 +327,7 @@ fn emit_tables_phantoms_of(
 						}
 					}
 					if !named {
-						hidden.push((f"__nikaia_phantom{at}", parameter.clone()))
+						hidden.push((emit_tables_phantom_field(at), parameter.clone()))
 					}
 					at += 1
 				}
@@ -352,6 +352,16 @@ fn emit_tables_phantoms_of(
 			else => {},
 		}
 	}
+}
+
+/// The hidden field of a struct's parameter number `at`.
+fn emit_tables_phantom_field(at: i64) -> String sync {
+	return f"__nikaia_phantom{at}"
+}
+
+/// A hidden field as a literal fills it.
+fn emit_tables_phantom_init(field: String) -> String sync {
+	return f"{field}: ::core::marker::PhantomData"
 }
 
 /// Whether a value of one of `variants` names the type parameter `parameter`.

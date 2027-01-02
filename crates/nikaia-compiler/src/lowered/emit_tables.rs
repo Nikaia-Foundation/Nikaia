@@ -206,7 +206,7 @@ pub(crate) fn emit_tables_phantoms_of(words: &winnow_grammar::InternerContext, i
             Item::Struct { name, generics, fields, .. } => {
                 let name = *name;
                 let mut hidden: Vec<(String, String)> = vec![];
-                let mut at = 0;
+                let mut at: i64 = 0;
                 for g in generics.iter() {
                     let parameter = words.resolve(g.name);
                     let mut named = false;
@@ -216,8 +216,8 @@ pub(crate) fn emit_tables_phantoms_of(words: &winnow_grammar::InternerContext, i
                             break;
                         }
                     }
-                    if !named { hidden.push((nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 36, "__nikaia_phantom{}", __nikaia_f0), nikaia_std::block::Text::from(parameter.to_string()))); }
-                    at += 1;
+                    if !named { hidden.push((emit_tables_phantom_field(at), nikaia_std::block::Text::from(parameter.to_string()))); }
+                    at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                 }
                 if !hidden.is_empty() { out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()), hidden); }
             },
@@ -236,6 +236,14 @@ pub(crate) fn emit_tables_phantoms_of(words: &winnow_grammar::InternerContext, i
         }
     }
 }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn emit_tables_phantom_field(at: i64) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 36, "__nikaia_phantom{}", __nikaia_f0) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn emit_tables_phantom_init(field: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field] 29 + nikaia_std::block::room(__nikaia_f0), "{}: ::core::marker::PhantomData", __nikaia_f0) }
 
 pub(crate) fn emit_tables_a_variant_names(words: &winnow_grammar::InternerContext, variants: &[EnumVariant], parameter: &str) -> bool {
     for variant in variants.iter() {
@@ -403,11 +411,11 @@ pub fn emit_tables_described_maps(described: &Ledger) -> Vec<String> {
 }
 
 pub fn emit_tables_lent_elsewhere(ledger: &Ledger) -> collections::BTreeSet<String> {
-    ledger.types.iter().filter(|&__nikaia_tuple19270| {
-        let (name, contract) = __nikaia_tuple19270;
+    ledger.types.iter().filter(|&__nikaia_tuple19577| {
+        let (name, contract) = __nikaia_tuple19577;
         name.contains("::") && !contract.tethered.is_empty()
-    }).map(|__nikaia_tuple19356| {
-        let (name, _) = __nikaia_tuple19356;
+    }).map(|__nikaia_tuple19663| {
+        let (name, _) = __nikaia_tuple19663;
         nikaia_std::block::Text::from(name.to_string())
     }).collect()
 }

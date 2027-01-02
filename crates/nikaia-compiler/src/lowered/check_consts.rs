@@ -412,6 +412,7 @@ pub(crate) fn written_below(state: &CheckState, world: &CheckWorld<'_, '_, '_, '
                 let text = match written_below(state, world, held, &field_want, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 written.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = escaped_name(field), __nikaia_f1 = text] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
             } ::core::mem::drop(declared);
+            written.extend_in(state.phantoms_written(world, name), nikaia_std::block::place::Block);
             return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = nikaia_std::block::Text::from(written.join(", "))] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {{ {} }}", __nikaia_f0, __nikaia_f1));
         },
         BuildValue::Variant { ty, variant, payload } => {
