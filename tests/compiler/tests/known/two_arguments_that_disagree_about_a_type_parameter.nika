@@ -1,0 +1,22 @@
+// Known defect: Two arguments that disagree about one type parameter are accepted, and rustc refuses them (NK1343) (#6424)
+struct Cell[T] { at: i64 }
+
+struct Row { bits: i64 }
+
+impl Row {
+	fn holds[T](ref self, cell: Cell[T], _value: T) -> bool sync {
+		return self.bits > cell.at
+	}
+}
+
+fn same[T](_first: T, _second: T) -> bool sync {
+	return true
+}
+
+fn main() throws {
+	let count = [1, 2].len()
+	let row = Row { bits: 1 }
+	let how: Cell[i64] = Cell { at: 0 }
+	println(same(count, true))
+	println(row.holds(how, true))
+}

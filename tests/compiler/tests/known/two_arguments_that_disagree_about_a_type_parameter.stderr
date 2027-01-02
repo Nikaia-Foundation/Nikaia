@@ -1,0 +1,17 @@
+error[NK1102]: `same` expects `_second` to be `i64`, but you're passing `bool`.
+   --> tests/two_arguments_that_disagree_about_a_type_parameter.nika:20:22
+    |
+ 20 | 	println(same(count, true))
+    |                      ^^^^
+    |
+    = note: It's declared as `same(_first: $T, _second: $T) -> bool`.
+    = help: Make it an `i64`, or change the declaration to `bool`.
+error[NK1102]: `Row::holds` expects `_value` to be `i64`, but you're passing `bool`.
+   --> tests/two_arguments_that_disagree_about_a_type_parameter.nika:21:25
+    |
+ 21 | 	println(row.holds(how, true))
+    |                         ^^^^
+    |
+    = note: It's declared as `Row::holds(self, cell: Cell[$T], _value: $T) -> bool`.
+    = help: Make it an `i64`, or change the declaration to `bool`.
+2 type errors
