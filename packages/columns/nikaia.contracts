@@ -564,6 +564,21 @@ panics = true
 touches = []
 signature = "[T](mut self: ref Marked[T])"
 
+[fn."Matches::new"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "() -> Matches"
+
+[fn."Matches::next"]
+pub = true
+sync = true
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "(ref mut self, rows: i64, ask: fn(i64) -> u64 sync) -> i64?"
+
 [fn."Packed::bytes"]
 sync = true
 panics = true
@@ -587,21 +602,6 @@ sync = true
 panics = true
 touches = []
 signature = "(ref mut self, at: i64, code: u64)"
-
-[fn."Rows::new"]
-pub = true
-sync = true
-panics = false
-touches = []
-signature = "() -> Rows"
-
-[fn."Rows::next"]
-pub = true
-sync = true
-locks = "?"
-panics = true
-reaches = ["readiness", "tasks", "timers"]
-signature = "(ref mut self, rows: i64, ask: fn(i64) -> u64 sync) -> i64?"
 
 [fn."Runs::along"]
 pub = true
@@ -1141,13 +1141,7 @@ equates = true
 hashes = true
 functions = ["fill", "read", "along", "read_along", "open", "rule", "first_open", "settle", "bytes"]
 
-[type."Packed"]
-fields = ["width: i64", "mask: u64", "whole: bool", "words: Vec[u64]"]
-compares = true
-equates = true
-hashes = true
-
-[type."Rows"]
+[type."Matches"]
 pub = true
 fields = ["word: i64", "first: i64", "left: u64"]
 compares = true
@@ -1155,6 +1149,12 @@ equates = true
 hashes = true
 copies = true
 functions = ["next"]
+
+[type."Packed"]
+fields = ["width: i64", "mask: u64", "whole: bool", "words: Vec[u64]"]
+compares = true
+equates = true
+hashes = true
 
 [type."Runs"]
 pub = true

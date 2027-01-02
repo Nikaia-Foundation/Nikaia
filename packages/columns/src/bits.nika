@@ -4,7 +4,7 @@
 // of a column are filled, and a set of the places of a body. It grows where a
 // bit is set beyond its end, and a bit beyond its end reads as not set. A
 // question about many bits is answered a word of 64 at a time, and a question
-// about several rows of bits takes their words (`word`, `rows.nika`).
+// about several rows of bits takes their words (`word`, `matches.nika`).
 
 /// A row of bits, numbered from 0.
 pub struct Bits {

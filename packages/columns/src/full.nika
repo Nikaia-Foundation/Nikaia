@@ -15,7 +15,7 @@
 //
 // A question over many rows asks for the rows that hold one value, 64 at a
 // time (`word`), and stands in a question over several columns
-// (`rows.nika`): `how.word(at, How::Move)`.
+// (`matches.nika`): `how.word(at, How::Move)`.
 //
 // It answers the calls of `Marked[T]`, so a column changes its store where
 // it is declared and nowhere else. A fill lands in its place in whatever
@@ -195,7 +195,7 @@ impl[T: Coded, C: FullCell] Full[T, C] {
 	/// The rows of a word whose cell holds `value`, the lowest bit for the
 	/// first: rows `at * 64` to `at * 64 + 63`. An open cell holds none, and so
 	/// does a row beyond the last one. The cells are compared as the question
-	/// is asked; nothing is kept for it. With `Rows` a column of states stands
+	/// is asked; nothing is kept for it. With `Matches` a column of states stands
 	/// in a question over several columns.
 	@inline
 	pub fn word(self, at: i64, value: T) -> u64 sync {

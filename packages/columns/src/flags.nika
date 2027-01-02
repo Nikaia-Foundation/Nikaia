@@ -22,7 +22,7 @@
 //     fails.first_yes(from)       // the first row with one
 //     fails.yes()                 // the rows with one, a word of them at a time
 //
-// `Rows` (`rows.nika`) asks a question over the words of several columns.
+// `Matches` (`matches.nika`) asks a question over the words of several columns.
 //
 // An open cell is not yes. A reader that must tell the two apart asks
 // `first_open` first.

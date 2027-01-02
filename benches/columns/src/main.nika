@@ -31,7 +31,7 @@
 // * A question about many rows: for every stretch of 100 rows whether the
 //   first `bool` holds yes in it, and the rows that hold yes in the first and
 //   in the second `bool`. The plain form asks row by row, the stores 64 rows
-//   at a time (`any`, `Rows`).
+//   at a time (`any`, `Matches`).
 //
 // **The figures** (2 January 2027, x86-64, callgrind of valgrind 3.22 with
 // `--cache-sim=yes`; counts, never seconds). The stores are counted in two
@@ -786,7 +786,7 @@ fn stores_both(table: ref StoresTable) -> Read sync {
 	let mut read = Read { cells: 0, sum: 0 }
 	let first = table.flag54.yes()
 	let second = table.pair13_a.yes()
-	let mut rows = columns::Rows()
+	let mut rows = columns::Matches()
 	while true {
 		let row = rows.next(ROWS, fn(word) { first.word(word) & second.word(word) })
 		if row == null { break }

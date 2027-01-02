@@ -1,11 +1,11 @@
-// packages/columns/src/rows.nika
+// packages/columns/src/matches.nika
 //
 // **The rows a question holds for, 64 at a time** (ADR-body-table-v1 D3, D5).
 // A question over any number of columns is one expression over their words of
-// 64 rows: `&` for both, `|` for either, `!` for not. `Rows` asks it a word at
+// 64 rows: `&` for both, `|` for either, `!` for not. `Matches` asks it a word at
 // a time and gives the rows one after the other:
 //
-//     let mut rows = Rows()
+//     let mut rows = Matches()
 //     while true {
 //         let row = rows.next(count, fn(word) {
 //             fails.yes().word(word) & !waits.yes().word(word)
@@ -26,7 +26,7 @@
 // length meet.
 
 /// The rows a question holds for, one after the other.
-pub struct Rows {
+pub struct Matches {
 	/// The next word to ask.
 	word: i64,
 	/// The first row of the word asked last.
@@ -35,10 +35,10 @@ pub struct Rows {
 	left: u64,
 }
 
-impl Rows {
+impl Matches {
 	/// Before the first row.
-	pub fn new() -> Rows sync {
-		return Rows { word: 0, first: 0, left: 0 }
+	pub fn new() -> Matches sync {
+		return Matches { word: 0, first: 0, left: 0 }
 	}
 
 	/// The next row below `rows` the question holds for, `null` behind the last
@@ -72,7 +72,7 @@ impl Rows {
 /// gives them.
 fn rows_found(rows: i64, ask: fn(i64) -> u64 sync) -> Vec[i64] sync {
 	let mut found: Vec[i64] = []
-	let mut walk = Rows()
+	let mut walk = Matches()
 	while true {
 		let row = walk.next(rows, ask)
 		if row == null { break }
@@ -245,7 +245,7 @@ test "a question gives what its columns give when they are asked row by row" {
 
 test "a word is asked once, and behind the last row nothing more is" {
 	let bits = bits_of([1, 2, 63, 190])
-	let mut walk = Rows()
+	let mut walk = Matches()
 	// Three rows of word 0, one after the other, from one question.
 	for row in [1, 2, 63] {
 		let found = walk.next(200, fn(word) { bits.word(word) })

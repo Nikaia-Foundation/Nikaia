@@ -16,7 +16,7 @@
 //   marked column of where each list begins in the one list of them all.
 // * `Bits` (`bits.nika`): a row of bits, which says which rows of a column are
 //   filled and is also a set of places (D5).
-// * `Rows` (`rows.nika`): the rows a question over several columns holds for,
+// * `Matches` (`matches.nika`): the rows a question over several columns holds for,
 //   asked 64 rows at a time.
 //
 // Two parts the stores share are the package's own: the numbers side by side,
